@@ -267,7 +267,7 @@ document.addEventListener("DOMContentLoaded", () => {
       if (!pendingProposal || !pendingProposal.files?.length) return;
       if (!window.confirm("Criar uma branch isolada e abrir um PR em rascunho com esta proposta? Nenhum merge ou deploy de produção será feito.")) return;
       applyButton.disabled = true;
-      evolverOutput.textContent += "\\n\\nNASH está criando uma branch isolada...";
+      evolverOutput.textContent += "\n\nNASH está criando uma branch isolada...";
       try {
         const response = await fetch("/api/evolution/apply", {
           method: "POST", credentials: "same-origin",
@@ -279,12 +279,12 @@ document.addEventListener("DOMContentLoaded", () => {
         if (!response.ok) throw new Error(data.error || "Não foi possível aplicar a proposta.");
         pendingProposal = null;
         applyButton.hidden = true;
-        evolverOutput.textContent += "\\nBRANCH CRIADA: " + data.branch +
-          "\\nCommit: " + data.commit +
-          "\\nPull request: " + (data.pullRequest?.url || "Não foi possível abrir automaticamente. Use: " + data.compareUrl) +
-          "\\nProdução alterada: NÃO\\nStatus: aguardando CI e revisão humana.";
+        evolverOutput.textContent += "\nBRANCH CRIADA: " + data.branch +
+          "\nCommit: " + data.commit +
+          "\nPull request: " + (data.pullRequest?.url || "Não foi possível abrir automaticamente. Use: " + data.compareUrl) +
+          "\nProdução alterada: NÃO\nStatus: aguardando CI e revisão humana.";
       } catch (error) {
-        evolverOutput.textContent += "\\nFalha: " + (error.message || "erro desconhecido");
+        evolverOutput.textContent += "\nFalha: " + (error.message || "erro desconhecido");
       } finally {
         applyButton.disabled = false;
       }
