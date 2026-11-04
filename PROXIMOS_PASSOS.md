@@ -4,31 +4,38 @@
 
 - Repositório: privado, no GitHub.
 - Branch principal: `main`.
-- Interface experimental: `index.html` e `style.css`.
-- Lógica local da interface: `App.js`.
-- Conversa com IA: ainda não conectada.
+- Branch de correções iniciais: `fix/initial-audit`.
+- Branch de backend experimental: `feat/ai-backend-foundation`.
+- Interface: `index.html`, `style.css` e `App.js`.
+- Conversa com IA: ainda não conectada à interface.
+- Backend experimental: preparado em `src/index.js`, ainda sem teste ou publicação.
 - Memória persistente e módulos CORE/MEMORY/AGENT/GUARD: planejados, ainda não implementados.
-- Publicação Cloudflare: existe um Worker chamado NASH, mas sua configuração precisa ser conferida antes de qualquer novo deploy.
+- Cloudflare: existe um Worker chamado NASH; sua configuração e integração com GitHub precisam ser verificadas antes de qualquer deploy.
 
-## Trabalho realizado nesta revisão
+## Trabalho realizado
 
-- Criada a branch `fix/initial-audit` para manter as correções separadas de `main`.
 - Corrigida a referência do JavaScript no HTML para respeitar o nome real `App.js`.
 - Melhorada a documentação inicial e preenchido o roadmap.
-- Nenhum segredo, token ou chave de API foi adicionado ao repositório.
+- Criada a branch `feat/ai-backend-foundation` a partir da branch de auditoria.
+- Preparada uma API Worker com validação de entrada e autenticação por segredo.
+- Preparado o binding Workers AI e a configuração de assets estáticos.
+- Adicionado `BACKEND_MVP.md` com pré-requisitos e critérios de validação.
+- Nenhum segredo foi adicionado ao repositório.
 - Nenhuma alteração foi feita diretamente na branch `main`.
+- Nenhum deploy foi executado.
 
 ## Próximas ações
 
-1. Verificar os arquivos atualizados na branch de correção.
-2. Testar a interface em um servidor estático e confirmar o carregamento de CSS e JavaScript.
-3. Inspecionar a configuração e os logs do Cloudflare sem disparar deploy às cegas.
-4. Definir o backend mínimo e a integração segura com um modelo de IA.
-5. Só depois iniciar memória persistente e demais módulos.
+1. Revisar os arquivos e validar a configuração Wrangler.
+2. Confirmar no Cloudflare como o projeto está conectado ao GitHub e quais comandos de build/deploy estão configurados.
+3. Configurar o binding Workers AI e o segredo `NASH_ACCESS_TOKEN` no ambiente Cloudflare, sem compartilhar o valor do segredo.
+4. Testar o Worker e a inferência antes de conectar a interface.
+5. Implementar a experiência de autenticação no frontend.
+6. Somente após testes, avaliar integração da branch e publicação.
 
 ## Protocolo de retomada
 
-1. Ler este arquivo, `VISION.md`, `DECISOES.md`, `ROADMAP.md` e o documento de arquitetura.
+1. Ler este arquivo, `VISION.md`, `DECISOES.md`, `ROADMAP.md` e `BACKEND_MVP.md`.
 2. Conferir a branch e os arquivos atuais no GitHub.
 3. Identificar o último teste realmente concluído.
 4. Não presumir que uma publicação ou integração funciona sem validação.
