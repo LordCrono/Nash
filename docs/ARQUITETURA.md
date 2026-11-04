@@ -18,6 +18,10 @@ PWA (iPhone / Android / desktop)
                     └── gravação limitada da memória
 ```
 
+## Arquitetura conceitual de destino
+
+O Documento Fundador descreve os módulos desejados: CORE, MEMORY, LAB, HOME, STUDIO, AGENT, GUARD e RESOURCE MANAGER. São domínios de responsabilidade para evolução futura, não serviços ou funcionalidades já concluídos. A implementação deve ser modular sem criar complexidade prematura; cada domínio será separado quando houver necessidade e critério de aceite.
+
 ## Fronteiras de confiança
 
 - O navegador nunca recebe a senha do servidor nem o segredo HMAC.
