@@ -68,7 +68,7 @@ function tools() {
     },
   ];
 }
-async function invoke(name, args, env) {
+async function invoke(name, args, env, request) {
   if (name === "nash_health") {
     return {
       status: "online",
@@ -98,6 +98,10 @@ async function invoke(name, args, env) {
   }
   if (name === "nash_memory_save") {
     if (!env.NASH_MEMORY) throw new Error("A memória persistente não está configurada neste ambiente.");
+    if (!env.LOGIN_RATE_LIMITER) throw new Error("O controle de frequência não está configurado.");
+    const clientIp = request.headers.get("CF-Connecting-IP") || "unknown";
+    const limit = await env.LOGIN_RATE_LIMITER.limit({ key: "nash-mcp-memory:" + clientIp });
+    if (!limit.success) throw new Error("Muitas operações MCP de memória. Aguarde um minuto.");
     if (typeof args?.content !== "string" || !args.content.trim() || args.content.trim().length > 8000) {
       throw new Error("A memória deve conter entre 1 e 8.000 caracteres.");
     }
@@ -128,7 +132,7 @@ async function invoke(name, args, env) {
   throw new Error("Ferramenta não encontrada.");
 }
 
-export async function handleMcp(request, env) {
+export async function handleMcp(request, env, fetcher = fetch) {
   if (request.method !== "POST") return new Response("Method Not Allowed", { status: 405, headers: { allow: "POST" } });
   const authorization = request.headers.get("authorization") || "";
   const bearer = authorization.startsWith("Bearer ") ? authorization.slice(7) : "";
@@ -160,9 +164,9 @@ export async function handleMcp(request, env) {
     : "nash:read";
   let authenticated = false;
   if (oauthConfigured) {
-    authenticated = bearer ? await verifyMcpAccessToken(bearer, env, fetch, requiredScope) : false;
+    authenticated = bearer ? await verifyMcpAccessToken(bearer, env, fetcher, requiredScope) : false;
   } else {
-    authenticated = equalSecret(bearer, env.NASH_MCP_TOKEN);
+    authenticated = requiredScope === "nash:read" && equalSecret(bearer, env.NASH_MCP_TOKEN);
   }
   if (!authenticated) {
     const resourceMetadata = env.NASH_MCP_PUBLIC_URL
@@ -199,7 +203,7 @@ export async function handleMcp(request, env) {
     const name = message.params?.name;
     const args = message.params?.arguments || {};
     try {
-      const result = await invoke(name, args, env);
+      const result = await invoke(name, args, env, request);
       return rpc(id, { content: [{ type: "text", text: JSON.stringify(result) }], structuredContent: result, isError: false });
     } catch (error) {
       const result = { content: [{ type: "text", text: error instanceof Error ? error.message : "Falha ao executar ferramenta." }], isError: true };
