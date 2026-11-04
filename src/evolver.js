@@ -303,17 +303,29 @@ async function generateEvolutionResponse(env, goal, snapshot, system, maxTokens 
     return { ...result, provider: "cloudflare-workers-ai", model: MODEL, reviewers: [] };
   }
 
-  const primary = providers.includes("deepseek") ? "deepseek" : providers[0];
+  const primaryOrder = providers.includes("deepseek")
+    ? ["deepseek", ...providers.filter(provider => provider !== "deepseek")]
+    : providers;
   const userInput = "Missão: " + goal + "\n\nSnapshot do repositório:\n\n" + snapshot;
+  const unavailableProviders = new Set();
+  let primary;
   let candidate;
-  try {
-    candidate = await requestEvolutionProvider(
-      primary, env,
-      system + "\nRetorne somente a proposta JSON solicitada, sem Markdown.",
-      userInput, maxTokens,
-    );
-  } catch (error) {
-    if (!env.AI) throw error;
+  for (const provider of primaryOrder) {
+    try {
+      candidate = await requestEvolutionProvider(
+        provider, env,
+        system + "\nRetorne somente a proposta JSON solicitada, sem Markdown.",
+        userInput, maxTokens,
+      );
+      primary = provider;
+      break;
+    } catch (error) {
+      unavailableProviders.add(provider);
+      console.error("NASH evolution proposer unavailable:", provider, error);
+    }
+  }
+  if (!candidate) {
+    if (!env.AI) throw new Error("Nenhum provedor externo conseguiu gerar a proposta.");
     const fallback = await env.AI.run(MODEL, {
       messages: [
         { role: "system", content: system },
@@ -324,7 +336,7 @@ async function generateEvolutionResponse(env, goal, snapshot, system, maxTokens 
     return { ...fallback, provider: "cloudflare-workers-ai-fallback", model: MODEL, reviewers: [] };
   }
 
-  const reviewers = providers.filter(provider => provider !== primary);
+  const reviewers = providers.filter(provider => provider !== primary && !unavailableProviders.has(provider));
   if (!reviewers.length) {
     return { response: candidate.answer, provider: primary, model: candidate.model, reviewers: [] };
   }
