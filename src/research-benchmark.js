@@ -36,7 +36,7 @@ function extractText(provider, data) {
 }
 
 function extractUsage(provider, data) {
-  const usage = data.usage || {};
+  const usage = provider === "gemini" ? (data.usageMetadata || {}) : (data.usage || {});
   if (provider === "openai") {
     return { inputTokens: usage.input_tokens ?? null, outputTokens: usage.output_tokens ?? null };
   }
