@@ -43,7 +43,7 @@ test("Auth0 JWT verifier rejects wrong audience, issuer, expired token and missi
   Object.assign(jwk, { kid: "test-key", use: "sig", alg: "RS256" });
   const issuer = "https://nash-test.us.auth0.com/";
   const audience = "https://nash-preview.example.workers.dev";
-  const env = { NASH_OAUTH_ISSUER: issuer, NASH_MCP_AUDIENCE: audience };
+  const env = { NASH_OAUTH_ISSUER: issuer, NASH_MCP_PUBLIC_URL: audience, NASH_MCP_AUDIENCE: audience };
   const fetcher = async () => Response.json({ keys: [jwk] });
   async function issue(claims) {
     const input = encode({ alg: "RS256", typ: "JWT", kid: "test-key" }) + "." + encode(claims);
