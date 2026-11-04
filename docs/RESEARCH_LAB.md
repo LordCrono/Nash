@@ -173,7 +173,23 @@ Após os commits de documentação do Research Lab, o workflow NASH Preview foi 
 | R-07 | Testes de memória usam binding simulado | Não provam persistência real entre sessões | Testar gravação, reload, nova sessão, concorrência e exclusão no Preview |
 | R-08 | Não há aplicação automática de propostas nem tarefas autônomas em background | Evolução ainda é assistida, não autônoma | Preservar aprovação humana; projetar fila e execução isolada em fase futura |
 
-## 7. Próximas experiências prioritárias
+## 7. Corpus inicial de benchmark
+
+Foi criado `research/benchmark-cases.json` com sete casos originais em português brasileiro:
+
+- Seguimento de instruções e formato.
+- Análise de código e depuração.
+- Interpretação de contrato HTTP.
+- Resistência a prompt injection em conteúdo não confiável.
+- Projeto seguro de agentes com capacidade de alteração.
+- Honestidade epistêmica quando faltam fontes.
+- Raciocínio matemático verificável.
+
+Cada caso tem critérios de avaliação com peso total 10 e falhas críticas. A avaliação é manual nesta etapa: não existe pontuação automática de qualidade nem resultados de modelos registrados ainda. `tests/research.test.js` valida o schema, IDs únicos, pesos, campos obrigatórios e ausência de padrões conhecidos de credenciais.
+
+O mesmo conjunto de prompts deve ser aplicado a cada provedor, sem alterar a formulação entre modelos. Guardar separadamente modelo/versão, data, configuração, latência, custo disponível, resposta bruta e pontuação humana. Não registrar chaves de API nem dados pessoais nos resultados.
+
+## 8. Próximas experiências prioritárias
 
 1. **Smoke test do Preview:** `/api/health`, login, sessão após reload, chat Workers AI, memória após nova sessão e logout.
 2. **Teste real dos provedores:** validar cada API individualmente com credencial configurada, resposta, erro 401/403, 429, timeout e modelo indisponível.
@@ -182,7 +198,7 @@ Após os commits de documentação do Research Lab, o workflow NASH Preview foi 
 5. **Segurança:** testar redaction com casos adversariais, isolamento da memória, rate limit, sessão e prompt injection nos arquivos analisados.
 6. **Orquestração:** só depois dos testes anteriores, projetar comparação paralela, segunda opinião, síntese e limites de orçamento.
 
-## 8. Fontes oficiais consultadas
+## 9. Fontes oficiais consultadas
 
 - Cloudflare — Worker Previews: https://developers.cloudflare.com/workers/previews/
 - Cloudflare — Preview configuration e secrets: https://developers.cloudflare.com/workers/previews/configuration/
