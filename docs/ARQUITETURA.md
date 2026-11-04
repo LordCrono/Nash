@@ -12,7 +12,9 @@ Navegador
               ├── /api/session
               ├── /api/logout
               ├── /api/evolution/inspect
+              ├── /api/evolution/propose
               ├── /api/memory
+              ├── /api/control/preview-deploy
               └── /api/chat
                     ├── Durable Object SQLite (memória do proprietário)
                     └── Workers AI
