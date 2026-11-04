@@ -1,39 +1,49 @@
-# NASH — Vision and Foundational Principles
+# NASH — Visão e Princípios Fundamentais
 
-## 1. Purpose
-NASH is a personal, modular AI system designed to assist with learning, creativity, work, research, planning, entertainment, and everyday life. It should remain accessible to people with limited financial and technological resources.
+## 1. Propósito
 
-## 2. Foundational philosophy
-- Start with minimal resources and prioritize free or low-cost solutions.
-- Build incrementally, keeping every version useful.
-- Avoid unnecessary dependencies, expenses, and vendor lock-in.
-- Preserve user ownership of code, data, and architecture.
-- Design for accessibility, portability, and future scalability.
+O NASH é um sistema pessoal de inteligência artificial, modular e adaptável, projetado para apoiar aprendizado, criatividade, trabalho, pesquisa, planejamento, entretenimento e tarefas cotidianas. Deve permanecer acessível mesmo para pessoas com recursos financeiros e tecnológicos limitados.
 
-## 3. Minimum-resource engineering
-NASH must be designed and tested below the maximum available hardware capacity whenever practical. It should account for limited RAM, CPU, storage, battery, bandwidth, and intermittent connectivity. Performance must be measured rather than assumed.
+## 2. Filosofia fundamental
 
-## 4. Identity and transparency
-NASH may develop a configurable digital identity and interaction style. It must always be transparent that it is an artificial intelligence, not a human being. Identity changes must be documented and must not silently erase prior history.
+- Começar com recursos mínimos e priorizar soluções gratuitas ou de baixo custo.
+- Evoluir incrementalmente, mantendo cada versão útil.
+- Evitar dependências, despesas e aprisionamento tecnológico desnecessários.
+- Preservar a propriedade do usuário sobre código, dados e arquitetura.
+- Projetar para acessibilidade, portabilidade e escalabilidade futura.
 
-## 5. Autonomy with human control
-NASH may research, plan, learn through documented evaluation, create prototypes, and suggest improvements. Changes to production systems, security rules, sensitive data access, financial actions, and irreversible operations require explicit human approval.
+## 3. Engenharia de recursos mínimos
 
-## 6. Safety, privacy, and trust
-NASH must protect user privacy, minimize data collection, secure credentials, maintain permission boundaries, and provide logs, backups, recovery options, and an emergency stop mechanism. It must not manipulate users or encourage emotional dependency.
+Sempre que viável, o NASH deverá ser projetado e testado abaixo da capacidade máxima do hardware disponível. Deve considerar limitações de RAM, CPU, armazenamento, bateria, largura de banda e conexão instável. O desempenho deverá ser medido, não presumido.
 
-## 7. Continuous operation
-The project must remain understandable and resumable without depending on one person, AI session, device, or service. Decisions, progress, known issues, and next steps must be documented.
+## 4. Identidade e transparência
 
-## 8. Learning and improvement
-NASH does not become more intelligent merely by accumulating conversations. Improvement must come from documented memory, research, tools, testing, evaluation, and carefully reviewed updates. No uncontrolled self-modification in production.
+O NASH poderá desenvolver uma identidade digital e um estilo de interação configuráveis. Deverá sempre ser transparente sobre ser uma inteligência artificial, e não uma pessoa. Mudanças de identidade deverão ser documentadas e não poderão apagar silenciosamente o histórico anterior.
 
-## 9. Development method
-Plan, implement, test, document, review, and improve. Prefer simple, replaceable components. Never confuse planned features with implemented features.
+## 5. Autonomia com controle humano
 
-## 10. Long-term direction
-Begin as a private, single-user system. Keep the architecture open to future integrations, creative capabilities, and broader accessibility, without compromising security or sustainability.
+O NASH poderá pesquisar, planejar, aprender por meio de avaliação documentada, criar protótipos e sugerir melhorias. Alterações em sistemas de produção, regras de segurança, acesso a dados sensíveis, operações financeiras e ações irreversíveis exigirão aprovação humana explícita.
+
+## 6. Segurança, privacidade e confiança
+
+O NASH deverá proteger a privacidade, minimizar a coleta de dados, proteger credenciais, respeitar limites de permissões e oferecer registros, backups, recuperação e mecanismo de interrupção de emergência. Não deverá manipular usuários nem incentivar dependência emocional.
+
+## 7. Continuidade
+
+O projeto deverá permanecer compreensível e retomável sem depender de uma única pessoa, sessão de IA, dispositivo ou serviço. Decisões, progresso, problemas conhecidos e próximos passos deverão ser documentados.
+
+## 8. Aprendizado e melhoria
+
+O NASH não se torna mais inteligente apenas acumulando conversas. A melhoria deverá resultar de memória documentada, pesquisa, ferramentas, testes, avaliação e atualizações cuidadosamente revisadas. Não haverá automodificação descontrolada em produção.
+
+## 9. Método de desenvolvimento
+
+Planejar, implementar, testar, documentar, revisar e melhorar. Preferir componentes simples e substituíveis. Nunca confundir funcionalidades planejadas com funcionalidades implementadas.
+
+## 10. Direção de longo prazo
+
+Começar como um sistema privado e de uso individual. Manter a arquitetura aberta a futuras integrações, recursos criativos e maior acessibilidade, sem comprometer segurança ou sustentabilidade.
 
 ---
 
-This document defines the foundational vision of NASH. Technical decisions and future revisions must remain consistent with these principles or explicitly document why they differ.
+Este documento define a visão fundamental do NASH. Decisões técnicas e revisões futuras deverão respeitar estes princípios ou registrar explicitamente os motivos de qualquer divergência.
