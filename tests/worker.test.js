@@ -244,7 +244,7 @@ test("evolver proposal enforces file count and content size", () => {
     title: "Too many", summary: "More than two files.",
     files: ["README.md", "App.js", "style.css"].map(path => ({ path, reason: "Change.", content: "x" })),
   });
-  assert.match(tooMany.error, /1 a 2 arquivos/);
+  assert.match(tooMany.error, /no máximo 2 arquivos/);
   const tooLarge = validateEvolutionProposal({
     title: "Too large", summary: "Oversized file.",
     files: [{ path: "README.md", reason: "Change.", content: "x".repeat(6001) }],
