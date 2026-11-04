@@ -14,12 +14,14 @@ Este roadmap organiza o desenvolvimento em etapas verificáveis. Uma fase só se
 - [ ] Documentar como executar e testar a versão atual.
 
 ## Fase 1 — NASH 0.1: aplicação funcional
-**Status: planejada**
+**Status: fundação técnica preparada; integração ainda não validada**
 
-- [ ] Definir estrutura mínima de aplicação e ambiente.
-- [ ] Conectar a interface a um backend seguro.
-- [ ] Integrar um provedor de IA por meio de uma camada substituível.
-- [ ] Manter chaves e credenciais exclusivamente no servidor.
+- [x] Preparar estrutura inicial de backend Cloudflare Workers.
+- [x] Preparar binding Workers AI e configuração de assets.
+- [x] Exigir segredo de acesso no endpoint de conversa.
+- [ ] Validar configuração e publicação no Cloudflare.
+- [ ] Conectar a interface ao backend com autenticação segura.
+- [ ] Testar integração real com o modelo de IA.
 - [ ] Exibir estados de carregamento, erro e indisponibilidade.
 - [ ] Testar em celular e computador.
 
