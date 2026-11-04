@@ -18,21 +18,6 @@ const env = {
 };
 const messages = [{ role: "user", content: "Olá, NASH!" }];
 
-function memoryBinding(initialContent = "") {
-  const data = new Map([["nash:owner-memory:v1", {
-    content: initialContent, version: initialContent ? 1 : 0, updatedAt: initialContent ? "2026-11-04T12:00:00.000Z" : null,
-  }]]);
-  const instance = new NashMemory({
-    storage: {
-      async get(key) { return data.get(key); },
-      async put(key, value) { data.set(key, structuredClone(value)); },
-    },
-  }, {});
-  return {
-    idFromName(name) { return name; },
-    get() { return { fetch: (input, init) => instance.fetch(new Request(input, init)) }; },
-  };
-}
 const req = (path, options = {}) => new Request("https://nash.example" + path, options);
 
 function memoryBinding() {
