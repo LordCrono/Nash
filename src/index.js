@@ -282,6 +282,52 @@ export default {
       }
     }
 
+    if (url.pathname === "/api/study/journal") {
+      if (!["GET", "POST", "DELETE"].includes(request.method)) return json({ error: "Método não permitido." }, 405);
+      if (!configured(env)) return json({ error: "Autenticação ainda não está configurada no servidor." }, 503);
+      if (!(await validSession(request, env.NASH_SESSION_SECRET))) return json({ error: "Sessão expirada. Entre novamente." }, 401);
+      if (request.method !== "GET" && !sameOrigin(request, url)) return json({ error: "Origem não autorizada." }, 403);
+      if (!env.NASH_MEMORY) return json({ error: "O armazenamento persistente ainda não está configurado neste ambiente." }, 503);
+      if (!env.LOGIN_RATE_LIMITER) return json({ error: "O controle de frequência não está configurado." }, 503);
+      const clientIp = request.headers.get("CF-Connecting-IP") || "unknown";
+      const limit = await env.LOGIN_RATE_LIMITER.limit({ key: "nash-study-journal:" + clientIp });
+      if (!limit.success) return json({ error: "Muitas operações no diário em sequência. Aguarde um minuto." }, 429);
+      let body;
+      if (request.method !== "GET") {
+        const parsed = await readJson(request, 9000);
+        if (parsed.response) return parsed.response;
+        body = parsed.value;
+        if (!body || typeof body !== "object" || Array.isArray(body) ||
+            !Number.isSafeInteger(body.expectedVersion) || body.expectedVersion < 0) {
+          return json({ error: "Versão do diário inválida." }, 400);
+        }
+        if (request.method === "POST") {
+          const entry = body.entry;
+          if (!entry || typeof entry !== "object" || Array.isArray(entry) ||
+              typeof entry.title !== "string" || !entry.title.trim() || entry.title.length > 120 ||
+              typeof entry.content !== "string" || !entry.content.trim() || entry.content.trim().length > 6000 ||
+              redactSecrets(entry.content) !== entry.content) {
+            return json({ error: "Registro inválido, vazio, muito longo ou com possível credencial." }, 400);
+          }
+          body.entry = { title: entry.title.trim(), content: entry.content.trim(), source: "study-engine" };
+        }
+      }
+      try {
+        const stub = await getMemoryStub(env);
+        const response = await stub.fetch("https://nash-memory.internal/study", {
+          method: request.method,
+          headers: request.method === "GET" ? undefined : { "content-type": "application/json" },
+          body: request.method === "GET" ? undefined : JSON.stringify(body),
+        });
+        const result = await response.json();
+        return json(result, response.status);
+      } catch (error) {
+        console.error("NASH study journal route failed:", error);
+        return json({ error: "Não foi possível acessar o diário de aprendizagem." }, 502);
+      }
+    }
+
+
     if (url.pathname === "/api/evolution/inspect") {
       if (request.method !== "POST") return json({ error: "Método não permitido." }, 405);
       if (!sameOrigin(request, url)) return json({ error: "Origem não autorizada." }, 403);
