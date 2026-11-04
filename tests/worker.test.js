@@ -94,7 +94,7 @@ test("chat rejects cross-origin request", async () => {
 });
 test("chat returns AI response for valid session", async () => {
   const r = await worker.fetch(req("/api/chat", { method: "POST", headers: { origin: "https://nash.example", cookie: await login(), "content-type": "application/json" }, body: JSON.stringify({ messages }) }), env);
-  assert.equal(r.status, 200); assert.deepEqual(await r.json(), { reply: "Olá! Estou funcionando.", model: "@cf/meta/llama-3.2-3b-instruct", provider: "cloudflare" });
+  assert.equal(r.status, 200); assert.deepEqual(await r.json(), { reply: "Olá! Estou funcionando.", model: "@cf/meta/llama-3.2-3b-instruct", provider: "cloudflare", memory: { state: "unavailable", reason: "binding_missing" } });
 });
 
 test("chat requires a configured rate limiter", async () => {
@@ -153,6 +153,7 @@ test("Gemini Interactions adapter separates system instructions and parses model
     reply: "Gemini funcionando.",
     model: "gemini-3.8-flash",
     provider: "gemini",
+    memory: { state: "unavailable", reason: "binding_missing" },
   });
   assert.match(requestBody.system_instruction, /Você é NASH/);
   assert.equal(requestBody.input, "Usuário: Olá, NASH!");
@@ -180,6 +181,7 @@ test("OpenAI Responses adapter uses instructions, stateless storage, and output_
     reply: "OpenAI funcionando.",
     model: "gpt-6-astra",
     provider: "openai",
+    memory: { state: "unavailable", reason: "binding_missing" },
   });
   assert.equal(requestBody.model, "gpt-6-astra");
   assert.match(requestBody.instructions, /Você é NASH/);
@@ -209,6 +211,7 @@ test("Anthropic Messages adapter uses the current API version and system prompt"
     reply: "Claude funcionando.",
     model: "claude-opus-5-5",
     provider: "claude",
+    memory: { state: "unavailable", reason: "binding_missing" },
   });
   assert.equal(requestBody.model, "claude-opus-5-5");
   assert.match(requestBody.system, /Você é NASH/);
@@ -366,7 +369,11 @@ test("chat injects saved memory as untrusted context", async () => {
     body: JSON.stringify({ messages }),
   }), memoryEnv);
   assert.equal(r.status, 200);
-  assert.equal((await r.json()).reply, "Memória carregada.");
+  const chatBody = await r.json();
+  assert.equal(chatBody.reply, "Memória carregada.");
+  assert.equal(chatBody.memory.state, "loaded");
+  assert.equal(chatBody.memory.version, 1);
+  assert.ok(chatBody.memory.updatedAt);
 });
 
 test("memory refuses known credential patterns", async () => {
