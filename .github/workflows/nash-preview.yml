@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - feat/nash-chatgpt-mcp
+      - feat/deepseek-provider
   workflow_dispatch:
 
 permissions:
