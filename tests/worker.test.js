@@ -676,6 +676,7 @@ test("evolver inspection reads a bounded GitHub snapshot and returns a report", 
     ...env,
     GITHUB_READ_TOKEN: "test-read-token",
     NASH_EVOLVER_REF: "feat/nash-chatgpt-mcp",
+    NASH_MEMORY: memoryBinding(),
     AI: { async run(model, input) {
       assert.equal(model, "@cf/meta/llama-3.2-3b-instruct");
       assert.equal(input.max_tokens, 2200);
@@ -697,6 +698,8 @@ test("evolver inspection reads a bounded GitHub snapshot and returns a report", 
   assert.equal(body.filesAnalyzed, 17);
   assert.equal(body.branch, "feat/nash-chatgpt-mcp");
   assert.match(body.report, /snapshot recebido/);
+  assert.equal(body.journal.saved, true);
+  assert.equal(body.journal.entries, 1);
   assert.equal(readPaths.length, 17);
 });
 
