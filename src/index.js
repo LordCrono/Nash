@@ -23,7 +23,7 @@ async function callExternalProvider(provider, messages, env, systemPrompt = SYST
   if (provider === "openai") {
     endpoint = "https://api.openai.com/v1/responses";
     headers.authorization = "Bearer " + env[config.key];
-    body = { model, instructions: systemPrompt, input: messages, max_output_tokens: 700, store: false };
+    body = { model, instructions: systemPrompt, input: messages, reasoning: { effort: env.NASH_OPENAI_REASONING_EFFORT || "high" }, max_output_tokens: 4000, store: false };
   } else if (provider === "claude") {
     endpoint = "https://api.anthropic.com/v1/messages";
     headers.authorization = "Bearer " + env[config.key];
@@ -209,7 +209,7 @@ export default {
     if (request.headers.has("Origin") && request.headers.get("Origin") !== url.origin) return json({ error: "Origem não autorizada." }, 403);
 
     if (url.pathname === "/api/health") return request.method === "GET"
-      ? json({ status: "online", aiConfigured: Boolean(env.AI), authConfigured: configured(env), memoryConfigured: Boolean(env.NASH_MEMORY) })
+      ? json({ status: "online", aiConfigured: Boolean(env.AI), openaiConfigured: Boolean(env.OPENAI_API_KEY), authConfigured: configured(env), memoryConfigured: Boolean(env.NASH_MEMORY) })
       : json({ error: "Método não permitido." }, 405);
 
     if (url.pathname === "/api/login") {

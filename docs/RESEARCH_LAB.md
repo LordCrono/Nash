@@ -119,6 +119,8 @@ Após os commits de documentação do Research Lab, o workflow NASH Preview foi 
 - O catálogo oficial da API lista o identificador `gpt-6-astra`.
 - A documentação oficial lista os modelos GPT-6 como disponíveis via Responses API.
 - O código usa `POST /v1/responses`, `instructions`, `input`, `max_output_tokens` e `store: false`.
+- Para o perfil OpenAI do NASH, o padrão passa a ser `gpt-6-astra` com `reasoning.effort: high` e até 4.000 tokens de saída; `NASH_OPENAI_REASONING_EFFORT` permite ajustar o esforço no servidor.
+- A chamada usa a OpenAI API e pode gerar cobrança; selecionar GPT-6 Astra não concede acesso gratuito ao ChatGPT nem transfere a assinatura do ChatGPT para a API.
 
 **TESTE SIMULADO**
 
