@@ -2,56 +2,59 @@
 
 ## Estado confirmado do projeto
 
-- Repositório: privado, no GitHub.
-- Branch principal: `main`, preservada.
-- Branch de correções iniciais: `fix/initial-audit`.
-- Branch de backend experimental: `feat/ai-backend-foundation`.
-- Interface: `index.html`, `style.css` e `App.js`.
-- Conversa com IA: ainda não conectada à interface.
-- Backend experimental: preparado em `src/index.js`; requer validação de runtime e inferência real.
-- Memória persistente e módulos CORE/MEMORY/AGENT/GUARD: planejados, ainda não implementados.
-- Cloudflare: o check `Workers Builds: nash` para o commit `1404df073adfd777afd4abbcf0f63e65c4479fd4` concluiu como `completed / success`. Isso confirma o build da branch, não a disponibilidade da aplicação ou a inferência real.
+- Repositório privado: `LordCrono/Nash`.
+- Branch de trabalho: `feat/session-auth`.
+- A branch `main` permanece preservada; não foi usada para estas alterações.
+- Worker Cloudflare existente: `nash`.
+- Backend: autenticação por sessão e rota de conversa com Workers AI implementadas na branch de trabalho.
+- Interface: login, chat e logout conectados à API.
+- Testes: suíte automatizada executada com sucesso no GitHub Actions em 04/11/2026.
+- Publicação: ainda não confirmada. O workflow termina com sucesso mesmo quando as credenciais não estão configuradas, pois nesse caso pula explicitamente as etapas de deploy e secrets.
+- Memória persistente, ferramentas externas e autonomia em segundo plano: ainda não implementadas.
 
-## Trabalho realizado
+## O que já foi preparado
 
-- Corrigida a referência do JavaScript no HTML para respeitar o nome real `App.js`.
-- Melhorada a documentação inicial e preenchido o roadmap.
-- Criada a branch `feat/ai-backend-foundation` a partir da branch de auditoria.
-- Preparada uma API Worker com validação de entrada e autenticação por segredo.
-- Preparado o binding Workers AI e a configuração de assets estáticos, inclusive o binding para Previews.
-- Adicionados comandos de desenvolvimento e testes automatizados.
-- Criados testes do Worker; a execução anterior teve 11 aprovados com Node.js 22 e binding de IA simulado. A suíte foi ampliada nesta revisão e precisa ser executada novamente.
-- Adicionado limite de leitura em fluxo para o corpo da requisição, além da validação antecipada de Content-Length.
-- Nenhum segredo foi adicionado ao repositório.
-- Nenhuma alteração foi feita diretamente na branch `main`.
-- Nenhum deploy manual de produção foi executado.
+- Autenticação por cookie HttpOnly, Secure e SameSite=Strict, com validade de 8 horas.
+- Validação de origem, método, formato, tamanho e histórico de mensagens.
+- Rate limit para tentativas de login.
+- Cabeçalhos de segurança e Content Security Policy.
+- Documentação de arquitetura, plano de evolução e teste de Preview.
+- Workflow de GitHub Actions para testes e Preview isolado, sem publicar em produção.
+- Segredo de sessão gerado criptograficamente durante cada publicação do Preview.
 
-## Próximas ações
+## Próxima ação humana necessária
 
-1. Abrir o detalhe do build e localizar a Preview URL da branch `feat/ai-backend-foundation`.
-2. Testar `GET /api/health` na URL de prévia e conferir se os assets carregam.
-3. Confirmar no painel se o Preview possui o binding Workers AI e o segredo `NASH_ACCESS_TOKEN`; o segredo nunca deve ser enviado pelo chat nem colocado no frontend.
-4. Definir autenticação segura para o usuário final. Não colocar um token Bearer permanente no JavaScript público.
-5. Rodar `npm test` e `npm run dev` após esta revisão.
-6. Testar uma inferência real somente depois de validar a autenticação e os bindings.
-7. Conectar a interface ao backend depois que os testes de segurança e integração passarem.
-8. Somente após os testes, avaliar integração da branch e publicação.
+Configurar os três GitHub Actions repository secrets em:
+
+https://github.com/LordCrono/Nash/settings/secrets/actions
+
+| Nome exato | Valor |
+|---|---|
+| `CLOUDFLARE_API_TOKEN` | Token de conta Cloudflare com permissão Editor limitada ao Worker existente `nash` |
+| `CLOUDFLARE_ACCOUNT_ID` | ID da conta Cloudflare já registrado no guia privado de deployment |
+| `NASH_LOGIN_PASSWORD` | Senha exclusiva, com pelo menos 12 caracteres |
+
+Não envie o token ou a senha pelo chat. Não use Global API Key nem conceda Admin. O guia detalhado está em `DEPLOYMENT.md`.
+
+Depois de salvar os três secrets, execute o workflow **NASH preview** manualmente na branch `feat/session-auth` ou faça um novo push. A URL real deve ser obtida no resumo da execução; não reutilize URLs antigas como se fossem a nova publicação.
+
+## Próxima sequência técnica após o Preview
+
+1. Confirmar que o deploy realmente ocorreu e localizar a URL gerada.
+2. Abrir a página e verificar carregamento de CSS/JS e ausência de bloqueios pela CSP.
+3. Conferir `/api/health` sem expor informações sensíveis.
+4. Testar login, persistência da sessão após recarregar, conversa, erro de IA e logout.
+5. Confirmar bindings Workers AI e rate limiter no Preview.
+6. Fazer uma conversa real em português e avaliar qualidade, latência e limites.
+7. Só então planejar memória persistente. Não adicionar banco de dados antes de validar a necessidade e o custo.
 
 ## Protocolo de retomada
 
-1. Ler este arquivo, `VISION.md`, `DECISOES.md`, `ROADMAP.md` e `BACKEND_MVP.md`.
-2. Conferir a branch e os arquivos atuais no GitHub.
-3. Identificar o último teste realmente concluído.
-4. Não presumir que uma publicação ou integração funciona sem validação.
-5. Registrar alterações, resultados e próximos passos.
-
-## Regras permanentes
-
-- Preservar o repositório privado.
-- Não publicar credenciais ou dados sensíveis.
-- Não apagar arquivos sem necessidade e sem registro.
-- Priorizar ferramentas gratuitas ou de baixo custo.
-- Pedir aprovação humana para ações sensíveis, irreversíveis ou em produção.
-- Manter a documentação coerente com o código real.
+1. Ler este arquivo e `docs/PLANO_DE_EVOLUCAO.md`.
+2. Conferir a branch e o último commit no GitHub.
+3. Conferir o último workflow e distinguir teste, deploy pulado e deploy real.
+4. Não presumir que build ou teste simulado prova funcionamento no Cloudflare.
+5. Preservar `main`; não publicar em produção sem aprovação.
+6. Registrar alterações, resultados e limitações em `REGISTRO_SESSOES.md`.
 
 Última revisão: 04/11/2026.
