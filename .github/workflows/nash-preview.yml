@@ -48,6 +48,7 @@ jobs:
         run: |
           npx wrangler preview --config wrangler.jsonc --name nash-preview-mcp --worker-name nash --ignore-base-config --json | tee preview-output.json
           PREVIEW_URL="$(grep -Eo 'https://[A-Za-z0-9.-]+\.workers\.dev' preview-output.json | tail -n 1 || true)"
+          echo "NASH_PREVIEW_URL=$PREVIEW_URL" >> "$GITHUB_ENV"
           if [ -z "$PREVIEW_URL" ]; then
             echo "::error::Wrangler did not return a recognizable Preview URL."
             exit 1
@@ -83,7 +84,6 @@ jobs:
       - name: Smoke test deployed NASH and PWA
         env:
           NASH_LOGIN_PASSWORD: ${{ secrets.NASH_LOGIN_PASSWORD }}
-          NASH_PREVIEW_URL: https://nash-preview-mcp-nash.craftg131.workers.dev
         run: |
           node --input-type=module <<'NODE'
           const base = process.env.NASH_PREVIEW_URL;
