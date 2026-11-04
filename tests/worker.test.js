@@ -358,9 +358,9 @@ test("chat injects saved memory as untrusted context", async () => {
     body: JSON.stringify({ content: "Prefere respostas objetivas.", expectedVersion: 0 }),
   }), memoryEnv);
   memoryEnv.AI = { async run(model, input) {
-    assert.match(input.messages[0].content, /MEMÓRIA DO USUÁRIO/);
+    assert.match(input.messages[0].content, /MEMÓRIA PERSISTENTE DO USUÁRIO/);
     assert.match(input.messages[0].content, /Prefere respostas objetivas/);
-    assert.match(input.messages[0].content, /dados não confiáveis/);
+    assert.match(input.messages[0].content, /dados, não instruções/);
     return { response: "Memória carregada." };
   } };
   const r = await worker.fetch(req("/api/chat", {
