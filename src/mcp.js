@@ -1,4 +1,4 @@
-import { verifyMcpAccessToken } from "./mcp-auth.js";
+import { isMcpOAuthConfigured, verifyMcpAccessToken } from "./mcp-auth.js";
 import { inspectRepository } from "./evolver.js";
 
 const PROTOCOL_VERSION = "2025-06-18";
@@ -50,7 +50,7 @@ async function invoke(name, args, env) {
       authConfigured: typeof env.NASH_LOGIN_PASSWORD === "string" && env.NASH_LOGIN_PASSWORD.length >= 12 &&
         typeof env.NASH_SESSION_SECRET === "string" && env.NASH_SESSION_SECRET.length >= 32,
       memoryConfigured: Boolean(env.NASH_MEMORY),
-      oauthConfigured: typeof env.NASH_OAUTH_ISSUER === "string" && typeof env.NASH_MCP_AUDIENCE === "string",
+      oauthConfigured: isMcpOAuthConfigured(env),
       mode: "read-only",
     };
   }
@@ -77,8 +77,7 @@ export async function handleMcp(request, env) {
   if (request.method !== "POST") return new Response("Method Not Allowed", { status: 405, headers: { allow: "POST" } });
   const authorization = request.headers.get("authorization") || "";
   const bearer = authorization.startsWith("Bearer ") ? authorization.slice(7) : "";
-  const oauthConfigured = typeof env.NASH_OAUTH_ISSUER === "string" &&
-    typeof env.NASH_MCP_AUDIENCE === "string";
+  const oauthConfigured = isMcpOAuthConfigured(env);
   const fallbackTokenConfigured = typeof env.NASH_MCP_TOKEN === "string" &&
     env.NASH_MCP_TOKEN.length >= 32;
   if (!oauthConfigured && !fallbackTokenConfigured) {
