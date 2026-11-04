@@ -47,6 +47,10 @@ function extractText(provider, data) {
     return (data.content || []).filter(item => item.type === "text")
       .map(item => item.text || "").join("\n").trim();
   }
+  if (provider === "deepseek") {
+    const content = data.choices?.[0]?.message?.content;
+    return typeof content === "string" ? content.trim() : "";
+  }
   return (data.steps || []).filter(step => step.type === "model_output")
     .flatMap(step => step.content || [])
     .filter(item => item.type === "text" && typeof item.text === "string")
