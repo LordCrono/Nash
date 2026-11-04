@@ -30,6 +30,8 @@ test("PWA shell registers its service worker", async () => {
   const html = await read("../public/index.html");
   assert.match(app, /serviceWorker\.register\("\/sw\.js"\)/);
   assert.match(html, /rel="manifest" href="\/manifest\.webmanifest"/);
+  assert.match(app, /beforeinstallprompt/);
+  assert.match(app, /Adicionar à Tela de Início/);
 });
 
 test("service worker never caches API, MCP, or OAuth traffic", async () => {
