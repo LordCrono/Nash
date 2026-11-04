@@ -1,4 +1,5 @@
-import { inspectRepository, proposeRepositoryChange, applyRepositoryProposal, redactSecrets, evaluateStudyReport } from "./evolver.js";
+import { inspectRepository, proposeRepositoryChange, proposeFromSnapshot, applyRepositoryProposal, redactSecrets, evaluateStudyReport } from "./evolver.js";
+import { verifyGitHubActionsToken } from "./github-oidc.js";
 import { dispatchPreviewDeployment } from "./control-plane.js";
 import { NashMemory } from "./memory.js";
 import { handleMcp } from "./mcp.js";
@@ -332,6 +333,31 @@ export default {
         console.error("NASH study journal route failed:", error);
         return json({ error: "Não foi possível acessar o diário de aprendizagem." }, 502);
       }
+    }
+
+
+    if (url.pathname === "/api/internal/evolution/propose") {
+      if (request.method !== "POST") return json({ error: "Método não permitido." }, 405);
+      const authorization = request.headers.get("Authorization") || "";
+      const tokenMatch = authorization.match(/^Bearer (.+)$/);
+      if (!tokenMatch) return json({ error: "Identidade temporária do GitHub Actions ausente." }, 401);
+      const identity = await verifyGitHubActionsToken(tokenMatch[1]);
+      if (!identity.valid) return json({ error: identity.reason || "Identidade do workflow não autorizada." }, 403);
+      const parsed = await readJson(request, 34000);
+      if (parsed.response) return parsed.response;
+      const goal = typeof parsed.value?.goal === "string" ? parsed.value.goal.trim() : "";
+      if (!goal || goal.length > 500) return json({ error: "Descreva a missão em até 500 caracteres." }, 400);
+      if (!env.LOGIN_RATE_LIMITER) return json({ error: "O controle de frequência não está configurado." }, 503);
+      const limit = await env.LOGIN_RATE_LIMITER.limit({ key: "nash-oidc-evolution:" + identity.claims.ref });
+      if (!limit.success) return json({ error: "Muitas missões em sequência. Aguarde um minuto." }, 429);
+      const result = await proposeFromSnapshot(env, goal, parsed.value?.files);
+      if (result.error) return json({ error: result.error }, result.status);
+      return json({
+        ...result,
+        identity: { repository: identity.claims.repository, ref: identity.claims.ref, workflowRef: identity.claims.workflowRef },
+        productionTouched: false,
+        requiresHumanReview: true,
+      });
     }
 
 
