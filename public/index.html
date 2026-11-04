@@ -87,9 +87,10 @@
           <p class="evolver-description">Ação limitada ao Preview da branch de desenvolvimento. Nunca publica em produção. Requer token GitHub Actions: write no Worker Preview.</p>
           <label class="provider-label" for="evolver-goal">Objetivo da próxima melhoria</label>
           <textarea id="evolver-goal" rows="3" maxlength="500" placeholder="Ex.: melhorar a memória do NASH sem comprometer a segurança."></textarea>
-          <button id="evolver-propose" class="evolver-button" type="button">Gerar proposta de melhoria</button>
+          <button id="evolver-execute" class="evolver-button" type="button">Autorizar NASH a executar a melhoria</button>
+          <button id="evolver-propose" class="evolver-button" type="button">Apenas gerar proposta (modo manual)</button>
           <button id="evolver-apply" class="evolver-button" type="button" hidden>Aplicar proposta em branch isolada</button>
-          <p class="evolver-description">CAPACIDADE ATUAL: análise + geração de propostas. A escrita no GitHub depende do segredo GITHUB_EVOLUTION_TOKEN no Preview. A primeira fase só permite src/memory.js, public/style.css, README.md e documentação. Cada aplicação exige sua confirmação, cria branch isolada e PR em rascunho; CI e revisão humana são obrigatórios. Produção nunca é alterada automaticamente. Ainda não existe evolução contínua em segundo plano.</p>
+          <p class="evolver-description">MODO SUPERVISIONADO: ao autorizar uma missão, NASH analisa o repositório, gera a alteração, grava os arquivos permitidos em uma branch isolada e abre um PR em rascunho. A allowlist inicial inclui módulos centrais e interface, mas exclui autenticação, segurança MCP, workflows, configurações de deploy e testes. Requer GITHUB_EVOLUTION_TOKEN com Contents: read/write e Pull requests: read/write no Preview. CI e revisão humana são obrigatórios. NASH nunca faz merge nem publica em produção. A execução ocorre quando você autoriza cada missão; não roda continuamente em segundo plano.</p>
           <pre id="evolver-output" class="evolver-output" hidden aria-live="polite"></pre>
         </section>
         <form id="chat-form" class="input-area">
