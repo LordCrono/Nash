@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import worker from "../src/index.js";
+import { redactSecrets } from "../src/evolver.js";
 
 const password = "test-password-for-nash";
 const sessionSecret = "test-session-secret-with-at-least-32-characters";
@@ -172,4 +173,18 @@ test("evolver validates focus length", async () => {
     body: JSON.stringify({ focus: "x".repeat(301) }),
   }), env);
   assert.equal(r.status, 400);
+});
+
+test("evolver redacts common API tokens and private keys before analysis", () => {
+  const source = [
+    "github_pat_123456789012345678901234567890",
+    "ghp_123456789012345678901234567890",
+    "sk-proj-123456789012345678901234567890",
+    "AIza123456789012345678901234567890",
+    "-----BEGIN PRIVATE KEY-----\\nsecret-material\\n-----END PRIVATE KEY-----",
+  ].join("\\n");
+  const redacted = redactSecrets(source);
+  assert.equal(redacted.includes("123456789012345678901234567890"), false);
+  assert.equal(redacted.includes("secret-material"), false);
+  assert.equal((redacted.match(/\\[REDACTED/g) || []).length, 5);
 });

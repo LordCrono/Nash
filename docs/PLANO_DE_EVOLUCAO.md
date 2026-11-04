@@ -6,7 +6,7 @@ Este documento separa o que já existe do que ainda é planejamento. Nenhuma eta
 
 - Interface web responsiva com tela de login, conversa e painel do NASH EVOLVER.
 - Auditoria somente leitura do repositório via `POST /api/evolution/inspect`, autenticada e limitada a arquivos permitidos.
-- Cloudflare Worker com endpoints `/api/health`, `/api/login`, `/api/session`, `/api/logout` e `/api/chat`.
+- Cloudflare Worker com endpoints `/api/health`, `/api/login`, `/api/session`, `/api/logout`, `/api/evolution/inspect` e `/api/chat`.
 - Sessão assinada com HMAC-SHA-256 em cookie HttpOnly, Secure e SameSite=Strict, validade de 8 horas.
 - Verificação de origem nas operações de escrita.
 - Limites de tamanho e validação de histórico antes da chamada ao modelo.
