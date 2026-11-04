@@ -303,6 +303,30 @@ test("evolver redacts common API tokens and private keys before analysis", () =>
 });
 
 
+test("evolver redacts additional cloud, messaging, bearer, JWT, and assignment secrets", () => {
+  const source = [
+    "AKIA1234567890ABCDEF",
+    "xoxb-123456789012-abcdefghijkl",
+    "sk_live_12345678901234567890",
+    "glpat-123456789012345678901234",
+    "Authorization: Bearer abcdefghijklmnopqrstuvwxyz123456",
+    "eyJabcdefghijk.abcdefghijk.abcdefghijk",
+    'api_key: "very-secret-value-12345"',
+    "password='another-secret-value-123'",
+  ].join("\n");
+  const redacted = redactSecrets(source);
+  for (const secret of [
+    "AKIA1234567890ABCDEF",
+    "xoxb-123456789012-abcdefghijkl",
+    "sk_live_12345678901234567890",
+    "glpat-123456789012345678901234",
+    "abcdefghijklmnopqrstuvwxyz123456",
+    "eyJabcdefghijk.abcdefghijk.abcdefghijk",
+    "very-secret-value-12345",
+    "another-secret-value-123",
+  ]) assert.equal(redacted.includes(secret), false);
+});
+
 test("evolver proposal endpoint requires an authenticated session", async () => {
   const r = await worker.fetch(req("/api/evolution/propose", {
     method: "POST", headers: { origin: "https://nash.example", "content-type": "application/json" },
