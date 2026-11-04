@@ -89,7 +89,7 @@ test("MCP endpoint refuses to start without a strong token", async () => {
   assert.equal(r.status, 503);
 });
 
-test("MCP initialize negotiates protocol and exposes read-only tools capability", async () => {
+test("MCP initialize negotiates protocol and exposes scoped tools capability", async () => {
   const r = await handleMcp(request({ jsonrpc: "2.0", id: 7, method: "initialize", params: { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "test", version: "1" } } }), { NASH_MCP_TOKEN: token });
   assert.equal(r.status, 200);
   const body = await r.json();
@@ -99,7 +99,7 @@ test("MCP initialize negotiates protocol and exposes read-only tools capability"
   assert.equal(body.result.serverInfo.name, "nash-personal-assistant");
 });
 
-test("MCP tools/list contains only health, memory read, and repository inspection", async () => {
+test("MCP tools/list exposes read tools and narrowly scoped write tools", async () => {
   const r = await handleMcp(request({ jsonrpc: "2.0", id: 8, method: "tools/list" }), { NASH_MCP_TOKEN: token });
   const body = await r.json();
   assert.deepEqual(body.result.tools.map(tool => tool.name), ["nash_health", "nash_memory_read", "nash_evolution_inspect", "nash_evolution_propose", "nash_memory_write", "nash_memory_clear"]);
@@ -120,7 +120,7 @@ test("MCP health tool returns configuration flags without secrets", async () => 
   assert.equal(JSON.stringify(body).includes(token), false);
 });
 
-test("MCP memory tool reads persisted owner memory without exposing write tools", async () => {
+test("MCP memory read returns persisted owner memory", async () => {
   const binding = memoryBinding();
   const id = binding.idFromName("nash-owner-memory");
   await binding.get(id).fetch("https://nash-memory.internal/memory", {
@@ -134,6 +134,36 @@ test("MCP memory tool reads persisted owner memory without exposing write tools"
   const body = await r.json();
   assert.equal(body.result.structuredContent.content, "SMOKE-7429");
   assert.equal(body.result.structuredContent.version, 1);
+});
+
+
+test("MCP memory save writes with optimistic version and blocks credentials", async () => {
+  const binding = memoryBinding();
+  const saved = await handleMcp(request({
+    jsonrpc: "2.0", id: 20, method: "tools/call",
+    params: { name: "nash_memory_save", arguments: { content: "Memória NASH autorizada", expectedVersion: 0 } },
+  }), { NASH_MCP_TOKEN: token, NASH_MEMORY: binding });
+  const body = await saved.json();
+  assert.equal(body.result.structuredContent.saved, true);
+  assert.equal(body.result.structuredContent.version, 1);
+
+  const rejected = await handleMcp(request({
+    jsonrpc: "2.0", id: 21, method: "tools/call",
+    params: { name: "nash_memory_save", arguments: { content: "password: \"supersecretvalue\"", expectedVersion: 1 } },
+  }), { NASH_MCP_TOKEN: token, NASH_MEMORY: binding });
+  const rejectedBody = await rejected.json();
+  assert.equal(rejectedBody.result.isError, true);
+  assert.match(rejectedBody.result.content[0].text, /credencial/);
+});
+
+test("MCP evolution proposal is explicitly not applied", async () => {
+  const r = await handleMcp(request({
+    jsonrpc: "2.0", id: 22, method: "tools/call",
+    params: { name: "nash_evolution_propose", arguments: { goal: "Melhorar documentação" } },
+  }), { NASH_MCP_TOKEN: token, AI: {}, GITHUB_READ_TOKEN: "" });
+  const body = await r.json();
+  assert.equal(body.result.isError, true);
+  assert.match(body.result.content[0].text, /acesso de leitura ao GitHub/);
 });
 
 test("MCP handles notifications without returning a JSON-RPC body", async () => {
