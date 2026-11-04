@@ -219,6 +219,8 @@ document.addEventListener("DOMContentLoaded", () => {
 
   const proposeButton = byId("evolver-propose");
   const goalInput = byId("evolver-goal");
+  const applyButton = byId("evolver-apply");
+  let pendingProposal = null;
   if (proposeButton && goalInput && evolverOutput) {
     proposeButton.addEventListener("click", async () => {
       const goal = goalInput.value.trim();
@@ -240,6 +242,8 @@ document.addEventListener("DOMContentLoaded", () => {
         const data = await response.json();
         if (response.status === 401) { showLogin("Sua sessão expirou. Entre novamente."); return; }
         if (!response.ok) throw new Error(data.error || "Não foi possível gerar a proposta.");
+        pendingProposal = data.proposal;
+        if (applyButton) applyButton.hidden = !pendingProposal.files.length;
         evolverOutput.textContent = [
           "PROPOSTA: " + data.proposal.title,
           data.proposal.summary,
@@ -249,9 +253,40 @@ document.addEventListener("DOMContentLoaded", () => {
           ...data.proposal.files.map(file => "\n===== " + file.path + " =====\n" + file.reason + "\n\n" + file.content),
         ].join("\n");
       } catch (error) {
+        pendingProposal = null;
+        if (applyButton) applyButton.hidden = true;
         evolverOutput.textContent = error.message || "Falha ao gerar proposta.";
       } finally {
         proposeButton.disabled = false;
+      }
+    });
+  }
+
+  if (applyButton && evolverOutput) {
+    applyButton.addEventListener("click", async () => {
+      if (!pendingProposal || !pendingProposal.files?.length) return;
+      if (!window.confirm("Criar uma branch isolada e abrir um PR em rascunho com esta proposta? Nenhum merge ou deploy de produção será feito.")) return;
+      applyButton.disabled = true;
+      evolverOutput.textContent += "\\n\\nNASH está criando uma branch isolada...";
+      try {
+        const response = await fetch("/api/evolution/apply", {
+          method: "POST", credentials: "same-origin",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ proposal: pendingProposal }),
+        });
+        const data = await response.json();
+        if (response.status === 401) { showLogin("Sua sessão expirou. Entre novamente."); return; }
+        if (!response.ok) throw new Error(data.error || "Não foi possível aplicar a proposta.");
+        pendingProposal = null;
+        applyButton.hidden = true;
+        evolverOutput.textContent += "\\nBRANCH CRIADA: " + data.branch +
+          "\\nCommit: " + data.commit +
+          "\\nPull request: " + (data.pullRequest?.url || "Não foi possível abrir automaticamente. Use: " + data.compareUrl) +
+          "\\nProdução alterada: NÃO\\nStatus: aguardando CI e revisão humana.";
+      } catch (error) {
+        evolverOutput.textContent += "\\nFalha: " + (error.message || "erro desconhecido");
+      } finally {
+        applyButton.disabled = false;
       }
     });
   }
