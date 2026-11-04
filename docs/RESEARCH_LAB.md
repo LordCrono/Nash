@@ -222,7 +222,7 @@ O mesmo conjunto de prompts deve ser aplicado a cada provedor, sem alterar a for
 - Criado `scripts/run-research-benchmark.js` e comando `npm run research:benchmark`.
 - Os três provedores recebem o mesmo corpus versionado, a mesma instrução de sistema e um limite de saída equivalente; as chamadas são sequenciais para reduzir concorrência e facilitar auditoria.
 - O resultado registra provedor, modelo configurado, ID do caso, estado, latência observada, texto de saída e tokens de entrada/saída quando informados pela API.
-- O benchmark não estima custo automaticamente: preços dependem do modelo e das condições comerciais vigentes. Os dados de uso ficam disponíveis para cálculo posterior com uma tabela de preços datada e verificável.
+- O custo estimado é opcional e exige taxas explícitas por milhão de tokens e data de referência, específicas para o modelo: `NASH_OPENAI_INPUT_USD_PER_MILLION`, `NASH_OPENAI_OUTPUT_USD_PER_MILLION`, `NASH_OPENAI_PRICING_DATE`; equivalentes `NASH_CLAUDE_...` e `NASH_GEMINI_...`. Sem taxas completas e data ISO, o custo permanece `null`. A estimativa não inclui descontos, cache ou encargos adicionais.
 - A avaliação de qualidade continua humana, usando as rubricas do corpus. O executor não inventa uma nota de qualidade.
 - O Gemini usa o campo de resposta `usageMetadata`; OpenAI e Anthropic usam `usage`.
 - Nenhuma chave é escrita no relatório, exibida em erros ou solicitada pelo chat. As credenciais e os IDs dos modelos são lidos somente de variáveis de ambiente locais.
@@ -233,6 +233,8 @@ O mesmo conjunto de prompts deve ser aplicado a cada provedor, sem alterar a for
 - OpenAI: `OPENAI_API_KEY` e `NASH_OPENAI_MODEL`.
 - Anthropic: `ANTHROPIC_API_KEY` e `NASH_CLAUDE_MODEL`.
 - Gemini: `GEMINI_API_KEY` e `NASH_GEMINI_MODEL`.
+- Para estimativa opcional de custo, informar também as duas taxas USD por milhão de tokens e a data ISO de preços de cada provedor; não usar taxas sem fonte e data verificáveis.
+- O relatório inclui as rubricas de cada caso e campos vazios para avaliação humana; pode ser salvo em caminho novo com `--output=CAMINHO_NOVO.json`.
 
 **Comandos:**
 - Simulação segura: `npm run research:benchmark`.
