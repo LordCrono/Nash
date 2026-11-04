@@ -12,6 +12,7 @@ Navegador
               ├── /api/session
               ├── /api/logout
               ├── /api/evolution/inspect
+              ├── /api/memory
               └── /api/chat
                     └── Workers AI
                          └── @cf/meta/llama-3.2-3b-instruct
@@ -40,9 +41,11 @@ A rota `/api/chat` aceita `provider` com os valores `cloudflare`, `openai`, `cla
 
 A rota autenticada `POST /api/evolution/inspect` lê uma lista fixa de arquivos do repositório privado usando um token GitHub com permissão Contents: Read-only. A referência analisada pode ser definida por `NASH_EVOLVER_REF`; o padrão é `feat/nash-evolver-foundation`. O conteúdo é limitado e padrões conhecidos de tokens/chaves e chaves privadas PEM são redigidos antes de enviar o snapshot ao Workers AI. O módulo não escreve no GitHub, não executa código e não publica alterações.
 
-## Persistência atual
+## Memória persistente
 
-O histórico de chat vive somente na memória JavaScript da aba. Não há banco de dados, memória server-side nem sincronização entre dispositivos.
+A rota autenticada `/api/memory` lê, salva e apaga um único documento de memória do proprietário. O armazenamento é um Durable Object com SQLite, identificado por um nome fixo de conta; as operações de escrita usam controle otimista de versão para impedir sobrescritas silenciosas. O texto salvo é limitado a 8.000 caracteres, nunca é publicado em assets e é anexado ao prompt como contexto não confiável. A interface permite carregar, editar, salvar e apagar. A conversa continua sem memória se o binding não estiver configurado ou se a leitura falhar.
+
+A configuração declara o Durable Object em `exports` e adiciona o binding em `previews.durable_objects`; a Cloudflare cria um namespace e armazenamento isolados para cada Preview. A memória só será efetivamente persistente depois que a nova versão do Preview for publicada e validada.
 
 ## Sessões e limitação atual
 
