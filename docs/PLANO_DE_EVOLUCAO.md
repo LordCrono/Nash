@@ -177,7 +177,7 @@ A memória persistente single-owner está implementada no código e coberta por 
 - Coleta latência observada e uso de tokens reportado pelas APIs.
 - Custo é estimado somente quando taxas USD por milhão de tokens e data ISO são fornecidas explicitamente por modelo; sem isso permanece nulo. Qualidade não recebe pontuação automática.
 - Chaves, IDs de modelos e taxas de preços ficam em variáveis de ambiente locais, nunca no frontend, no repositório ou no relatório.
-- O relatório exportado inclui as rubricas e campos vazios para pontuação humana, permitindo comparar qualidade sem uma nota automática não confiável.
+- O relatório exportado inclui rubricas e campos vazios de avaliação humana por resposta; comando offline calcula médias ponderadas por provedor e sinaliza falhas críticas observadas.
 - Dry-run por padrão; execução real exige confirmação explícita na linha de comando.
 - Testes com mocks verificam os contratos dos três adaptadores e a não exposição de credenciais.
 
