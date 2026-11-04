@@ -27,7 +27,7 @@ export async function verifyGitHubActionsToken(token, now = Math.floor(Date.now(
     if (claims.iss !== ISSUER || claims.aud !== AUDIENCE ||
         claims.repository !== REPOSITORY || String(claims.repository_id) !== REPOSITORY_ID ||
         claims.event_name !== "workflow_dispatch" ||
-        typeof claims.workflow_ref !== "string" || !claims.workflow_ref.startsWith(WORKFLOW_PATH) ||
+        typeof claims.workflow_ref !== "string" || claims.workflow_ref !== WORKFLOW_PATH + claims.ref ||
         !["refs/heads/feat/nash-actions-evolver", "refs/heads/main"].includes(claims.ref) ||
         !Number.isFinite(claims.exp) || claims.exp <= now ||
         (Number.isFinite(claims.nbf) && claims.nbf > now + 60) ||
