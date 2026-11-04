@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
 const read = path => readFile(new URL(path, import.meta.url), "utf8");
+const readBytes = path => readFile(new URL(path, import.meta.url));
 
 test("PWA manifest defines a standalone cloud app and icons", async () => {
   const manifest = JSON.parse(await read("../public/manifest.webmanifest"));
@@ -11,7 +12,17 @@ test("PWA manifest defines a standalone cloud app and icons", async () => {
   assert.equal(manifest.display, "standalone");
   assert.ok(manifest.icons.some(icon => icon.src === "/icons/nash-192.png" && icon.sizes === "192x192"));
   assert.ok(manifest.icons.some(icon => icon.src === "/icons/nash-512.png" && icon.sizes === "512x512"));
-  assert.match(await read("../public/index.html"), /apple-touch-icon[^>]+apple-touch-icon\\.png/);
+  assert.match(await read("../public/index.html"), /apple-touch-icon[^>]+apple-touch-icon\.png/);
+});
+
+
+test("PWA icons are valid PNG files with the required dimensions", async () => {
+  for (const [path, size] of [["../public/icons/nash-192.png", 192], ["../public/icons/nash-512.png", 512], ["../public/icons/apple-touch-icon.png", 180]]) {
+    const bytes = await readBytes(path);
+    assert.deepEqual([...bytes.subarray(0, 8)], [137, 80, 78, 71, 13, 10, 26, 10]);
+    assert.equal(bytes.readUInt32BE(16), size);
+    assert.equal(bytes.readUInt32BE(20), size);
+  }
 });
 
 test("PWA shell registers its service worker", async () => {
