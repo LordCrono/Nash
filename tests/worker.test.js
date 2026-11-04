@@ -29,6 +29,13 @@ function memoryBinding(initialContent = "") {
     storage: {
       async get(key) { return data.get(key); },
       async put(key, value) { data.set(key, structuredClone(value)); },
+      async transaction(callback) {
+        const result = await callback({
+          get: async key => data.get(key),
+          put: async (key, value) => data.set(key, structuredClone(value)),
+        });
+        return result;
+      },
     },
   }, {});
   return {
@@ -659,7 +666,7 @@ test("control plane dispatches only the fixed Preview workflow and branch", asyn
   assert.equal(requestUrl, "https://api.github.com/repos/LordCrono/Nash/actions/workflows/nash-preview.yml/dispatches");
   assert.equal(requestOptions.method, "POST");
   assert.equal(requestOptions.headers.authorization, "Bearer test-actions-token-with-enough-length");
-  assert.deepEqual(JSON.parse(requestOptions.body), { ref: "feat/nash-evolver-foundation" });
+  assert.deepEqual(JSON.parse(requestOptions.body), { ref: "feat/nash-chatgpt-mcp" });
   const body = await r.json();
   assert.equal(body.accepted, true);
   assert.equal(body.productionTouched, false);
