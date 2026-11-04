@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - feat/nash-evolver-foundation
+      - feat/nash-chatgpt-mcp
   pull_request:
     branches:
       - feat/session-auth
