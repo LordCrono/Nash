@@ -263,7 +263,7 @@ export default {
         operations: {
           persistentJobQueue: false,
           checkpointRecovery: false,
-          autonomousPullRequest: "requires_github_actions_pull_request_permission",
+          autonomousPullRequest: "not_verified",
           productionDeployment: false,
         },
         memory: {
