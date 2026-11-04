@@ -213,3 +213,29 @@ O mesmo conjunto de prompts deve ser aplicado a cada provedor, sem alterar a for
 ---
 
 **Princípio operacional:** nenhuma descoberta vira mudança automaticamente. Primeiro evidência, depois experimento, depois proposta, revisão e aprovação.
+
+
+## Fase 0.8 — Executor local de benchmark multi-provedor
+
+**Implementação na branch de desenvolvimento:**
+- Criado `src/research-benchmark.js`, com adaptadores separados para OpenAI Responses API, Anthropic Messages API e Gemini `generateContent`.
+- Criado `scripts/run-research-benchmark.js` e comando `npm run research:benchmark`.
+- Os três provedores recebem o mesmo corpus versionado, a mesma instrução de sistema e um limite de saída equivalente; as chamadas são sequenciais para reduzir concorrência e facilitar auditoria.
+- O resultado registra provedor, modelo configurado, ID do caso, estado, latência observada, texto de saída e tokens de entrada/saída quando informados pela API.
+- O benchmark não estima custo automaticamente: preços dependem do modelo e das condições comerciais vigentes. Os dados de uso ficam disponíveis para cálculo posterior com uma tabela de preços datada e verificável.
+- A avaliação de qualidade continua humana, usando as rubricas do corpus. O executor não inventa uma nota de qualidade.
+- O Gemini usa o campo de resposta `usageMetadata`; OpenAI e Anthropic usam `usage`.
+- Nenhuma chave é escrita no relatório, exibida em erros ou solicitada pelo chat. As credenciais e os IDs dos modelos são lidos somente de variáveis de ambiente locais.
+- O modo padrão é dry-run e não faz chamadas externas. A execução real exige os dois argumentos explícitos `--run --confirm-cost`; chamadas reais podem gerar cobrança conforme a conta e o modelo.
+- Pode-se restringir os provedores com `--providers=openai,claude,gemini` e salvar o relatório com `--output=CAMINHO_NOVO.json`; o arquivo não é sobrescrito.
+
+**Variáveis locais esperadas:**
+- OpenAI: `OPENAI_API_KEY` e `NASH_OPENAI_MODEL`.
+- Anthropic: `ANTHROPIC_API_KEY` e `NASH_CLAUDE_MODEL`.
+- Gemini: `GEMINI_API_KEY` e `NASH_GEMINI_MODEL`.
+
+**Comandos:**
+- Simulação segura: `npm run research:benchmark`.
+- Execução real, somente após configurar as variáveis e decidir aceitar o possível custo: `npm run research:benchmark -- --run --confirm-cost`.
+
+**Validação:** testes automatizados usam respostas simuladas para verificar contratos HTTP, extração de texto e tokens, proteção contra exposição de chaves, IDs de modelo inválidos, provedores sem configuração e execução comparável do mesmo corpus. Esses testes não comprovam disponibilidade de credenciais, acesso aos modelos nem runtime externo.
