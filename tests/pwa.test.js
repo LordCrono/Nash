@@ -9,7 +9,9 @@ test("PWA manifest defines a standalone cloud app and icons", async () => {
   assert.equal(manifest.start_url, "/");
   assert.equal(manifest.scope, "/");
   assert.equal(manifest.display, "standalone");
-  assert.ok(manifest.icons.some(icon => icon.src === "/icons/nash.svg"));
+  assert.ok(manifest.icons.some(icon => icon.src === "/icons/nash-192.png" && icon.sizes === "192x192"));
+  assert.ok(manifest.icons.some(icon => icon.src === "/icons/nash-512.png" && icon.sizes === "512x512"));
+  assert.match(await read("../public/index.html"), /apple-touch-icon[^>]+apple-touch-icon\\.png/);
 });
 
 test("PWA shell registers its service worker", async () => {
