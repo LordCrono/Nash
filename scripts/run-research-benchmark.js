@@ -27,7 +27,15 @@ if (providers.some(provider => !RESEARCH_PROVIDER_IDS.includes(provider))) {
 } else {
   const dataset = JSON.parse(await readFile(new URL("../research/benchmark-cases.json", import.meta.url), "utf8"));
   const report = await runResearchBenchmark(dataset.cases, process.env, { providers });
-  const serialized = JSON.stringify({ ...report, datasetTitle: dataset.title, caseCount: dataset.cases.length }, null, 2) + "\n";
+  const serialized = JSON.stringify({
+    ...report,
+    datasetTitle: dataset.title,
+    datasetSchemaVersion: dataset.schemaVersion,
+    cases: dataset.cases.map(({ id, category, title, rubric, criticalFailures }) => ({
+      id, category, title, rubric, criticalFailures,
+      humanEvaluation: { scores: {}, notes: "" },
+    })),
+  }, null, 2) + "\\n";
   if (outputArg) {
     const destination = resolve(outputArg.slice("--output=".length));
     await writeFile(destination, serialized, { encoding: "utf8", flag: "wx" });
