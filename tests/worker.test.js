@@ -29,7 +29,7 @@ function memoryBinding() {
   }, {});
   return {
     idFromName(name) { return name; },
-    get() { return { fetch: request => instance.fetch(request) }; },
+    get() { return { fetch: (input, init) => instance.fetch(new Request(input, init)) }; },
   };
 }
 
@@ -488,7 +488,7 @@ test("control plane hides GitHub error details", async t => {
   const r = await worker.fetch(req("/api/control/preview-deploy", {
     method: "POST",
     headers: { origin: "https://nash.example", cookie: await login() },
-  }), { ...env, GITHUB_ACTIONS_TOKEN: "test-actions-token-with-enough-length" });
+  }), { ...env, NASH_CONTROL_ENABLED: "true", GITHUB_ACTIONS_TOKEN: "test-actions-token-with-enough-length" });
   assert.equal(r.status, 502);
   assert.match((await r.json()).error, /Actions: write/);
 });
