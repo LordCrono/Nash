@@ -1,4 +1,5 @@
 name: NASH Autonomous Evolution
+# Generated changes are restricted to UI/docs and require human review.
 
 on:
   push:
