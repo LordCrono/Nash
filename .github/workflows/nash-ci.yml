@@ -6,7 +6,7 @@ on:
       - feat/nash-evolver-foundation
   pull_request:
     branches:
-      - feat/nash-evolver-foundation
+      - feat/session-auth
   workflow_dispatch:
 
 permissions:
