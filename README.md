@@ -63,3 +63,10 @@ A configuração usa `wrangler.jsonc` e `npx wrangler preview`, criando o Previe
 ## Princípios
 
 Começar com recursos mínimos, priorizar soluções gratuitas ou de baixo custo, manter o controle humano sobre ações sensíveis e nunca confundir funcionalidades planejadas com funcionalidades implementadas.
+
+
+## Controle remoto seguro do Preview
+
+O NASH pode solicitar uma execução do workflow `nash-preview.yml` pelo endpoint autenticado `POST /api/control/preview-deploy`. O endpoint não aceita nomes de workflow, branches, comandos ou parâmetros fornecidos pelo modelo/usuário: ele dispara exclusivamente o workflow de Preview na branch `feat/nash-evolver-foundation`. A publicação de produção, exclusão de Workers e leitura/alteração de secrets não fazem parte dessa interface.
+
+Para habilitar o controle remoto, configure no Worker **Preview** um secret chamado `GITHUB_ACTIONS_TOKEN` com token fine-grained limitado ao repositório `LordCrono/Nash` e permissão **Actions: Read and write**. Não use esse token na produção. Configure também a variável do repositório `NASH_PREVIEW_ENABLED=true` para permitir que o workflow execute o deploy. O token nunca deve ser enviado ao chat, ao frontend ou commitado no repositório. O endpoint exige sessão autenticada, same-origin e rate limit. A resposta HTTP 202 significa apenas que o GitHub aceitou o dispatch; o sucesso real deve ser confirmado em GitHub Actions → NASH Preview.
