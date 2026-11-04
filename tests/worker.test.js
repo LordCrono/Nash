@@ -179,10 +179,45 @@ test("chat rejects an unknown AI provider", async () => {
   const r = await worker.fetch(req("/api/chat", { method: "POST", headers: { origin: "https://nash.example", cookie: await login(), "content-type": "application/json" }, body: JSON.stringify({ messages, provider: "unknown" }) }), env);
   assert.equal(r.status, 400);
 });
+test("chat reports DeepSeek as unconfigured without exposing secrets", async () => {
+  const r = await worker.fetch(req("/api/chat", { method: "POST", headers: { origin: "https://nash.example", cookie: await login(), "content-type": "application/json" }, body: JSON.stringify({ messages, provider: "deepseek" }) }), env);
+  assert.equal(r.status, 503);
+  assert.deepEqual(await r.json(), { error: "Esse provedor ainda não está configurado no servidor." });
+});
+
 test("chat reports an external provider as unconfigured without exposing secrets", async () => {
   const r = await worker.fetch(req("/api/chat", { method: "POST", headers: { origin: "https://nash.example", cookie: await login(), "content-type": "application/json" }, body: JSON.stringify({ messages, provider: "claude" }) }), env);
   assert.equal(r.status, 503);
   assert.deepEqual(await r.json(), { error: "Esse provedor ainda não está configurado no servidor." });
+});
+
+test("DeepSeek Chat Completions adapter uses bearer auth and parses the selected model", async t => {
+  let requestBody;
+  t.mock.method(globalThis, "fetch", async (url, options) => {
+    assert.equal(String(url), "https://api.deepseek.com/chat/completions");
+    assert.equal(options.headers.authorization, "Bearer test-deepseek-api-key");
+    requestBody = JSON.parse(options.body);
+    return Response.json({
+      choices: [{ message: { role: "assistant", content: "DeepSeek funcionando." } }],
+    });
+  });
+  const r = await worker.fetch(req("/api/chat", {
+    method: "POST",
+    headers: { origin: "https://nash.example", cookie: await login(), "content-type": "application/json" },
+    body: JSON.stringify({ messages, provider: "deepseek" }),
+  }), { ...env, DEEPSEEK_API_KEY: "test-deepseek-api-key" });
+  assert.equal(r.status, 200);
+  assert.deepEqual(await r.json(), {
+    reply: "DeepSeek funcionando.",
+    model: "deepseek-flash",
+    provider: "deepseek",
+    memory: { state: "unavailable", reason: "binding_missing" },
+  });
+  assert.equal(requestBody.model, "deepseek-flash");
+  assert.match(requestBody.messages[0].content, /Você é NASH/);
+  assert.deepEqual(requestBody.messages.slice(1), messages);
+  assert.equal(requestBody.max_tokens, 700);
+  assert.equal(requestBody.stream, false);
 });
 
 test("Gemini Interactions adapter separates system instructions and parses model output", async t => {

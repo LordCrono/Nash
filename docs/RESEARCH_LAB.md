@@ -143,6 +143,22 @@ Após os commits de documentação do Research Lab, o workflow NASH Preview foi 
 
 - Nenhuma chamada real foi comprovada nesta auditoria; depende de `ANTHROPIC_API_KEY` válida e configurada no Preview.
 
+### 5.6 DeepSeek
+
+**DOCUMENTADO**
+
+- A API oficial oferece Chat Completions em `POST https://api.deepseek.com/chat/completions`, com autenticação Bearer e mensagens `system`/`user`.
+- A referência oficial consultada lista os modelos `deepseek-flash` e `deepseek-v4-pro`; o endpoint retorna `choices[0].message.content` e uso em `usage.prompt_tokens`/`completion_tokens`.
+- O NASH usa `deepseek-flash` como padrão configurável, sem presumir que o modelo permaneça disponível; o operador pode definir `NASH_DEEPSEEK_MODEL`.
+
+**TESTE SIMULADO**
+
+- O adaptador de chat e o benchmark verificam endpoint, autenticação, modelo, mensagens, extração de texto e uso de tokens com respostas simuladas.
+
+**NÃO VERIFICADO**
+
+- Nenhuma chamada real foi comprovada; depende de `DEEPSEEK_API_KEY` válida e configurada como secret no Preview.
+
 ### 5.5 Google Gemini
 
 **DOCUMENTADO**
@@ -218,25 +234,27 @@ O mesmo conjunto de prompts deve ser aplicado a cada provedor, sem alterar a for
 ## Fase 0.8 — Executor local de benchmark multi-provedor
 
 **Implementação na branch de desenvolvimento:**
-- Criado `src/research-benchmark.js`, com adaptadores separados para OpenAI Responses API, Anthropic Messages API e Gemini Interactions API.
+- Criado `src/research-benchmark.js`, com adaptadores separados para OpenAI Responses API, Anthropic Messages API, Gemini Interactions API e DeepSeek Chat Completions API.
 - Criado `scripts/run-research-benchmark.js` e comando `npm run research:benchmark`.
-- Os três provedores recebem o mesmo corpus versionado, a mesma instrução de sistema e um limite de saída equivalente; as chamadas são sequenciais para reduzir concorrência e facilitar auditoria.
+- Os quatro provedores recebem o mesmo corpus versionado, a mesma instrução de sistema e um limite de saída equivalente; as chamadas são sequenciais para reduzir concorrência e facilitar auditoria.
 - O resultado registra provedor, modelo configurado, ID do caso, estado, latência observada, texto de saída e tokens de entrada/saída quando informados pela API.
-- O custo estimado é opcional e exige taxas explícitas por milhão de tokens e data de referência, específicas para o modelo: `NASH_OPENAI_INPUT_USD_PER_MILLION`, `NASH_OPENAI_OUTPUT_USD_PER_MILLION`, `NASH_OPENAI_PRICING_DATE`; equivalentes `NASH_CLAUDE_...` e `NASH_GEMINI_...`. Sem taxas completas e data ISO, o custo permanece `null`. A estimativa não inclui descontos, cache ou encargos adicionais.
+- O custo estimado é opcional e exige taxas explícitas por milhão de tokens e data de referência, específicas para o modelo: `NASH_OPENAI_INPUT_USD_PER_MILLION`, `NASH_OPENAI_OUTPUT_USD_PER_MILLION`, `NASH_OPENAI_PRICING_DATE`; equivalentes `NASH_CLAUDE_...`, `NASH_GEMINI_...` e `NASH_DEEPSEEK_...`. Sem taxas completas e data ISO, o custo permanece `null`. A estimativa não inclui descontos, cache ou encargos adicionais.
 - A avaliação de qualidade continua humana, usando as rubricas do corpus. O executor não inventa uma nota de qualidade.
-- O Gemini usa `steps` para a saída e `usage.total_input_tokens/total_output_tokens` para uso; OpenAI e Anthropic usam `usage`.
+- O Gemini usa `steps` para a saída e `usage.total_input_tokens/total_output_tokens`; DeepSeek usa `choices[0].message.content` e `usage.prompt_tokens/completion_tokens`; OpenAI e Anthropic usam seus respectivos formatos `usage`.
 - Nenhuma chave é escrita no relatório, exibida em erros ou solicitada pelo chat. As credenciais e os IDs dos modelos são lidos somente de variáveis de ambiente locais.
 - O modo padrão é dry-run e não faz chamadas externas. A execução real exige os dois argumentos explícitos `--run --confirm-cost`; chamadas reais podem gerar cobrança conforme a conta e o modelo.
-- Pode-se restringir os provedores com `--providers=openai,claude,gemini` e salvar o relatório com `--output=CAMINHO_NOVO.json`; o arquivo não é sobrescrito.
+- Pode-se restringir os provedores com `--providers=openai,claude,gemini,deepseek` e salvar o relatório com `--output=CAMINHO_NOVO.json`; o arquivo não é sobrescrito.
 
 **Variáveis locais esperadas:**
 - OpenAI: `OPENAI_API_KEY` e `NASH_OPENAI_MODEL`.
 - Anthropic: `ANTHROPIC_API_KEY` e `NASH_CLAUDE_MODEL`.
 - Gemini: `GEMINI_API_KEY` e `NASH_GEMINI_MODEL`.
+- DeepSeek: `DEEPSEEK_API_KEY` e `NASH_DEEPSEEK_MODEL` (padrão `deepseek-flash`).
 - Para estimativa opcional de custo, informar taxas e data ISO específicas do modelo:
   - OpenAI: `NASH_OPENAI_INPUT_USD_PER_MILLION`, `NASH_OPENAI_OUTPUT_USD_PER_MILLION`, `NASH_OPENAI_PRICING_DATE`.
   - Anthropic: `NASH_CLAUDE_INPUT_USD_PER_MILLION`, `NASH_CLAUDE_OUTPUT_USD_PER_MILLION`, `NASH_CLAUDE_PRICING_DATE`.
   - Gemini: `NASH_GEMINI_INPUT_USD_PER_MILLION`, `NASH_GEMINI_OUTPUT_USD_PER_MILLION`, `NASH_GEMINI_PRICING_DATE`.
+  - DeepSeek: `NASH_DEEPSEEK_INPUT_USD_PER_MILLION`, `NASH_DEEPSEEK_OUTPUT_USD_PER_MILLION`, `NASH_DEEPSEEK_PRICING_DATE`.
   - Não usar taxas sem fonte e data verificáveis; a estimativa não contempla cache, descontos ou encargos adicionais.
 - O relatório inclui as rubricas de cada caso e campos vazios `humanEvaluation.scores` e `humanEvaluation.criticalFailuresObserved` em cada resposta concluída. Preencha as notas de 1 a 5 por ID de critério e liste somente falhas críticas observadas exatamente como descritas no corpus.
 - O comando offline `npm run research:benchmark -- --score=ARQUIVO.json` calcula a média ponderada de cada caso (nota de 1 a 5 multiplicada pelo peso do critério, dividida pela soma dos pesos), depois calcula a média dos casos pontuados por provedor. Lista casos sem nota, rejeita IDs de critério/falhas desconhecidos e sinaliza falhas críticas; não faz chamadas externas. Falha crítica fica destacada separadamente e não é escondida pela média numérica.
@@ -252,6 +270,7 @@ O mesmo conjunto de prompts deve ser aplicado a cada provedor, sem alterar a for
 - OpenAI Responses API: https://developers.openai.com/api/reference/resources/responses/methods/create
 - Anthropic Messages API: https://platform.claude.com/docs/en/api/messages/create
 - Gemini Interactions API: https://ai.google.dev/gemini-api/docs/interactions-overview
+- DeepSeek Chat Completions API: https://api-docs.deepseek.com/api/create-chat-completion/
 - Gemini modelos e IDs: https://ai.google.dev/gemini-api/docs/models
 
 Os IDs de modelo são configurados pelo operador; o benchmark não presume que um nome de modelo permaneça disponível nem seleciona um modelo pago automaticamente.

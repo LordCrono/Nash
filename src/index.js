@@ -9,6 +9,7 @@ const PROVIDER_CONFIG = {
   openai: { key: "OPENAI_API_KEY", modelKey: "NASH_OPENAI_MODEL", model: "gpt-6-astra" },
   claude: { key: "ANTHROPIC_API_KEY", modelKey: "NASH_CLAUDE_MODEL", model: "claude-opus-5-5" },
   gemini: { key: "GEMINI_API_KEY", modelKey: "NASH_GEMINI_MODEL", model: "gemini-3.8-flash" },
+  deepseek: { key: "DEEPSEEK_API_KEY", modelKey: "NASH_DEEPSEEK_MODEL", model: "deepseek-flash" },
 };
 
 async function callExternalProvider(provider, messages, env, systemPrompt = SYSTEM_PROMPT) {
@@ -29,6 +30,10 @@ async function callExternalProvider(provider, messages, env, systemPrompt = SYST
     headers.authorization = "Bearer " + env[config.key];
     headers["anthropic-version"] = "2026-10-21";
     body = { model, system: systemPrompt, messages, max_tokens: 700 };
+  } else if (provider === "deepseek") {
+    endpoint = "https://api.deepseek.com/chat/completions";
+    headers.authorization = "Bearer " + env[config.key];
+    body = { model, messages: [{ role: "system", content: systemPrompt }, ...messages], max_tokens: 700, stream: false };
   } else {
     endpoint = "https://generativelanguage.googleapis.com/v1beta/interactions";
     headers["x-goog-api-key"] = env[config.key];
@@ -52,6 +57,8 @@ async function callExternalProvider(provider, messages, env, systemPrompt = SYST
       .filter(item => item.type === "output_text").map(item => item.text || "").join("\n").trim();
   } else if (provider === "claude") {
     answer = (data.content || []).filter(item => item.type === "text").map(item => item.text || "").join("\n").trim();
+  } else if (provider === "deepseek") {
+    answer = typeof data.choices?.[0]?.message?.content === "string" ? data.choices[0].message.content.trim() : "";
   } else {
     answer = (data.steps || []).filter(step => step.type === "model_output")
       .flatMap(step => step.content || []).filter(item => item.type === "text")

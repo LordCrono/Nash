@@ -5,10 +5,12 @@ on:
     branches:
       - feat/nash-evolver-foundation
       - feat/nash-chatgpt-mcp
+      - feat/deepseek-provider
       - "nash/evolution/**"
   pull_request:
     branches:
       - feat/session-auth
+      - feat/deepseek-provider
       - feat/nash-evolver-foundation
       - feat/nash-chatgpt-mcp
   workflow_dispatch:

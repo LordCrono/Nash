@@ -22,7 +22,7 @@ Este documento separa o que já existe do que ainda é planejamento. Nenhuma eta
 - Verificação de origem nas operações de escrita.
 - Limites de tamanho e validação de histórico antes da chamada ao modelo.
 - Rate limiter por IP de conexão.
-- Adaptadores iniciais para Workers AI, OpenAI Responses API, Anthropic Messages API e Gemini Interactions API.
+- Adaptadores iniciais para Workers AI, OpenAI Responses API, Anthropic Messages API, Gemini Interactions API e DeepSeek Chat Completions API.
 - Seletor de provedor na interface; credenciais externas permanecem somente nos secrets do Worker.
 - A seleção multi-provedor é manual; ainda não há colaboração automática, votação ou consenso entre modelos.
 - Workers AI com o modelo inicial `@cf/meta/llama-3.2-3b-instruct`.
@@ -179,6 +179,17 @@ A memória persistente single-owner está implementada no código e coberta por 
 - Chaves, IDs de modelos e taxas de preços ficam em variáveis de ambiente locais, nunca no frontend, no repositório ou no relatório.
 - O relatório exportado inclui rubricas e campos vazios de avaliação humana por resposta; comando offline calcula médias ponderadas por provedor e sinaliza falhas críticas observadas.
 - Dry-run por padrão; execução real exige confirmação explícita na linha de comando.
-- Testes com mocks verificam os contratos dos três adaptadores e a não exposição de credenciais.
+- Testes com mocks verificam os contratos dos quatro adaptadores e a não exposição de credenciais.
 
 **Aceite:** dry-run não faz chamadas externas; testes automatizados validam os adaptadores simulados; um benchmark real só será considerado concluído depois de executado com credenciais autorizadas e avaliação humana das respostas.
+
+
+## Fase 0.9 — Provedor DeepSeek
+
+- DeepSeek adicionado ao seletor de motor de IA do chat.
+- Adaptador do Worker usa Chat Completions API, chave `DEEPSEEK_API_KEY` e modelo padrão configurável `NASH_DEEPSEEK_MODEL` (`deepseek-flash`).
+- Research Benchmark inclui adaptador DeepSeek no mesmo corpus, coleta latência, texto e tokens, e permite estimativa de custo somente com taxas e data fornecidas pelo operador.
+- Workflow de Preview sincroniza opcionalmente `DEEPSEEK_API_KEY` sem expor o valor nos logs ou no frontend.
+- Testes simulados cobrem autenticação, formato de mensagens, extração de resposta e comportamento sem chave.
+
+**Limite:** o provedor só responderá no Preview depois que `DEEPSEEK_API_KEY` for configurada como secret no GitHub Actions e o workflow de Preview for executado. Nenhuma chave foi criada ou configurada nesta alteração; chamadas reais podem gerar cobrança.
