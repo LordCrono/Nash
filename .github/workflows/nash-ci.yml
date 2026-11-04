@@ -15,6 +15,7 @@ on:
       - feat/nash-evolver-foundation
       - feat/nash-chatgpt-mcp
       - feat/nash-actions-evolver
+      - feat/nash-oidc-evolution
   workflow_dispatch:
 
 permissions:
