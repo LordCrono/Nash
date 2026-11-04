@@ -55,6 +55,9 @@
           </div>
           <p class="evolver-description">O NASH pode inspecionar seu próprio código e propor a próxima melhoria. Nesta etapa, ele não altera arquivos.</p>
           <button id="evolver-inspect" class="evolver-button" type="button">Analisar minha própria estrutura</button>
+          <label class="provider-label" for="evolver-goal">Objetivo da próxima melhoria</label>
+          <textarea id="evolver-goal" rows="3" maxlength="500" placeholder="Ex.: melhorar a memória do NASH sem comprometer a segurança."></textarea>
+          <button id="evolver-propose" class="evolver-button" type="button">Gerar proposta de melhoria (sem aplicar)</button>
           <pre id="evolver-output" class="evolver-output" hidden aria-live="polite"></pre>
         </section>
         <form id="chat-form" class="input-area">
