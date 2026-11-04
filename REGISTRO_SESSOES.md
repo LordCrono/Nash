@@ -33,11 +33,35 @@ Este documento mantém o histórico cronológico do desenvolvimento do NASH. Reg
 - A integração com IA, memória persistente e módulos autônomos não foi implementada.
 - Nenhum deploy foi executado.
 
+## Sessão 003 — Fundação experimental do backend de IA
+
+**Data:** 04/11/2026
+
+**Atividades**
+- Criada a branch `feat/ai-backend-foundation` a partir da branch de auditoria.
+- Preparado `src/index.js` com rota `POST /api/chat`, validação de dados e autenticação por segredo.
+- Preparado `wrangler.jsonc` com assets estáticos, roteamento de API e binding Workers AI.
+- Criado `.assetsignore` para impedir publicação de documentação, configuração e código do servidor como assets públicos.
+- Criado `BACKEND_MVP.md` com arquitetura, requisitos de segurança e critérios de teste.
+- Atualizados README, roadmap e próximos passos.
+
+**Decisões**
+- Usar inicialmente Cloudflare Workers AI para evitar uma chave externa de provedor na primeira prova de conceito.
+- Manter o modelo substituível e as credenciais fora do frontend e do repositório.
+- Não conectar a interface nem publicar antes de validar a autenticação e as configurações do ambiente.
+
+**Testes e limites**
+- Os arquivos foram gravados no GitHub, mas ainda não foram executados com Wrangler.
+- A inferência real ainda não foi testada.
+- O binding AI e o segredo `NASH_ACCESS_TOKEN` ainda precisam ser configurados no Cloudflare.
+- Nenhum deploy foi executado.
+- A branch `main` permanece intacta.
+
 **Próximos passos**
-- Verificar os arquivos na branch de correção.
-- Testar a interface e os caminhos dos arquivos.
-- Inspecionar a configuração Cloudflare.
-- Planejar a conexão segura com um provedor de IA.
+- Revisar os arquivos da branch.
+- Confirmar o comportamento de assets e rotas no Cloudflare.
+- Configurar os recursos do Worker e testar a API protegida.
+- Só então integrar a interface.
 
 ---
 
