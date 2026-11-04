@@ -1,5 +1,6 @@
 name: NASH Autonomous Evolution
 # Generated changes are restricted to UI/docs and require human review.
+# Automated tests must pass before any generated branch is offered for review.
 
 on:
   push:
