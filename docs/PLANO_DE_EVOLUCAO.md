@@ -115,5 +115,6 @@ Ainda não existem memória persistente no servidor, ferramentas gerais, tarefas
 - Implementado no código da branch: endpoint autenticado para solicitar somente o workflow de Preview, em uma branch fixa.
 - O token de dispatch é separado do token de leitura do Evolver e não fica no frontend.
 - A rota não oferece comandos arbitrários, publicação de produção ou operações de gestão de secrets.
-- Ainda depende de configurar `NASH_CONTROL_ENABLED=true` e `GITHUB_ACTIONS_TOKEN` (Actions: Read and write) somente no Worker Preview, além de `NASH_PREVIEW_ENABLED=true` no repositório.
+- `NASH_CONTROL_ENABLED=true` está definido exclusivamente em `previews.vars` no `wrangler.jsonc`; o workflow injeta `GITHUB_ACTIONS_TOKEN` como secret somente no Preview quando o secret do GitHub Actions existe.
+ - Ainda depende de configurar `GITHUB_ACTIONS_TOKEN` (Actions: Read and write) nos GitHub Actions secrets e `NASH_PREVIEW_ENABLED=true` nas variáveis do repositório.
 - O retorno 202 não substitui a inspeção do resultado e dos logs do GitHub Actions.
