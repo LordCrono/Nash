@@ -30,7 +30,7 @@ async function callExternalProvider(provider, messages, env, systemPrompt = SYST
   } else {
     endpoint = "https://generativelanguage.googleapis.com/v1beta/interactions";
     headers["x-goog-api-key"] = env[config.key];
-    body = { model, input: systemPrompt + "\n\n" + transcript, store: false, generation_config: { max_output_tokens: 700 } };
+    body = { model, system_instruction: systemPrompt, input: transcript, store: false, generation_config: { max_output_tokens: 700 } };
   }
 
   const response = await fetch(endpoint, {
