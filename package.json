@@ -6,7 +6,8 @@
   "scripts": {
     "dev": "npx wrangler dev",
     "test": "node --test",
-    "deploy": "npx wrangler deploy"
+    "deploy": "npx wrangler deploy",
+    "research:benchmark": "node scripts/run-research-benchmark.js"
   },
   "engines": {
     "node": ">=20"
