@@ -12,6 +12,7 @@ O modelo inicial é `@cf/meta/llama-3.2-3b-instruct`. Os testes automatizados us
 
 - [Arquitetura atual](docs/ARQUITETURA.md)
 - [NASH Research Lab — protocolo e auditoria inicial](docs/RESEARCH_LAB.md)
+- [Corpus inicial de benchmark dos modelos](research/benchmark-cases.json)
 - [Plano de evolução](docs/PLANO_DE_EVOLUCAO.md)
 - [Guia de validação do Preview](docs/GUIA_DE_TESTE_PREVIEW.md)
 - [Histórico da fundação do backend](BACKEND_MVP.md)
