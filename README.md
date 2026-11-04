@@ -36,7 +36,7 @@ A lógica do Worker possui 11 testes automatizados locais, executáveis com `npm
 
 A configuração Wrangler foi preparada para servir os arquivos estáticos da raiz e encaminhar `/api/*` ao Worker. O código do servidor, a configuração, os testes e a documentação são excluídos dos assets públicos.
 
-A publicação depende de validar a integração GitHub/Cloudflare, configurar o binding Workers AI e criar o segredo `NASH_ACCESS_TOKEN`. Não executar deploy antes dessas verificações.
+A publicação depende de validar a integração GitHub/Cloudflare, configurar o binding Workers AI e criar o segredo `NASH_ACCESS_TOKEN`. Não executar deploy manual antes dessas verificações. Também é necessário confirmar se o push de branches não principais gera previews automáticos.
 
 ## Princípios
 
