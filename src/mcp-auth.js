@@ -1,0 +1,66 @@
+function decodeBase64Url(value) {
+  const normalized = value.replace(/-/g, "+").replace(/_/g, "/");
+  const padded = normalized + "=".repeat((4 - normalized.length % 4) % 4);
+  const binary = atob(padded);
+  return Uint8Array.from(binary, char => char.charCodeAt(0));
+}
+
+function parseSegment(value) {
+  return JSON.parse(new TextDecoder().decode(decodeBase64Url(value)));
+}
+
+export async function verifyMcpAccessToken(token, env, fetcher = fetch) {
+  const issuer = env.NASH_OAUTH_ISSUER;
+  const audience = env.NASH_MCP_AUDIENCE;
+  if (typeof issuer !== "string" || !issuer.startsWith("https://") ||
+      typeof audience !== "string" || !audience.startsWith("https://")) return false;
+
+  const parts = token.split(".");
+  if (parts.length !== 3) return false;
+
+  let header, claims;
+  try {
+    header = parseSegment(parts[0]);
+    claims = parseSegment(parts[1]);
+  } catch { return false; }
+  if (header.alg !== "RS256" || typeof header.kid !== "string" ||
+      claims.iss !== issuer || !Array.isArray(claims.aud) && claims.aud !== audience ||
+      Array.isArray(claims.aud) && !claims.aud.includes(audience)) return false;
+
+  const now = Math.floor(Date.now() / 1000);
+  if (!Number.isSafeInteger(claims.exp) || claims.exp <= now ||
+      claims.nbf !== undefined && (!Number.isSafeInteger(claims.nbf) || claims.nbf > now)) return false;
+  const scopes = typeof claims.scope === "string" ? claims.scope.split(/\\s+/) :
+    Array.isArray(claims.scp) ? claims.scp : [];
+  if (!scopes.includes("nash:read")) return false;
+
+  let jwksResponse;
+  try {
+    const jwksUrl = new URL(".well-known/jwks.json", issuer);
+    jwksResponse = await fetcher(jwksUrl);
+  } catch { return false; }
+  if (!jwksResponse.ok) return false;
+  let jwks;
+  try { jwks = await jwksResponse.json(); } catch { return false; }
+  const jwk = Array.isArray(jwks.keys) ? jwks.keys.find(key => key.kid === header.kid && key.kty === "RSA" && key.use !== "enc") : null;
+  if (!jwk) return false;
+
+  try {
+    const key = await crypto.subtle.importKey("jwk", jwk, { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, false, ["verify"]);
+    const data = new TextEncoder().encode(parts[0] + "." + parts[1]);
+    return await crypto.subtle.verify({ name: "RSASSA-PKCS1-v1_5" }, key, decodeBase64Url(parts[2]), data);
+  } catch { return false; }
+}
+
+export function mcpResourceMetadata(env) {
+  const resource = env.NASH_MCP_PUBLIC_URL;
+  const issuer = env.NASH_OAUTH_ISSUER;
+  if (typeof resource !== "string" || !resource.startsWith("https://") ||
+      typeof issuer !== "string" || !issuer.startsWith("https://")) return null;
+  return {
+    resource,
+    authorization_servers: [issuer],
+    scopes_supported: ["nash:read"],
+    resource_documentation: resource + "/",
+  };
+}
