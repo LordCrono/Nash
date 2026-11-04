@@ -141,6 +141,7 @@ Integrar ferramentas uma por vez, começando por ações somente de leitura. Cad
 - Armazenamento separado da memória pessoal do operador, no Durable Object SQLite já associado ao NASH.
 - Endpoint autenticado `/api/study/journal` para consultar, acrescentar e limpar registros, com controle otimista de versão e proteção same-origin nas escritas.
 - Cada sessão de estudo é registrada automaticamente quando o binding persistente está configurado.
+- As cinco entradas mais recentes são recuperadas e fornecidas ao próximo estudo como evidências não confiáveis, limitadas a 6.000 caracteres no total e sujeitas a reavaliação.
 - Cada registro guarda título, relatório, origem e data; limite de 30 registros, mantendo os mais recentes.
 - Conteúdo limitado a 6.000 caracteres por registro e rejeição de padrões conhecidos de credenciais.
 - A interface informa se o registro foi persistido ou se o armazenamento estava indisponível.
