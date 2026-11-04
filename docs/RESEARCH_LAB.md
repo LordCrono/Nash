@@ -245,3 +245,11 @@ O mesmo conjunto de prompts deve ser aplicado a cada provedor, sem alterar a for
 - Execução real, somente após configurar as variáveis e decidir aceitar o possível custo: `npm run research:benchmark -- --run --confirm-cost`.
 
 **Validação:** testes automatizados usam respostas simuladas para verificar contratos HTTP, extração de texto e tokens, proteção contra exposição de chaves, IDs de modelo inválidos, provedores sem configuração e execução comparável do mesmo corpus. Esses testes não comprovam disponibilidade de credenciais, acesso aos modelos nem runtime externo.
+
+### Referências oficiais dos contratos HTTP
+- OpenAI Responses API: https://developers.openai.com/api/reference/resources/responses/methods/create
+- Anthropic Messages API: https://platform.claude.com/docs/en/api/messages/create
+- Gemini generateContent: https://ai.google.dev/api/generate-content
+- Gemini modelos e IDs: https://ai.google.dev/gemini-api/docs/models
+
+Os IDs de modelo são configurados pelo operador; o benchmark não presume que um nome de modelo permaneça disponível nem seleciona um modelo pago automaticamente.
