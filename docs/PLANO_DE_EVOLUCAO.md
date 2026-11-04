@@ -4,7 +4,8 @@ Este documento separa o que já existe do que ainda é planejamento. Nenhuma eta
 
 ## Estado confirmado no código
 
-- Interface web responsiva com tela de login, conversa e painel do NASH EVOLVER.
+- Interface web responsiva com tela de login, conversa e painel do NASH EVOLVER, servida exclusivamente pelo diretório `public/`.
+- Arquivos-fonte, testes, documentação e configuração do Worker ficam fora do diretório de assets públicos.
 - Auditoria somente leitura do repositório via `POST /api/evolution/inspect`, autenticada e limitada a arquivos permitidos.
 - Cloudflare Worker com endpoints `/api/health`, `/api/login`, `/api/session`, `/api/logout`, `/api/evolution/inspect` e `/api/chat`.
 - Sessão assinada com HMAC-SHA-256 em cookie HttpOnly, Secure e SameSite=Strict, validade de 8 horas.
