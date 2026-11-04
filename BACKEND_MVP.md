@@ -1,0 +1,55 @@
+# NASH — Fundação do Backend de IA
+
+## Objetivo
+
+Preparar uma primeira API de conversação no Cloudflare Workers, mantendo a interface estática atual e evitando expor credenciais no navegador.
+
+## Componentes adicionados
+
+- `src/index.js`: Worker com rota `POST /api/chat`, validação de entrada e integração com Workers AI.
+- `wrangler.jsonc`: configuração versionada do Worker, dos arquivos estáticos e do binding `AI`.
+- `.assetsignore`: impede que o código do servidor, a configuração e a documentação sejam publicados como arquivos estáticos.
+
+## Modelo inicial
+
+`@cf/meta/llama-3.1-8b-instruct`
+
+A escolha é provisória: modelo hospedado pelo Cloudflare Workers AI, adequado para validar conversação em português sem exigir uma chave de API de outro fornecedor. O modelo poderá ser substituído sem alterar a interface.
+
+## Segurança implementada no código
+
+- A rota de conversa exige o segredo `NASH_ACCESS_TOKEN` no cabeçalho Authorization.
+- O segredo não deve ser colocado no HTML, JavaScript público ou GitHub.
+- Requisições de origem diferente são recusadas.
+- Método, tipo de conteúdo, tamanho do corpo, quantidade de mensagens e tamanho de cada mensagem são validados.
+- O histórico aceita apenas mensagens dos papéis `user` e `assistant`.
+- Erros internos não são enviados integralmente ao navegador.
+
+## Configuração ainda necessária no Cloudflare
+
+Antes de qualquer publicação, será necessário:
+
+1. Confirmar se o projeto `nash` está conectado ao repositório e à branch desejada.
+2. Confirmar que o processo de deploy lê `wrangler.jsonc` na raiz.
+3. Criar o segredo `NASH_ACCESS_TOKEN` nas configurações do Worker. O valor deve ser longo, aleatório e privado.
+4. Confirmar que o binding Workers AI está habilitado para o Worker.
+5. Verificar os limites e o consumo disponíveis na conta.
+
+**Não publique esta branch antes dessas verificações.** O backend não estará pronto para uso enquanto o segredo e o binding não estiverem configurados.
+
+## Limites conhecidos
+
+- Esta fundação ainda não implementa login visual nem memória persistente.
+- O frontend ainda não chama `/api/chat`.
+- Não foi executado teste local com Wrangler nem teste real de inferência.
+- Não foi realizado deploy.
+- O endpoint protegido reduz o risco de uso público acidental, mas ainda será necessário definir uma experiência segura de autenticação para o usuário final antes de abrir a aplicação.
+
+## Critério para considerar a etapa concluída
+
+- Worker executa sem erro.
+- Arquivos estáticos continuam sendo servidos.
+- Requisição sem token recebe 401.
+- Requisição válida chega ao modelo e retorna resposta.
+- Nenhuma credencial aparece nos arquivos públicos.
+- Testes de erro e limites passam.
