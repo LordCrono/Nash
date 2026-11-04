@@ -187,7 +187,7 @@ document.addEventListener("DOMContentLoaded", () => {
           const state = document.createElement("strong");
           state.className = "capability-state";
           if (value === true) {
-            state.textContent = "Configurado";
+            state.textContent = "Chave/binding presente";
             state.dataset.state = "ready";
           } else if (value === "browser") {
             state.textContent = "Depende do navegador";
