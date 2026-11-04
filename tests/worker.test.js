@@ -38,6 +38,13 @@ test("login requires same-origin request", async () => {
   const r = await worker.fetch(req("/api/login", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ password }) }), env);
   assert.equal(r.status, 403);
 });
+test("login rate limiter uses the connecting client IP", async () => {
+  let receivedKey;
+  const trackedEnv = { ...env, LOGIN_RATE_LIMITER: { async limit({ key }) { receivedKey = key; return { success: true }; } } };
+  const r = await worker.fetch(req("/api/login", { method: "POST", headers: { origin: "https://nash.example", "content-type": "application/json", "cf-connecting-ip": "203.0.113.10" }, body: JSON.stringify({ password }) }), trackedEnv);
+  assert.equal(r.status, 200);
+  assert.equal(receivedKey, "nash-login:203.0.113.10");
+});
 test("login rate limiter blocks excessive attempts", async () => {
   const limitedEnv = { ...env, LOGIN_RATE_LIMITER: { async limit() { return { success: false }; } } };
   const r = await worker.fetch(req("/api/login", { method: "POST", headers: { origin: "https://nash.example", "content-type": "application/json" }, body: JSON.stringify({ password }) }), limitedEnv);
