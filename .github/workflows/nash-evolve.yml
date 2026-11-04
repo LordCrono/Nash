@@ -118,10 +118,9 @@ jobs:
           const identity = await identityResponse.json();
           if (typeof identity.value !== "string" || !identity.value) throw new Error("GitHub Actions returned no OIDC identity.");
 
-          const allowed = [
-            "public/style.css", "public/App.js", "public/index.html",
-            "README.md", "docs/ARQUITETURA.md", "docs/PLANO_DE_EVOLUCAO.md"
-          ];
+          // The current UI and evolution-plan files exceed the full-file proposal limits.
+          // Keep this automatic mission path documentation-only until patch-based edits exist.
+          const allowed = ["README.md", "docs/ARQUITETURA.md"];
           const files = [];
           let total = 0;
           for (const path of allowed) {
