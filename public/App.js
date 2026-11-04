@@ -292,6 +292,54 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 
 
+  const executeButton = byId("evolver-execute");
+  if (executeButton && goalInput && evolverOutput) {
+    executeButton.addEventListener("click", async () => {
+      const goal = goalInput.value.trim();
+      if (!goal) {
+        evolverOutput.hidden = false;
+        evolverOutput.textContent = "Descreva a missão que o NASH deve executar.";
+        goalInput.focus();
+        return;
+      }
+      if (!window.confirm("Autorizar o NASH a analisar seu código, implementar esta missão nos arquivos permitidos e abrir um Pull Request em rascunho? Nada será integrado nem publicado em produção.")) return;
+      executeButton.disabled = true;
+      if (proposeButton) proposeButton.disabled = true;
+      if (applyButton) applyButton.hidden = true;
+      evolverOutput.hidden = false;
+      evolverOutput.textContent = "MISSÃO AUTORIZADA. NASH está analisando o projeto, desenvolvendo a mudança e preparando uma branch isolada...";
+      try {
+        const response = await fetch("/api/evolution/execute", {
+          method: "POST", credentials: "same-origin",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ goal }),
+        });
+        const data = await response.json();
+        if (response.status === 401) { showLogin("Sua sessão expirou. Entre novamente."); return; }
+        if (!response.ok) throw new Error(data.error || "NASH não conseguiu executar a missão.");
+        evolverOutput.textContent = [
+          "MISSÃO EXECUTADA PELO NASH",
+          "Proposta: " + data.proposal.title,
+          data.proposal.summary,
+          "Arquivos modificados:",
+          ...data.proposal.files.map(file => "- " + file.path + ": " + file.reason),
+          "Branch: " + data.branch,
+          "Commit: " + data.commit,
+          "Pull request: " + (data.pullRequest?.url || data.compareUrl),
+          "CI obrigatório: SIM",
+          "Revisão humana obrigatória: SIM",
+          "Merge realizado: NÃO",
+          "Produção alterada: NÃO",
+        ].join("\n");
+      } catch (error) {
+        evolverOutput.textContent = "MISSÃO NÃO CONCLUÍDA\n" + (error.message || "Falha desconhecida. Nenhuma publicação foi realizada.");
+      } finally {
+        executeButton.disabled = false;
+        if (proposeButton) proposeButton.disabled = false;
+      }
+    });
+  }
+
   const previewButton = byId("preview-deploy");
   if (previewButton) {
     previewButton.addEventListener("click", async () => {
