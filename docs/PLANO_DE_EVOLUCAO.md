@@ -8,7 +8,7 @@ Este documento separa o que já existe do que ainda é planejamento. Nenhuma eta
 - Arquivos-fonte, testes, documentação e configuração do Worker ficam fora do diretório de assets públicos.
 - Auditoria somente leitura do repositório via `POST /api/evolution/inspect`, autenticada e limitada a arquivos permitidos.
 - Memória persistente do proprietário via Durable Object SQLite, com leitura, gravação, exclusão, controle otimista de versão e injeção como contexto não confiável no chat; aguarda validação no Preview.
-- Cloudflare Worker com endpoints `/api/health`, `/api/login`, `/api/session`, `/api/logout`, `/api/evolution/inspect` e `/api/chat`.
+- Cloudflare Worker com endpoints `/api/health`, `/api/login`, `/api/session`, `/api/logout`, `/api/evolution/inspect`, `/api/evolution/propose`, `/api/memory`, `/api/control/preview-deploy` e `/api/chat`.
 - Sessão assinada com HMAC-SHA-256 em cookie HttpOnly, Secure e SameSite=Strict, validade de 8 horas.
 - Verificação de origem nas operações de escrita.
 - Limites de tamanho e validação de histórico antes da chamada ao modelo.
@@ -25,9 +25,9 @@ Este documento separa o que já existe do que ainda é planejamento. Nenhuma eta
 **Objetivo:** obter um endereço de Preview funcional e testar o fluxo real de ponta a ponta.
 
 1. Cadastrar no GitHub Actions os secrets `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` e `NASH_LOGIN_PASSWORD`.
-2. Executar o workflow na branch `feat/session-auth`.
+2. Habilitar `NASH_PREVIEW_ENABLED=true` e executar o workflow `nash-preview.yml` na branch `feat/nash-evolver-foundation`.
 3. Guardar a Preview URL e validar a página inicial.
-4. Consultar `GET /api/health`; esperar `status=online`, `aiConfigured=true` e `authConfigured=true`.
+4. Consultar `GET /api/health`; esperar `status=online`, `aiConfigured=true`, `authConfigured=true` e `memoryConfigured=true`.
 5. Entrar com a senha privada e confirmar que a sessão sobrevive a uma atualização da página.
 6. Enviar uma mensagem e confirmar uma resposta real do Workers AI.
 7. Testar senha incorreta, logout, sessão expirada e acesso sem login.
@@ -108,7 +108,7 @@ Integrar ferramentas uma por vez, começando por ações somente de leitura. Cad
 
 ## Limites atuais
 
-Ainda não existem memória persistente no servidor, ferramentas gerais, tarefas em segundo plano, painel de auditoria ou autonomia. Existe apenas uma integração restrita para solicitar o workflow fixo de Preview pelo GitHub Actions. O teste automatizado atual usa IA simulada; apenas uma chamada no Preview pode confirmar inferência real.
+A memória persistente single-owner está implementada no código e coberta por testes com Durable Object simulado, mas ainda aguarda validação real no Preview. Ainda não existem histórico de conversa persistente, ferramentas gerais invocáveis pelo modelo, aplicação automática de patches, tarefas em segundo plano, painel de auditoria completo ou autonomia supervisionada. Existe uma integração restrita para solicitar o workflow fixo de Preview pelo GitHub Actions. Os testes automatizados usam IA e armazenamento simulados; somente o Preview pode confirmar inferência real e persistência entre sessões.
 
 
 ## Fase 0.5 — Controle remoto limitado
