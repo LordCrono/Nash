@@ -32,7 +32,7 @@ async function readLimitedBody(request) {
   const contentLength = request.headers.get("content-length");
 
   if (contentLength !== null) {
-    if (!/^\\d+$/.test(contentLength)) {
+    if (!/^[0-9]+$/.test(contentLength)) {
       return { error: true };
     }
 
