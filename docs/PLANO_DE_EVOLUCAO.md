@@ -106,6 +106,16 @@ Integrar ferramentas uma por vez, começando por ações somente de leitura. Cad
 - Revisão periódica de dependências e segurança.
 - Produção somente após aprovação explícita.
 
+## Fase 0.6 — NASH Research Lab
+
+- Protocolo de pesquisa e auditoria inicial registrado em `docs/RESEARCH_LAB.md`.
+- Inventário documental de GitHub, Cloudflare Workers, OpenAI, Anthropic e Gemini.
+- Classificação explícita de evidências: documentado, observado no código, teste simulado, runtime confirmado e não verificado.
+- Registro inicial de riscos, lacunas e próximos experimentos.
+- Nenhuma engenharia reversa de código proprietário, extração de pesos ou contorno de controles; testes comportamentais somente em serviços e contas autorizados.
+
+**Aceite:** cada descoberta deve ser reproduzível, ter fonte e método registrados, separar mock de runtime real e resultar em uma proposta pequena e revisável antes de qualquer mudança.
+
 ## Limites atuais
 
 A memória persistente single-owner está implementada no código e coberta por testes com Durable Object simulado, mas ainda aguarda validação real no Preview. Ainda não existem histórico de conversa persistente, ferramentas gerais invocáveis pelo modelo, aplicação automática de patches, tarefas em segundo plano, painel de auditoria completo ou autonomia supervisionada. Existe uma integração restrita para solicitar o workflow fixo de Preview pelo GitHub Actions. Os testes automatizados usam IA e armazenamento simulados; somente o Preview pode confirmar inferência real e persistência entre sessões.
