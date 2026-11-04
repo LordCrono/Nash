@@ -103,3 +103,21 @@ Este documento mantém o histórico cronológico do desenvolvimento do NASH. Reg
 **Próximos passos**
 
 **Regra:** ideias e funcionalidades planejadas não devem ser registradas como implementadas.
+
+
+## Sessão 005 — Atualização de segurança, CI e reconciliação documental
+
+**Data:** 04/11/2026
+
+**Atividades**
+- Confirmada a execução do workflow mais recente como `completed / success`.
+- Confirmado que a etapa de testes automatizados passou.
+- Verificado que as etapas de deploy e configuração de secrets terminaram sem erro porque foram puladas pela ausência das credenciais necessárias; não houve publicação comprovada.
+- Conferido o workflow: são necessários três GitHub Actions secrets (`CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` e `NASH_LOGIN_PASSWORD`). O segredo de sessão é gerado pelo workflow durante a publicação.
+- Reinspecionados o Worker, a interface, a configuração Wrangler e os documentos de continuidade.
+- Atualizados o roadmap e o guia de próximos passos para refletir o estado real da branch `feat/session-auth`, sem marcar deploy ou inferência real como concluídos.
+
+**Limites**
+- O Preview ainda depende da configuração manual dos três secrets pelo proprietário da conta.
+- O funcionamento visual da CSP, os bindings do Preview e uma inferência real ainda precisam ser testados no navegador.
+- Nenhuma alteração foi feita em `main` e nenhum deploy de produção foi executado.
