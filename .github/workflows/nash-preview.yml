@@ -73,13 +73,31 @@ jobs:
           GITHUB_READ_TOKEN: ${{ secrets.GITHUB_READ_TOKEN }}
           GITHUB_ACTIONS_TOKEN: ${{ secrets.GITHUB_ACTIONS_TOKEN }}
         run: |
-          printf '%s' "$NASH_LOGIN_PASSWORD" | npx wrangler preview secret put NASH_LOGIN_PASSWORD --name nash-preview-mcp --worker-name nash --config wrangler.jsonc
-          openssl rand -hex 32 | npx wrangler preview secret put NASH_SESSION_SECRET --name nash-preview-mcp --worker-name nash --config wrangler.jsonc
-          if [ -n "$GITHUB_READ_TOKEN" ]; then printf '%s' "$GITHUB_READ_TOKEN" | npx wrangler preview secret put GITHUB_READ_TOKEN --name nash-preview-mcp --worker-name nash --config wrangler.jsonc; fi
-          if [ -n "$GITHUB_ACTIONS_TOKEN" ]; then printf '%s' "$GITHUB_ACTIONS_TOKEN" | npx wrangler preview secret put GITHUB_ACTIONS_TOKEN --name nash-preview-mcp --worker-name nash --config wrangler.jsonc; fi
-          if [ -n "$OPENAI_API_KEY" ]; then printf '%s' "$OPENAI_API_KEY" | npx wrangler preview secret put OPENAI_API_KEY --name nash-preview-mcp --worker-name nash --config wrangler.jsonc; fi
-          if [ -n "$ANTHROPIC_API_KEY" ]; then printf '%s' "$ANTHROPIC_API_KEY" | npx wrangler preview secret put ANTHROPIC_API_KEY --name nash-preview-mcp --worker-name nash --config wrangler.jsonc; fi
-          if [ -n "$GEMINI_API_KEY" ]; then printf '%s' "$GEMINI_API_KEY" | npx wrangler preview secret put GEMINI_API_KEY --name nash-preview-mcp --worker-name nash --config wrangler.jsonc; fi
+          set -euo pipefail
+          put_preview_secret() {
+            local secret_name="$1"
+            local secret_value="$2"
+            local output
+            output="$(printf '%s' "$secret_value" | npx wrangler preview secret put "$secret_name" --name nash-preview-mcp --worker-name nash --config wrangler.jsonc 2>&1)"
+            printf '%s\\n' "$output"
+            local deployed_url
+            deployed_url="$(printf '%s\\n' "$output" | grep -Eo 'https://[A-Za-z0-9.-]+\\.workers\\.dev' | tail -n 1 || true)"
+            if [ -n "$deployed_url" ]; then
+              NASH_PREVIEW_URL="$deployed_url"
+              export NASH_PREVIEW_URL
+              echo "NASH_PREVIEW_URL=$NASH_PREVIEW_URL" >> "$GITHUB_ENV"
+            fi
+          }
+
+          put_preview_secret NASH_LOGIN_PASSWORD "$NASH_LOGIN_PASSWORD"
+          SESSION_SECRET="$(openssl rand -hex 32)"
+          put_preview_secret NASH_SESSION_SECRET "$SESSION_SECRET"
+          if [ -n "$GITHUB_READ_TOKEN" ]; then put_preview_secret GITHUB_READ_TOKEN "$GITHUB_READ_TOKEN"; fi
+          if [ -n "$GITHUB_ACTIONS_TOKEN" ]; then put_preview_secret GITHUB_ACTIONS_TOKEN "$GITHUB_ACTIONS_TOKEN"; fi
+          if [ -n "$OPENAI_API_KEY" ]; then put_preview_secret OPENAI_API_KEY "$OPENAI_API_KEY"; fi
+          if [ -n "$ANTHROPIC_API_KEY" ]; then put_preview_secret ANTHROPIC_API_KEY "$ANTHROPIC_API_KEY"; fi
+          if [ -n "$GEMINI_API_KEY" ]; then put_preview_secret GEMINI_API_KEY "$GEMINI_API_KEY"; fi
+          echo "Final Preview URL: $NASH_PREVIEW_URL"
 
       - name: Smoke test deployed NASH and PWA
         env:
