@@ -24,11 +24,11 @@
 - Adicionado `BACKEND_MVP.md` com arquitetura, requisitos de segurança e critérios de validação.
 - Nenhum segredo foi adicionado ao repositório.
 - Nenhuma alteração foi feita diretamente na branch `main`.
-- Nenhum deploy foi executado.
+- Nenhum deploy manual foi executado. Como os gatilhos automáticos do Cloudflare ainda não foram inspecionados, eventual preview automático permanece não confirmado.
 
 ## Próximas ações
 
-1. Confirmar no Cloudflare como o projeto está conectado ao GitHub e quais comandos de build/deploy estão configurados.
+1. Confirmar no Cloudflare como o projeto está conectado ao GitHub, quais branches acionam builds e quais comandos de build/deploy estão configurados.
 2. Validar a configuração Wrangler e os arquivos estáticos no ambiente Cloudflare.
 3. Configurar o binding Workers AI e o segredo `NASH_ACCESS_TOKEN` no Cloudflare, sem compartilhar o valor do segredo.
 4. Testar o Worker e uma inferência real.
