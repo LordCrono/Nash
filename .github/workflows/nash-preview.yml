@@ -72,6 +72,7 @@ jobs:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           GITHUB_READ_TOKEN: ${{ secrets.GITHUB_READ_TOKEN }}
           GITHUB_ACTIONS_TOKEN: ${{ secrets.GITHUB_ACTIONS_TOKEN }}
+          GITHUB_EVOLUTION_TOKEN: ${{ secrets.GITHUB_EVOLUTION_TOKEN }}
         run: |
           set -euo pipefail
           put_preview_secret() {
@@ -94,6 +95,7 @@ jobs:
           put_preview_secret NASH_SESSION_SECRET "$SESSION_SECRET"
           if [ -n "$GITHUB_READ_TOKEN" ]; then put_preview_secret GITHUB_READ_TOKEN "$GITHUB_READ_TOKEN"; fi
           if [ -n "$GITHUB_ACTIONS_TOKEN" ]; then put_preview_secret GITHUB_ACTIONS_TOKEN "$GITHUB_ACTIONS_TOKEN"; fi
+          if [ -n "$GITHUB_EVOLUTION_TOKEN" ]; then put_preview_secret GITHUB_EVOLUTION_TOKEN "$GITHUB_EVOLUTION_TOKEN"; fi
           if [ -n "$OPENAI_API_KEY" ]; then put_preview_secret OPENAI_API_KEY "$OPENAI_API_KEY"; fi
           if [ -n "$ANTHROPIC_API_KEY" ]; then put_preview_secret ANTHROPIC_API_KEY "$ANTHROPIC_API_KEY"; fi
           if [ -n "$GEMINI_API_KEY" ]; then put_preview_secret GEMINI_API_KEY "$GEMINI_API_KEY"; fi
