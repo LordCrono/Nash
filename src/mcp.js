@@ -1,3 +1,4 @@
+import { verifyMcpAccessToken } from "./mcp-auth.js";
 import { inspectRepository } from "./evolver.js";
 
 const PROTOCOL_VERSION = "2025-06-18";
@@ -21,6 +22,7 @@ function tools() {
       name: "nash_health",
       description: "Consulta o estado do NASH e quais integrações estão configuradas. Não revela segredos.",
       inputSchema: { type: "object", properties: {}, additionalProperties: false },
+      _meta: { securitySchemes: [{ type: "oauth2", scopes: ["nash:read"] }] },
     },
     {
       name: "nash_memory_read",
@@ -35,6 +37,7 @@ function tools() {
         properties: { focus: { type: "string", maxLength: 300, description: "Foco opcional da auditoria." } },
         additionalProperties: false,
       },
+      _meta: { securitySchemes: [{ type: "oauth2", scopes: ["nash:read"] }] },
     },
   ];
 }
@@ -46,7 +49,7 @@ async function invoke(name, args, env) {
       authConfigured: typeof env.NASH_LOGIN_PASSWORD === "string" && env.NASH_LOGIN_PASSWORD.length >= 12 &&
         typeof env.NASH_SESSION_SECRET === "string" && env.NASH_SESSION_SECRET.length >= 32,
       memoryConfigured: Boolean(env.NASH_MEMORY),
-      mcpConfigured: Boolean(env.NASH_MCP_TOKEN),
+      oauthConfigured: typeof env.NASH_OAUTH_ISSUER === "string" && typeof env.NASH_MCP_AUDIENCE === "string",
       mode: "read-only",
     };
   }
@@ -71,12 +74,25 @@ async function invoke(name, args, env) {
 
 export async function handleMcp(request, env) {
   if (request.method !== "POST") return new Response("Method Not Allowed", { status: 405, headers: { allow: "POST" } });
-  if (typeof env.NASH_MCP_TOKEN !== "string" || env.NASH_MCP_TOKEN.length < 32) {
-    return new Response("MCP authentication is not configured.", { status: 503 });
-  }
   const authorization = request.headers.get("authorization") || "";
-  if (!equalSecret(authorization.startsWith("Bearer ") ? authorization.slice(7) : "", env.NASH_MCP_TOKEN)) {
-    return new Response("Unauthorized", { status: 401, headers: { "www-authenticate": "Bearer" } });
+  const bearer = authorization.startsWith("Bearer ") ? authorization.slice(7) : "";
+  let authenticated = false;
+  if (env.NASH_OAUTH_ISSUER && env.NASH_MCP_AUDIENCE) {
+    authenticated = bearer ? await verifyMcpAccessToken(bearer, env) : false;
+  } else if (typeof env.NASH_MCP_TOKEN === "string" && env.NASH_MCP_TOKEN.length >= 32) {
+    authenticated = equalSecret(bearer, env.NASH_MCP_TOKEN);
+  }
+  if (!authenticated) {
+    const resourceMetadata = env.NASH_MCP_PUBLIC_URL
+      ? env.NASH_MCP_PUBLIC_URL.replace(/\\/$/, "") + "/.well-known/oauth-protected-resource"
+      : new URL("/.well-known/oauth-protected-resource", request.url).toString();
+    return new Response("Unauthorized", {
+      status: 401,
+      headers: {
+        "cache-control": "no-store",
+        "www-authenticate": 'Bearer resource_metadata="' + resourceMetadata + '", scope="nash:read"',
+      },
+    });
   }
   const length = Number(request.headers.get("content-length") || 0);
   if (!Number.isSafeInteger(length) || length > MAX_BODY_BYTES) return new Response("Payload Too Large", { status: 413 });
