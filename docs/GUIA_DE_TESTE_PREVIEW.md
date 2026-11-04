@@ -44,6 +44,8 @@
 
 ## Segurança durante o teste
 
+- A função recomendada do token é **Editor** com escopo somente no Worker existente `nash` (ou a permissão legada `Workers Scripts: Edit` com o mesmo escopo). Não conceder Admin para esta publicação.
+
 - Preview URLs são públicas por padrão; o login da aplicação protege a conversa, mas a página e o endpoint de saúde continuam acessíveis.
 - Não coloque dados pessoais sensíveis no primeiro teste.
 - Não compartilhe senha ou token em capturas de tela.
