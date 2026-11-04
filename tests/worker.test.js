@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import worker from "../src/index.js";
-import { redactSecrets, validateEvolutionProposal } from "../src/evolver.js";
+import { applyRepositoryProposal, redactSecrets, validateEvolutionProposal } from "../src/evolver.js";
 import { NashMemory } from "../src/memory.js";
 
 const password = "test-password-for-nash";
@@ -752,4 +752,30 @@ test("memory version compare-and-swap is atomic under concurrent writes", async 
   const record = await final.json();
   assert.equal(record.version, 1);
   assert.ok(["primeira gravação", "segunda gravação"].includes(record.content));
+});
+
+
+test("evolution proposals can update only explicitly allowed files", () => {
+  const allowed = validateEvolutionProposal({
+    title: "Melhorar memória",
+    summary: "Ajuste pequeno e testável no módulo de memória.",
+    files: [{ path: "src/memory.js", reason: "Melhoria isolada.", content: "export const memoryVersion = 1;" }],
+  });
+  assert.ok(allowed.proposal);
+  const blocked = validateEvolutionProposal({
+    title: "Alterar autenticação",
+    summary: "Tentativa de mudar a autenticação.",
+    files: [{ path: "src/index.js", reason: "Alteração não permitida.", content: "export default {};" }],
+  });
+  assert.match(blocked.error, /caminho não permitido/);
+});
+
+test("evolution application refuses to write without a dedicated GitHub token", async () => {
+  const result = await applyRepositoryProposal({}, {
+    title: "Melhorar memória",
+    summary: "Ajuste pequeno e testável no módulo de memória.",
+    files: [{ path: "src/memory.js", reason: "Melhoria isolada.", content: "export const memoryVersion = 1;" }],
+  });
+  assert.equal(result.status, 503);
+  assert.match(result.error, /GITHUB_EVOLUTION_TOKEN/);
 });
