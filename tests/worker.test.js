@@ -239,7 +239,8 @@ test("OpenAI Responses adapter uses instructions, stateless storage, and output_
   assert.match(requestBody.instructions, /Você é NASH/);
   assert.deepEqual(requestBody.input, messages);
   assert.equal(requestBody.store, false);
-  assert.equal(requestBody.max_output_tokens, 700);
+  assert.deepEqual(requestBody.reasoning, { effort: "high" });
+  assert.equal(requestBody.max_output_tokens, 4000);
 });
 
 test("Anthropic Messages adapter uses the current API version and system prompt", async t => {
