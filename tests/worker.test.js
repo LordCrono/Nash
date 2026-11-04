@@ -160,6 +160,62 @@ test("Gemini Interactions adapter separates system instructions and parses model
   assert.equal(requestBody.generation_config.max_output_tokens, 700);
 });
 
+test("OpenAI Responses adapter uses instructions, stateless storage, and output_text", async t => {
+  let requestBody;
+  t.mock.method(globalThis, "fetch", async (url, options) => {
+    assert.equal(String(url), "https://api.openai.com/v1/responses");
+    assert.equal(options.headers.authorization, "Bearer test-openai-api-key");
+    requestBody = JSON.parse(options.body);
+    return Response.json({
+      output: [{ type: "message", content: [{ type: "output_text", text: "OpenAI funcionando." }] }],
+    });
+  });
+  const r = await worker.fetch(req("/api/chat", {
+    method: "POST",
+    headers: { origin: "https://nash.example", cookie: await login(), "content-type": "application/json" },
+    body: JSON.stringify({ messages, provider: "openai" }),
+  }), { ...env, OPENAI_API_KEY: "test-openai-api-key" });
+  assert.equal(r.status, 200);
+  assert.deepEqual(await r.json(), {
+    reply: "OpenAI funcionando.",
+    model: "gpt-6-astra",
+    provider: "openai",
+  });
+  assert.equal(requestBody.model, "gpt-6-astra");
+  assert.match(requestBody.instructions, /Você é NASH/);
+  assert.deepEqual(requestBody.input, messages);
+  assert.equal(requestBody.store, false);
+  assert.equal(requestBody.max_output_tokens, 700);
+});
+
+test("Anthropic Messages adapter uses the current API version and system prompt", async t => {
+  let requestBody;
+  t.mock.method(globalThis, "fetch", async (url, options) => {
+    assert.equal(String(url), "https://api.anthropic.com/v1/messages");
+    assert.equal(options.headers.authorization, "Bearer test-anthropic-api-key");
+    assert.equal(options.headers["anthropic-version"], "2026-10-21");
+    requestBody = JSON.parse(options.body);
+    return Response.json({
+      content: [{ type: "text", text: "Claude funcionando." }],
+    });
+  });
+  const r = await worker.fetch(req("/api/chat", {
+    method: "POST",
+    headers: { origin: "https://nash.example", cookie: await login(), "content-type": "application/json" },
+    body: JSON.stringify({ messages, provider: "claude" }),
+  }), { ...env, ANTHROPIC_API_KEY: "test-anthropic-api-key" });
+  assert.equal(r.status, 200);
+  assert.deepEqual(await r.json(), {
+    reply: "Claude funcionando.",
+    model: "claude-opus-5-5",
+    provider: "claude",
+  });
+  assert.equal(requestBody.model, "claude-opus-5-5");
+  assert.match(requestBody.system, /Você é NASH/);
+  assert.deepEqual(requestBody.messages, messages);
+  assert.equal(requestBody.max_tokens, 700);
+});
+
 test("logout clears session cookie", async () => {
   const r = await worker.fetch(req("/api/logout", { method: "POST", headers: { origin: "https://nash.example" } }), env);
   assert.equal(r.status, 200); assert.match(r.headers.get("set-cookie"), /Max-Age=0/);
