@@ -134,6 +134,88 @@ document.addEventListener("DOMContentLoaded", () => {
     loginPanel.hidden = false; appContent.hidden = true; loginError.textContent = message;
     password.value = ""; password.focus();
   }
+  async function loadCapabilities() {
+    const status = byId("capability-status");
+    const grid = byId("capability-grid");
+    if (!status || !grid) return;
+    status.textContent = "Consultando o estado real das integrações...";
+    try {
+      const response = await fetch("/api/capabilities", { credentials: "same-origin" });
+      const data = await response.json();
+      if (response.status === 401) { showLogin("Sua sessão expirou. Entre novamente."); return; }
+      if (!response.ok) throw new Error(data.error || "Não foi possível consultar as capacidades.");
+      const items = [
+        ["Provedores de IA", [
+          ["Workers AI / Cloudflare", data.providers?.cloudflare],
+          ["GPT / OpenAI", data.providers?.openai],
+          ["Gemini", data.providers?.gemini],
+          ["Claude", data.providers?.claude],
+          ["DeepSeek", data.providers?.deepseek],
+        ]],
+        ["Pesquisa e integrações", [
+          ["Pesquisa Google", data.integrations?.googleSearch],
+          ["GitHub Evolver", data.integrations?.githubEvolution],
+          ["Google OAuth privado", data.integrations?.googleOAuth],
+          ["Google Colab", data.integrations?.colabRuntime],
+          ["ComfyUI", data.integrations?.comfyui],
+          ["Geração de imagens", data.integrations?.imageGeneration],
+          ["Geração de vídeos", data.integrations?.videoGeneration],
+        ]],
+        ["Voz, memória e execução", [
+          ["Reconhecimento de voz do navegador", data.voice?.browserSpeechRecognition === "browser_dependent" ? "browser" : data.voice?.browserSpeechRecognition],
+          ["Resposta falada do navegador", data.voice?.browserSpeechSynthesis === "browser_dependent" ? "browser" : data.voice?.browserSpeechSynthesis],
+          ["Conversa por voz em tempo real", data.voice?.realtimeConversation],
+          ["Memória Durable Object", data.memory?.durableObject],
+          ["Histórico integral de conversas", data.memory?.fullConversationArchive],
+          ["Fila persistente de tarefas", data.operations?.persistentJobQueue],
+          ["Retomada por checkpoints", data.operations?.checkpointRecovery],
+          ["PR autônomo pelo Actions", data.operations?.autonomousPullRequest === "requires_github_actions_pull_request_permission" ? "permission" : data.operations?.autonomousPullRequest],
+        ]],
+      ];
+      grid.replaceChildren();
+      for (const [groupName, entries] of items) {
+        const group = document.createElement("section");
+        group.className = "capability-group";
+        const heading = document.createElement("h3");
+        heading.textContent = groupName;
+        group.append(heading);
+        for (const [name, value] of entries) {
+          const row = document.createElement("div");
+          row.className = "capability-row";
+          const label = document.createElement("span");
+          label.textContent = name;
+          const state = document.createElement("strong");
+          state.className = "capability-state";
+          if (value === true) {
+            state.textContent = "Configurado";
+            state.dataset.state = "ready";
+          } else if (value === "browser") {
+            state.textContent = "Depende do navegador";
+            state.dataset.state = "limited";
+          } else if (value === "permission") {
+            state.textContent = "Permissão pendente";
+            state.dataset.state = "limited";
+          } else if (value === false) {
+            state.textContent = "Não implementado";
+            state.dataset.state = "missing";
+          } else {
+            state.textContent = "Não verificado";
+            state.dataset.state = "unknown";
+          }
+          row.append(label, state);
+          group.append(row);
+        }
+        grid.append(group);
+      }
+      status.textContent = "Auditoria atualizada em " + new Date(data.generatedAt).toLocaleString("pt-BR") + ". Nenhuma chave ou token é exibido.";
+    } catch (error) {
+      status.textContent = error.message || "Falha ao verificar as integrações.";
+    }
+  }
+
+  const refreshCapabilities = byId("capability-refresh");
+  if (refreshCapabilities) refreshCapabilities.addEventListener("click", loadCapabilities);
+
   async function loadStudyJournal() {
     const status = byId("study-journal-status");
     const entriesNode = byId("study-journal-entries");
@@ -182,6 +264,7 @@ document.addEventListener("DOMContentLoaded", () => {
     loginPanel.hidden = true; appContent.hidden = false; loginError.textContent = ""; input.focus();
     loadMemory();
     loadStudyJournal();
+    loadCapabilities();
   }
   function addMessage(content, role) {
     const node = document.createElement("div");
