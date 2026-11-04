@@ -1,6 +1,6 @@
 const MEMORY_KEY = "nash:owner-memory:v1";
 const MAX_MEMORY_CHARS = 8000;
-const MAX_BODY_BYTES = 10000;
+const MAX_BODY_BYTES = 34000;
 
 function json(data, status = 200) {
   return new Response(JSON.stringify(data), {
