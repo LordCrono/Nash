@@ -77,8 +77,19 @@ test("chat rejects cross-origin request", async () => {
 });
 test("chat returns AI response for valid session", async () => {
   const r = await worker.fetch(req("/api/chat", { method: "POST", headers: { origin: "https://nash.example", cookie: await login(), "content-type": "application/json" }, body: JSON.stringify({ messages }) }), env);
-  assert.equal(r.status, 200); assert.deepEqual(await r.json(), { reply: "Olá! Estou funcionando.", model: "@cf/meta/llama-3.2-3b-instruct" });
+  assert.equal(r.status, 200); assert.deepEqual(await r.json(), { reply: "Olá! Estou funcionando.", model: "@cf/meta/llama-3.2-3b-instruct", provider: "cloudflare" });
 });
+
+test("chat rejects an unknown AI provider", async () => {
+  const r = await worker.fetch(req("/api/chat", { method: "POST", headers: { origin: "https://nash.example", cookie: await login(), "content-type": "application/json" }, body: JSON.stringify({ messages, provider: "unknown" }) }), env);
+  assert.equal(r.status, 400);
+});
+test("chat reports an external provider as unconfigured without exposing secrets", async () => {
+  const r = await worker.fetch(req("/api/chat", { method: "POST", headers: { origin: "https://nash.example", cookie: await login(), "content-type": "application/json" }, body: JSON.stringify({ messages, provider: "claude" }) }), env);
+  assert.equal(r.status, 503);
+  assert.deepEqual(await r.json(), { error: "Esse provedor ainda não está configurado no servidor." });
+});
+
 test("logout clears session cookie", async () => {
   const r = await worker.fetch(req("/api/logout", { method: "POST", headers: { origin: "https://nash.example" } }), env);
   assert.equal(r.status, 200); assert.match(r.headers.get("set-cookie"), /Max-Age=0/);
