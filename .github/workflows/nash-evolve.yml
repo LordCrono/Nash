@@ -48,7 +48,7 @@ jobs:
         env:
           DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
           NASH_DEEPSEEK_MODEL: ${{ vars.NASH_DEEPSEEK_MODEL }}
-          NASH_MISSION: ${{ inputs.mission }}
+          NASH_MISSION: ${{ github.event.inputs.mission }}
         run: |
           set -euo pipefail
           node --input-type=module <<'NODE'
@@ -133,7 +133,7 @@ jobs:
       - name: Create isolated branch and draft pull request
         env:
           GH_TOKEN: ${{ github.token }}
-          BASE_REF: ${{ inputs.base_ref || github.ref_name }}
+          BASE_REF: ${{ github.event.inputs.base_ref || github.ref_name }}
           RUN_ID: ${{ github.run_id }}
         run: |
           set -euo pipefail
@@ -145,7 +145,7 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git switch -c "$BRANCH"
-          git add -- public/style.css public/App.js public/index.html src/memory.js src/index.js README.md docs/ARQUITETURA.md docs/PLANO_DE_EVOLUCAO.md
+          git add -- public/style.css public/App.js public/index.html README.md docs/ARQUITETURA.md docs/PLANO_DE_EVOLUCAO.md
           git commit -m "NASH EVOLVER: automated supervised improvement"
           git push origin "$BRANCH"
           {
