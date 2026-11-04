@@ -3,16 +3,25 @@ const PROVIDERS = {
     keyEnv: "OPENAI_API_KEY",
     modelEnv: "NASH_OPENAI_MODEL",
     endpoint: "https://api.openai.com/v1/responses",
+    inputRateEnv: "NASH_OPENAI_INPUT_USD_PER_MILLION",
+    outputRateEnv: "NASH_OPENAI_OUTPUT_USD_PER_MILLION",
+    pricingDateEnv: "NASH_OPENAI_PRICING_DATE",
   },
   claude: {
     keyEnv: "ANTHROPIC_API_KEY",
     modelEnv: "NASH_CLAUDE_MODEL",
     endpoint: "https://api.anthropic.com/v1/messages",
+    inputRateEnv: "NASH_CLAUDE_INPUT_USD_PER_MILLION",
+    outputRateEnv: "NASH_CLAUDE_OUTPUT_USD_PER_MILLION",
+    pricingDateEnv: "NASH_CLAUDE_PRICING_DATE",
   },
   gemini: {
     keyEnv: "GEMINI_API_KEY",
     modelEnv: "NASH_GEMINI_MODEL",
     endpoint: "https://generativelanguage.googleapis.com/v1beta/models/",
+    inputRateEnv: "NASH_GEMINI_INPUT_USD_PER_MILLION",
+    outputRateEnv: "NASH_GEMINI_OUTPUT_USD_PER_MILLION",
+    pricingDateEnv: "NASH_GEMINI_PRICING_DATE",
   },
 };
 
@@ -47,6 +56,21 @@ function extractUsage(provider, data) {
     inputTokens: usage.promptTokenCount ?? null,
     outputTokens: usage.candidatesTokenCount ?? null,
   };
+}
+
+function estimateCost(provider, env, usage) {
+  const config = PROVIDERS[provider];
+  const inputRate = Number(env[config.inputRateEnv]);
+  const outputRate = Number(env[config.outputRateEnv]);
+  const pricingDate = env[config.pricingDateEnv];
+  if (
+    !Number.isFinite(inputRate) || inputRate < 0 ||
+    !Number.isFinite(outputRate) || outputRate < 0 ||
+    !/^\\d{4}-\\d{2}-\\d{2}$/.test(pricingDate || "") ||
+    !Number.isFinite(usage.inputTokens) || !Number.isFinite(usage.outputTokens)
+  ) return null;
+  const amount = (usage.inputTokens * inputRate + usage.outputTokens * outputRate) / 1_000_000;
+  return { currency: "USD", amount: Number(amount.toFixed(8)), pricingDate };
 }
 
 function buildRequest(provider, model, apiKey, prompt) {
@@ -111,6 +135,7 @@ export async function runProviderCase(provider, benchmarkCase, env, fetchImpl = 
     const data = await response.json();
     const output = extractText(provider, data);
     if (!output) return { provider, model, caseId: benchmarkCase.id, status: "empty_output", latencyMs };
+    const usage = extractUsage(provider, data);
     return {
       provider,
       model,
@@ -118,8 +143,8 @@ export async function runProviderCase(provider, benchmarkCase, env, fetchImpl = 
       status: "completed",
       latencyMs,
       output,
-      usage: extractUsage(provider, data),
-      costEstimate: null,
+      usage,
+      costEstimate: estimateCost(provider, env, usage),
     };
   } catch (error) {
     return {
@@ -150,7 +175,7 @@ export async function runResearchBenchmark(cases, env, options = {}) {
       "As chamadas são sequenciais para limitar concorrência e facilitar a comparação.",
       "Latência inclui o tempo observado da requisição HTTP neste ambiente.",
       "Tokens são informados pelo provedor quando disponíveis.",
-      "Custo não é estimado automaticamente: preços variam por modelo, região, modalidade e data.",
+      "Custo só é estimado quando taxas por milhão de tokens e data de referência são fornecidas explicitamente por modelo; a estimativa não inclui descontos, cache ou encargos adicionais.",
       "Qualidade deve ser pontuada por avaliador humano usando as rubricas do corpus; não confundir tokens ou latência com qualidade.",
       "Resultados ausentes por falta de configuração não significam falha do provedor.",
     ],
