@@ -18,6 +18,9 @@
     }
   ],
   "previews": {
+    "vars": {
+      "NASH_CONTROL_ENABLED": "true"
+    },
     "ai": {
       "binding": "AI"
     },
