@@ -110,7 +110,7 @@ jobs:
 
           const loginResponse = await fetch(base + "/api/login", {
             method: "POST",
-            headers: { "content-type": "application/json" },
+            headers: { "content-type": "application/json", origin: base },
             body: JSON.stringify({ password: process.env.NASH_LOGIN_PASSWORD })
           });
           if (!loginResponse.ok) throw new Error("Preview login failed: " + loginResponse.status);
