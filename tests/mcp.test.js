@@ -9,6 +9,30 @@ const request = (body, authorization = "Bearer " + token) => new Request("https:
   headers: { authorization, "content-type": "application/json" },
   body: JSON.stringify(body),
 });
+
+function b64url(bytes) {
+  let binary = "";
+  for (const byte of bytes) binary += String.fromCharCode(byte);
+  return btoa(binary).replace(/\\+/g, "-").replace(/\\//g, "_").replace(/=+$/g, "");
+}
+function encode(value) { return b64url(new TextEncoder().encode(JSON.stringify(value))); }
+async function oauthFixture(scope) {
+  const pair = await crypto.subtle.generateKey(
+    { name: "RSASSA-PKCS1-v1_5", modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: "SHA-256" },
+    true, ["sign", "verify"]
+  );
+  const jwk = await crypto.subtle.exportKey("jwk", pair.publicKey);
+  Object.assign(jwk, { kid: "mcp-test-key", use: "sig", alg: "RS256" });
+  const issuer = "https://nash-test.example/";
+  const audience = "https://nash.example";
+  const input = encode({ alg: "RS256", typ: "JWT", kid: "mcp-test-key" }) + "." +
+    encode({ iss: issuer, aud: audience, scope, exp: Math.floor(Date.now() / 1000) + 300 });
+  const signature = await crypto.subtle.sign("RSASSA-PKCS1-v1_5", pair.privateKey, new TextEncoder().encode(input));
+  const accessToken = input + "." + b64url(new Uint8Array(signature));
+  const fetcher = async () => Response.json({ keys: [jwk] });
+  return { accessToken, fetcher, issuer, audience };
+}
+
 function memoryBinding() {
   const data = new Map();
   const instance = new NashMemory({
@@ -78,7 +102,7 @@ test("MCP initialize negotiates protocol and exposes read-only tools capability"
 test("MCP tools/list contains only health, memory read, and repository inspection", async () => {
   const r = await handleMcp(request({ jsonrpc: "2.0", id: 8, method: "tools/list" }), { NASH_MCP_TOKEN: token });
   const body = await r.json();
-  assert.deepEqual(body.result.tools.map(tool => tool.name), ["nash_health", "nash_memory_read", "nash_evolution_inspect"]);
+  assert.deepEqual(body.result.tools.map(tool => tool.name), ["nash_health", "nash_memory_read", "nash_evolution_inspect", "nash_evolution_propose", "nash_memory_write", "nash_memory_clear"]);
 });
 
 test("MCP health tool returns configuration flags without secrets", async () => {
@@ -122,4 +146,61 @@ test("MCP rejects unsupported methods with JSON-RPC method-not-found", async () 
   const r = await handleMcp(request({ jsonrpc: "2.0", id: 11, method: "resources/list" }), { NASH_MCP_TOKEN: token });
   const body = await r.json();
   assert.equal(body.error.code, -32601);
+});
+
+
+test("MCP fallback bearer remains read-only and cannot mutate owner memory", async () => {
+  const binding = memoryBinding();
+  const r = await handleMcp(request({
+    jsonrpc: "2.0", id: 20, method: "tools/call",
+    params: { name: "nash_memory_write", arguments: { content: "não autorizado", expectedVersion: 0 } },
+  }), {
+    NASH_MCP_TOKEN: token,
+    NASH_MEMORY: binding,
+    LOGIN_RATE_LIMITER: { async limit() { return { success: true }; } },
+  });
+  const body = await r.json();
+  assert.equal(body.result.isError, true);
+  assert.match(body.result.content[0].text, /Autenticação necessária/);
+});
+
+test("MCP OAuth write scope can save and clear memory with optimistic version checks", async () => {
+  const binding = memoryBinding();
+  const oauth = await oauthFixture("nash:read nash:write");
+  const env = {
+    NASH_OAUTH_ISSUER: oauth.issuer,
+    NASH_MCP_PUBLIC_URL: oauth.audience,
+    NASH_MCP_AUDIENCE: oauth.audience,
+    NASH_MEMORY: binding,
+    LOGIN_RATE_LIMITER: { async limit() { return { success: true }; } },
+  };
+  const call = async (id, name, arguments_) => handleMcp(request({
+    jsonrpc: "2.0", id, method: "tools/call", params: { name, arguments: arguments_ },
+  }, "Bearer " + oauth.accessToken), env, oauth.fetcher);
+  const saved = await call(21, "nash_memory_write", { content: "Memória autorizada", expectedVersion: 0 });
+  const savedBody = await saved.json();
+  assert.equal(savedBody.result.structuredContent.content, "Memória autorizada");
+  assert.equal(savedBody.result.structuredContent.version, 1);
+  const stale = await call(22, "nash_memory_clear", { expectedVersion: 0 });
+  assert.equal((await stale.json()).result.isError, true);
+  const cleared = await call(23, "nash_memory_clear", { expectedVersion: 1 });
+  const clearedBody = await cleared.json();
+  assert.equal(clearedBody.result.structuredContent.content, "");
+  assert.equal(clearedBody.result.structuredContent.version, 2);
+});
+
+test("MCP rejects memory write when OAuth token only has read scope", async () => {
+  const oauth = await oauthFixture("nash:read");
+  const env = {
+    NASH_OAUTH_ISSUER: oauth.issuer,
+    NASH_MCP_PUBLIC_URL: oauth.audience,
+    NASH_MCP_AUDIENCE: oauth.audience,
+    NASH_MEMORY: memoryBinding(),
+    LOGIN_RATE_LIMITER: { async limit() { return { success: true }; } },
+  };
+  const r = await handleMcp(request({
+    jsonrpc: "2.0", id: 24, method: "tools/call",
+    params: { name: "nash_memory_write", arguments: { content: "bloqueado", expectedVersion: 0 } },
+  }, "Bearer " + oauth.accessToken), env, oauth.fetcher);
+  assert.equal((await r.json()).result.isError, true);
 });
