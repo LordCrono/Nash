@@ -1118,3 +1118,86 @@ test("capabilities endpoint rejects cross-origin and unsupported methods", async
   }), env);
   assert.equal(wrongMethod.status, 405);
 });
+
+
+test("durable task ledger persists tasks and checkpoints with version control", async () => {
+  const taskEnv = { ...env, NASH_MEMORY: memoryBinding() };
+  const cookie = await login(taskEnv);
+  const initial = await worker.fetch(req("/api/jobs", { headers: { cookie } }), taskEnv);
+  assert.equal(initial.status, 200);
+  const empty = await initial.json();
+  assert.equal(empty.version, 0);
+  assert.deepEqual(empty.jobs, []);
+
+  const createdResponse = await worker.fetch(req("/api/jobs", {
+    method: "POST",
+    headers: { origin: "https://nash.example", cookie, "content-type": "application/json" },
+    body: JSON.stringify({ expectedVersion: 0, task: { title: "Criar roteiro", input: "Preparar um roteiro de vídeo curto." } }),
+  }), taskEnv);
+  assert.equal(createdResponse.status, 200);
+  const created = await createdResponse.json();
+  assert.equal(created.version, 1);
+  assert.equal(created.jobs.length, 1);
+  assert.equal(created.jobs[0].status, "queued");
+  const id = created.jobs[0].id;
+
+  const startedResponse = await worker.fetch(req("/api/jobs", {
+    method: "PATCH",
+    headers: { origin: "https://nash.example", cookie, "content-type": "application/json" },
+    body: JSON.stringify({ expectedVersion: 1, id, status: "running" }),
+  }), taskEnv);
+  assert.equal(startedResponse.status, 200);
+  const started = await startedResponse.json();
+  assert.equal(started.jobs[0].status, "running");
+
+  const checkpointResponse = await worker.fetch(req("/api/jobs", {
+    method: "PATCH",
+    headers: { origin: "https://nash.example", cookie, "content-type": "application/json" },
+    body: JSON.stringify({ expectedVersion: 2, id, status: "checkpointed", checkpoint: { step: "outline", progress: 40 } }),
+  }), taskEnv);
+  assert.equal(checkpointResponse.status, 200);
+  const checkpointed = await checkpointResponse.json();
+  assert.deepEqual(checkpointed.jobs[0].checkpoint, { step: "outline", progress: 40 });
+
+  const recoveredResponse = await worker.fetch(req("/api/jobs", { headers: { cookie } }), taskEnv);
+  const recovered = await recoveredResponse.json();
+  assert.equal(recovered.version, 3);
+  assert.equal(recovered.jobs[0].status, "checkpointed");
+  assert.deepEqual(recovered.jobs[0].checkpoint, { step: "outline", progress: 40 });
+});
+
+test("durable task ledger rejects stale writes, invalid transitions, secrets and anonymous access", async () => {
+  const taskEnv = { ...env, NASH_MEMORY: memoryBinding() };
+  const anonymous = await worker.fetch(req("/api/jobs"), taskEnv);
+  assert.equal(anonymous.status, 401);
+  const cookie = await login(taskEnv);
+
+  const secretTask = await worker.fetch(req("/api/jobs", {
+    method: "POST",
+    headers: { origin: "https://nash.example", cookie, "content-type": "application/json" },
+    body: JSON.stringify({ expectedVersion: 0, task: { title: "Token", input: "github_pat_123456789012345678901234567890" } }),
+  }), taskEnv);
+  assert.equal(secretTask.status, 400);
+
+  const created = await worker.fetch(req("/api/jobs", {
+    method: "POST",
+    headers: { origin: "https://nash.example", cookie, "content-type": "application/json" },
+    body: JSON.stringify({ expectedVersion: 0, task: { title: "Tarefa", input: "Executar teste." } }),
+  }), taskEnv);
+  const record = await created.json();
+  const id = record.jobs[0].id;
+
+  const stale = await worker.fetch(req("/api/jobs", {
+    method: "PATCH",
+    headers: { origin: "https://nash.example", cookie, "content-type": "application/json" },
+    body: JSON.stringify({ expectedVersion: 0, id, status: "running" }),
+  }), taskEnv);
+  assert.equal(stale.status, 409);
+
+  const invalid = await worker.fetch(req("/api/jobs", {
+    method: "PATCH",
+    headers: { origin: "https://nash.example", cookie, "content-type": "application/json" },
+    body: JSON.stringify({ expectedVersion: 1, id, status: "completed" }),
+  }), taskEnv);
+  assert.equal(invalid.status, 409);
+});
