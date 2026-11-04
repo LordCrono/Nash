@@ -45,6 +45,18 @@
           <option value="claude">Claude · Anthropic API</option>
           <option value="gemini">Gemini · Google API</option>
         </select>
+        <section class="evolver-panel" aria-labelledby="evolver-title">
+          <div class="evolver-heading">
+            <div>
+              <p class="eyebrow">NASH EVOLVER · MODO DE LEITURA</p>
+              <h2 id="evolver-title">Laboratório de evolução</h2>
+            </div>
+            <span class="evolver-status">PROTEGIDO</span>
+          </div>
+          <p class="evolver-description">O NASH pode inspecionar seu próprio código e propor a próxima melhoria. Nesta etapa, ele não altera arquivos.</p>
+          <button id="evolver-inspect" class="evolver-button" type="button">Analisar minha própria estrutura</button>
+          <pre id="evolver-output" class="evolver-output" hidden aria-live="polite"></pre>
+        </section>
         <form id="chat-form" class="input-area">
           <input id="user-input" type="text" placeholder="Escreva sua mensagem..." autocomplete="off" aria-label="Digite sua mensagem" required>
           <button type="submit" aria-label="Enviar">↑</button>

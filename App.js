@@ -67,5 +67,31 @@ document.addEventListener("DOMContentLoaded", () => {
       if (notice) notice.textContent = "Não foi possível conectar à IA.";
     } finally { input.disabled = false; button.disabled = false; input.focus(); }
   });
+
+  const inspectButton = byId("evolver-inspect");
+  const evolverOutput = byId("evolver-output");
+  if (inspectButton && evolverOutput) {
+    inspectButton.addEventListener("click", async () => {
+      inspectButton.disabled = true;
+      evolverOutput.hidden = false;
+      evolverOutput.textContent = "NASH EVOLVER está lendo a estrutura do repositório...";
+      try {
+        const response = await fetch("/api/evolution/inspect", {
+          method: "POST", credentials: "same-origin",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ focus: "Audite a arquitetura atual e recomende a próxima etapa segura para o NASH desenvolver capacidades próprias." }),
+        });
+        const data = await response.json();
+        if (response.status === 401) { showLogin("Sua sessão expirou. Entre novamente."); return; }
+        if (!response.ok) throw new Error(data.error || "Não foi possível analisar o projeto.");
+        evolverOutput.textContent = data.report + "\n\nArquivos analisados: " + data.filesAnalyzed + " · Branch: " + data.branch + " · Modelo: " + data.model;
+      } catch (error) {
+        evolverOutput.textContent = error.message || "Falha ao executar a análise.";
+      } finally {
+        inspectButton.disabled = false;
+      }
+    });
+  }
+
   checkSession(); console.log("NASH CORE: interface autenticada carregada.");
 });

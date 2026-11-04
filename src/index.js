@@ -1,3 +1,4 @@
+import { inspectRepository } from "./evolver.js";
 const MODEL = "@cf/meta/llama-3.2-3b-instruct";
 const SYSTEM_PROMPT = "Você é NASH, uma inteligência artificial pessoal em desenvolvimento. Responda em português brasileiro por padrão. Seja útil, honesto e claro. Não afirme possuir memória persistente, ferramentas ou capacidades que não estejam conectadas. Se não souber algo, diga isso.";
 const PROVIDER_CONFIG = {
@@ -187,6 +188,26 @@ export default {
       if (request.method !== "POST") return json({ error: "Método não permitido." }, 405);
       if (!sameOrigin(request, url)) return json({ error: "Origem não autorizada." }, 403);
       return json({ authenticated: false }, 200, { "set-cookie": expiredCookie() });
+    }
+
+
+    if (url.pathname === "/api/evolution/inspect") {
+      if (request.method !== "POST") return json({ error: "Método não permitido." }, 405);
+      if (!sameOrigin(request, url)) return json({ error: "Origem não autorizada." }, 403);
+      if (!configured(env)) return json({ error: "Autenticação ainda não está configurada no servidor." }, 503);
+      if (!(await validSession(request, env.NASH_SESSION_SECRET))) return json({ error: "Sessão expirada. Entre novamente." }, 401);
+      const parsed = await readJson(request, 4096);
+      if (parsed.response) return parsed.response;
+      const focus = typeof parsed.value?.focus === "string" ? parsed.value.focus.trim() : "";
+      if (focus.length > 300) return json({ error: "O foco da análise deve ter até 300 caracteres." }, 400);
+      if (env.LOGIN_RATE_LIMITER) {
+        const clientIp = request.headers.get("CF-Connecting-IP") || "unknown";
+        const limit = await env.LOGIN_RATE_LIMITER.limit({ key: "nash-evolver:" + clientIp });
+        if (!limit.success) return json({ error: "Muitas análises em sequência. Aguarde um minuto." }, 429);
+      }
+      const result = await inspectRepository(env, focus || "Faça uma auditoria geral e identifique a próxima melhoria mais importante.");
+      if (result.error) return json({ error: result.error }, result.status);
+      return json(result);
     }
 
     if (url.pathname !== "/api/chat") return json({ error: "Rota não encontrada." }, 404);

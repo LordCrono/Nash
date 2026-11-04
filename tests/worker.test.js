@@ -150,3 +150,26 @@ test("static assets receive a restrictive content security policy", async () => 
   assert.match(r.headers.get("content-security-policy"), /frame-ancestors 'none'/);
   assert.equal(r.headers.get("x-content-type-options"), "nosniff");
 });
+
+test("evolver requires an authenticated session", async () => {
+  const r = await worker.fetch(req("/api/evolution/inspect", {
+    method: "POST", headers: { origin: "https://nash.example", "content-type": "application/json" },
+    body: JSON.stringify({ focus: "audit" }),
+  }), env);
+  assert.equal(r.status, 401);
+});
+test("evolver refuses to inspect GitHub without a read token", async () => {
+  const r = await worker.fetch(req("/api/evolution/inspect", {
+    method: "POST", headers: { origin: "https://nash.example", cookie: await login(), "content-type": "application/json" },
+    body: JSON.stringify({ focus: "audit" }),
+  }), env);
+  assert.equal(r.status, 503);
+  assert.deepEqual(await r.json(), { error: "O acesso de leitura ao GitHub ainda não foi configurado." });
+});
+test("evolver validates focus length", async () => {
+  const r = await worker.fetch(req("/api/evolution/inspect", {
+    method: "POST", headers: { origin: "https://nash.example", cookie: await login(), "content-type": "application/json" },
+    body: JSON.stringify({ focus: "x".repeat(301) }),
+  }), env);
+  assert.equal(r.status, 400);
+});
