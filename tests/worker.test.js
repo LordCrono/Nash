@@ -525,6 +525,66 @@ test("evolver execute endpoint requires the dedicated GitHub write token", async
   assert.match((await r.json()).error, /GITHUB_EVOLUTION_TOKEN/);
 });
 
+test("evolver executes an authorized mission into an isolated draft pull request", async t => {
+  const requests = [];
+  t.mock.method(globalThis, "fetch", async (url, options = {}) => {
+    const parsed = new URL(String(url));
+    requests.push({ url: String(url), method: options.method || "GET" });
+    if (parsed.pathname.endsWith("/git/ref/heads/feat/nash-chatgpt-mcp")) {
+      return Response.json({ object: { sha: "base-sha-123" } });
+    }
+    if (parsed.pathname.endsWith("/git/refs") && options.method === "POST") {
+      return Response.json({ ref: "refs/heads/nash/evolution-test" }, { status: 201 });
+    }
+    if (parsed.pathname.endsWith("/contents/public/style.css") && options.method !== "PUT") {
+      return Response.json({ sha: "file-sha-123" });
+    }
+    if (parsed.pathname.endsWith("/contents/public/style.css") && options.method === "PUT") {
+      return Response.json({ commit: { sha: "commit-sha-123" } });
+    }
+    if (parsed.pathname.endsWith("/pulls") && options.method === "POST") {
+      return Response.json({ number: 42, html_url: "https://github.com/LordCrono/Nash/pull/42" }, { status: 201 });
+    }
+    if (parsed.pathname.includes("/contents/")) {
+      return Response.json({
+        type: "file", encoding: "base64",
+        content: Buffer.from("existing repository source").toString("base64"),
+        sha: "file-sha-123",
+      });
+    }
+    throw new Error("Unexpected GitHub request: " + options.method + " " + url);
+  });
+  const missionEnv = {
+    ...env,
+    GITHUB_READ_TOKEN: "test-read-token",
+    GITHUB_EVOLUTION_TOKEN: "test-write-token-with-enough-length",
+    NASH_EVOLVER_REF: "feat/nash-chatgpt-mcp",
+    AI: { async run() {
+      return { response: JSON.stringify({
+        title: "Refinar interface",
+        summary: "Melhoria visual supervisionada.",
+        files: [{ path: "public/style.css", reason: "Melhorar legibilidade.", content: "/* safe */\n:root { --test: 1; }" }],
+      }) };
+    } },
+  };
+  const cookie = await login(missionEnv);
+  const response = await worker.fetch(req("/api/evolution/execute", {
+    method: "POST",
+    headers: { origin: "https://nash.example", cookie, "content-type": "application/json" },
+    body: JSON.stringify({ goal: "Melhorar a interface do NASH" }),
+  }), missionEnv);
+  assert.equal(response.status, 201);
+  const result = await response.json();
+  assert.equal(result.executed, true);
+  assert.equal(result.branch, "nash/evolution-" + result.branch.split("nash/evolution-")[1]);
+  assert.equal(result.commit, "commit-sha-123");
+  assert.equal(result.pullRequest.url, "https://github.com/LordCrono/Nash/pull/42");
+  assert.equal(result.productionTouched, false);
+  assert.equal(result.requiresHumanReview, true);
+  assert.ok(requests.some(item => item.method === "PUT" && item.url.includes("/contents/public/style.css")));
+  assert.ok(requests.some(item => item.method === "POST" && item.url.endsWith("/pulls")));
+});
+
 test("evolver execute validates mission length", async () => {
   const r = await worker.fetch(req("/api/evolution/execute", {
     method: "POST",
