@@ -119,6 +119,12 @@ test("chat rejects cross-origin request", async () => {
   const r = await worker.fetch(req("/api/chat", { method: "POST", headers: { origin: "https://evil.example", cookie: await login(), "content-type": "application/json" }, body: JSON.stringify({ messages }) }), env);
   assert.equal(r.status, 403);
 });
+test("health reports whether the OpenAI provider is configured", async () => {
+  const response = await worker.fetch(req("/api/health"), { ...env, OPENAI_API_KEY: "configured-test-key" });
+  assert.equal(response.status, 200);
+  assert.equal((await response.json()).openaiConfigured, true);
+});
+
 test("chat returns AI response for valid session", async () => {
   const r = await worker.fetch(req("/api/chat", { method: "POST", headers: { origin: "https://nash.example", cookie: await login(), "content-type": "application/json" }, body: JSON.stringify({ messages }) }), env);
   assert.equal(r.status, 200); assert.deepEqual(await r.json(), { reply: "Olá! Estou funcionando.", model: "@cf/meta/llama-3.2-3b-instruct", provider: "cloudflare", memory: { state: "unavailable", reason: "binding_missing" } });
