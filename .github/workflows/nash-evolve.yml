@@ -57,9 +57,25 @@ jobs:
       - name: Install dependencies
         run: npm install --no-audit --no-fund
 
+      - name: Deploy an isolated NASH Preview and discover its URL
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -euo pipefail
+          test -n "$CLOUDFLARE_API_TOKEN" || { echo "::error::Missing CLOUDFLARE_API_TOKEN GitHub secret"; exit 1; }
+          test -n "$CLOUDFLARE_ACCOUNT_ID" || { echo "::error::Missing CLOUDFLARE_ACCOUNT_ID GitHub secret"; exit 1; }
+          npx wrangler preview --config wrangler.jsonc --name nash-preview-mcp --worker-name nash --ignore-base-config --json | tee preview-output.json
+          PREVIEW_URL="$(grep -Eo 'https://[A-Za-z0-9.-]+\\.workers\\.dev' preview-output.json | head -n 1 || true)"
+          if [ -z "$PREVIEW_URL" ]; then
+            echo "::error::Wrangler did not return a recognizable NASH Preview URL."
+            exit 1
+          fi
+          echo "NASH_EVOLUTION_WORKER_URL=$PREVIEW_URL" >> "$GITHUB_ENV"
+          echo "NASH Preview endpoint discovered automatically: $PREVIEW_URL" >> "$GITHUB_STEP_SUMMARY"
+
       - name: Ask NASH Worker to generate a bounded proposal
         env:
-          NASH_EVOLUTION_WORKER_URL: ${{ vars.NASH_EVOLUTION_WORKER_URL }}
           NASH_MISSION: ${{ inputs.mission }}
         run: |
           set -euo pipefail
@@ -68,7 +84,7 @@ jobs:
 
           const baseUrl = (process.env.NASH_EVOLUTION_WORKER_URL || "").trim().replace(/\/$/, "");
           if (!baseUrl || !baseUrl.startsWith("https://")) {
-            throw new Error("Repository variable NASH_EVOLUTION_WORKER_URL must contain the HTTPS URL of the deployed NASH Worker.");
+            throw new Error("The NASH Preview URL was not discovered from the current deployment.");
           }
           const requestUrl = process.env.ACTIONS_ID_TOKEN_REQUEST_URL;
           const requestToken = process.env.ACTIONS_ID_TOKEN_REQUEST_TOKEN;
