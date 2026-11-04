@@ -2,6 +2,7 @@ import { inspectRepository, proposeRepositoryChange, redactSecrets } from "./evo
 import { dispatchPreviewDeployment } from "./control-plane.js";
 import { NashMemory } from "./memory.js";
 import { handleMcp } from "./mcp.js";
+import { mcpResourceMetadata } from "./mcp-auth.js";
 const MODEL = "@cf/meta/llama-3.2-3b-instruct";
 const SYSTEM_PROMPT = "Você é NASH, uma inteligência artificial pessoal em desenvolvimento. Responda em português brasileiro por padrão. Seja útil, honesto e claro. Não afirme possuir memória persistente, ferramentas ou capacidades que não estejam conectadas. Se não souber algo, diga isso.";
 const PROVIDER_CONFIG = {
@@ -175,6 +176,10 @@ export { NashMemory };
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+    if (url.pathname === "/.well-known/oauth-protected-resource" && request.method === "GET") {
+      const metadata = mcpResourceMetadata(env);
+      return metadata ? json(metadata) : json({ error: "OAuth não está configurado neste ambiente." }, 503);
+    }
     if (url.pathname === "/mcp") return handleMcp(request, env);
     if (!url.pathname.startsWith("/api/")) {
       if (!env.ASSETS) return new Response("NASH assets are not configured.", { status: 503, headers: SECURITY_HEADERS });
