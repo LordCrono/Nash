@@ -6,7 +6,7 @@ Projeto de uma inteligência artificial pessoal, modular, acessível e adaptáve
 
 A implementação do EVOLVER está isolada na branch `feat/nash-evolver-foundation`, aberta como proposta de integração sobre `feat/session-auth`. Ela contém a interface web, um Worker Cloudflare com autenticação por sessão, rota de conversa com Workers AI e testes automatizados. A publicação e a inferência reais ainda dependem de configuração e validação no Cloudflare.
 
-O modelo inicial é `@cf/meta/llama-3.2-3b-instruct`. Os testes automatizados usam IA simulada e não comprovam inferência real. A conversa atual fica apenas em memória no navegador; ainda não há memória persistente no servidor. O backend agora possui adaptadores selecionáveis para Workers AI, OpenAI, Claude e Gemini; os três provedores externos exigem chaves próprias configuradas como secrets no Preview.
+O modelo inicial é `@cf/meta/llama-3.2-3b-instruct`. Os testes automatizados usam IA simulada e não comprovam inferência real. Esta branch agora inclui memória persistente do proprietário em Durable Object SQLite, com editor, controle de versão e integração como contexto no chat; a operação real ainda depende de publicar e validar o Preview. O backend agora possui adaptadores selecionáveis para Workers AI, OpenAI, Claude e Gemini; os três provedores externos exigem chaves próprias configuradas como secrets no Preview.
 
 ## Documentação técnica
 
@@ -27,6 +27,7 @@ O modelo inicial é `@cf/meta/llama-3.2-3b-instruct`. Os testes automatizados us
 - `tests/worker.test.js`: testes automatizados do Worker.
 - `.github/workflows/nash-preview.yml`: testes e publicação isolada do Worker de preview.
 - `src/evolver.js`: auditoria somente leitura do próprio repositório, executada pelo NASH EVOLVER; permite selecionar a referência Git por `NASH_EVOLVER_REF` e remove padrões conhecidos de credenciais do conteúdo analisado.
+- `src/memory.js`: Durable Object SQLite que armazena a memória persistente do proprietário.
 
 ## Desenvolvimento
 
@@ -36,7 +37,7 @@ O modelo inicial é `@cf/meta/llama-3.2-3b-instruct`. Os testes automatizados us
 
 ## Preview automatizado
 
-O workflow da branch `feat/session-auth` executa os testes em cada push. Para publicar um Preview isolado da branch `feat-session-auth` sob o Worker existente `nash` (sem alterar a versão de produção), configure estes GitHub Actions repository secrets:
+O workflow `nash-ci.yml` executa os testes nos pushes da branch `feat/nash-evolver-foundation` e em PRs cujo destino é `feat/session-auth`. O workflow `nash-preview.yml` publica um Preview isolado chamado `nash-preview-evolver` da branch `feat/nash-evolver-foundation` sob o Worker existente `nash`, sem alterar a versão de produção. Para habilitar o deploy, configure estes GitHub Actions repository secrets:
 
 - `CLOUDFLARE_API_TOKEN`: token Cloudflare com função **Editor** limitada ao Worker existente `nash` (ou a permissão legada equivalente, `Workers Scripts: Edit`, com escopo no recurso). Não é necessário conceder Admin nem criar outro Worker.
 - `CLOUDFLARE_ACCOUNT_ID`: identificador da conta Cloudflare.
@@ -46,7 +47,7 @@ O workflow da branch `feat/session-auth` executa os testes em cada push. Para pu
 
 Para habilitar os provedores externos, adicione também, opcionalmente, `OPENAI_API_KEY`, `ANTHROPIC_API_KEY` e `GEMINI_API_KEY`. Sem essas chaves, as opções correspondentes ficam indisponíveis. Para habilitar a auditoria do EVOLVER, configure `GITHUB_READ_TOKEN` como secret do GitHub Actions; use somente permissão de leitura de conteúdo, sem acesso de escrita. O workflow gera um segredo de sessão criptograficamente aleatório a cada publicação e o envia diretamente ao Preview como secret de runtime; assim, você não precisa criar nem guardar esse segundo segredo. Nunca os coloque no código, em commits, no frontend ou em mensagens de chat. Se as credenciais de publicação não estiverem configuradas, o workflow executa os testes e pula o deploy. Se a senha de login não estiver configurada, o Preview pode ser publicado, mas o login permanecerá indisponível.
 
-A configuração usa `wrangler.jsonc` e `npx wrangler preview`, criando o Preview `feat-session-auth` do Worker `nash`. O comando de Preview não publica em produção. Os secrets de autenticação são aplicados somente a esse Preview. Previews são públicos por padrão; a aplicação exige senha para abrir o chat, mas a página e o endpoint de saúde continuam acessíveis. Ainda é necessário validar a permissão efetiva do token, os bindings Workers AI e rate limiter e a URL retornada pelo Cloudflare.
+A configuração usa `wrangler.jsonc` e `npx wrangler preview`, criando o Preview `nash-preview-evolver` do Worker `nash`. O comando de Preview não publica em produção. Os secrets de autenticação são aplicados somente a esse Preview. Previews são públicos por padrão; a aplicação exige senha para abrir o chat, mas a página e o endpoint de saúde continuam acessíveis. Ainda é necessário validar a permissão efetiva do token, os bindings Workers AI e rate limiter e a URL retornada pelo Cloudflare.
 
 ## Segurança e limites
 
@@ -58,7 +59,7 @@ A configuração usa `wrangler.jsonc` e `npx wrangler preview`, criando o Previe
 - O logout atual apaga o cookie no navegador; ainda não há revogação server-side de sessões roubadas.
 - Os testes usam uma implementação simulada de IA; sucesso nos testes não prova que Workers AI está operacional.
 - O NASH EVOLVER audita arquivos selecionados do repositório em modo somente leitura quando `GITHUB_READ_TOKEN` está configurado. Ele não altera arquivos, cria commits ou publica versões.
-- Não existe memória persistente nem autonomia em segundo plano nesta versão.
+- A memória persistente está implementada nesta branch, mas só deve ser considerada operacional depois de validar o Preview. Ainda não há autonomia em segundo plano.
 
 ## Princípios
 
