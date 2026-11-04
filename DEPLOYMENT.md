@@ -28,7 +28,19 @@ Não envie o token nem a senha no chat, em comentários ou em commits.
 
 O workflow gera sozinho `NASH_SESSION_SECRET` com um gerador criptográfico durante a publicação.
 
-## 3. Habilitar os motores externos (opcional)\n\nNo mesmo painel de GitHub Actions secrets, você pode adicionar as chaves oficiais que criar nos respectivos consoles:\n\n- `OPENAI_API_KEY` — OpenAI API.\n- `ANTHROPIC_API_KEY` — Claude API.\n- `GEMINI_API_KEY` — Gemini API.\n\nCadastre somente as chaves dos provedores que deseja habilitar. Elas serão enviadas diretamente ao Preview como secrets do Worker; nunca as coloque no código nem no chat. O NASH não usa credenciais de assinatura ChatGPT, Claude ou Gemini: são necessárias chaves de API separadas, sujeitas a faturamento, cotas e termos de cada fornecedor.\n\nOs modelos padrão podem ser substituídos por variáveis de ambiente `NASH_OPENAI_MODEL`, `NASH_CLAUDE_MODEL` e `NASH_GEMINI_MODEL` no Worker. A disponibilidade de cada modelo depende da conta e do fornecedor.\n\n## 4. O que acontece depois
+## 3. Habilitar os motores externos (opcional)
+
+No mesmo painel de GitHub Actions secrets, você pode adicionar as chaves oficiais que criar nos respectivos consoles:
+
+- `OPENAI_API_KEY` — OpenAI API.
+- `ANTHROPIC_API_KEY` — Claude API.
+- `GEMINI_API_KEY` — Gemini API.
+
+Cadastre somente as chaves dos provedores que deseja habilitar. Elas serão enviadas diretamente ao Preview como secrets do Worker; nunca as coloque no código nem no chat. O NASH não usa credenciais de assinatura ChatGPT, Claude ou Gemini: são necessárias chaves de API separadas, sujeitas a faturamento, cotas e termos de cada fornecedor.
+
+Os modelos padrão podem ser substituídos por variáveis de ambiente `NASH_OPENAI_MODEL`, `NASH_CLAUDE_MODEL` e `NASH_GEMINI_MODEL` no Worker. A disponibilidade de cada modelo depende da conta e do fornecedor.
+
+## 4. O que acontece depois
 
 Quando os três secrets estiverem salvos, o próximo push na branch `feat/session-auth` ou uma execução manual do workflow:
 
