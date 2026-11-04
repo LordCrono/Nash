@@ -1,5 +1,4 @@
 {
-  "$schema": "https://json.schemastore.org/wrangler",
   "name": "nash",
   "main": "./src/index.js",
   "compatibility_date": "2026-11-04",
