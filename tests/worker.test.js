@@ -12,7 +12,7 @@ function request(path, options = {}) {
 function aiBinding() {
   return {
     async run(model, input) {
-      assert.equal(model, "@cf/meta/llama-3.1-8b-instruct");
+      assert.equal(model, "@cf/meta/llama-3.2-3b-instruct");
       assert.equal(input.messages[0].role, "system");
       return { response: "Olá! Estou funcionando." };
     },
@@ -127,7 +127,7 @@ test("chat returns a model response for an authenticated request", async () => {
   assert.equal(response.status, 200);
   assert.deepEqual(await response.json(), {
     reply: "Olá! Estou funcionando.",
-    model: "@cf/meta/llama-3.1-8b-instruct",
+    model: "@cf/meta/llama-3.2-3b-instruct",
   });
 });
 

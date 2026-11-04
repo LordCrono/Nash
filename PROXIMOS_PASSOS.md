@@ -10,7 +10,7 @@
 - Conversa com IA: ainda não conectada à interface.
 - Backend experimental: preparado em `src/index.js`; possui testes unitários locais, mas ainda não foi validado no Cloudflare.
 - Memória persistente e módulos CORE/MEMORY/AGENT/GUARD: planejados, ainda não implementados.
-- Cloudflare: existe um Worker chamado NASH; sua configuração e integração com GitHub precisam ser verificadas antes de qualquer deploy.
+- Cloudflare: existe um Worker chamado NASH. O GitHub registrou `Workers Builds: nash` como `completed / success` para o commit `51ef188647ebbcf7629593c3efdb3654f72387cd`; isso confirma o check de build, mas a URL da prévia e a disponibilidade da aplicação ainda não foram verificadas.
 
 ## Trabalho realizado
 
@@ -28,12 +28,13 @@
 
 ## Próximas ações
 
-1. Confirmar no Cloudflare como o projeto está conectado ao GitHub, quais branches acionam builds e quais comandos de build/deploy estão configurados.
-2. Validar a configuração Wrangler e os arquivos estáticos no ambiente Cloudflare.
-3. Configurar o binding Workers AI e o segredo `NASH_ACCESS_TOKEN` no Cloudflare, sem compartilhar o valor do segredo.
-4. Testar o Worker e uma inferência real.
-5. Implementar a experiência de autenticação no frontend.
-6. Somente após testes, avaliar integração da branch e publicação.
+1. Abrir o detalhe do último build e localizar a Preview URL da branch `feat/ai-backend-foundation`.
+2. Testar `GET /api/health` na URL de prévia e conferir se os assets carregam.
+3. Confirmar no painel se o Preview possui o binding Workers AI e o segredo `NASH_ACCESS_TOKEN`; o segredo nunca deve ser enviado pelo chat nem colocado no frontend.
+4. Testar uma inferência real com uma forma de autenticação segura para o usuário final.
+5. Conectar a interface ao backend somente depois de resolver a autenticação; não colocar um token permanente em JavaScript público.
+6. Rodar novamente `npm test` após a atualização do modelo e validar Wrangler/Preview.
+7. Somente após os testes, avaliar integração da branch e publicação.
 
 ## Protocolo de retomada
 

@@ -9,14 +9,14 @@ Preparar uma primeira API de conversação no Cloudflare Workers, mantendo a int
 - `src/index.js`: Worker com rota `POST /api/chat`, validação de entrada e integração com Workers AI.
 - `wrangler.jsonc`: configuração versionada do Worker, dos arquivos estáticos e do binding `AI`.
 - `.assetsignore`: impede que o código do servidor, a configuração, testes e documentação sejam publicados como arquivos estáticos.
-- `package.json`: comandos locais de desenvolvimento, teste e deploy.
+- `package.json`: comandos locais de desenvolvimento, teste e deploy; Wrangler `^4.135.0` como dependência de desenvolvimento para suportar Worker Previews.
 - `tests/worker.test.js`: testes automatizados do comportamento da API.
 
 ## Modelo inicial
 
-`@cf/meta/llama-3.1-8b-instruct`
+`@cf/meta/llama-3.2-3b-instruct`
 
-A escolha é provisória: modelo hospedado pelo Cloudflare Workers AI, adequado para validar conversação em português sem exigir uma chave de API de outro fornecedor. O modelo poderá ser substituído sem alterar a interface.
+Modelo ativo no catálogo da Cloudflare no momento desta revisão, hospedado pelo Workers AI e otimizado para diálogo multilíngue. A documentação informa contexto de 80.000 tokens e cobrança por uso. O modelo poderá ser substituído sem alterar a interface.
 
 ## Segurança implementada no código
 
@@ -37,6 +37,12 @@ Comandos:
 - `npm test`: executar testes.
 - `npm run dev`: iniciar Wrangler localmente.
 - `npm run deploy`: publicar manualmente (não executar até concluir os pré-requisitos abaixo).
+
+## Revisão de compatibilidade — 04/11/2026
+
+- Substituído o modelo `@cf/meta/llama-3.1-8b-instruct`, descontinuado pela Cloudflare em 30/05/2026, por `@cf/meta/llama-3.2-3b-instruct`, listado como ativo.
+- Adicionada a dependência de desenvolvimento Wrangler `^4.135.0`, versão mínima exigida pela funcionalidade Worker Previews.
+- A suíte de testes foi atualizada para validar o novo identificador. Ela ainda precisa ser executada novamente após esta revisão.
 
 ## Configuração ainda necessária no Cloudflare
 

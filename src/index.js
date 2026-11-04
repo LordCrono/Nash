@@ -1,4 +1,4 @@
-const MODEL = "@cf/meta/llama-3.1-8b-instruct";
+const MODEL = "@cf/meta/llama-3.2-3b-instruct";
 const MAX_MESSAGES = 10;
 const MAX_MESSAGE_LENGTH = 4000;
 const MAX_TOTAL_LENGTH = 12000;

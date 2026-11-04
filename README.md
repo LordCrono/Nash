@@ -6,7 +6,7 @@ Projeto de uma inteligência artificial pessoal, modular, acessível e adaptáve
 
 A interface web experimental está implementada em HTML, CSS e JavaScript. Uma fundação de backend para Cloudflare Workers e Workers AI foi preparada na branch `feat/ai-backend-foundation`, mas **a integração ainda não foi testada no Cloudflare nem publicada**. A interface ainda opera em modo local.
 
-A lógica do Worker possui 11 testes automatizados locais, executáveis com `npm test`. Eles usam um modelo de IA simulado; não comprovam uma inferência real. Não existe memória persistente nesta versão.
+O Worker usa inicialmente `@cf/meta/llama-3.2-3b-instruct`. A lógica possui 11 testes automatizados locais, executáveis com `npm test`; eles usam um modelo de IA simulado e não comprovam uma inferência real. Não existe memória persistente nesta versão.
 
 ## Arquivos principais
 
@@ -16,7 +16,7 @@ A lógica do Worker possui 11 testes automatizados locais, executáveis com `npm
 - `src/index.js`: backend experimental com rota protegida de conversa.
 - `wrangler.jsonc`: configuração do Worker, assets e binding de IA.
 - `.assetsignore`: impede publicação de código do servidor, testes e documentação como arquivos estáticos.
-- `package.json`: comandos de desenvolvimento e teste.
+- `package.json`: comandos de desenvolvimento e teste, com Wrangler `^4.135.0` para Worker Previews.
 - `tests/worker.test.js`: testes automatizados.
 - `BACKEND_MVP.md`: arquitetura, segurança, pré-requisitos e critérios de validação.
 - `VISION.md`: visão e princípios fundamentais.

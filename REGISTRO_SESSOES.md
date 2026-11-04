@@ -57,10 +57,18 @@ Este documento mantém o histórico cronológico do desenvolvimento do NASH. Reg
 - Nenhum deploy foi executado.
 - A branch `main` permanece intacta.
 
+**Revisão complementar — compatibilidade Cloudflare**
+- Identificado que o modelo inicial `@cf/meta/llama-3.1-8b-instruct` foi descontinuado pela Cloudflare em 30/05/2026.
+- Atualizado o backend e os testes para `@cf/meta/llama-3.2-3b-instruct`, modelo ativo para diálogo multilíngue.
+- Adicionada a dependência Wrangler `^4.135.0`, necessária para Worker Previews.
+- O GitHub registrou o check `Workers Builds: nash` como `completed / success` para o commit anterior `51ef188647ebbcf7629593c3efdb3654f72387cd`. A URL da prévia ainda não foi confirmada.
+- Os testes atualizados precisam ser executados novamente.
+
 **Próximos passos**
-- Confirmar a configuração de build/deploy do Cloudflare.
-- Validar assets e rotas no ambiente real.
+- Confirmar a Preview URL da branch experimental.
+- Validar assets e rota de saúde no ambiente real.
 - Configurar os recursos do Worker e testar uma inferência real.
+- Resolver autenticação segura antes de conectar o frontend.
 - Só então integrar a interface.
 
 ---
