@@ -1,4 +1,4 @@
-import { inspectRepository, proposeRepositoryChange } from "./evolver.js";
+import { inspectRepository, proposeRepositoryChange, redactSecrets } from "./evolver.js";
 import { dispatchPreviewDeployment } from "./control-plane.js";
 import { NashMemory } from "./memory.js";
 const MODEL = "@cf/meta/llama-3.2-3b-instruct";
@@ -237,6 +237,9 @@ export default {
         if (request.method === "PUT" &&
             (typeof body.content !== "string" || !body.content.trim() || body.content.trim().length > MAX_MEMORY_CHARS)) {
           return json({ error: "A memória deve conter entre 1 e 8.000 caracteres." }, 400);
+        }
+        if (request.method === "PUT" && redactSecrets(body.content) !== body.content) {
+          return json({ error: "A memória parece conter uma credencial. Remova senhas, tokens e chaves antes de salvar." }, 400);
         }
       }
       try {
