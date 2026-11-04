@@ -1071,3 +1071,50 @@ test("study report evaluator measures structure without claiming factual accurac
   assert.ok(incomplete.score < 80);
   assert.ok(incomplete.missingSections.length > 0);
 });
+
+
+test("capabilities endpoint is authenticated and reports integration readiness without exposing secrets", async () => {
+  const anonymous = await worker.fetch(req("/api/capabilities"), env);
+  assert.equal(anonymous.status, 401);
+
+  const capabilityEnv = {
+    ...env,
+    OPENAI_API_KEY: "test-openai-secret-value",
+    GEMINI_API_KEY: "test-gemini-secret-value",
+    ANTHROPIC_API_KEY: "test-claude-secret-value",
+    DEEPSEEK_API_KEY: "test-deepseek-secret-value",
+    GITHUB_EVOLUTION_TOKEN: "test-github-evolution-secret-value",
+    NASH_MEMORY: memoryBinding(),
+  };
+  const cookie = await login(capabilityEnv);
+  const response = await worker.fetch(req("/api/capabilities", { headers: { cookie } }), capabilityEnv);
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.deepEqual(body.providers, {
+    cloudflare: true, openai: true, gemini: true, claude: true, deepseek: true,
+  });
+  assert.deepEqual(body.integrations, {
+    githubEvolution: true, googleSearch: true, googleOAuth: false, colabRuntime: false,
+    comfyui: false, imageGeneration: false, videoGeneration: false,
+  });
+  assert.equal(body.voice.realtimeConversation, false);
+  assert.equal(body.operations.persistentJobQueue, false);
+  assert.equal(body.operations.checkpointRecovery, false);
+  assert.equal(body.operations.productionDeployment, false);
+  assert.equal(body.memory.durableObject, true);
+  assert.equal(body.memory.fullConversationArchive, false);
+  assert.equal(JSON.stringify(body).includes("test-openai-secret-value"), false);
+  assert.equal(JSON.stringify(body).includes("test-github-evolution-secret-value"), false);
+});
+
+test("capabilities endpoint rejects cross-origin and unsupported methods", async () => {
+  const cookie = await login();
+  const crossOrigin = await worker.fetch(req("/api/capabilities", {
+    headers: { cookie, origin: "https://evil.example" },
+  }), env);
+  assert.equal(crossOrigin.status, 403);
+  const wrongMethod = await worker.fetch(req("/api/capabilities", {
+    method: "POST", headers: { cookie },
+  }), env);
+  assert.equal(wrongMethod.status, 405);
+});
