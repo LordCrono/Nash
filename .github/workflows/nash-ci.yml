@@ -8,6 +8,7 @@ on:
   pull_request:
     branches:
       - feat/session-auth
+      - feat/nash-evolver-foundation
   workflow_dispatch:
 
 permissions:
