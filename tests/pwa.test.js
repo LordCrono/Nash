@@ -32,6 +32,8 @@ test("PWA shell registers its service worker", async () => {
   assert.match(html, /rel="manifest" href="\/manifest\.webmanifest"/);
   assert.match(app, /beforeinstallprompt/);
   assert.match(app, /Adicionar à Tela de Início/);
+  assert.ok(html.indexOf('id="install-hint"') < html.indexOf('id="login-panel"'), "install help stays visible before login state changes");
+  assert.doesNotMatch(app, /localStorage|sessionStorage|indexedDB/, "app data must remain in the cloud, not device storage");
 });
 
 test("service worker never caches API, MCP, or OAuth traffic", async () => {
