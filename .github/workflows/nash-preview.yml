@@ -46,8 +46,8 @@ jobs:
             exit 1
           fi
           OUTPUT="$(npx wrangler preview --config wrangler.jsonc --name feat-session-auth --ignore-base-config --json)"
-          printf '%s\\n' "$OUTPUT"
-          PREVIEW_URL="$(printf '%s' "$OUTPUT" | grep -Eo 'https://[A-Za-z0-9.-]+\\.workers\\.dev' | tail -n 1 || true)"
+          printf '%s\n' "$OUTPUT"
+          PREVIEW_URL="$(printf '%s' "$OUTPUT" | grep -Eo 'https://[A-Za-z0-9.-]+\.workers\.dev' | tail -n 1 || true)"
           if [ -n "$PREVIEW_URL" ]; then
             {
               echo "## NASH Preview"
