@@ -23,7 +23,7 @@ async function callExternalProvider(provider, messages, env, systemPrompt = SYST
   if (provider === "openai") {
     endpoint = "https://api.openai.com/v1/responses";
     headers.authorization = "Bearer " + env[config.key];
-    body = { model, instructions: systemPrompt, input: messages, max_output_tokens: 700, store: false };
+    body = { model, instructions: systemPrompt, input: messages, reasoning: { effort: env.NASH_OPENAI_REASONING_EFFORT || "high" }, max_output_tokens: 4000, store: false };
   } else if (provider === "claude") {
     endpoint = "https://api.anthropic.com/v1/messages";
     headers.authorization = "Bearer " + env[config.key];
