@@ -4,8 +4,11 @@ Este documento separa o que já existe do que ainda é planejamento. Nenhuma eta
 
 ## Estado confirmado no código
 
-- Interface web responsiva com tela de login e conversa.
-- Cloudflare Worker com endpoints `/api/health`, `/api/login`, `/api/session`, `/api/logout` e `/api/chat`.
+- Interface web responsiva com tela de login, conversa e painel do NASH EVOLVER, servida exclusivamente pelo diretório `public/`.
+- Arquivos-fonte, testes, documentação e configuração do Worker ficam fora do diretório de assets públicos.
+- Auditoria somente leitura do repositório via `POST /api/evolution/inspect`, autenticada e limitada a arquivos permitidos.
+- Memória persistente do proprietário via Durable Object SQLite, com leitura, gravação, exclusão, controle otimista de versão e injeção como contexto não confiável no chat; aguarda validação no Preview.
+- Cloudflare Worker com endpoints `/api/health`, `/api/login`, `/api/session`, `/api/logout`, `/api/evolution/inspect`, `/api/evolution/propose`, `/api/memory`, `/api/control/preview-deploy` e `/api/chat`.
 - Sessão assinada com HMAC-SHA-256 em cookie HttpOnly, Secure e SameSite=Strict, validade de 8 horas.
 - Verificação de origem nas operações de escrita.
 - Limites de tamanho e validação de histórico antes da chamada ao modelo.
@@ -22,9 +25,9 @@ Este documento separa o que já existe do que ainda é planejamento. Nenhuma eta
 **Objetivo:** obter um endereço de Preview funcional e testar o fluxo real de ponta a ponta.
 
 1. Cadastrar no GitHub Actions os secrets `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` e `NASH_LOGIN_PASSWORD`.
-2. Executar o workflow na branch `feat/session-auth`.
+2. Habilitar `NASH_PREVIEW_ENABLED=true` e executar o workflow `nash-preview.yml` na branch `feat/nash-evolver-foundation`.
 3. Guardar a Preview URL e validar a página inicial.
-4. Consultar `GET /api/health`; esperar `status=online`, `aiConfigured=true` e `authConfigured=true`.
+4. Consultar `GET /api/health`; esperar `status=online`, `aiConfigured=true`, `authConfigured=true` e `memoryConfigured=true`.
 5. Entrar com a senha privada e confirmar que a sessão sobrevive a uma atualização da página.
 6. Enviar uma mensagem e confirmar uma resposta real do Workers AI.
 7. Testar senha incorreta, logout, sessão expirada e acesso sem login.
@@ -32,7 +35,16 @@ Este documento separa o que já existe do que ainda é planejamento. Nenhuma eta
 
 **Aceite:** interface, autenticação e inferência real funcionam no Preview, sem alterar produção.
 
-## Fase 1 — Orquestração multi-IA
+## Fase 1 — Evolução assistida do próprio código
+
+- Permitir que o EVOLVER gere propostas estruturadas de alterações (patches) sem aplicá-las.
+- Validar patches contra allowlist de arquivos, limites de diff e política de segurança.
+- Criar branches de trabalho isoladas e executar testes em CI somente após aprovação explícita para conceder permissão de escrita.
+- Exigir revisão humana antes de merge ou publicação.
+
+**Aceite:** o agente produz uma proposta reproduzível, os testes avaliam a proposta e nenhuma alteração chega à branch base sem aprovação.
+
+## Fase 2 — Orquestração multi-IA
 
 - Validar chamadas reais dos três provedores externos em Preview.
 - Implementar modo de segunda opinião e comparação lado a lado.
@@ -41,7 +53,7 @@ Este documento separa o que já existe do que ainda é planejamento. Nenhuma eta
 
 **Aceite:** o usuário consegue solicitar comparação entre modelos e o NASH apresenta diferenças e uma síntese identificando claramente as fontes.
 
-## Fase 2 — Qualidade de conversa
+## Fase 3 — Qualidade de conversa
 
 - Melhorar estados de carregamento, erros recuperáveis e acessibilidade.
 - Permitir iniciar uma conversa nova e limpar o histórico local.
@@ -51,21 +63,21 @@ Este documento separa o que já existe do que ainda é planejamento. Nenhuma eta
 
 **Aceite:** experiência estável em celular e desktop, com erros compreensíveis e sem alegar capacidades inexistentes.
 
-## Fase 3 — Memória persistente controlada
+## Fase 4 — Memória persistente controlada
 
-Antes de implementar, escolher o armazenamento compatível com o plano e o orçamento: D1 para dados estruturados e/ou armazenamento vetorial somente se a busca semântica realmente for necessária.
+**Implementação inicial presente nesta branch:** Durable Object SQLite de instância única para o proprietário, com API autenticada `GET/PUT/DELETE /api/memory`, limite de 8.000 caracteres, controle otimista de versão e editor na interface. O chat injeta o conteúdo como contexto não confiável. O Preview recebe namespace/storage próprios; a persistência real ainda depende de deploy e validação.
 
 Requisitos:
 - Memórias explícitas e resumos de conversa separados.
 - Controles para consultar, corrigir, exportar e apagar dados.
-- Isolamento por usuário; nunca misturar sessões.
+- A versão atual é single-owner, com um identificador fixo de memória; antes de oferecer múltiplas contas, particionar o armazenamento por principal autenticado para nunca misturar usuários.
 - Política de retenção e minimização de dados.
 - Não armazenar senhas, tokens ou informações sensíveis no histórico.
 - Migrações versionadas e testes de acesso.
 
-**Aceite:** a memória persiste entre sessões, é consultável e pode ser corrigida ou apagada pelo usuário.
+**Aceite:** confirmar no Preview que a memória persiste após reload e nova sessão, é consultável, evita sobrescrita concorrente e pode ser corrigida ou apagada pelo usuário.
 
-## Fase 4 — Ferramentas com permissão
+## Fase 5 — Ferramentas com permissão
 
 Integrar ferramentas uma por vez, começando por ações somente de leitura. Cada ferramenta deve ter:
 - Esquema de entrada validado no servidor.
@@ -76,7 +88,7 @@ Integrar ferramentas uma por vez, começando por ações somente de leitura. Cad
 
 **Aceite:** NASH explica o que pretende fazer, executa somente ferramentas autorizadas e registra o resultado real.
 
-## Fase 5 — Agente supervisionado
+## Fase 6 — Agente supervisionado
 
 - Fila de tarefas e execução assíncrona com estado persistente.
 - Agendamentos e verificações periódicas somente após análise de custo e limites.
@@ -86,7 +98,7 @@ Integrar ferramentas uma por vez, começando por ações somente de leitura. Cad
 
 **Aceite:** tarefas retomáveis e auditáveis, sem autonomia ilimitada nem execução escondida.
 
-## Fase 6 — Evolução e operação
+## Fase 7 — Evolução e operação
 
 - Monitoramento de disponibilidade, latência, erros e custos.
 - Backup e restauração testados.
@@ -94,6 +106,28 @@ Integrar ferramentas uma por vez, começando por ações somente de leitura. Cad
 - Revisão periódica de dependências e segurança.
 - Produção somente após aprovação explícita.
 
+## Fase 0.6 — NASH Research Lab
+
+- Protocolo de pesquisa e auditoria inicial registrado em `docs/RESEARCH_LAB.md`.
+- Inventário documental de GitHub, Cloudflare Workers, OpenAI, Anthropic e Gemini.
+- Classificação explícita de evidências: documentado, observado no código, teste simulado, runtime confirmado e não verificado.
+- Registro inicial de riscos, lacunas e próximos experimentos.
+- Corpus versionado com sete casos de benchmark em português e critérios de avaliação manual.
+- Testes de schema para o corpus, IDs, rubricas e padrões conhecidos de credenciais.
+- Nenhuma engenharia reversa de código proprietário, extração de pesos ou contorno de controles; testes comportamentais somente em serviços e contas autorizados.
+
+**Aceite:** cada descoberta deve ser reproduzível, ter fonte e método registrados, separar mock de runtime real e resultar em uma proposta pequena e revisável antes de qualquer mudança.
+
 ## Limites atuais
 
-Ainda não existem memória persistente no servidor, integração com ferramentas externas, tarefas em segundo plano, painel de auditoria ou autonomia. O teste automatizado atual usa IA simulada; apenas uma chamada no Preview pode confirmar inferência real.
+A memória persistente single-owner está implementada no código e coberta por testes com Durable Object simulado, mas ainda aguarda validação real no Preview. Ainda não existem histórico de conversa persistente, ferramentas gerais invocáveis pelo modelo, aplicação automática de patches, tarefas em segundo plano, painel de auditoria completo ou autonomia supervisionada. Existe uma integração restrita para solicitar o workflow fixo de Preview pelo GitHub Actions. Os testes automatizados usam IA e armazenamento simulados; somente o Preview pode confirmar inferência real e persistência entre sessões.
+
+
+## Fase 0.5 — Controle remoto limitado
+
+- Implementado no código da branch: endpoint autenticado para solicitar somente o workflow de Preview, em uma branch fixa.
+- O token de dispatch é separado do token de leitura do Evolver e não fica no frontend.
+- A rota não oferece comandos arbitrários, publicação de produção ou operações de gestão de secrets.
+- `NASH_CONTROL_ENABLED=true` está definido exclusivamente em `previews.vars` no `wrangler.jsonc`; o workflow injeta `GITHUB_ACTIONS_TOKEN` como secret somente no Preview quando o secret do GitHub Actions existe.
+- Ainda depende de configurar `GITHUB_ACTIONS_TOKEN` (Actions: Read and write) nos GitHub Actions secrets e `NASH_PREVIEW_ENABLED=true` nas variáveis do repositório.
+- O retorno 202 não substitui a inspeção do resultado e dos logs do GitHub Actions.

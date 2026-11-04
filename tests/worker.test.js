@@ -1,6 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import worker from "../src/index.js";
+import { redactSecrets, validateEvolutionProposal } from "../src/evolver.js";
+import { NashMemory } from "../src/memory.js";
 
 const password = "test-password-for-nash";
 const sessionSecret = "test-session-secret-with-at-least-32-characters";
@@ -16,6 +18,21 @@ const env = {
 };
 const messages = [{ role: "user", content: "Olá, NASH!" }];
 const req = (path, options = {}) => new Request("https://nash.example" + path, options);
+
+function memoryBinding() {
+  const data = new Map();
+  const instance = new NashMemory({
+    storage: {
+      async get(key) { return data.get(key); },
+      async put(key, value) { data.set(key, structuredClone(value)); },
+    },
+  }, {});
+  return {
+    idFromName(name) { return name; },
+    get() { return { fetch: (input, init) => instance.fetch(new Request(input, init)) }; },
+  };
+}
+
 async function login() {
   const response = await worker.fetch(req("/api/login", {
     method: "POST", headers: { origin: "https://nash.example", "content-type": "application/json" },
@@ -28,7 +45,7 @@ async function login() {
 test("health reports status and missing configuration", async () => {
   const r = await worker.fetch(req("/api/health"), {});
   assert.equal(r.status, 200);
-  assert.deepEqual(await r.json(), { status: "online", aiConfigured: false, authConfigured: false });
+  assert.deepEqual(await r.json(), { status: "online", aiConfigured: false, authConfigured: false, memoryConfigured: false });
 });
 test("login refuses missing server secrets", async () => {
   const r = await worker.fetch(req("/api/login", { method: "POST", headers: { origin: "https://nash.example", "content-type": "application/json" }, body: JSON.stringify({ password }) }), {});
@@ -80,6 +97,32 @@ test("chat returns AI response for valid session", async () => {
   assert.equal(r.status, 200); assert.deepEqual(await r.json(), { reply: "Olá! Estou funcionando.", model: "@cf/meta/llama-3.2-3b-instruct", provider: "cloudflare" });
 });
 
+test("chat requires a configured rate limiter", async () => {
+  const cookie = await login();
+  const { LOGIN_RATE_LIMITER, ...withoutLimiter } = env;
+  const r = await worker.fetch(req("/api/chat", {
+    method: "POST",
+    headers: { origin: "https://nash.example", cookie, "content-type": "application/json" },
+    body: JSON.stringify({ messages }),
+  }), withoutLimiter);
+  assert.equal(r.status, 503);
+});
+
+test("chat rate limits model calls by client IP", async () => {
+  let receivedKey;
+  const limitedEnv = {
+    ...env,
+    LOGIN_RATE_LIMITER: { async limit({ key }) { receivedKey = key; return { success: false }; } },
+  };
+  const r = await worker.fetch(req("/api/chat", {
+    method: "POST",
+    headers: { origin: "https://nash.example", cookie: await login(), "cf-connecting-ip": "203.0.113.20", "content-type": "application/json" },
+    body: JSON.stringify({ messages }),
+  }), limitedEnv);
+  assert.equal(r.status, 429);
+  assert.equal(receivedKey, "nash-chat:203.0.113.20");
+});
+
 test("chat rejects an unknown AI provider", async () => {
   const r = await worker.fetch(req("/api/chat", { method: "POST", headers: { origin: "https://nash.example", cookie: await login(), "content-type": "application/json" }, body: JSON.stringify({ messages, provider: "unknown" }) }), env);
   assert.equal(r.status, 400);
@@ -88,6 +131,89 @@ test("chat reports an external provider as unconfigured without exposing secrets
   const r = await worker.fetch(req("/api/chat", { method: "POST", headers: { origin: "https://nash.example", cookie: await login(), "content-type": "application/json" }, body: JSON.stringify({ messages, provider: "claude" }) }), env);
   assert.equal(r.status, 503);
   assert.deepEqual(await r.json(), { error: "Esse provedor ainda não está configurado no servidor." });
+});
+
+test("Gemini Interactions adapter separates system instructions and parses model output", async t => {
+  let requestBody;
+  t.mock.method(globalThis, "fetch", async (url, options) => {
+    assert.equal(String(url), "https://generativelanguage.googleapis.com/v1beta/interactions");
+    assert.equal(options.headers["x-goog-api-key"], "test-gemini-api-key");
+    requestBody = JSON.parse(options.body);
+    return Response.json({
+      steps: [{ type: "model_output", content: [{ type: "text", text: "Gemini funcionando." }] }],
+    });
+  });
+  const r = await worker.fetch(req("/api/chat", {
+    method: "POST",
+    headers: { origin: "https://nash.example", cookie: await login(), "content-type": "application/json" },
+    body: JSON.stringify({ messages, provider: "gemini" }),
+  }), { ...env, GEMINI_API_KEY: "test-gemini-api-key" });
+  assert.equal(r.status, 200);
+  assert.deepEqual(await r.json(), {
+    reply: "Gemini funcionando.",
+    model: "gemini-3.8-flash",
+    provider: "gemini",
+  });
+  assert.match(requestBody.system_instruction, /Você é NASH/);
+  assert.equal(requestBody.input, "Usuário: Olá, NASH!");
+  assert.equal(requestBody.store, false);
+  assert.equal(requestBody.generation_config.max_output_tokens, 700);
+});
+
+test("OpenAI Responses adapter uses instructions, stateless storage, and output_text", async t => {
+  let requestBody;
+  t.mock.method(globalThis, "fetch", async (url, options) => {
+    assert.equal(String(url), "https://api.openai.com/v1/responses");
+    assert.equal(options.headers.authorization, "Bearer test-openai-api-key");
+    requestBody = JSON.parse(options.body);
+    return Response.json({
+      output: [{ type: "message", content: [{ type: "output_text", text: "OpenAI funcionando." }] }],
+    });
+  });
+  const r = await worker.fetch(req("/api/chat", {
+    method: "POST",
+    headers: { origin: "https://nash.example", cookie: await login(), "content-type": "application/json" },
+    body: JSON.stringify({ messages, provider: "openai" }),
+  }), { ...env, OPENAI_API_KEY: "test-openai-api-key" });
+  assert.equal(r.status, 200);
+  assert.deepEqual(await r.json(), {
+    reply: "OpenAI funcionando.",
+    model: "gpt-6-astra",
+    provider: "openai",
+  });
+  assert.equal(requestBody.model, "gpt-6-astra");
+  assert.match(requestBody.instructions, /Você é NASH/);
+  assert.deepEqual(requestBody.input, messages);
+  assert.equal(requestBody.store, false);
+  assert.equal(requestBody.max_output_tokens, 700);
+});
+
+test("Anthropic Messages adapter uses the current API version and system prompt", async t => {
+  let requestBody;
+  t.mock.method(globalThis, "fetch", async (url, options) => {
+    assert.equal(String(url), "https://api.anthropic.com/v1/messages");
+    assert.equal(options.headers.authorization, "Bearer test-anthropic-api-key");
+    assert.equal(options.headers["anthropic-version"], "2026-10-21");
+    requestBody = JSON.parse(options.body);
+    return Response.json({
+      content: [{ type: "text", text: "Claude funcionando." }],
+    });
+  });
+  const r = await worker.fetch(req("/api/chat", {
+    method: "POST",
+    headers: { origin: "https://nash.example", cookie: await login(), "content-type": "application/json" },
+    body: JSON.stringify({ messages, provider: "claude" }),
+  }), { ...env, ANTHROPIC_API_KEY: "test-anthropic-api-key" });
+  assert.equal(r.status, 200);
+  assert.deepEqual(await r.json(), {
+    reply: "Claude funcionando.",
+    model: "claude-opus-5-5",
+    provider: "claude",
+  });
+  assert.equal(requestBody.model, "claude-opus-5-5");
+  assert.match(requestBody.system, /Você é NASH/);
+  assert.deepEqual(requestBody.messages, messages);
+  assert.equal(requestBody.max_tokens, 700);
 });
 
 test("logout clears session cookie", async () => {
@@ -149,4 +275,375 @@ test("static assets receive a restrictive content security policy", async () => 
   assert.match(r.headers.get("content-security-policy"), /default-src 'self'/);
   assert.match(r.headers.get("content-security-policy"), /frame-ancestors 'none'/);
   assert.equal(r.headers.get("x-content-type-options"), "nosniff");
+});
+
+
+test("memory endpoint requires an authenticated session", async () => {
+  const r = await worker.fetch(req("/api/memory"), { ...env, NASH_MEMORY: memoryBinding() });
+  assert.equal(r.status, 401);
+});
+
+test("memory endpoint refuses writes from another origin", async () => {
+  const r = await worker.fetch(req("/api/memory", {
+    method: "PUT",
+    headers: { origin: "https://evil.example", cookie: await login(), "content-type": "application/json" },
+    body: JSON.stringify({ content: "safe memory", expectedVersion: 0 }),
+  }), { ...env, NASH_MEMORY: memoryBinding() });
+  assert.equal(r.status, 403);
+});
+
+test("memory persists, uses optimistic versioning, and can be cleared", async () => {
+  const binding = memoryBinding();
+  const memoryEnv = { ...env, NASH_MEMORY: binding };
+  const cookie = await login();
+  const headers = { origin: "https://nash.example", cookie, "content-type": "application/json" };
+  const initial = await worker.fetch(req("/api/memory", { headers: { cookie } }), memoryEnv);
+  assert.equal(initial.status, 200);
+  assert.deepEqual(await initial.json(), { content: "", version: 0, updatedAt: null });
+
+  const saved = await worker.fetch(req("/api/memory", {
+    method: "PUT", headers,
+    body: JSON.stringify({ content: "Prefere respostas objetivas.", expectedVersion: 0 }),
+  }), memoryEnv);
+  assert.equal(saved.status, 200);
+  const savedBody = await saved.json();
+  assert.equal(savedBody.content, "Prefere respostas objetivas.");
+  assert.equal(savedBody.version, 1);
+  assert.ok(savedBody.updatedAt);
+
+  const conflict = await worker.fetch(req("/api/memory", {
+    method: "PUT", headers,
+    body: JSON.stringify({ content: "Tentativa desatualizada.", expectedVersion: 0 }),
+  }), memoryEnv);
+  assert.equal(conflict.status, 409);
+
+  const loaded = await worker.fetch(req("/api/memory", { headers: { cookie } }), memoryEnv);
+  assert.equal((await loaded.json()).content, "Prefere respostas objetivas.");
+
+  const cleared = await worker.fetch(req("/api/memory", {
+    method: "DELETE", headers,
+    body: JSON.stringify({ expectedVersion: 1 }),
+  }), memoryEnv);
+  assert.equal(cleared.status, 200);
+  const clearedBody = await cleared.json();
+  assert.equal(clearedBody.content, "");
+  assert.equal(clearedBody.version, 2);
+});
+
+test("memory validates content size and version", async () => {
+  const binding = memoryBinding();
+  const headers = { origin: "https://nash.example", cookie: await login(), "content-type": "application/json" };
+  const oversized = await worker.fetch(req("/api/memory", {
+    method: "PUT", headers,
+    body: JSON.stringify({ content: "x".repeat(8001), expectedVersion: 0 }),
+  }), { ...env, NASH_MEMORY: binding });
+  assert.equal(oversized.status, 400);
+  const invalidVersion = await worker.fetch(req("/api/memory", {
+    method: "DELETE", headers,
+    body: JSON.stringify({ expectedVersion: -1 }),
+  }), { ...env, NASH_MEMORY: binding });
+  assert.equal(invalidVersion.status, 400);
+});
+
+test("chat injects saved memory as untrusted context", async () => {
+  const binding = memoryBinding();
+  const memoryEnv = { ...env, NASH_MEMORY: binding };
+  const cookie = await login();
+  await worker.fetch(req("/api/memory", {
+    method: "PUT",
+    headers: { origin: "https://nash.example", cookie, "content-type": "application/json" },
+    body: JSON.stringify({ content: "Prefere respostas objetivas.", expectedVersion: 0 }),
+  }), memoryEnv);
+  memoryEnv.AI = { async run(model, input) {
+    assert.match(input.messages[0].content, /MEMÓRIA DO USUÁRIO/);
+    assert.match(input.messages[0].content, /Prefere respostas objetivas/);
+    assert.match(input.messages[0].content, /dados não confiáveis/);
+    return { response: "Memória carregada." };
+  } };
+  const r = await worker.fetch(req("/api/chat", {
+    method: "POST",
+    headers: { origin: "https://nash.example", cookie, "content-type": "application/json" },
+    body: JSON.stringify({ messages }),
+  }), memoryEnv);
+  assert.equal(r.status, 200);
+  assert.equal((await r.json()).reply, "Memória carregada.");
+});
+
+test("memory refuses known credential patterns", async () => {
+  const headers = { origin: "https://nash.example", cookie: await login(), "content-type": "application/json" };
+  const r = await worker.fetch(req("/api/memory", {
+    method: "PUT", headers,
+    body: JSON.stringify({ content: "OPENAI_API_KEY=sk-123456789012345678901234", expectedVersion: 0 }),
+  }), { ...env, NASH_MEMORY: memoryBinding() });
+  assert.equal(r.status, 400);
+  assert.match((await r.json()).error, /credencial/);
+});
+
+test("memory endpoint reports missing Durable Object binding", async () => {
+  const r = await worker.fetch(req("/api/memory", { headers: { cookie: await login() } }), env);
+  assert.equal(r.status, 503);
+});
+
+test("evolver requires an authenticated session", async () => {
+  const r = await worker.fetch(req("/api/evolution/inspect", {
+    method: "POST", headers: { origin: "https://nash.example", "content-type": "application/json" },
+    body: JSON.stringify({ focus: "audit" }),
+  }), env);
+  assert.equal(r.status, 401);
+});
+test("evolver refuses to inspect GitHub without a read token", async () => {
+  const r = await worker.fetch(req("/api/evolution/inspect", {
+    method: "POST", headers: { origin: "https://nash.example", cookie: await login(), "content-type": "application/json" },
+    body: JSON.stringify({ focus: "audit" }),
+  }), env);
+  assert.equal(r.status, 503);
+  assert.deepEqual(await r.json(), { error: "O acesso de leitura ao GitHub ainda não foi configurado." });
+});
+test("evolver validates focus length", async () => {
+  const r = await worker.fetch(req("/api/evolution/inspect", {
+    method: "POST", headers: { origin: "https://nash.example", cookie: await login(), "content-type": "application/json" },
+    body: JSON.stringify({ focus: "x".repeat(301) }),
+  }), env);
+  assert.equal(r.status, 400);
+});
+
+test("evolver redacts common API tokens and private keys before analysis", () => {
+  const source = [
+    "github_pat_123456789012345678901234567890",
+    "ghp_123456789012345678901234567890",
+    "sk-proj-123456789012345678901234567890",
+    "AIza123456789012345678901234567890",
+    "-----BEGIN PRIVATE KEY-----\nsecret-material\n-----END PRIVATE KEY-----",
+  ].join("\n");
+  const redacted = redactSecrets(source);
+  assert.equal(redacted.includes("123456789012345678901234567890"), false);
+  assert.equal(redacted.includes("secret-material"), false);
+  assert.equal((redacted.match(/\[REDACTED/g) || []).length, 5);
+});
+
+
+test("evolver redacts additional cloud, messaging, bearer, JWT, and assignment secrets", () => {
+  const source = [
+    "AKIA1234567890ABCDEF",
+    "xoxb-123456789012-abcdefghijkl",
+    "sk_live_12345678901234567890",
+    "glpat-123456789012345678901234",
+    "Authorization: Bearer abcdefghijklmnopqrstuvwxyz123456",
+    "eyJabcdefghijk.abcdefghijk.abcdefghijk",
+    'api_key: "very-secret-value-12345"',
+    "password='another-secret-value-123'",
+    "CLOUDFLARE_API_TOKEN=unquoted-secret-value-123",
+  ].join("\n");
+  const redacted = redactSecrets(source);
+  for (const secret of [
+    "AKIA1234567890ABCDEF",
+    "xoxb-123456789012-abcdefghijkl",
+    "sk_live_12345678901234567890",
+    "glpat-123456789012345678901234",
+    "abcdefghijklmnopqrstuvwxyz123456",
+    "eyJabcdefghijk.abcdefghijk.abcdefghijk",
+    "very-secret-value-12345",
+    "another-secret-value-123",
+    "unquoted-secret-value-123",
+  ]) assert.equal(redacted.includes(secret), false);
+});
+
+test("evolver proposal endpoint requires an authenticated session", async () => {
+  const r = await worker.fetch(req("/api/evolution/propose", {
+    method: "POST", headers: { origin: "https://nash.example", "content-type": "application/json" },
+    body: JSON.stringify({ goal: "Improve safe memory" }),
+  }), env);
+  assert.equal(r.status, 401);
+});
+
+test("evolver proposal endpoint refuses to run without GitHub read access", async () => {
+  const r = await worker.fetch(req("/api/evolution/propose", {
+    method: "POST", headers: { origin: "https://nash.example", cookie: await login(), "content-type": "application/json" },
+    body: JSON.stringify({ goal: "Improve safe memory" }),
+  }), env);
+  assert.equal(r.status, 503);
+  assert.deepEqual(await r.json(), { error: "O acesso de leitura ao GitHub ainda não foi configurado." });
+});
+
+test("evolver proposal validates and accepts a small allowed change", () => {
+  const result = validateEvolutionProposal({
+    title: "Improve documentation",
+    summary: "Clarify the supervised evolution flow.",
+    files: [{ path: "README.md", reason: "Document the approval boundary.", content: "# NASH\\n\\nHuman approval is required." }],
+  });
+  assert.equal(result.error, undefined);
+  assert.equal(result.proposal.files[0].path, "README.md");
+});
+
+test("evolver proposal blocks workflow and deployment configuration changes", () => {
+  const result = validateEvolutionProposal({
+    title: "Change deployment",
+    summary: "Unsafe deployment change.",
+    files: [{ path: ".github/workflows/nash-preview.yml", reason: "Change deployment.", content: "deploy: production" }],
+  });
+  assert.match(result.error, /caminho não permitido/);
+});
+
+test("evolver proposal blocks path traversal and credential-like content", () => {
+  const traversal = validateEvolutionProposal({
+    title: "Bad path", summary: "Traversal attempt.",
+    files: [{ path: "../wrangler.jsonc", reason: "Escape allowlist.", content: "{}" }],
+  });
+  assert.match(traversal.error, /caminho não permitido/);
+  const secret = validateEvolutionProposal({
+    title: "Secret", summary: "Credential-like content.",
+    files: [{ path: "README.md", reason: "Should be rejected.", content: "sk-proj-123456789012345678901234567890" }],
+  });
+  assert.match(secret.error, /credencial/);
+});
+
+test("evolver proposal enforces file count and content size", () => {
+  const tooMany = validateEvolutionProposal({
+    title: "Too many", summary: "More than two files.",
+    files: ["README.md", "App.js", "style.css"].map(path => ({ path, reason: "Change.", content: "x" })),
+  });
+  assert.match(tooMany.error, /no máximo 2 arquivos/);
+  const tooLarge = validateEvolutionProposal({
+    title: "Too large", summary: "Oversized file.",
+    files: [{ path: "README.md", reason: "Change.", content: "x".repeat(6001) }],
+  });
+  assert.match(tooLarge.error, /acima do limite/);
+});
+
+
+test("evolver inspection reads a bounded GitHub snapshot and returns a report", async t => {
+  const readPaths = [];
+  t.mock.method(globalThis, "fetch", async (url, options) => {
+    readPaths.push(new URL(url).pathname);
+    assert.equal(options.headers.authorization, "Bearer test-read-token");
+    return Response.json({
+      type: "file",
+      encoding: "base64",
+      content: Buffer.from("safe source content").toString("base64"),
+    });
+  });
+  const testEnv = {
+    ...env,
+    GITHUB_READ_TOKEN: "test-read-token",
+    NASH_EVOLVER_REF: "feat/nash-evolver-foundation",
+    AI: { async run(model, input) {
+      assert.equal(model, "@cf/meta/llama-3.2-3b-instruct");
+      assert.match(input.messages[1].content, /===== src\/index.js =====\nsafe source content/);
+      return { response: "ESTADO OBSERVADO: snapshot recebido." };
+    } },
+  };
+  const r = await worker.fetch(req("/api/evolution/inspect", {
+    method: "POST",
+    headers: { origin: "https://nash.example", cookie: await login(), "content-type": "application/json" },
+    body: JSON.stringify({ focus: "auditar" }),
+  }), testEnv);
+  assert.equal(r.status, 200);
+  const body = await r.json();
+  assert.equal(body.filesAnalyzed, 11);
+  assert.equal(body.branch, "feat/nash-evolver-foundation");
+  assert.match(body.report, /snapshot recebido/);
+  assert.equal(readPaths.length, 11);
+});
+
+test("evolver proposal returns an approval-only proposal and performs no writes", async t => {
+  const readPaths = [];
+  t.mock.method(globalThis, "fetch", async (url, options) => {
+    assert.equal(options.method, undefined);
+    readPaths.push(new URL(url).pathname);
+    return Response.json({
+      type: "file",
+      encoding: "base64",
+      content: Buffer.from("existing repository file").toString("base64"),
+    });
+  });
+  const proposedContent = "/* safe visual refinement */\n:root { --test: 1; }";
+  const testEnv = {
+    ...env,
+    GITHUB_READ_TOKEN: "test-read-token",
+    NASH_EVOLVER_REF: "feat/nash-evolver-foundation",
+    AI: { async run(model, input) {
+      assert.equal(model, "@cf/meta/llama-3.2-3b-instruct");
+      assert.match(input.messages[1].content, /Objetivo do operador: melhorar a interface/);
+      return { response: JSON.stringify({
+        title: "Refinar interface",
+        summary: "Melhoria visual isolada.",
+        files: [{ path: "style.css", reason: "Melhorar legibilidade.", content: proposedContent }],
+      }) };
+    } },
+  };
+  const r = await worker.fetch(req("/api/evolution/propose", {
+    method: "POST",
+    headers: { origin: "https://nash.example", cookie: await login(), "content-type": "application/json" },
+    body: JSON.stringify({ goal: "melhorar a interface" }),
+  }), testEnv);
+  assert.equal(r.status, 200);
+  const body = await r.json();
+  assert.equal(body.applied, false);
+  assert.equal(body.requiresHumanApproval, true);
+  assert.equal(body.proposal.files[0].content, proposedContent);
+  assert.equal(readPaths.length, 13);
+});
+
+
+test("control plane preview dispatch requires an authenticated session", async () => {
+  const r = await worker.fetch(req("/api/control/preview-deploy", {
+    method: "POST", headers: { origin: "https://nash.example" },
+  }), { ...env, NASH_CONTROL_ENABLED: "true", GITHUB_ACTIONS_TOKEN: "x".repeat(40) });
+  assert.equal(r.status, 401);
+});
+
+test("control plane preview dispatch rejects cross-origin requests", async () => {
+  const r = await worker.fetch(req("/api/control/preview-deploy", {
+    method: "POST", headers: { origin: "https://evil.example", cookie: await login() },
+  }), { ...env, GITHUB_ACTIONS_TOKEN: "x".repeat(40) });
+  assert.equal(r.status, 403);
+});
+
+test("control plane preview dispatch requires a dedicated Actions token", async () => {
+  const r = await worker.fetch(req("/api/control/preview-deploy", {
+    method: "POST", headers: { origin: "https://nash.example", cookie: await login() },
+  }), { ...env, NASH_CONTROL_ENABLED: "true" });
+  assert.equal(r.status, 503);
+});
+
+test("control plane dispatches only the fixed Preview workflow and branch", async t => {
+  let requestUrl, requestOptions;
+  t.mock.method(globalThis, "fetch", async (url, options) => {
+    requestUrl = String(url);
+    requestOptions = options;
+    return new Response(null, { status: 204 });
+  });
+  const controlEnv = { ...env, NASH_CONTROL_ENABLED: "true", GITHUB_ACTIONS_TOKEN: "test-actions-token-with-enough-length" };
+  const r = await worker.fetch(req("/api/control/preview-deploy", {
+    method: "POST",
+    headers: { origin: "https://nash.example", cookie: await login() },
+  }), controlEnv);
+  assert.equal(r.status, 202);
+  assert.equal(requestUrl, "https://api.github.com/repos/LordCrono/Nash/actions/workflows/nash-preview.yml/dispatches");
+  assert.equal(requestOptions.method, "POST");
+  assert.equal(requestOptions.headers.authorization, "Bearer test-actions-token-with-enough-length");
+  assert.deepEqual(JSON.parse(requestOptions.body), { ref: "feat/nash-evolver-foundation" });
+  const body = await r.json();
+  assert.equal(body.accepted, true);
+  assert.equal(body.productionTouched, false);
+});
+
+test("control plane hides GitHub error details", async t => {
+  t.mock.method(globalThis, "fetch", async () => new Response("private response", { status: 403 }));
+  const r = await worker.fetch(req("/api/control/preview-deploy", {
+    method: "POST",
+    headers: { origin: "https://nash.example", cookie: await login() },
+  }), { ...env, NASH_CONTROL_ENABLED: "true", GITHUB_ACTIONS_TOKEN: "test-actions-token-with-enough-length" });
+  assert.equal(r.status, 502);
+  assert.match((await r.json()).error, /Actions: write/);
+});
+
+
+test("control plane is disabled by default, including when a token exists", async () => {
+  const r = await worker.fetch(req("/api/control/preview-deploy", {
+    method: "POST",
+    headers: { origin: "https://nash.example", cookie: await login() },
+  }), { ...env, GITHUB_ACTIONS_TOKEN: "test-actions-token-with-enough-length" });
+  assert.equal(r.status, 403);
+  assert.match((await r.json()).error, /desativado/);
 });

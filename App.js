@@ -15,6 +15,7 @@ document.addEventListener("DOMContentLoaded", () => {
   }
   function showApp() {
     loginPanel.hidden = true; appContent.hidden = false; loginError.textContent = ""; input.focus();
+    loadMemory();
   }
   function addMessage(content, role) {
     const node = document.createElement("div");
@@ -45,7 +46,7 @@ document.addEventListener("DOMContentLoaded", () => {
   });
   if (logout) logout.addEventListener("click", async () => {
     try { await fetch("/api/logout", { method: "POST", credentials: "same-origin" }); }
-    finally { history.length = 0; messages.replaceChildren(); showLogin("Sessão encerrada."); }
+    finally { history.length = 0; messages.replaceChildren(); if (memoryEditor) memoryEditor.value = ""; memoryReady = false; showLogin("Sessão encerrada."); }
   });
   form.addEventListener("submit", async event => {
     event.preventDefault(); const message = input.value.trim(); if (!message) return input.focus();
@@ -67,5 +68,189 @@ document.addEventListener("DOMContentLoaded", () => {
       if (notice) notice.textContent = "Não foi possível conectar à IA.";
     } finally { input.disabled = false; button.disabled = false; input.focus(); }
   });
+
+  const memoryEditor = byId("memory-content");
+  const memoryStatus = byId("memory-status");
+  const memoryLoad = byId("memory-load");
+  const memorySave = byId("memory-save");
+  const memoryClear = byId("memory-clear");
+  let memoryVersion = 0;
+  let memoryReady = false;
+
+  async function loadMemory() {
+    if (!memoryEditor || !memoryStatus) return;
+    if (memoryLoad) memoryLoad.disabled = true;
+    memoryStatus.textContent = "Carregando memória persistente...";
+    try {
+      const response = await fetch("/api/memory", { credentials: "same-origin" });
+      const data = await response.json();
+      if (response.status === 401) { showLogin("Sua sessão expirou. Entre novamente."); return; }
+      if (!response.ok) throw new Error(data.error || "Memória indisponível.");
+      memoryEditor.value = data.content || "";
+      memoryVersion = data.version;
+      memoryReady = true;
+      memoryStatus.textContent = data.updatedAt
+        ? "Memória carregada · última atualização: " + new Date(data.updatedAt).toLocaleString("pt-BR")
+        : "Memória vazia. Adicione informações e salve para o NASH utilizá-las.";
+    } catch (error) {
+      memoryReady = false;
+      memoryStatus.textContent = error.message || "Não foi possível carregar a memória.";
+    } finally {
+      if (memoryLoad) memoryLoad.disabled = false;
+    }
+  }
+
+  async function saveMemory() {
+    if (!memoryEditor || !memoryStatus || !memoryReady) return;
+    const content = memoryEditor.value.trim();
+    if (!content) { memoryStatus.textContent = "Digite algum conteúdo antes de salvar."; return; }
+    if (memorySave) memorySave.disabled = true;
+    memoryStatus.textContent = "Salvando memória...";
+    try {
+      const response = await fetch("/api/memory", {
+        method: "PUT", credentials: "same-origin",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ content, expectedVersion: memoryVersion }),
+      });
+      const data = await response.json();
+      if (response.status === 401) { showLogin("Sua sessão expirou. Entre novamente."); return; }
+      if (response.status === 409) { await loadMemory(); throw new Error("A memória mudou em outra sessão. Recarreguei a versão atual; revise antes de salvar novamente."); }
+      if (!response.ok) throw new Error(data.error || "Não foi possível salvar a memória.");
+      memoryVersion = data.version;
+      memoryEditor.value = data.content;
+      memoryStatus.textContent = "Memória salva · " + new Date(data.updatedAt).toLocaleString("pt-BR");
+    } catch (error) {
+      memoryStatus.textContent = error.message || "Falha ao salvar a memória.";
+    } finally {
+      if (memorySave) memorySave.disabled = false;
+    }
+  }
+
+  async function clearMemory() {
+    if (!memoryReady || !memoryStatus) return;
+    if (!window.confirm("Apagar permanentemente o conteúdo atual da memória do NASH?")) return;
+    if (memoryClear) memoryClear.disabled = true;
+    memoryStatus.textContent = "Apagando memória...";
+    try {
+      const response = await fetch("/api/memory", {
+        method: "DELETE", credentials: "same-origin",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ expectedVersion: memoryVersion }),
+      });
+      const data = await response.json();
+      if (response.status === 401) { showLogin("Sua sessão expirou. Entre novamente."); return; }
+      if (response.status === 409) { await loadMemory(); throw new Error("A memória mudou em outra sessão. Recarreguei a versão atual."); }
+      if (!response.ok) throw new Error(data.error || "Não foi possível apagar a memória.");
+      memoryVersion = data.version;
+      memoryEditor.value = "";
+      memoryStatus.textContent = "Memória apagada.";
+    } catch (error) {
+      memoryStatus.textContent = error.message || "Falha ao apagar a memória.";
+    } finally {
+      if (memoryClear) memoryClear.disabled = false;
+    }
+  }
+
+  if (memoryLoad) memoryLoad.addEventListener("click", loadMemory);
+  if (memorySave) memorySave.addEventListener("click", saveMemory);
+  if (memoryClear) memoryClear.addEventListener("click", clearMemory);
+
+  const inspectButton = byId("evolver-inspect");
+  const evolverOutput = byId("evolver-output");
+  if (inspectButton && evolverOutput) {
+    inspectButton.addEventListener("click", async () => {
+      inspectButton.disabled = true;
+      evolverOutput.hidden = false;
+      evolverOutput.textContent = "NASH EVOLVER está lendo a estrutura do repositório...";
+      try {
+        const response = await fetch("/api/evolution/inspect", {
+          method: "POST", credentials: "same-origin",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ focus: "Audite a arquitetura atual e recomende a próxima etapa segura para o NASH desenvolver capacidades próprias." }),
+        });
+        const data = await response.json();
+        if (response.status === 401) { showLogin("Sua sessão expirou. Entre novamente."); return; }
+        if (!response.ok) throw new Error(data.error || "Não foi possível analisar o projeto.");
+        evolverOutput.textContent = data.report + "\n\nArquivos analisados: " + data.filesAnalyzed + " · Branch: " + data.branch + " · Modelo: " + data.model;
+      } catch (error) {
+        evolverOutput.textContent = error.message || "Falha ao executar a análise.";
+      } finally {
+        inspectButton.disabled = false;
+      }
+    });
+  }
+
+
+  const proposeButton = byId("evolver-propose");
+  const goalInput = byId("evolver-goal");
+  if (proposeButton && goalInput && evolverOutput) {
+    proposeButton.addEventListener("click", async () => {
+      const goal = goalInput.value.trim();
+      if (!goal) {
+        evolverOutput.hidden = false;
+        evolverOutput.textContent = "Descreva primeiro qual melhoria deseja investigar.";
+        goalInput.focus();
+        return;
+      }
+      proposeButton.disabled = true;
+      evolverOutput.hidden = false;
+      evolverOutput.textContent = "NASH EVOLVER está preparando uma proposta. Nenhum arquivo será alterado...";
+      try {
+        const response = await fetch("/api/evolution/propose", {
+          method: "POST", credentials: "same-origin",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ goal }),
+        });
+        const data = await response.json();
+        if (response.status === 401) { showLogin("Sua sessão expirou. Entre novamente."); return; }
+        if (!response.ok) throw new Error(data.error || "Não foi possível gerar a proposta.");
+        evolverOutput.textContent = [
+          "PROPOSTA: " + data.proposal.title,
+          data.proposal.summary,
+          "Branch analisada: " + data.branch,
+          "Modelo: " + data.model,
+          "Status: NÃO APLICADA · APROVAÇÃO HUMANA OBRIGATÓRIA",
+          ...data.proposal.files.map(file => "\n===== " + file.path + " =====\n" + file.reason + "\n\n" + file.content),
+        ].join("\n");
+      } catch (error) {
+        evolverOutput.textContent = error.message || "Falha ao gerar proposta.";
+      } finally {
+        proposeButton.disabled = false;
+      }
+    });
+  }
+
+
+  const previewButton = byId("preview-deploy");
+  if (previewButton) {
+    previewButton.addEventListener("click", async () => {
+      if (!window.confirm("Solicitar a publicação do Preview isolado do NASH? A produção não será alterada.")) return;
+      previewButton.disabled = true;
+      if (evolverOutput) {
+        evolverOutput.hidden = false;
+        evolverOutput.textContent = "Enviando solicitação segura ao GitHub Actions...";
+      }
+      try {
+        const response = await fetch("/api/control/preview-deploy", {
+          method: "POST", credentials: "same-origin",
+          headers: { "content-type": "application/json" },
+          body: "{}",
+        });
+        const data = await response.json();
+        if (response.status === 401) { showLogin("Sua sessão expirou. Entre novamente."); return; }
+        if (!response.ok) throw new Error(data.error || "Não foi possível solicitar o Preview.");
+        if (evolverOutput) evolverOutput.textContent =
+          "SOLICITAÇÃO ACEITA PELO GITHUB ACTIONS\nWorkflow: " + data.workflow +
+          "\nBranch: " + data.branch +
+          "\nProdução alterada: NÃO\n\nAcompanhe a execução em GitHub → Actions → NASH Preview. " +
+          "A solicitação aceita não significa que o deploy terminou; confira o resultado do workflow.";
+      } catch (error) {
+        if (evolverOutput) evolverOutput.textContent = error.message || "Falha ao solicitar Preview.";
+      } finally {
+        previewButton.disabled = false;
+      }
+    });
+  }
+
   checkSession(); console.log("NASH CORE: interface autenticada carregada.");
 });

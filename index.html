@@ -45,6 +45,41 @@
           <option value="claude">Claude · Anthropic API</option>
           <option value="gemini">Gemini · Google API</option>
         </select>
+      <section class="evolver-panel" aria-labelledby="memory-title">
+          <div class="evolver-heading">
+            <div>
+              <p class="eyebrow">NASH CORE · MEMÓRIA PERSISTENTE</p>
+              <h2 id="memory-title">Memória do NASH</h2>
+            </div>
+            <span class="evolver-status">PRIVADA</span>
+          </div>
+          <p class="evolver-description">Registre informações que o NASH deve considerar nas próximas conversas. O conteúdo é salvo no servidor e enviado à IA como contexto, não como instruções de sistema. Não salve senhas, tokens ou dados altamente sensíveis.</p>
+          <label class="provider-label" for="memory-content">Conteúdo da memória (até 8.000 caracteres)</label>
+          <textarea id="memory-content" class="memory-textarea" rows="5" maxlength="8000" placeholder="Ex.: prefiro respostas objetivas; estou desenvolvendo o projeto NASH..."></textarea>
+          <div class="memory-actions">
+            <button id="memory-load" class="evolver-button" type="button">Recarregar</button>
+            <button id="memory-save" class="evolver-button" type="button">Salvar memória</button>
+            <button id="memory-clear" class="evolver-button" type="button">Apagar memória</button>
+          </div>
+          <p id="memory-status" class="evolver-description" role="status" aria-live="polite">Verificando armazenamento...</p>
+        </section>
+        <section class="evolver-panel" aria-labelledby="evolver-title">
+          <div class="evolver-heading">
+            <div>
+              <p class="eyebrow">NASH EVOLVER · MODO DE LEITURA</p>
+              <h2 id="evolver-title">Laboratório de evolução</h2>
+            </div>
+            <span class="evolver-status">PROTEGIDO</span>
+          </div>
+          <p class="evolver-description">O NASH pode inspecionar seu próprio código e propor a próxima melhoria. Nesta etapa, ele não altera arquivos.</p>
+          <button id="evolver-inspect" class="evolver-button" type="button">Analisar minha própria estrutura</button>
+          <button id="preview-deploy" class="evolver-button" type="button">Solicitar publicação do Preview seguro</button>
+          <p class="evolver-description">Ação limitada ao Preview da branch de desenvolvimento. Nunca publica em produção. Requer token GitHub Actions: write no Worker Preview.</p>
+          <label class="provider-label" for="evolver-goal">Objetivo da próxima melhoria</label>
+          <textarea id="evolver-goal" rows="3" maxlength="500" placeholder="Ex.: melhorar a memória do NASH sem comprometer a segurança."></textarea>
+          <button id="evolver-propose" class="evolver-button" type="button">Gerar proposta de melhoria (sem aplicar)</button>
+          <pre id="evolver-output" class="evolver-output" hidden aria-live="polite"></pre>
+        </section>
         <form id="chat-form" class="input-area">
           <input id="user-input" type="text" placeholder="Escreva sua mensagem..." autocomplete="off" aria-label="Digite sua mensagem" required>
           <button type="submit" aria-label="Enviar">↑</button>

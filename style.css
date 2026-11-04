@@ -254,3 +254,22 @@ footer {
 .provider-label { color: var(--muted); font-size: 11px; margin: 4px 2px -5px; }
 .provider-select { width: 100%; padding: 12px 14px; border: 1px solid var(--border); border-radius: 11px; background: var(--surface-light); color: var(--text); font-size: 13px; }
 .provider-select:focus { outline: 1px solid var(--accent); border-color: var(--accent); }
+
+/* NASH EVOLVER — auditoria somente leitura */
+.evolver-panel { margin: 18px 0 14px; padding: 16px; border: 1px solid var(--border); border-radius: 14px; background: #0d0d16; }
+.evolver-heading { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.evolver-heading .eyebrow { margin: 0 0 7px; font-size: 9px; }
+.evolver-heading h2 { font-size: 17px; letter-spacing: -.3px; }
+.evolver-status { flex: 0 0 auto; padding: 5px 7px; border: 1px solid #514477; border-radius: 7px; color: var(--accent-light); font-size: 9px; letter-spacing: 1px; }
+.evolver-description { margin: 12px 0; color: var(--muted); font-size: 12px; line-height: 1.6; }
+.evolver-button { width: 100%; padding: 12px; border: 1px solid #7256b5; border-radius: 10px; background: #211a32; color: var(--accent-light); font-size: 12px; font-weight: 700; cursor: pointer; }
+.evolver-button:disabled { opacity: .55; cursor: wait; }
+.evolver-output { max-height: 420px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; margin-top: 13px; padding: 13px; border-radius: 10px; background: #08080d; color: #d9d5e8; font: 12px/1.65 ui-monospace, SFMono-Regular, Consolas, monospace; }
+
+
+/* NASH persistent memory controls */
+.memory-textarea { width: 100%; margin-top: 8px; padding: 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-light); color: var(--text); font: 13px/1.6 ui-monospace, SFMono-Regular, Consolas, monospace; resize: vertical; }
+.memory-textarea:focus { outline: 1px solid var(--accent); border-color: var(--accent); }
+.memory-actions { display: flex; gap: 8px; margin-top: 10px; }
+.memory-actions .evolver-button { flex: 1; min-width: 0; padding: 10px 6px; font-size: 11px; }
+@media (max-width: 520px) { .memory-actions { flex-direction: column; } }

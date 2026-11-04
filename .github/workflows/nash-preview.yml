@@ -1,20 +1,22 @@
-name: NASH preview
+name: NASH Preview
 
 on:
   push:
     branches:
-      - feat/session-auth
+      - feat/nash-evolver-foundation
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: nash-preview
+  group: nash-preview-evolver
   cancel-in-progress: false
 
 jobs:
-  test-and-deploy:
+  preview:
+    name: Deploy isolated Cloudflare Preview
+    if: ${{ vars.NASH_PREVIEW_ENABLED == 'true' }}
     runs-on: ubuntu-latest
     steps:
       - name: Check out NASH
@@ -25,43 +27,41 @@ jobs:
         with:
           node-version: 22
 
-      - name: Install dependencies
-        run: npm install
+      - name: Install Wrangler
+        run: npm install --no-audit --no-fund
 
-      - name: Run automated tests
-        run: npm test
-
-      - name: Deploy isolated preview Worker
+      - name: Validate required secrets
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           NASH_LOGIN_PASSWORD: ${{ secrets.NASH_LOGIN_PASSWORD }}
-          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
-          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
-          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
         run: |
-          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ] || [ -z "$NASH_LOGIN_PASSWORD" ]; then
-            echo "::notice::Tests passed. Add CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID and NASH_LOGIN_PASSWORD as GitHub Actions secrets to enable preview deployment."
-            exit 0
-          fi
-          if [ "${#NASH_LOGIN_PASSWORD}" -lt 12 ]; then
-            echo "::error::NASH_LOGIN_PASSWORD must contain at least 12 characters."
+          test -n "$CLOUDFLARE_API_TOKEN" || { echo "::error::Missing CLOUDFLARE_API_TOKEN"; exit 1; }
+          test -n "$CLOUDFLARE_ACCOUNT_ID" || { echo "::error::Missing CLOUDFLARE_ACCOUNT_ID"; exit 1; }
+          test -n "$NASH_LOGIN_PASSWORD" || { echo "::error::Missing NASH_LOGIN_PASSWORD"; exit 1; }
+          test "${#NASH_LOGIN_PASSWORD}" -ge 12 || { echo "::error::NASH_LOGIN_PASSWORD must contain at least 12 characters"; exit 1; }
+
+      - name: Deploy isolated Preview
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          npx wrangler preview --config wrangler.jsonc --name nash-preview-evolver --worker-name nash --ignore-base-config --json | tee preview-output.json
+          PREVIEW_URL="$(grep -Eo 'https://[A-Za-z0-9.-]+\.workers\.dev' preview-output.json | tail -n 1 || true)"
+          if [ -z "$PREVIEW_URL" ]; then
+            echo "::error::Wrangler did not return a recognizable Preview URL."
             exit 1
           fi
-          OUTPUT="$(npx wrangler preview --config wrangler.jsonc --name feat-session-auth --ignore-base-config --json)"
-          printf '%s\n' "$OUTPUT"
-          PREVIEW_URL="$(printf '%s' "$OUTPUT" | grep -Eo 'https://[A-Za-z0-9.-]+\.workers\.dev' | tail -n 1 || true)"
-          if [ -n "$PREVIEW_URL" ]; then
-            {
-              echo "## NASH Preview"
-              echo
-              echo "Preview URL: $PREVIEW_URL"
-            } >> "$GITHUB_STEP_SUMMARY"
-          else
-            echo "::warning::Preview command completed, but its URL could not be extracted automatically. Check the command output above."
-          fi
+          {
+            echo "## NASH Preview"
+            echo
+            echo "Preview URL: $PREVIEW_URL"
+            echo
+            echo "Worker: nash · Preview: nash-preview-evolver"
+            echo "Branch: feat/nash-evolver-foundation"
+          } >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Configure NASH preview login secrets
+      - name: Configure isolated Preview secrets
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
@@ -69,13 +69,13 @@ jobs:
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GITHUB_READ_TOKEN: ${{ secrets.GITHUB_READ_TOKEN }}
+          GITHUB_ACTIONS_TOKEN: ${{ secrets.GITHUB_ACTIONS_TOKEN }}
         run: |
-          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ] || [ -z "$NASH_LOGIN_PASSWORD" ]; then
-            echo "::notice::Skipping runtime secrets because the required preview deployment secrets are not configured."
-            exit 0
-          fi
-          printf '%s' "$NASH_LOGIN_PASSWORD" | npx wrangler preview secret put NASH_LOGIN_PASSWORD --name feat-session-auth --config wrangler.jsonc
-          openssl rand -hex 32 | npx wrangler preview secret put NASH_SESSION_SECRET --name feat-session-auth --config wrangler.jsonc
-          if [ -n "$OPENAI_API_KEY" ]; then printf '%s' "$OPENAI_API_KEY" | npx wrangler preview secret put OPENAI_API_KEY --name feat-session-auth --config wrangler.jsonc; fi
-          if [ -n "$ANTHROPIC_API_KEY" ]; then printf '%s' "$ANTHROPIC_API_KEY" | npx wrangler preview secret put ANTHROPIC_API_KEY --name feat-session-auth --config wrangler.jsonc; fi
-          if [ -n "$GEMINI_API_KEY" ]; then printf '%s' "$GEMINI_API_KEY" | npx wrangler preview secret put GEMINI_API_KEY --name feat-session-auth --config wrangler.jsonc; fi
+          printf '%s' "$NASH_LOGIN_PASSWORD" | npx wrangler preview secret put NASH_LOGIN_PASSWORD --name nash-preview-evolver --worker-name nash --config wrangler.jsonc
+          openssl rand -hex 32 | npx wrangler preview secret put NASH_SESSION_SECRET --name nash-preview-evolver --worker-name nash --config wrangler.jsonc
+          if [ -n "$GITHUB_READ_TOKEN" ]; then printf '%s' "$GITHUB_READ_TOKEN" | npx wrangler preview secret put GITHUB_READ_TOKEN --name nash-preview-evolver --worker-name nash --config wrangler.jsonc; fi
+          if [ -n "$GITHUB_ACTIONS_TOKEN" ]; then printf '%s' "$GITHUB_ACTIONS_TOKEN" | npx wrangler preview secret put GITHUB_ACTIONS_TOKEN --name nash-preview-evolver --worker-name nash --config wrangler.jsonc; fi
+          if [ -n "$OPENAI_API_KEY" ]; then printf '%s' "$OPENAI_API_KEY" | npx wrangler preview secret put OPENAI_API_KEY --name nash-preview-evolver --worker-name nash --config wrangler.jsonc; fi
+          if [ -n "$ANTHROPIC_API_KEY" ]; then printf '%s' "$ANTHROPIC_API_KEY" | npx wrangler preview secret put ANTHROPIC_API_KEY --name nash-preview-evolver --worker-name nash --config wrangler.jsonc; fi
+          if [ -n "$GEMINI_API_KEY" ]; then printf '%s' "$GEMINI_API_KEY" | npx wrangler preview secret put GEMINI_API_KEY --name nash-preview-evolver --worker-name nash --config wrangler.jsonc; fi

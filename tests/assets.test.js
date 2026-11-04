@@ -1,0 +1,26 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFile, access } from "node:fs/promises";
+import { fileURLToPath } from "node:url";
+import { dirname, resolve } from "node:path";
+
+const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+
+test("Cloudflare serves only the dedicated public directory", async () => {
+  const config = JSON.parse(await readFile(resolve(root, "wrangler.jsonc"), "utf8"));
+  assert.equal(config.assets.directory, "./public");
+  assert.equal(config.exports.NashMemory.storage, "sqlite");
+  assert.equal(config.durable_objects.bindings[0].name, "NASH_MEMORY");
+  assert.equal(config.previews.durable_objects.bindings[0].class_name, "NashMemory");
+  assert.equal(config.previews.vars.NASH_CONTROL_ENABLED, "true");
+  assert.equal(config.vars?.NASH_CONTROL_ENABLED, undefined);
+  const previewWorkflow = await readFile(resolve(root, ".github/workflows/nash-preview.yml"), "utf8");
+  assert.match(previewWorkflow, /GITHUB_ACTIONS_TOKEN: \$\{\{ secrets\.GITHUB_ACTIONS_TOKEN \}\}/);
+  assert.match(previewWorkflow, /preview secret put GITHUB_ACTIONS_TOKEN/);
+  for (const file of ["index.html", "App.js", "style.css"]) {
+    await access(resolve(root, "public", file));
+  }
+  for (const privatePath of ["src/index.js", "src/evolver.js", "src/memory.js", "wrangler.jsonc", "package.json", "tests/worker.test.js"]) {
+    await assert.rejects(access(resolve(root, "public", privatePath)));
+  }
+});
