@@ -97,6 +97,16 @@ test("session accepts signed cookie", async () => {
   const r = await worker.fetch(req("/api/session", { headers: { cookie: await login() } }), env);
   assert.equal(r.status, 200); assert.deepEqual(await r.json(), { authenticated: true });
 });
+
+test("separate logins receive unique signed session tokens", async () => {
+  const first = await login();
+  const second = await login();
+  assert.notEqual(first, second);
+  for (const cookie of [first, second]) {
+    const response = await worker.fetch(req("/api/session", { headers: { cookie } }), env);
+    assert.equal(response.status, 200);
+  }
+});
 test("session rejects forged cookie", async () => {
   const r = await worker.fetch(req("/api/session", { headers: { cookie: "nash_session=9999999999.forged" } }), env);
   assert.equal(r.status, 401);
