@@ -65,8 +65,10 @@ function estimateCost(provider, env, usage) {
   const inputRate = Number(inputRateText);
   const outputRate = Number(outputRateText);
   const pricingDate = env[config.pricingDateEnv];
+  const parsedDate = new Date((pricingDate || "") + "T00:00:00.000Z");
   const validDate = /^\d{4}-\d{2}-\d{2}$/.test(pricingDate || "") &&
-    new Date(pricingDate + "T00:00:00.000Z").toISOString().slice(0, 10) === pricingDate;
+    Number.isFinite(parsedDate.getTime()) &&
+    parsedDate.toISOString().slice(0, 10) === pricingDate;
   if (
     typeof inputRateText !== "string" || !inputRateText.trim() ||
     typeof outputRateText !== "string" || !outputRateText.trim() ||
