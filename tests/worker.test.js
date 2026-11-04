@@ -248,6 +248,55 @@ test("Gemini Interactions adapter separates system instructions and parses model
   assert.equal(requestBody.generation_config.max_output_tokens, 700);
 });
 
+test("Gemini Google Search mode enables grounding and returns validated source citations", async t => {
+  let requestBody;
+  t.mock.method(globalThis, "fetch", async (url, options) => {
+    assert.equal(String(url), "https://generativelanguage.googleapis.com/v1beta/interactions");
+    requestBody = JSON.parse(options.body);
+    return Response.json({
+      steps: [{
+        type: "model_output",
+        content: [{
+          type: "text",
+          text: "Resposta baseada na pesquisa.",
+          annotations: [
+            { type: "url_citation", url: "https://developers.google.com/example", title: "Google Developers" },
+            { type: "url_citation", url: "javascript:alert(1)", title: "Invalid source" },
+            { type: "url_citation", url: "https://developers.google.com/example", title: "Duplicate source" },
+          ],
+        }],
+      }],
+    });
+  });
+  const r = await worker.fetch(req("/api/chat", {
+    method: "POST",
+    headers: { origin: "https://nash.example", cookie: await login(), "content-type": "application/json" },
+    body: JSON.stringify({ messages, provider: "gemini", googleSearch: true }),
+  }), { ...env, GEMINI_API_KEY: "test-gemini-api-key" });
+  assert.equal(r.status, 200);
+  const body = await r.json();
+  assert.equal(body.reply, "Resposta baseada na pesquisa.");
+  assert.deepEqual(body.sources, [{ url: "https://developers.google.com/example", title: "Google Developers" }]);
+  assert.deepEqual(requestBody.tools, [{ type: "google_search" }]);
+  assert.equal(requestBody.store, false);
+});
+
+test("Google Search mode is restricted to Gemini and rejects malformed flags", async () => {
+  const cookie = await login();
+  const nonGemini = await worker.fetch(req("/api/chat", {
+    method: "POST",
+    headers: { origin: "https://nash.example", cookie, "content-type": "application/json" },
+    body: JSON.stringify({ messages, provider: "openai", googleSearch: true }),
+  }), { ...env, OPENAI_API_KEY: "test-key" });
+  assert.equal(nonGemini.status, 400);
+  const malformed = await worker.fetch(req("/api/chat", {
+    method: "POST",
+    headers: { origin: "https://nash.example", cookie, "content-type": "application/json" },
+    body: JSON.stringify({ messages, provider: "gemini", googleSearch: "yes" }),
+  }), env);
+  assert.equal(malformed.status, 400);
+});
+
 test("OpenAI Responses adapter uses instructions, stateless storage, and output_text", async t => {
   let requestBody;
   t.mock.method(globalThis, "fetch", async (url, options) => {
