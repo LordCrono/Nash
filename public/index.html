@@ -87,7 +87,9 @@
           <p class="evolver-description">Ação limitada ao Preview da branch de desenvolvimento. Nunca publica em produção. Requer token GitHub Actions: write no Worker Preview.</p>
           <label class="provider-label" for="evolver-goal">Objetivo da próxima melhoria</label>
           <textarea id="evolver-goal" rows="3" maxlength="500" placeholder="Ex.: melhorar a memória do NASH sem comprometer a segurança."></textarea>
-          <button id="evolver-propose" class="evolver-button" type="button">Gerar proposta de melhoria (sem aplicar)</button>
+          <button id="evolver-propose" class="evolver-button" type="button">Gerar proposta de melhoria</button>
+          <button id="evolver-apply" class="evolver-button" type="button" hidden>Aplicar proposta em branch isolada</button>
+          <p class="evolver-description">A aplicação cria uma branch e um PR em rascunho. O NASH pode alterar apenas src/memory.js, estilos e documentação nesta fase. CI e aprovação humana são obrigatórios; produção nunca é alterada automaticamente.</p>
           <pre id="evolver-output" class="evolver-output" hidden aria-live="polite"></pre>
         </section>
         <form id="chat-form" class="input-area">
