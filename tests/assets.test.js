@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFile, access } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { dirname, resolve } from "node:path";
+import { Script } from "node:vm";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -25,4 +26,13 @@ test("Cloudflare serves only the dedicated public directory", async () => {
   for (const privatePath of ["src/index.js", "src/evolver.js", "src/memory.js", "wrangler.jsonc", "package.json", "tests/worker.test.js"]) {
     await assert.rejects(access(resolve(root, "public", privatePath)));
   }
+});
+
+
+test("NASH frontend recovery integration is syntactically valid and wired to the recovery API", async () => {
+  const app = await readFile(resolve(root, "public/App.js"), "utf8");
+  assert.doesNotThrow(() => new Script(app));
+  assert.match(app, /\/api\/evolution\/recover/);
+  assert.match(app, /requestEvolutionRecovery\("evolution_execute"/);
+  assert.match(app, /requestEvolutionRecovery\("evolution_propose"/);
 });
