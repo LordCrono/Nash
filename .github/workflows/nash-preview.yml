@@ -118,7 +118,13 @@ jobs:
           const cookie = cookies.map(value => value.split(";")[0]).join("; ");
           if (!cookie) throw new Error("Preview login did not issue a session cookie.");
 
-          const memoryResponse = await fetch(base + "/api/memory", { headers: { cookie } });
+          const sessionBase = new URL(loginResponse.url).origin;
+          const sessionResponse = await fetch(sessionBase + "/api/session", { headers: { cookie } });
+          if (!sessionResponse.ok) throw new Error("Preview session validation failed: " + sessionResponse.status);
+          const session = await sessionResponse.json();
+          if (!session.authenticated) throw new Error("Preview session cookie was not accepted.");
+
+          const memoryResponse = await fetch(sessionBase + "/api/memory", { headers: { cookie } });
           if (!memoryResponse.ok) throw new Error("Durable Object memory read failed: " + memoryResponse.status);
           const memory = await memoryResponse.json();
           if (typeof memory.content !== "string" || !Number.isSafeInteger(memory.version)) {
