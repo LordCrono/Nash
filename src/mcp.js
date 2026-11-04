@@ -77,7 +77,7 @@ async function invoke(name, args, env, request) {
         typeof env.NASH_SESSION_SECRET === "string" && env.NASH_SESSION_SECRET.length >= 32,
       memoryConfigured: Boolean(env.NASH_MEMORY),
       oauthConfigured: isMcpOAuthConfigured(env),
-      mode: "scoped-read-write",
+      mode: isMcpOAuthConfigured(env) ? "oauth-scoped-read-write" : "read-only-fallback",
     };
   }
   if (name === "nash_memory_read") {
