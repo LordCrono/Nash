@@ -15,6 +15,7 @@ document.addEventListener("DOMContentLoaded", () => {
   }
   function showApp() {
     loginPanel.hidden = true; appContent.hidden = false; loginError.textContent = ""; input.focus();
+    loadMemory();
   }
   function addMessage(content, role) {
     const node = document.createElement("div");
@@ -45,7 +46,7 @@ document.addEventListener("DOMContentLoaded", () => {
   });
   if (logout) logout.addEventListener("click", async () => {
     try { await fetch("/api/logout", { method: "POST", credentials: "same-origin" }); }
-    finally { history.length = 0; messages.replaceChildren(); showLogin("Sessão encerrada."); }
+    finally { history.length = 0; messages.replaceChildren(); if (memoryEditor) memoryEditor.value = ""; memoryReady = false; showLogin("Sessão encerrada."); }
   });
   form.addEventListener("submit", async event => {
     event.preventDefault(); const message = input.value.trim(); if (!message) return input.focus();
@@ -67,6 +68,92 @@ document.addEventListener("DOMContentLoaded", () => {
       if (notice) notice.textContent = "Não foi possível conectar à IA.";
     } finally { input.disabled = false; button.disabled = false; input.focus(); }
   });
+
+  const memoryEditor = byId("memory-content");
+  const memoryStatus = byId("memory-status");
+  const memoryLoad = byId("memory-load");
+  const memorySave = byId("memory-save");
+  const memoryClear = byId("memory-clear");
+  let memoryVersion = 0;
+  let memoryReady = false;
+
+  async function loadMemory() {
+    if (!memoryEditor || !memoryStatus) return;
+    if (memoryLoad) memoryLoad.disabled = true;
+    memoryStatus.textContent = "Carregando memória persistente...";
+    try {
+      const response = await fetch("/api/memory", { credentials: "same-origin" });
+      const data = await response.json();
+      if (response.status === 401) { showLogin("Sua sessão expirou. Entre novamente."); return; }
+      if (!response.ok) throw new Error(data.error || "Memória indisponível.");
+      memoryEditor.value = data.content || "";
+      memoryVersion = data.version;
+      memoryReady = true;
+      memoryStatus.textContent = data.updatedAt
+        ? "Memória carregada · última atualização: " + new Date(data.updatedAt).toLocaleString("pt-BR")
+        : "Memória vazia. Adicione informações e salve para o NASH utilizá-las.";
+    } catch (error) {
+      memoryReady = false;
+      memoryStatus.textContent = error.message || "Não foi possível carregar a memória.";
+    } finally {
+      if (memoryLoad) memoryLoad.disabled = false;
+    }
+  }
+
+  async function saveMemory() {
+    if (!memoryEditor || !memoryStatus || !memoryReady) return;
+    const content = memoryEditor.value.trim();
+    if (!content) { memoryStatus.textContent = "Digite algum conteúdo antes de salvar."; return; }
+    if (memorySave) memorySave.disabled = true;
+    memoryStatus.textContent = "Salvando memória...";
+    try {
+      const response = await fetch("/api/memory", {
+        method: "PUT", credentials: "same-origin",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ content, expectedVersion: memoryVersion }),
+      });
+      const data = await response.json();
+      if (response.status === 401) { showLogin("Sua sessão expirou. Entre novamente."); return; }
+      if (response.status === 409) { await loadMemory(); throw new Error("A memória mudou em outra sessão. Recarreguei a versão atual; revise antes de salvar novamente."); }
+      if (!response.ok) throw new Error(data.error || "Não foi possível salvar a memória.");
+      memoryVersion = data.version;
+      memoryEditor.value = data.content;
+      memoryStatus.textContent = "Memória salva · " + new Date(data.updatedAt).toLocaleString("pt-BR");
+    } catch (error) {
+      memoryStatus.textContent = error.message || "Falha ao salvar a memória.";
+    } finally {
+      if (memorySave) memorySave.disabled = false;
+    }
+  }
+
+  async function clearMemory() {
+    if (!memoryReady || !memoryStatus) return;
+    if (!window.confirm("Apagar permanentemente o conteúdo atual da memória do NASH?")) return;
+    if (memoryClear) memoryClear.disabled = true;
+    memoryStatus.textContent = "Apagando memória...";
+    try {
+      const response = await fetch("/api/memory", {
+        method: "DELETE", credentials: "same-origin",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ expectedVersion: memoryVersion }),
+      });
+      const data = await response.json();
+      if (response.status === 401) { showLogin("Sua sessão expirou. Entre novamente."); return; }
+      if (response.status === 409) { await loadMemory(); throw new Error("A memória mudou em outra sessão. Recarreguei a versão atual."); }
+      if (!response.ok) throw new Error(data.error || "Não foi possível apagar a memória.");
+      memoryVersion = data.version;
+      memoryEditor.value = "";
+      memoryStatus.textContent = "Memória apagada.";
+    } catch (error) {
+      memoryStatus.textContent = error.message || "Falha ao apagar a memória.";
+    } finally {
+      if (memoryClear) memoryClear.disabled = false;
+    }
+  }
+
+  if (memoryLoad) memoryLoad.addEventListener("click", loadMemory);
+  if (memorySave) memorySave.addEventListener("click", saveMemory);
+  if (memoryClear) memoryClear.addEventListener("click", clearMemory);
 
   const inspectButton = byId("evolver-inspect");
   const evolverOutput = byId("evolver-output");
