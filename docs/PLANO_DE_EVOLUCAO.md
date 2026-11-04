@@ -127,6 +127,20 @@ Integrar ferramentas uma por vez, começando por ações somente de leitura. Cad
 
 **Aceite:** cada descoberta deve ser reproduzível, ter fonte e método registrados, separar mock de runtime real e resultar em uma proposta pequena e revisável antes de qualquer mudança.
 
+## Fase 0.7 — NASH Study Engine
+
+**Implementação inicial na branch de desenvolvimento:**
+- O botão de auditoria passa a representar uma sessão de estudo técnico da própria arquitetura.
+- O modelo recebe um snapshot limitado e com redação de padrões conhecidos de segredos.
+- O prompt exige mapa de componentes, responsabilidades, dependências, fluxos de dados, capacidades existentes e ausentes.
+- Cada afirmação deve distinguir evidência observada no código, documentação, teste simulado, runtime confirmado e item não verificado.
+- O relatório inclui lacunas de conhecimento, plano de estudo, experimento mínimo e uma próxima missão de evolução.
+- O módulo é somente leitura; não pode alegar que executou testes, pesquisou na internet ou alterou código.
+
+**Limitação explícita:** o relatório de uma sessão ainda não é aprendizagem persistente. Para reter descobertas, elas precisam ser aprovadas e registradas em memória ou documentação versionada. A próxima fase deverá implementar um diário de aprendizagem separado da memória pessoal do operador, com fontes, data, confiança, versão do sistema e possibilidade de correção/exclusão.
+
+**Aceite:** testes verificam o contrato do prompt, o limite de leitura e a separação entre evidência e hipótese; a validação real depende de executar o estudo no Preview e revisar o relatório.
+
 ## Limites atuais
 
 A memória persistente single-owner está implementada no código e coberta por testes com Durable Object simulado, mas ainda aguarda validação real no Preview. Ainda não existem histórico de conversa persistente, ferramentas gerais invocáveis pelo modelo, aplicação automática de patches, tarefas em segundo plano, painel de auditoria completo ou autonomia supervisionada. Existe uma integração restrita para solicitar o workflow fixo de Preview pelo GitHub Actions. Os testes automatizados usam IA e armazenamento simulados; somente o Preview pode confirmar inferência real e persistência entre sessões.
