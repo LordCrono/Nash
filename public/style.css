@@ -401,3 +401,17 @@ input, select, textarea { font-size: 16px; }
   text-decoration: underline;
   overflow-wrap: anywhere;
 }
+
+
+/* NASH capability readiness dashboard */
+.capability-refresh { width: auto; min-height: 36px; padding: 7px 12px; font-size: 10px; }
+.capability-grid { display: grid; gap: 12px; margin-top: 12px; }
+.capability-group { min-width: 0; padding: 11px; border: 1px solid var(--border); border-radius: 10px; background: #090910; }
+.capability-group h3 { margin-bottom: 8px; color: var(--accent-light); font-size: 12px; }
+.capability-row { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; padding: 7px 0; border-top: 1px solid var(--border); color: var(--muted); font-size: 11px; }
+.capability-row:first-of-type { border-top: 0; }
+.capability-state { flex: 0 0 auto; max-width: 48%; text-align: right; font-size: 10px; font-weight: 700; }
+.capability-state[data-state="ready"] { color: #86d6a5; }
+.capability-state[data-state="limited"] { color: #e6c77b; }
+.capability-state[data-state="missing"] { color: #d18d8d; }
+.capability-state[data-state="unknown"] { color: var(--muted); }
