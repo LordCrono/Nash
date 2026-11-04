@@ -163,6 +163,8 @@ Integrar ferramentas uma por vez, começando por ações somente de leitura. Cad
 - Para falhas de testes, quando os tokens e o motor de IA já estão configurados, o NASH pode analisar o repositório, propor uma correção dentro da allowlist e criar branch/PR em rascunho.
 - O relato é tratado como dado não confiável; não pode ampliar permissões nem alterar secrets, workflows, autenticação ou deploy.
 - O resultado do diagnóstico é registrado no Diário de Aprendizagem quando a memória persistente está disponível.
+- A interface chama o endpoint automaticamente quando uma missão de proposta ou execução falha, exibindo o diagnóstico e o próximo passo.
+- O workflow de Preview isolado também foi habilitado para a branch de desenvolvimento atual, condicionado à variável `NASH_PREVIEW_ENABLED` e aos secrets já existentes.
 - O CI é obrigatório no PR; o NASH não faz merge nem publica em produção.
 - O branch-base padrão do Evolver foi alinhado para `feat/nash-multi-model-council`.
 
