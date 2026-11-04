@@ -1,0 +1,137 @@
+document.addEventListener("DOMContentLoaded", () => {
+  const byId = id => document.getElementById(id);
+  const loginForm = byId("login-form"), password = byId("login-password"), loginPanel = byId("login-panel");
+  const appContent = byId("app-content"), loginError = byId("login-error"), logout = byId("logout-button");
+  const form = byId("chat-form"), input = byId("user-input"), messages = byId("messages");
+  const notice = document.querySelector(".notice");
+  const providerSelect = byId("ai-provider");
+  if (!loginForm || !password || !loginPanel || !appContent || !form || !input || !messages) {
+    console.error("NASH: elementos essenciais da interface não encontrados."); return;
+  }
+  const history = [];
+  function showLogin(message = "") {
+    loginPanel.hidden = false; appContent.hidden = true; loginError.textContent = message;
+    password.value = ""; password.focus();
+  }
+  function showApp() {
+    loginPanel.hidden = true; appContent.hidden = false; loginError.textContent = ""; input.focus();
+  }
+  function addMessage(content, role) {
+    const node = document.createElement("div");
+    node.className = "message " + (role === "user" ? "user-message" : "nash-message");
+    node.textContent = content; messages.appendChild(node); messages.scrollTop = messages.scrollHeight;
+  }
+  async function checkSession() {
+    try {
+      const response = await fetch("/api/session", { credentials: "same-origin" });
+      const data = await response.json();
+      if (response.ok && data.authenticated) showApp(); else showLogin();
+    } catch { showLogin("Não foi possível conectar ao servidor. Tente novamente."); }
+  }
+  loginForm.addEventListener("submit", async event => {
+    event.preventDefault(); if (!password.value) return;
+    const button = loginForm.querySelector("button[type='submit']");
+    button.disabled = true; loginError.textContent = "Verificando acesso...";
+    try {
+      const response = await fetch("/api/login", {
+        method: "POST", credentials: "same-origin",
+        headers: { "content-type": "application/json" }, body: JSON.stringify({ password: password.value }),
+      });
+      const data = await response.json();
+      if (!response.ok) { loginError.textContent = data.error || "Não foi possível entrar."; password.select(); return; }
+      showApp();
+    } catch { loginError.textContent = "Falha de conexão. Tente novamente."; }
+    finally { button.disabled = false; }
+  });
+  if (logout) logout.addEventListener("click", async () => {
+    try { await fetch("/api/logout", { method: "POST", credentials: "same-origin" }); }
+    finally { history.length = 0; messages.replaceChildren(); showLogin("Sessão encerrada."); }
+  });
+  form.addEventListener("submit", async event => {
+    event.preventDefault(); const message = input.value.trim(); if (!message) return input.focus();
+    history.push({ role: "user", content: message }); addMessage(message, "user"); input.value = "";
+    input.disabled = true; const button = form.querySelector("button[type='submit']"); button.disabled = true;
+    if (notice) notice.textContent = "NASH está pensando...";
+    try {
+      const response = await fetch("/api/chat", {
+        method: "POST", credentials: "same-origin", headers: { "content-type": "application/json" },
+        body: JSON.stringify({ messages: history.slice(-10), provider: providerSelect ? providerSelect.value : "cloudflare" }),
+      });
+      const data = await response.json();
+      if (response.status === 401) { showLogin("Sua sessão expirou. Entre novamente."); return; }
+      if (!response.ok) throw new Error(data.error || "Não foi possível obter uma resposta.");
+      history.push({ role: "assistant", content: data.reply }); addMessage(data.reply, "assistant");
+      if (notice) notice.textContent = "Conectado ao NASH CORE · " + (data.provider || "cloudflare").toUpperCase() + " · " + data.model;
+    } catch (error) {
+      addMessage(error.message || "Falha de conexão. Tente novamente.", "assistant");
+      if (notice) notice.textContent = "Não foi possível conectar à IA.";
+    } finally { input.disabled = false; button.disabled = false; input.focus(); }
+  });
+
+  const inspectButton = byId("evolver-inspect");
+  const evolverOutput = byId("evolver-output");
+  if (inspectButton && evolverOutput) {
+    inspectButton.addEventListener("click", async () => {
+      inspectButton.disabled = true;
+      evolverOutput.hidden = false;
+      evolverOutput.textContent = "NASH EVOLVER está lendo a estrutura do repositório...";
+      try {
+        const response = await fetch("/api/evolution/inspect", {
+          method: "POST", credentials: "same-origin",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ focus: "Audite a arquitetura atual e recomende a próxima etapa segura para o NASH desenvolver capacidades próprias." }),
+        });
+        const data = await response.json();
+        if (response.status === 401) { showLogin("Sua sessão expirou. Entre novamente."); return; }
+        if (!response.ok) throw new Error(data.error || "Não foi possível analisar o projeto.");
+        evolverOutput.textContent = data.report + "\n\nArquivos analisados: " + data.filesAnalyzed + " · Branch: " + data.branch + " · Modelo: " + data.model;
+      } catch (error) {
+        evolverOutput.textContent = error.message || "Falha ao executar a análise.";
+      } finally {
+        inspectButton.disabled = false;
+      }
+    });
+  }
+
+
+  const proposeButton = byId("evolver-propose");
+  const goalInput = byId("evolver-goal");
+  if (proposeButton && goalInput && evolverOutput) {
+    proposeButton.addEventListener("click", async () => {
+      const goal = goalInput.value.trim();
+      if (!goal) {
+        evolverOutput.hidden = false;
+        evolverOutput.textContent = "Descreva primeiro qual melhoria deseja investigar.";
+        goalInput.focus();
+        return;
+      }
+      proposeButton.disabled = true;
+      evolverOutput.hidden = false;
+      evolverOutput.textContent = "NASH EVOLVER está preparando uma proposta. Nenhum arquivo será alterado...";
+      try {
+        const response = await fetch("/api/evolution/propose", {
+          method: "POST", credentials: "same-origin",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ goal }),
+        });
+        const data = await response.json();
+        if (response.status === 401) { showLogin("Sua sessão expirou. Entre novamente."); return; }
+        if (!response.ok) throw new Error(data.error || "Não foi possível gerar a proposta.");
+        evolverOutput.textContent = [
+          "PROPOSTA: " + data.proposal.title,
+          data.proposal.summary,
+          "Branch analisada: " + data.branch,
+          "Modelo: " + data.model,
+          "Status: NÃO APLICADA · APROVAÇÃO HUMANA OBRIGATÓRIA",
+          ...data.proposal.files.map(file => "\n===== " + file.path + " =====\n" + file.reason + "\n\n" + file.content),
+        ].join("\n");
+      } catch (error) {
+        evolverOutput.textContent = error.message || "Falha ao gerar proposta.";
+      } finally {
+        proposeButton.disabled = false;
+      }
+    });
+  }
+
+  checkSession(); console.log("NASH CORE: interface autenticada carregada.");
+});
