@@ -74,3 +74,43 @@ test("evolution council falls back to Workers AI when no external provider is co
   assert.equal(result.provider, "cloudflare-workers-ai");
   assert.equal(result.requiresHumanReview, true);
 });
+
+test("evolution council fails over to another configured model when DeepSeek is unavailable", async () => {
+  const originalFetch = globalThis.fetch;
+  const proposal = {
+    title: "Ajustar interface",
+    summary: "Proposta gerada pelo provedor alternativo.",
+    files: [{
+      path: "public/App.js",
+      reason: "Melhorar texto de acessibilidade.",
+      content: "export const accessibilityLabel = \"NASH assistente\";\n",
+    }],
+  };
+  const calls = [];
+  try {
+    globalThis.fetch = async (url) => {
+      calls.push(String(url));
+      if (String(url).includes("api.deepseek.com")) {
+        return new Response("temporarily unavailable", { status: 503 });
+      }
+      if (String(url).includes("api.openai.com")) {
+        return new Response(JSON.stringify({
+          output: [{ content: [{ type: "output_text", text: JSON.stringify(proposal) }] }],
+        }), { status: 200, headers: { "content-type": "application/json" } });
+      }
+      throw new Error("Unexpected provider URL");
+    };
+    const result = await proposeFromSnapshot({
+      DEEPSEEK_API_KEY: "test-deepseek-key",
+      OPENAI_API_KEY: "test-openai-key",
+    }, "Melhorar acessibilidade", [
+      { path: "public/App.js", content: "export const appName = \"NASH\";" },
+    ]);
+    assert.equal(result.error, undefined);
+    assert.equal(result.provider, "openai");
+    assert.deepEqual(result.reviewers, []);
+    assert.equal(calls.length, 2);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
