@@ -10,18 +10,20 @@ Configure somente no ambiente Preview:
 - `NASH_MCP_AUDIENCE`: exatamente o mesmo identificador configurado como Audience/Identifier da API no Auth0.
 - `NASH_OAUTH_ISSUER`: URL Issuer do tenant Auth0, incluindo a barra final quando exibida no discovery document.
 
-Essas variáveis não são segredos. Nunca coloque Client Secret, senha, token ou chave privada no repositório.
+Essas variáveis não são segredos. Nunca coloque Client Secret, senha, token ou chave privada no repositório ou em mensagens de chat.
 
 ## Configuração Auth0
 
 1. Crie uma API para o NASH.
 2. Defina o Identifier exatamente igual a `NASH_MCP_AUDIENCE`.
 3. Crie a permissão `nash:read`.
-4. Ative Dynamic Client Registration (DCR) nas configurações avançadas do tenant.
+4. Configure um método de identificação de cliente OAuth aceito pelo ChatGPT. Prefira Client ID Metadata Documents (CIMD) quando suportado pelo tenant; habilite Dynamic Client Registration (DCR) se o fluxo de conexão escolhido exigir registro dinâmico.
 5. Ative Resource Parameter Compatibility Profile para que o parâmetro OAuth `resource` enviado pelo ChatGPT seja convertido na audiência do token.
-6. Confirme que o discovery OIDC do tenant publica endpoints de autorização/token e suporte a PKCE S256.
+6. Confirme que o discovery OIDC publica endpoints de autorização/token e suporte a PKCE S256.
 7. Confirme que o JWKS do issuer publica as chaves de assinatura RS256.
-8. Restrinja a API e o tenant ao uso pessoal necessário; não habilite permissões de escrita para esta primeira conexão.
+8. Habilite emissão e renovação de refresh tokens. Para OpenID Connect, inclua `offline_access` em `scopes_supported` no discovery e confirme que o fluxo de autorização realmente emite refresh tokens.
+9. Restrinja a API e o tenant ao uso pessoal necessário; não habilite permissões de escrita para esta primeira conexão.
+10. Ao criar a conexão no ChatGPT, copie exatamente a Redirect URI exibida na configuração da conexão para a lista de callback URLs permitidas no Auth0. Não adivinhe nem reutilize uma URI de outro modo de conexão.
 
 ## Contrato de segurança implementado
 
@@ -35,9 +37,11 @@ Essas variáveis não são segredos. Nunca coloque Client Secret, senha, token o
 ## Antes de conectar o ChatGPT
 
 1. Revisar os testes do branch.
-2. Configurar as três variáveis no Preview e a API no Auth0.
-3. Publicar somente no Worker Preview isolado.
-4. Verificar o documento de metadados e a assinatura de um token emitido pelo Auth0.
-5. Conectar pelo ChatGPT na web, em um plano que permita MCP personalizado.
+2. Configurar a API e o discovery do Auth0.
+3. Configurar as três variáveis somente no Worker Preview.
+4. Publicar somente no Worker Preview isolado.
+5. Verificar o documento de metadados e a assinatura de um token emitido pelo Auth0.
+6. Conectar pelo ChatGPT na web, em um plano que permita MCP personalizado, usando a Redirect URI mostrada pela própria interface.
+7. Testar as ferramentas de leitura e confirmar a recuperação da memória de teste `SMOKE-7429`.
 
-A URL canônica do Preview precisa ser confirmada no deploy; não use uma URL de deployment efêmera como audience permanente.
+A URL canônica do Preview precisa ser confirmada no deploy; não use uma URL de deployment efêmera como audience permanente. O ChatGPT pode perder acesso se o provedor não emitir refresh tokens ou não anunciar `offline_access` (ou mecanismo equivalente) em seus metadados.
