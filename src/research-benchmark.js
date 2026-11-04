@@ -66,7 +66,7 @@ function estimateCost(provider, env, usage) {
   if (
     !Number.isFinite(inputRate) || inputRate < 0 ||
     !Number.isFinite(outputRate) || outputRate < 0 ||
-    !/^\\d{4}-\\d{2}-\\d{2}$/.test(pricingDate || "") ||
+    !/^\d{4}-\d{2}-\d{2}$/.test(pricingDate || "") ||
     !Number.isFinite(usage.inputTokens) || !Number.isFinite(usage.outputTokens)
   ) return null;
   const amount = (usage.inputTokens * inputRate + usage.outputTokens * outputRate) / 1_000_000;
