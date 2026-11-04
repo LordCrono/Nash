@@ -343,6 +343,35 @@ export default {
       if (!limit.success) return json({ error: "Muitas análises em sequência. Aguarde um minuto." }, 429);
       const result = await inspectRepository(env, focus || "Faça uma auditoria geral e identifique a próxima melhoria mais importante.");
       if (result.error) return json({ error: result.error }, result.status);
+      if (env.NASH_MEMORY) {
+        try {
+          const stub = await getMemoryStub(env);
+          const currentResponse = await stub.fetch("https://nash-memory.internal/study");
+          const current = await currentResponse.json();
+          const report = result.report.slice(0, 6000);
+          const savedResponse = await stub.fetch("https://nash-memory.internal/study", {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({
+              expectedVersion: current.version,
+              entry: {
+                title: "Estudo técnico do NASH · " + new Date().toISOString().slice(0, 10),
+                content: report,
+                source: "study-engine",
+              },
+            }),
+          });
+          const saved = await savedResponse.json();
+          result.journal = savedResponse.ok
+            ? { saved: true, version: saved.version, entries: saved.entries.length }
+            : { saved: false, error: saved.error || "Não foi possível registrar o estudo." };
+        } catch (error) {
+          console.error("NASH study journal auto-save failed:", error);
+          result.journal = { saved: false, error: "Diário indisponível; o relatório desta sessão não foi persistido." };
+        }
+      } else {
+        result.journal = { saved: false, error: "Armazenamento persistente não configurado neste ambiente." };
+      }
       return json(result);
     }
 
