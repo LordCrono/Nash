@@ -16,7 +16,8 @@ export function isMcpOAuthConfigured(env) {
     const audience = new URL(env.NASH_MCP_AUDIENCE);
     return resource.protocol === "https:" && resource.origin === env.NASH_MCP_PUBLIC_URL &&
       issuer.protocol === "https:" && issuer.href === env.NASH_OAUTH_ISSUER &&
-      audience.protocol === "https:";
+      audience.protocol === "https:" && audience.origin === resource.origin &&
+      audience.pathname === "/" && !audience.search && !audience.hash;
   } catch {
     return false;
   }
