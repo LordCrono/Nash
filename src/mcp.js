@@ -28,6 +28,7 @@ function tools() {
       name: "nash_memory_read",
       description: "Lê a memória persistente do proprietário. Somente leitura.",
       inputSchema: { type: "object", properties: {}, additionalProperties: false },
+      _meta: { securitySchemes: [{ type: "oauth2", scopes: ["nash:read"] }] },
     },
     {
       name: "nash_evolution_inspect",
