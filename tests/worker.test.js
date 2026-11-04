@@ -20,8 +20,11 @@ const messages = [{ role: "user", content: "Olá, NASH!" }];
 
 const req = (path, options = {}) => new Request("https://nash.example" + path, options);
 
-function memoryBinding() {
-  const data = new Map();
+function memoryBinding(initialContent = "") {
+  const data = new Map([["nash:owner-memory:v1", {
+    content: initialContent, version: initialContent ? 1 : 0,
+    updatedAt: initialContent ? "2026-11-04T12:00:00.000Z" : null,
+  }]]);
   const instance = new NashMemory({
     storage: {
       async get(key) { return data.get(key); },
@@ -34,11 +37,11 @@ function memoryBinding() {
   };
 }
 
-async function login() {
+async function login(loginEnv = env) {
   const response = await worker.fetch(req("/api/login", {
     method: "POST", headers: { origin: "https://nash.example", "content-type": "application/json" },
     body: JSON.stringify({ password }),
-  }), env);
+  }), loginEnv);
   assert.equal(response.status, 200);
   return response.headers.get("set-cookie").split(";")[0];
 }
@@ -693,9 +696,10 @@ test("memory saved in one authenticated session is injected into a fresh chat se
   }), memoryEnv);
   assert.equal(save.status, 200);
 
-  const freshSession = await login();
+  const freshEnv = { ...memoryEnv, NASH_SESSION_SECRET: sessionSecret + "-fresh-session" };
+  const freshSession = await login(freshEnv);
   assert.notEqual(freshSession, firstSession);
-  memoryEnv.AI = { async run(model, input) {
+  freshEnv.AI = { async run(model, input) {
     assert.match(input.messages[0].content, /FRASE-ENTRE-SESSOES: o NASH deve lembrar desta frase/);
     return { response: "Memória recuperada em uma sessão autenticada nova." };
   } };
@@ -703,7 +707,7 @@ test("memory saved in one authenticated session is injected into a fresh chat se
     method: "POST",
     headers: { origin: "https://nash.example", cookie: freshSession, "content-type": "application/json" },
     body: JSON.stringify({ messages }),
-  }), memoryEnv);
+  }), freshEnv);
   assert.equal(chat.status, 200);
   const body = await chat.json();
   assert.equal(body.memory.state, "loaded");
