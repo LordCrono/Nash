@@ -35,7 +35,7 @@ jobs:
       - name: Check out selected development branch
         uses: actions/checkout@v4
         with:
-          ref: ${{ inputs.base_ref }}
+          ref: ${{ inputs.base_ref || 'feat/nash-actions-evolver' }}
           persist-credentials: true
 
       - name: Set up Node.js
@@ -135,7 +135,7 @@ jobs:
       - name: Create isolated branch and draft pull request
         env:
           GH_TOKEN: ${{ github.token }}
-          BASE_REF: ${{ github.event.inputs.base_ref || github.ref_name }}
+          BASE_REF: ${{ inputs.base_ref || 'feat/nash-actions-evolver' }}
           RUN_ID: ${{ github.run_id }}
         run: |
           set -euo pipefail
