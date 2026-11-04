@@ -369,6 +369,16 @@ test("chat injects saved memory as untrusted context", async () => {
   assert.equal((await r.json()).reply, "Memória carregada.");
 });
 
+test("memory refuses known credential patterns", async () => {
+  const headers = { origin: "https://nash.example", cookie: await login(), "content-type": "application/json" };
+  const r = await worker.fetch(req("/api/memory", {
+    method: "PUT", headers,
+    body: JSON.stringify({ content: "OPENAI_API_KEY=sk-123456789012345678901234", expectedVersion: 0 }),
+  }), { ...env, NASH_MEMORY: memoryBinding() });
+  assert.equal(r.status, 400);
+  assert.match((await r.json()).error, /credencial/);
+});
+
 test("memory endpoint reports missing Durable Object binding", async () => {
   const r = await worker.fetch(req("/api/memory", { headers: { cookie: await login() } }), env);
   assert.equal(r.status, 503);
