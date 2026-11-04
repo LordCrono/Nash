@@ -3,6 +3,10 @@ name: NASH Autonomous Evolution
 # Nenhuma execução faz merge ou deploy em produção.
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - ".nash/evolution-mission.txt"
   workflow_dispatch:
     inputs:
       mission:
@@ -33,11 +37,15 @@ jobs:
       - name: Validate mission and base branch
         env:
           MISSION: ${{ inputs.mission }}
-          BASE_REF: ${{ inputs.base_ref || github.ref_name }}
+          BASE_REF: ${{ inputs.base_ref || 'feat/nash-multi-model-council' }}
           DISPATCH_REF: ${{ github.ref_name }}
         run: |
           set -euo pipefail
+          if [ "$GITHUB_EVENT_NAME" = "push" ]; then
+            MISSION="$(cat .nash/evolution-mission.txt)"
+          fi
           test -n "$MISSION"
+          printf 'NASH_MISSION=%s\\n' "$MISSION" >> "$GITHUB_ENV"
           test "${#MISSION}" -le 500
           if [ "$BASE_REF" != "feat/nash-multi-model-council" ]; then
             echo "::error::Only the authorized development branch may receive NASH evolution proposals."
@@ -51,7 +59,7 @@ jobs:
       - name: Check out selected development branch
         uses: actions/checkout@v4
         with:
-          ref: ${{ inputs.base_ref || github.ref_name }}
+          ref: ${{ inputs.base_ref || 'feat/nash-multi-model-council' }}
           persist-credentials: true
 
       - name: Set up Node.js
@@ -80,8 +88,6 @@ jobs:
           echo "NASH Preview endpoint discovered automatically: $PREVIEW_URL" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Ask NASH Worker to generate a bounded proposal
-        env:
-          NASH_MISSION: ${{ inputs.mission }}
         run: |
           set -euo pipefail
           node --input-type=module <<'NODE'
@@ -176,7 +182,7 @@ jobs:
       - name: Create isolated branch and draft pull request
         env:
           GH_TOKEN: ${{ github.token }}
-          BASE_REF: ${{ inputs.base_ref || github.ref_name }}
+          BASE_REF: ${{ inputs.base_ref || 'feat/nash-multi-model-council' }}
           RUN_ID: ${{ github.run_id }}
         run: |
           set -euo pipefail
