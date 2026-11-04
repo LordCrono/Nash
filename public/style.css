@@ -273,3 +273,31 @@ footer {
 .memory-actions { display: flex; gap: 8px; margin-top: 10px; }
 .memory-actions .evolver-button { flex: 1; min-width: 0; padding: 10px 6px; font-size: 11px; }
 @media (max-width: 520px) { .memory-actions { flex-direction: column; } }
+
+
+/* PWA: viewport mobile, safe areas e alvos de toque */
+html { min-height: 100%; background: var(--background); }
+body { min-height: 100vh; min-height: 100dvh; }
+.app {
+  padding-top: max(18px, env(safe-area-inset-top));
+  padding-bottom: max(12px, env(safe-area-inset-bottom));
+}
+button, input, select, textarea { font: inherit; }
+button, .evolver-button, .logout-button { min-height: 44px; touch-action: manipulation; }
+input, select, textarea { font-size: 16px; }
+.messages { overflow-wrap: anywhere; }
+@media (max-width: 600px) {
+  .app { padding-left: 14px; padding-right: 14px; }
+  .topbar { gap: 10px; }
+  .brand { font-size: 22px; }
+  .status { font-size: 10px; }
+  .welcome { padding-top: 34px; padding-bottom: 24px; }
+  .chat { padding: 14px; border-radius: 15px; }
+  .messages { min-height: 180px; max-height: 42dvh; overflow-y: auto; }
+  .evolver-panel { padding: 13px; }
+  .memory-actions { display: grid; grid-template-columns: 1fr; gap: 8px; }
+  .input-area { position: sticky; bottom: max(8px, env(safe-area-inset-bottom)); z-index: 2; }
+}
+@media (display-mode: standalone) {
+  body { overscroll-behavior-y: contain; }
+}
