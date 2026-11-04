@@ -1,5 +1,17 @@
 const MEMORY_KEY = "nash:owner-memory:v1";
 const STUDY_KEY = "nash:study-journal:v1";
+const JOBS_KEY = "nash:durable-jobs:v1";
+const MAX_JOBS = 50;
+const JOB_STATUSES = new Set(["queued", "running", "checkpointed", "retrying", "completed", "failed", "cancelled"]);
+const JOB_TRANSITIONS = {
+  queued: new Set(["running", "cancelled", "failed"]),
+  running: new Set(["checkpointed", "retrying", "completed", "failed", "cancelled"]),
+  checkpointed: new Set(["running", "retrying", "cancelled", "failed"]),
+  retrying: new Set(["running", "failed", "cancelled"]),
+  failed: new Set(["retrying", "cancelled"]),
+  completed: new Set(),
+  cancelled: new Set(),
+};
 const MAX_STUDY_ENTRIES = 30;
 const MAX_STUDY_ENTRY_CHARS = 6000;
 const MAX_MEMORY_CHARS = 8000;
@@ -23,13 +35,87 @@ export class NashMemory {
   async fetch(request) {
     const url = new URL(request.url);
     const isStudy = url.pathname === "/study";
-    if (url.pathname !== "/memory" && !isStudy) return json({ error: "Rota interna não encontrada." }, 404);
+    const isJobs = url.pathname === "/jobs";
+    if (url.pathname !== "/memory" && !isStudy && !isJobs) return json({ error: "Rota interna não encontrada." }, 404);
     if (isStudy && !["GET", "POST", "DELETE"].includes(request.method)) return json({ error: "Método não permitido." }, 405);
+    if (isJobs && !["GET", "POST", "PATCH"].includes(request.method)) return json({ error: "Método não permitido." }, 405);
     if (!isStudy && !["GET", "PUT", "DELETE"].includes(request.method)) {
       return json({ error: "Método não permitido." }, 405);
     }
 
     try {
+      if (isJobs) {
+        if (request.method === "GET") {
+          return json(await this.ctx.storage.get(JOBS_KEY) || { jobs: [], version: 0, updatedAt: null });
+        }
+        const length = Number(request.headers.get("content-length") || 0);
+        if (!Number.isSafeInteger(length) || length > 6000) return json({ error: "A solicitação excede o limite permitido." }, 413);
+        const raw = await request.text();
+        if (new TextEncoder().encode(raw).byteLength > 6000) return json({ error: "A solicitação excede o limite permitido." }, 413);
+        let body;
+        try { body = JSON.parse(raw); } catch { return json({ error: "JSON inválido." }, 400); }
+        if (!body || typeof body !== "object" || Array.isArray(body) ||
+            !Number.isSafeInteger(body.expectedVersion) || body.expectedVersion < 0) {
+          return json({ error: "Versão da fila inválida." }, 400);
+        }
+        const outcome = await this.ctx.storage.transaction(async transaction => {
+          const current = await transaction.get(JOBS_KEY) || { jobs: [], version: 0, updatedAt: null };
+          if (body.expectedVersion !== current.version) return { conflict: true, version: current.version };
+          let jobs = [...current.jobs];
+          if (request.method === "POST") {
+            const task = body.task;
+            if (!task || typeof task !== "object" || Array.isArray(task) ||
+                typeof task.title !== "string" || !task.title.trim() || task.title.trim().length > 120 ||
+                typeof task.input !== "string" || !task.input.trim() || task.input.trim().length > 2000 ||
+                redactSecrets(task.input) !== task.input) {
+              return { invalid: true };
+            }
+            jobs.push({
+              id: crypto.randomUUID(),
+              title: task.title.trim(),
+              input: task.input.trim(),
+              status: "queued",
+              checkpoint: null,
+              attempts: 0,
+              createdAt: new Date().toISOString(),
+              updatedAt: new Date().toISOString(),
+            });
+            jobs = jobs.slice(-MAX_JOBS);
+          } else {
+            const id = typeof body.id === "string" ? body.id : "";
+            const index = jobs.findIndex(job => job.id === id);
+            if (index < 0) return { missing: true };
+            const currentJob = jobs[index];
+            const status = body.status;
+            if (typeof status !== "string" || !JOB_STATUSES.has(status) ||
+                !JOB_TRANSITIONS[currentJob.status]?.has(status)) return { invalidTransition: true };
+            let checkpoint = currentJob.checkpoint;
+            if (body.checkpoint !== undefined) {
+              if (body.checkpoint !== null && (typeof body.checkpoint !== "object" ||
+                  Array.isArray(body.checkpoint) || JSON.stringify(body.checkpoint).length > 3000 ||
+                  redactSecrets(JSON.stringify(body.checkpoint)) !== JSON.stringify(body.checkpoint))) {
+                return { invalid: true };
+              }
+              checkpoint = body.checkpoint;
+            }
+            jobs[index] = {
+              ...currentJob,
+              status,
+              checkpoint,
+              attempts: currentJob.attempts + (status === "retrying" ? 1 : 0),
+              updatedAt: new Date().toISOString(),
+            };
+          }
+          const next = { jobs, version: current.version + 1, updatedAt: new Date().toISOString() };
+          await transaction.put(JOBS_KEY, next);
+          return { record: next };
+        });
+        if (outcome.conflict) return json({ error: "A fila foi atualizada em outra solicitação. Recarregue antes de salvar.", version: outcome.version }, 409);
+        if (outcome.missing) return json({ error: "Tarefa não encontrada." }, 404);
+        if (outcome.invalidTransition) return json({ error: "Transição de estado não permitida." }, 409);
+        if (outcome.invalid) return json({ error: "Tarefa ou checkpoint inválido, muito longo ou com possível credencial." }, 400);
+        return json(outcome.record);
+      }
       if (isStudy) {
         if (request.method === "GET") {
           return json(await this.ctx.storage.get(STUDY_KEY) || { entries: [], version: 0, updatedAt: null });
