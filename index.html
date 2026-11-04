@@ -38,6 +38,13 @@
         <div id="messages" class="messages" aria-live="polite" aria-relevant="additions">
           <div class="message nash-message">Olá! Sou o NASH. Agora minha interface está pronta para conversar com o modelo de IA. O que vamos construir hoje?</div>
         </div>
+        <label class="provider-label" for="ai-provider">Motor de IA</label>
+        <select id="ai-provider" class="provider-select" aria-label="Escolher motor de IA">
+          <option value="cloudflare">NASH · Workers AI</option>
+          <option value="openai">GPT · OpenAI API</option>
+          <option value="claude">Claude · Anthropic API</option>
+          <option value="gemini">Gemini · Google API</option>
+        </select>
         <form id="chat-form" class="input-area">
           <input id="user-input" type="text" placeholder="Escreva sua mensagem..." autocomplete="off" aria-label="Digite sua mensagem" required>
           <button type="submit" aria-label="Enviar">↑</button>
