@@ -4,13 +4,13 @@ Este guia configura somente o Preview da branch `feat/session-auth`. Ele não pu
 
 ## 1. Criar um token Cloudflare restrito
 
-1. Abra https://dash.cloudflare.com/profile/api-tokens
-2. Escolha a opção para criar um token personalizado (custom token).
-3. Na área de permissões do Developer Platform, selecione o produto **Workers** e a função **Editor**.
-4. Em recursos/escopo, limite a permissão ao Worker existente **nash**, dentro da conta correta. Não escolha Admin e não conceda acesso a todos os Workers se a tela permitir selecionar apenas `nash`.
+1. Abra o painel da conta Cloudflare e entre em **Manage Account → Account API Tokens**. A documentação oficial explica que tokens de conta são a opção adequada para integrações duráveis de CI/CD: https://developers.cloudflare.com/fundamentals/api/get-started/account-owned-tokens/
+2. Selecione **Create Token** e escolha a configuração personalizada de permissões.
+3. Adicione **Workers → Editor**.
+4. No escopo de recursos, selecione somente o Worker existente **nash**, dentro da conta correta. Não escolha Admin nem o escopo de todos os Workers.
 5. Crie o token, copie-o e guarde-o em local seguro. Ele será inserido diretamente no GitHub, nunca nesta conversa.
 
-O Wrangler precisa de permissão de edição no Worker existente para criar/atualizar um Preview. Não estamos pedindo permissão para criar ou apagar Workers.
+O Wrangler requer um token de conta para aplicar permissões granulares. A função Editor permite atualizar um Worker existente, mas não criar ou apagar Workers. Se a opção **Account API Tokens** não aparecer ou a Cloudflare negar a criação, pare e me avise; não use a Global API Key nem amplie permissões por conta própria. Referência: https://developers.cloudflare.com/workers/authorization/
 
 ## 2. Cadastrar três GitHub Actions secrets
 
