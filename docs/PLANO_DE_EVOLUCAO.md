@@ -108,3 +108,12 @@ Integrar ferramentas uma por vez, começando por ações somente de leitura. Cad
 ## Limites atuais
 
 Ainda não existem memória persistente no servidor, integração com ferramentas externas, tarefas em segundo plano, painel de auditoria ou autonomia. O teste automatizado atual usa IA simulada; apenas uma chamada no Preview pode confirmar inferência real.
+
+
+## Fase 0.5 — Controle remoto limitado
+
+- Implementado no código da branch: endpoint autenticado para solicitar somente o workflow de Preview, em uma branch fixa.
+- O token de dispatch é separado do token de leitura do Evolver e não fica no frontend.
+- A rota não oferece comandos arbitrários, publicação de produção ou operações de gestão de secrets.
+- Ainda depende de configurar `GITHUB_ACTIONS_TOKEN` (Actions: Read and write) no Worker Preview e `NASH_PREVIEW_ENABLED=true` no repositório.
+- O retorno 202 não substitui a inspeção do resultado e dos logs do GitHub Actions.
