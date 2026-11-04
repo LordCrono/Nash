@@ -61,7 +61,7 @@ jobs:
             echo "Preview URL: $PREVIEW_URL"
             echo
             echo "Worker: nash · Preview: nash-preview-mcp"
-            echo "Branch: feat/nash-chatgpt-mcp"
+            echo "Branch: $GITHUB_REF_NAME"
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Configure isolated Preview secrets
