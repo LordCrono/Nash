@@ -40,7 +40,7 @@ jobs:
             echo "::notice::Tests passed. Add CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID as GitHub Actions secrets to enable preview deployment."
             exit 0
           fi
-          npx wrangler deploy --config wrangler.jsonc --name nash-preview
+          npx wrangler preview --config wrangler.jsonc --name feat-session-auth --ignore-base-config --json
 
       - name: Configure NASH preview login secrets
         env:
@@ -57,5 +57,5 @@ jobs:
             echo "::warning::Preview deployed, but login is not configured. Add NASH_LOGIN_PASSWORD and NASH_SESSION_SECRET as GitHub Actions secrets."
             exit 0
           fi
-          printf '%s' "$NASH_LOGIN_PASSWORD" | npx wrangler secret put NASH_LOGIN_PASSWORD --name nash-preview --config wrangler.jsonc
-          printf '%s' "$NASH_SESSION_SECRET" | npx wrangler secret put NASH_SESSION_SECRET --name nash-preview --config wrangler.jsonc
+          printf '%s' "$NASH_LOGIN_PASSWORD" | npx wrangler preview secret put NASH_LOGIN_PASSWORD --name feat-session-auth --config wrangler.jsonc
+          printf '%s' "$NASH_SESSION_SECRET" | npx wrangler preview secret put NASH_SESSION_SECRET --name feat-session-auth --config wrangler.jsonc
