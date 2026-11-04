@@ -319,3 +319,40 @@ input, select, textarea { font-size: 16px; }
 .study-entry h4 { margin: 0 0 5px; font-size: 12px; }
 .study-entry-date { display: block; margin-bottom: 8px; color: var(--muted); font-size: 10px; }
 .study-entry-content { max-height: 220px; overflow: auto; margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; color: #d9d5e8; font: 11px/1.55 ui-monospace, SFMono-Regular, Consolas, monospace; }
+
+
+/* NASH voice controls */
+.voice-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 12px 0 4px;
+}
+.voice-button {
+  flex: 1 1 180px;
+  min-height: 44px;
+  padding: 10px 14px;
+  border: 1px solid var(--accent);
+  border-radius: 11px;
+  background: #342752;
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 650;
+  cursor: pointer;
+}
+.voice-secondary {
+  background: transparent;
+  border-color: var(--border);
+  color: var(--accent-light);
+}
+.voice-button:focus-visible {
+  outline: 2px solid var(--accent-light);
+  outline-offset: 2px;
+}
+.voice-status {
+  min-height: 18px;
+  margin: 3px 0 8px;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.5;
+}
