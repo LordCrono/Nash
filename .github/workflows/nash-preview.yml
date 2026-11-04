@@ -97,7 +97,7 @@ jobs:
           const manifestResponse = await fetch(base + "/manifest.webmanifest");
           if (!manifestResponse.ok) throw new Error("PWA manifest failed: " + manifestResponse.status);
           const manifest = await manifestResponse.json();
-          if (manifest.display !== "standalone" || !manifest.icons?.some(icon => icon.src === "/icons/nash.svg")) {
+          if (manifest.display !== "standalone" || !manifest.icons?.some(icon => icon.src === "/icons/nash-192.png") || !manifest.icons?.some(icon => icon.src === "/icons/nash-512.png")) {
             throw new Error("PWA manifest is incomplete.");
           }
 
