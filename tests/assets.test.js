@@ -18,7 +18,7 @@ test("Cloudflare serves only the dedicated public directory", async () => {
   assert.match(previewWorkflow, /GITHUB_ACTIONS_TOKEN: \$\{\{ secrets\.GITHUB_ACTIONS_TOKEN \}\}/);
   assert.match(previewWorkflow, /put_preview_secret GITHUB_ACTIONS_TOKEN/);
   assert.match(previewWorkflow, /NASH_PREVIEW_URL=\$NASH_PREVIEW_URL/);
-  assert.match(previewWorkflow, /feat\\/nash-chatgpt-mcp/);
+  assert.match(previewWorkflow, /feat\/nash-chatgpt-mcp/);
   for (const file of ["index.html", "App.js", "style.css"]) {
     await access(resolve(root, "public", file));
   }
