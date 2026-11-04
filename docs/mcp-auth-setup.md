@@ -7,7 +7,7 @@ O endpoint MCP usa OAuth 2.1 fornecido por um provedor de identidade estabelecid
 Configure somente no ambiente Preview:
 
 - `NASH_MCP_PUBLIC_URL`: URL HTTPS canônica do Worker Preview, sem barra final. Deve ser a mesma URL usada como recurso OAuth.
-- `NASH_MCP_AUDIENCE`: exatamente o mesmo identificador configurado como Audience/Identifier da API no Auth0.
+- `NASH_MCP_AUDIENCE`: o mesmo endereço HTTPS canônico de `NASH_MCP_PUBLIC_URL`; use esse valor também como Identifier/Audience da API no Auth0. O perfil de compatibilidade do parâmetro `resource` deve fazer o token refletir essa audiência.
 - `NASH_OAUTH_ISSUER`: URL Issuer do tenant Auth0, incluindo a barra final quando exibida no discovery document.
 
 Essas variáveis não são segredos. Nunca coloque Client Secret, senha, token ou chave privada no repositório ou em mensagens de chat.
