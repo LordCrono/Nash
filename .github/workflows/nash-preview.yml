@@ -5,6 +5,7 @@ on:
     branches:
       - feat/nash-chatgpt-mcp
       - feat/deepseek-provider
+      - feat/nash-multi-model-council
   workflow_dispatch:
 
 permissions:
