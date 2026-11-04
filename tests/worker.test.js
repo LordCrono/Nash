@@ -766,7 +766,8 @@ test("evolver proposal returns an approval-only proposal and performs no writes"
     GITHUB_READ_TOKEN: "test-read-token",
     NASH_EVOLVER_REF: "feat/nash-chatgpt-mcp",
     AI: { async run(model, input) {
-      assert.equal(model, "@cf/meta/llama-3.2-3b-instruct");
+      assert.equal(model, "@cf/meta/llama-3.3-70b-instruct-fp8-fast");
+      assert.deepEqual(input.response_format, { type: "json_object" });
       assert.match(input.messages[1].content, /Missão: melhorar a interface/);
       return { response: JSON.stringify({
         title: "Refinar interface",
