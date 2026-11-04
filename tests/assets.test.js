@@ -9,6 +9,11 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 test("Cloudflare serves only the dedicated public directory", async () => {
   const config = JSON.parse(await readFile(resolve(root, "wrangler.jsonc"), "utf8"));
   assert.equal(config.assets.directory, "./public");
+  assert.equal(config.previews.vars.NASH_CONTROL_ENABLED, "true");
+  assert.equal(config.vars?.NASH_CONTROL_ENABLED, undefined);
+  const previewWorkflow = await readFile(resolve(root, ".github/workflows/nash-preview.yml"), "utf8");
+  assert.match(previewWorkflow, /GITHUB_ACTIONS_TOKEN: \$\{\{ secrets\.GITHUB_ACTIONS_TOKEN \}\}/);
+  assert.match(previewWorkflow, /preview secret put GITHUB_ACTIONS_TOKEN/);
   for (const file of ["index.html", "App.js", "style.css"]) {
     await access(resolve(root, "public", file));
   }
