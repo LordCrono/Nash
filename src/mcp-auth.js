@@ -42,7 +42,7 @@ export async function verifyMcpAccessToken(token, env, fetcher = fetch) {
   const now = Math.floor(Date.now() / 1000);
   if (!Number.isSafeInteger(claims.exp) || claims.exp <= now ||
       claims.nbf !== undefined && (!Number.isSafeInteger(claims.nbf) || claims.nbf > now)) return false;
-  const scopes = typeof claims.scope === "string" ? claims.scope.split(/\\s+/) :
+  const scopes = typeof claims.scope === "string" ? claims.scope.split(/\s+/) :
     Array.isArray(claims.scp) ? claims.scp : [];
   if (!scopes.includes("nash:read")) return false;
 
