@@ -97,6 +97,32 @@ test("chat returns AI response for valid session", async () => {
   assert.equal(r.status, 200); assert.deepEqual(await r.json(), { reply: "Olá! Estou funcionando.", model: "@cf/meta/llama-3.2-3b-instruct", provider: "cloudflare" });
 });
 
+test("chat requires a configured rate limiter", async () => {
+  const cookie = await login();
+  const { LOGIN_RATE_LIMITER, ...withoutLimiter } = env;
+  const r = await worker.fetch(req("/api/chat", {
+    method: "POST",
+    headers: { origin: "https://nash.example", cookie, "content-type": "application/json" },
+    body: JSON.stringify({ messages }),
+  }), withoutLimiter);
+  assert.equal(r.status, 503);
+});
+
+test("chat rate limits model calls by client IP", async () => {
+  let receivedKey;
+  const limitedEnv = {
+    ...env,
+    LOGIN_RATE_LIMITER: { async limit({ key }) { receivedKey = key; return { success: false }; } },
+  };
+  const r = await worker.fetch(req("/api/chat", {
+    method: "POST",
+    headers: { origin: "https://nash.example", cookie: await login(), "cf-connecting-ip": "203.0.113.20", "content-type": "application/json" },
+    body: JSON.stringify({ messages }),
+  }), limitedEnv);
+  assert.equal(r.status, 429);
+  assert.equal(receivedKey, "nash-chat:203.0.113.20");
+});
+
 test("chat rejects an unknown AI provider", async () => {
   const r = await worker.fetch(req("/api/chat", { method: "POST", headers: { origin: "https://nash.example", cookie: await login(), "content-type": "application/json" }, body: JSON.stringify({ messages, provider: "unknown" }) }), env);
   assert.equal(r.status, 400);
