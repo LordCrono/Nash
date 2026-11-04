@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#09090f">
+  <meta name="description" content="NASH — inteligência pessoal, criatividade e tecnologia em evolução.">
+  <title>NASH — Sua inteligência, sua evolução</title>
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+  <main class="app">
+    <header class="topbar">
+      <div class="brand">NASH<span>.</span></div>
+      <div class="status"><span class="status-dot"></span>Sistema protegido</div>
+    </header>
+    <section id="login-panel" class="login-panel" hidden>
+      <div class="orb">N</div>
+      <p class="eyebrow">NASH CORE · ACESSO PRIVADO</p>
+      <h1>Bem-vindo <span>de volta.</span></h1>
+      <p class="description">Entre com sua senha para acessar seu espaço.</p>
+      <form id="login-form" class="login-form">
+        <label for="login-password">Senha de acesso</label>
+        <input id="login-password" type="password" placeholder="Sua senha" autocomplete="current-password" required maxlength="256">
+        <button type="submit">Entrar</button>
+        <p id="login-error" class="login-error" role="status" aria-live="polite"></p>
+      </form>
+    </section>
+    <div id="app-content" hidden>
+      <section class="welcome">
+        <div class="orb">N</div>
+        <p class="eyebrow">NASH CORE · VERSÃO 0.2</p>
+        <h1>Uma nova forma<br>de <span>evoluir.</span></h1>
+        <p class="description">Conhecimento, criatividade e tecnologia trabalhando juntos. Este é o começo.</p>
+      </section>
+      <section class="chat">
+        <div class="chat-heading"><span>CONVERSA</span><span class="version">NASH 0.2</span></div>
+        <div id="messages" class="messages" aria-live="polite" aria-relevant="additions">
+          <div class="message nash-message">Olá! Sou o NASH. Agora minha interface está pronta para conversar com o modelo de IA. O que vamos construir hoje?</div>
+        </div>
+        <label class="provider-label" for="ai-provider">Motor de IA</label>
+        <select id="ai-provider" class="provider-select" aria-label="Escolher motor de IA">
+          <option value="cloudflare">NASH · Workers AI</option>
+          <option value="openai">GPT · OpenAI API</option>
+          <option value="claude">Claude · Anthropic API</option>
+          <option value="gemini">Gemini · Google API</option>
+        </select>
+        <section class="evolver-panel" aria-labelledby="evolver-title">
+          <div class="evolver-heading">
+            <div>
+              <p class="eyebrow">NASH EVOLVER · MODO DE LEITURA</p>
+              <h2 id="evolver-title">Laboratório de evolução</h2>
+            </div>
+            <span class="evolver-status">PROTEGIDO</span>
+          </div>
+          <p class="evolver-description">O NASH pode inspecionar seu próprio código e propor a próxima melhoria. Nesta etapa, ele não altera arquivos.</p>
+          <button id="evolver-inspect" class="evolver-button" type="button">Analisar minha própria estrutura</button>
+          <label class="provider-label" for="evolver-goal">Objetivo da próxima melhoria</label>
+          <textarea id="evolver-goal" rows="3" maxlength="500" placeholder="Ex.: melhorar a memória do NASH sem comprometer a segurança."></textarea>
+          <button id="evolver-propose" class="evolver-button" type="button">Gerar proposta de melhoria (sem aplicar)</button>
+          <pre id="evolver-output" class="evolver-output" hidden aria-live="polite"></pre>
+        </section>
+        <form id="chat-form" class="input-area">
+          <input id="user-input" type="text" placeholder="Escreva sua mensagem..." autocomplete="off" aria-label="Digite sua mensagem" required>
+          <button type="submit" aria-label="Enviar">↑</button>
+        </form>
+        <p class="notice">Conectando ao NASH CORE...</p>
+      </section>
+      <button id="logout-button" class="logout-button" type="button">Encerrar sessão</button>
+    </div>
+    <footer>FEITO PARA EVOLUIR. CONSTRUÍDO SEM LIMITES.</footer>
+  </main>
+  <script src="./App.js" defer></script>
+</body>
+</html>
