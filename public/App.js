@@ -33,6 +33,9 @@ document.addEventListener("DOMContentLoaded", () => {
   });
   window.addEventListener("appinstalled", () => { if (installHint) installHint.hidden = true; });
   const providerSelect = byId("ai-provider");
+  if (providerSelect) fetch("/api/health", { credentials: "same-origin" }).then(response => response.ok ? response.json() : null).then(data => {
+    if (data?.openaiConfigured) providerSelect.value = "openai";
+  }).catch(() => {});
   if (!loginForm || !password || !loginPanel || !appContent || !form || !input || !messages) {
     console.error("NASH: elementos essenciais da interface não encontrados."); return;
   }
