@@ -262,6 +262,8 @@ export default {
         },
         operations: {
           persistentJobQueue: false,
+          durableTaskLedger: Boolean(env.NASH_MEMORY),
+          checkpointStorage: Boolean(env.NASH_MEMORY),
           checkpointRecovery: false,
           autonomousPullRequest: "not_verified",
           productionDeployment: false,
@@ -272,6 +274,60 @@ export default {
         },
         generatedAt: new Date().toISOString(),
       });
+    }
+
+    if (url.pathname === "/api/jobs") {
+      if (!["GET", "POST", "PATCH"].includes(request.method)) return json({ error: "Método não permitido." }, 405);
+      if (!configured(env)) return json({ error: "Autenticação ainda não está configurada neste ambiente." }, 503);
+      if (!(await validSession(request, env.NASH_SESSION_SECRET))) return json({ error: "Sessão expirada. Entre novamente." }, 401);
+      if (request.method !== "GET" && !sameOrigin(request, url)) return json({ error: "Origem não autorizada." }, 403);
+      if (!env.NASH_MEMORY) return json({ error: "O armazenamento persistente de tarefas não está configurado." }, 503);
+      if (!env.LOGIN_RATE_LIMITER) return json({ error: "O controle de frequência não está configurado." }, 503);
+      const clientIp = request.headers.get("CF-Connecting-IP") || "unknown";
+      const limit = await env.LOGIN_RATE_LIMITER.limit({ key: "nash-jobs:" + clientIp });
+      if (!limit.success) return json({ error: "Muitas operações na fila. Aguarde um minuto." }, 429);
+      let body;
+      if (request.method !== "GET") {
+        const parsed = await readJson(request, 6000);
+        if (parsed.response) return parsed.response;
+        body = parsed.value;
+        if (!body || typeof body !== "object" || Array.isArray(body) ||
+            !Number.isSafeInteger(body.expectedVersion) || body.expectedVersion < 0) {
+          return json({ error: "Versão da fila inválida." }, 400);
+        }
+        if (request.method === "POST") {
+          if (!body.task || typeof body.task !== "object" || Array.isArray(body.task) ||
+              typeof body.task.title !== "string" || !body.task.title.trim() || body.task.title.trim().length > 120 ||
+              typeof body.task.input !== "string" || !body.task.input.trim() || body.task.input.trim().length > 2000 ||
+              redactSecrets(body.task.input) !== body.task.input) {
+            return json({ error: "Tarefa inválida, vazia, muito longa ou com possível credencial." }, 400);
+          }
+        }
+        if (request.method === "PATCH") {
+          if (typeof body.id !== "string" || !body.id || typeof body.status !== "string") {
+            return json({ error: "Informe id e status para atualizar a tarefa." }, 400);
+          }
+          if (body.checkpoint !== undefined && body.checkpoint !== null &&
+              (typeof body.checkpoint !== "object" || Array.isArray(body.checkpoint) ||
+               JSON.stringify(body.checkpoint).length > 3000 ||
+               redactSecrets(JSON.stringify(body.checkpoint)) !== JSON.stringify(body.checkpoint))) {
+            return json({ error: "Checkpoint inválido, muito longo ou com possível credencial." }, 400);
+          }
+        }
+      }
+      try {
+        const stub = await getMemoryStub(env);
+        const response = await stub.fetch("https://nash-memory.internal/jobs", {
+          method: request.method,
+          headers: request.method === "GET" ? undefined : { "content-type": "application/json" },
+          body: request.method === "GET" ? undefined : JSON.stringify(body),
+        });
+        const result = await response.json();
+        return json(result, response.status);
+      } catch (error) {
+        console.error("NASH durable task route failed:", error);
+        return json({ error: "Não foi possível acessar o registro persistente de tarefas." }, 502);
+      }
     }
 
     if (url.pathname === "/api/login") {
