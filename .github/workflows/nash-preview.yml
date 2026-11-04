@@ -148,6 +148,21 @@ jobs:
           const session = await sessionResponse.json();
           if (!session.authenticated) throw new Error("Preview session cookie was not accepted.");
 
+          const capabilitiesResponse = await fetch(base + "/api/capabilities", { headers: { cookie } });
+          if (!capabilitiesResponse.ok) throw new Error("Capability readiness endpoint failed: " + capabilitiesResponse.status);
+          const capabilities = await capabilitiesResponse.json();
+          if (!capabilities.providers || !capabilities.integrations || !capabilities.voice || !capabilities.operations || !capabilities.memory) {
+            throw new Error("Capability readiness response is incomplete.");
+          }
+          if (capabilities.integrations.colabRuntime !== false || capabilities.integrations.comfyui !== false ||
+              capabilities.integrations.imageGeneration !== false || capabilities.integrations.videoGeneration !== false) {
+            throw new Error("NASH reported an unimplemented media/runtime integration as available.");
+          }
+          const appResponse = await fetch(base + "/");
+          if (!appResponse.ok || !(await appResponse.text()).includes("Central de capacidades")) {
+            throw new Error("NASH capability dashboard is not present in the deployed interface.");
+          }
+
           const memoryResponse = await fetch(sessionBase + "/api/memory", { headers: { cookie } });
           if (!memoryResponse.ok) throw new Error("Durable Object memory read failed: " + memoryResponse.status);
           const memory = await memoryResponse.json();
