@@ -672,14 +672,24 @@ test("evolver inspection reads a bounded GitHub snapshot and returns a report", 
       content: Buffer.from("safe source content").toString("base64"),
     });
   });
+  const studyMemory = memoryBinding();
+  await studyMemory.get("nash-owner-memory").fetch("https://nash-memory.internal/study", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      expectedVersion: 0,
+      entry: { title: "Aprendizado anterior", content: "APRENDIZADO_ANTERIOR: reavaliar evidências antes de mudar autenticação.", source: "study-engine" },
+    }),
+  });
   const testEnv = {
     ...env,
     GITHUB_READ_TOKEN: "test-read-token",
     NASH_EVOLVER_REF: "feat/nash-chatgpt-mcp",
-    NASH_MEMORY: memoryBinding(),
+    NASH_MEMORY: studyMemory,
     AI: { async run(model, input) {
       assert.equal(model, "@cf/meta/llama-3.2-3b-instruct");
       assert.equal(input.max_tokens, 2200);
+      assert.match(input.messages[1].content, /APRENDIZADO_ANTERIOR/);
       assert.match(input.messages[0].content, /NASH STUDY ENGINE/);
       assert.match(input.messages[0].content, /TESTE SIMULADO/);
       assert.match(input.messages[0].content, /não alegue aprendizagem permanente/);
@@ -699,7 +709,8 @@ test("evolver inspection reads a bounded GitHub snapshot and returns a report", 
   assert.equal(body.branch, "feat/nash-chatgpt-mcp");
   assert.match(body.report, /snapshot recebido/);
   assert.equal(body.journal.saved, true);
-  assert.equal(body.journal.entries, 1);
+  assert.equal(body.priorStudiesUsed, 1);
+  assert.equal(body.journal.entries, 2);
   assert.equal(readPaths.length, 17);
 });
 
