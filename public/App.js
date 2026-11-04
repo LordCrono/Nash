@@ -133,5 +133,37 @@ document.addEventListener("DOMContentLoaded", () => {
     });
   }
 
+
+  const previewButton = byId("preview-deploy");
+  if (previewButton) {
+    previewButton.addEventListener("click", async () => {
+      if (!window.confirm("Solicitar a publicação do Preview isolado do NASH? A produção não será alterada.")) return;
+      previewButton.disabled = true;
+      if (evolverOutput) {
+        evolverOutput.hidden = false;
+        evolverOutput.textContent = "Enviando solicitação segura ao GitHub Actions...";
+      }
+      try {
+        const response = await fetch("/api/control/preview-deploy", {
+          method: "POST", credentials: "same-origin",
+          headers: { "content-type": "application/json" },
+          body: "{}",
+        });
+        const data = await response.json();
+        if (response.status === 401) { showLogin("Sua sessão expirou. Entre novamente."); return; }
+        if (!response.ok) throw new Error(data.error || "Não foi possível solicitar o Preview.");
+        if (evolverOutput) evolverOutput.textContent =
+          "SOLICITAÇÃO ACEITA PELO GITHUB ACTIONS\nWorkflow: " + data.workflow +
+          "\nBranch: " + data.branch +
+          "\nProdução alterada: NÃO\n\nAcompanhe a execução em GitHub → Actions → NASH Preview. " +
+          "A solicitação aceita não significa que o deploy terminou; confira o resultado do workflow.";
+      } catch (error) {
+        if (evolverOutput) evolverOutput.textContent = error.message || "Falha ao solicitar Preview.";
+      } finally {
+        previewButton.disabled = false;
+      }
+    });
+  }
+
   checkSession(); console.log("NASH CORE: interface autenticada carregada.");
 });
