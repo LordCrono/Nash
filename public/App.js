@@ -252,7 +252,11 @@ document.addEventListener("DOMContentLoaded", () => {
         const data = await response.json();
         if (response.status === 401) { showLogin("Sua sessão expirou. Entre novamente."); return; }
         if (!response.ok) throw new Error(data.error || "Não foi possível analisar o projeto.");
-        evolverOutput.textContent = data.report + "\n\nEstudo concluído · Arquivos analisados: " + data.filesAnalyzed + " · Estudos anteriores consultados: " + (data.priorStudiesUsed || 0) + " · Branch: " + data.branch + " · Modelo: " + data.model + (data.journal?.saved ? "\nDiário de aprendizagem: registro salvo (versão " + data.journal.version + ")." : "\nDiário de aprendizagem: não foi possível salvar — " + (data.journal?.error || "estado não informado"));
+        const evaluation = data.evaluation;
+        const evaluationSummary = evaluation
+          ? "\\nAvaliação estrutural: " + evaluation.score + "% · " + evaluation.passed + "/" + evaluation.total + " critérios · " + (evaluation.status === "complete" ? "estrutura completa" : "estrutura incompleta") + ".\\nAtenção: a pontuação não verifica a veracidade das afirmações."
+          : "\\nAvaliação estrutural indisponível.";
+        evolverOutput.textContent = data.report + "\\n\\nEstudo concluído · Arquivos analisados: " + data.filesAnalyzed + " · Estudos anteriores consultados: " + (data.priorStudiesUsed || 0) + " · Branch: " + data.branch + " · Modelo: " + data.model + evaluationSummary + (data.journal?.saved ? "\\nDiário de aprendizagem: registro salvo (versão " + data.journal.version + ")." : "\\nDiário de aprendizagem: não foi possível salvar — " + (data.journal?.error || "estado não informado"));
         loadStudyJournal();
       } catch (error) {
         evolverOutput.textContent = error.message || "Falha ao executar a análise.";
