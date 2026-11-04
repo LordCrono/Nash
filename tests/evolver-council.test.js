@@ -71,7 +71,7 @@ test("evolution council falls back to Workers AI when no external provider is co
     { path: "README.md", content: "# NASH" },
   ]);
   assert.equal(called, true);
-  assert.equal(result.provider, "cloudflare-workers-ai");
+  assert.equal(result.provider, "cloudflare-workers-ai-json");
   assert.equal(result.requiresHumanReview, true);
 });
 
