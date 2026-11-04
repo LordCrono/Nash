@@ -239,7 +239,7 @@ O mesmo conjunto de prompts deve ser aplicado a cada provedor, sem alterar a for
   - Gemini: `NASH_GEMINI_INPUT_USD_PER_MILLION`, `NASH_GEMINI_OUTPUT_USD_PER_MILLION`, `NASH_GEMINI_PRICING_DATE`.
   - Não usar taxas sem fonte e data verificáveis; a estimativa não contempla cache, descontos ou encargos adicionais.
 - O relatório inclui as rubricas de cada caso e campos vazios `humanEvaluation.scores` e `humanEvaluation.criticalFailuresObserved` em cada resposta concluída. Preencha as notas de 1 a 5 por ID de critério e liste somente falhas críticas observadas exatamente como descritas no corpus.
-- O comando offline `npm run research:benchmark -- --score=ARQUIVO.json` calcula médias ponderadas por provedor, lista casos sem nota e sinaliza falhas críticas; não faz chamadas externas.
+- O comando offline `npm run research:benchmark -- --score=ARQUIVO.json` calcula a média ponderada de cada caso (nota de 1 a 5 multiplicada pelo peso do critério, dividida pela soma dos pesos), depois calcula a média dos casos pontuados por provedor. Lista casos sem nota, rejeita IDs de critério/falhas desconhecidos e sinaliza falhas críticas; não faz chamadas externas. Falha crítica fica destacada separadamente e não é escondida pela média numérica.
 
 **Comandos:**
 - Simulação segura: `npm run research:benchmark`.
