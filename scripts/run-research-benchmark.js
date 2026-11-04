@@ -26,6 +26,7 @@ if (providers.some(provider => !RESEARCH_PROVIDER_IDS.includes(provider))) {
       openai: ["OPENAI_API_KEY", "NASH_OPENAI_MODEL"],
       claude: ["ANTHROPIC_API_KEY", "NASH_CLAUDE_MODEL"],
       gemini: ["GEMINI_API_KEY", "NASH_GEMINI_MODEL"],
+      deepseek: ["DEEPSEEK_API_KEY", "NASH_DEEPSEEK_MODEL"],
     },
     command: "npm run research:benchmark -- --run --confirm-cost",
   }, null, 2) + "\n");
