@@ -137,9 +137,18 @@ Integrar ferramentas uma por vez, começando por ações somente de leitura. Cad
 - O relatório inclui lacunas de conhecimento, plano de estudo, experimento mínimo e uma próxima missão de evolução.
 - O módulo é somente leitura; não pode alegar que executou testes, pesquisou na internet ou alterou código.
 
-**Limitação explícita:** o relatório de uma sessão ainda não é aprendizagem persistente. Para reter descobertas, elas precisam ser aprovadas e registradas em memória ou documentação versionada. A próxima fase deverá implementar um diário de aprendizagem separado da memória pessoal do operador, com fontes, data, confiança, versão do sistema e possibilidade de correção/exclusão.
+**Evolução adicionada nesta branch — Diário de Aprendizagem:**
+- Armazenamento separado da memória pessoal do operador, no Durable Object SQLite já associado ao NASH.
+- Endpoint autenticado `/api/study/journal` para consultar, acrescentar e limpar registros, com controle otimista de versão e proteção same-origin nas escritas.
+- Cada sessão de estudo é registrada automaticamente quando o binding persistente está configurado.
+- Cada registro guarda título, relatório, origem e data; limite de 30 registros, mantendo os mais recentes.
+- Conteúdo limitado a 6.000 caracteres por registro e rejeição de padrões conhecidos de credenciais.
+- A interface informa se o registro foi persistido ou se o armazenamento estava indisponível.
+- A exclusão do diário existe na API e exige sessão autenticada, origem autorizada e versão atual; ainda não há botão dedicado na interface.
 
-**Aceite:** testes verificam o contrato do prompt, o limite de leitura e a separação entre evidência e hipótese; a validação real depende de executar o estudo no Preview e revisar o relatório.
+**Limitações:** os relatórios são conhecimento técnico versionado, não treinamento ou alteração dos pesos do modelo. O diário ainda não faz recuperação semântica, sumarização automática nem avaliação de validade ao longo do tempo. O estudo continua limitado ao snapshot e às fontes fornecidas pelo sistema.
+
+**Aceite:** testes verificam autenticação, persistência, concorrência, rejeição de credenciais e salvamento automático; a validação real depende de executar o estudo no Preview e confirmar o registro após nova sessão.
 
 ## Limites atuais
 
