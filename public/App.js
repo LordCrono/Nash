@@ -4,6 +4,34 @@ document.addEventListener("DOMContentLoaded", () => {
   const appContent = byId("app-content"), loginError = byId("login-error"), logout = byId("logout-button");
   const form = byId("chat-form"), input = byId("user-input"), messages = byId("messages");
   const notice = document.querySelector(".notice");
+  const installHint = byId("install-hint");
+  const installCopy = byId("install-copy");
+  const installButton = byId("install-app");
+  let deferredInstallPrompt = null;
+  const standalone = window.matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
+  if (installHint && !standalone) {
+    const ios = /iphone|ipad|ipod/i.test(navigator.userAgent);
+    installHint.hidden = false;
+    if (ios) {
+      installCopy.textContent = "No iPhone: abra este endereço no Safari, toque em Compartilhar e escolha Adicionar à Tela de Início.";
+    } else {
+      installCopy.textContent = "Adicione o NASH à tela inicial ou instale pelo navegador para abrir em uma janela própria.";
+    }
+  }
+  window.addEventListener("beforeinstallprompt", event => {
+    event.preventDefault();
+    deferredInstallPrompt = event;
+    if (installButton) installButton.hidden = false;
+  });
+  if (installButton) installButton.addEventListener("click", async () => {
+    if (!deferredInstallPrompt) return;
+    deferredInstallPrompt.prompt();
+    const choice = await deferredInstallPrompt.userChoice;
+    deferredInstallPrompt = null;
+    installButton.hidden = true;
+    if (installCopy) installCopy.textContent = choice.outcome === "accepted" ? "NASH instalado." : "Você pode instalar pelo menu do navegador quando quiser.";
+  });
+  window.addEventListener("appinstalled", () => { if (installHint) installHint.hidden = true; });
   const providerSelect = byId("ai-provider");
   if (!loginForm || !password || !loginPanel || !appContent || !form || !input || !messages) {
     console.error("NASH: elementos essenciais da interface não encontrados."); return;
