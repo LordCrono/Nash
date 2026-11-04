@@ -110,6 +110,8 @@ https://feat-nash-evolver-foundation-nash.craftg131.workers.dev
 
 O acesso automatizado por navegador nesta auditoria não conseguiu carregar a URL. Portanto, o estado de publicação está confirmado pelo registro do Cloudflare no PR, mas login, inferência e persistência não foram confirmados nesta auditoria.
 
+Após os commits de documentação do Research Lab, o workflow NASH Preview foi executado para o HEAD `97c8edb86fb3f399601f9b021a6399b697b0fd2d`, mas terminou como `skipped` (run #154), pois a condição `vars.NASH_PREVIEW_ENABLED == 'true'` não foi satisfeita. Assim, a URL estável ainda corresponde ao deploy anterior (`18f574a`), não ao HEAD atual. O CI do HEAD está em execução (runs #121 e #122 no momento desta atualização).
+
 ### 5.3 OpenAI
 
 **DOCUMENTADO**
