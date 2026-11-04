@@ -58,3 +58,8 @@ O Rate Limiting da Cloudflare é aproximado e distribuído por localidade. Não 
 3. Escolher armazenamento persistente com base em orçamento e requisitos de privacidade.
 4. Definir autorização granular antes de adicionar ferramentas.
 5. Implementar auditoria, cancelamento e limites antes de qualquer agente em segundo plano.
+
+
+## Control plane — solicitação limitada de Preview
+
+A rota autenticada `POST /api/control/preview-deploy` chama a API oficial do GitHub para iniciar somente `nash-preview.yml` na branch fixa `feat/nash-evolver-foundation`. O endpoint não recebe parâmetros de workflow, ref, shell ou deploy. O token `GITHUB_ACTIONS_TOKEN` existe somente como secret no Worker Preview e deve ter escopo restrito ao repositório com Actions: Read and write. A execução e seus logs no GitHub Actions funcionam como trilha operacional da solicitação. HTTP 202 confirma apenas o aceite do dispatch, não a conclusão do deploy.
