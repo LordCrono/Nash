@@ -10,6 +10,14 @@
   "ai": {
     "binding": "AI"
   },
+  "durable_objects": {
+    "bindings": [
+      { "name": "NASH_MEMORY", "class_name": "NashMemory" }
+    ]
+  },
+  "exports": {
+    "NashMemory": { "type": "durable-object", "storage": "sqlite" }
+  },
   "ratelimits": [
     {
       "name": "LOGIN_RATE_LIMITER",
@@ -23,6 +31,11 @@
     },
     "ai": {
       "binding": "AI"
+    },
+    "durable_objects": {
+      "bindings": [
+        { "name": "NASH_MEMORY", "class_name": "NashMemory" }
+      ]
     },
     "ratelimits": [
       {
