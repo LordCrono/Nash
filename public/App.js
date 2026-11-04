@@ -197,7 +197,7 @@ document.addEventListener("DOMContentLoaded", () => {
     inspectButton.addEventListener("click", async () => {
       inspectButton.disabled = true;
       evolverOutput.hidden = false;
-      evolverOutput.textContent = "NASH EVOLVER está lendo a estrutura do repositório...";
+      evolverOutput.textContent = "NASH STUDY ENGINE está estudando a arquitetura, os fluxos e as evidências do repositório...";
       try {
         const response = await fetch("/api/evolution/inspect", {
           method: "POST", credentials: "same-origin",
@@ -207,7 +207,7 @@ document.addEventListener("DOMContentLoaded", () => {
         const data = await response.json();
         if (response.status === 401) { showLogin("Sua sessão expirou. Entre novamente."); return; }
         if (!response.ok) throw new Error(data.error || "Não foi possível analisar o projeto.");
-        evolverOutput.textContent = data.report + "\n\nArquivos analisados: " + data.filesAnalyzed + " · Branch: " + data.branch + " · Modelo: " + data.model;
+        evolverOutput.textContent = data.report + "\n\nEstudo concluído · Arquivos analisados: " + data.filesAnalyzed + " · Branch: " + data.branch + " · Modelo: " + data.model;
       } catch (error) {
         evolverOutput.textContent = error.message || "Falha ao executar a análise.";
       } finally {
