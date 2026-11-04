@@ -532,10 +532,11 @@ test("evolver inspection reads a bounded GitHub snapshot and returns a report", 
   const testEnv = {
     ...env,
     GITHUB_READ_TOKEN: "test-read-token",
-    NASH_EVOLVER_REF: "feat/nash-evolver-foundation",
+    NASH_EVOLVER_REF: "feat/nash-chatgpt-mcp",
     AI: { async run(model, input) {
       assert.equal(model, "@cf/meta/llama-3.2-3b-instruct");
       assert.match(input.messages[1].content, /===== src\/index.js =====\nsafe source content/);
+      assert.match(input.messages[1].content, /===== public\/App.js =====\nsafe source content/);
       return { response: "ESTADO OBSERVADO: snapshot recebido." };
     } },
   };
@@ -546,10 +547,10 @@ test("evolver inspection reads a bounded GitHub snapshot and returns a report", 
   }), testEnv);
   assert.equal(r.status, 200);
   const body = await r.json();
-  assert.equal(body.filesAnalyzed, 11);
-  assert.equal(body.branch, "feat/nash-evolver-foundation");
+  assert.equal(body.filesAnalyzed, 17);
+  assert.equal(body.branch, "feat/nash-chatgpt-mcp");
   assert.match(body.report, /snapshot recebido/);
-  assert.equal(readPaths.length, 11);
+  assert.equal(readPaths.length, 17);
 });
 
 test("evolver proposal returns an approval-only proposal and performs no writes", async t => {
@@ -567,14 +568,14 @@ test("evolver proposal returns an approval-only proposal and performs no writes"
   const testEnv = {
     ...env,
     GITHUB_READ_TOKEN: "test-read-token",
-    NASH_EVOLVER_REF: "feat/nash-evolver-foundation",
+    NASH_EVOLVER_REF: "feat/nash-chatgpt-mcp",
     AI: { async run(model, input) {
       assert.equal(model, "@cf/meta/llama-3.2-3b-instruct");
       assert.match(input.messages[1].content, /Objetivo do operador: melhorar a interface/);
       return { response: JSON.stringify({
         title: "Refinar interface",
         summary: "Melhoria visual isolada.",
-        files: [{ path: "style.css", reason: "Melhorar legibilidade.", content: proposedContent }],
+        files: [{ path: "public/style.css", reason: "Melhorar legibilidade.", content: proposedContent }],
       }) };
     } },
   };
@@ -588,7 +589,7 @@ test("evolver proposal returns an approval-only proposal and performs no writes"
   assert.equal(body.applied, false);
   assert.equal(body.requiresHumanApproval, true);
   assert.equal(body.proposal.files[0].content, proposedContent);
-  assert.equal(readPaths.length, 13);
+  assert.equal(readPaths.length, 17);
 });
 
 
