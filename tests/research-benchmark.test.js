@@ -161,6 +161,13 @@ test("cost estimates require explicit model rates and a dated price reference", 
     usage: { input_tokens: 11, output_tokens: 7 },
   }));
   assert.equal(withoutDatedPrice.costEstimate, null);
+
+  env.NASH_OPENAI_PRICING_DATE = "2026-99-99";
+  const invalidDate = await runProviderCase("openai", sampleCase, env, async () => response({
+    output: [{ content: [{ type: "output_text", text: "ok" }] }],
+    usage: { input_tokens: 11, output_tokens: 7 },
+  }));
+  assert.equal(invalidDate.costEstimate, null);
 });
 
 
