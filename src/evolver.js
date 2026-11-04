@@ -2,9 +2,9 @@ const REPOSITORY = "LordCrono/Nash";
 const DEFAULT_REF = "feat/nash-evolver-foundation";
 const MODEL = "@cf/meta/llama-3.2-3b-instruct";
 const FILES = [
-  "src/index.js", "src/evolver.js", "App.js", "index.html",
-  "wrangler.jsonc", "package.json", "tests/worker.test.js",
-  ".github/workflows/nash-preview.yml",
+  "src/index.js", "src/evolver.js", "src/memory.js", "src/control-plane.js",
+  "App.js", "index.html", "wrangler.jsonc", "package.json",
+  "tests/worker.test.js", "tests/assets.test.js", ".github/workflows/nash-preview.yml",
 ];
 const MAX_FILE_CHARS = 9000;
 const MAX_TOTAL_CHARS = 26000;
@@ -155,7 +155,7 @@ export async function proposeRepositoryChange(env, goal) {
     ? env.NASH_EVOLVER_REF
     : DEFAULT_REF;
   try {
-    const paths = ["src/index.js", "src/evolver.js", "App.js", "index.html", "style.css", "README.md", "tests/worker.test.js", "docs/ARQUITETURA.md", "docs/PLANO_DE_EVOLUCAO.md"];
+    const paths = ["src/index.js", "src/evolver.js", "src/memory.js", "src/control-plane.js", "App.js", "index.html", "style.css", "wrangler.jsonc", ".github/workflows/nash-preview.yml", "README.md", "tests/worker.test.js", "docs/ARQUITETURA.md", "docs/PLANO_DE_EVOLUCAO.md"];
     const files = await Promise.all(paths.map(async path => ({
       path, content: await readRepositoryFile(path, env.GITHUB_READ_TOKEN, ref),
     })));
