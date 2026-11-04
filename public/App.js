@@ -167,8 +167,10 @@ document.addEventListener("DOMContentLoaded", () => {
           ["Conversa por voz em tempo real", data.voice?.realtimeConversation],
           ["Memória Durable Object", data.memory?.durableObject],
           ["Histórico integral de conversas", data.memory?.fullConversationArchive],
-          ["Fila persistente de tarefas", data.operations?.persistentJobQueue],
-          ["Retomada por checkpoints", data.operations?.checkpointRecovery],
+          ["Registro persistente de tarefas", data.operations?.durableTaskLedger],
+          ["Armazenamento de checkpoints", data.operations?.checkpointStorage],
+          ["Executor automático de tarefas", data.operations?.persistentJobQueue],
+          ["Retomada automática de tarefas", data.operations?.checkpointRecovery],
           ["PR autônomo pelo Actions", data.operations?.autonomousPullRequest === "not_verified" ? "unknown" : data.operations?.autonomousPullRequest],
         ]],
       ];
