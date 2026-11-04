@@ -79,6 +79,20 @@ test("chat rejects a null JSON payload without crashing", async () => {
   assert.equal(response.status, 400);
 });
 
+test("chat rejects oversized declared bodies before reading them", async () => {
+  const response = await worker.fetch(request("/api/chat", {
+    method: "POST",
+    headers: {
+      "content-type": "application/json",
+      "content-length": "20001",
+      authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify({ messages: validMessages }),
+  }), { NASH_ACCESS_TOKEN: token, AI: aiBinding() });
+
+  assert.equal(response.status, 413);
+});
+
 test("chat rejects invalid message history", async () => {
   const response = await worker.fetch(request("/api/chat", {
     method: "POST",

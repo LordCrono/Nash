@@ -31,7 +31,7 @@ Este documento mantém o histórico cronológico do desenvolvimento do NASH. Reg
 **Limites desta sessão**
 - As alterações foram preparadas em uma branch separada; ainda precisam de testes e revisão antes de serem incorporadas à `main`.
 - A integração com IA, memória persistente e módulos autônomos não foi implementada.
-- Nenhum deploy manual foi executado. Como os gatilhos automáticos do Cloudflare não foram inspecionados, eventual preview automático não está confirmado.
+- Nenhum deploy manual foi executado.
 
 ## Sessão 003 — Fundação experimental do backend de IA
 
@@ -47,29 +47,36 @@ Este documento mantém o histórico cronológico do desenvolvimento do NASH. Reg
 - Executados 11 testes automatizados locais com Node.js 22: **11 passaram, 0 falharam**.
 
 **Decisões**
-- Usar inicialmente Cloudflare Workers AI para evitar uma chave externa de provedor na primeira prova de conceito.
+- Usar inicialmente Cloudflare Workers AI para evitar uma chave de API de outro provedor na primeira prova de conceito.
 - Manter o modelo substituível e as credenciais fora do frontend e do repositório.
 - Não conectar a interface nem publicar antes de validar a autenticação e as configurações do ambiente.
 
-**Testes e limites**
-- Os testes exercitam o Worker com bindings simulados; não comprovam execução no Cloudflare nem inferência real.
-- O binding AI e o segredo `NASH_ACCESS_TOKEN` ainda precisam ser configurados no Cloudflare.
-- Nenhum deploy foi executado.
-- A branch `main` permanece intacta.
-
-**Revisão complementar — compatibilidade Cloudflare**
+**Revisão de compatibilidade Cloudflare**
 - Identificado que o modelo inicial `@cf/meta/llama-3.1-8b-instruct` foi descontinuado pela Cloudflare em 30/05/2026.
 - Atualizado o backend e os testes para `@cf/meta/llama-3.2-3b-instruct`, modelo ativo para diálogo multilíngue.
 - Adicionada a dependência Wrangler `^4.135.0`, necessária para Worker Previews.
-- O GitHub registrou o check `Workers Builds: nash` como `completed / success` para o commit anterior `51ef188647ebbcf7629593c3efdb3654f72387cd`. A URL da prévia ainda não foi confirmada.
-- Os testes atualizados precisam ser executados novamente.
+- O check `Workers Builds: nash` do commit `1404df073adfd777afd4abbcf0f63e65c4479fd4` concluiu com sucesso. A Preview URL e a disponibilidade da aplicação ainda não foram verificadas.
+- A suíte atualizada ainda precisa ser executada após a revisão do modelo.
 
-**Próximos passos**
-- Confirmar a Preview URL da branch experimental.
-- Validar assets e rota de saúde no ambiente real.
-- Configurar os recursos do Worker e testar uma inferência real.
-- Resolver autenticação segura antes de conectar o frontend.
-- Só então integrar a interface.
+## Sessão 004 — Revisão de segurança e prontidão para Preview
+
+**Data:** 04/11/2026
+
+**Atividades**
+- Confirmado no GitHub o check Cloudflare `Workers Builds: nash` como `completed / success` para o commit anterior.
+- Reinspecionados Worker, Wrangler, interface, assets ignorados e documentação.
+- Substituída a leitura integral do corpo HTTP por leitura em fluxo com limite máximo de 20.000 bytes.
+- Adicionada rejeição antecipada de Content-Length acima do limite e validação de UTF-8.
+- Adicionado teste para corpo declarado acima do limite.
+- Atualizada a documentação para separar build bem-sucedido de teste real de runtime/inferência.
+- Registrado `@cf/zai-org/glm-4.7-flash` como candidato futuro para avaliação de chamadas de ferramentas e programação, sem trocar o modelo inicial de baixo custo.
+
+**Limites**
+- Os testes ampliados ainda precisam ser executados localmente.
+- A Preview URL não foi localizada/validada nesta sessão.
+- O segredo e o binding precisam ser conferidos no ambiente Preview.
+- Não houve inferência real nem deploy manual de produção.
+- A interface ainda não está conectada ao backend.
 
 ---
 

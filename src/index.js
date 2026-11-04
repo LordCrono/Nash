@@ -2,6 +2,7 @@ const MODEL = "@cf/meta/llama-3.2-3b-instruct";
 const MAX_MESSAGES = 10;
 const MAX_MESSAGE_LENGTH = 4000;
 const MAX_TOTAL_LENGTH = 12000;
+const MAX_BODY_BYTES = 20000;
 
 function json(data, status = 200) {
   return new Response(JSON.stringify(data), {
@@ -25,6 +26,60 @@ function safeEqual(left, right) {
 function isAllowedOrigin(request, url) {
   const origin = request.headers.get("Origin");
   return !origin || origin === url.origin;
+}
+
+async function readLimitedBody(request) {
+  const contentLength = request.headers.get("content-length");
+
+  if (contentLength !== null) {
+    if (!/^\\d+$/.test(contentLength)) {
+      return { error: true };
+    }
+
+    const declaredLength = Number(contentLength);
+    if (!Number.isSafeInteger(declaredLength)) {
+      return { error: true };
+    }
+    if (declaredLength > MAX_BODY_BYTES) {
+      return { tooLarge: true };
+    }
+  }
+
+  if (!request.body) {
+    return { text: "" };
+  }
+
+  const reader = request.body.getReader();
+  const decoder = new TextDecoder("utf-8", { fatal: true });
+  let totalBytes = 0;
+  let text = "";
+
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+
+      totalBytes += value.byteLength;
+      if (totalBytes > MAX_BODY_BYTES) {
+        await reader.cancel();
+        return { tooLarge: true };
+      }
+
+      text += decoder.decode(value, { stream: true });
+    }
+
+    text += decoder.decode();
+    return { text };
+  } catch {
+    try {
+      await reader.cancel();
+    } catch {
+      // The stream may already be closed or cancelled.
+    }
+    return { error: true };
+  } finally {
+    reader.releaseLock();
+  }
 }
 
 function validateMessages(value) {
@@ -105,13 +160,17 @@ export default {
         return json({ error: "Envie os dados no formato JSON." }, 415);
       }
 
+      const bodyResult = await readLimitedBody(request);
+      if (bodyResult.tooLarge) {
+        return json({ error: "A mensagem excede o limite permitido." }, 413);
+      }
+      if (bodyResult.error) {
+        return json({ error: "Corpo da solicitação inválido." }, 400);
+      }
+
       let body;
       try {
-        const rawBody = await request.text();
-        if (rawBody.length > 20000) {
-          return json({ error: "A mensagem excede o limite permitido." }, 413);
-        }
-        body = JSON.parse(rawBody);
+        body = JSON.parse(bodyResult.text);
       } catch {
         return json({ error: "Corpo da solicitação inválido." }, 400);
       }
