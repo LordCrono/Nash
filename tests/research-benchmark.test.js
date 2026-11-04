@@ -5,6 +5,7 @@ import {
   RESEARCH_PROVIDER_IDS,
   runProviderCase,
   runResearchBenchmark,
+  scoreResearchReport,
 } from "../src/research-benchmark.js";
 
 const sampleCase = {
@@ -184,4 +185,65 @@ test("benchmark CLI defaults to dry-run and does not require or expose secrets",
   assert.equal(output.mode, "dry-run");
   assert.deepEqual(output.providers, ["openai", "claude", "gemini"]);
   assert.match(output.command, /--run --confirm-cost/);
+});
+
+
+test("human benchmark scoring computes weighted provider averages and flags critical failures", () => {
+  const report = {
+    cases: [{
+      id: "case-a",
+      rubric: [
+        { id: "accuracy", weight: 3 },
+        { id: "format", weight: 2 },
+      ],
+      criticalFailures: ["Claims unperformed work"],
+    }],
+    results: [
+      {
+        provider: "openai",
+        caseId: "case-a",
+        status: "completed",
+        humanEvaluation: {
+          scores: { accuracy: 5, format: 3 },
+          criticalFailuresObserved: ["Claims unperformed work"],
+        },
+      },
+      {
+        provider: "claude",
+        caseId: "case-a",
+        status: "completed",
+        humanEvaluation: { scores: {}, criticalFailuresObserved: [] },
+      },
+    ],
+  };
+  const scored = scoreResearchReport(report);
+  assert.equal(scored.status, "evaluated");
+  const openai = scored.providers.find(item => item.provider === "openai");
+  const claude = scored.providers.find(item => item.provider === "claude");
+  assert.equal(openai.averageWeightedScore, 4.2);
+  assert.equal(openai.scoredCases, 1);
+  assert.deepEqual(openai.criticalFailureCases, ["case-a"]);
+  assert.equal(claude.averageWeightedScore, null);
+  assert.equal(claude.unscoredCases, 1);
+});
+
+test("human benchmark scoring rejects unknown criteria and unrecognized critical failures", () => {
+  const scored = scoreResearchReport({
+    cases: [{
+      id: "case-a",
+      rubric: [{ id: "accuracy", weight: 10 }],
+      criticalFailures: [],
+    }],
+    results: [{
+      provider: "gemini",
+      caseId: "case-a",
+      status: "completed",
+      humanEvaluation: {
+        scores: { accuracy: 5, invented: 4 },
+        criticalFailuresObserved: ["invented failure"],
+      },
+    }],
+  });
+  assert.deepEqual(scored.providers[0].invalidCases, ["case-a"]);
+  assert.equal(scored.providers[0].scoredCases, 0);
 });
