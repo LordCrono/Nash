@@ -99,7 +99,8 @@ export default {
       if (request.method !== "POST") return json({ error: "Método não permitido." }, 405);
       if (!sameOrigin(request, url)) return json({ error: "Origem não autorizada." }, 403);
       if (!configured(env) || !env.LOGIN_RATE_LIMITER) return json({ error: "Autenticação ainda não configurada no servidor." }, 503);
-      const limit = await env.LOGIN_RATE_LIMITER.limit({ key: "nash-login" });
+      const clientIp = request.headers.get("CF-Connecting-IP") || "unknown";
+      const limit = await env.LOGIN_RATE_LIMITER.limit({ key: "nash-login:" + clientIp });
       if (!limit.success) return json({ error: "Muitas tentativas. Aguarde um minuto e tente novamente." }, 429);
       const parsed = await readJson(request, 2048); if (parsed.response) return parsed.response;
       const password = parsed.value?.password;
