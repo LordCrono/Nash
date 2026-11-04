@@ -8,7 +8,7 @@
 - Branch de backend experimental: `feat/ai-backend-foundation`.
 - Interface: `index.html`, `style.css` e `App.js`.
 - Conversa com IA: ainda não conectada à interface.
-- Backend experimental: preparado em `src/index.js`, ainda sem teste ou publicação.
+- Backend experimental: preparado em `src/index.js`; possui testes unitários locais, mas ainda não foi validado no Cloudflare.
 - Memória persistente e módulos CORE/MEMORY/AGENT/GUARD: planejados, ainda não implementados.
 - Cloudflare: existe um Worker chamado NASH; sua configuração e integração com GitHub precisam ser verificadas antes de qualquer deploy.
 
@@ -19,17 +19,19 @@
 - Criada a branch `feat/ai-backend-foundation` a partir da branch de auditoria.
 - Preparada uma API Worker com validação de entrada e autenticação por segredo.
 - Preparado o binding Workers AI e a configuração de assets estáticos.
-- Adicionado `BACKEND_MVP.md` com pré-requisitos e critérios de validação.
+- Adicionados comandos de desenvolvimento e testes automatizados.
+- Criados 11 testes do Worker; todos passaram localmente com Node.js 22 e binding de IA simulado.
+- Adicionado `BACKEND_MVP.md` com arquitetura, requisitos de segurança e critérios de validação.
 - Nenhum segredo foi adicionado ao repositório.
 - Nenhuma alteração foi feita diretamente na branch `main`.
 - Nenhum deploy foi executado.
 
 ## Próximas ações
 
-1. Revisar os arquivos e validar a configuração Wrangler.
-2. Confirmar no Cloudflare como o projeto está conectado ao GitHub e quais comandos de build/deploy estão configurados.
-3. Configurar o binding Workers AI e o segredo `NASH_ACCESS_TOKEN` no ambiente Cloudflare, sem compartilhar o valor do segredo.
-4. Testar o Worker e a inferência antes de conectar a interface.
+1. Confirmar no Cloudflare como o projeto está conectado ao GitHub e quais comandos de build/deploy estão configurados.
+2. Validar a configuração Wrangler e os arquivos estáticos no ambiente Cloudflare.
+3. Configurar o binding Workers AI e o segredo `NASH_ACCESS_TOKEN` no Cloudflare, sem compartilhar o valor do segredo.
+4. Testar o Worker e uma inferência real.
 5. Implementar a experiência de autenticação no frontend.
 6. Somente após testes, avaliar integração da branch e publicação.
 
