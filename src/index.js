@@ -232,6 +232,7 @@ export default {
 
 
     if (url.pathname === "/api/control/preview-deploy") {
+      if (env.NASH_CONTROL_ENABLED !== "true") return json({ error: "O controle remoto está desativado neste ambiente." }, 403);
       if (request.method !== "POST") return json({ error: "Método não permitido." }, 405);
       if (!sameOrigin(request, url)) return json({ error: "Origem não autorizada." }, 403);
       if (!configured(env)) return json({ error: "Autenticação ainda não está configurada no servidor." }, 503);
