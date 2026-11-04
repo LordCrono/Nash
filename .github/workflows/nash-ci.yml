@@ -5,6 +5,7 @@ on:
     branches:
       - feat/nash-evolver-foundation
       - feat/nash-chatgpt-mcp
+      - feat/deepseek-provider
       - "nash/evolution/**"
   pull_request:
     branches:
