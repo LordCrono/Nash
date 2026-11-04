@@ -8,7 +8,9 @@ Preparar uma primeira API de conversação no Cloudflare Workers, mantendo a int
 
 - `src/index.js`: Worker com rota `POST /api/chat`, validação de entrada e integração com Workers AI.
 - `wrangler.jsonc`: configuração versionada do Worker, dos arquivos estáticos e do binding `AI`.
-- `.assetsignore`: impede que o código do servidor, a configuração e a documentação sejam publicados como arquivos estáticos.
+- `.assetsignore`: impede que o código do servidor, a configuração, testes e documentação sejam publicados como arquivos estáticos.
+- `package.json`: comandos locais de desenvolvimento, teste e deploy.
+- `tests/worker.test.js`: testes automatizados do comportamento da API.
 
 ## Modelo inicial
 
@@ -24,6 +26,17 @@ A escolha é provisória: modelo hospedado pelo Cloudflare Workers AI, adequado 
 - Método, tipo de conteúdo, tamanho do corpo, quantidade de mensagens e tamanho de cada mensagem são validados.
 - O histórico aceita apenas mensagens dos papéis `user` e `assistant`.
 - Erros internos não são enviados integralmente ao navegador.
+
+## Testes disponíveis
+
+Execute `npm test` para rodar a suíte automatizada com o Node.js. Os 11 testes atuais cobrem autenticação, origem, validação de mensagens, método HTTP, rota inexistente, resposta simulada do modelo e encaminhamento para assets.
+
+**Resultado da verificação local desta revisão:** 11 testes passaram, 0 falharam. O teste usa um binding de IA simulado; isso valida a lógica do Worker, mas não substitui uma inferência real no Cloudflare.
+
+Comandos:
+- `npm test`: executar testes.
+- `npm run dev`: iniciar Wrangler localmente.
+- `npm run deploy`: publicar manualmente (não executar até concluir os pré-requisitos abaixo).
 
 ## Configuração ainda necessária no Cloudflare
 
@@ -47,9 +60,9 @@ Antes de qualquer publicação, será necessário:
 
 ## Critério para considerar a etapa concluída
 
-- Worker executa sem erro.
+- Worker executa sem erro no Wrangler.
 - Arquivos estáticos continuam sendo servidos.
-- Requisição sem token recebe 401.
+- Requisição sem token é recusada.
 - Requisição válida chega ao modelo e retorna resposta.
 - Nenhuma credencial aparece nos arquivos públicos.
-- Testes de erro e limites passam.
+- Testes automatizados e testes reais de integração passam.
