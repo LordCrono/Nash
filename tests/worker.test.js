@@ -181,10 +181,10 @@ test("evolver redacts common API tokens and private keys before analysis", () =>
     "ghp_123456789012345678901234567890",
     "sk-proj-123456789012345678901234567890",
     "AIza123456789012345678901234567890",
-    "-----BEGIN PRIVATE KEY-----\\nsecret-material\\n-----END PRIVATE KEY-----",
-  ].join("\\n");
+    "-----BEGIN PRIVATE KEY-----\nsecret-material\n-----END PRIVATE KEY-----",
+  ].join("\n");
   const redacted = redactSecrets(source);
   assert.equal(redacted.includes("123456789012345678901234567890"), false);
   assert.equal(redacted.includes("secret-material"), false);
-  assert.equal((redacted.match(/\\[REDACTED/g) || []).length, 5);
+  assert.equal((redacted.match(/\[REDACTED/g) || []).length, 5);
 });
