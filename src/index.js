@@ -1,4 +1,4 @@
-import { inspectRepository, proposeRepositoryChange, applyRepositoryProposal, redactSecrets } from "./evolver.js";
+import { inspectRepository, proposeRepositoryChange, applyRepositoryProposal, redactSecrets, evaluateStudyReport } from "./evolver.js";
 import { dispatchPreviewDeployment } from "./control-plane.js";
 import { NashMemory } from "./memory.js";
 import { handleMcp } from "./mcp.js";
@@ -343,12 +343,16 @@ export default {
       if (!limit.success) return json({ error: "Muitas análises em sequência. Aguarde um minuto." }, 429);
       const result = await inspectRepository(env, focus || "Faça uma auditoria geral e identifique a próxima melhoria mais importante.");
       if (result.error) return json({ error: result.error }, result.status);
+      result.evaluation = evaluateStudyReport(result.report);
       if (env.NASH_MEMORY) {
         try {
           const stub = await getMemoryStub(env);
           const currentResponse = await stub.fetch("https://nash-memory.internal/study");
           const current = await currentResponse.json();
-          const report = result.report.slice(0, 6000);
+          const evaluationNote = "\\n\\nAVALIAÇÃO AUTOMÁTICA DE COMPLETUDE (não verifica veracidade): " +
+            result.evaluation.score + "% · " + result.evaluation.passed + "/" + result.evaluation.total + " critérios estruturais. " +
+            result.evaluation.limitation;
+          const report = (result.report + evaluationNote).slice(0, 6000);
           const savedResponse = await stub.fetch("https://nash-memory.internal/study", {
             method: "POST",
             headers: { "content-type": "application/json" },
