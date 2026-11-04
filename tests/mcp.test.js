@@ -52,6 +52,14 @@ test("MCP tools/call returns the OpenAI OAuth linking challenge metadata", async
   );
 });
 
+test("MCP OAuth configuration requires the canonical public resource URL", async () => {
+  const r = await handleMcp(request({ jsonrpc: "2.0", id: 1, method: "ping" }), {
+    NASH_OAUTH_ISSUER: "https://nash-test.us.auth0.com/",
+    NASH_MCP_AUDIENCE: "https://nash-preview.example.workers.dev",
+  });
+  assert.equal(r.status, 503);
+});
+
 test("MCP endpoint refuses to start without a strong token", async () => {
   const r = await handleMcp(request({ jsonrpc: "2.0", id: 1, method: "ping" }), { NASH_MCP_TOKEN: "short" });
   assert.equal(r.status, 503);
