@@ -1,5 +1,5 @@
 const REPOSITORY = "LordCrono/Nash";
-const DEFAULT_REF = "feat/nash-chatgpt-mcp";
+const DEFAULT_REF = "feat/nash-multi-model-council";
 const MODEL = "@cf/meta/llama-3.2-3b-instruct";
 const FILES = [
   "src/index.js", "src/mcp.js", "src/mcp-auth.js", "src/evolver.js", "src/memory.js", "src/control-plane.js",
