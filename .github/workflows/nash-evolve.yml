@@ -1,0 +1,204 @@
+name: NASH Autonomous Evolution
+# Evolução supervisionada: a IA propõe; CI valida; uma pessoa revisa e decide.
+# Nenhuma execução faz merge ou deploy em produção.
+
+on:
+  workflow_dispatch:
+    inputs:
+      mission:
+        description: "Missão de melhoria que o NASH deve executar"
+        required: true
+        type: string
+      base_ref:
+        description: "Branch de desenvolvimento onde o NASH aplicará a proposta"
+        required: true
+        default: "feat/nash-multi-model-council"
+        type: string
+
+permissions:
+  contents: write
+  pull-requests: write
+  id-token: write
+
+concurrency:
+  group: nash-evolution-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  evolve:
+    name: Propor, testar e abrir PR supervisionado
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Validate mission and base branch
+        env:
+          MISSION: ${{ inputs.mission }}
+          BASE_REF: ${{ inputs.base_ref || github.ref_name }}
+          DISPATCH_REF: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          test -n "$MISSION"
+          test "${#MISSION}" -le 500
+          if [ "$BASE_REF" != "feat/nash-multi-model-council" ]; then
+            echo "::error::Only the authorized development branch may receive NASH evolution proposals."
+            exit 1
+          fi
+          if [ "$DISPATCH_REF" != "main" ] && [ "$DISPATCH_REF" != "feat/nash-multi-model-council" ]; then
+            echo "::error::This workflow may only be dispatched from main or the authorized development branch."
+            exit 1
+          fi
+
+      - name: Check out selected development branch
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.base_ref || github.ref_name }}
+          persist-credentials: true
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+
+      - name: Deploy an isolated NASH Preview and discover its URL
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -euo pipefail
+          test -n "$CLOUDFLARE_API_TOKEN" || { echo "::error::Missing CLOUDFLARE_API_TOKEN GitHub secret"; exit 1; }
+          test -n "$CLOUDFLARE_ACCOUNT_ID" || { echo "::error::Missing CLOUDFLARE_ACCOUNT_ID GitHub secret"; exit 1; }
+          npx wrangler preview --config wrangler.jsonc --name nash-preview-mcp --worker-name nash --ignore-base-config --json | tee preview-output.json
+          PREVIEW_URL="$(grep -Eo 'https://[A-Za-z0-9.-]+\.workers\.dev' preview-output.json | head -n 1 || true)"
+          if [ -z "$PREVIEW_URL" ]; then
+            echo "::error::Wrangler did not return a recognizable NASH Preview URL."
+            exit 1
+          fi
+          echo "NASH_EVOLUTION_WORKER_URL=$PREVIEW_URL" >> "$GITHUB_ENV"
+          echo "NASH Preview endpoint discovered automatically: $PREVIEW_URL" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Ask NASH Worker to generate a bounded proposal
+        env:
+          NASH_MISSION: ${{ inputs.mission }}
+        run: |
+          set -euo pipefail
+          node --input-type=module <<'NODE'
+          import fs from "node:fs/promises";
+
+          const baseUrl = (process.env.NASH_EVOLUTION_WORKER_URL || "").trim().replace(/\/$/, "");
+          if (!baseUrl || !baseUrl.startsWith("https://")) {
+            throw new Error("The NASH Preview URL was not discovered from the current deployment.");
+          }
+          const requestUrl = process.env.ACTIONS_ID_TOKEN_REQUEST_URL;
+          const requestToken = process.env.ACTIONS_ID_TOKEN_REQUEST_TOKEN;
+          if (!requestUrl || !requestToken) throw new Error("GitHub Actions OIDC is unavailable.");
+          const tokenUrl = new URL(requestUrl);
+          tokenUrl.searchParams.set("audience", "nash-evolution");
+          const identityResponse = await fetch(tokenUrl, {
+            headers: { authorization: "Bearer " + requestToken },
+            signal: AbortSignal.timeout(15000),
+          });
+          if (!identityResponse.ok) throw new Error("Could not obtain GitHub Actions OIDC identity: HTTP " + identityResponse.status);
+          const identity = await identityResponse.json();
+          if (typeof identity.value !== "string" || !identity.value) throw new Error("GitHub Actions returned no OIDC identity.");
+
+          const allowed = [
+            "public/style.css", "public/App.js", "public/index.html",
+            "README.md", "docs/ARQUITETURA.md", "docs/PLANO_DE_EVOLUCAO.md"
+          ];
+          const files = [];
+          let total = 0;
+          for (const path of allowed) {
+            try {
+              const content = await fs.readFile(path, "utf8");
+              if (content.length > 9000) throw new Error("Snapshot file exceeds limit: " + path);
+              total += content.length;
+              if (total > 26000) throw new Error("Repository snapshot exceeds 26,000 characters.");
+              files.push({ path, content });
+            } catch (error) {
+              if (error.code !== "ENOENT") throw error;
+            }
+          }
+          if (!files.length) throw new Error("No allowed repository files were available for analysis.");
+
+          const response = await fetch(baseUrl + "/api/internal/evolution/propose", {
+            method: "POST",
+            headers: {
+              "content-type": "application/json",
+              authorization: "Bearer " + identity.value,
+            },
+            body: JSON.stringify({ goal: process.env.NASH_MISSION, files }),
+            signal: AbortSignal.timeout(90000),
+          });
+          const result = await response.json().catch(() => ({}));
+          if (!response.ok) throw new Error("NASH Worker rejected the mission: HTTP " + response.status + " — " + (result.error || "unknown error"));
+          const proposal = result.proposal;
+          if (!proposal || typeof proposal.title !== "string" || typeof proposal.summary !== "string" ||
+              !Array.isArray(proposal.files) || proposal.files.length < 1 || proposal.files.length > 2) {
+            throw new Error("NASH returned no applicable safe proposal.");
+          }
+          const seen = new Set();
+          let proposalTotal = 0;
+          for (const file of proposal.files) {
+            if (!file || !allowed.includes(file.path) || seen.has(file.path) ||
+                typeof file.content !== "string" || !file.content.trim() || file.content.length > 8000 ||
+                typeof file.reason !== "string" || !file.reason.trim()) {
+              throw new Error("NASH proposal failed local allowlist or structure validation.");
+            }
+            seen.add(file.path);
+            proposalTotal += file.content.length;
+            if (proposalTotal > 10000) throw new Error("NASH proposal exceeds 10,000 characters.");
+            await fs.writeFile(file.path, file.content, "utf8");
+          }
+          const summary = [
+            "# " + proposal.title, "", proposal.summary, "",
+            "## Arquivos propostos",
+            ...proposal.files.map(file => "- `" + file.path + "`: " + file.reason),
+            "", "## Motor", "- Provedor: " + (result.provider || "não informado"),
+            "- Modelo: " + (result.model || "não informado"),
+            "- Revisores: " + ((result.reviewers || []).join(", ") || "nenhum"),
+            "", "## Segurança", "- Proposta limitada à allowlist de interface/documentação.",
+            "- Nenhuma alteração de núcleo, autenticação, workflow, segredo ou deploy foi permitida.",
+            "- Testes ainda serão executados pelo GitHub Actions."
+          ].join("\n");
+          await fs.writeFile("/tmp/nash-evolution-summary.md", summary, "utf8");
+          console.log("NASH generated a bounded proposal for " + proposal.files.length + " file(s).");
+          NODE
+
+      - name: Check patch formatting
+        run: git diff --check
+
+      - name: Run full test suite
+        run: npm test
+
+      - name: Create isolated branch and draft pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BASE_REF: ${{ inputs.base_ref || github.ref_name }}
+          RUN_ID: ${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          if git diff --quiet; then
+            echo "::error::NASH produced no repository changes."
+            exit 1
+          fi
+          BRANCH="nash/evolution-${RUN_ID}"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -c "$BRANCH"
+          git add -- public/style.css public/App.js public/index.html README.md docs/ARQUITETURA.md docs/PLANO_DE_EVOLUCAO.md
+          git commit -m "NASH EVOLVER: supervised improvement"
+          git push origin "$BRANCH"
+          {
+            echo "## NASH EVOLVER"
+            echo
+            cat /tmp/nash-evolution-summary.md
+            echo
+            echo "## Resultado dos testes"
+            echo "- O PR só é criado após git diff --check e npm test concluírem com sucesso."
+            echo "- Alterações isoladas em branch própria; nenhum merge ou deploy foi realizado."
+            echo "- Revisão e aprovação humana continuam obrigatórias."
+          } > /tmp/nash-pr-body.md
+          gh pr create --draft --base "$BASE_REF" --head "$BRANCH" --title "[NASH EVOLVER] Supervised improvement" --body-file /tmp/nash-pr-body.md
