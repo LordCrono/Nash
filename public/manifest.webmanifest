@@ -11,15 +11,21 @@
   "theme_color": "#09090f",
   "icons": [
     {
-      "src": "/icons/nash.svg",
-      "sizes": "any",
-      "type": "image/svg+xml",
+      "src": "/icons/nash-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "/icons/nash.svg",
-      "sizes": "any",
-      "type": "image/svg+xml",
+      "src": "/icons/nash-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/nash-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
       "purpose": "maskable"
     }
   ]
