@@ -678,9 +678,13 @@ test("evolver inspection reads a bounded GitHub snapshot and returns a report", 
     NASH_EVOLVER_REF: "feat/nash-chatgpt-mcp",
     AI: { async run(model, input) {
       assert.equal(model, "@cf/meta/llama-3.2-3b-instruct");
+      assert.equal(input.max_tokens, 2200);
+      assert.match(input.messages[0].content, /NASH STUDY ENGINE/);
+      assert.match(input.messages[0].content, /TESTE SIMULADO/);
+      assert.match(input.messages[0].content, /não se torna conhecimento persistente/);
       assert.match(input.messages[1].content, /===== src\/index.js =====\nsafe source content/);
       assert.match(input.messages[1].content, /===== public\/App.js =====\nsafe source content/);
-      return { response: "ESTADO OBSERVADO: snapshot recebido." };
+      return { response: "RESUMO DO ESTUDO: snapshot recebido." };
     } },
   };
   const r = await worker.fetch(req("/api/evolution/inspect", {
