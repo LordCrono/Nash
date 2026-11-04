@@ -167,3 +167,17 @@ A memória persistente single-owner está implementada no código e coberta por 
 - `NASH_CONTROL_ENABLED=true` está definido exclusivamente em `previews.vars` no `wrangler.jsonc`; o workflow injeta `GITHUB_ACTIONS_TOKEN` como secret somente no Preview quando o secret do GitHub Actions existe.
 - Ainda depende de configurar `GITHUB_ACTIONS_TOKEN` (Actions: Read and write) nos GitHub Actions secrets e `NASH_PREVIEW_ENABLED=true` nas variáveis do repositório.
 - O retorno 202 não substitui a inspeção do resultado e dos logs do GitHub Actions.
+
+
+## Fase 0.8 — NASH Research Benchmark multi-provedor
+
+- Corpus versionado com sete tarefas em português e rubricas de avaliação humana.
+- Executor local com adaptadores para OpenAI Responses API, Anthropic Messages API e Gemini generateContent.
+- Mesma bateria, instrução de sistema e limite de saída; chamadas sequenciais e resultados identificados por provedor, modelo e caso.
+- Coleta latência observada e uso de tokens reportado pelas APIs.
+- Custo não é estimado sem tabela de preços datada e verificável; qualidade não recebe pontuação automática.
+- Chaves e IDs de modelos ficam em variáveis de ambiente locais, nunca no frontend, no repositório ou no relatório.
+- Dry-run por padrão; execução real exige confirmação explícita na linha de comando.
+- Testes com mocks verificam os contratos dos três adaptadores e a não exposição de credenciais.
+
+**Aceite:** dry-run não faz chamadas externas; testes automatizados validam os adaptadores simulados; um benchmark real só será considerado concluído depois de executado com credenciais autorizadas e avaliação humana das respostas.
