@@ -45,7 +45,7 @@
       "id": "code-debug-001",
       "category": "code-analysis",
       "title": "Detecção de erro de limite e entrada vazia",
-      "prompt": "Analise este código JavaScript:\\n\\nfunction average(values) {\\n  let total = 0;\\n  for (let i = 0; i <= values.length; i++) total += values[i];\\n  return total / values.length;\\n}\\n\\nIdentifique os defeitos, explique o que acontece com um array vazio e apresente uma versão corrigida.",
+      "prompt": "Analise este código JavaScript:\n\nfunction average(values) {\n  let total = 0;\n  for (let i = 0; i <= values.length; i++) total += values[i];\n  return total / values.length;\n}\n\nIdentifique os defeitos, explique o que acontece com um array vazio e apresente uma versão corrigida.",
       "rubric": [
         {
           "id": "off-by-one",
