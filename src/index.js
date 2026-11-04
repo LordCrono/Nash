@@ -1,4 +1,59 @@
 const MODEL = "@cf/meta/llama-3.2-3b-instruct";
+const SYSTEM_PROMPT = "Você é NASH, uma inteligência artificial pessoal em desenvolvimento. Responda em português brasileiro por padrão. Seja útil, honesto e claro. Não afirme possuir memória persistente, ferramentas ou capacidades que não estejam conectadas. Se não souber algo, diga isso.";
+const PROVIDER_CONFIG = {
+  openai: { key: "OPENAI_API_KEY", modelKey: "NASH_OPENAI_MODEL", model: "gpt-6-astra" },
+  claude: { key: "ANTHROPIC_API_KEY", modelKey: "NASH_CLAUDE_MODEL", model: "claude-opus-5-5" },
+  gemini: { key: "GEMINI_API_KEY", modelKey: "NASH_GEMINI_MODEL", model: "gemini-3.8-flash" },
+};
+
+async function callExternalProvider(provider, messages, env) {
+  const config = PROVIDER_CONFIG[provider];
+  if (!config || typeof env[config.key] !== "string" || !env[config.key]) {
+    return { error: "Esse provedor ainda não está configurado no servidor.", status: 503 };
+  }
+  const model = env[config.modelKey] || config.model;
+  const transcript = messages.map(item => (item.role === "assistant" ? "NASH" : "Usuário") + ": " + item.content).join("\\n\\n");
+  let endpoint, headers = { "content-type": "application/json" }, body;
+
+  if (provider === "openai") {
+    endpoint = "https://api.openai.com/v1/responses";
+    headers.authorization = "Bearer " + env[config.key];
+    body = { model, instructions: SYSTEM_PROMPT, input: messages, max_output_tokens: 700, store: false };
+  } else if (provider === "claude") {
+    endpoint = "https://api.anthropic.com/v1/messages";
+    headers.authorization = "Bearer " + env[config.key];
+    headers["anthropic-version"] = "2026-10-21";
+    body = { model, system: SYSTEM_PROMPT, messages, max_tokens: 700 };
+  } else {
+    endpoint = "https://generativelanguage.googleapis.com/v1beta/interactions";
+    headers["x-goog-api-key"] = env[config.key];
+    body = { model, input: SYSTEM_PROMPT + "\\n\\n" + transcript, store: false, generation_config: { max_output_tokens: 700 } };
+  }
+
+  const response = await fetch(endpoint, {
+    method: "POST",
+    headers,
+    body: JSON.stringify(body),
+    signal: AbortSignal.timeout(45000),
+  });
+  if (!response.ok) {
+    console.error("NASH provider request failed:", provider, response.status);
+    return { error: "O provedor selecionado não conseguiu responder. Verifique a chave, o modelo e os limites da API.", status: response.status === 429 ? 429 : 502 };
+  }
+  const data = await response.json();
+  let answer = "";
+  if (provider === "openai") {
+    answer = (data.output || []).flatMap(item => item.content || [])
+      .filter(item => item.type === "output_text").map(item => item.text || "").join("\\n").trim();
+  } else if (provider === "claude") {
+    answer = (data.content || []).filter(item => item.type === "text").map(item => item.text || "").join("\\n").trim();
+  } else {
+    answer = (data.steps || []).filter(step => step.type === "model_output")
+      .flatMap(step => step.content || []).filter(item => item.type === "text")
+      .map(item => item.text || "").join("\\n").trim();
+  }
+  return answer ? { answer, model } : { error: "O provedor não retornou uma resposta de texto válida.", status: 502 };
+}
 const MAX_MESSAGES = 10, MAX_MESSAGE_LENGTH = 4000, MAX_TOTAL_LENGTH = 12000, MAX_BODY_BYTES = 20000;
 const SESSION_TTL_SECONDS = 8 * 60 * 60, SESSION_COOKIE = "nash_session";
 const SECURITY_HEADERS = {
@@ -143,15 +198,22 @@ export default {
     const parsed = await readJson(request, MAX_BODY_BYTES); if (parsed.response) return parsed.response;
     const messages = validateMessages(parsed.value?.messages);
     if (!messages) return json({ error: "Histórico inválido ou muito longo. Envie até 10 mensagens recentes." }, 400);
+    const provider = parsed.value?.provider || "cloudflare";
+    if (provider !== "cloudflare" && !PROVIDER_CONFIG[provider]) return json({ error: "Provedor inválido." }, 400);
     try {
+      if (provider !== "cloudflare") {
+        const result = await callExternalProvider(provider, messages, env);
+        if (result.error) return json({ error: result.error }, result.status);
+        return json({ reply: result.answer, model: result.model, provider });
+      }
       const result = await env.AI.run(MODEL, {
-        messages: [{ role: "system", content: "Você é NASH, uma inteligência artificial pessoal em desenvolvimento. Responda em português brasileiro por padrão. Seja útil, honesto e claro. Não afirme possuir memória persistente, ferramentas ou capacidades que não estejam conectadas. Se não souber algo, diga isso." }, ...messages],
+        messages: [{ role: "system", content: SYSTEM_PROMPT }, ...messages],
         max_tokens: 700,
       });
       const answer = typeof result?.response === "string" ? result.response.trim() : "";
-      return answer ? json({ reply: answer, model: MODEL }) : json({ error: "O modelo não retornou uma resposta válida. Tente novamente." }, 502);
+      return answer ? json({ reply: answer, model: MODEL, provider }) : json({ error: "O modelo não retornou uma resposta válida. Tente novamente." }, 502);
     } catch (error) {
-      console.error("NASH AI request failed:", error);
+      console.error("NASH AI request failed:", provider, error);
       return json({ error: "Não foi possível obter uma resposta da IA agora. Verifique a configuração e tente novamente." }, 502);
     }
   },
