@@ -891,3 +891,57 @@ test("evolution application refuses to write without a dedicated GitHub token", 
   assert.equal(result.status, 503);
   assert.match(result.error, /GITHUB_EVOLUTION_TOKEN/);
 });
+
+
+test("study journal persists authenticated learning records with optimistic versioning", async () => {
+  const binding = memoryBinding();
+  const journalEnv = { ...env, NASH_MEMORY: binding };
+  const cookie = await login(journalEnv);
+  const headers = { origin: "https://nash.example", cookie, "content-type": "application/json" };
+  const first = await worker.fetch(req("/api/study/journal", { headers: { origin: "https://nash.example", cookie } }), journalEnv);
+  assert.equal(first.status, 200);
+  assert.deepEqual(await first.json(), { entries: [], version: 0, updatedAt: null });
+
+  const save = await worker.fetch(req("/api/study/journal", {
+    method: "POST", headers,
+    body: JSON.stringify({
+      expectedVersion: 0,
+      entry: { title: "Estudo de arquitetura", content: "OBSERVADO NO CÓDIGO: o diário usa Durable Object SQLite." },
+    }),
+  }), journalEnv);
+  assert.equal(save.status, 200);
+  const saved = await save.json();
+  assert.equal(saved.version, 1);
+  assert.equal(saved.entries.length, 1);
+  assert.equal(saved.entries[0].source, "study-engine");
+
+  const stale = await worker.fetch(req("/api/study/journal", {
+    method: "POST", headers,
+    body: JSON.stringify({ expectedVersion: 0, entry: { title: "Conflito", content: "Versão antiga." } }),
+  }), journalEnv);
+  assert.equal(stale.status, 409);
+
+  const again = await worker.fetch(req("/api/study/journal", { headers: { origin: "https://nash.example", cookie } }), journalEnv);
+  const record = await again.json();
+  assert.equal(record.version, 1);
+  assert.equal(record.entries[0].content, "OBSERVADO NO CÓDIGO: o diário usa Durable Object SQLite.");
+});
+
+test("study journal rejects unauthenticated writes and credential-like content", async () => {
+  const binding = memoryBinding();
+  const journalEnv = { ...env, NASH_MEMORY: binding };
+  const anonymous = await worker.fetch(req("/api/study/journal", {
+    method: "POST",
+    headers: { origin: "https://nash.example", "content-type": "application/json" },
+    body: JSON.stringify({ expectedVersion: 0, entry: { title: "Teste", content: "Conteúdo." } }),
+  }), journalEnv);
+  assert.equal(anonymous.status, 401);
+
+  const cookie = await login(journalEnv);
+  const secret = await worker.fetch(req("/api/study/journal", {
+    method: "POST",
+    headers: { origin: "https://nash.example", cookie, "content-type": "application/json" },
+    body: JSON.stringify({ expectedVersion: 0, entry: { title: "Segredo", content: "github_pat_123456789012345678901234567890" } }),
+  }), journalEnv);
+  assert.equal(secret.status, 400);
+});
