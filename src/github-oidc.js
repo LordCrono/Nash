@@ -4,6 +4,10 @@ const AUDIENCE = "nash-evolution";
 const REPOSITORY = "LordCrono/Nash";
 const REPOSITORY_ID = "1444960242";
 const WORKFLOW_PATH = "LordCrono/Nash/.github/workflows/nash-evolve.yml@";
+const ALLOWED_REFS = new Set([
+  "refs/heads/feat/nash-multi-model-council",
+  "refs/heads/main",
+]);
 
 function decodePart(value) {
   const normalized = value.replace(/-/g, "+").replace(/_/g, "/");
@@ -28,7 +32,7 @@ export async function verifyGitHubActionsToken(token, now = Math.floor(Date.now(
         claims.repository !== REPOSITORY || String(claims.repository_id) !== REPOSITORY_ID ||
         claims.event_name !== "workflow_dispatch" ||
         typeof claims.workflow_ref !== "string" || claims.workflow_ref !== WORKFLOW_PATH + claims.ref ||
-        !["refs/heads/feat/nash-actions-evolver", "refs/heads/main"].includes(claims.ref) ||
+        !ALLOWED_REFS.has(claims.ref) ||
         !Number.isFinite(claims.exp) || claims.exp <= now ||
         (Number.isFinite(claims.nbf) && claims.nbf > now + 60) ||
         (Number.isFinite(claims.iat) && claims.iat > now + 60)) {
