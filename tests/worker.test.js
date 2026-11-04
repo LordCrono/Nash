@@ -109,3 +109,33 @@ test("non-API request reaches static assets", async () => {
   const r = await worker.fetch(req("/"), { ASSETS: { async fetch() { return new Response("homepage"); } } });
   assert.equal(r.status, 200); assert.equal(await r.text(), "homepage");
 });
+
+test("login rejects non-JSON content type", async () => {
+  const r = await worker.fetch(req("/api/login", { method: "POST", headers: { origin: "https://nash.example", "content-type": "text/plain" }, body: "hello" }), env);
+  assert.equal(r.status, 415);
+});
+test("logout rejects cross-origin request", async () => {
+  const r = await worker.fetch(req("/api/logout", { method: "POST", headers: { origin: "https://evil.example" } }), env);
+  assert.equal(r.status, 403);
+});
+test("chat hides upstream AI exception details", async () => {
+  const failingEnv = { ...env, AI: { async run() { throw new Error("private upstream detail"); } } };
+  const r = await worker.fetch(req("/api/chat", { method: "POST", headers: { origin: "https://nash.example", cookie: await login(), "content-type": "application/json" }, body: JSON.stringify({ messages }) }), failingEnv);
+  assert.equal(r.status, 502);
+  const body = await r.json();
+  assert.equal(body.error, "Não foi possível obter uma resposta da IA agora. Verifique a configuração e tente novamente.");
+  assert.equal(JSON.stringify(body).includes("private upstream detail"), false);
+});
+test("API responses include no-store and basic security headers", async () => {
+  const r = await worker.fetch(req("/api/health"), {});
+  assert.equal(r.headers.get("cache-control"), "no-store");
+  assert.equal(r.headers.get("x-content-type-options"), "nosniff");
+  assert.equal(r.headers.get("referrer-policy"), "no-referrer");
+});
+test("static assets receive a restrictive content security policy", async () => {
+  const r = await worker.fetch(req("/"), { ASSETS: { async fetch() { return new Response("homepage"); } } });
+  assert.equal(r.status, 200);
+  assert.match(r.headers.get("content-security-policy"), /default-src 'self'/);
+  assert.match(r.headers.get("content-security-policy"), /frame-ancestors 'none'/);
+  assert.equal(r.headers.get("x-content-type-options"), "nosniff");
+});
