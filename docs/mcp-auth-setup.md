@@ -16,22 +16,24 @@ Essas variáveis não são segredos. Nunca coloque Client Secret, senha, token o
 
 1. Crie uma API para o NASH.
 2. Defina o Identifier exatamente igual a `NASH_MCP_AUDIENCE`.
-3. Crie a permissão `nash:read`.
+3. Crie as permissões `nash:read` e `nash:write`. Solicite ambas somente para o cliente pessoal autorizado.
 4. Configure um método de identificação de cliente OAuth aceito pelo ChatGPT. Prefira Client ID Metadata Documents (CIMD) quando suportado pelo tenant; habilite Dynamic Client Registration (DCR) se o fluxo de conexão escolhido exigir registro dinâmico.
 5. Ative Resource Parameter Compatibility Profile para que o parâmetro OAuth `resource` enviado pelo ChatGPT seja convertido na audiência do token.
 6. Confirme que o discovery OIDC publica endpoints de autorização/token e suporte a PKCE S256.
 7. Confirme que o JWKS do issuer publica as chaves de assinatura RS256.
 8. Habilite emissão e renovação de refresh tokens. Para OpenID Connect, inclua `offline_access` em `scopes_supported` no discovery e confirme que o fluxo de autorização realmente emite refresh tokens.
-9. Restrinja a API e o tenant ao uso pessoal necessário; não habilite permissões de escrita para esta primeira conexão.
+9. Restrinja a API e o tenant ao uso pessoal necessário. `nash:write` permite somente salvar a memória com controle de versão e gerar propostas limitadas de evolução; não concede execução de comandos, escrita direta no GitHub ou deploy.
 10. Ao criar a conexão no ChatGPT, copie exatamente a Redirect URI exibida na configuração da conexão para a lista de callback URLs permitidas no Auth0. Não adivinhe nem reutilize uma URI de outro modo de conexão.
 
 ## Contrato de segurança implementado
 
 - O Worker publica `/.well-known/oauth-protected-resource`.
 - O MCP aceita tokens JWT RS256 assinados pelo issuer configurado.
-- Cada chamada exige issuer, audience, expiração e escopo `nash:read` válidos.
-- As ferramentas disponíveis são somente leitura: saúde, leitura da memória e inspeção do repositório.
-- O token Bearer de desenvolvimento anterior permanece apenas como fallback de ambiente de teste quando OAuth não está configurado. Não o use para conectar o ChatGPT.
+- Cada chamada exige issuer, audience, expiração e escopo OAuth válido: `nash:read` para consultas e `nash:write` para operações de escrita limitadas.
+- Ferramentas de leitura: saúde, leitura da memória e inspeção do repositório.
+- Ferramentas de escrita limitada: salvar memória com `expectedVersion` e gerar proposta de evolução. A proposta nunca é aplicada automaticamente.
+- Não há execução arbitrária de comandos, acesso a segredos, escrita direta em arquivos do GitHub, merge ou deploy de produção via MCP.
+- O token Bearer de desenvolvimento permanece apenas como fallback de ambiente de teste quando OAuth não está configurado. Não o use para conectar o ChatGPT.
 - Não há deploy Preview automático nesta etapa.
 
 ## Antes de conectar o ChatGPT
@@ -41,7 +43,7 @@ Essas variáveis não são segredos. Nunca coloque Client Secret, senha, token o
 3. Configurar as três variáveis somente no Worker Preview.
 4. Publicar somente no Worker Preview isolado.
 5. Verificar o documento de metadados e a assinatura de um token emitido pelo Auth0.
-6. Conectar pelo ChatGPT na web, em um plano que permita MCP personalizado, usando a Redirect URI mostrada pela própria interface.
+6. Conectar pelo ChatGPT na web, em um plano e modo que permitam MCP personalizado com ferramentas de escrita. Os planos Free não oferecem conectores MCP personalizados; os recursos de escrita dependem de planos compatíveis. A disponibilidade deve ser confirmada na interface atual da conta. Use a Redirect URI mostrada pela própria interface.
 7. Testar as ferramentas de leitura e confirmar a recuperação da memória de teste `SMOKE-7429`.
 
 A URL canônica do Preview precisa ser confirmada no deploy; não use uma URL de deployment efêmera como audience permanente. O ChatGPT pode perder acesso se o provedor não emitir refresh tokens ou não anunciar `offline_access` (ou mecanismo equivalente) em seus metadados.
