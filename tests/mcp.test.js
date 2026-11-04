@@ -105,6 +105,7 @@ test("MCP health tool returns configuration flags without secrets", async () => 
   assert.equal(body.result.structuredContent.status, "online");
   assert.equal(body.result.structuredContent.aiConfigured, true);
   assert.equal(body.result.structuredContent.memoryConfigured, true);
+  assert.equal(body.result.structuredContent.mode, "read-only-fallback");
   assert.equal(JSON.stringify(body).includes(token), false);
 });
 
