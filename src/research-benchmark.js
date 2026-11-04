@@ -156,6 +156,7 @@ export async function runProviderCase(provider, benchmarkCase, env, fetchImpl = 
       output,
       usage,
       costEstimate: estimateCost(provider, env, usage),
+      humanEvaluation: { scores: {}, criticalFailuresObserved: [], notes: "" },
     };
   } catch (error) {
     return {
@@ -194,3 +195,60 @@ export async function runResearchBenchmark(cases, env, options = {}) {
 }
 
 export const RESEARCH_PROVIDER_IDS = Object.freeze(Object.keys(PROVIDERS));
+
+
+export function scoreResearchReport(report) {
+  if (!report || !Array.isArray(report.cases) || !Array.isArray(report.results)) {
+    return { status: "invalid_report", providers: [] };
+  }
+  const caseById = new Map(report.cases.map(item => [item.id, item]));
+  const providerIds = [...new Set(report.results.map(item => item.provider))];
+  const providers = providerIds.map(provider => {
+    const completed = report.results.filter(item => item.provider === provider && item.status === "completed");
+    let weightedScoreTotal = 0;
+    let scoredCases = 0;
+    let unscoredCases = 0;
+    const criticalFailureCases = [];
+    const invalidCases = [];
+
+    for (const result of completed) {
+      const definition = caseById.get(result.caseId);
+      if (!definition || !Array.isArray(definition.rubric) || !definition.rubric.length) {
+        invalidCases.push(result.caseId);
+        continue;
+      }
+      const evaluation = result.humanEvaluation || {};
+      const scores = evaluation.scores || {};
+      const expectedIds = new Set(definition.rubric.map(item => item.id));
+      const unknownIds = Object.keys(scores).filter(id => !expectedIds.has(id));
+      const missingIds = definition.rubric.filter(item => !Number.isInteger(scores[item.id]) || scores[item.id] < 1 || scores[item.id] > 5);
+      const observed = evaluation.criticalFailuresObserved || [];
+      const allowedFailures = definition.criticalFailures || [];
+      const invalidFailures = !Array.isArray(observed) || observed.some(item => !allowedFailures.includes(item));
+      if (unknownIds.length || invalidFailures) {
+        invalidCases.push(result.caseId);
+        continue;
+      }
+      if (missingIds.length) {
+        unscoredCases += 1;
+        continue;
+      }
+      const totalWeight = definition.rubric.reduce((sum, item) => sum + item.weight, 0);
+      const weighted = definition.rubric.reduce((sum, item) => sum + item.weight * scores[item.id], 0) / totalWeight;
+      weightedScoreTotal += weighted;
+      scoredCases += 1;
+      if (observed.length) criticalFailureCases.push(result.caseId);
+    }
+
+    return {
+      provider,
+      completedCases: completed.length,
+      scoredCases,
+      unscoredCases,
+      invalidCases,
+      averageWeightedScore: scoredCases ? Number((weightedScoreTotal / scoredCases).toFixed(2)) : null,
+      criticalFailureCases,
+    };
+  });
+  return { status: "evaluated", scoreScale: "1-5, weighted per case then averaged across scored cases", providers };
+}
