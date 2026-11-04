@@ -265,3 +265,11 @@ footer {
 .evolver-button { width: 100%; padding: 12px; border: 1px solid #7256b5; border-radius: 10px; background: #211a32; color: var(--accent-light); font-size: 12px; font-weight: 700; cursor: pointer; }
 .evolver-button:disabled { opacity: .55; cursor: wait; }
 .evolver-output { max-height: 420px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; margin-top: 13px; padding: 13px; border-radius: 10px; background: #08080d; color: #d9d5e8; font: 12px/1.65 ui-monospace, SFMono-Regular, Consolas, monospace; }
+
+
+/* NASH persistent memory controls */
+.memory-textarea { width: 100%; margin-top: 8px; padding: 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-light); color: var(--text); font: 13px/1.6 ui-monospace, SFMono-Regular, Consolas, monospace; resize: vertical; }
+.memory-textarea:focus { outline: 1px solid var(--accent); border-color: var(--accent); }
+.memory-actions { display: flex; gap: 8px; margin-top: 10px; }
+.memory-actions .evolver-button { flex: 1; min-width: 0; padding: 10px 6px; font-size: 11px; }
+@media (max-width: 520px) { .memory-actions { flex-direction: column; } }
