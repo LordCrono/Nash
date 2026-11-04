@@ -79,9 +79,9 @@ jobs:
             local secret_value="$2"
             local output
             output="$(printf '%s' "$secret_value" | npx wrangler preview secret put "$secret_name" --name nash-preview-mcp --worker-name nash --config wrangler.jsonc 2>&1)"
-            printf '%s\\n' "$output"
+            printf '%s\n' "$output"
             local deployed_url
-            deployed_url="$(printf '%s\\n' "$output" | grep -Eo 'https://[A-Za-z0-9.-]+\\.workers\\.dev' | tail -n 1 || true)"
+            deployed_url="$(printf '%s\n' "$output" | grep -Eo 'https://[A-Za-z0-9.-]+\.workers\.dev' | tail -n 1 || true)"
             if [ -n "$deployed_url" ]; then
               NASH_PREVIEW_URL="$deployed_url"
               export NASH_PREVIEW_URL
