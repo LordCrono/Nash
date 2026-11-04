@@ -73,7 +73,7 @@ test("Anthropic adapter uses Messages API and x-api-key authentication", async (
   assert.equal(JSON.stringify(result).includes("test-anthropic-secret"), false);
 });
 
-test("Gemini adapter uses generateContent and normalizes candidate usage", async () => {
+test("Gemini adapter uses Interactions API and normalizes step usage", async () => {
   let request;
   const result = await runProviderCase("gemini", sampleCase, {
     GEMINI_API_KEY: "test-gemini-secret",
