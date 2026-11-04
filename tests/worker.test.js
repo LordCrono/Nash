@@ -17,6 +17,22 @@ const env = {
   } },
 };
 const messages = [{ role: "user", content: "Olá, NASH!" }];
+
+function memoryBinding(initialContent = "") {
+  const data = new Map([["nash:owner-memory:v1", {
+    content: initialContent, version: initialContent ? 1 : 0, updatedAt: initialContent ? "2026-11-04T12:00:00.000Z" : null,
+  }]]);
+  const instance = new NashMemory({
+    storage: {
+      async get(key) { return data.get(key); },
+      async put(key, value) { data.set(key, structuredClone(value)); },
+    },
+  }, {});
+  return {
+    idFromName(name) { return name; },
+    get() { return { fetch: (input, init) => instance.fetch(new Request(input, init)) }; },
+  };
+}
 const req = (path, options = {}) => new Request("https://nash.example" + path, options);
 
 function memoryBinding() {
@@ -95,6 +111,31 @@ test("chat rejects cross-origin request", async () => {
 test("chat returns AI response for valid session", async () => {
   const r = await worker.fetch(req("/api/chat", { method: "POST", headers: { origin: "https://nash.example", cookie: await login(), "content-type": "application/json" }, body: JSON.stringify({ messages }) }), env);
   assert.equal(r.status, 200); assert.deepEqual(await r.json(), { reply: "Olá! Estou funcionando.", model: "@cf/meta/llama-3.2-3b-instruct", provider: "cloudflare", memory: { state: "unavailable", reason: "binding_missing" } });
+});
+
+test("chat loads persisted memory and forbids false save confirmations", async () => {
+  let systemPrompt = "";
+  const stored = "Primeiro teste: memória persistente NASH.";
+  const memoryEnv = {
+    ...env,
+    NASH_MEMORY: memoryBinding(stored),
+    AI: { async run(model, input) {
+      systemPrompt = input.messages[0].content;
+      return { response: "Consultei a memória disponível." };
+    } },
+  };
+  const r = await worker.fetch(req("/api/chat", {
+    method: "POST",
+    headers: { origin: "https://nash.example", cookie: await login(), "content-type": "application/json" },
+    body: JSON.stringify({ messages }),
+  }), memoryEnv);
+  assert.equal(r.status, 200);
+  const body = await r.json();
+  assert.deepEqual(body.memory, { state: "loaded", version: 1, updatedAt: "2026-11-04T12:00:00.000Z" });
+  assert.match(systemPrompt, /Primeiro teste: memória persistente NASH/);
+  assert.match(systemPrompt, /NÃO possui ferramenta para gravar/);
+  assert.match(systemPrompt, /Nunca diga que salvou/);
+  assert.match(systemPrompt, /seção Memória do NASH/);
 });
 
 test("chat requires a configured rate limiter", async () => {
