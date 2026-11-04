@@ -145,6 +145,7 @@ Integrar ferramentas uma por vez, começando por ações somente de leitura. Cad
 - Cada registro guarda título, relatório, origem e data; limite de 30 registros, mantendo os mais recentes.
 - Conteúdo limitado a 6.000 caracteres por registro e rejeição de padrões conhecidos de credenciais.
 - A interface informa se o registro foi persistido ou se o armazenamento estava indisponível.
+- A interface apresenta os cinco estudos mais recentes, com data e conteúdo, e permite atualizar a consulta manualmente.
 - A exclusão do diário existe na API e exige sessão autenticada, origem autorizada e versão atual; ainda não há botão dedicado na interface.
 
 **Limitações:** os relatórios são conhecimento técnico versionado, não treinamento ou alteração dos pesos do modelo. O diário ainda não faz recuperação semântica, sumarização automática nem avaliação de validade ao longo do tempo. O estudo continua limitado ao snapshot e às fontes fornecidas pelo sistema.
