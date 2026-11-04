@@ -10,7 +10,10 @@ Este documento separa o que já existe do que ainda é planejamento. Nenhuma eta
 - Verificação de origem nas operações de escrita.
 - Limites de tamanho e validação de histórico antes da chamada ao modelo.
 - Rate limiter por IP de conexão.
-- Adaptadores iniciais para Workers AI, OpenAI Responses API, Anthropic Messages API e Gemini Interactions API.\n- Seletor de provedor na interface; credenciais externas permanecem somente nos secrets do Worker.\n- A seleção multi-provedor é manual; ainda não há colaboração automática, votação ou consenso entre modelos.\n- Workers AI com o modelo inicial `@cf/meta/llama-3.2-3b-instruct`.
+- Adaptadores iniciais para Workers AI, OpenAI Responses API, Anthropic Messages API e Gemini Interactions API.
+- Seletor de provedor na interface; credenciais externas permanecem somente nos secrets do Worker.
+- A seleção multi-provedor é manual; ainda não há colaboração automática, votação ou consenso entre modelos.
+- Workers AI com o modelo inicial `@cf/meta/llama-3.2-3b-instruct`.
 - Testes automatizados com binding de IA simulado.
 - Preview de branch por Wrangler 4.135 ou superior, separado da configuração de produção.
 
@@ -29,7 +32,16 @@ Este documento separa o que já existe do que ainda é planejamento. Nenhuma eta
 
 **Aceite:** interface, autenticação e inferência real funcionam no Preview, sem alterar produção.
 
-## Fase 1 — Orquestração multi-IA\n\n- Validar chamadas reais dos três provedores externos em Preview.\n- Implementar modo de segunda opinião e comparação lado a lado.\n- Adicionar síntese final do NASH, limites de custo, timeouts e fallback controlado.\n- Registrar provedor/modelo usado sem armazenar prompts ou credenciais desnecessariamente.\n\n**Aceite:** o usuário consegue solicitar comparação entre modelos e o NASH apresenta diferenças e uma síntese identificando claramente as fontes.\n\n## Fase 2 — Qualidade de conversa
+## Fase 1 — Orquestração multi-IA
+
+- Validar chamadas reais dos três provedores externos em Preview.
+- Implementar modo de segunda opinião e comparação lado a lado.
+- Adicionar síntese final do NASH, limites de custo, timeouts e fallback controlado.
+- Registrar provedor/modelo usado sem armazenar prompts ou credenciais desnecessariamente.
+
+**Aceite:** o usuário consegue solicitar comparação entre modelos e o NASH apresenta diferenças e uma síntese identificando claramente as fontes.
+
+## Fase 2 — Qualidade de conversa
 
 - Melhorar estados de carregamento, erros recuperáveis e acessibilidade.
 - Permitir iniciar uma conversa nova e limpar o histórico local.
