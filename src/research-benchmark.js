@@ -60,13 +60,19 @@ function extractUsage(provider, data) {
 
 function estimateCost(provider, env, usage) {
   const config = PROVIDERS[provider];
-  const inputRate = Number(env[config.inputRateEnv]);
-  const outputRate = Number(env[config.outputRateEnv]);
+  const inputRateText = env[config.inputRateEnv];
+  const outputRateText = env[config.outputRateEnv];
+  const inputRate = Number(inputRateText);
+  const outputRate = Number(outputRateText);
   const pricingDate = env[config.pricingDateEnv];
+  const validDate = /^\d{4}-\d{2}-\d{2}$/.test(pricingDate || "") &&
+    new Date(pricingDate + "T00:00:00.000Z").toISOString().slice(0, 10) === pricingDate;
   if (
+    typeof inputRateText !== "string" || !inputRateText.trim() ||
+    typeof outputRateText !== "string" || !outputRateText.trim() ||
     !Number.isFinite(inputRate) || inputRate < 0 ||
     !Number.isFinite(outputRate) || outputRate < 0 ||
-    !/^\d{4}-\d{2}-\d{2}$/.test(pricingDate || "") ||
+    !validDate ||
     !Number.isFinite(usage.inputTokens) || !Number.isFinite(usage.outputTokens)
   ) return null;
   const amount = (usage.inputTokens * inputRate + usage.outputTokens * outputRate) / 1_000_000;
