@@ -85,7 +85,7 @@ export async function handleMcp(request, env) {
   }
   if (!authenticated) {
     const resourceMetadata = env.NASH_MCP_PUBLIC_URL
-      ? env.NASH_MCP_PUBLIC_URL.replace(/\\/$/, "") + "/.well-known/oauth-protected-resource"
+      ? env.NASH_MCP_PUBLIC_URL.replace(/\/$/, "") + "/.well-known/oauth-protected-resource"
       : new URL("/.well-known/oauth-protected-resource", request.url).toString();
     return new Response("Unauthorized", {
       status: 401,
