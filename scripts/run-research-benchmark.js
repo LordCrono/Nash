@@ -1,10 +1,11 @@
 import { readFile, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
-import { runResearchBenchmark, RESEARCH_PROVIDER_IDS } from "../src/research-benchmark.js";
+import { runResearchBenchmark, scoreResearchReport, RESEARCH_PROVIDER_IDS } from "../src/research-benchmark.js";
 
 const args = new Set(process.argv.slice(2).filter(arg => !arg.startsWith("--providers=") && !arg.startsWith("--output=")));
 const providerArg = process.argv.slice(2).find(arg => arg.startsWith("--providers="));
 const outputArg = process.argv.slice(2).find(arg => arg.startsWith("--output="));
+const scoreArg = process.argv.slice(2).find(arg => arg.startsWith("--score="));
 const providers = providerArg
   ? providerArg.slice("--providers=".length).split(",").map(value => value.trim()).filter(Boolean)
   : [...RESEARCH_PROVIDER_IDS];
@@ -12,6 +13,10 @@ const providers = providerArg
 if (providers.some(provider => !RESEARCH_PROVIDER_IDS.includes(provider))) {
   process.stderr.write("Provedor inválido. Use: " + RESEARCH_PROVIDER_IDS.join(", ") + "\n");
   process.exitCode = 2;
+} else if (scoreArg) {
+  const reportPath = resolve(scoreArg.slice("--score=".length));
+  const savedReport = JSON.parse(await readFile(reportPath, "utf8"));
+  process.stdout.write(JSON.stringify(scoreResearchReport(savedReport), null, 2) + "\n");
 } else if (!args.has("--run") || !args.has("--confirm-cost")) {
   process.stdout.write(JSON.stringify({
     mode: "dry-run",
@@ -33,7 +38,6 @@ if (providers.some(provider => !RESEARCH_PROVIDER_IDS.includes(provider))) {
     datasetSchemaVersion: dataset.schemaVersion,
     cases: dataset.cases.map(({ id, category, title, rubric, criticalFailures }) => ({
       id, category, title, rubric, criticalFailures,
-      humanEvaluation: { scores: {}, notes: "" },
     })),
   }, null, 2) + "\n";
   if (outputArg) {
