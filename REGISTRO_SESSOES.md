@@ -43,7 +43,8 @@ Este documento mantém o histórico cronológico do desenvolvimento do NASH. Reg
 - Preparado `wrangler.jsonc` com assets estáticos, roteamento de API e binding Workers AI.
 - Criado `.assetsignore` para impedir publicação de documentação, configuração e código do servidor como assets públicos.
 - Criado `BACKEND_MVP.md` com arquitetura, requisitos de segurança e critérios de teste.
-- Atualizados README, roadmap e próximos passos.
+- Adicionados `package.json` e `tests/worker.test.js`, sem dependências externas de runtime.
+- Executados 11 testes automatizados locais com Node.js 22: **11 passaram, 0 falharam**.
 
 **Decisões**
 - Usar inicialmente Cloudflare Workers AI para evitar uma chave externa de provedor na primeira prova de conceito.
@@ -51,16 +52,15 @@ Este documento mantém o histórico cronológico do desenvolvimento do NASH. Reg
 - Não conectar a interface nem publicar antes de validar a autenticação e as configurações do ambiente.
 
 **Testes e limites**
-- Os arquivos foram gravados no GitHub, mas ainda não foram executados com Wrangler.
-- A inferência real ainda não foi testada.
+- Os testes exercitam o Worker com bindings simulados; não comprovam execução no Cloudflare nem inferência real.
 - O binding AI e o segredo `NASH_ACCESS_TOKEN` ainda precisam ser configurados no Cloudflare.
 - Nenhum deploy foi executado.
 - A branch `main` permanece intacta.
 
 **Próximos passos**
-- Revisar os arquivos da branch.
-- Confirmar o comportamento de assets e rotas no Cloudflare.
-- Configurar os recursos do Worker e testar a API protegida.
+- Confirmar a configuração de build/deploy do Cloudflare.
+- Validar assets e rotas no ambiente real.
+- Configurar os recursos do Worker e testar uma inferência real.
 - Só então integrar a interface.
 
 ---
