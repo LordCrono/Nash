@@ -457,7 +457,7 @@ test("control plane preview dispatch rejects cross-origin requests", async () =>
 test("control plane preview dispatch requires a dedicated Actions token", async () => {
   const r = await worker.fetch(req("/api/control/preview-deploy", {
     method: "POST", headers: { origin: "https://nash.example", cookie: await login() },
-  }), env);
+  }), { ...env, NASH_CONTROL_ENABLED: "true" });
   assert.equal(r.status, 503);
 });
 
