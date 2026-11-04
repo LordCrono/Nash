@@ -10,7 +10,7 @@ Este documento separa o que já existe do que ainda é planejamento. Nenhuma eta
 - Verificação de origem nas operações de escrita.
 - Limites de tamanho e validação de histórico antes da chamada ao modelo.
 - Rate limiter por IP de conexão.
-- Workers AI com o modelo inicial `@cf/meta/llama-3.2-3b-instruct`.
+- Adaptadores iniciais para Workers AI, OpenAI Responses API, Anthropic Messages API e Gemini Interactions API.\n- Seletor de provedor na interface; credenciais externas permanecem somente nos secrets do Worker.\n- A seleção multi-provedor é manual; ainda não há colaboração automática, votação ou consenso entre modelos.\n- Workers AI com o modelo inicial `@cf/meta/llama-3.2-3b-instruct`.
 - Testes automatizados com binding de IA simulado.
 - Preview de branch por Wrangler 4.135 ou superior, separado da configuração de produção.
 
@@ -29,7 +29,7 @@ Este documento separa o que já existe do que ainda é planejamento. Nenhuma eta
 
 **Aceite:** interface, autenticação e inferência real funcionam no Preview, sem alterar produção.
 
-## Fase 1 — Qualidade de conversa
+## Fase 1 — Orquestração multi-IA\n\n- Validar chamadas reais dos três provedores externos em Preview.\n- Implementar modo de segunda opinião e comparação lado a lado.\n- Adicionar síntese final do NASH, limites de custo, timeouts e fallback controlado.\n- Registrar provedor/modelo usado sem armazenar prompts ou credenciais desnecessariamente.\n\n**Aceite:** o usuário consegue solicitar comparação entre modelos e o NASH apresenta diferenças e uma síntese identificando claramente as fontes.\n\n## Fase 2 — Qualidade de conversa
 
 - Melhorar estados de carregamento, erros recuperáveis e acessibilidade.
 - Permitir iniciar uma conversa nova e limpar o histórico local.
@@ -39,7 +39,7 @@ Este documento separa o que já existe do que ainda é planejamento. Nenhuma eta
 
 **Aceite:** experiência estável em celular e desktop, com erros compreensíveis e sem alegar capacidades inexistentes.
 
-## Fase 2 — Memória persistente controlada
+## Fase 3 — Memória persistente controlada
 
 Antes de implementar, escolher o armazenamento compatível com o plano e o orçamento: D1 para dados estruturados e/ou armazenamento vetorial somente se a busca semântica realmente for necessária.
 
@@ -53,7 +53,7 @@ Requisitos:
 
 **Aceite:** a memória persiste entre sessões, é consultável e pode ser corrigida ou apagada pelo usuário.
 
-## Fase 3 — Ferramentas com permissão
+## Fase 4 — Ferramentas com permissão
 
 Integrar ferramentas uma por vez, começando por ações somente de leitura. Cada ferramenta deve ter:
 - Esquema de entrada validado no servidor.
@@ -64,7 +64,7 @@ Integrar ferramentas uma por vez, começando por ações somente de leitura. Cad
 
 **Aceite:** NASH explica o que pretende fazer, executa somente ferramentas autorizadas e registra o resultado real.
 
-## Fase 4 — Agente supervisionado
+## Fase 5 — Agente supervisionado
 
 - Fila de tarefas e execução assíncrona com estado persistente.
 - Agendamentos e verificações periódicas somente após análise de custo e limites.
@@ -74,7 +74,7 @@ Integrar ferramentas uma por vez, começando por ações somente de leitura. Cad
 
 **Aceite:** tarefas retomáveis e auditáveis, sem autonomia ilimitada nem execução escondida.
 
-## Fase 5 — Evolução e operação
+## Fase 6 — Evolução e operação
 
 - Monitoramento de disponibilidade, latência, erros e custos.
 - Backup e restauração testados.
