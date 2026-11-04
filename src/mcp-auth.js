@@ -23,7 +23,7 @@ export function isMcpOAuthConfigured(env) {
   }
 }
 
-export async function verifyMcpAccessToken(token, env, fetcher = fetch) {
+export async function verifyMcpAccessToken(token, env, fetcher = fetch, requiredScope = "nash:read") {
   const issuer = env.NASH_OAUTH_ISSUER;
   const audience = env.NASH_MCP_AUDIENCE;
   if (!isMcpOAuthConfigured(env)) return false;
@@ -45,7 +45,7 @@ export async function verifyMcpAccessToken(token, env, fetcher = fetch) {
       claims.nbf !== undefined && (!Number.isSafeInteger(claims.nbf) || claims.nbf > now)) return false;
   const scopes = typeof claims.scope === "string" ? claims.scope.split(/\s+/) :
     Array.isArray(claims.scp) ? claims.scp : [];
-  if (!scopes.includes("nash:read")) return false;
+  if (!scopes.includes(requiredScope)) return false;
 
   let jwksResponse;
   try {
@@ -75,7 +75,7 @@ export function mcpResourceMetadata(env) {
   return {
     resource,
     authorization_servers: [issuer],
-    scopes_supported: ["nash:read"],
+    scopes_supported: ["nash:read", "nash:write"],
     resource_documentation: resource + "/",
   };
 }
