@@ -93,5 +93,45 @@ document.addEventListener("DOMContentLoaded", () => {
     });
   }
 
+
+  const proposeButton = byId("evolver-propose");
+  const goalInput = byId("evolver-goal");
+  if (proposeButton && goalInput && evolverOutput) {
+    proposeButton.addEventListener("click", async () => {
+      const goal = goalInput.value.trim();
+      if (!goal) {
+        evolverOutput.hidden = false;
+        evolverOutput.textContent = "Descreva primeiro qual melhoria deseja investigar.";
+        goalInput.focus();
+        return;
+      }
+      proposeButton.disabled = true;
+      evolverOutput.hidden = false;
+      evolverOutput.textContent = "NASH EVOLVER está preparando uma proposta. Nenhum arquivo será alterado...";
+      try {
+        const response = await fetch("/api/evolution/propose", {
+          method: "POST", credentials: "same-origin",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ goal }),
+        });
+        const data = await response.json();
+        if (response.status === 401) { showLogin("Sua sessão expirou. Entre novamente."); return; }
+        if (!response.ok) throw new Error(data.error || "Não foi possível gerar a proposta.");
+        evolverOutput.textContent = [
+          "PROPOSTA: " + data.proposal.title,
+          data.proposal.summary,
+          "Branch analisada: " + data.branch,
+          "Modelo: " + data.model,
+          "Status: NÃO APLICADA · APROVAÇÃO HUMANA OBRIGATÓRIA",
+          ...data.proposal.files.map(file => "\\n===== " + file.path + " =====\\n" + file.reason + "\\n\\n" + file.content),
+        ].join("\\n");
+      } catch (error) {
+        evolverOutput.textContent = error.message || "Falha ao gerar proposta.";
+      } finally {
+        proposeButton.disabled = false;
+      }
+    });
+  }
+
   checkSession(); console.log("NASH CORE: interface autenticada carregada.");
 });
