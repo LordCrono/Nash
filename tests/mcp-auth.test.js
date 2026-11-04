@@ -57,6 +57,14 @@ test("Auth0 JWT verifier rejects wrong audience, issuer, expired token and missi
   assert.equal(await verifyMcpAccessToken(await issue({ ...base, scope: "profile" }), env, fetcher), false);
 });
 
+test("protected resource metadata rejects an audience that differs from the canonical resource", () => {
+  assert.equal(mcpResourceMetadata({
+    NASH_MCP_PUBLIC_URL: "https://nash.example",
+    NASH_MCP_AUDIENCE: "https://other.example",
+    NASH_OAUTH_ISSUER: "https://tenant.auth0.com/",
+  }), null);
+});
+
 test("protected resource metadata requires HTTPS issuer and resource", () => {
   assert.equal(mcpResourceMetadata({ NASH_MCP_PUBLIC_URL: "http://nash.example", NASH_OAUTH_ISSUER: "https://tenant.auth0.com/" }), null);
   assert.deepEqual(mcpResourceMetadata({
