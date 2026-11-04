@@ -1099,6 +1099,8 @@ test("capabilities endpoint is authenticated and reports integration readiness w
   });
   assert.equal(body.voice.realtimeConversation, false);
   assert.equal(body.operations.persistentJobQueue, false);
+  assert.equal(body.operations.durableTaskLedger, true);
+  assert.equal(body.operations.checkpointStorage, true);
   assert.equal(body.operations.checkpointRecovery, false);
   assert.equal(body.operations.productionDeployment, false);
   assert.equal(body.memory.durableObject, true);
