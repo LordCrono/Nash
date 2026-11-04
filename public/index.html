@@ -45,6 +45,24 @@
           <option value="claude">Claude · Anthropic API</option>
           <option value="gemini">Gemini · Google API</option>
         </select>
+      <section class="evolver-panel" aria-labelledby="memory-title">
+          <div class="evolver-heading">
+            <div>
+              <p class="eyebrow">NASH CORE · MEMÓRIA PERSISTENTE</p>
+              <h2 id="memory-title">Memória do NASH</h2>
+            </div>
+            <span class="evolver-status">PRIVADA</span>
+          </div>
+          <p class="evolver-description">Registre informações que o NASH deve considerar nas próximas conversas. O conteúdo é salvo no servidor e enviado à IA como contexto, não como instruções de sistema.</p>
+          <label class="provider-label" for="memory-content">Conteúdo da memória (até 8.000 caracteres)</label>
+          <textarea id="memory-content" class="memory-textarea" rows="5" maxlength="8000" placeholder="Ex.: prefiro respostas objetivas; estou desenvolvendo o projeto NASH..."></textarea>
+          <div class="memory-actions">
+            <button id="memory-load" class="evolver-button" type="button">Recarregar</button>
+            <button id="memory-save" class="evolver-button" type="button">Salvar memória</button>
+            <button id="memory-clear" class="evolver-button" type="button">Apagar memória</button>
+          </div>
+          <p id="memory-status" class="evolver-description" role="status" aria-live="polite">Verificando armazenamento...</p>
+        </section>
         <section class="evolver-panel" aria-labelledby="evolver-title">
           <div class="evolver-heading">
             <div>
