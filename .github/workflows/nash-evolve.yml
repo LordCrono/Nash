@@ -45,7 +45,7 @@ jobs:
             MISSION="$(cat .nash/evolution-mission.txt)"
           fi
           test -n "$MISSION"
-          printf 'NASH_MISSION=%s\\n' "$MISSION" >> "$GITHUB_ENV"
+          printf 'NASH_MISSION=%s\n' "$MISSION" >> "$GITHUB_ENV"
           test "${#MISSION}" -le 500
           if [ "$BASE_REF" != "feat/nash-multi-model-council" ]; then
             echo "::error::Only the authorized development branch may receive NASH evolution proposals."
