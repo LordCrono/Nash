@@ -28,16 +28,16 @@ O modelo inicial é `@cf/meta/llama-3.2-3b-instruct`. Os testes automatizados us
 
 ## Preview automatizado
 
-O workflow da branch `feat/session-auth` executa os testes em cada push. Para publicar um Worker isolado chamado `nash-preview`, configure estes GitHub Actions repository secrets:
+O workflow da branch `feat/session-auth` executa os testes em cada push. Para publicar um Preview isolado da branch `feat-session-auth` sob o Worker existente `nash` (sem alterar a versão de produção), configure estes GitHub Actions repository secrets:
 
-- `CLOUDFLARE_API_TOKEN`: token restrito do Cloudflare com permissão de editar Workers no escopo da conta correta.
+- `CLOUDFLARE_API_TOKEN`: token Cloudflare com função **Workers Editor** limitada ao Worker existente `nash` (não é necessário dar Admin para criar outro Worker).
 - `CLOUDFLARE_ACCOUNT_ID`: identificador da conta Cloudflare.
 - `NASH_LOGIN_PASSWORD`: senha privada de acesso ao NASH (mínimo de 12 caracteres).
 - `NASH_SESSION_SECRET`: segredo aleatório de sessão (mínimo de 32 caracteres).
 
 Os valores são lidos pelo workflow e enviados ao Worker como secrets de runtime. Nunca os coloque no código, em commits, no frontend ou em mensagens de chat. Se as credenciais de publicação não estiverem configuradas, o workflow executa os testes e pula o deploy. Se as credenciais de login não estiverem configuradas, o Worker pode ser publicado, mas o login permanecerá indisponível.
 
-A configuração usa `wrangler.jsonc` e publica com o nome `nash-preview`, separado do Worker de produção `nash`. Ainda é necessário validar a permissão exata do token, o binding Workers AI, o rate limiter e a URL resultante no Cloudflare.
+A configuração usa `wrangler.jsonc` e `npx wrangler preview`, criando o Preview `feat-session-auth` do Worker `nash`. O comando de Preview não publica em produção. Os secrets de autenticação são aplicados somente a esse Preview. Ainda é necessário validar a permissão efetiva do token, os bindings Workers AI e rate limiter e a URL retornada pelo Cloudflare.
 
 ## Segurança e limites
 
