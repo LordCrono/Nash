@@ -20,7 +20,7 @@ test("internal evolution endpoint requires a GitHub OIDC bearer identity", async
     files: [{ path: "README.md", content: "# NASH" }],
   }), { AI: { async run() { throw new Error("must not run"); } } });
   assert.equal(response.status, 401);
-  assert.match((await response.json()).error, /OIDC ausente/);
+  assert.match((await response.json()).error, /GitHub Actions ausente/);
 });
 
 test("internal evolution endpoint rejects an untrusted OIDC token before Workers AI", async () => {
