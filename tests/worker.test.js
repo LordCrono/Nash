@@ -681,3 +681,32 @@ test("control plane is disabled by default, including when a token exists", asyn
   assert.equal(r.status, 403);
   assert.match((await r.json()).error, /desativado/);
 });
+
+test("memory saved in one authenticated session is injected into a fresh chat session", async () => {
+  const binding = memoryBinding();
+  const memoryEnv = { ...env, NASH_MEMORY: binding };
+  const firstSession = await login();
+  const save = await worker.fetch(req("/api/memory", {
+    method: "PUT",
+    headers: { origin: "https://nash.example", cookie: firstSession, "content-type": "application/json" },
+    body: JSON.stringify({ content: "FRASE-ENTRE-SESSOES: o NASH deve lembrar desta frase.", expectedVersion: 0 }),
+  }), memoryEnv);
+  assert.equal(save.status, 200);
+
+  const freshSession = await login();
+  assert.notEqual(freshSession, firstSession);
+  memoryEnv.AI = { async run(model, input) {
+    assert.match(input.messages[0].content, /FRASE-ENTRE-SESSOES: o NASH deve lembrar desta frase/);
+    return { response: "Memória recuperada em uma sessão autenticada nova." };
+  } };
+  const chat = await worker.fetch(req("/api/chat", {
+    method: "POST",
+    headers: { origin: "https://nash.example", cookie: freshSession, "content-type": "application/json" },
+    body: JSON.stringify({ messages }),
+  }), memoryEnv);
+  assert.equal(chat.status, 200);
+  const body = await chat.json();
+  assert.equal(body.memory.state, "loaded");
+  assert.equal(body.memory.version, 1);
+  assert.equal(body.reply, "Memória recuperada em uma sessão autenticada nova.");
+});
