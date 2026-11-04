@@ -339,6 +339,46 @@ export default {
     }
 
 
+    if (url.pathname === "/api/evolution/execute") {
+      if (request.method !== "POST") return json({ error: "Método não permitido." }, 405);
+      if (!sameOrigin(request, url)) return json({ error: "Origem não autorizada." }, 403);
+      if (!configured(env)) return json({ error: "Autenticação ainda não está configurada no servidor." }, 503);
+      if (!(await validSession(request, env.NASH_SESSION_SECRET))) return json({ error: "Sessão expirada. Entre novamente." }, 401);
+      if (!env.LOGIN_RATE_LIMITER) return json({ error: "O controle de frequência não está configurado." }, 503);
+      const parsed = await readJson(request, 2048);
+      if (parsed.response) return parsed.response;
+      const goal = typeof parsed.value?.goal === "string" ? parsed.value.goal.trim() : "";
+      if (!goal || goal.length > 500) return json({ error: "Descreva a missão em até 500 caracteres." }, 400);
+      const clientIp = request.headers.get("CF-Connecting-IP") || "unknown";
+      const limit = await env.LOGIN_RATE_LIMITER.limit({ key: "nash-evolver-execute:" + clientIp });
+      if (!limit.success) return json({ error: "Muitas missões em sequência. Aguarde um minuto." }, 429);
+      const proposal = await proposeRepositoryChange(env, goal);
+      if (proposal.error) return json({ error: proposal.error }, proposal.status);
+      if (!proposal.proposal?.files?.length) return json({
+        error: "NASH não encontrou uma alteração segura para esta missão.",
+        proposal: proposal.proposal,
+        applied: false,
+      }, 422);
+      const applied = await applyRepositoryProposal(env, proposal.proposal);
+      if (applied.error) return json({
+        error: applied.error,
+        proposal: proposal.proposal,
+        applied: false,
+      }, applied.status);
+      return json({
+        executed: true,
+        proposal: proposal.proposal,
+        branch: applied.branch,
+        base: applied.base,
+        commit: applied.commit,
+        pullRequest: applied.pullRequest,
+        compareUrl: applied.compareUrl,
+        productionTouched: false,
+        requiresHumanReview: true,
+        ciRequired: true,
+      }, 201);
+    }
+
     if (url.pathname === "/api/control/preview-deploy") {
       if (env.NASH_CONTROL_ENABLED !== "true") return json({ error: "O controle remoto está desativado neste ambiente." }, 403);
       if (request.method !== "POST") return json({ error: "Método não permitido." }, 405);
