@@ -1,6 +1,5 @@
 import { readFile, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
-import { pathToFileURL } from "node:url";
 import { runResearchBenchmark, RESEARCH_PROVIDER_IDS } from "../src/research-benchmark.js";
 
 const args = new Set(process.argv.slice(2).filter(arg => !arg.startsWith("--providers=") && !arg.startsWith("--output=")));
