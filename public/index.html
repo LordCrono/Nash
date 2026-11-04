@@ -56,6 +56,18 @@
           <option value="gemini">Gemini · Google API</option>
           <option value="deepseek">DeepSeek · API</option>
         </select>
+        <section class="evolver-panel capability-panel" aria-labelledby="capability-title">
+          <div class="evolver-heading">
+            <div>
+              <p class="eyebrow">NASH CORE · STATUS REAL</p>
+              <h2 id="capability-title">Central de capacidades</h2>
+            </div>
+            <button id="capability-refresh" class="evolver-button capability-refresh" type="button">Verificar</button>
+          </div>
+          <p id="capability-status" class="evolver-description" role="status" aria-live="polite">Verificando conexões reais do servidor...</p>
+          <div id="capability-grid" class="capability-grid"></div>
+          <p class="evolver-description">Os estados são lidos do servidor autenticado. “Não implementado” significa que ainda não existe integração funcional; não representa uma conexão oculta.</p>
+        </section>
         <label class="research-toggle" for="google-search">
           <input id="google-search" type="checkbox" disabled>
           <span>🔎 Pesquisar na Web com Google (Gemini)</span>
