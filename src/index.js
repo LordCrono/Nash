@@ -349,7 +349,7 @@ export default {
           const stub = await getMemoryStub(env);
           const currentResponse = await stub.fetch("https://nash-memory.internal/study");
           const current = await currentResponse.json();
-          const evaluationNote = "\\n\\nAVALIAÇÃO AUTOMÁTICA DE COMPLETUDE (não verifica veracidade): " +
+          const evaluationNote = "\n\nAVALIAÇÃO AUTOMÁTICA DE COMPLETUDE (não verifica veracidade): " +
             result.evaluation.score + "% · " + result.evaluation.passed + "/" + result.evaluation.total + " critérios estruturais. " +
             result.evaluation.limitation;
           const report = (result.report + evaluationNote).slice(0, 6000);
