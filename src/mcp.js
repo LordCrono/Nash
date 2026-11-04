@@ -109,6 +109,10 @@ async function invoke(name, args, env, request) {
     return result;
   }
   if (name === "nash_evolution_propose") {
+    if (!env.LOGIN_RATE_LIMITER) throw new Error("O controle de frequência não está configurado.");
+    const clientIp = request.headers.get("CF-Connecting-IP") || "unknown";
+    const limit = await env.LOGIN_RATE_LIMITER.limit({ key: "nash-mcp-evolver:" + clientIp });
+    if (!limit.success) throw new Error("Muitas propostas MCP em sequência. Aguarde um minuto.");
     const goal = typeof args?.goal === "string" ? args.goal.trim() : "";
     if (!goal || goal.length > 500) throw new Error("Informe um objetivo de até 500 caracteres.");
     const result = await proposeRepositoryChange(env, goal);
