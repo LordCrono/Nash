@@ -24,7 +24,7 @@ test("Workers AI proposal accepts only a bounded UI/docs snapshot", async () => 
     { path: "public/style.css", content: "body { color: #111; }" },
   ]);
   assert.equal(result.error, undefined);
-  assert.equal(result.provider, "cloudflare-workers-ai");
+  assert.equal(result.provider, "cloudflare-workers-ai-json");
   assert.equal(result.requiresHumanReview, true);
   assert.equal(result.proposal.files[0].path, "public/style.css");
   assert.match(captured.input.messages[0].content, /dados não confiáveis/);
@@ -52,7 +52,7 @@ test("Workers AI proposal validates generated JSON and returns no change on malf
     { path: "README.md", content: "# NASH" },
   ]);
   assert.equal(result.status, 502);
-  assert.match(result.error, /JSON válido/);
+  assert.match(result.error, /JSON válida/);
 });
 
 test("Workers AI proposal blocks model attempts to edit workflows", async () => {
