@@ -148,5 +148,31 @@ jobs:
           if (typeof memory.content !== "string" || !Number.isSafeInteger(memory.version)) {
             throw new Error("Durable Object memory returned an invalid record.");
           }
-          console.log("NASH Preview smoke test passed: health, AI/auth/memory bindings, PWA shell, login, and persistent-memory read.");
+
+          const marker = "NASH_PREVIEW_SMOKE_" + crypto.randomUUID();
+          const saveResponse = await fetch(base + "/api/memory", {
+            method: "PUT",
+            headers: { "content-type": "application/json", origin: base, cookie },
+            body: JSON.stringify({ content: marker, expectedVersion: memory.version })
+          });
+          if (!saveResponse.ok) throw new Error("Preview memory write failed: " + saveResponse.status);
+
+          const freshLoginResponse = await fetch(base + "/api/login", {
+            method: "POST",
+            headers: { "content-type": "application/json", origin: base },
+            body: JSON.stringify({ password: process.env.NASH_LOGIN_PASSWORD })
+          });
+          if (!freshLoginResponse.ok) throw new Error("Fresh Preview login failed: " + freshLoginResponse.status);
+          const freshCookies = freshLoginResponse.headers.getSetCookie?.() || [];
+          const freshCookie = freshCookies.map(value => value.split(";")[0]).join("; ");
+          if (!freshCookie || freshCookie === cookie) throw new Error("Fresh login did not issue an independent session.");
+          const freshSessionResponse = await fetch(base + "/api/session", { headers: { cookie: freshCookie } });
+          if (!freshSessionResponse.ok) throw new Error("Fresh Preview session validation failed: " + freshSessionResponse.status);
+
+          const freshMemoryResponse = await fetch(base + "/api/memory", { headers: { cookie: freshCookie } });
+          if (!freshMemoryResponse.ok) throw new Error("Fresh-session memory read failed: " + freshMemoryResponse.status);
+          const freshMemory = await freshMemoryResponse.json();
+          if (!freshMemory.content.includes(marker)) throw new Error("Memory was not recovered in a separate authenticated session.");
+
+          console.log("NASH Preview smoke test passed: health, AI/auth/memory bindings, PWA shell, login, memory write, and fresh-session recovery.");
           NODE
