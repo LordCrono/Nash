@@ -116,7 +116,7 @@ export default {
         return json({ error: "Corpo da solicitação inválido." }, 400);
       }
 
-      const messages = validateMessages(body.messages);
+      const messages = validateMessages(body?.messages);
       if (!messages) {
         return json({ error: "Histórico inválido ou muito longo. Envie até 10 mensagens recentes." }, 400);
       }
