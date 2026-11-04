@@ -394,10 +394,10 @@ test("evolver inspection reads a bounded GitHub snapshot and returns a report", 
   }), testEnv);
   assert.equal(r.status, 200);
   const body = await r.json();
-  assert.equal(body.filesAnalyzed, 8);
+  assert.equal(body.filesAnalyzed, 11);
   assert.equal(body.branch, "feat/nash-evolver-foundation");
   assert.match(body.report, /snapshot recebido/);
-  assert.equal(readPaths.length, 8);
+  assert.equal(readPaths.length, 11);
 });
 
 test("evolver proposal returns an approval-only proposal and performs no writes", async t => {
@@ -436,7 +436,7 @@ test("evolver proposal returns an approval-only proposal and performs no writes"
   assert.equal(body.applied, false);
   assert.equal(body.requiresHumanApproval, true);
   assert.equal(body.proposal.files[0].content, proposedContent);
-  assert.equal(readPaths.length, 9);
+  assert.equal(readPaths.length, 13);
 });
 
 
