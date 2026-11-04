@@ -175,8 +175,9 @@ A memória persistente single-owner está implementada no código e coberta por 
 - Executor local com adaptadores para OpenAI Responses API, Anthropic Messages API e Gemini generateContent.
 - Mesma bateria, instrução de sistema e limite de saída; chamadas sequenciais e resultados identificados por provedor, modelo e caso.
 - Coleta latência observada e uso de tokens reportado pelas APIs.
-- Custo não é estimado sem tabela de preços datada e verificável; qualidade não recebe pontuação automática.
-- Chaves e IDs de modelos ficam em variáveis de ambiente locais, nunca no frontend, no repositório ou no relatório.
+- Custo é estimado somente quando taxas USD por milhão de tokens e data ISO são fornecidas explicitamente por modelo; sem isso permanece nulo. Qualidade não recebe pontuação automática.
+- Chaves, IDs de modelos e taxas de preços ficam em variáveis de ambiente locais, nunca no frontend, no repositório ou no relatório.
+- O relatório exportado inclui as rubricas e campos vazios para pontuação humana, permitindo comparar qualidade sem uma nota automática não confiável.
 - Dry-run por padrão; execução real exige confirmação explícita na linha de comando.
 - Testes com mocks verificam os contratos dos três adaptadores e a não exposição de credenciais.
 
