@@ -18,7 +18,7 @@ const PROVIDERS = {
   gemini: {
     keyEnv: "GEMINI_API_KEY",
     modelEnv: "NASH_GEMINI_MODEL",
-    endpoint: "https://generativelanguage.googleapis.com/v1beta/models/",
+    endpoint: "https://generativelanguage.googleapis.com/v1beta/interactions",
     inputRateEnv: "NASH_GEMINI_INPUT_USD_PER_MILLION",
     outputRateEnv: "NASH_GEMINI_OUTPUT_USD_PER_MILLION",
     pricingDateEnv: "NASH_GEMINI_PRICING_DATE",
@@ -39,13 +39,14 @@ function extractText(provider, data) {
     return (data.content || []).filter(item => item.type === "text")
       .map(item => item.text || "").join("\n").trim();
   }
-  return (data.candidates?.[0]?.content?.parts || [])
-    .filter(item => typeof item.text === "string")
+  return (data.steps || []).filter(step => step.type === "model_output")
+    .flatMap(step => step.content || [])
+    .filter(item => item.type === "text" && typeof item.text === "string")
     .map(item => item.text).join("\n").trim();
 }
 
 function extractUsage(provider, data) {
-  const usage = provider === "gemini" ? (data.usageMetadata || {}) : (data.usage || {});
+  const usage = data.usage || {};
   if (provider === "openai") {
     return { inputTokens: usage.input_tokens ?? null, outputTokens: usage.output_tokens ?? null };
   }
@@ -53,8 +54,8 @@ function extractUsage(provider, data) {
     return { inputTokens: usage.input_tokens ?? null, outputTokens: usage.output_tokens ?? null };
   }
   return {
-    inputTokens: usage.promptTokenCount ?? null,
-    outputTokens: usage.candidatesTokenCount ?? null,
+    inputTokens: usage.total_input_tokens ?? usage.promptTokenCount ?? null,
+    outputTokens: usage.total_output_tokens ?? usage.candidatesTokenCount ?? null,
   };
 }
 
@@ -97,12 +98,14 @@ function buildRequest(provider, model, apiKey, prompt) {
     };
   }
   return {
-    url: PROVIDERS.gemini.endpoint + encodeURIComponent(model) + ":generateContent",
+    url: PROVIDERS.gemini.endpoint,
     headers: { "x-goog-api-key": apiKey, "content-type": "application/json" },
     body: {
-      systemInstruction: { parts: [{ text: SYSTEM_INSTRUCTION }] },
-      contents: [{ role: "user", parts: [{ text: prompt }] }],
-      generationConfig: { maxOutputTokens: MAX_OUTPUT_TOKENS },
+      model,
+      system_instruction: SYSTEM_INSTRUCTION,
+      input: prompt,
+      store: false,
+      generation_config: { max_output_tokens: MAX_OUTPUT_TOKENS },
     },
   };
 }
