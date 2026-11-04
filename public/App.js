@@ -41,9 +41,54 @@ document.addEventListener("DOMContentLoaded", () => {
     loginPanel.hidden = false; appContent.hidden = true; loginError.textContent = message;
     password.value = ""; password.focus();
   }
+  async function loadStudyJournal() {
+    const status = byId("study-journal-status");
+    const entriesNode = byId("study-journal-entries");
+    if (!status || !entriesNode) return;
+    status.textContent = "Carregando os estudos registrados...";
+    try {
+      const response = await fetch("/api/study/journal", { credentials: "same-origin" });
+      const data = await response.json();
+      if (response.status === 401) { showLogin("Sua sessão expirou. Entre novamente."); return; }
+      if (!response.ok) throw new Error(data.error || "Não foi possível consultar o diário.");
+      const entries = Array.isArray(data.entries) ? data.entries.slice().reverse() : [];
+      entriesNode.replaceChildren();
+      if (!entries.length) {
+        status.textContent = "Nenhum estudo registrado ainda. Use “Estudar minha própria arquitetura” para iniciar o diário.";
+        return;
+      }
+      status.textContent = entries.length + " estudo(s) salvo(s) · versão " + data.version + ". Os mais recentes aparecem primeiro.";
+      for (const entry of entries.slice(0, 5)) {
+        const article = document.createElement("article");
+        article.className = "study-entry";
+        const heading = document.createElement("h4");
+        heading.textContent = typeof entry.title === "string" ? entry.title : "Estudo sem título";
+        const date = document.createElement("time");
+        date.className = "study-entry-date";
+        if (typeof entry.createdAt === "string" && Number.isFinite(Date.parse(entry.createdAt))) {
+          date.dateTime = entry.createdAt;
+          date.textContent = new Date(entry.createdAt).toLocaleString("pt-BR");
+        } else {
+          date.textContent = "Data não informada";
+        }
+        const body = document.createElement("pre");
+        body.className = "study-entry-content";
+        body.textContent = typeof entry.content === "string" ? entry.content : "";
+        article.append(heading, date, body);
+        entriesNode.append(article);
+      }
+    } catch (error) {
+      status.textContent = error.message || "Falha ao carregar o diário.";
+    }
+  }
+
+  const refreshStudyJournal = byId("study-journal-refresh");
+  if (refreshStudyJournal) refreshStudyJournal.addEventListener("click", loadStudyJournal);
+
   function showApp() {
     loginPanel.hidden = true; appContent.hidden = false; loginError.textContent = ""; input.focus();
     loadMemory();
+    loadStudyJournal();
   }
   function addMessage(content, role) {
     const node = document.createElement("div");
@@ -208,6 +253,7 @@ document.addEventListener("DOMContentLoaded", () => {
         if (response.status === 401) { showLogin("Sua sessão expirou. Entre novamente."); return; }
         if (!response.ok) throw new Error(data.error || "Não foi possível analisar o projeto.");
         evolverOutput.textContent = data.report + "\n\nEstudo concluído · Arquivos analisados: " + data.filesAnalyzed + " · Estudos anteriores consultados: " + (data.priorStudiesUsed || 0) + " · Branch: " + data.branch + " · Modelo: " + data.model + (data.journal?.saved ? "\nDiário de aprendizagem: registro salvo (versão " + data.journal.version + ")." : "\nDiário de aprendizagem: não foi possível salvar — " + (data.journal?.error || "estado não informado"));
+        loadStudyJournal();
       } catch (error) {
         evolverOutput.textContent = error.message || "Falha ao executar a análise.";
       } finally {
