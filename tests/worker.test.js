@@ -507,6 +507,33 @@ test("evolver redacts additional cloud, messaging, bearer, JWT, and assignment s
   ]) assert.equal(redacted.includes(secret), false);
 });
 
+test("evolver execute endpoint requires an authenticated session", async () => {
+  const r = await worker.fetch(req("/api/evolution/execute", {
+    method: "POST", headers: { origin: "https://nash.example", "content-type": "application/json" },
+    body: JSON.stringify({ goal: "Improve the interface" }),
+  }), env);
+  assert.equal(r.status, 401);
+});
+
+test("evolver execute endpoint requires the dedicated GitHub write token", async () => {
+  const r = await worker.fetch(req("/api/evolution/execute", {
+    method: "POST",
+    headers: { origin: "https://nash.example", cookie: await login(), "content-type": "application/json" },
+    body: JSON.stringify({ goal: "Improve the interface" }),
+  }), { ...env, GITHUB_READ_TOKEN: "test-read-token" });
+  assert.equal(r.status, 503);
+  assert.match((await r.json()).error, /GITHUB_EVOLUTION_TOKEN/);
+});
+
+test("evolver execute validates mission length", async () => {
+  const r = await worker.fetch(req("/api/evolution/execute", {
+    method: "POST",
+    headers: { origin: "https://nash.example", cookie: await login(), "content-type": "application/json" },
+    body: JSON.stringify({ goal: "x".repeat(501) }),
+  }), env);
+  assert.equal(r.status, 400);
+});
+
 test("evolver proposal endpoint requires an authenticated session", async () => {
   const r = await worker.fetch(req("/api/evolution/propose", {
     method: "POST", headers: { origin: "https://nash.example", "content-type": "application/json" },
@@ -754,6 +781,23 @@ test("memory version compare-and-swap is atomic under concurrent writes", async 
   assert.ok(["primeira gravação", "segunda gravação"].includes(record.content));
 });
 
+
+test("evolution allowlist includes core application and interface but excludes security and CI", () => {
+  for (const path of ["src/index.js", "public/App.js", "public/index.html", "src/memory.js"]) {
+    const accepted = validateEvolutionProposal({
+      title: "Evolução supervisionada", summary: "Mudança permitida.",
+      files: [{ path, reason: "Teste da allowlist.", content: "safe content" }],
+    });
+    assert.ok(accepted.proposal, path + " should be allowed");
+  }
+  for (const path of ["src/mcp-auth.js", "src/mcp.js", ".github/workflows/nash-preview.yml", "wrangler.jsonc", "tests/worker.test.js"]) {
+    const blocked = validateEvolutionProposal({
+      title: "Mudança restrita", summary: "Deve ser bloqueada.",
+      files: [{ path, reason: "Teste de bloqueio.", content: "unsafe content" }],
+    });
+    assert.match(blocked.error, /caminho não permitido/, path + " should be blocked");
+  }
+});
 
 test("evolution proposals can update only explicitly allowed files", () => {
   const allowed = validateEvolutionProposal({
