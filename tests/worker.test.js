@@ -537,7 +537,11 @@ test("evolver executes an authorized mission into an isolated draft pull request
       return Response.json({ ref: "refs/heads/nash/evolution-test" }, { status: 201 });
     }
     if (parsed.pathname.endsWith("/contents/public/style.css") && options.method !== "PUT") {
-      return Response.json({ sha: "file-sha-123" });
+      return Response.json({
+        type: "file", encoding: "base64",
+        content: Buffer.from("existing repository source").toString("base64"),
+        sha: "file-sha-123",
+      });
     }
     if (parsed.pathname.endsWith("/contents/public/style.css") && options.method === "PUT") {
       return Response.json({ commit: { sha: "commit-sha-123" } });
@@ -869,7 +873,7 @@ test("evolution proposals can update only explicitly allowed files", () => {
   const blocked = validateEvolutionProposal({
     title: "Alterar autenticação",
     summary: "Tentativa de mudar a autenticação.",
-    files: [{ path: "src/index.js", reason: "Alteração não permitida.", content: "export default {};" }],
+    files: [{ path: "src/mcp-auth.js", reason: "Alteração não permitida.", content: "export default {};" }],
   });
   assert.match(blocked.error, /caminho não permitido/);
 });
