@@ -123,8 +123,8 @@ document.addEventListener("DOMContentLoaded", () => {
           "Branch analisada: " + data.branch,
           "Modelo: " + data.model,
           "Status: NÃO APLICADA · APROVAÇÃO HUMANA OBRIGATÓRIA",
-          ...data.proposal.files.map(file => "\\n===== " + file.path + " =====\\n" + file.reason + "\\n\\n" + file.content),
-        ].join("\\n");
+          ...data.proposal.files.map(file => "\n===== " + file.path + " =====\n" + file.reason + "\n\n" + file.content),
+        ].join("\n");
       } catch (error) {
         evolverOutput.textContent = error.message || "Falha ao gerar proposta.";
       } finally {
