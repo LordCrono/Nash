@@ -80,11 +80,13 @@ test("Gemini adapter uses generateContent and normalizes candidate usage", async
   }, async (url, options) => {
     request = { url, ...options, body: JSON.parse(options.body) };
     return response({
-      candidates: [{ content: { parts: [{ text: "Resposta Gemini" }] } }],
-      usageMetadata: { promptTokenCount: 17, candidatesTokenCount: 8 },
+      steps: [{ type: "model_output", content: [{ type: "text", text: "Resposta Gemini" }] }],
+      usage: { total_input_tokens: 17, total_output_tokens: 8 },
     });
   });
-  assert.equal(request.url, "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent");
+  assert.equal(request.url, "https://generativelanguage.googleapis.com/v1beta/interactions");
+  assert.equal(request.body.model, "gemini-3.8-flash");
+  assert.equal(request.body.store, false);
   assert.equal(request.headers["x-goog-api-key"], "test-gemini-secret");
   assert.equal(result.output, "Resposta Gemini");
   assert.deepEqual(result.usage, { inputTokens: 17, outputTokens: 8 });
@@ -128,7 +130,7 @@ test("research benchmark runs the selected providers against the same cases", as
       if (url.includes("openai.com")) {
         return response({ output: [{ content: [{ type: "output_text", text: "ok" }] }] });
       }
-      return response({ candidates: [{ content: { parts: [{ text: "ok" }] } }] });
+      return response({ steps: [{ type: "model_output", content: [{ type: "text", text: "ok" }] }] });
     },
   });
   assert.deepEqual(RESEARCH_PROVIDER_IDS, ["openai", "claude", "gemini"]);
