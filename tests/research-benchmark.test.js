@@ -23,12 +23,12 @@ function response(payload, status = 200) {
 
 test("research benchmark requires explicit provider key and model without making a request", async () => {
   let calls = 0;
-  const result = await runProviderCase("openai", sampleCase, {}, async () => {
+  const result = await runProviderCase("deepseek", sampleCase, {}, async () => {
     calls += 1;
     return response({});
   });
   assert.equal(result.status, "not_configured");
-  assert.deepEqual(result.missing, ["OPENAI_API_KEY", "NASH_OPENAI_MODEL"]);
+  assert.deepEqual(result.missing, ["DEEPSEEK_API_KEY", "NASH_DEEPSEEK_MODEL"]);
   assert.equal(calls, 0);
 });
 
@@ -71,6 +71,30 @@ test("Anthropic adapter uses Messages API and x-api-key authentication", async (
   assert.equal(result.output, "Resposta Claude");
   assert.deepEqual(result.usage, { inputTokens: 13, outputTokens: 9 });
   assert.equal(JSON.stringify(result).includes("test-anthropic-secret"), false);
+});
+
+test("DeepSeek adapter uses Chat Completions API and normalizes usage", async () => {
+  let request;
+  const result = await runProviderCase("deepseek", sampleCase, {
+    DEEPSEEK_API_KEY: "test-deepseek-secret",
+    NASH_DEEPSEEK_MODEL: "deepseek-flash",
+  }, async (url, options) => {
+    request = { url, ...options, body: JSON.parse(options.body) };
+    return response({
+      choices: [{ message: { role: "assistant", content: "Resposta DeepSeek" } }],
+      usage: { prompt_tokens: 19, completion_tokens: 12 },
+    });
+  });
+  assert.equal(request.url, "https://api.deepseek.com/chat/completions");
+  assert.equal(request.headers.authorization, "Bearer test-deepseek-secret");
+  assert.equal(request.body.model, "deepseek-flash");
+  assert.equal(request.body.messages[0].role, "system");
+  assert.equal(request.body.messages[1].content, sampleCase.prompt);
+  assert.equal(request.body.max_tokens, 900);
+  assert.equal(request.body.stream, false);
+  assert.equal(result.output, "Resposta DeepSeek");
+  assert.deepEqual(result.usage, { inputTokens: 19, outputTokens: 12 });
+  assert.equal(JSON.stringify(result).includes("test-deepseek-secret"), false);
 });
 
 test("Gemini adapter uses Interactions API and normalizes step usage", async () => {
@@ -134,7 +158,7 @@ test("research benchmark runs the selected providers against the same cases", as
       return response({ steps: [{ type: "model_output", content: [{ type: "text", text: "ok" }] }] });
     },
   });
-  assert.deepEqual(RESEARCH_PROVIDER_IDS, ["openai", "claude", "gemini"]);
+  assert.deepEqual(RESEARCH_PROVIDER_IDS, ["openai", "claude", "gemini", "deepseek"]);
   assert.equal(report.results.length, 4);
   assert.equal(calls.length, 4);
   assert.deepEqual(report.results.map(item => item.caseId), ["sample-001", "sample-002", "sample-001", "sample-002"]);
