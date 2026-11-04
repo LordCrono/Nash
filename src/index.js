@@ -14,7 +14,7 @@ const PROVIDER_CONFIG = {
   deepseek: { key: "DEEPSEEK_API_KEY", modelKey: "NASH_DEEPSEEK_MODEL", model: "deepseek-flash" },
 };
 
-async function callExternalProvider(provider, messages, env, systemPrompt = SYSTEM_PROMPT) {
+async function callExternalProvider(provider, messages, env, systemPrompt = SYSTEM_PROMPT, options = {}) {
   const config = PROVIDER_CONFIG[provider];
   if (!config || typeof env[config.key] !== "string" || !env[config.key]) {
     return { error: "Esse provedor ainda não está configurado no servidor.", status: 503 };
@@ -39,7 +39,11 @@ async function callExternalProvider(provider, messages, env, systemPrompt = SYST
   } else {
     endpoint = "https://generativelanguage.googleapis.com/v1beta/interactions";
     headers["x-goog-api-key"] = env[config.key];
-    body = { model, system_instruction: systemPrompt, input: transcript, store: false, generation_config: { max_output_tokens: 700 } };
+    body = {
+      model, system_instruction: systemPrompt, input: transcript, store: false,
+      generation_config: { max_output_tokens: 700 },
+      ...(options.googleSearch ? { tools: [{ type: "google_search" }] } : {}),
+    };
   }
 
   const response = await fetch(endpoint, {
@@ -54,6 +58,7 @@ async function callExternalProvider(provider, messages, env, systemPrompt = SYST
   }
   const data = await response.json();
   let answer = "";
+  let sources = [];
   if (provider === "openai") {
     answer = (data.output || []).flatMap(item => item.content || [])
       .filter(item => item.type === "output_text").map(item => item.text || "").join("\n").trim();
@@ -62,11 +67,19 @@ async function callExternalProvider(provider, messages, env, systemPrompt = SYST
   } else if (provider === "deepseek") {
     answer = typeof data.choices?.[0]?.message?.content === "string" ? data.choices[0].message.content.trim() : "";
   } else {
-    answer = (data.steps || []).filter(step => step.type === "model_output")
-      .flatMap(step => step.content || []).filter(item => item.type === "text")
-      .map(item => item.text || "").join("\n").trim();
+    const outputBlocks = (data.steps || []).filter(step => step.type === "model_output")
+      .flatMap(step => step.content || []).filter(item => item.type === "text");
+    answer = outputBlocks.map(item => item.text || "").join("\n").trim();
+    sources = outputBlocks.flatMap(item => Array.isArray(item.annotations) ? item.annotations : [])
+      .filter(item => item.type === "url_citation" && typeof item.url === "string" && typeof item.title === "string")
+      .map(item => ({ url: item.url, title: item.title }))
+      .filter(item => {
+        try { return new URL(item.url).protocol === "https:"; } catch { return false; }
+      })
+      .filter((item, index, all) => all.findIndex(other => other.url === item.url) === index)
+      .slice(0, 8);
   }
-  return answer ? { answer, model } : { error: "O provedor não retornou uma resposta de texto válida.", status: 502 };
+  return answer ? { answer, model, ...(sources.length ? { sources } : {}) } : { error: "O provedor não retornou uma resposta de texto válida.", status: 502 };
 }
 const MAX_MESSAGES = 10, MAX_MESSAGE_LENGTH = 4000, MAX_TOTAL_LENGTH = 12000, MAX_BODY_BYTES = 20000;
 const SESSION_TTL_SECONDS = 8 * 60 * 60, SESSION_COOKIE = "nash_session";
@@ -629,15 +642,22 @@ export default {
     const messages = validateMessages(parsed.value?.messages);
     if (!messages) return json({ error: "Histórico inválido ou muito longo. Envie até 10 mensagens recentes." }, 400);
     const provider = parsed.value?.provider || "cloudflare";
+    const googleSearch = parsed.value?.googleSearch === true;
+    if (parsed.value?.googleSearch !== undefined && typeof parsed.value.googleSearch !== "boolean") {
+      return json({ error: "A opção de pesquisa Google deve ser verdadeira ou falsa." }, 400);
+    }
+    if (googleSearch && provider !== "gemini") {
+      return json({ error: "A Pesquisa Google está disponível nesta versão quando o motor Gemini está selecionado." }, 400);
+    }
     if (provider !== "cloudflare" && !PROVIDER_CONFIG[provider]) return json({ error: "Provedor inválido." }, 400);
     if (provider === "cloudflare" && !env.AI) return json({ error: "A conexão com Workers AI ainda não está configurada." }, 503);
     try {
       const memoryContext = await buildSystemPrompt(env);
       const systemPrompt = memoryContext.prompt;
       if (provider !== "cloudflare") {
-        const result = await callExternalProvider(provider, messages, env, systemPrompt);
+        const result = await callExternalProvider(provider, messages, env, systemPrompt, { googleSearch });
         if (result.error) return json({ error: result.error }, result.status);
-        return json({ reply: result.answer, model: result.model, provider, memory: memoryContext.status });
+        return json({ reply: result.answer, model: result.model, provider, memory: memoryContext.status, ...(result.sources ? { sources: result.sources } : {}) });
       }
       const result = await env.AI.run(MODEL, {
         messages: [{ role: "system", content: systemPrompt }, ...messages],
