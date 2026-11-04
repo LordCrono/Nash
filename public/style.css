@@ -301,3 +301,12 @@ input, select, textarea { font-size: 16px; }
 @media (display-mode: standalone) {
   body { overscroll-behavior-y: contain; }
 }
+
+.install-hint {
+  margin-top: 18px; padding: 14px 15px; border: 1px solid rgba(167,139,250,.24);
+  border-radius: 14px; background: rgba(124,58,237,.08); color: var(--muted, #aaa);
+  font-size: 13px; line-height: 1.5;
+}
+.install-hint p { margin: 0; }
+.install-hint button { margin-top: 10px; min-height: 44px; padding: 0 16px; border: 0; border-radius: 10px; background: #8b5cf6; color: white; font-weight: 600; }
+.install-hint[hidden], .install-hint button[hidden] { display: none; }
