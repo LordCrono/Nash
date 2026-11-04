@@ -330,7 +330,7 @@ test("evolver proposal returns an approval-only proposal and performs no writes"
 test("control plane preview dispatch requires an authenticated session", async () => {
   const r = await worker.fetch(req("/api/control/preview-deploy", {
     method: "POST", headers: { origin: "https://nash.example" },
-  }), { ...env, GITHUB_ACTIONS_TOKEN: "x".repeat(40) });
+  }), { ...env, NASH_CONTROL_ENABLED: "true", GITHUB_ACTIONS_TOKEN: "x".repeat(40) });
   assert.equal(r.status, 401);
 });
 
@@ -355,7 +355,7 @@ test("control plane dispatches only the fixed Preview workflow and branch", asyn
     requestOptions = options;
     return new Response(null, { status: 204 });
   });
-  const controlEnv = { ...env, GITHUB_ACTIONS_TOKEN: "test-actions-token-with-enough-length" };
+  const controlEnv = { ...env, NASH_CONTROL_ENABLED: "true", GITHUB_ACTIONS_TOKEN: "test-actions-token-with-enough-length" };
   const r = await worker.fetch(req("/api/control/preview-deploy", {
     method: "POST",
     headers: { origin: "https://nash.example", cookie: await login() },
@@ -378,4 +378,14 @@ test("control plane hides GitHub error details", async t => {
   }), { ...env, GITHUB_ACTIONS_TOKEN: "test-actions-token-with-enough-length" });
   assert.equal(r.status, 502);
   assert.match((await r.json()).error, /Actions: write/);
+});
+
+
+test("control plane is disabled by default, including when a token exists", async () => {
+  const r = await worker.fetch(req("/api/control/preview-deploy", {
+    method: "POST",
+    headers: { origin: "https://nash.example", cookie: await login() },
+  }), { ...env, GITHUB_ACTIONS_TOKEN: "test-actions-token-with-enough-length" });
+  assert.equal(r.status, 403);
+  assert.match((await r.json()).error, /desativado/);
 });
