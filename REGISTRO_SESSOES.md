@@ -1,82 +1,66 @@
-NASH — Registro de Sessões
+# NASH — Registro de Sessões
 
-Este documento mantém o histórico cronológico do desenvolvimento do NASH.
+Este documento mantém o histórico cronológico do desenvolvimento do NASH. Registra apenas atividades efetivamente realizadas.
 
-Seu objetivo é preservar o conhecimento adquirido e permitir a continuidade do projeto.
+## Sessão 001 — Fundação do projeto
 
-Sessão 001 — Fundação do projeto
+**Data:** 03/11/2026
 
-Data: 03/11/2026
+**Atividades**
+- Criação do repositório privado NASH no GitHub.
+- Criação dos primeiros documentos do projeto.
+- Definição da estratégia de desenvolvimento com recursos mínimos.
+- Planejamento da arquitetura modular e da autonomia controlada.
+- Criação inicial da interface web.
 
-Ambiente: iPhone 11 e GitHub pelo navegador.
+**Estado registrado:** documentação inicial e interface experimental criadas. A integração com IA ainda não estava implementada.
 
-Objetivos
+## Sessão 002 — Auditoria técnica e correções iniciais
 
-* Estabelecer a filosofia do NASH.
-* Criar a base de documentação.
-* Iniciar o desenvolvimento utilizando recursos mínimos.
+**Data:** 04/11/2026
 
-Atividades realizadas
+**Atividades**
+- Confirmado acesso de leitura e escrita ao repositório privado pelo conector GitHub.
+- Inspecionados os arquivos da branch `main`.
+- Identificada divergência entre o caminho `app.js` no HTML e o nome real `App.js`.
+- Criada a branch `fix/initial-audit` para isolar as correções.
+- Atualizada a referência do script no HTML para `./App.js`.
+- Melhorados README, roadmap e documentação de continuidade.
+- Registrada a necessidade de validar a publicação no Cloudflare antes de qualquer novo deploy.
 
-* Criação do repositório privado NASH no GitHub.
-* Criação dos primeiros documentos do projeto.
-* Definição da estratégia de desenvolvimento pelo navegador.
-* Estabelecimento do princípio de engenharia de recursos mínimos.
-* Definição da continuidade operacional como princípio do projeto.
-* Planejamento da arquitetura modular.
-* Organização inicial do roadmap.
+**Limites desta sessão**
+- As alterações foram preparadas em uma branch separada; ainda precisam de testes e revisão antes de serem incorporadas à `main`.
+- A integração com IA, memória persistente e módulos autônomos não foi implementada.
+- Nenhum deploy foi executado.
 
-Decisões importantes
+**Próximos passos**
+- Verificar os arquivos na branch de correção.
+- Testar a interface e os caminhos dos arquivos.
+- Inspecionar a configuração Cloudflare.
+- Planejar a conexão segura com um provedor de IA.
 
-* Priorizar ferramentas gratuitas ou de baixo custo.
-* Desenvolver considerando limitações de hardware.
-* Manter o controle humano sobre operações sensíveis.
-* Evitar dependência de uma única plataforma ou modelo de IA.
-* Documentar decisões e progresso.
-* Utilizar português brasileiro nos novos documentos.
+---
 
-Problemas identificados
+## Modelo para novas sessões
 
-* Limitações da interface móvel do GitHub.
-* Dificuldade para corrigir o nome de um arquivo com pontuação extra no final.
+### Sessão [número]
 
-Situação ao final da sessão
+**Data:**
 
-O repositório e a documentação inicial estão em construção.
+**Objetivos**
 
-A implementação do sistema ainda não começou.
+**Atividades realizadas**
 
-Próxima sessão
+**Decisões importantes**
 
-* Conferir todos os documentos.
-* Verificar os nomes dos arquivos.
-* Avaliar os recursos técnicos disponíveis.
-* Preparar o ambiente de desenvolvimento.
+**Problemas identificados**
 
-⸻
+**Soluções encontradas**
 
-Modelo para novas sessões
+**Testes e resultados**
 
-Sessão [número]
+**Situação ao final da sessão**
 
-Data:
+**Próximos passos**
 
-Ambiente:
-
-Objetivos
-
-Atividades realizadas
-
-Decisões importantes
-
-Problemas identificados
-
-Soluções encontradas
-
-Situação ao final da sessão
-
-Próxima sessão
-
-⸻
-
-Regra: registrar apenas atividades efetivamente realizadas. Ideias e funcionalidades planejadas não devem ser registradas como implementadas.
+**Regra:** ideias e funcionalidades planejadas não devem ser registradas como implementadas.
