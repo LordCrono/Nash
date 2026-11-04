@@ -1,6 +1,6 @@
 const REPOSITORY = "LordCrono/Nash";
 const WORKFLOW = "nash-preview.yml";
-const REF = "feat/nash-evolver-foundation";
+const REF = "feat/nash-chatgpt-mcp";
 const API_VERSION = "2022-11-28";
 
 export async function dispatchPreviewDeployment(env) {
@@ -29,7 +29,7 @@ export async function dispatchPreviewDeployment(env) {
         error: response.status === 401 || response.status === 403
           ? "O GitHub recusou a permissão do controle remoto. Verifique o token Actions: write."
           : response.status === 404
-            ? "O workflow de Preview não foi encontrado ou não está habilitado."
+            ? "O workflow de Preview não foi encontrado ou não está habilitado na branch de desenvolvimento."
             : "O GitHub não aceitou a solicitação de Preview. Verifique o workflow e tente novamente.",
         status: response.status === 429 ? 429 : 502,
       };
