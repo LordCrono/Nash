@@ -9,11 +9,23 @@ function parseSegment(value) {
   return JSON.parse(new TextDecoder().decode(decodeBase64Url(value)));
 }
 
+export function isMcpOAuthConfigured(env) {
+  try {
+    const resource = new URL(env.NASH_MCP_PUBLIC_URL);
+    const issuer = new URL(env.NASH_OAUTH_ISSUER);
+    const audience = new URL(env.NASH_MCP_AUDIENCE);
+    return resource.protocol === "https:" && resource.origin === env.NASH_MCP_PUBLIC_URL &&
+      issuer.protocol === "https:" && issuer.href === env.NASH_OAUTH_ISSUER &&
+      audience.protocol === "https:";
+  } catch {
+    return false;
+  }
+}
+
 export async function verifyMcpAccessToken(token, env, fetcher = fetch) {
   const issuer = env.NASH_OAUTH_ISSUER;
   const audience = env.NASH_MCP_AUDIENCE;
-  if (typeof issuer !== "string" || !issuer.startsWith("https://") ||
-      typeof audience !== "string" || !audience.startsWith("https://")) return false;
+  if (!isMcpOAuthConfigured(env)) return false;
 
   const parts = token.split(".");
   if (parts.length !== 3) return false;
@@ -30,7 +42,7 @@ export async function verifyMcpAccessToken(token, env, fetcher = fetch) {
   const now = Math.floor(Date.now() / 1000);
   if (!Number.isSafeInteger(claims.exp) || claims.exp <= now ||
       claims.nbf !== undefined && (!Number.isSafeInteger(claims.nbf) || claims.nbf > now)) return false;
-  const scopes = typeof claims.scope === "string" ? claims.scope.split(/\s+/) :
+  const scopes = typeof claims.scope === "string" ? claims.scope.split(/\\s+/) :
     Array.isArray(claims.scp) ? claims.scp : [];
   if (!scopes.includes("nash:read")) return false;
 
@@ -42,7 +54,10 @@ export async function verifyMcpAccessToken(token, env, fetcher = fetch) {
   if (!jwksResponse.ok) return false;
   let jwks;
   try { jwks = await jwksResponse.json(); } catch { return false; }
-  const jwk = Array.isArray(jwks.keys) ? jwks.keys.find(key => key.kid === header.kid && key.kty === "RSA" && key.use !== "enc") : null;
+  const jwk = Array.isArray(jwks.keys) ? jwks.keys.find(key =>
+    key.kid === header.kid && key.kty === "RSA" && key.use !== "enc" &&
+    (key.alg === undefined || key.alg === "RS256")
+  ) : null;
   if (!jwk) return false;
 
   try {
@@ -53,10 +68,9 @@ export async function verifyMcpAccessToken(token, env, fetcher = fetch) {
 }
 
 export function mcpResourceMetadata(env) {
+  if (!isMcpOAuthConfigured(env)) return null;
   const resource = env.NASH_MCP_PUBLIC_URL;
   const issuer = env.NASH_OAUTH_ISSUER;
-  if (typeof resource !== "string" || !resource.startsWith("https://") ||
-      typeof issuer !== "string" || !issuer.startsWith("https://")) return null;
   return {
     resource,
     authorization_servers: [issuer],
