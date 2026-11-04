@@ -31,7 +31,7 @@ Este documento mantém o histórico cronológico do desenvolvimento do NASH. Reg
 **Limites desta sessão**
 - As alterações foram preparadas em uma branch separada; ainda precisam de testes e revisão antes de serem incorporadas à `main`.
 - A integração com IA, memória persistente e módulos autônomos não foi implementada.
-- Nenhum deploy foi executado.
+- Nenhum deploy manual foi executado. Como os gatilhos automáticos do Cloudflare não foram inspecionados, eventual preview automático não está confirmado.
 
 ## Sessão 003 — Fundação experimental do backend de IA
 
