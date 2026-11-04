@@ -4,38 +4,49 @@ Projeto de uma inteligência artificial pessoal, modular, acessível e adaptáve
 
 ## Estado atual
 
-A interface web experimental está implementada em HTML, CSS e JavaScript. Uma fundação de backend para Cloudflare Workers e Workers AI foi preparada na branch `feat/ai-backend-foundation`. O check de build Cloudflare do commit mais recente concluiu com sucesso, mas a Preview URL, a execução real do Worker e a inferência ainda precisam ser verificadas. A interface ainda opera em modo local.
+A branch experimental ativa é `feat/session-auth`. Ela contém a interface web, um Worker Cloudflare com autenticação por sessão, rota de conversa com Workers AI e testes automatizados. A publicação e a inferência reais ainda dependem de configuração e validação no Cloudflare.
 
-O modelo inicial é `@cf/meta/llama-3.2-3b-instruct`. Os testes automatizados usam IA simulada e não comprovam inferência real. Não existe memória persistente nesta versão.
+O modelo inicial é `@cf/meta/llama-3.2-3b-instruct`. Os testes automatizados usam IA simulada e não comprovam inferência real. A conversa atual fica apenas em memória no navegador; ainda não há memória persistente no servidor.
 
 ## Arquivos principais
 
 - `index.html`: estrutura da interface.
 - `style.css`: identidade visual e layout responsivo.
-- `App.js`: comportamento local do formulário de conversa.
-- `src/index.js`: backend experimental com rota protegida de conversa.
-- `wrangler.jsonc`: configuração do Worker, assets e bindings de IA para produção e Preview.
-- `.assetsignore`: impede publicação de código do servidor, testes e documentação como assets públicos.
-- `package.json`: comandos de desenvolvimento e teste, com Wrangler `^4.135.0` para Worker Previews.
-- `tests/worker.test.js`: testes automatizados.
-- `BACKEND_MVP.md`: arquitetura, segurança, pré-requisitos e critérios de validação.
-- `VISION.md`: visão e princípios fundamentais.
-- `DECISOES.md`: decisões técnicas e estratégicas.
-- `ROADMAP.md`: fases de desenvolvimento.
-- `PROXIMOS_PASSOS.md`: estado atual e retomada do trabalho.
-- `REGISTRO_SESSOES.md`: histórico das sessões.
+- `App.js`: comportamento da interface e chamadas à API.
+- `src/index.js`: backend experimental com autenticação e rota protegida de conversa.
+- `wrangler.jsonc`: configuração do Worker, assets e bindings de IA.
+- `.assetsignore`: exclui código do servidor, testes e documentação dos assets públicos.
+- `package.json`: comandos de desenvolvimento e teste.
+- `tests/worker.test.js`: testes automatizados do Worker.
+- `.github/workflows/nash-preview.yml`: testes e publicação isolada do Worker de preview.
 
 ## Desenvolvimento
 
 - `npm test`: executar os testes automatizados.
 - `npm run dev`: iniciar o ambiente local do Wrangler.
-- `npm run deploy`: comando de publicação manual; não executar antes de validar os pré-requisitos no Cloudflare.
+- `npm run deploy`: publicação manual; não executar na produção sem validação e autorização.
 
-## Publicação
+## Preview automatizado
 
-A configuração Wrangler foi preparada para servir os arquivos estáticos da raiz e encaminhar `/api/*` ao Worker. O código do servidor, a configuração, os testes e a documentação são excluídos dos assets públicos.
+O workflow da branch `feat/session-auth` executa os testes em cada push. Para publicar um Worker isolado chamado `nash-preview`, configure estes GitHub Actions repository secrets:
 
-O build da branch experimental foi concluído com sucesso no Cloudflare. Ainda é necessário localizar e testar a Preview URL, validar o binding Workers AI e configurar a autenticação segura. Não colocar um token permanente no frontend nem executar deploy manual antes dessas verificações.
+- `CLOUDFLARE_API_TOKEN`: token restrito do Cloudflare com permissão de editar Workers no escopo da conta correta.
+- `CLOUDFLARE_ACCOUNT_ID`: identificador da conta Cloudflare.
+- `NASH_LOGIN_PASSWORD`: senha privada de acesso ao NASH (mínimo de 12 caracteres).
+- `NASH_SESSION_SECRET`: segredo aleatório de sessão (mínimo de 32 caracteres).
+
+Os valores são lidos pelo workflow e enviados ao Worker como secrets de runtime. Nunca os coloque no código, em commits, no frontend ou em mensagens de chat. Se as credenciais de publicação não estiverem configuradas, o workflow executa os testes e pula o deploy. Se as credenciais de login não estiverem configuradas, o Worker pode ser publicado, mas o login permanecerá indisponível.
+
+A configuração usa `wrangler.jsonc` e publica com o nome `nash-preview`, separado do Worker de produção `nash`. Ainda é necessário validar a permissão exata do token, o binding Workers AI, o rate limiter e a URL resultante no Cloudflare.
+
+## Segurança e limites
+
+- Não publicar em produção sem autorização explícita.
+- Não compartilhar tokens ou senhas no chat.
+- A autenticação usa cookie HttpOnly, Secure e SameSite=Strict com validade de 8 horas.
+- O logout atual apaga o cookie no navegador; ainda não há revogação server-side de sessões roubadas.
+- Os testes usam uma implementação simulada de IA; sucesso nos testes não prova que Workers AI está operacional.
+- Não existe memória persistente, integração com ferramentas externas ou autonomia em segundo plano nesta versão.
 
 ## Princípios
 
