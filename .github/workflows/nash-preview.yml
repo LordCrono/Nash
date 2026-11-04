@@ -68,9 +68,5 @@ jobs:
             echo "::notice::Skipping runtime secrets because the required preview deployment secrets are not configured."
             exit 0
           fi
-          if [ -z "$NASH_LOGIN_PASSWORD" ]; then
-            echo "::warning::Preview deployed, but login is not configured. Add NASH_LOGIN_PASSWORD as a GitHub Actions secret."
-            exit 0
-          fi
           printf '%s' "$NASH_LOGIN_PASSWORD" | npx wrangler preview secret put NASH_LOGIN_PASSWORD --name feat-session-auth --config wrangler.jsonc
           openssl rand -hex 32 | npx wrangler preview secret put NASH_SESSION_SECRET --name feat-session-auth --config wrangler.jsonc
