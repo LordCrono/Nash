@@ -8,6 +8,9 @@
 /.github/
 /.gitignore
 /node_modules/
+/package.json
+/package-lock.json
+/tests/
 
 # Project documentation is not part of the public website
 *.md
