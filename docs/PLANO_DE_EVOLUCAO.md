@@ -4,7 +4,8 @@ Este documento separa o que já existe do que ainda é planejamento. Nenhuma eta
 
 ## Estado confirmado no código
 
-- Interface web responsiva com tela de login, conversa e painel do NASH EVOLVER.\n- Auditoria somente leitura do repositório via `POST /api/evolution/inspect`, autenticada e limitada a arquivos permitidos.
+- Interface web responsiva com tela de login, conversa e painel do NASH EVOLVER.
+- Auditoria somente leitura do repositório via `POST /api/evolution/inspect`, autenticada e limitada a arquivos permitidos.
 - Cloudflare Worker com endpoints `/api/health`, `/api/login`, `/api/session`, `/api/logout` e `/api/chat`.
 - Sessão assinada com HMAC-SHA-256 em cookie HttpOnly, Secure e SameSite=Strict, validade de 8 horas.
 - Verificação de origem nas operações de escrita.
@@ -32,7 +33,16 @@ Este documento separa o que já existe do que ainda é planejamento. Nenhuma eta
 
 **Aceite:** interface, autenticação e inferência real funcionam no Preview, sem alterar produção.
 
-## Fase 1 — Evolução assistida do próprio código\n\n- Permitir que o EVOLVER gere propostas estruturadas de alterações (patches) sem aplicá-las.\n- Validar patches contra allowlist de arquivos, limites de diff e política de segurança.\n- Criar branches de trabalho isoladas e executar testes em CI somente após aprovação explícita para conceder permissão de escrita.\n- Exigir revisão humana antes de merge ou publicação.\n\n**Aceite:** o agente produz uma proposta reproduzível, os testes avaliam a proposta e nenhuma alteração chega à branch base sem aprovação.\n\n## Fase 2 — Orquestração multi-IA
+## Fase 1 — Evolução assistida do próprio código
+
+- Permitir que o EVOLVER gere propostas estruturadas de alterações (patches) sem aplicá-las.
+- Validar patches contra allowlist de arquivos, limites de diff e política de segurança.
+- Criar branches de trabalho isoladas e executar testes em CI somente após aprovação explícita para conceder permissão de escrita.
+- Exigir revisão humana antes de merge ou publicação.
+
+**Aceite:** o agente produz uma proposta reproduzível, os testes avaliam a proposta e nenhuma alteração chega à branch base sem aprovação.
+
+## Fase 2 — Orquestração multi-IA
 
 - Validar chamadas reais dos três provedores externos em Preview.
 - Implementar modo de segunda opinião e comparação lado a lado.

@@ -17,11 +17,11 @@ function decodeBase64Utf8(value) {
 
 export function redactSecrets(value) {
   return value
-    .replace(/-----BEGIN [A-Z ]*PRIVATE KEY-----[\\s\\S]*?-----END [A-Z ]*PRIVATE KEY-----/g, "[REDACTED PRIVATE KEY]")
-    .replace(/\\bgithub_pat_[A-Za-z0-9_]{20,}\\b/g, "[REDACTED GITHUB TOKEN]")
-    .replace(/\\bgh[pousr]_[A-Za-z0-9]{20,}\\b/g, "[REDACTED GITHUB TOKEN]")
-    .replace(/\\bsk-[A-Za-z0-9_-]{20,}\\b/g, "[REDACTED API KEY]")
-    .replace(/\\bAIza[0-9A-Za-z_-]{20,}\\b/g, "[REDACTED API KEY]");
+    .replace(/-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z ]*PRIVATE KEY-----/g, "[REDACTED PRIVATE KEY]")
+    .replace(/\bgithub_pat_[A-Za-z0-9_]{20,}\b/g, "[REDACTED GITHUB TOKEN]")
+    .replace(/\bgh[pousr]_[A-Za-z0-9]{20,}\b/g, "[REDACTED GITHUB TOKEN]")
+    .replace(/\bsk-[A-Za-z0-9_-]{20,}\b/g, "[REDACTED API KEY]")
+    .replace(/\bAIza[0-9A-Za-z_-]{20,}\b/g, "[REDACTED API KEY]");
 }
 
 async function readRepositoryFile(path, token, ref) {
@@ -50,7 +50,11 @@ export async function inspectRepository(env, focus) {
   if (typeof env.GITHUB_READ_TOKEN !== "string" || !env.GITHUB_READ_TOKEN) {
     return { error: "O acesso de leitura ao GitHub ainda não foi configurado.", status: 503 };
   }
-  if (!env.AI) return { error: "O motor de análise do NASH não está configurado.", status: 503 };\n  const ref = typeof env.NASH_EVOLVER_REF === "string" && /^[A-Za-z0-9._/-]{1,100}$/.test(env.NASH_EVOLVER_REF) ? env.NASH_EVOLVER_REF : DEFAULT_REF;
+  if (!env.AI) return { error: "O motor de análise do NASH não está configurado.", status: 503 };
+  const ref = typeof env.NASH_EVOLVER_REF === "string" &&
+    /^[A-Za-z0-9._/-]{1,100}$/.test(env.NASH_EVOLVER_REF)
+    ? env.NASH_EVOLVER_REF
+    : DEFAULT_REF;
   try {
     const files = await Promise.all(FILES.map(async path => ({
       path, content: await readRepositoryFile(path, env.GITHUB_READ_TOKEN, ref),
@@ -72,7 +76,7 @@ export async function inspectRepository(env, focus) {
       "Diferencie fatos observados de hipóteses. Seja específico e conciso.",
     ].join("\n");
     const prompt = "FOCO INFORMADO PELO OPERADOR: " + focus +
-      "\n\nARQUIVOS DO REPOSITÓRIO " + REPOSITORY + " (branch " + REF + "):\n\n" + snapshot;
+      "\n\nARQUIVOS DO REPOSITÓRIO " + REPOSITORY + " (branch " + ref + "):\n\n" + snapshot;
     const result = await env.AI.run(MODEL, {
       messages: [{ role: "system", content: system }, { role: "user", content: prompt }],
       max_tokens: 1400,
