@@ -1,0 +1,78 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { verifyGitHubActionsToken } from "../src/github-oidc.js";
+
+function encode(value) {
+  return Buffer.from(JSON.stringify(value)).toString("base64url");
+}
+
+test("GitHub OIDC rejects missing, malformed and wrong-audience tokens before network access", async () => {
+  assert.equal((await verifyGitHubActionsToken("")).valid, false);
+  assert.equal((await verifyGitHubActionsToken("not-a-jwt")).valid, false);
+  const payload = encode({
+    iss: "https://token.actions.githubusercontent.com",
+    aud: "another-service",
+    repository: "LordCrono/Nash",
+    repository_id: "1444960242",
+    event_name: "workflow_dispatch",
+    workflow_ref: "LordCrono/Nash/.github/workflows/nash-evolve.yml@refs/heads/feat/nash-actions-evolver",
+    ref: "refs/heads/feat/nash-actions-evolver",
+    exp: Math.floor(Date.now() / 1000) + 300,
+  });
+  const token = encode({ alg: "RS256", kid: "unused" }) + "." + payload + ".signature";
+  assert.equal((await verifyGitHubActionsToken(token)).valid, false);
+});
+
+test("GitHub OIDC accepts only a signed token from the authorized NASH workflow", async t => {
+  const pair = await crypto.subtle.generateKey({
+    name: "RSASSA-PKCS1-v1_5",
+    modulusLength: 2048,
+    publicExponent: new Uint8Array([1, 0, 1]),
+    hash: "SHA-256",
+  }, true, ["sign", "verify"]);
+  const jwk = await crypto.subtle.exportKey("jwk", pair.publicKey);
+  jwk.kid = "nash-test-key";
+  const now = Math.floor(Date.now() / 1000);
+  const header = encode({ alg: "RS256", kid: jwk.kid, typ: "JWT" });
+  const claims = encode({
+    iss: "https://token.actions.githubusercontent.com",
+    aud: "nash-evolution",
+    repository: "LordCrono/Nash",
+    repository_id: "1444960242",
+    event_name: "workflow_dispatch",
+    workflow_ref: "LordCrono/Nash/.github/workflows/nash-evolve.yml@refs/heads/feat/nash-actions-evolver",
+    ref: "refs/heads/feat/nash-actions-evolver",
+    iat: now,
+    nbf: now - 5,
+    exp: now + 300,
+  });
+  const input = header + "." + claims;
+  const signature = await crypto.subtle.sign(
+    "RSASSA-PKCS1-v1_5", pair.privateKey, new TextEncoder().encode(input),
+  );
+  const token = input + "." + Buffer.from(signature).toString("base64url");
+  t.mock.method(globalThis, "fetch", async url => {
+    assert.equal(String(url), "https://token.actions.githubusercontent.com/.well-known/jwks");
+    return Response.json({ keys: [jwk] });
+  });
+  const result = await verifyGitHubActionsToken(token);
+  assert.equal(result.valid, true);
+  assert.equal(result.claims.repository, "LordCrono/Nash");
+  assert.equal(result.claims.ref, "refs/heads/feat/nash-actions-evolver");
+});
+
+test("GitHub OIDC rejects expired tokens and tokens from other refs", async () => {
+  const now = Math.floor(Date.now() / 1000);
+  const claims = {
+    iss: "https://token.actions.githubusercontent.com",
+    aud: "nash-evolution",
+    repository: "LordCrono/Nash",
+    repository_id: "1444960242",
+    event_name: "workflow_dispatch",
+    workflow_ref: "LordCrono/Nash/.github/workflows/nash-evolve.yml@refs/heads/untrusted",
+    ref: "refs/heads/untrusted",
+    exp: now - 10,
+  };
+  const token = encode({ alg: "RS256", kid: "unused" }) + "." + encode(claims) + ".signature";
+  assert.equal((await verifyGitHubActionsToken(token)).valid, false);
+});
