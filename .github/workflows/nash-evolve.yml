@@ -60,8 +60,6 @@ jobs:
       - name: Ask NASH Worker to generate a bounded proposal
         env:
           NASH_EVOLUTION_WORKER_URL: ${{ vars.NASH_EVOLUTION_WORKER_URL }}
-          ACTIONS_ID_TOKEN_REQUEST_URL: ${{ env.ACTIONS_ID_TOKEN_REQUEST_URL }}
-          ACTIONS_ID_TOKEN_REQUEST_TOKEN: ${{ env.ACTIONS_ID_TOKEN_REQUEST_TOKEN }}
           NASH_MISSION: ${{ inputs.mission }}
         run: |
           set -euo pipefail
