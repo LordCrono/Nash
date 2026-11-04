@@ -1,1 +1,20 @@
-Estude a arquitetura do NASH a partir dos arquivos de contexto disponíveis. Identifique a melhoria mais útil e segura que possa ser feita nesta primeira fase, limitada à interface e à documentação. Implemente no máximo duas alterações coerentes, preserve as funcionalidades existentes, execute git diff --check e npm test e abra um pull request em branch isolada. Explique limitações encontradas. Não altere autenticação, segredos, workflows, permissões, configuração de deploy ou produção; não faça merge.
+MISSÃO DE TESTE — GERADOR VISUAL INSPIRADO NO COMFYUI
+
+Crie no NASH um protótipo de interface de um estúdio de geração de imagens inspirado no fluxo por nós do ComfyUI, integrado visualmente à interface atual sem remover nem quebrar o chat e as funções existentes.
+
+Objetivo do protótipo:
+- Criar uma área de trabalho visual com canvas e nós conectáveis/organizados para: Prompt, Modelo, Parâmetros/Sampler e Resultado.
+- Incluir campo de prompt positivo e negativo, seletor visual de modelo, proporção da imagem, quantidade de imagens e parâmetros básicos (steps, CFG e seed).
+- Permitir adicionar/remover nós e editar os campos localmente; se conexões reais entre nós não forem viáveis dentro do limite, representar claramente o fluxo e documentar a limitação.
+- Incluir painel de pré-visualização/resultado com estado explícito de demonstração.
+- Não afirmar nem simular que uma imagem foi realmente gerada. Sem backend/modelo/GPU conectado, o botão deve informar que a geração ainda não está disponível.
+- Fazer a interface responsiva para celular e desktop, mantendo a identidade visual do NASH.
+
+Restrições:
+- Limite a implementação a no máximo dois arquivos da allowlist atual, preferencialmente public/App.js e public/style.css.
+- Preserve todas as funções existentes.
+- Não invente integrações, endpoints, credenciais, modelos disponíveis ou resultados.
+- Não altere autenticação, memória, backend, workflows, secrets, permissões, configuração de deploy ou produção.
+- Execute git diff --check e npm test.
+- Se os testes passarem, abra um pull request draft em branch isolada, descrevendo o que foi implementado, o que foi testado e o que ainda falta para gerar imagens de verdade.
+- Não faça merge nem deploy.
