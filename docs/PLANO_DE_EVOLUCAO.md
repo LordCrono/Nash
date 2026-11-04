@@ -7,6 +7,7 @@ Este documento separa o que já existe do que ainda é planejamento. Nenhuma eta
 - Interface web responsiva com tela de login, conversa e painel do NASH EVOLVER, servida exclusivamente pelo diretório `public/`.
 - Arquivos-fonte, testes, documentação e configuração do Worker ficam fora do diretório de assets públicos.
 - Auditoria somente leitura do repositório via `POST /api/evolution/inspect`, autenticada e limitada a arquivos permitidos.
+- Memória persistente do proprietário via Durable Object SQLite, com leitura, gravação, exclusão, controle otimista de versão e injeção como contexto não confiável no chat; aguarda validação no Preview.
 - Cloudflare Worker com endpoints `/api/health`, `/api/login`, `/api/session`, `/api/logout`, `/api/evolution/inspect` e `/api/chat`.
 - Sessão assinada com HMAC-SHA-256 em cookie HttpOnly, Secure e SameSite=Strict, validade de 8 horas.
 - Verificação de origem nas operações de escrita.
@@ -64,7 +65,7 @@ Este documento separa o que já existe do que ainda é planejamento. Nenhuma eta
 
 ## Fase 4 — Memória persistente controlada
 
-Antes de implementar, escolher o armazenamento compatível com o plano e o orçamento: D1 para dados estruturados e/ou armazenamento vetorial somente se a busca semântica realmente for necessária.
+**Implementação inicial presente nesta branch:** Durable Object SQLite de instância única para o proprietário, com API autenticada `GET/PUT/DELETE /api/memory`, limite de 8.000 caracteres, controle otimista de versão e editor na interface. O chat injeta o conteúdo como contexto não confiável. O Preview recebe namespace/storage próprios; a persistência real ainda depende de deploy e validação.
 
 Requisitos:
 - Memórias explícitas e resumos de conversa separados.
@@ -74,7 +75,7 @@ Requisitos:
 - Não armazenar senhas, tokens ou informações sensíveis no histórico.
 - Migrações versionadas e testes de acesso.
 
-**Aceite:** a memória persiste entre sessões, é consultável e pode ser corrigida ou apagada pelo usuário.
+**Aceite:** confirmar no Preview que a memória persiste após reload e nova sessão, é consultável, evita sobrescrita concorrente e pode ser corrigida ou apagada pelo usuário.
 
 ## Fase 5 — Ferramentas com permissão
 
