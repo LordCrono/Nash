@@ -356,3 +356,48 @@ input, select, textarea { font-size: 16px; }
   font-size: 11px;
   line-height: 1.5;
 }
+
+
+/* Google research mode */
+.research-toggle {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin: 9px 0 3px;
+  color: var(--text);
+  font-size: 12px;
+  cursor: pointer;
+}
+.research-toggle input {
+  width: 17px;
+  height: 17px;
+  accent-color: var(--accent);
+}
+.research-toggle input:disabled {
+  opacity: .45;
+}
+.research-hint {
+  margin: 0 0 10px 26px;
+  color: var(--muted);
+  font-size: 10px;
+  line-height: 1.45;
+}
+.message-sources {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px;
+  margin-top: 12px;
+  padding-top: 9px;
+  border-top: 1px solid var(--border);
+  font-size: 11px;
+}
+.message-sources strong {
+  color: var(--muted);
+  font-weight: 600;
+}
+.message-sources a {
+  color: var(--accent-light);
+  text-decoration: underline;
+  overflow-wrap: anywhere;
+}

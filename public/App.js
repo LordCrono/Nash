@@ -117,6 +117,15 @@ document.addEventListener("DOMContentLoaded", () => {
   });
   window.addEventListener("appinstalled", () => { if (installHint) installHint.hidden = true; });
   const providerSelect = byId("ai-provider");
+  const googleSearchToggle = byId("google-search");
+  function syncGoogleSearchAvailability() {
+    if (!googleSearchToggle) return;
+    const available = providerSelect?.value === "gemini";
+    googleSearchToggle.disabled = !available;
+    if (!available) googleSearchToggle.checked = false;
+  }
+  if (providerSelect) providerSelect.addEventListener("change", syncGoogleSearchAvailability);
+  syncGoogleSearchAvailability();
   if (!loginForm || !password || !loginPanel || !appContent || !form || !input || !messages) {
     console.error("NASH: elementos essenciais da interface não encontrados."); return;
   }
@@ -178,6 +187,28 @@ document.addEventListener("DOMContentLoaded", () => {
     const node = document.createElement("div");
     node.className = "message " + (role === "user" ? "user-message" : "nash-message");
     node.textContent = content; messages.appendChild(node); messages.scrollTop = messages.scrollHeight;
+    return node;
+  }
+  function appendResearchSources(messageNode, sources) {
+    if (!messageNode || !Array.isArray(sources) || !sources.length) return;
+    const section = document.createElement("div");
+    section.className = "message-sources";
+    const label = document.createElement("strong");
+    label.textContent = "Fontes do Google:";
+    section.append(label);
+    for (const source of sources.slice(0, 8)) {
+      try {
+        const url = new URL(source.url);
+        if (url.protocol !== "https:" || typeof source.title !== "string") continue;
+        const link = document.createElement("a");
+        link.href = url.href;
+        link.target = "_blank";
+        link.rel = "noopener noreferrer";
+        link.textContent = source.title;
+        section.append(link);
+      } catch {}
+    }
+    if (section.querySelector("a")) messageNode.append(section);
   }
   async function checkSession() {
     try {
@@ -213,12 +244,12 @@ document.addEventListener("DOMContentLoaded", () => {
     try {
       const response = await fetch("/api/chat", {
         method: "POST", credentials: "same-origin", headers: { "content-type": "application/json" },
-        body: JSON.stringify({ messages: history.slice(-10), provider: providerSelect ? providerSelect.value : "cloudflare" }),
+        body: JSON.stringify({ messages: history.slice(-10), provider: providerSelect ? providerSelect.value : "cloudflare", googleSearch: Boolean(googleSearchToggle?.checked) }),
       });
       const data = await response.json();
       if (response.status === 401) { showLogin("Sua sessão expirou. Entre novamente."); return; }
       if (!response.ok) throw new Error(data.error || "Não foi possível obter uma resposta.");
-      history.push({ role: "assistant", content: data.reply }); addMessage(data.reply, "assistant");
+      history.push({ role: "assistant", content: data.reply }); const assistantNode = addMessage(data.reply, "assistant"); appendResearchSources(assistantNode, data.sources);
       speakReply(data.reply);
       if (notice) {
         const memory = data.memory;

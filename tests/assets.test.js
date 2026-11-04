@@ -22,6 +22,10 @@ test("Cloudflare serves only the dedicated public directory", async () => {
   const styles = await readFile(resolve(root, "public/style.css"), "utf8");
   assert.match(html, /id="voice-input"/);
   assert.match(html, /id="voice-toggle"/);
+  assert.match(html, /id="google-search"/);
+  assert.match(app, /googleSearch: Boolean\(googleSearchToggle\?\.checked\)/);
+  assert.match(app, /appendResearchSources/);
+  assert.match(styles, /\.message-sources/);
   assert.match(app, /SpeechRecognition \|\| window\.webkitSpeechRecognition/);
   assert.match(app, /speechSynthesis\.speak/);
   assert.match(styles, /\.voice-controls/);
