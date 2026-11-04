@@ -40,4 +40,5 @@ test("service worker never caches API, MCP, or OAuth traffic", async () => {
   assert.match(sw, /url\.pathname === "\/mcp"/);
   assert.match(sw, /url\.pathname\.startsWith\("\/\.well-known\/"\)/);
   assert.match(sw, /request\.method !== "GET"/);
+  assert.doesNotMatch(sw, /nash-192\.png|nash-512\.png|apple-touch-icon\.png/);
 });
