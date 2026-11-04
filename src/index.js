@@ -1,5 +1,6 @@
 import { inspectRepository, proposeRepositoryChange } from "./evolver.js";
 import { dispatchPreviewDeployment } from "./control-plane.js";
+import { NashMemory } from "./memory.js";
 const MODEL = "@cf/meta/llama-3.2-3b-instruct";
 const SYSTEM_PROMPT = "Você é NASH, uma inteligência artificial pessoal em desenvolvimento. Responda em português brasileiro por padrão. Seja útil, honesto e claro. Não afirme possuir memória persistente, ferramentas ou capacidades que não estejam conectadas. Se não souber algo, diga isso.";
 const PROVIDER_CONFIG = {
@@ -167,6 +168,8 @@ function configured(env) {
 }
 const cookie = token => SESSION_COOKIE + "=" + token + "; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=" + SESSION_TTL_SECONDS;
 const expiredCookie = () => SESSION_COOKIE + "=; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=0";
+
+export { NashMemory };
 
 export default {
   async fetch(request, env) {
