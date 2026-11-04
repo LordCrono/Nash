@@ -68,7 +68,7 @@ export async function inspectRepository(env, focus) {
     const files = await Promise.all(FILES.map(async path => ({
       path, content: await readRepositoryFile(path, env.GITHUB_READ_TOKEN, ref),
     })));
-    let remaining = MAX_TOTAL_CHARS;
+    let remaining = 16000;
     const snapshot = files.map(file => {
       const content = file.content.slice(0, remaining);
       remaining -= content.length;
@@ -165,7 +165,7 @@ export async function proposeRepositoryChange(env, goal) {
     ? env.NASH_EVOLVER_REF
     : DEFAULT_REF;
   try {
-    const paths = ["src/index.js", "src/mcp.js", "src/mcp-auth.js", "src/evolver.js", "src/memory.js", "src/control-plane.js", "public/App.js", "public/index.html", "public/style.css", "wrangler.jsonc", ".github/workflows/nash-preview.yml", "README.md", "tests/worker.test.js", "tests/mcp.test.js", "tests/pwa.test.js", "docs/ARQUITETURA.md", "docs/PLANO_DE_EVOLUCAO.md"];
+    const paths = ["src/memory.js", "tests/worker.test.js", "src/index.js", "src/evolver.js", "src/control-plane.js", "src/mcp.js", "src/mcp-auth.js", "public/App.js", "public/index.html", "public/style.css", "wrangler.jsonc", ".github/workflows/nash-preview.yml", "README.md", "tests/mcp.test.js", "tests/pwa.test.js", "docs/ARQUITETURA.md", "docs/PLANO_DE_EVOLUCAO.md"];
     const files = await Promise.all(paths.map(async path => ({
       path, content: await readRepositoryFile(path, env.GITHUB_READ_TOKEN, ref),
     })));
