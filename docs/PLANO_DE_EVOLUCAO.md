@@ -107,7 +107,7 @@ Integrar ferramentas uma por vez, começando por ações somente de leitura. Cad
 
 ## Limites atuais
 
-Ainda não existem memória persistente no servidor, integração com ferramentas externas, tarefas em segundo plano, painel de auditoria ou autonomia. O teste automatizado atual usa IA simulada; apenas uma chamada no Preview pode confirmar inferência real.
+Ainda não existem memória persistente no servidor, ferramentas gerais, tarefas em segundo plano, painel de auditoria ou autonomia. Existe apenas uma integração restrita para solicitar o workflow fixo de Preview pelo GitHub Actions. O teste automatizado atual usa IA simulada; apenas uma chamada no Preview pode confirmar inferência real.
 
 
 ## Fase 0.5 — Controle remoto limitado
