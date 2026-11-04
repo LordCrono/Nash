@@ -1,76 +1,46 @@
-NASH — Próximos Passos e Continuidade
+# NASH — Próximos Passos e Continuidade
 
-1. Objetivo
+## Estado confirmado do projeto
 
-Este documento registra o estado atual do desenvolvimento e orienta a retomada do projeto em qualquer sessão, dispositivo ou ambiente de trabalho.
+- Repositório: privado, no GitHub.
+- Branch principal: `main`.
+- Interface experimental: `index.html` e `style.css`.
+- Lógica local da interface: `App.js`.
+- Conversa com IA: ainda não conectada.
+- Memória persistente e módulos CORE/MEMORY/AGENT/GUARD: planejados, ainda não implementados.
+- Publicação Cloudflare: existe um Worker chamado NASH, mas sua configuração precisa ser conferida antes de qualquer novo deploy.
 
-2. Estado atual do projeto
+## Trabalho realizado nesta revisão
 
-Projeto: NASH
+- Criada a branch `fix/initial-audit` para manter as correções separadas de `main`.
+- Corrigida a referência do JavaScript no HTML para respeitar o nome real `App.js`.
+- Melhorada a documentação inicial e preenchido o roadmap.
+- Nenhum segredo, token ou chave de API foi adicionado ao repositório.
+- Nenhuma alteração foi feita diretamente na branch `main`.
 
-Fase atual: Planejamento e estruturação inicial.
+## Próximas ações
 
-Ambiente atual: iPhone 11, utilizando GitHub pelo navegador.
+1. Verificar os arquivos atualizados na branch de correção.
+2. Testar a interface em um servidor estático e confirmar o carregamento de CSS e JavaScript.
+3. Inspecionar a configuração e os logs do Cloudflare sem disparar deploy às cegas.
+4. Definir o backend mínimo e a integração segura com um modelo de IA.
+5. Só depois iniciar memória persistente e demais módulos.
 
-Computador principal: ainda precisa passar por uma avaliação de hardware.
+## Protocolo de retomada
 
-Implementação do sistema: ainda não iniciada.
+1. Ler este arquivo, `VISION.md`, `DECISOES.md`, `ROADMAP.md` e o documento de arquitetura.
+2. Conferir a branch e os arquivos atuais no GitHub.
+3. Identificar o último teste realmente concluído.
+4. Não presumir que uma publicação ou integração funciona sem validação.
+5. Registrar alterações, resultados e próximos passos.
 
-3. Documentação inicial
+## Regras permanentes
 
-Arquivos criados ou iniciados:
+- Preservar o repositório privado.
+- Não publicar credenciais ou dados sensíveis.
+- Não apagar arquivos sem necessidade e sem registro.
+- Priorizar ferramentas gratuitas ou de baixo custo.
+- Pedir aprovação humana para ações sensíveis, irreversíveis ou em produção.
+- Manter a documentação coerente com o código real.
 
-* LEIA-ME.md
-* VISÃO.md
-* ARQUITETURA.md (verificar nome exato; houve um ponto extra no final durante a criação).
-* ROADMAP.md
-* DECISOES.md
-
-Este documento também deverá ser mantido atualizado.
-
-4. Próxima sequência de trabalho
-
-1. Criar REGISTRO_SESSOES.md.
-2. Conferir a estrutura completa do repositório.
-3. Verificar os nomes e conteúdos dos documentos.
-4. Revisar a documentação sem apagar decisões anteriores.
-5. Avaliar o hardware disponível.
-6. Pesquisar tecnologias gratuitas ou de baixo custo.
-7. Definir a arquitetura técnica inicial.
-8. Preparar o ambiente de desenvolvimento.
-9. Implementar o NASH 0.1.
-
-5. Regras de continuidade
-
-* Nunca presumir que uma tarefa foi concluída sem confirmação.
-* Consultar os documentos antes de tomar decisões já registradas.
-* Não sobrescrever arquivos sem necessidade.
-* Registrar alterações importantes.
-* Manter cópias de segurança.
-* Preparar alternativas para ferramentas indisponíveis.
-* Trabalhar com instruções que permitam execução independente da assistência contínua de uma IA.
-
-6. Protocolo de retomada
-
-Ao iniciar uma nova sessão de trabalho:
-
-1. Consultar este documento.
-2. Consultar VISÃO.md.
-3. Consultar ARQUITETURA.md.
-4. Consultar DECISOES.md.
-5. Consultar ROADMAP.md.
-6. Verificar os arquivos existentes no repositório.
-7. Identificar a última tarefa efetivamente concluída.
-8. Atualizar o planejamento antes de executar novas alterações.
-
-7. Próximo objetivo imediato
-
-Concluir a documentação fundamental do NASH e preparar a avaliação dos recursos disponíveis para iniciar o desenvolvimento técnico.
-
-8. Princípio fundamental
-
-O NASH deve continuar sendo um projeto compreensível, documentado e recuperável, mesmo quando seus criadores ou ferramentas estiverem temporariamente indisponíveis.
-
-Última atualização: 03/11/2026.
-
-Estado: Planejamento em andamento.
+Última revisão: 04/11/2026.
