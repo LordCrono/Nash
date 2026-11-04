@@ -310,3 +310,12 @@ input, select, textarea { font-size: 16px; }
 .install-hint p { margin: 0; }
 .install-hint button { margin-top: 10px; min-height: 44px; padding: 0 16px; border: 0; border-radius: 10px; background: #8b5cf6; color: white; font-weight: 600; }
 .install-hint[hidden], .install-hint button[hidden] { display: none; }
+
+.study-journal-panel { margin-top: 14px; padding: 12px; border: 1px solid var(--border); border-radius: 10px; background: #090910; }
+.study-journal-panel h3 { margin: 0; font-size: 13px; }
+.study-refresh { width: auto; min-height: 36px; padding: 7px 10px; font-size: 10px; }
+.study-journal-entries { display: grid; gap: 10px; }
+.study-entry { min-width: 0; padding: 10px; border: 1px solid var(--border); border-radius: 9px; background: #10101a; }
+.study-entry h4 { margin: 0 0 5px; font-size: 12px; }
+.study-entry-date { display: block; margin-bottom: 8px; color: var(--muted); font-size: 10px; }
+.study-entry-content { max-height: 220px; overflow: auto; margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; color: #d9d5e8; font: 11px/1.55 ui-monospace, SFMono-Regular, Consolas, monospace; }
