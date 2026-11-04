@@ -35,7 +35,7 @@ if (providers.some(provider => !RESEARCH_PROVIDER_IDS.includes(provider))) {
       id, category, title, rubric, criticalFailures,
       humanEvaluation: { scores: {}, notes: "" },
     })),
-  }, null, 2) + "\\n";
+  }, null, 2) + "\n";
   if (outputArg) {
     const destination = resolve(outputArg.slice("--output=".length));
     await writeFile(destination, serialized, { encoding: "utf8", flag: "wx" });
