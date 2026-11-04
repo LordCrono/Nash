@@ -238,10 +238,12 @@ O mesmo conjunto de prompts deve ser aplicado a cada provedor, sem alterar a for
   - Anthropic: `NASH_CLAUDE_INPUT_USD_PER_MILLION`, `NASH_CLAUDE_OUTPUT_USD_PER_MILLION`, `NASH_CLAUDE_PRICING_DATE`.
   - Gemini: `NASH_GEMINI_INPUT_USD_PER_MILLION`, `NASH_GEMINI_OUTPUT_USD_PER_MILLION`, `NASH_GEMINI_PRICING_DATE`.
   - Não usar taxas sem fonte e data verificáveis; a estimativa não contempla cache, descontos ou encargos adicionais.
-- O relatório inclui as rubricas de cada caso e campos vazios para avaliação humana; pode ser salvo em caminho novo com `--output=CAMINHO_NOVO.json`.
+- O relatório inclui as rubricas de cada caso e campos vazios `humanEvaluation.scores` e `humanEvaluation.criticalFailuresObserved` em cada resposta concluída. Preencha as notas de 1 a 5 por ID de critério e liste somente falhas críticas observadas exatamente como descritas no corpus.
+- O comando offline `npm run research:benchmark -- --score=ARQUIVO.json` calcula médias ponderadas por provedor, lista casos sem nota e sinaliza falhas críticas; não faz chamadas externas.
 
 **Comandos:**
 - Simulação segura: `npm run research:benchmark`.
+- Pontuação humana offline de um relatório preenchido: `npm run research:benchmark -- --score=ARQUIVO.json`.
 - Execução real, somente após configurar as variáveis e decidir aceitar o possível custo: `npm run research:benchmark -- --run --confirm-cost`.
 
 **Validação:** testes automatizados usam respostas simuladas para verificar contratos HTTP, extração de texto e tokens, proteção contra exposição de chaves, IDs de modelo inválidos, provedores sem configuração e execução comparável do mesmo corpus. Esses testes não comprovam disponibilidade de credenciais, acesso aos modelos nem runtime externo.
