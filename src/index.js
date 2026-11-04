@@ -227,7 +227,7 @@ export default {
       if (!limit.success) return json({ error: "Muitas operações de memória em sequência. Aguarde um minuto." }, 429);
       let body;
       if (request.method !== "GET") {
-        const parsed = await readJson(request, 10000);
+        const parsed = await readJson(request, 34000);
         if (parsed.response) return parsed.response;
         body = parsed.value;
         if (!body || typeof body !== "object" || Array.isArray(body) ||
