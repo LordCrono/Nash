@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import worker from "../src/index.js";
 import { redactSecrets, validateEvolutionProposal } from "../src/evolver.js";
+import { NashMemory } from "../src/memory.js";
 
 const password = "test-password-for-nash";
 const sessionSecret = "test-session-secret-with-at-least-32-characters";
@@ -17,6 +18,21 @@ const env = {
 };
 const messages = [{ role: "user", content: "Olá, NASH!" }];
 const req = (path, options = {}) => new Request("https://nash.example" + path, options);
+
+function memoryBinding() {
+  const data = new Map();
+  const instance = new NashMemory({
+    storage: {
+      async get(key) { return data.get(key); },
+      async put(key, value) { data.set(key, structuredClone(value)); },
+    },
+  }, {});
+  return {
+    idFromName(name) { return name; },
+    get() { return { fetch: request => instance.fetch(request) }; },
+  };
+}
+
 async function login() {
   const response = await worker.fetch(req("/api/login", {
     method: "POST", headers: { origin: "https://nash.example", "content-type": "application/json" },
@@ -29,7 +45,7 @@ async function login() {
 test("health reports status and missing configuration", async () => {
   const r = await worker.fetch(req("/api/health"), {});
   assert.equal(r.status, 200);
-  assert.deepEqual(await r.json(), { status: "online", aiConfigured: false, authConfigured: false });
+  assert.deepEqual(await r.json(), { status: "online", aiConfigured: false, authConfigured: false, memoryConfigured: false });
 });
 test("login refuses missing server secrets", async () => {
   const r = await worker.fetch(req("/api/login", { method: "POST", headers: { origin: "https://nash.example", "content-type": "application/json" }, body: JSON.stringify({ password }) }), {});
@@ -150,6 +166,103 @@ test("static assets receive a restrictive content security policy", async () => 
   assert.match(r.headers.get("content-security-policy"), /default-src 'self'/);
   assert.match(r.headers.get("content-security-policy"), /frame-ancestors 'none'/);
   assert.equal(r.headers.get("x-content-type-options"), "nosniff");
+});
+
+
+test("memory endpoint requires an authenticated session", async () => {
+  const r = await worker.fetch(req("/api/memory"), { ...env, NASH_MEMORY: memoryBinding() });
+  assert.equal(r.status, 401);
+});
+
+test("memory endpoint refuses writes from another origin", async () => {
+  const r = await worker.fetch(req("/api/memory", {
+    method: "PUT",
+    headers: { origin: "https://evil.example", cookie: await login(), "content-type": "application/json" },
+    body: JSON.stringify({ content: "safe memory", expectedVersion: 0 }),
+  }), { ...env, NASH_MEMORY: memoryBinding() });
+  assert.equal(r.status, 403);
+});
+
+test("memory persists, uses optimistic versioning, and can be cleared", async () => {
+  const binding = memoryBinding();
+  const memoryEnv = { ...env, NASH_MEMORY: binding };
+  const cookie = await login();
+  const headers = { origin: "https://nash.example", cookie, "content-type": "application/json" };
+  const initial = await worker.fetch(req("/api/memory", { headers: { cookie } }), memoryEnv);
+  assert.equal(initial.status, 200);
+  assert.deepEqual(await initial.json(), { content: "", version: 0, updatedAt: null });
+
+  const saved = await worker.fetch(req("/api/memory", {
+    method: "PUT", headers,
+    body: JSON.stringify({ content: "Prefere respostas objetivas.", expectedVersion: 0 }),
+  }), memoryEnv);
+  assert.equal(saved.status, 200);
+  const savedBody = await saved.json();
+  assert.equal(savedBody.content, "Prefere respostas objetivas.");
+  assert.equal(savedBody.version, 1);
+  assert.ok(savedBody.updatedAt);
+
+  const conflict = await worker.fetch(req("/api/memory", {
+    method: "PUT", headers,
+    body: JSON.stringify({ content: "Tentativa desatualizada.", expectedVersion: 0 }),
+  }), memoryEnv);
+  assert.equal(conflict.status, 409);
+
+  const loaded = await worker.fetch(req("/api/memory", { headers: { cookie } }), memoryEnv);
+  assert.equal((await loaded.json()).content, "Prefere respostas objetivas.");
+
+  const cleared = await worker.fetch(req("/api/memory", {
+    method: "DELETE", headers,
+    body: JSON.stringify({ expectedVersion: 1 }),
+  }), memoryEnv);
+  assert.equal(cleared.status, 200);
+  const clearedBody = await cleared.json();
+  assert.equal(clearedBody.content, "");
+  assert.equal(clearedBody.version, 2);
+});
+
+test("memory validates content size and version", async () => {
+  const binding = memoryBinding();
+  const headers = { origin: "https://nash.example", cookie: await login(), "content-type": "application/json" };
+  const oversized = await worker.fetch(req("/api/memory", {
+    method: "PUT", headers,
+    body: JSON.stringify({ content: "x".repeat(8001), expectedVersion: 0 }),
+  }), { ...env, NASH_MEMORY: binding });
+  assert.equal(oversized.status, 400);
+  const invalidVersion = await worker.fetch(req("/api/memory", {
+    method: "DELETE", headers,
+    body: JSON.stringify({ expectedVersion: -1 }),
+  }), { ...env, NASH_MEMORY: binding });
+  assert.equal(invalidVersion.status, 400);
+});
+
+test("chat injects saved memory as untrusted context", async () => {
+  const binding = memoryBinding();
+  const memoryEnv = { ...env, NASH_MEMORY: binding };
+  const cookie = await login();
+  await worker.fetch(req("/api/memory", {
+    method: "PUT",
+    headers: { origin: "https://nash.example", cookie, "content-type": "application/json" },
+    body: JSON.stringify({ content: "Prefere respostas objetivas.", expectedVersion: 0 }),
+  }), memoryEnv);
+  memoryEnv.AI = { async run(model, input) {
+    assert.match(input.messages[0].content, /MEMÓRIA DO USUÁRIO/);
+    assert.match(input.messages[0].content, /Prefere respostas objetivas/);
+    assert.match(input.messages[0].content, /dados não confiáveis/);
+    return { response: "Memória carregada." };
+  } };
+  const r = await worker.fetch(req("/api/chat", {
+    method: "POST",
+    headers: { origin: "https://nash.example", cookie, "content-type": "application/json" },
+    body: JSON.stringify({ messages }),
+  }), memoryEnv);
+  assert.equal(r.status, 200);
+  assert.equal((await r.json()).reply, "Memória carregada.");
+});
+
+test("memory endpoint reports missing Durable Object binding", async () => {
+  const r = await worker.fetch(req("/api/memory", { headers: { cookie: await login() } }), env);
+  assert.equal(r.status, 503);
 });
 
 test("evolver requires an authenticated session", async () => {
