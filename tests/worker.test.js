@@ -7,6 +7,7 @@ const sessionSecret = "test-session-secret-with-at-least-32-characters";
 const env = {
   NASH_LOGIN_PASSWORD: password,
   NASH_SESSION_SECRET: sessionSecret,
+  LOGIN_RATE_LIMITER: { async limit() { return { success: true }; } },
   AI: { async run(model, input) {
     assert.equal(model, "@cf/meta/llama-3.2-3b-instruct");
     assert.equal(input.messages[0].role, "system");
@@ -36,6 +37,11 @@ test("login refuses missing server secrets", async () => {
 test("login requires same-origin request", async () => {
   const r = await worker.fetch(req("/api/login", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ password }) }), env);
   assert.equal(r.status, 403);
+});
+test("login rate limiter blocks excessive attempts", async () => {
+  const limitedEnv = { ...env, LOGIN_RATE_LIMITER: { async limit() { return { success: false }; } } };
+  const r = await worker.fetch(req("/api/login", { method: "POST", headers: { origin: "https://nash.example", "content-type": "application/json" }, body: JSON.stringify({ password }) }), limitedEnv);
+  assert.equal(r.status, 429);
 });
 test("login rejects incorrect password", async () => {
   const r = await worker.fetch(req("/api/login", { method: "POST", headers: { origin: "https://nash.example", "content-type": "application/json" }, body: JSON.stringify({ password: "wrong-password" }) }), env);

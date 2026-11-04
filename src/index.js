@@ -98,7 +98,9 @@ export default {
     if (url.pathname === "/api/login") {
       if (request.method !== "POST") return json({ error: "Método não permitido." }, 405);
       if (!sameOrigin(request, url)) return json({ error: "Origem não autorizada." }, 403);
-      if (!configured(env)) return json({ error: "Autenticação ainda não configurada no servidor." }, 503);
+      if (!configured(env) || !env.LOGIN_RATE_LIMITER) return json({ error: "Autenticação ainda não configurada no servidor." }, 503);
+      const limit = await env.LOGIN_RATE_LIMITER.limit({ key: "nash-login" });
+      if (!limit.success) return json({ error: "Muitas tentativas. Aguarde um minuto e tente novamente." }, 429);
       const parsed = await readJson(request, 2048); if (parsed.response) return parsed.response;
       const password = parsed.value?.password;
       if (typeof password !== "string" || !password || password.length > 256 || !safeEqual(password, env.NASH_LOGIN_PASSWORD)) return json({ error: "Credenciais inválidas." }, 401);
