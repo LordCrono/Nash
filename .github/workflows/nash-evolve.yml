@@ -66,7 +66,7 @@ jobs:
           test -n "$CLOUDFLARE_API_TOKEN" || { echo "::error::Missing CLOUDFLARE_API_TOKEN GitHub secret"; exit 1; }
           test -n "$CLOUDFLARE_ACCOUNT_ID" || { echo "::error::Missing CLOUDFLARE_ACCOUNT_ID GitHub secret"; exit 1; }
           npx wrangler preview --config wrangler.jsonc --name nash-preview-mcp --worker-name nash --ignore-base-config --json | tee preview-output.json
-          PREVIEW_URL="$(grep -Eo 'https://[A-Za-z0-9.-]+\\.workers\\.dev' preview-output.json | head -n 1 || true)"
+          PREVIEW_URL="$(grep -Eo 'https://[A-Za-z0-9.-]+\.workers\.dev' preview-output.json | head -n 1 || true)"
           if [ -z "$PREVIEW_URL" ]; then
             echo "::error::Wrangler did not return a recognizable NASH Preview URL."
             exit 1
