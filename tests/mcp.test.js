@@ -86,6 +86,7 @@ test("MCP initialize negotiates protocol and exposes tools capability", async ()
   const body = await r.json();
   assert.equal(body.result.protocolVersion, "2025-06-18");
   assert.equal(body.result.serverInfo.name, "nash-personal-assistant");
+  assert.equal(body.result.serverInfo.version, "1.0.0");
 });
 
 test("MCP tools/list exposes scoped read and write tools", async () => {
