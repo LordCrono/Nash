@@ -422,6 +422,7 @@ test("evolver redacts additional cloud, messaging, bearer, JWT, and assignment s
     "eyJabcdefghijk.abcdefghijk.abcdefghijk",
     'api_key: "very-secret-value-12345"',
     "password='another-secret-value-123'",
+    "CLOUDFLARE_API_TOKEN=unquoted-secret-value-123",
   ].join("\n");
   const redacted = redactSecrets(source);
   for (const secret of [
@@ -433,6 +434,7 @@ test("evolver redacts additional cloud, messaging, bearer, JWT, and assignment s
     "eyJabcdefghijk.abcdefghijk.abcdefghijk",
     "very-secret-value-12345",
     "another-secret-value-123",
+    "unquoted-secret-value-123",
   ]) assert.equal(redacted.includes(secret), false);
 });
 
