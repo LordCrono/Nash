@@ -32,6 +32,14 @@ test("Auth0 JWT verifier accepts valid RS256 token with issuer, audience, expiry
     return Response.json({ keys: [jwk] });
   };
   assert.equal(await verifyMcpAccessToken(token, env, fetcher), true);
+  assert.equal(await verifyMcpAccessToken(token, env, fetcher, "nash:write"), false);
+
+  const writePayload = encode({ iss: issuer, aud: audience, scope: "nash:write", exp: Math.floor(Date.now() / 1000) + 300 });
+  const writeInput = header + "." + writePayload;
+  const writeSignature = await crypto.subtle.sign("RSASSA-PKCS1-v1_5", pair.privateKey, encoder.encode(writeInput));
+  const writeToken = writeInput + "." + b64url(new Uint8Array(writeSignature));
+  assert.equal(await verifyMcpAccessToken(writeToken, env, fetcher, "nash:write"), true);
+  assert.equal(await verifyMcpAccessToken(writeToken, env, fetcher, "nash:read"), false);
 });
 
 test("Auth0 JWT verifier rejects wrong audience, issuer, expired token and missing scope", async () => {
@@ -74,7 +82,7 @@ test("protected resource metadata requires HTTPS issuer and resource", () => {
   }), {
     resource: "https://nash.example",
     authorization_servers: ["https://tenant.auth0.com/"],
-    scopes_supported: ["nash:read"],
+    scopes_supported: ["nash:read", "nash:write"],
     resource_documentation: "https://nash.example/",
   });
 });
