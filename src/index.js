@@ -352,6 +352,9 @@ export default {
       const clientIp = request.headers.get("CF-Connecting-IP") || "unknown";
       const limit = await env.LOGIN_RATE_LIMITER.limit({ key: "nash-evolver-execute:" + clientIp });
       if (!limit.success) return json({ error: "Muitas missões em sequência. Aguarde um minuto." }, 429);
+      if (typeof env.GITHUB_EVOLUTION_TOKEN !== "string" || env.GITHUB_EVOLUTION_TOKEN.length < 20) {
+        return json({ error: "O token GITHUB_EVOLUTION_TOKEN ainda não foi configurado no Preview. Nenhuma alteração foi realizada." }, 503);
+      }
       const proposal = await proposeRepositoryChange(env, goal);
       if (proposal.error) return json({ error: proposal.error }, proposal.status);
       if (!proposal.proposal?.files?.length) return json({
