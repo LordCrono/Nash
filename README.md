@@ -13,6 +13,14 @@ NASH é uma inteligência pessoal em desenvolvimento, com interface PWA, convers
 - O chat recebe a memória como contexto não confiável. Nesta versão, a interface web grava pela seção **Memória do NASH**; o modelo não deve afirmar que salvou algo sem confirmação do servidor.
 - O EVOLVER inspeciona uma lista limitada de arquivos e pode gerar propostas restritas. Não aplica alterações automaticamente.
 
+## Documentos de origem e continuidade
+
+- [Documento Fundador — Nível 1 concluído](docs/DOCUMENTO_FUNDADOR_NIVEL_1.md)
+- [Prompt de continuidade — início do Nível 2](docs/PROMPT_CONTINUIDADE_NIVEL_2.md)
+- [NASH Memory of Origin — histórico fundador](docs/MEMORY_OF_ORIGIN.md)
+
+O Nível 1 é um marco conceitual. A versão técnica exibida pelo código (1.0) não significa que todos os objetivos conceituais do roadmap estejam concluídos.
+
 ## Documentação técnica
 
 - [Arquitetura atual](docs/ARQUITETURA.md)
