@@ -3,6 +3,12 @@
 /wrangler.jsonc
 /.assetsignore
 
+# Repository metadata and development files
+/.git/
+/.github/
+/.gitignore
+/node_modules/
+
 # Project documentation is not part of the public website
 *.md
 /ARQUITETURA.md.
