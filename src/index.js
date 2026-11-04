@@ -1,4 +1,5 @@
 import { inspectRepository, proposeRepositoryChange } from "./evolver.js";
+import { dispatchPreviewDeployment } from "./control-plane.js";
 const MODEL = "@cf/meta/llama-3.2-3b-instruct";
 const SYSTEM_PROMPT = "Você é NASH, uma inteligência artificial pessoal em desenvolvimento. Responda em português brasileiro por padrão. Seja útil, honesto e claro. Não afirme possuir memória persistente, ferramentas ou capacidades que não estejam conectadas. Se não souber algo, diga isso.";
 const PROVIDER_CONFIG = {
@@ -227,6 +228,21 @@ export default {
       const result = await proposeRepositoryChange(env, goal);
       if (result.error) return json({ error: result.error }, result.status);
       return json(result);
+    }
+
+
+    if (url.pathname === "/api/control/preview-deploy") {
+      if (request.method !== "POST") return json({ error: "Método não permitido." }, 405);
+      if (!sameOrigin(request, url)) return json({ error: "Origem não autorizada." }, 403);
+      if (!configured(env)) return json({ error: "Autenticação ainda não está configurada no servidor." }, 503);
+      if (!(await validSession(request, env.NASH_SESSION_SECRET))) return json({ error: "Sessão expirada. Entre novamente." }, 401);
+      if (!env.LOGIN_RATE_LIMITER) return json({ error: "O controle de frequência não está configurado." }, 503);
+      const clientIp = request.headers.get("CF-Connecting-IP") || "unknown";
+      const limit = await env.LOGIN_RATE_LIMITER.limit({ key: "nash-control-preview:" + clientIp });
+      if (!limit.success) return json({ error: "Muitas solicitações de Preview. Aguarde um minuto." }, 429);
+      const result = await dispatchPreviewDeployment(env);
+      if (result.error) return json({ error: result.error }, result.status);
+      return json(result, 202);
     }
 
     if (url.pathname !== "/api/chat") return json({ error: "Rota não encontrada." }, 404);
