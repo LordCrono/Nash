@@ -31,7 +31,11 @@ Navegador
 - Preview: bloco `previews` no mesmo arquivo; configurações e secrets separados da produção.
 - GitHub Actions executa testes e publica somente Preview quando as credenciais estão configuradas.
 
-## Camada multi-provedor (primeira implementação)\n\nA rota `/api/chat` aceita `provider` com os valores `cloudflare`, `openai`, `claude` ou `gemini`. A interface permite selecionar o motor. As chaves externas são lidas exclusivamente de secrets do Worker (`OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `GEMINI_API_KEY`); nunca são enviadas ao navegador. Os modelos podem ser ajustados por `NASH_OPENAI_MODEL`, `NASH_CLAUDE_MODEL` e `NASH_GEMINI_MODEL`. A chamada é feita diretamente às APIs oficiais via HTTPS. A seleção é manual nesta etapa: ainda não existe votação, execução paralela, roteamento automático ou síntese entre modelos.\n\n## Persistência atual
+## Camada multi-provedor (primeira implementação)
+
+A rota `/api/chat` aceita `provider` com os valores `cloudflare`, `openai`, `claude` ou `gemini`. A interface permite selecionar o motor. As chaves externas são lidas exclusivamente de secrets do Worker (`OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `GEMINI_API_KEY`); nunca são enviadas ao navegador. Os modelos podem ser ajustados por `NASH_OPENAI_MODEL`, `NASH_CLAUDE_MODEL` e `NASH_GEMINI_MODEL`. A chamada é feita diretamente às APIs oficiais via HTTPS. A seleção é manual nesta etapa: ainda não existe votação, execução paralela, roteamento automático ou síntese entre modelos.
+
+## Persistência atual
 
 O histórico de chat vive somente na memória JavaScript da aba. Não há banco de dados, memória server-side nem sincronização entre dispositivos.
 
@@ -43,7 +47,8 @@ O Rate Limiting da Cloudflare é aproximado e distribuído por localidade. Não 
 
 ## Próximas decisões arquiteturais
 
-1. Validar o Preview real e a inferência em cada provedor habilitado.\n2. Implementar orquestração multi-modelo com execução paralela opcional, orçamento por tarefa e síntese de respostas.
+1. Validar o Preview real e a inferência em cada provedor habilitado.
+2. Implementar orquestração multi-modelo com execução paralela opcional, orçamento por tarefa e síntese de respostas.
 2. Decidir estratégia de revogação de sessão antes de abrir acesso amplo.
 3. Escolher armazenamento persistente com base em orçamento e requisitos de privacidade.
 4. Definir autorização granular antes de adicionar ferramentas.
