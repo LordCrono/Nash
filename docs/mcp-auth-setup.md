@@ -34,7 +34,7 @@ Essas variáveis não são segredos. Nunca coloque Client Secret, senha, token o
 - Ferramenta de escrita limitada: salvar memória com `expectedVersion` e proteção contra credenciais. A proposta de evolução é somente leitura e nunca é aplicada automaticamente.
 - Não há execução arbitrária de comandos, acesso a segredos, escrita direta em arquivos do GitHub, merge ou deploy de produção via MCP.
 - O token Bearer de desenvolvimento permanece apenas como fallback de ambiente de teste quando OAuth não está configurado. Não o use para conectar o ChatGPT.
-- Não há deploy Preview automático nesta etapa.
+- O workflow `NASH Preview` publica automaticamente apenas o Worker isolado `nash-preview-mcp` quando `NASH_PREVIEW_ENABLED=true`; o Worker de produção `nash` não é alterado.
 
 ## Antes de conectar o ChatGPT
 
@@ -43,7 +43,7 @@ Essas variáveis não são segredos. Nunca coloque Client Secret, senha, token o
 3. Configurar as três variáveis somente no Worker Preview.
 4. Publicar somente no Worker Preview isolado.
 5. Verificar o documento de metadados e a assinatura de um token emitido pelo Auth0.
-6. Conectar pelo ChatGPT na web, em um plano e modo que permitam MCP personalizado com ferramentas de escrita. Os planos Free não oferecem conectores MCP personalizados; os recursos de escrita dependem de planos compatíveis. A disponibilidade deve ser confirmada na interface atual da conta. Use a Redirect URI mostrada pela própria interface.
+6. Conectar pelo ChatGPT na web somente em um workspace Business ou Enterprise/Edu com permissão para MCP personalizado. O plano Pro pode conectar servidores personalizados apenas com leitura/recuperação; Free não tem conexão MCP personalizada. A conexão MCP personalizada não funciona no aplicativo móvel do ChatGPT: é somente na web. Portanto, o app NASH instalado no iPhone será usado diretamente, e o conector ChatGPT será utilizável em um navegador/ambiente elegível. Use a Redirect URI mostrada pela própria interface.
 7. Testar as ferramentas de leitura e confirmar a recuperação da memória de teste `SMOKE-7429`.
 
 A URL canônica do Preview precisa ser confirmada no deploy; não use uma URL de deployment efêmera como audience permanente. O ChatGPT pode perder acesso se o provedor não emitir refresh tokens ou não anunciar `offline_access` (ou mecanismo equivalente) em seus metadados.
