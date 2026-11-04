@@ -4,7 +4,6 @@ on:
   push:
     branches:
       - feat/nash-chatgpt-mcp
-      - feat/nash-chatgpt-mcp
   workflow_dispatch:
 
 permissions:
