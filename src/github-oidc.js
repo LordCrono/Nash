@@ -4,7 +4,7 @@ const AUDIENCE = "nash-evolution";
 const REPOSITORY = "LordCrono/Nash";
 const REPOSITORY_ID = "1444960242";
 const WORKFLOW_PATH = "LordCrono/Nash/.github/workflows/nash-evolve.yml@";
-const ALLOWED_REFS = new Set([
+const ALLOWED_DISPATCH_REFS = new Set([
   "refs/heads/feat/nash-multi-model-council",
   "refs/heads/main",
 ]);
@@ -25,14 +25,17 @@ export async function verifyGitHubActionsToken(token, now = Math.floor(Date.now(
   try {
     const header = decodePart(parts[0]);
     const claims = decodePart(parts[1]);
+    const authorizedEvent =
+      (claims.event_name === "workflow_dispatch" && ALLOWED_DISPATCH_REFS.has(claims.ref)) ||
+      (claims.event_name === "push" && claims.ref === "refs/heads/main");
+
     if (header.alg !== "RS256" || typeof header.kid !== "string") {
       return { valid: false, reason: "Algoritmo ou chave JWT não permitido." };
     }
     if (claims.iss !== ISSUER || claims.aud !== AUDIENCE ||
         claims.repository !== REPOSITORY || String(claims.repository_id) !== REPOSITORY_ID ||
-        claims.event_name !== "workflow_dispatch" ||
+        !authorizedEvent ||
         typeof claims.workflow_ref !== "string" || claims.workflow_ref !== WORKFLOW_PATH + claims.ref ||
-        !ALLOWED_REFS.has(claims.ref) ||
         !Number.isFinite(claims.exp) || claims.exp <= now ||
         (Number.isFinite(claims.nbf) && claims.nbf > now + 60) ||
         (Number.isFinite(claims.iat) && claims.iat > now + 60)) {
@@ -58,7 +61,7 @@ export async function verifyGitHubActionsToken(token, now = Math.floor(Date.now(
       "RSASSA-PKCS1-v1_5", key, signature, encoder.encode(parts[0] + "." + parts[1]),
     );
     return validSignature
-      ? { valid: true, claims: { repository: claims.repository, ref: claims.ref, workflowRef: claims.workflow_ref } }
+      ? { valid: true, claims: { repository: claims.repository, ref: claims.ref, workflowRef: claims.workflow_ref, eventName: claims.event_name } }
       : { valid: false, reason: "Assinatura OIDC inválida." };
   } catch {
     return { valid: false, reason: "Token OIDC malformado ou não verificável." };
