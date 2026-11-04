@@ -13,7 +13,7 @@
   "ratelimits": [
     {
       "name": "LOGIN_RATE_LIMITER",
-      "namespace_id": "4719206",
+      "namespace_id": "948372615",
       "simple": { "limit": 5, "period": 60 }
     }
   ],
@@ -24,7 +24,7 @@
     "ratelimits": [
       {
         "name": "LOGIN_RATE_LIMITER",
-        "namespace_id": "4719206",
+        "namespace_id": "948372616",
         "simple": { "limit": 5, "period": 60 }
       }
     ]
