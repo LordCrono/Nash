@@ -260,5 +260,8 @@ document.addEventListener("DOMContentLoaded", () => {
     });
   }
 
+  if ("serviceWorker" in navigator && window.isSecureContext) {
+    navigator.serviceWorker.register("/sw.js").catch(error => console.warn("NASH: instalação offline indisponível.", error));
+  }
   checkSession(); console.log("NASH CORE: interface autenticada carregada.");
 });
