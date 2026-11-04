@@ -384,7 +384,12 @@ export default {
       const limit = await env.LOGIN_RATE_LIMITER.limit({ key: "nash-evolver-recover:" + clientIp });
       if (!limit.success) return json({ error: "Muitas tentativas de recuperação em sequência. Aguarde um minuto." }, 429);
 
-      const diagnosis = classifyFailure(failure);
+      const safeFailure = {
+        stage: redactSecrets(failure.stage || "").slice(0, 80),
+        code: redactSecrets(failure.code || "").slice(0, 40),
+        message: redactSecrets(failure.message || "").slice(0, 1200),
+      };
+      const diagnosis = classifyFailure(safeFailure);
       const result = {
         diagnosed: true,
         diagnosis,
@@ -401,7 +406,7 @@ export default {
             reason: "O token de evolução do GitHub não está configurado. Nenhum arquivo foi alterado.",
           };
         } else {
-          const proposal = await proposeRepositoryChange(env, buildRecoveryMission(failure, diagnosis));
+          const proposal = await proposeRepositoryChange(env, buildRecoveryMission(safeFailure, diagnosis));
           if (proposal.error) {
             result.repair = { attempted: true, status: "proposal_failed", reason: proposal.error };
           } else if (!proposal.proposal?.files?.length) {
@@ -433,8 +438,8 @@ export default {
           const summary = [
             "DIAGNÓSTICO DE RECUPERAÇÃO",
             "Categoria: " + diagnosis.category,
-            "Etapa: " + (failure.stage || "não informada"),
-            "Código: " + (failure.code || "não informado"),
+            "Etapa: " + (safeFailure.stage || "não informada"),
+            "Código: " + (safeFailure.code || "não informado"),
             "Diagnóstico: " + diagnosis.diagnosis,
             "Próxima ação: " + diagnosis.nextAction,
             "Resultado da recuperação: " + result.repair.status,
