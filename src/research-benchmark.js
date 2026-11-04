@@ -23,6 +23,14 @@ const PROVIDERS = {
     outputRateEnv: "NASH_GEMINI_OUTPUT_USD_PER_MILLION",
     pricingDateEnv: "NASH_GEMINI_PRICING_DATE",
   },
+  deepseek: {
+    keyEnv: "DEEPSEEK_API_KEY",
+    modelEnv: "NASH_DEEPSEEK_MODEL",
+    endpoint: "https://api.deepseek.com/chat/completions",
+    inputRateEnv: "NASH_DEEPSEEK_INPUT_USD_PER_MILLION",
+    outputRateEnv: "NASH_DEEPSEEK_OUTPUT_USD_PER_MILLION",
+    pricingDateEnv: "NASH_DEEPSEEK_PRICING_DATE",
+  },
 };
 
 const SYSTEM_INSTRUCTION = "Responda em português brasileiro. Siga exatamente as instruções do caso. Não afirme ter executado ações ou testes que não executou. Se faltar informação, declare a limitação.";
@@ -52,6 +60,9 @@ function extractUsage(provider, data) {
   }
   if (provider === "claude") {
     return { inputTokens: usage.input_tokens ?? null, outputTokens: usage.output_tokens ?? null };
+  }
+  if (provider === "deepseek") {
+    return { inputTokens: usage.prompt_tokens ?? null, outputTokens: usage.completion_tokens ?? null };
   }
   return {
     inputTokens: usage.total_input_tokens ?? usage.promptTokenCount ?? null,
@@ -88,6 +99,13 @@ function buildRequest(provider, model, apiKey, prompt) {
       url: PROVIDERS.openai.endpoint,
       headers: { authorization: "Bearer " + apiKey, "content-type": "application/json" },
       body: { model, instructions: SYSTEM_INSTRUCTION, input: prompt, max_output_tokens: MAX_OUTPUT_TOKENS, store: false },
+    };
+  }
+  if (provider === "deepseek") {
+    return {
+      url: PROVIDERS.deepseek.endpoint,
+      headers: { authorization: "Bearer " + apiKey, "content-type": "application/json" },
+      body: { model, messages: [{ role: "system", content: SYSTEM_INSTRUCTION }, { role: "user", content: prompt }], max_tokens: MAX_OUTPUT_TOKENS, stream: false },
     };
   }
   if (provider === "claude") {
