@@ -70,7 +70,7 @@ Este documento separa o que já existe do que ainda é planejamento. Nenhuma eta
 Requisitos:
 - Memórias explícitas e resumos de conversa separados.
 - Controles para consultar, corrigir, exportar e apagar dados.
-- Isolamento por usuário; nunca misturar sessões.
+- A versão atual é single-owner, com um identificador fixo de memória; antes de oferecer múltiplas contas, particionar o armazenamento por principal autenticado para nunca misturar usuários.
 - Política de retenção e minimização de dados.
 - Não armazenar senhas, tokens ou informações sensíveis no histórico.
 - Migrações versionadas e testes de acesso.
