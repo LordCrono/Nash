@@ -61,6 +61,25 @@ jobs:
             echo "Branch: feat/nash-chatgpt-mcp"
           } >> "$GITHUB_STEP_SUMMARY"
 
+      - name: Configure isolated Preview secrets
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          NASH_LOGIN_PASSWORD: ${{ secrets.NASH_LOGIN_PASSWORD }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GITHUB_READ_TOKEN: ${{ secrets.GITHUB_READ_TOKEN }}
+          GITHUB_ACTIONS_TOKEN: ${{ secrets.GITHUB_ACTIONS_TOKEN }}
+        run: |
+          printf '%s' "$NASH_LOGIN_PASSWORD" | npx wrangler preview secret put NASH_LOGIN_PASSWORD --name nash-preview-mcp --worker-name nash --config wrangler.jsonc
+          openssl rand -hex 32 | npx wrangler preview secret put NASH_SESSION_SECRET --name nash-preview-mcp --worker-name nash --config wrangler.jsonc
+          if [ -n "$GITHUB_READ_TOKEN" ]; then printf '%s' "$GITHUB_READ_TOKEN" | npx wrangler preview secret put GITHUB_READ_TOKEN --name nash-preview-mcp --worker-name nash --config wrangler.jsonc; fi
+          if [ -n "$GITHUB_ACTIONS_TOKEN" ]; then printf '%s' "$GITHUB_ACTIONS_TOKEN" | npx wrangler preview secret put GITHUB_ACTIONS_TOKEN --name nash-preview-mcp --worker-name nash --config wrangler.jsonc; fi
+          if [ -n "$OPENAI_API_KEY" ]; then printf '%s' "$OPENAI_API_KEY" | npx wrangler preview secret put OPENAI_API_KEY --name nash-preview-mcp --worker-name nash --config wrangler.jsonc; fi
+          if [ -n "$ANTHROPIC_API_KEY" ]; then printf '%s' "$ANTHROPIC_API_KEY" | npx wrangler preview secret put ANTHROPIC_API_KEY --name nash-preview-mcp --worker-name nash --config wrangler.jsonc; fi
+          if [ -n "$GEMINI_API_KEY" ]; then printf '%s' "$GEMINI_API_KEY" | npx wrangler preview secret put GEMINI_API_KEY --name nash-preview-mcp --worker-name nash --config wrangler.jsonc; fi
+
       - name: Smoke test deployed NASH and PWA
         env:
           NASH_LOGIN_PASSWORD: ${{ secrets.NASH_LOGIN_PASSWORD }}
@@ -107,22 +126,3 @@ jobs:
           }
           console.log("NASH Preview smoke test passed: health, AI/auth/memory bindings, PWA shell, login, and persistent-memory read.");
           NODE
-
-      - name: Configure isolated Preview secrets
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          NASH_LOGIN_PASSWORD: ${{ secrets.NASH_LOGIN_PASSWORD }}
-          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
-          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
-          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-          GITHUB_READ_TOKEN: ${{ secrets.GITHUB_READ_TOKEN }}
-          GITHUB_ACTIONS_TOKEN: ${{ secrets.GITHUB_ACTIONS_TOKEN }}
-        run: |
-          printf '%s' "$NASH_LOGIN_PASSWORD" | npx wrangler preview secret put NASH_LOGIN_PASSWORD --name nash-preview-mcp --worker-name nash --config wrangler.jsonc
-          openssl rand -hex 32 | npx wrangler preview secret put NASH_SESSION_SECRET --name nash-preview-mcp --worker-name nash --config wrangler.jsonc
-          if [ -n "$GITHUB_READ_TOKEN" ]; then printf '%s' "$GITHUB_READ_TOKEN" | npx wrangler preview secret put GITHUB_READ_TOKEN --name nash-preview-mcp --worker-name nash --config wrangler.jsonc; fi
-          if [ -n "$GITHUB_ACTIONS_TOKEN" ]; then printf '%s' "$GITHUB_ACTIONS_TOKEN" | npx wrangler preview secret put GITHUB_ACTIONS_TOKEN --name nash-preview-mcp --worker-name nash --config wrangler.jsonc; fi
-          if [ -n "$OPENAI_API_KEY" ]; then printf '%s' "$OPENAI_API_KEY" | npx wrangler preview secret put OPENAI_API_KEY --name nash-preview-mcp --worker-name nash --config wrangler.jsonc; fi
-          if [ -n "$ANTHROPIC_API_KEY" ]; then printf '%s' "$ANTHROPIC_API_KEY" | npx wrangler preview secret put ANTHROPIC_API_KEY --name nash-preview-mcp --worker-name nash --config wrangler.jsonc; fi
-          if [ -n "$GEMINI_API_KEY" ]; then printf '%s' "$GEMINI_API_KEY" | npx wrangler preview secret put GEMINI_API_KEY --name nash-preview-mcp --worker-name nash --config wrangler.jsonc; fi
