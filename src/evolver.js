@@ -55,6 +55,45 @@ async function readRepositoryFile(path, token, ref) {
   return redactSecrets(decodeBase64Utf8(data.content)).slice(0, MAX_FILE_CHARS);
 }
 
+const STUDY_REQUIRED_SECTIONS = [
+  "RESUMO DO ESTUDO",
+  "MAPA DO SISTEMA",
+  "O QUE NASH JÁ SABE FAZER",
+  "O QUE AINDA NÃO FAZ",
+  "EVIDÊNCIAS E NÍVEL DE CONFIANÇA",
+  "LACUNAS DE CONHECIMENTO",
+  "PLANO DE ESTUDO",
+  "PRÓXIMA MISSÃO DE EVOLUÇÃO",
+  "TESTES DE ACEITAÇÃO",
+  "AÇÕES QUE EXIGEM APROVAÇÃO HUMANA",
+];
+
+export function evaluateStudyReport(report) {
+  if (typeof report !== "string" || !report.trim()) {
+    return { score: 0, status: "incomplete", passed: 0, total: STUDY_REQUIRED_SECTIONS.length + 5,
+      missingSections: STUDY_REQUIRED_SECTIONS.slice(), checks: [], limitation: "Avalia apenas estrutura e completude textual; não verifica se as afirmações são verdadeiras." };
+  }
+  const normalized = report.normalize("NFD").replace(/[\\u0300-\\u036f]/g, "").toLocaleUpperCase("pt-BR");
+  const sections = STUDY_REQUIRED_SECTIONS.map(section => {
+    const key = section.normalize("NFD").replace(/[\\u0300-\\u036f]/g, "").toLocaleUpperCase("pt-BR");
+    return { name: section, passed: normalized.includes(key) };
+  });
+  const evidenceLabels = ["OBSERVADO NO CODIGO", "DOCUMENTADO", "TESTE SIMULADO", "RUNTIME CONFIRMADO", "NAO VERIFICADO"];
+  const checks = evidenceLabels.map(label => ({ name: label, passed: normalized.includes(label) }));
+  const passed = [...sections, ...checks].filter(item => item.passed).length;
+  const total = sections.length + checks.length;
+  const score = Math.round((passed / total) * 100);
+  return {
+    score,
+    status: score >= 80 ? "complete" : "incomplete",
+    passed,
+    total,
+    missingSections: sections.filter(item => !item.passed).map(item => item.name),
+    missingEvidenceLabels: checks.filter(item => !item.passed).map(item => item.name),
+    limitation: "A pontuação mede somente presença das seções e rótulos de evidência. Não mede precisão, veracidade, profundidade nem qualidade técnica.",
+  };
+}
+
 export async function inspectRepository(env, focus) {
   if (typeof env.GITHUB_READ_TOKEN !== "string" || !env.GITHUB_READ_TOKEN) {
     return { error: "O acesso de leitura ao GitHub ainda não foi configurado.", status: 503 };
