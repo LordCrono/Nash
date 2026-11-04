@@ -304,7 +304,6 @@ async function generateEvolutionResponse(env, goal, snapshot, system, maxTokens 
   }
 
   const primary = providers.includes("deepseek") ? "deepseek" : providers[0];
-  const primaryConfig = EVOLUTION_PROVIDER_CONFIG[primary];
   const userInput = "Missão: " + goal + "\n\nSnapshot do repositório:\n\n" + snapshot;
   let candidate;
   try {
@@ -382,7 +381,7 @@ export async function proposeRepositoryChange(env, goal) {
   if (typeof env.GITHUB_READ_TOKEN !== "string" || !env.GITHUB_READ_TOKEN) {
     return { error: "O acesso de leitura ao GitHub ainda não foi configurado.", status: 503 };
   }
-  if (!env.AI) return { error: "O motor de análise do NASH não está configurado.", status: 503 };
+  if (!env.AI && !configuredEvolutionProviders(env).length) return { error: "Nenhum motor de análise do NASH está configurado.", status: 503 };
   const ref = typeof env.NASH_EVOLVER_REF === "string" &&
     /^[A-Za-z0-9._/-]{1,100}$/.test(env.NASH_EVOLVER_REF)
     ? env.NASH_EVOLVER_REF
