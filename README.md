@@ -37,13 +37,13 @@ O modelo inicial é `@cf/meta/llama-3.2-3b-instruct`. Os testes automatizados us
 
 O workflow da branch `feat/session-auth` executa os testes em cada push. Para publicar um Preview isolado da branch `feat-session-auth` sob o Worker existente `nash` (sem alterar a versão de produção), configure estes GitHub Actions repository secrets:
 
-- `CLOUDFLARE_API_TOKEN`: token Cloudflare com função **Workers Editor** limitada ao Worker existente `nash` (não é necessário criar um segundo Worker).
+- `CLOUDFLARE_API_TOKEN`: token Cloudflare com função **Editor** limitada ao Worker existente `nash` (ou a permissão legada equivalente, `Workers Scripts: Edit`, com escopo no recurso). Não é necessário conceder Admin nem criar outro Worker.
 - `CLOUDFLARE_ACCOUNT_ID`: identificador da conta Cloudflare.
 - `NASH_LOGIN_PASSWORD`: senha privada de acesso ao NASH (mínimo de 12 caracteres).
 
 O workflow gera um segredo de sessão criptograficamente aleatório a cada publicação e o envia diretamente ao Preview como secret de runtime; assim, você não precisa criar nem guardar esse segundo segredo. Nunca os coloque no código, em commits, no frontend ou em mensagens de chat. Se as credenciais de publicação não estiverem configuradas, o workflow executa os testes e pula o deploy. Se a senha de login não estiver configurada, o Preview pode ser publicado, mas o login permanecerá indisponível.
 
-A configuração usa `wrangler.jsonc` e `npx wrangler preview`, criando o Preview `feat-session-auth` do Worker `nash`. O comando de Preview não publica em produção. Os secrets de autenticação são aplicados somente a esse Preview. Ainda é necessário validar a permissão efetiva do token, os bindings Workers AI e rate limiter e a URL retornada pelo Cloudflare.
+A configuração usa `wrangler.jsonc` e `npx wrangler preview`, criando o Preview `feat-session-auth` do Worker `nash`. O comando de Preview não publica em produção. Os secrets de autenticação são aplicados somente a esse Preview. Previews são públicos por padrão; a aplicação exige senha para abrir o chat, mas a página e o endpoint de saúde continuam acessíveis. Ainda é necessário validar a permissão efetiva do token, os bindings Workers AI e rate limiter e a URL retornada pelo Cloudflare.
 
 ## Segurança e limites
 
