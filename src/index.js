@@ -1,4 +1,4 @@
-import { inspectRepository, proposeRepositoryChange, redactSecrets } from "./evolver.js";
+import { inspectRepository, proposeRepositoryChange, applyRepositoryProposal, redactSecrets } from "./evolver.js";
 import { dispatchPreviewDeployment } from "./control-plane.js";
 import { NashMemory } from "./memory.js";
 import { handleMcp } from "./mcp.js";
@@ -317,6 +317,25 @@ export default {
       const result = await proposeRepositoryChange(env, goal);
       if (result.error) return json({ error: result.error }, result.status);
       return json(result);
+    }
+
+
+    if (url.pathname === "/api/evolution/apply") {
+      if (request.method !== "POST") return json({ error: "Método não permitido." }, 405);
+      if (!sameOrigin(request, url)) return json({ error: "Origem não autorizada." }, 403);
+      if (!configured(env)) return json({ error: "Autenticação ainda não está configurada no servidor." }, 503);
+      if (!(await validSession(request, env.NASH_SESSION_SECRET))) return json({ error: "Sessão expirada. Entre novamente." }, 401);
+      if (!env.LOGIN_RATE_LIMITER) return json({ error: "O controle de frequência não está configurado." }, 503);
+      const parsed = await readJson(request, 24000);
+      if (parsed.response) return parsed.response;
+      const proposal = parsed.value?.proposal;
+      if (!proposal || typeof proposal !== "object" || Array.isArray(proposal)) return json({ error: "Proposta inválida." }, 400);
+      const clientIp = request.headers.get("CF-Connecting-IP") || "unknown";
+      const limit = await env.LOGIN_RATE_LIMITER.limit({ key: "nash-evolver-apply:" + clientIp });
+      if (!limit.success) return json({ error: "Muitas aplicações em sequência. Aguarde um minuto." }, 429);
+      const result = await applyRepositoryProposal(env, proposal);
+      if (result.error) return json({ error: result.error }, result.status);
+      return json(result, 201);
     }
 
 
