@@ -218,13 +218,13 @@ O mesmo conjunto de prompts deve ser aplicado a cada provedor, sem alterar a for
 ## Fase 0.8 — Executor local de benchmark multi-provedor
 
 **Implementação na branch de desenvolvimento:**
-- Criado `src/research-benchmark.js`, com adaptadores separados para OpenAI Responses API, Anthropic Messages API e Gemini `generateContent`.
+- Criado `src/research-benchmark.js`, com adaptadores separados para OpenAI Responses API, Anthropic Messages API e Gemini Interactions API.
 - Criado `scripts/run-research-benchmark.js` e comando `npm run research:benchmark`.
 - Os três provedores recebem o mesmo corpus versionado, a mesma instrução de sistema e um limite de saída equivalente; as chamadas são sequenciais para reduzir concorrência e facilitar auditoria.
 - O resultado registra provedor, modelo configurado, ID do caso, estado, latência observada, texto de saída e tokens de entrada/saída quando informados pela API.
 - O custo estimado é opcional e exige taxas explícitas por milhão de tokens e data de referência, específicas para o modelo: `NASH_OPENAI_INPUT_USD_PER_MILLION`, `NASH_OPENAI_OUTPUT_USD_PER_MILLION`, `NASH_OPENAI_PRICING_DATE`; equivalentes `NASH_CLAUDE_...` e `NASH_GEMINI_...`. Sem taxas completas e data ISO, o custo permanece `null`. A estimativa não inclui descontos, cache ou encargos adicionais.
 - A avaliação de qualidade continua humana, usando as rubricas do corpus. O executor não inventa uma nota de qualidade.
-- O Gemini usa o campo de resposta `usageMetadata`; OpenAI e Anthropic usam `usage`.
+- O Gemini usa `steps` para a saída e `usage.total_input_tokens/total_output_tokens` para uso; OpenAI e Anthropic usam `usage`.
 - Nenhuma chave é escrita no relatório, exibida em erros ou solicitada pelo chat. As credenciais e os IDs dos modelos são lidos somente de variáveis de ambiente locais.
 - O modo padrão é dry-run e não faz chamadas externas. A execução real exige os dois argumentos explícitos `--run --confirm-cost`; chamadas reais podem gerar cobrança conforme a conta e o modelo.
 - Pode-se restringir os provedores com `--providers=openai,claude,gemini` e salvar o relatório com `--output=CAMINHO_NOVO.json`; o arquivo não é sobrescrito.
@@ -249,7 +249,7 @@ O mesmo conjunto de prompts deve ser aplicado a cada provedor, sem alterar a for
 ### Referências oficiais dos contratos HTTP
 - OpenAI Responses API: https://developers.openai.com/api/reference/resources/responses/methods/create
 - Anthropic Messages API: https://platform.claude.com/docs/en/api/messages/create
-- Gemini generateContent: https://ai.google.dev/api/generate-content
+- Gemini Interactions API: https://ai.google.dev/gemini-api/docs/interactions-overview
 - Gemini modelos e IDs: https://ai.google.dev/gemini-api/docs/models
 
 Os IDs de modelo são configurados pelo operador; o benchmark não presume que um nome de modelo permaneça disponível nem seleciona um modelo pago automaticamente.
