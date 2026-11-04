@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import {
   RESEARCH_PROVIDER_IDS,
   runProviderCase,
@@ -160,4 +161,18 @@ test("cost estimates require explicit model rates and a dated price reference", 
     usage: { input_tokens: 11, output_tokens: 7 },
   }));
   assert.equal(withoutDatedPrice.costEstimate, null);
+});
+
+
+test("benchmark CLI defaults to dry-run and does not require or expose secrets", () => {
+  const result = spawnSync(process.execPath, ["scripts/run-research-benchmark.js"], {
+    cwd: process.cwd(),
+    encoding: "utf8",
+    env: { PATH: process.env.PATH || "" },
+  });
+  assert.equal(result.status, 0, result.stderr);
+  const output = JSON.parse(result.stdout);
+  assert.equal(output.mode, "dry-run");
+  assert.deepEqual(output.providers, ["openai", "claude", "gemini"]);
+  assert.match(output.command, /--run --confirm-cost/);
 });
