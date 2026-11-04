@@ -107,6 +107,33 @@ test("chat reports an external provider as unconfigured without exposing secrets
   assert.deepEqual(await r.json(), { error: "Esse provedor ainda não está configurado no servidor." });
 });
 
+test("Gemini Interactions adapter separates system instructions and parses model output", async t => {
+  let requestBody;
+  t.mock.method(globalThis, "fetch", async (url, options) => {
+    assert.equal(String(url), "https://generativelanguage.googleapis.com/v1beta/interactions");
+    assert.equal(options.headers["x-goog-api-key"], "test-gemini-api-key");
+    requestBody = JSON.parse(options.body);
+    return Response.json({
+      steps: [{ type: "model_output", content: [{ type: "text", text: "Gemini funcionando." }] }],
+    });
+  });
+  const r = await worker.fetch(req("/api/chat", {
+    method: "POST",
+    headers: { origin: "https://nash.example", cookie: await login(), "content-type": "application/json" },
+    body: JSON.stringify({ messages, provider: "gemini" }),
+  }), { ...env, GEMINI_API_KEY: "test-gemini-api-key" });
+  assert.equal(r.status, 200);
+  assert.deepEqual(await r.json(), {
+    reply: "Gemini funcionando.",
+    model: "gemini-3.8-flash",
+    provider: "gemini",
+  });
+  assert.match(requestBody.system_instruction, /Você é NASH/);
+  assert.equal(requestBody.input, "Usuário: Olá, NASH!");
+  assert.equal(requestBody.store, false);
+  assert.equal(requestBody.generation_config.max_output_tokens, 700);
+});
+
 test("logout clears session cookie", async () => {
   const r = await worker.fetch(req("/api/logout", { method: "POST", headers: { origin: "https://nash.example" } }), env);
   assert.equal(r.status, 200); assert.match(r.headers.get("set-cookie"), /Max-Age=0/);
