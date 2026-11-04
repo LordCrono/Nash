@@ -39,6 +39,12 @@ function memoryBinding() {
     storage: {
       async get(key) { return data.get(key); },
       async put(key, value) { data.set(key, structuredClone(value)); },
+      async transaction(callback) {
+        return callback({
+          get: async key => data.get(key),
+          put: async (key, value) => data.set(key, structuredClone(value)),
+        });
+      },
     },
   }, {});
   return { idFromName(name) { return name; }, get() { return { fetch: (input, init) => instance.fetch(new Request(input, init)) }; } };
