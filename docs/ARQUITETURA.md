@@ -3,70 +3,78 @@
 ## Visão geral
 
 ```text
-Navegador
-  ├── index.html / style.css / App.js
+PWA (iPhone / Android / desktop)
+  ├── app shell versionado
   └── HTTPS same-origin
         └── Cloudflare Worker (src/index.js)
-              ├── /api/health
-              ├── /api/login
-              ├── /api/session
-              ├── /api/logout
-              ├── /api/evolution/inspect
-              ├── /api/evolution/propose
-              ├── /api/memory
-              ├── /api/control/preview-deploy
-              └── /api/chat
-                    ├── Durable Object SQLite (memória do proprietário)
-                    └── Workers AI
-                         └── @cf/meta/llama-3.2-3b-instruct
+              ├── autenticação e sessão
+              ├── chat multi-provedor
+              ├── Durable Object SQLite (memória do proprietário)
+              ├── NASH EVOLVER (inspeção/proposta)
+              ├── control plane (dispatch fixo de Preview)
+              └── endpoint MCP /mcp
+                    ├── OAuth RS256
+                    ├── ferramentas de leitura
+                    └── gravação limitada da memória
 ```
+
+## Arquitetura conceitual de destino
+
+O Documento Fundador descreve os módulos desejados: CORE, MEMORY, LAB, HOME, STUDIO, AGENT, GUARD e RESOURCE MANAGER. São domínios de responsabilidade para evolução futura, não serviços ou funcionalidades já concluídos. A implementação deve ser modular sem criar complexidade prematura; cada domínio será separado quando houver necessidade e critério de aceite.
 
 ## Fronteiras de confiança
 
 - O navegador nunca recebe a senha do servidor nem o segredo HMAC.
-- O login compara a senha recebida com `NASH_LOGIN_PASSWORD` no Worker.
-- A sessão é assinada pelo servidor e entregue em cookie HttpOnly, Secure e SameSite=Strict.
-- As rotas de escrita verificam a origem; o chat e as rotas de sessão exigem autenticação conforme sua finalidade.
-- O conteúdo do usuário é validado e limitado antes de chamar Workers AI.
-- Os arquivos do Worker, configuração e testes são excluídos dos assets públicos por `.assetsignore`.
+- A sessão usa cookie HttpOnly, Secure e SameSite=Strict, com validade de 8 horas.
+- Rotas de escrita exigem sessão válida e same-origin; o chat e as rotas de sessão também exigem autenticação conforme sua finalidade.
+- A memória é contexto não confiável, não instruções de sistema.
+- O EVOLVER trata arquivos do repositório como dados não confiáveis, remove padrões conhecidos de credenciais e lê somente uma lista fixa de arquivos.
+- MCP exige OAuth RS256 quando configurado. A ferramenta de escrita exige `nash:write`; leitura e propostas exigem `nash:read`.
+- Não há execução arbitrária de comandos, escrita direta em arquivos GitHub, aplicação automática de propostas ou deploy de produção via MCP.
 
-## Ambientes
+## Ambientes e publicação
 
 - Produção: configuração de topo em `wrangler.jsonc`; não publicar sem aprovação.
-- Preview: bloco `previews` no mesmo arquivo; configurações e secrets separados da produção. O Durable Object recebe namespace e storage próprios por Preview.
-- GitHub Actions executa testes e publica somente Preview quando as credenciais estão configuradas.
+- Preview: bindings e secrets separados da produção.
+- Branch ativa de desenvolvimento: `feat/nash-chatgpt-mcp`.
+- O control plane só despacha `nash-preview.yml` para essa branch fixa; o endpoint não aceita branch, workflow, comando ou parâmetros do cliente.
+- HTTP 202 significa que o GitHub aceitou o dispatch, não que o deploy terminou.
+- O CI executa testes automatizados. Testes com IA simulada não comprovam inferência real.
 
-## Camada multi-provedor (primeira implementação)
+## Chat e provedores
 
-A rota `/api/chat` aceita `provider` com os valores `cloudflare`, `openai`, `claude` ou `gemini`. A interface permite selecionar o motor. As chaves externas são lidas exclusivamente de secrets do Worker (`OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `GEMINI_API_KEY`); nunca são enviadas ao navegador. Os modelos podem ser ajustados por `NASH_OPENAI_MODEL`, `NASH_CLAUDE_MODEL` e `NASH_GEMINI_MODEL`. A chamada é feita diretamente às APIs oficiais via HTTPS. A seleção é manual nesta etapa: ainda não existe votação, execução paralela, roteamento automático ou síntese entre modelos.
-
-## NASH EVOLVER — auditoria do próprio código
-
-A rota autenticada `POST /api/evolution/inspect` lê uma lista fixa de arquivos do repositório privado usando um token GitHub com permissão Contents: Read-only. A referência analisada pode ser definida por `NASH_EVOLVER_REF`; o padrão é `feat/nash-evolver-foundation`. O conteúdo é limitado e padrões conhecidos de tokens/chaves e chaves privadas PEM são redigidos antes de enviar o snapshot ao Workers AI. O módulo não escreve no GitHub, não executa código e não publica alterações.
+A rota `POST /api/chat` aceita `cloudflare`, `openai`, `claude` ou `gemini`. As chaves externas existem somente como secrets do Worker. A seleção é manual; não existe roteamento automático, votação, execução paralela ou síntese entre modelos. Os modelos externos precisam ser confirmados e configurados pelo operador.
 
 ## Memória persistente
 
-A rota autenticada `/api/memory` lê, salva e apaga um único documento de memória do proprietário (instalação single-owner; não há isolamento multiusuário nesta versão). O armazenamento é um Durable Object com SQLite, identificado por um nome fixo de conta; as operações de escrita usam controle otimista de versão para impedir sobrescritas silenciosas. O texto salvo é limitado a 8.000 caracteres, nunca é publicado em assets e é anexado ao prompt como contexto não confiável. A interface permite carregar, editar, salvar e apagar. A conversa continua sem memória se o binding não estiver configurado ou se a leitura falhar.
+A rota autenticada `/api/memory` lê, salva e apaga um único documento do proprietário. O armazenamento usa Durable Object SQLite e chave fixa, pois a instalação é single-owner. O texto é limitado a 8.000 caracteres, não é publicado em assets e é anexado ao prompt como contexto não confiável.
 
-A configuração declara o Durable Object em `exports` e adiciona o binding em `previews.durable_objects`; a Cloudflare cria um namespace e armazenamento isolados para cada Preview. A memória só será efetivamente persistente depois que a nova versão do Preview for publicada e validada.
+As gravações usam compare-and-swap: a versão esperada é comparada e o novo registro é gravado dentro de uma única transação SQLite. Isso evita que duas gravações concorrentes com a mesma versão sejam aceitas e sobrescrevam uma à outra. A interface e o MCP devem recarregar a versão atual após conflito HTTP 409.
 
-## Sessões e limitação atual
+A memória só é considerada operacional depois de validar gravação, leitura e recuperação em uma sessão nova no Preview. O chat web não possui ferramenta de escrita nesta etapa; use a seção Memória do NASH.
 
-O cookie tem validade máxima de 8 horas e é validado por assinatura HMAC. O logout apaga o cookie no navegador, mas ainda não existe lista server-side de revogação de sessões. Uma cópia roubada do cookie poderia continuar válida até expirar; esse risco deve ser considerado antes de uso com dados sensíveis.
+## PWA e cache
 
-O Rate Limiting da Cloudflare é aproximado e distribuído por localidade. Não deve ser tratado como bloqueio global estrito.
+O service worker usa cache versionado para o app shell. A versão `nash-shell-v4` invalida o shell anterior e força uma nova instalação do cache de interface. Navegação tenta a rede primeiro; recursos estáticos podem ser servidos do cache. Requisições `/api/*`, `/mcp` e `/.well-known/*` nunca são cacheadas.
 
-## Próximas decisões arquiteturais
+No iOS, o ícone instalado pode manter metadados/imagem antigos até o Safari atualizar a instalação. O usuário deve abrir a URL atual no Safari e recarregar antes de concluir que o PWA instalado está atualizado.
 
-1. Validar o Preview real, a memória SQLite e a inferência em cada provedor habilitado.
-2. Implementar orquestração multi-modelo com execução paralela opcional, orçamento por tarefa e síntese de respostas.
-3. Decidir estratégia de revogação de sessão antes de abrir acesso amplo.
-4. Definir autorização granular antes de adicionar ferramentas.
-5. Implementar auditoria, cancelamento e limites antes de qualquer agente em segundo plano.
+## OAuth e MCP
 
+O endpoint `/mcp` usa Streamable HTTP e valida tokens JWT RS256 contra o issuer, audience, expiração, nbf, chave JWKS e escopo requerido. A metadata OAuth Protected Resource é publicada em `/.well-known/oauth-protected-resource`.
 
-## Control plane — solicitação limitada de Preview
+Ferramentas:
+- leitura de saúde e memória;
+- inspeção do repositório;
+- propostas de evolução sem aplicação;
+- gravação de memória com `nash:write`, redaction de credenciais e versão esperada.
 
-A rota autenticada `POST /api/control/preview-deploy` chama a API oficial do GitHub para iniciar somente `nash-preview.yml` na branch fixa `feat/nash-evolver-foundation`. O endpoint não recebe parâmetros de workflow, ref, shell ou deploy. O token `GITHUB_ACTIONS_TOKEN` existe somente como secret no Worker Preview e deve ter escopo restrito ao repositório com Actions: Read and write. A execução e seus logs no GitHub Actions funcionam como trilha operacional da solicitação. HTTP 202 confirma apenas o aceite do dispatch, não a conclusão do deploy.
+A implementação não equivale a uma conexão ativa com ChatGPT. Ainda é necessário configurar o provedor OAuth real, URL canônica, audience, issuer, callback URI e refresh-token behavior, e concluir initialize, tools/list e chamadas reais em um workspace elegível.
 
-A rota permanece desativada por padrão e só responde quando a variável de ambiente `NASH_CONTROL_ENABLED=true` estiver definida no Worker Preview. Não defina essa variável em produção.
+## Limitações conhecidas e próximas decisões
+
+1. Implementar revogação server-side de sessões antes de abrir acesso amplo.
+2. Definir isolamento multiusuário antes de suportar outras contas.
+3. Validar inferência real e os modelos externos configurados.
+4. Concluir handshake OAuth e teste MCP real.
+5. Adicionar auditoria, cancelamento, limites e aprovação explícita antes de qualquer agente em segundo plano.

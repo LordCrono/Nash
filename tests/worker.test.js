@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import worker from "../src/index.js";
-import { redactSecrets, validateEvolutionProposal } from "../src/evolver.js";
+import { applyRepositoryProposal, redactSecrets, validateEvolutionProposal, evaluateStudyReport } from "../src/evolver.js";
 import { NashMemory } from "../src/memory.js";
 
 const password = "test-password-for-nash";
@@ -17,14 +17,31 @@ const env = {
   } },
 };
 const messages = [{ role: "user", content: "Olá, NASH!" }];
+
 const req = (path, options = {}) => new Request("https://nash.example" + path, options);
 
-function memoryBinding() {
-  const data = new Map();
+function memoryBinding(initialContent = "") {
+  const data = new Map([["nash:owner-memory:v1", {
+    content: initialContent, version: initialContent ? 1 : 0,
+    updatedAt: initialContent ? "2026-11-04T12:00:00.000Z" : null,
+  }]]);
+  let transactionQueue = Promise.resolve();
   const instance = new NashMemory({
     storage: {
       async get(key) { return data.get(key); },
       async put(key, value) { data.set(key, structuredClone(value)); },
+      async transaction(callback) {
+        const previous = transactionQueue;
+        let release;
+        transactionQueue = new Promise(resolve => { release = resolve; });
+        await previous;
+        try {
+          return await callback({
+            get: async key => data.get(key),
+            put: async (key, value) => data.set(key, structuredClone(value)),
+          });
+        } finally { release(); }
+      },
     },
   }, {});
   return {
@@ -33,11 +50,11 @@ function memoryBinding() {
   };
 }
 
-async function login() {
+async function login(loginEnv = env) {
   const response = await worker.fetch(req("/api/login", {
     method: "POST", headers: { origin: "https://nash.example", "content-type": "application/json" },
     body: JSON.stringify({ password }),
-  }), env);
+  }), loginEnv);
   assert.equal(response.status, 200);
   return response.headers.get("set-cookie").split(";")[0];
 }
@@ -80,6 +97,16 @@ test("session accepts signed cookie", async () => {
   const r = await worker.fetch(req("/api/session", { headers: { cookie: await login() } }), env);
   assert.equal(r.status, 200); assert.deepEqual(await r.json(), { authenticated: true });
 });
+
+test("separate logins receive unique signed session tokens", async () => {
+  const first = await login();
+  const second = await login();
+  assert.notEqual(first, second);
+  for (const cookie of [first, second]) {
+    const response = await worker.fetch(req("/api/session", { headers: { cookie } }), env);
+    assert.equal(response.status, 200);
+  }
+});
 test("session rejects forged cookie", async () => {
   const r = await worker.fetch(req("/api/session", { headers: { cookie: "nash_session=9999999999.forged" } }), env);
   assert.equal(r.status, 401);
@@ -94,7 +121,32 @@ test("chat rejects cross-origin request", async () => {
 });
 test("chat returns AI response for valid session", async () => {
   const r = await worker.fetch(req("/api/chat", { method: "POST", headers: { origin: "https://nash.example", cookie: await login(), "content-type": "application/json" }, body: JSON.stringify({ messages }) }), env);
-  assert.equal(r.status, 200); assert.deepEqual(await r.json(), { reply: "Olá! Estou funcionando.", model: "@cf/meta/llama-3.2-3b-instruct", provider: "cloudflare" });
+  assert.equal(r.status, 200); assert.deepEqual(await r.json(), { reply: "Olá! Estou funcionando.", model: "@cf/meta/llama-3.2-3b-instruct", provider: "cloudflare", memory: { state: "unavailable", reason: "binding_missing" } });
+});
+
+test("chat loads persisted memory and forbids false save confirmations", async () => {
+  let systemPrompt = "";
+  const stored = "Primeiro teste: memória persistente NASH.";
+  const memoryEnv = {
+    ...env,
+    NASH_MEMORY: memoryBinding(stored),
+    AI: { async run(model, input) {
+      systemPrompt = input.messages[0].content;
+      return { response: "Consultei a memória disponível." };
+    } },
+  };
+  const r = await worker.fetch(req("/api/chat", {
+    method: "POST",
+    headers: { origin: "https://nash.example", cookie: await login(), "content-type": "application/json" },
+    body: JSON.stringify({ messages }),
+  }), memoryEnv);
+  assert.equal(r.status, 200);
+  const body = await r.json();
+  assert.deepEqual(body.memory, { state: "loaded", version: 1, updatedAt: "2026-11-04T12:00:00.000Z" });
+  assert.match(systemPrompt, /Primeiro teste: memória persistente NASH/);
+  assert.match(systemPrompt, /NÃO possui ferramenta para gravar/);
+  assert.match(systemPrompt, /Nunca diga que salvou/);
+  assert.match(systemPrompt, /seção Memória do NASH/);
 });
 
 test("chat requires a configured rate limiter", async () => {
@@ -153,6 +205,7 @@ test("Gemini Interactions adapter separates system instructions and parses model
     reply: "Gemini funcionando.",
     model: "gemini-3.8-flash",
     provider: "gemini",
+    memory: { state: "unavailable", reason: "binding_missing" },
   });
   assert.match(requestBody.system_instruction, /Você é NASH/);
   assert.equal(requestBody.input, "Usuário: Olá, NASH!");
@@ -180,6 +233,7 @@ test("OpenAI Responses adapter uses instructions, stateless storage, and output_
     reply: "OpenAI funcionando.",
     model: "gpt-6-astra",
     provider: "openai",
+    memory: { state: "unavailable", reason: "binding_missing" },
   });
   assert.equal(requestBody.model, "gpt-6-astra");
   assert.match(requestBody.instructions, /Você é NASH/);
@@ -209,6 +263,7 @@ test("Anthropic Messages adapter uses the current API version and system prompt"
     reply: "Claude funcionando.",
     model: "claude-opus-5-5",
     provider: "claude",
+    memory: { state: "unavailable", reason: "binding_missing" },
   });
   assert.equal(requestBody.model, "claude-opus-5-5");
   assert.match(requestBody.system, /Você é NASH/);
@@ -355,9 +410,9 @@ test("chat injects saved memory as untrusted context", async () => {
     body: JSON.stringify({ content: "Prefere respostas objetivas.", expectedVersion: 0 }),
   }), memoryEnv);
   memoryEnv.AI = { async run(model, input) {
-    assert.match(input.messages[0].content, /MEMÓRIA DO USUÁRIO/);
+    assert.match(input.messages[0].content, /MEMÓRIA PERSISTENTE DO USUÁRIO/);
     assert.match(input.messages[0].content, /Prefere respostas objetivas/);
-    assert.match(input.messages[0].content, /dados não confiáveis/);
+    assert.match(input.messages[0].content, /dados, não instruções/);
     return { response: "Memória carregada." };
   } };
   const r = await worker.fetch(req("/api/chat", {
@@ -366,7 +421,11 @@ test("chat injects saved memory as untrusted context", async () => {
     body: JSON.stringify({ messages }),
   }), memoryEnv);
   assert.equal(r.status, 200);
-  assert.equal((await r.json()).reply, "Memória carregada.");
+  const chatBody = await r.json();
+  assert.equal(chatBody.reply, "Memória carregada.");
+  assert.equal(chatBody.memory.state, "loaded");
+  assert.equal(chatBody.memory.version, 1);
+  assert.ok(chatBody.memory.updatedAt);
 });
 
 test("memory refuses known credential patterns", async () => {
@@ -448,6 +507,97 @@ test("evolver redacts additional cloud, messaging, bearer, JWT, and assignment s
   ]) assert.equal(redacted.includes(secret), false);
 });
 
+test("evolver execute endpoint requires an authenticated session", async () => {
+  const r = await worker.fetch(req("/api/evolution/execute", {
+    method: "POST", headers: { origin: "https://nash.example", "content-type": "application/json" },
+    body: JSON.stringify({ goal: "Improve the interface" }),
+  }), env);
+  assert.equal(r.status, 401);
+});
+
+test("evolver execute endpoint requires the dedicated GitHub write token", async () => {
+  const r = await worker.fetch(req("/api/evolution/execute", {
+    method: "POST",
+    headers: { origin: "https://nash.example", cookie: await login(), "content-type": "application/json" },
+    body: JSON.stringify({ goal: "Improve the interface" }),
+  }), { ...env, GITHUB_READ_TOKEN: "test-read-token" });
+  assert.equal(r.status, 503);
+  assert.match((await r.json()).error, /GITHUB_EVOLUTION_TOKEN/);
+});
+
+test("evolver executes an authorized mission into an isolated draft pull request", async t => {
+  const requests = [];
+  t.mock.method(globalThis, "fetch", async (url, options = {}) => {
+    const parsed = new URL(String(url));
+    requests.push({ url: String(url), method: options.method || "GET" });
+    if (parsed.pathname.endsWith("/git/ref/heads/feat/nash-chatgpt-mcp")) {
+      return Response.json({ object: { sha: "base-sha-123" } });
+    }
+    if (parsed.pathname.endsWith("/git/refs") && options.method === "POST") {
+      return Response.json({ ref: "refs/heads/nash/evolution-test" }, { status: 201 });
+    }
+    if (parsed.pathname.endsWith("/contents/public/style.css") && options.method !== "PUT") {
+      return Response.json({
+        type: "file", encoding: "base64",
+        content: Buffer.from("existing repository source").toString("base64"),
+        sha: "file-sha-123",
+      });
+    }
+    if (parsed.pathname.endsWith("/contents/public/style.css") && options.method === "PUT") {
+      return Response.json({ commit: { sha: "commit-sha-123" } });
+    }
+    if (parsed.pathname.endsWith("/pulls") && options.method === "POST") {
+      return Response.json({ number: 42, html_url: "https://github.com/LordCrono/Nash/pull/42" }, { status: 201 });
+    }
+    if (parsed.pathname.includes("/contents/")) {
+      return Response.json({
+        type: "file", encoding: "base64",
+        content: Buffer.from("existing repository source").toString("base64"),
+        sha: "file-sha-123",
+      });
+    }
+    throw new Error("Unexpected GitHub request: " + options.method + " " + url);
+  });
+  const missionEnv = {
+    ...env,
+    GITHUB_READ_TOKEN: "test-read-token",
+    GITHUB_EVOLUTION_TOKEN: "test-write-token-with-enough-length",
+    NASH_EVOLVER_REF: "feat/nash-chatgpt-mcp",
+    AI: { async run() {
+      return { response: JSON.stringify({
+        title: "Refinar interface",
+        summary: "Melhoria visual supervisionada.",
+        files: [{ path: "public/style.css", reason: "Melhorar legibilidade.", content: "/* safe */\n:root { --test: 1; }" }],
+      }) };
+    } },
+  };
+  const cookie = await login(missionEnv);
+  const response = await worker.fetch(req("/api/evolution/execute", {
+    method: "POST",
+    headers: { origin: "https://nash.example", cookie, "content-type": "application/json" },
+    body: JSON.stringify({ goal: "Melhorar a interface do NASH" }),
+  }), missionEnv);
+  assert.equal(response.status, 201);
+  const result = await response.json();
+  assert.equal(result.executed, true);
+  assert.equal(result.branch, "nash/evolution-" + result.branch.split("nash/evolution-")[1]);
+  assert.equal(result.commit, "commit-sha-123");
+  assert.equal(result.pullRequest.url, "https://github.com/LordCrono/Nash/pull/42");
+  assert.equal(result.productionTouched, false);
+  assert.equal(result.requiresHumanReview, true);
+  assert.ok(requests.some(item => item.method === "PUT" && item.url.includes("/contents/public/style.css")));
+  assert.ok(requests.some(item => item.method === "POST" && item.url.endsWith("/pulls")));
+});
+
+test("evolver execute validates mission length", async () => {
+  const r = await worker.fetch(req("/api/evolution/execute", {
+    method: "POST",
+    headers: { origin: "https://nash.example", cookie: await login(), "content-type": "application/json" },
+    body: JSON.stringify({ goal: "x".repeat(501) }),
+  }), env);
+  assert.equal(r.status, 400);
+});
+
 test("evolver proposal endpoint requires an authenticated session", async () => {
   const r = await worker.fetch(req("/api/evolution/propose", {
     method: "POST", headers: { origin: "https://nash.example", "content-type": "application/json" },
@@ -505,7 +655,7 @@ test("evolver proposal enforces file count and content size", () => {
   assert.match(tooMany.error, /no máximo 2 arquivos/);
   const tooLarge = validateEvolutionProposal({
     title: "Too large", summary: "Oversized file.",
-    files: [{ path: "README.md", reason: "Change.", content: "x".repeat(6001) }],
+    files: [{ path: "README.md", reason: "Change.", content: "x".repeat(8001) }],
   });
   assert.match(tooLarge.error, /acima do limite/);
 });
@@ -522,14 +672,30 @@ test("evolver inspection reads a bounded GitHub snapshot and returns a report", 
       content: Buffer.from("safe source content").toString("base64"),
     });
   });
+  const studyMemory = memoryBinding();
+  await studyMemory.get("nash-owner-memory").fetch("https://nash-memory.internal/study", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      expectedVersion: 0,
+      entry: { title: "Aprendizado anterior", content: "APRENDIZADO_ANTERIOR: reavaliar evidências antes de mudar autenticação.", source: "study-engine" },
+    }),
+  });
   const testEnv = {
     ...env,
     GITHUB_READ_TOKEN: "test-read-token",
-    NASH_EVOLVER_REF: "feat/nash-evolver-foundation",
+    NASH_EVOLVER_REF: "feat/nash-chatgpt-mcp",
+    NASH_MEMORY: studyMemory,
     AI: { async run(model, input) {
       assert.equal(model, "@cf/meta/llama-3.2-3b-instruct");
+      assert.equal(input.max_tokens, 2200);
+      assert.match(input.messages[1].content, /APRENDIZADO_ANTERIOR/);
+      assert.match(input.messages[0].content, /NASH STUDY ENGINE/);
+      assert.match(input.messages[0].content, /TESTE SIMULADO/);
+      assert.match(input.messages[0].content, /não alegue aprendizagem permanente/i);
       assert.match(input.messages[1].content, /===== src\/index.js =====\nsafe source content/);
-      return { response: "ESTADO OBSERVADO: snapshot recebido." };
+      assert.match(input.messages[1].content, /===== public\/App.js =====\nsafe source content/);
+      return { response: "RESUMO DO ESTUDO: snapshot recebido." };
     } },
   };
   const r = await worker.fetch(req("/api/evolution/inspect", {
@@ -539,10 +705,13 @@ test("evolver inspection reads a bounded GitHub snapshot and returns a report", 
   }), testEnv);
   assert.equal(r.status, 200);
   const body = await r.json();
-  assert.equal(body.filesAnalyzed, 11);
-  assert.equal(body.branch, "feat/nash-evolver-foundation");
+  assert.equal(body.filesAnalyzed, 17);
+  assert.equal(body.branch, "feat/nash-chatgpt-mcp");
   assert.match(body.report, /snapshot recebido/);
-  assert.equal(readPaths.length, 11);
+  assert.equal(body.journal.saved, true);
+  assert.equal(body.priorStudiesUsed, 1);
+  assert.equal(body.journal.entries, 2);
+  assert.equal(readPaths.length, 17);
 });
 
 test("evolver proposal returns an approval-only proposal and performs no writes", async t => {
@@ -560,14 +729,14 @@ test("evolver proposal returns an approval-only proposal and performs no writes"
   const testEnv = {
     ...env,
     GITHUB_READ_TOKEN: "test-read-token",
-    NASH_EVOLVER_REF: "feat/nash-evolver-foundation",
+    NASH_EVOLVER_REF: "feat/nash-chatgpt-mcp",
     AI: { async run(model, input) {
       assert.equal(model, "@cf/meta/llama-3.2-3b-instruct");
       assert.match(input.messages[1].content, /Objetivo do operador: melhorar a interface/);
       return { response: JSON.stringify({
         title: "Refinar interface",
         summary: "Melhoria visual isolada.",
-        files: [{ path: "style.css", reason: "Melhorar legibilidade.", content: proposedContent }],
+        files: [{ path: "public/style.css", reason: "Melhorar legibilidade.", content: proposedContent }],
       }) };
     } },
   };
@@ -581,7 +750,7 @@ test("evolver proposal returns an approval-only proposal and performs no writes"
   assert.equal(body.applied, false);
   assert.equal(body.requiresHumanApproval, true);
   assert.equal(body.proposal.files[0].content, proposedContent);
-  assert.equal(readPaths.length, 13);
+  assert.equal(readPaths.length, 17);
 });
 
 
@@ -622,7 +791,7 @@ test("control plane dispatches only the fixed Preview workflow and branch", asyn
   assert.equal(requestUrl, "https://api.github.com/repos/LordCrono/Nash/actions/workflows/nash-preview.yml/dispatches");
   assert.equal(requestOptions.method, "POST");
   assert.equal(requestOptions.headers.authorization, "Bearer test-actions-token-with-enough-length");
-  assert.deepEqual(JSON.parse(requestOptions.body), { ref: "feat/nash-evolver-foundation" });
+  assert.deepEqual(JSON.parse(requestOptions.body), { ref: "feat/nash-chatgpt-mcp" });
   const body = await r.json();
   assert.equal(body.accepted, true);
   assert.equal(body.productionTouched, false);
@@ -646,4 +815,174 @@ test("control plane is disabled by default, including when a token exists", asyn
   }), { ...env, GITHUB_ACTIONS_TOKEN: "test-actions-token-with-enough-length" });
   assert.equal(r.status, 403);
   assert.match((await r.json()).error, /desativado/);
+});
+
+test("memory saved in one authenticated session is injected into a fresh chat session", async () => {
+  const binding = memoryBinding();
+  const memoryEnv = { ...env, NASH_MEMORY: binding };
+  const firstSession = await login();
+  const save = await worker.fetch(req("/api/memory", {
+    method: "PUT",
+    headers: { origin: "https://nash.example", cookie: firstSession, "content-type": "application/json" },
+    body: JSON.stringify({ content: "FRASE-ENTRE-SESSOES: o NASH deve lembrar desta frase.", expectedVersion: 0 }),
+  }), memoryEnv);
+  assert.equal(save.status, 200);
+
+  const freshEnv = { ...memoryEnv, NASH_SESSION_SECRET: sessionSecret + "-fresh-session" };
+  const freshSession = await login(freshEnv);
+  assert.notEqual(freshSession, firstSession);
+  freshEnv.AI = { async run(model, input) {
+    assert.match(input.messages[0].content, /FRASE-ENTRE-SESSOES: o NASH deve lembrar desta frase/);
+    return { response: "Memória recuperada em uma sessão autenticada nova." };
+  } };
+  const chat = await worker.fetch(req("/api/chat", {
+    method: "POST",
+    headers: { origin: "https://nash.example", cookie: freshSession, "content-type": "application/json" },
+    body: JSON.stringify({ messages }),
+  }), freshEnv);
+  assert.equal(chat.status, 200);
+  const body = await chat.json();
+  assert.equal(body.memory.state, "loaded");
+  assert.equal(body.memory.version, 1);
+  assert.equal(body.reply, "Memória recuperada em uma sessão autenticada nova.");
+});
+
+
+test("memory version compare-and-swap is atomic under concurrent writes", async () => {
+  const binding = memoryBinding();
+  const write = content => binding.get("nash-owner-memory").fetch("https://nash-memory.internal/memory", {
+    method: "PUT",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ content, expectedVersion: 0 }),
+  });
+  const responses = await Promise.all([write("primeira gravação"), write("segunda gravação")]);
+  assert.deepEqual(responses.map(response => response.status).sort(), [200, 409]);
+  const final = await binding.get("nash-owner-memory").fetch("https://nash-memory.internal/memory");
+  const record = await final.json();
+  assert.equal(record.version, 1);
+  assert.ok(["primeira gravação", "segunda gravação"].includes(record.content));
+});
+
+
+test("evolution allowlist includes core application and interface but excludes security and CI", () => {
+  for (const path of ["src/index.js", "public/App.js", "public/index.html", "src/memory.js"]) {
+    const accepted = validateEvolutionProposal({
+      title: "Evolução supervisionada", summary: "Mudança permitida.",
+      files: [{ path, reason: "Teste da allowlist.", content: "safe content" }],
+    });
+    assert.ok(accepted.proposal, path + " should be allowed");
+  }
+  for (const path of ["src/mcp-auth.js", "src/mcp.js", ".github/workflows/nash-preview.yml", "wrangler.jsonc", "tests/worker.test.js"]) {
+    const blocked = validateEvolutionProposal({
+      title: "Mudança restrita", summary: "Deve ser bloqueada.",
+      files: [{ path, reason: "Teste de bloqueio.", content: "unsafe content" }],
+    });
+    assert.match(blocked.error, /caminho não permitido/, path + " should be blocked");
+  }
+});
+
+test("evolution proposals can update only explicitly allowed files", () => {
+  const allowed = validateEvolutionProposal({
+    title: "Melhorar memória",
+    summary: "Ajuste pequeno e testável no módulo de memória.",
+    files: [{ path: "src/memory.js", reason: "Melhoria isolada.", content: "export const memoryVersion = 1;" }],
+  });
+  assert.ok(allowed.proposal);
+  const blocked = validateEvolutionProposal({
+    title: "Alterar autenticação",
+    summary: "Tentativa de mudar a autenticação.",
+    files: [{ path: "src/mcp-auth.js", reason: "Alteração não permitida.", content: "export default {};" }],
+  });
+  assert.match(blocked.error, /caminho não permitido/);
+});
+
+test("evolution application refuses to write without a dedicated GitHub token", async () => {
+  const result = await applyRepositoryProposal({}, {
+    title: "Melhorar memória",
+    summary: "Ajuste pequeno e testável no módulo de memória.",
+    files: [{ path: "src/memory.js", reason: "Melhoria isolada.", content: "export const memoryVersion = 1;" }],
+  });
+  assert.equal(result.status, 503);
+  assert.match(result.error, /GITHUB_EVOLUTION_TOKEN/);
+});
+
+
+test("study journal persists authenticated learning records with optimistic versioning", async () => {
+  const binding = memoryBinding();
+  const journalEnv = { ...env, NASH_MEMORY: binding };
+  const cookie = await login(journalEnv);
+  const headers = { origin: "https://nash.example", cookie, "content-type": "application/json" };
+  const first = await worker.fetch(req("/api/study/journal", { headers: { origin: "https://nash.example", cookie } }), journalEnv);
+  assert.equal(first.status, 200);
+  assert.deepEqual(await first.json(), { entries: [], version: 0, updatedAt: null });
+
+  const save = await worker.fetch(req("/api/study/journal", {
+    method: "POST", headers,
+    body: JSON.stringify({
+      expectedVersion: 0,
+      entry: { title: "Estudo de arquitetura", content: "OBSERVADO NO CÓDIGO: o diário usa Durable Object SQLite." },
+    }),
+  }), journalEnv);
+  assert.equal(save.status, 200);
+  const saved = await save.json();
+  assert.equal(saved.version, 1);
+  assert.equal(saved.entries.length, 1);
+  assert.equal(saved.entries[0].source, "study-engine");
+
+  const stale = await worker.fetch(req("/api/study/journal", {
+    method: "POST", headers,
+    body: JSON.stringify({ expectedVersion: 0, entry: { title: "Conflito", content: "Versão antiga." } }),
+  }), journalEnv);
+  assert.equal(stale.status, 409);
+
+  const again = await worker.fetch(req("/api/study/journal", { headers: { origin: "https://nash.example", cookie } }), journalEnv);
+  const record = await again.json();
+  assert.equal(record.version, 1);
+  assert.equal(record.entries[0].content, "OBSERVADO NO CÓDIGO: o diário usa Durable Object SQLite.");
+});
+
+test("study journal rejects unauthenticated writes and credential-like content", async () => {
+  const binding = memoryBinding();
+  const journalEnv = { ...env, NASH_MEMORY: binding };
+  const anonymous = await worker.fetch(req("/api/study/journal", {
+    method: "POST",
+    headers: { origin: "https://nash.example", "content-type": "application/json" },
+    body: JSON.stringify({ expectedVersion: 0, entry: { title: "Teste", content: "Conteúdo." } }),
+  }), journalEnv);
+  assert.equal(anonymous.status, 401);
+
+  const cookie = await login(journalEnv);
+  const secret = await worker.fetch(req("/api/study/journal", {
+    method: "POST",
+    headers: { origin: "https://nash.example", cookie, "content-type": "application/json" },
+    body: JSON.stringify({ expectedVersion: 0, entry: { title: "Segredo", content: "github_pat_123456789012345678901234567890" } }),
+  }), journalEnv);
+  assert.equal(secret.status, 400);
+});
+
+
+test("study report evaluator measures structure without claiming factual accuracy", () => {
+  const complete = [
+    "RESUMO DO ESTUDO",
+    "MAPA DO SISTEMA",
+    "O QUE NASH JÁ SABE FAZER",
+    "O QUE AINDA NÃO FAZ",
+    "EVIDÊNCIAS E NÍVEL DE CONFIANÇA",
+    "LACUNAS DE CONHECIMENTO",
+    "PLANO DE ESTUDO",
+    "PRÓXIMA MISSÃO DE EVOLUÇÃO",
+    "TESTES DE ACEITAÇÃO",
+    "AÇÕES QUE EXIGEM APROVAÇÃO HUMANA",
+    "OBSERVADO NO CÓDIGO DOCUMENTADO TESTE SIMULADO RUNTIME CONFIRMADO NÃO VERIFICADO",
+  ].join("\\n");
+  const result = evaluateStudyReport(complete);
+  assert.equal(result.score, 100);
+  assert.equal(result.status, "complete");
+  assert.equal(result.missingSections.length, 0);
+  assert.match(result.limitation, /não mede.*veracidade/i);
+
+  const incomplete = evaluateStudyReport("RESUMO DO ESTUDO");
+  assert.equal(incomplete.status, "incomplete");
+  assert.ok(incomplete.score < 80);
+  assert.ok(incomplete.missingSections.length > 0);
 });

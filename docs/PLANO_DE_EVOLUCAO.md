@@ -1,5 +1,14 @@
 # NASH — Plano de evolução
 
+## Marcos estratégicos do projeto
+
+- **Nível 1 — Concepção e identidade:** concluído como marco conceitual. Documento oficial: [Documento Fundador](DOCUMENTO_FUNDADOR_NIVEL_1.md).
+- **Nível 2 — Planejamento técnico e construção:** etapa atual. Auditar o que já existe, comparar tecnologias/custos, escolher arquitetura sustentável e evoluir o sistema existente até o NASH 0.1 funcional.
+- **Nível 3 em diante:** ainda não definido; será organizado após os resultados do Nível 2.
+
+O roadmap de capacidades 0.1–1.0 é conceitual. Não confundir esses marcos com o número de versão do pacote, interface ou servidor. A implementação deve ser avaliada por critérios de aceite, testes e validação de runtime.
+
+
 Este documento separa o que já existe do que ainda é planejamento. Nenhuma etapa futura deve ser descrita como funcional antes de passar pelos critérios de aceite.
 
 ## Estado confirmado no código
@@ -118,6 +127,33 @@ Integrar ferramentas uma por vez, começando por ações somente de leitura. Cad
 
 **Aceite:** cada descoberta deve ser reproduzível, ter fonte e método registrados, separar mock de runtime real e resultar em uma proposta pequena e revisável antes de qualquer mudança.
 
+## Fase 0.7 — NASH Study Engine
+
+**Implementação inicial na branch de desenvolvimento:**
+- O botão de auditoria passa a representar uma sessão de estudo técnico da própria arquitetura.
+- O modelo recebe um snapshot limitado e com redação de padrões conhecidos de segredos.
+- O prompt exige mapa de componentes, responsabilidades, dependências, fluxos de dados, capacidades existentes e ausentes.
+- Cada afirmação deve distinguir evidência observada no código, documentação, teste simulado, runtime confirmado e item não verificado.
+- O relatório inclui lacunas de conhecimento, plano de estudo, experimento mínimo e uma próxima missão de evolução.
+- O módulo é somente leitura; não pode alegar que executou testes, pesquisou na internet ou alterou código.
+
+**Evolução adicionada nesta branch — Diário de Aprendizagem:**
+- Armazenamento separado da memória pessoal do operador, no Durable Object SQLite já associado ao NASH.
+- Endpoint autenticado `/api/study/journal` para consultar, acrescentar e limpar registros, com controle otimista de versão e proteção same-origin nas escritas.
+- Cada sessão de estudo é registrada automaticamente quando o binding persistente está configurado.
+- As cinco entradas mais recentes são recuperadas e fornecidas ao próximo estudo como evidências não confiáveis, limitadas a 6.000 caracteres no total e sujeitas a reavaliação.
+- Cada registro guarda título, relatório, origem e data; limite de 30 registros, mantendo os mais recentes.
+- Conteúdo limitado a 6.000 caracteres por registro e rejeição de padrões conhecidos de credenciais.
+- A interface informa se o registro foi persistido ou se o armazenamento estava indisponível.
+- A interface apresenta os cinco estudos mais recentes, com data e conteúdo, e permite atualizar a consulta manualmente.
+- Cada relatório recebe uma avaliação determinística de completude: presença das dez seções esperadas e dos cinco rótulos de evidência; a pontuação e os critérios ausentes são devolvidos à interface e registrados junto ao estudo.
+- A avaliação mede somente estrutura textual; não verifica veracidade, precisão, profundidade nem qualidade técnica. Não deve ser apresentada como nota de inteligência.
+- A exclusão do diário existe na API e exige sessão autenticada, origem autorizada e versão atual; ainda não há botão dedicado na interface.
+
+**Limitações:** os relatórios são conhecimento técnico versionado, não treinamento ou alteração dos pesos do modelo. O diário ainda não faz recuperação semântica, sumarização automática nem avaliação de validade ao longo do tempo. O estudo continua limitado ao snapshot e às fontes fornecidas pelo sistema.
+
+**Aceite:** testes verificam autenticação, persistência, concorrência, rejeição de credenciais e salvamento automático; a validação real depende de executar o estudo no Preview e confirmar o registro após nova sessão.
+
 ## Limites atuais
 
 A memória persistente single-owner está implementada no código e coberta por testes com Durable Object simulado, mas ainda aguarda validação real no Preview. Ainda não existem histórico de conversa persistente, ferramentas gerais invocáveis pelo modelo, aplicação automática de patches, tarefas em segundo plano, painel de auditoria completo ou autonomia supervisionada. Existe uma integração restrita para solicitar o workflow fixo de Preview pelo GitHub Actions. Os testes automatizados usam IA e armazenamento simulados; somente o Preview pode confirmar inferência real e persistência entre sessões.
@@ -131,3 +167,18 @@ A memória persistente single-owner está implementada no código e coberta por 
 - `NASH_CONTROL_ENABLED=true` está definido exclusivamente em `previews.vars` no `wrangler.jsonc`; o workflow injeta `GITHUB_ACTIONS_TOKEN` como secret somente no Preview quando o secret do GitHub Actions existe.
 - Ainda depende de configurar `GITHUB_ACTIONS_TOKEN` (Actions: Read and write) nos GitHub Actions secrets e `NASH_PREVIEW_ENABLED=true` nas variáveis do repositório.
 - O retorno 202 não substitui a inspeção do resultado e dos logs do GitHub Actions.
+
+
+## Fase 0.8 — NASH Research Benchmark multi-provedor
+
+- Corpus versionado com sete tarefas em português e rubricas de avaliação humana.
+- Executor local com adaptadores para OpenAI Responses API, Anthropic Messages API e Gemini Interactions API.
+- Mesma bateria, instrução de sistema e limite de saída; chamadas sequenciais e resultados identificados por provedor, modelo e caso.
+- Coleta latência observada e uso de tokens reportado pelas APIs.
+- Custo é estimado somente quando taxas USD por milhão de tokens e data ISO são fornecidas explicitamente por modelo; sem isso permanece nulo. Qualidade não recebe pontuação automática.
+- Chaves, IDs de modelos e taxas de preços ficam em variáveis de ambiente locais, nunca no frontend, no repositório ou no relatório.
+- O relatório exportado inclui rubricas e campos vazios de avaliação humana por resposta; comando offline calcula médias ponderadas por provedor e sinaliza falhas críticas observadas.
+- Dry-run por padrão; execução real exige confirmação explícita na linha de comando.
+- Testes com mocks verificam os contratos dos três adaptadores e a não exposição de credenciais.
+
+**Aceite:** dry-run não faz chamadas externas; testes automatizados validam os adaptadores simulados; um benchmark real só será considerado concluído depois de executado com credenciais autorizadas e avaliação humana das respostas.

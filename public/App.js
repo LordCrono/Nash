@@ -4,6 +4,34 @@ document.addEventListener("DOMContentLoaded", () => {
   const appContent = byId("app-content"), loginError = byId("login-error"), logout = byId("logout-button");
   const form = byId("chat-form"), input = byId("user-input"), messages = byId("messages");
   const notice = document.querySelector(".notice");
+  const installHint = byId("install-hint");
+  const installCopy = byId("install-copy");
+  const installButton = byId("install-app");
+  let deferredInstallPrompt = null;
+  const standalone = window.matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
+  if (installHint && !standalone) {
+    const ios = /iphone|ipad|ipod/i.test(navigator.userAgent);
+    installHint.hidden = false;
+    if (ios) {
+      installCopy.textContent = "No iPhone: abra este endereço no Safari, toque em Compartilhar e escolha Adicionar à Tela de Início.";
+    } else {
+      installCopy.textContent = "Adicione o NASH à tela inicial ou instale pelo navegador para abrir em uma janela própria.";
+    }
+  }
+  window.addEventListener("beforeinstallprompt", event => {
+    event.preventDefault();
+    deferredInstallPrompt = event;
+    if (installButton) installButton.hidden = false;
+  });
+  if (installButton) installButton.addEventListener("click", async () => {
+    if (!deferredInstallPrompt) return;
+    deferredInstallPrompt.prompt();
+    const choice = await deferredInstallPrompt.userChoice;
+    deferredInstallPrompt = null;
+    installButton.hidden = true;
+    if (installCopy) installCopy.textContent = choice.outcome === "accepted" ? "NASH instalado." : "Você pode instalar pelo menu do navegador quando quiser.";
+  });
+  window.addEventListener("appinstalled", () => { if (installHint) installHint.hidden = true; });
   const providerSelect = byId("ai-provider");
   if (!loginForm || !password || !loginPanel || !appContent || !form || !input || !messages) {
     console.error("NASH: elementos essenciais da interface não encontrados."); return;
@@ -13,9 +41,54 @@ document.addEventListener("DOMContentLoaded", () => {
     loginPanel.hidden = false; appContent.hidden = true; loginError.textContent = message;
     password.value = ""; password.focus();
   }
+  async function loadStudyJournal() {
+    const status = byId("study-journal-status");
+    const entriesNode = byId("study-journal-entries");
+    if (!status || !entriesNode) return;
+    status.textContent = "Carregando os estudos registrados...";
+    try {
+      const response = await fetch("/api/study/journal", { credentials: "same-origin" });
+      const data = await response.json();
+      if (response.status === 401) { showLogin("Sua sessão expirou. Entre novamente."); return; }
+      if (!response.ok) throw new Error(data.error || "Não foi possível consultar o diário.");
+      const entries = Array.isArray(data.entries) ? data.entries.slice().reverse() : [];
+      entriesNode.replaceChildren();
+      if (!entries.length) {
+        status.textContent = "Nenhum estudo registrado ainda. Use “Estudar minha própria arquitetura” para iniciar o diário.";
+        return;
+      }
+      status.textContent = entries.length + " estudo(s) salvo(s) · versão " + data.version + ". Os mais recentes aparecem primeiro.";
+      for (const entry of entries.slice(0, 5)) {
+        const article = document.createElement("article");
+        article.className = "study-entry";
+        const heading = document.createElement("h4");
+        heading.textContent = typeof entry.title === "string" ? entry.title : "Estudo sem título";
+        const date = document.createElement("time");
+        date.className = "study-entry-date";
+        if (typeof entry.createdAt === "string" && Number.isFinite(Date.parse(entry.createdAt))) {
+          date.dateTime = entry.createdAt;
+          date.textContent = new Date(entry.createdAt).toLocaleString("pt-BR");
+        } else {
+          date.textContent = "Data não informada";
+        }
+        const body = document.createElement("pre");
+        body.className = "study-entry-content";
+        body.textContent = typeof entry.content === "string" ? entry.content : "";
+        article.append(heading, date, body);
+        entriesNode.append(article);
+      }
+    } catch (error) {
+      status.textContent = error.message || "Falha ao carregar o diário.";
+    }
+  }
+
+  const refreshStudyJournal = byId("study-journal-refresh");
+  if (refreshStudyJournal) refreshStudyJournal.addEventListener("click", loadStudyJournal);
+
   function showApp() {
     loginPanel.hidden = true; appContent.hidden = false; loginError.textContent = ""; input.focus();
     loadMemory();
+    loadStudyJournal();
   }
   function addMessage(content, role) {
     const node = document.createElement("div");
@@ -62,7 +135,15 @@ document.addEventListener("DOMContentLoaded", () => {
       if (response.status === 401) { showLogin("Sua sessão expirou. Entre novamente."); return; }
       if (!response.ok) throw new Error(data.error || "Não foi possível obter uma resposta.");
       history.push({ role: "assistant", content: data.reply }); addMessage(data.reply, "assistant");
-      if (notice) notice.textContent = "Conectado ao NASH CORE · " + (data.provider || "cloudflare").toUpperCase() + " · " + data.model;
+      if (notice) {
+        const memory = data.memory;
+        const memoryLabel = memory?.state === "loaded"
+          ? "MEMÓRIA CARREGADA · v" + memory.version
+          : memory?.state === "empty"
+            ? "MEMÓRIA VAZIA"
+            : "MEMÓRIA INDISPONÍVEL";
+        notice.textContent = "Conectado ao NASH CORE · " + (data.provider || "cloudflare").toUpperCase() + " · " + data.model + " · " + memoryLabel;
+      }
     } catch (error) {
       addMessage(error.message || "Falha de conexão. Tente novamente.", "assistant");
       if (notice) notice.textContent = "Não foi possível conectar à IA.";
@@ -161,7 +242,7 @@ document.addEventListener("DOMContentLoaded", () => {
     inspectButton.addEventListener("click", async () => {
       inspectButton.disabled = true;
       evolverOutput.hidden = false;
-      evolverOutput.textContent = "NASH EVOLVER está lendo a estrutura do repositório...";
+      evolverOutput.textContent = "NASH STUDY ENGINE está estudando a arquitetura, os fluxos e as evidências do repositório...";
       try {
         const response = await fetch("/api/evolution/inspect", {
           method: "POST", credentials: "same-origin",
@@ -171,7 +252,12 @@ document.addEventListener("DOMContentLoaded", () => {
         const data = await response.json();
         if (response.status === 401) { showLogin("Sua sessão expirou. Entre novamente."); return; }
         if (!response.ok) throw new Error(data.error || "Não foi possível analisar o projeto.");
-        evolverOutput.textContent = data.report + "\n\nArquivos analisados: " + data.filesAnalyzed + " · Branch: " + data.branch + " · Modelo: " + data.model;
+        const evaluation = data.evaluation;
+        const evaluationSummary = evaluation
+          ? "\\nAvaliação estrutural: " + evaluation.score + "% · " + evaluation.passed + "/" + evaluation.total + " critérios · " + (evaluation.status === "complete" ? "estrutura completa" : "estrutura incompleta") + ".\\nAtenção: a pontuação não verifica a veracidade das afirmações."
+          : "\\nAvaliação estrutural indisponível.";
+        evolverOutput.textContent = data.report + "\\n\\nEstudo concluído · Arquivos analisados: " + data.filesAnalyzed + " · Estudos anteriores consultados: " + (data.priorStudiesUsed || 0) + " · Branch: " + data.branch + " · Modelo: " + data.model + evaluationSummary + (data.journal?.saved ? "\\nDiário de aprendizagem: registro salvo (versão " + data.journal.version + ")." : "\\nDiário de aprendizagem: não foi possível salvar — " + (data.journal?.error || "estado não informado"));
+        loadStudyJournal();
       } catch (error) {
         evolverOutput.textContent = error.message || "Falha ao executar a análise.";
       } finally {
@@ -183,6 +269,8 @@ document.addEventListener("DOMContentLoaded", () => {
 
   const proposeButton = byId("evolver-propose");
   const goalInput = byId("evolver-goal");
+  const applyButton = byId("evolver-apply");
+  let pendingProposal = null;
   if (proposeButton && goalInput && evolverOutput) {
     proposeButton.addEventListener("click", async () => {
       const goal = goalInput.value.trim();
@@ -204,6 +292,8 @@ document.addEventListener("DOMContentLoaded", () => {
         const data = await response.json();
         if (response.status === 401) { showLogin("Sua sessão expirou. Entre novamente."); return; }
         if (!response.ok) throw new Error(data.error || "Não foi possível gerar a proposta.");
+        pendingProposal = data.proposal;
+        if (applyButton) applyButton.hidden = !pendingProposal.files.length;
         evolverOutput.textContent = [
           "PROPOSTA: " + data.proposal.title,
           data.proposal.summary,
@@ -213,6 +303,8 @@ document.addEventListener("DOMContentLoaded", () => {
           ...data.proposal.files.map(file => "\n===== " + file.path + " =====\n" + file.reason + "\n\n" + file.content),
         ].join("\n");
       } catch (error) {
+        pendingProposal = null;
+        if (applyButton) applyButton.hidden = true;
         evolverOutput.textContent = error.message || "Falha ao gerar proposta.";
       } finally {
         proposeButton.disabled = false;
@@ -220,6 +312,83 @@ document.addEventListener("DOMContentLoaded", () => {
     });
   }
 
+  if (applyButton && evolverOutput) {
+    applyButton.addEventListener("click", async () => {
+      if (!pendingProposal || !pendingProposal.files?.length) return;
+      if (!window.confirm("Criar uma branch isolada e abrir um PR em rascunho com esta proposta? Nenhum merge ou deploy de produção será feito.")) return;
+      applyButton.disabled = true;
+      evolverOutput.textContent += "\n\nNASH está criando uma branch isolada...";
+      try {
+        const response = await fetch("/api/evolution/apply", {
+          method: "POST", credentials: "same-origin",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ proposal: pendingProposal }),
+        });
+        const data = await response.json();
+        if (response.status === 401) { showLogin("Sua sessão expirou. Entre novamente."); return; }
+        if (!response.ok) throw new Error(data.error || "Não foi possível aplicar a proposta.");
+        pendingProposal = null;
+        applyButton.hidden = true;
+        evolverOutput.textContent += "\nBRANCH CRIADA: " + data.branch +
+          "\nCommit: " + data.commit +
+          "\nPull request: " + (data.pullRequest?.url || "Não foi possível abrir automaticamente. Use: " + data.compareUrl) +
+          "\nProdução alterada: NÃO\nStatus: aguardando CI e revisão humana.";
+      } catch (error) {
+        evolverOutput.textContent += "\nFalha: " + (error.message || "erro desconhecido");
+      } finally {
+        applyButton.disabled = false;
+      }
+    });
+  }
+
+
+  const executeButton = byId("evolver-execute");
+  if (executeButton && goalInput && evolverOutput) {
+    executeButton.addEventListener("click", async () => {
+      const goal = goalInput.value.trim();
+      if (!goal) {
+        evolverOutput.hidden = false;
+        evolverOutput.textContent = "Descreva a missão que o NASH deve executar.";
+        goalInput.focus();
+        return;
+      }
+      if (!window.confirm("Autorizar o NASH a analisar seu código, implementar esta missão nos arquivos permitidos e abrir um Pull Request em rascunho? Nada será integrado nem publicado em produção.")) return;
+      executeButton.disabled = true;
+      if (proposeButton) proposeButton.disabled = true;
+      if (applyButton) applyButton.hidden = true;
+      evolverOutput.hidden = false;
+      evolverOutput.textContent = "MISSÃO AUTORIZADA. NASH está analisando o projeto, desenvolvendo a mudança e preparando uma branch isolada...";
+      try {
+        const response = await fetch("/api/evolution/execute", {
+          method: "POST", credentials: "same-origin",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ goal }),
+        });
+        const data = await response.json();
+        if (response.status === 401) { showLogin("Sua sessão expirou. Entre novamente."); return; }
+        if (!response.ok) throw new Error(data.error || "NASH não conseguiu executar a missão.");
+        evolverOutput.textContent = [
+          "MISSÃO EXECUTADA PELO NASH",
+          "Proposta: " + data.proposal.title,
+          data.proposal.summary,
+          "Arquivos modificados:",
+          ...data.proposal.files.map(file => "- " + file.path + ": " + file.reason),
+          "Branch: " + data.branch,
+          "Commit: " + data.commit,
+          "Pull request: " + (data.pullRequest?.url || data.compareUrl),
+          "CI obrigatório: SIM",
+          "Revisão humana obrigatória: SIM",
+          "Merge realizado: NÃO",
+          "Produção alterada: NÃO",
+        ].join("\n");
+      } catch (error) {
+        evolverOutput.textContent = "MISSÃO NÃO CONCLUÍDA\n" + (error.message || "Falha desconhecida. Nenhuma publicação foi realizada.");
+      } finally {
+        executeButton.disabled = false;
+        if (proposeButton) proposeButton.disabled = false;
+      }
+    });
+  }
 
   const previewButton = byId("preview-deploy");
   if (previewButton) {
@@ -252,5 +421,8 @@ document.addEventListener("DOMContentLoaded", () => {
     });
   }
 
+  if ("serviceWorker" in navigator && window.isSecureContext) {
+    navigator.serviceWorker.register("/sw.js").catch(error => console.warn("NASH: instalação offline indisponível.", error));
+  }
   checkSession(); console.log("NASH CORE: interface autenticada carregada.");
 });

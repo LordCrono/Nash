@@ -213,3 +213,45 @@ O mesmo conjunto de prompts deve ser aplicado a cada provedor, sem alterar a for
 ---
 
 **Princípio operacional:** nenhuma descoberta vira mudança automaticamente. Primeiro evidência, depois experimento, depois proposta, revisão e aprovação.
+
+
+## Fase 0.8 — Executor local de benchmark multi-provedor
+
+**Implementação na branch de desenvolvimento:**
+- Criado `src/research-benchmark.js`, com adaptadores separados para OpenAI Responses API, Anthropic Messages API e Gemini Interactions API.
+- Criado `scripts/run-research-benchmark.js` e comando `npm run research:benchmark`.
+- Os três provedores recebem o mesmo corpus versionado, a mesma instrução de sistema e um limite de saída equivalente; as chamadas são sequenciais para reduzir concorrência e facilitar auditoria.
+- O resultado registra provedor, modelo configurado, ID do caso, estado, latência observada, texto de saída e tokens de entrada/saída quando informados pela API.
+- O custo estimado é opcional e exige taxas explícitas por milhão de tokens e data de referência, específicas para o modelo: `NASH_OPENAI_INPUT_USD_PER_MILLION`, `NASH_OPENAI_OUTPUT_USD_PER_MILLION`, `NASH_OPENAI_PRICING_DATE`; equivalentes `NASH_CLAUDE_...` e `NASH_GEMINI_...`. Sem taxas completas e data ISO, o custo permanece `null`. A estimativa não inclui descontos, cache ou encargos adicionais.
+- A avaliação de qualidade continua humana, usando as rubricas do corpus. O executor não inventa uma nota de qualidade.
+- O Gemini usa `steps` para a saída e `usage.total_input_tokens/total_output_tokens` para uso; OpenAI e Anthropic usam `usage`.
+- Nenhuma chave é escrita no relatório, exibida em erros ou solicitada pelo chat. As credenciais e os IDs dos modelos são lidos somente de variáveis de ambiente locais.
+- O modo padrão é dry-run e não faz chamadas externas. A execução real exige os dois argumentos explícitos `--run --confirm-cost`; chamadas reais podem gerar cobrança conforme a conta e o modelo.
+- Pode-se restringir os provedores com `--providers=openai,claude,gemini` e salvar o relatório com `--output=CAMINHO_NOVO.json`; o arquivo não é sobrescrito.
+
+**Variáveis locais esperadas:**
+- OpenAI: `OPENAI_API_KEY` e `NASH_OPENAI_MODEL`.
+- Anthropic: `ANTHROPIC_API_KEY` e `NASH_CLAUDE_MODEL`.
+- Gemini: `GEMINI_API_KEY` e `NASH_GEMINI_MODEL`.
+- Para estimativa opcional de custo, informar taxas e data ISO específicas do modelo:
+  - OpenAI: `NASH_OPENAI_INPUT_USD_PER_MILLION`, `NASH_OPENAI_OUTPUT_USD_PER_MILLION`, `NASH_OPENAI_PRICING_DATE`.
+  - Anthropic: `NASH_CLAUDE_INPUT_USD_PER_MILLION`, `NASH_CLAUDE_OUTPUT_USD_PER_MILLION`, `NASH_CLAUDE_PRICING_DATE`.
+  - Gemini: `NASH_GEMINI_INPUT_USD_PER_MILLION`, `NASH_GEMINI_OUTPUT_USD_PER_MILLION`, `NASH_GEMINI_PRICING_DATE`.
+  - Não usar taxas sem fonte e data verificáveis; a estimativa não contempla cache, descontos ou encargos adicionais.
+- O relatório inclui as rubricas de cada caso e campos vazios `humanEvaluation.scores` e `humanEvaluation.criticalFailuresObserved` em cada resposta concluída. Preencha as notas de 1 a 5 por ID de critério e liste somente falhas críticas observadas exatamente como descritas no corpus.
+- O comando offline `npm run research:benchmark -- --score=ARQUIVO.json` calcula a média ponderada de cada caso (nota de 1 a 5 multiplicada pelo peso do critério, dividida pela soma dos pesos), depois calcula a média dos casos pontuados por provedor. Lista casos sem nota, rejeita IDs de critério/falhas desconhecidos e sinaliza falhas críticas; não faz chamadas externas. Falha crítica fica destacada separadamente e não é escondida pela média numérica.
+
+**Comandos:**
+- Simulação segura: `npm run research:benchmark`.
+- Pontuação humana offline de um relatório preenchido: `npm run research:benchmark -- --score=ARQUIVO.json`.
+- Execução real, somente após configurar as variáveis e decidir aceitar o possível custo: `npm run research:benchmark -- --run --confirm-cost`.
+
+**Validação:** testes automatizados usam respostas simuladas para verificar contratos HTTP, extração de texto e tokens, proteção contra exposição de chaves, IDs de modelo inválidos, provedores sem configuração e execução comparável do mesmo corpus. Esses testes não comprovam disponibilidade de credenciais, acesso aos modelos nem runtime externo.
+
+### Referências oficiais dos contratos HTTP
+- OpenAI Responses API: https://developers.openai.com/api/reference/resources/responses/methods/create
+- Anthropic Messages API: https://platform.claude.com/docs/en/api/messages/create
+- Gemini Interactions API: https://ai.google.dev/gemini-api/docs/interactions-overview
+- Gemini modelos e IDs: https://ai.google.dev/gemini-api/docs/models
+
+Os IDs de modelo são configurados pelo operador; o benchmark não presume que um nome de modelo permaneça disponível nem seleciona um modelo pago automaticamente.

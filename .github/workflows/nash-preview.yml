@@ -3,14 +3,14 @@ name: NASH Preview
 on:
   push:
     branches:
-      - feat/nash-evolver-foundation
+      - feat/nash-chatgpt-mcp
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: nash-preview-evolver
+  group: nash-preview-mcp
   cancel-in-progress: false
 
 jobs:
@@ -46,8 +46,9 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
-          npx wrangler preview --config wrangler.jsonc --name nash-preview-evolver --worker-name nash --ignore-base-config --json | tee preview-output.json
-          PREVIEW_URL="$(grep -Eo 'https://[A-Za-z0-9.-]+\.workers\.dev' preview-output.json | tail -n 1 || true)"
+          npx wrangler preview --config wrangler.jsonc --name nash-preview-mcp --worker-name nash --ignore-base-config --json | tee preview-output.json
+          PREVIEW_URL="$(grep -Eo 'https://[A-Za-z0-9.-]+\.workers\.dev' preview-output.json | head -n 1 || true)"
+          echo "NASH_PREVIEW_URL=$PREVIEW_URL" >> "$GITHUB_ENV"
           if [ -z "$PREVIEW_URL" ]; then
             echo "::error::Wrangler did not return a recognizable Preview URL."
             exit 1
@@ -57,8 +58,8 @@ jobs:
             echo
             echo "Preview URL: $PREVIEW_URL"
             echo
-            echo "Worker: nash · Preview: nash-preview-evolver"
-            echo "Branch: feat/nash-evolver-foundation"
+            echo "Worker: nash · Preview: nash-preview-mcp"
+            echo "Branch: feat/nash-chatgpt-mcp"
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Configure isolated Preview secrets
@@ -71,11 +72,109 @@ jobs:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           GITHUB_READ_TOKEN: ${{ secrets.GITHUB_READ_TOKEN }}
           GITHUB_ACTIONS_TOKEN: ${{ secrets.GITHUB_ACTIONS_TOKEN }}
+          GITHUB_EVOLUTION_TOKEN: ${{ secrets.GITHUB_EVOLUTION_TOKEN }}
         run: |
-          printf '%s' "$NASH_LOGIN_PASSWORD" | npx wrangler preview secret put NASH_LOGIN_PASSWORD --name nash-preview-evolver --worker-name nash --config wrangler.jsonc
-          openssl rand -hex 32 | npx wrangler preview secret put NASH_SESSION_SECRET --name nash-preview-evolver --worker-name nash --config wrangler.jsonc
-          if [ -n "$GITHUB_READ_TOKEN" ]; then printf '%s' "$GITHUB_READ_TOKEN" | npx wrangler preview secret put GITHUB_READ_TOKEN --name nash-preview-evolver --worker-name nash --config wrangler.jsonc; fi
-          if [ -n "$GITHUB_ACTIONS_TOKEN" ]; then printf '%s' "$GITHUB_ACTIONS_TOKEN" | npx wrangler preview secret put GITHUB_ACTIONS_TOKEN --name nash-preview-evolver --worker-name nash --config wrangler.jsonc; fi
-          if [ -n "$OPENAI_API_KEY" ]; then printf '%s' "$OPENAI_API_KEY" | npx wrangler preview secret put OPENAI_API_KEY --name nash-preview-evolver --worker-name nash --config wrangler.jsonc; fi
-          if [ -n "$ANTHROPIC_API_KEY" ]; then printf '%s' "$ANTHROPIC_API_KEY" | npx wrangler preview secret put ANTHROPIC_API_KEY --name nash-preview-evolver --worker-name nash --config wrangler.jsonc; fi
-          if [ -n "$GEMINI_API_KEY" ]; then printf '%s' "$GEMINI_API_KEY" | npx wrangler preview secret put GEMINI_API_KEY --name nash-preview-evolver --worker-name nash --config wrangler.jsonc; fi
+          set -euo pipefail
+          put_preview_secret() {
+            local secret_name="$1"
+            local secret_value="$2"
+            local output
+            output="$(printf '%s' "$secret_value" | npx wrangler preview secret put "$secret_name" --name nash-preview-mcp --worker-name nash --config wrangler.jsonc 2>&1)"
+            printf '%s\n' "$output"
+            local deployed_url
+            deployed_url="$(printf '%s\n' "$output" | grep -Eo 'https://[A-Za-z0-9.-]+\.workers\.dev' | tail -n 1 || true)"
+            if [ -n "$deployed_url" ]; then
+              NASH_PREVIEW_URL="$deployed_url"
+              export NASH_PREVIEW_URL
+              echo "NASH_PREVIEW_URL=$NASH_PREVIEW_URL" >> "$GITHUB_ENV"
+            fi
+          }
+
+          put_preview_secret NASH_LOGIN_PASSWORD "$NASH_LOGIN_PASSWORD"
+          SESSION_SECRET="$(openssl rand -hex 32)"
+          put_preview_secret NASH_SESSION_SECRET "$SESSION_SECRET"
+          if [ -n "$GITHUB_READ_TOKEN" ]; then put_preview_secret GITHUB_READ_TOKEN "$GITHUB_READ_TOKEN"; fi
+          if [ -n "$GITHUB_ACTIONS_TOKEN" ]; then put_preview_secret GITHUB_ACTIONS_TOKEN "$GITHUB_ACTIONS_TOKEN"; fi
+          if [ -n "$GITHUB_EVOLUTION_TOKEN" ]; then put_preview_secret GITHUB_EVOLUTION_TOKEN "$GITHUB_EVOLUTION_TOKEN"; fi
+          if [ -n "$OPENAI_API_KEY" ]; then put_preview_secret OPENAI_API_KEY "$OPENAI_API_KEY"; fi
+          if [ -n "$ANTHROPIC_API_KEY" ]; then put_preview_secret ANTHROPIC_API_KEY "$ANTHROPIC_API_KEY"; fi
+          if [ -n "$GEMINI_API_KEY" ]; then put_preview_secret GEMINI_API_KEY "$GEMINI_API_KEY"; fi
+          echo "Final Preview URL: $NASH_PREVIEW_URL"
+
+      - name: Smoke test deployed NASH and PWA
+        env:
+          NASH_LOGIN_PASSWORD: ${{ secrets.NASH_LOGIN_PASSWORD }}
+        run: |
+          node --input-type=module <<'NODE'
+          const base = process.env.NASH_PREVIEW_URL;
+          const healthResponse = await fetch(base + "/api/health");
+          if (!healthResponse.ok) throw new Error("NASH health endpoint failed: " + healthResponse.status);
+          const health = await healthResponse.json();
+          if (health.status !== "online" || !health.aiConfigured || !health.authConfigured || !health.memoryConfigured) {
+            throw new Error("NASH Preview bindings are incomplete: " + JSON.stringify(health));
+          }
+
+          const manifestResponse = await fetch(base + "/manifest.webmanifest");
+          if (!manifestResponse.ok) throw new Error("PWA manifest failed: " + manifestResponse.status);
+          const manifest = await manifestResponse.json();
+          if (manifest.display !== "standalone" || !manifest.icons?.some(icon => icon.src === "/icons/nash-192.png") || !manifest.icons?.some(icon => icon.src === "/icons/nash-512.png")) {
+            throw new Error("PWA manifest is incomplete.");
+          }
+
+          const workerResponse = await fetch(base + "/sw.js");
+          if (!workerResponse.ok) throw new Error("Service worker failed: " + workerResponse.status);
+          const worker = await workerResponse.text();
+          for (const required of ['/api/', '/mcp', '/.well-known/']) {
+            if (!worker.includes(required)) throw new Error("Service worker cache exclusion missing: " + required);
+          }
+
+          const loginResponse = await fetch(base + "/api/login", {
+            method: "POST",
+            headers: { "content-type": "application/json", origin: base },
+            body: JSON.stringify({ password: process.env.NASH_LOGIN_PASSWORD })
+          });
+          if (!loginResponse.ok) throw new Error("Preview login failed: " + loginResponse.status);
+          const cookies = loginResponse.headers.getSetCookie?.() || [];
+          const cookie = cookies.map(value => value.split(";")[0]).join("; ");
+          if (!cookie) throw new Error("Preview login did not issue a session cookie.");
+
+          const sessionBase = new URL(loginResponse.url).origin;
+          const sessionResponse = await fetch(sessionBase + "/api/session", { headers: { cookie } });
+          if (!sessionResponse.ok) throw new Error("Preview session validation failed: " + sessionResponse.status);
+          const session = await sessionResponse.json();
+          if (!session.authenticated) throw new Error("Preview session cookie was not accepted.");
+
+          const memoryResponse = await fetch(sessionBase + "/api/memory", { headers: { cookie } });
+          if (!memoryResponse.ok) throw new Error("Durable Object memory read failed: " + memoryResponse.status);
+          const memory = await memoryResponse.json();
+          if (typeof memory.content !== "string" || !Number.isSafeInteger(memory.version)) {
+            throw new Error("Durable Object memory returned an invalid record.");
+          }
+
+          const marker = "NASH_PREVIEW_SMOKE_" + crypto.randomUUID();
+          const saveResponse = await fetch(base + "/api/memory", {
+            method: "PUT",
+            headers: { "content-type": "application/json", origin: base, cookie },
+            body: JSON.stringify({ content: marker, expectedVersion: memory.version })
+          });
+          if (!saveResponse.ok) throw new Error("Preview memory write failed: " + saveResponse.status);
+
+          const freshLoginResponse = await fetch(base + "/api/login", {
+            method: "POST",
+            headers: { "content-type": "application/json", origin: base },
+            body: JSON.stringify({ password: process.env.NASH_LOGIN_PASSWORD })
+          });
+          if (!freshLoginResponse.ok) throw new Error("Fresh Preview login failed: " + freshLoginResponse.status);
+          const freshCookies = freshLoginResponse.headers.getSetCookie?.() || [];
+          const freshCookie = freshCookies.map(value => value.split(";")[0]).join("; ");
+          if (!freshCookie || freshCookie === cookie) throw new Error("Fresh login did not issue an independent session.");
+          const freshSessionResponse = await fetch(base + "/api/session", { headers: { cookie: freshCookie } });
+          if (!freshSessionResponse.ok) throw new Error("Fresh Preview session validation failed: " + freshSessionResponse.status);
+
+          const freshMemoryResponse = await fetch(base + "/api/memory", { headers: { cookie: freshCookie } });
+          if (!freshMemoryResponse.ok) throw new Error("Fresh-session memory read failed: " + freshMemoryResponse.status);
+          const freshMemory = await freshMemoryResponse.json();
+          if (!freshMemory.content.includes(marker)) throw new Error("Memory was not recovered in a separate authenticated session.");
+
+          console.log("NASH Preview smoke test passed: health, AI/auth/memory bindings, PWA shell, login, memory write, and fresh-session recovery.");
+          NODE

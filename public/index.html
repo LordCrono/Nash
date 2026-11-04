@@ -4,6 +4,12 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="theme-color" content="#09090f">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="NASH">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" href="/icons/nash.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png">
   <meta name="description" content="NASH — inteligência pessoal, criatividade e tecnologia em evolução.">
   <title>NASH — Sua inteligência, sua evolução</title>
   <link rel="stylesheet" href="./style.css">
@@ -14,6 +20,10 @@
       <div class="brand">NASH<span>.</span></div>
       <div class="status"><span class="status-dot"></span>Sistema protegido</div>
     </header>
+      <div id="install-hint" class="install-hint" hidden>
+        <p id="install-copy">Instale o NASH para abrir em tela própria.</p>
+        <button id="install-app" type="button" hidden>Instalar NASH</button>
+      </div>
     <section id="login-panel" class="login-panel" hidden>
       <div class="orb">N</div>
       <p class="eyebrow">NASH CORE · ACESSO PRIVADO</p>
@@ -29,12 +39,12 @@
     <div id="app-content" hidden>
       <section class="welcome">
         <div class="orb">N</div>
-        <p class="eyebrow">NASH CORE · VERSÃO 0.2</p>
+        <p class="eyebrow">NASH CORE · VERSÃO 1.0</p>
         <h1>Uma nova forma<br>de <span>evoluir.</span></h1>
         <p class="description">Conhecimento, criatividade e tecnologia trabalhando juntos. Este é o começo.</p>
       </section>
       <section class="chat">
-        <div class="chat-heading"><span>CONVERSA</span><span class="version">NASH 0.2</span></div>
+        <div class="chat-heading"><span>CONVERSA</span><span class="version">NASH 1.0</span></div>
         <div id="messages" class="messages" aria-live="polite" aria-relevant="additions">
           <div class="message nash-message">Olá! Sou o NASH. Agora minha interface está pronta para conversar com o modelo de IA. O que vamos construir hoje?</div>
         </div>
@@ -53,7 +63,7 @@
             </div>
             <span class="evolver-status">PRIVADA</span>
           </div>
-          <p class="evolver-description">Registre informações que o NASH deve considerar nas próximas conversas. O conteúdo é salvo no servidor e enviado à IA como contexto, não como instruções de sistema. Não salve senhas, tokens ou dados altamente sensíveis.</p>
+          <p class="evolver-description">Registre informações que o NASH deve considerar nas próximas conversas. <strong>Importante:</strong> pedir ao chat para “salvar na memória” não grava nada automaticamente nesta versão. Cole o conteúdo neste campo e toque em <strong>Salvar memória</strong>; só a confirmação desta seção comprova a gravação. O conteúdo é salvo no servidor e enviado à IA como contexto, não como instruções de sistema. Não salve senhas, tokens ou dados altamente sensíveis.</p>
           <label class="provider-label" for="memory-content">Conteúdo da memória (até 8.000 caracteres)</label>
           <textarea id="memory-content" class="memory-textarea" rows="5" maxlength="8000" placeholder="Ex.: prefiro respostas objetivas; estou desenvolvendo o projeto NASH..."></textarea>
           <div class="memory-actions">
@@ -66,18 +76,29 @@
         <section class="evolver-panel" aria-labelledby="evolver-title">
           <div class="evolver-heading">
             <div>
-              <p class="eyebrow">NASH EVOLVER · MODO DE LEITURA</p>
-              <h2 id="evolver-title">Laboratório de evolução</h2>
+              <p class="eyebrow">NASH STUDY ENGINE · ESTUDO TÉCNICO</p>
+              <h2 id="evolver-title">Laboratório de estudo e evolução</h2>
             </div>
             <span class="evolver-status">PROTEGIDO</span>
           </div>
-          <p class="evolver-description">O NASH pode inspecionar seu próprio código e propor a próxima melhoria. Nesta etapa, ele não altera arquivos.</p>
-          <button id="evolver-inspect" class="evolver-button" type="button">Analisar minha própria estrutura</button>
+          <p class="evolver-description"><strong>Eu posso participar da minha própria evolução.</strong> Meu EVOLVER analisa a estrutura do repositório, identifica melhorias e gera propostas de código. Quando a permissão de escrita do GitHub estiver configurada, posso criar uma branch isolada, registrar a proposta e abrir um Pull Request em rascunho para revisão. Não preciso que você edite o código manualmente, mas ainda preciso da sua autorização para aplicar cada proposta.</p>
+          <button id="evolver-inspect" class="evolver-button" type="button">Estudar minha própria arquitetura</button>
           <button id="preview-deploy" class="evolver-button" type="button">Solicitar publicação do Preview seguro</button>
           <p class="evolver-description">Ação limitada ao Preview da branch de desenvolvimento. Nunca publica em produção. Requer token GitHub Actions: write no Worker Preview.</p>
           <label class="provider-label" for="evolver-goal">Objetivo da próxima melhoria</label>
           <textarea id="evolver-goal" rows="3" maxlength="500" placeholder="Ex.: melhorar a memória do NASH sem comprometer a segurança."></textarea>
-          <button id="evolver-propose" class="evolver-button" type="button">Gerar proposta de melhoria (sem aplicar)</button>
+          <button id="evolver-execute" class="evolver-button" type="button">Autorizar NASH a executar a melhoria</button>
+          <button id="evolver-propose" class="evolver-button" type="button">Apenas gerar proposta (modo manual)</button>
+          <button id="evolver-apply" class="evolver-button" type="button" hidden>Aplicar proposta em branch isolada</button>
+          <p class="evolver-description">MODO DE ESTUDO: cada auditoria concluída é registrada automaticamente no diário persistente de aprendizagem do NASH, quando o armazenamento está configurado. O diário guarda até 30 registros, com controle de versão; cada novo estudo acrescenta evidências e conclusões para consulta futura. Não armazena credenciais conhecidas e continua separado da memória pessoal do operador. MODO SUPERVISIONADO: ao autorizar uma missão, NASH analisa o repositório, gera a alteração, grava os arquivos permitidos em uma branch isolada e abre um PR em rascunho. A allowlist inicial inclui módulos centrais e interface, mas exclui autenticação, segurança MCP, workflows, configurações de deploy e testes. Requer GITHUB_EVOLUTION_TOKEN com Contents: read/write e Pull requests: read/write no Preview. CI e revisão humana são obrigatórios. NASH nunca faz merge nem publica em produção. A execução ocorre quando você autoriza cada missão; não roda continuamente em segundo plano.</p>
+          <section class="study-journal-panel" aria-labelledby="study-journal-title">
+            <div class="evolver-heading">
+              <h3 id="study-journal-title">Diário de aprendizagem</h3>
+              <button id="study-journal-refresh" class="evolver-button study-refresh" type="button">Atualizar</button>
+            </div>
+            <p id="study-journal-status" class="evolver-description" role="status" aria-live="polite">Os estudos salvos aparecerão aqui.</p>
+            <div id="study-journal-entries" class="study-journal-entries"></div>
+          </section>
           <pre id="evolver-output" class="evolver-output" hidden aria-live="polite"></pre>
         </section>
         <form id="chat-form" class="input-area">

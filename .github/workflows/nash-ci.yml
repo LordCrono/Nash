@@ -4,9 +4,13 @@ on:
   push:
     branches:
       - feat/nash-evolver-foundation
+      - feat/nash-chatgpt-mcp
+      - "nash/evolution/**"
   pull_request:
     branches:
       - feat/session-auth
+      - feat/nash-evolver-foundation
+      - feat/nash-chatgpt-mcp
   workflow_dispatch:
 
 permissions:

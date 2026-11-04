@@ -1,0 +1,55 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+
+const read = path => readFile(new URL(path, import.meta.url), "utf8");
+const readBytes = path => readFile(new URL(path, import.meta.url));
+
+test("PWA manifest defines a standalone cloud app and icons", async () => {
+  const manifest = JSON.parse(await read("../public/manifest.webmanifest"));
+  assert.equal(manifest.start_url, "/");
+  assert.equal(manifest.scope, "/");
+  assert.equal(manifest.display, "standalone");
+  assert.ok(manifest.icons.some(icon => icon.src === "/icons/nash-192.png" && icon.sizes === "192x192"));
+  assert.ok(manifest.icons.some(icon => icon.src === "/icons/nash-512.png" && icon.sizes === "512x512"));
+  assert.match(await read("../public/index.html"), /apple-touch-icon[^>]+apple-touch-icon\.png/);
+});
+
+
+test("PWA icons are valid PNG files with the required dimensions", async () => {
+  for (const [path, size] of [["../public/icons/nash-192.png", 192], ["../public/icons/nash-512.png", 512], ["../public/icons/apple-touch-icon.png", 180]]) {
+    const bytes = await readBytes(path);
+    assert.deepEqual([...bytes.subarray(0, 8)], [137, 80, 78, 71, 13, 10, 26, 10]);
+    assert.equal(bytes.readUInt32BE(16), size);
+    assert.equal(bytes.readUInt32BE(20), size);
+  }
+});
+
+test("PWA shell registers its service worker", async () => {
+  const app = await read("../public/App.js");
+  const html = await read("../public/index.html");
+  assert.match(app, /serviceWorker\.register\("\/sw\.js"\)/);
+  assert.match(html, /rel="manifest" href="\/manifest\.webmanifest"/);
+  assert.match(app, /beforeinstallprompt/);
+  assert.match(app, /Adicionar à Tela de Início/);
+  assert.ok(html.indexOf('id="install-hint"') < html.indexOf('id="login-panel"'), "install help stays visible before login state changes");
+  assert.doesNotMatch(app, /localStorage|sessionStorage|indexedDB/, "app data must remain in the cloud, not device storage");
+});
+
+test("service worker never caches API, MCP, or OAuth traffic", async () => {
+  const sw = await read("../public/sw.js");
+  assert.match(sw, /url\.pathname\.startsWith\("\/api\/"\)/);
+  assert.match(sw, /url\.pathname === "\/mcp"/);
+  assert.match(sw, /url\.pathname\.startsWith\("\/\.well-known\/"\)/);
+  assert.match(sw, /request\.method !== "GET"/);
+  assert.doesNotMatch(sw, /nash-192\.png|nash-512\.png|apple-touch-icon\.png/);
+});
+
+
+test("PWA shell cache is versioned so a fresh install receives the updated app shell", async () => {
+  const sw = await read("../public/sw.js");
+  const html = await read("../public/index.html");
+  assert.match(sw, /nash-shell-v10/);
+  assert.match(html, /NASH CORE · VERSÃO 1\.0/);
+  assert.match(html, /NASH 1\.0/);
+});
