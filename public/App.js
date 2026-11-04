@@ -4,6 +4,90 @@ document.addEventListener("DOMContentLoaded", () => {
   const appContent = byId("app-content"), loginError = byId("login-error"), logout = byId("logout-button");
   const form = byId("chat-form"), input = byId("user-input"), messages = byId("messages");
   const notice = document.querySelector(".notice");
+  const voiceInputButton = byId("voice-input");
+  const voiceToggleButton = byId("voice-toggle");
+  const voiceStatus = byId("voice-status");
+  let voiceEnabled = false;
+  let recognition = null;
+
+  function speakReply(text) {
+    if (!voiceEnabled || !("speechSynthesis" in window) || !text) return;
+    window.speechSynthesis.cancel();
+    const utterance = new SpeechSynthesisUtterance(text);
+    utterance.lang = "pt-BR";
+    utterance.rate = 1.02;
+    utterance.pitch = 0.96;
+    const voices = window.speechSynthesis.getVoices();
+    const portugueseVoice = voices.find(voice => /^pt-BR$/i.test(voice.lang)) ||
+      voices.find(voice => /^pt(-|_)/i.test(voice.lang));
+    if (portugueseVoice) utterance.voice = portugueseVoice;
+    utterance.onstart = () => { if (voiceStatus) voiceStatus.textContent = "NASH está respondendo por voz. Áudio sintetizado pelo dispositivo."; };
+    utterance.onend = () => { if (voiceStatus && voiceEnabled) voiceStatus.textContent = "Resposta por voz ativada."; };
+    utterance.onerror = () => { if (voiceStatus) voiceStatus.textContent = "Não foi possível reproduzir a voz neste dispositivo."; };
+    window.speechSynthesis.speak(utterance);
+  }
+
+  if (voiceToggleButton) voiceToggleButton.addEventListener("click", () => {
+    if (!("speechSynthesis" in window)) {
+      if (voiceStatus) voiceStatus.textContent = "Este navegador não oferece síntese de voz. Tente outro navegador ou dispositivo.";
+      return;
+    }
+    voiceEnabled = !voiceEnabled;
+    voiceToggleButton.textContent = voiceEnabled ? "Desativar resposta por voz" : "Ativar resposta por voz";
+    voiceToggleButton.setAttribute("aria-pressed", String(voiceEnabled));
+    if (!voiceEnabled) window.speechSynthesis.cancel();
+    if (voiceStatus) voiceStatus.textContent = voiceEnabled
+      ? "Resposta por voz ativada. A voz é sintetizada pelo navegador/dispositivo."
+      : "Resposta por voz desativada.";
+  });
+
+  if (voiceInputButton) voiceInputButton.addEventListener("click", () => {
+    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SpeechRecognition) {
+      if (voiceStatus) voiceStatus.textContent = "Reconhecimento de voz não disponível neste navegador. No iPhone, toque no microfone do teclado para ditar sua mensagem.";
+      input.focus();
+      return;
+    }
+    if (recognition) {
+      recognition.stop();
+      return;
+    }
+    try {
+      recognition = new SpeechRecognition();
+      recognition.lang = "pt-BR";
+      recognition.continuous = false;
+      recognition.interimResults = false;
+      recognition.maxAlternatives = 1;
+      recognition.onstart = () => {
+        voiceInputButton.textContent = "Ouvindo… toque para parar";
+        if (voiceStatus) voiceStatus.textContent = "NASH está ouvindo. Fale seu comando em português.";
+      };
+      recognition.onresult = event => {
+        const transcript = Array.from(event.results || [])
+          .map(result => result[0]?.transcript || "").join(" ").trim();
+        if (!transcript) {
+          if (voiceStatus) voiceStatus.textContent = "Não consegui reconhecer a fala. Tente novamente.";
+          return;
+        }
+        input.value = transcript;
+        if (voiceStatus) voiceStatus.textContent = "Comando reconhecido. Enviando para o NASH…";
+        form.requestSubmit();
+      };
+      recognition.onerror = event => {
+        if (voiceStatus) voiceStatus.textContent = event.error === "not-allowed"
+          ? "Permita o acesso ao microfone nas configurações do navegador."
+          : "Falha no reconhecimento de voz (" + event.error + "). Tente novamente ou use o ditado do teclado.";
+      };
+      recognition.onend = () => {
+        recognition = null;
+        voiceInputButton.textContent = "🎙️ Falar com NASH";
+      };
+      recognition.start();
+    } catch (error) {
+      recognition = null;
+      if (voiceStatus) voiceStatus.textContent = "Não foi possível iniciar o microfone. Verifique a permissão e tente novamente.";
+    }
+  });
   const installHint = byId("install-hint");
   const installCopy = byId("install-copy");
   const installButton = byId("install-app");
@@ -119,7 +203,7 @@ document.addEventListener("DOMContentLoaded", () => {
   });
   if (logout) logout.addEventListener("click", async () => {
     try { await fetch("/api/logout", { method: "POST", credentials: "same-origin" }); }
-    finally { history.length = 0; messages.replaceChildren(); if (memoryEditor) memoryEditor.value = ""; memoryReady = false; showLogin("Sessão encerrada."); }
+    finally { if (recognition) recognition.stop(); if ("speechSynthesis" in window) window.speechSynthesis.cancel(); history.length = 0; messages.replaceChildren(); if (memoryEditor) memoryEditor.value = ""; memoryReady = false; showLogin("Sessão encerrada."); }
   });
   form.addEventListener("submit", async event => {
     event.preventDefault(); const message = input.value.trim(); if (!message) return input.focus();
@@ -135,6 +219,7 @@ document.addEventListener("DOMContentLoaded", () => {
       if (response.status === 401) { showLogin("Sua sessão expirou. Entre novamente."); return; }
       if (!response.ok) throw new Error(data.error || "Não foi possível obter uma resposta.");
       history.push({ role: "assistant", content: data.reply }); addMessage(data.reply, "assistant");
+      speakReply(data.reply);
       if (notice) {
         const memory = data.memory;
         const memoryLabel = memory?.state === "loaded"
