@@ -1,88 +1,70 @@
-
 document.addEventListener("DOMContentLoaded", () => {
-  const form = document.getElementById("chat-form");
-  const input = document.getElementById("user-input");
-
-  if (!form || !input) {
-    console.error("NASH: formulário ou campo de mensagem não encontrado.");
-    return;
+  const byId = id => document.getElementById(id);
+  const loginForm = byId("login-form"), password = byId("login-password"), loginPanel = byId("login-panel");
+  const appContent = byId("app-content"), loginError = byId("login-error"), logout = byId("logout-button");
+  const form = byId("chat-form"), input = byId("user-input"), messages = byId("messages");
+  const notice = document.querySelector(".notice");
+  if (!loginForm || !password || !loginPanel || !appContent || !form || !input || !messages) {
+    console.error("NASH: elementos essenciais da interface não encontrados."); return;
   }
-
-  // Localiza a área da conversa.
-  const chatRoot =
-    form.closest("[data-chat], .chat, #chat, .chat-container") ||
-    form.parentElement;
-
-  let messageList = chatRoot.querySelector(
-    "[data-messages], #messages, .messages, .chat-messages, .chat-history"
-  );
-
-  // Cria a área de mensagens caso ela ainda não exista.
-  if (!messageList) {
-    messageList = document.createElement("div");
-    messageList.className = "messages";
-    messageList.id = "messages";
-    form.parentNode.insertBefore(messageList, form);
+  const history = [];
+  function showLogin(message = "") {
+    loginPanel.hidden = false; appContent.hidden = true; loginError.textContent = message;
+    password.value = ""; password.focus();
   }
-
-  messageList.setAttribute("aria-live", "polite");
-  messageList.setAttribute("aria-relevant", "additions");
-
-  input.setAttribute("aria-label", "Digite sua mensagem");
-  input.required = true;
-
-  // Preserva a mensagem inicial do HTML, se existir.
-  const initialMessages = chatRoot.querySelectorAll(
-    ".message, .assistant-message, .user-message"
-  );
-
-  initialMessages.forEach((message) => {
-    if (
-      message !== messageList &&
-      !messageList.contains(message) &&
-      !form.contains(message)
-    ) {
-      messageList.appendChild(message);
-    }
+  function showApp() {
+    loginPanel.hidden = true; appContent.hidden = false; loginError.textContent = ""; input.focus();
+  }
+  function addMessage(content, role) {
+    const node = document.createElement("div");
+    node.className = "message " + (role === "user" ? "user-message" : "nash-message");
+    node.textContent = content; messages.appendChild(node); messages.scrollTop = messages.scrollHeight;
+  }
+  async function checkSession() {
+    try {
+      const response = await fetch("/api/session", { credentials: "same-origin" });
+      const data = await response.json();
+      if (response.ok && data.authenticated) showApp(); else showLogin();
+    } catch { showLogin("Não foi possível conectar ao servidor. Tente novamente."); }
+  }
+  loginForm.addEventListener("submit", async event => {
+    event.preventDefault(); if (!password.value) return;
+    const button = loginForm.querySelector("button[type='submit']");
+    button.disabled = true; loginError.textContent = "Verificando acesso...";
+    try {
+      const response = await fetch("/api/login", {
+        method: "POST", credentials: "same-origin",
+        headers: { "content-type": "application/json" }, body: JSON.stringify({ password: password.value }),
+      });
+      const data = await response.json();
+      if (!response.ok) { loginError.textContent = data.error || "Não foi possível entrar."; password.select(); return; }
+      showApp();
+    } catch { loginError.textContent = "Falha de conexão. Tente novamente."; }
+    finally { button.disabled = false; }
   });
-
-  function addMessage(content, sender) {
-    const message = document.createElement("div");
-
-    message.classList.add("message", `${sender}-message`);
-    message.textContent = content;
-
-    messageList.appendChild(message);
-
-    messageList.scrollTop = messageList.scrollHeight;
-
-    return message;
-  }
-
-  function handleLocalResponse() {
-    addMessage(
-      "Recebi sua mensagem. Ainda estou em modo local. Minha conexão com uma IA será implementada na próxima etapa.",
-      "assistant"
-    );
-  }
-
-  form.addEventListener("submit", (event) => {
-    event.preventDefault();
-
-    const message = input.value.trim();
-
-    if (!message) {
-      input.focus();
-      return;
-    }
-
-    addMessage(message, "user");
-
-    input.value = "";
-    input.focus();
-
-    handleLocalResponse();
+  if (logout) logout.addEventListener("click", async () => {
+    try { await fetch("/api/logout", { method: "POST", credentials: "same-origin" }); }
+    finally { history.length = 0; messages.replaceChildren(); showLogin("Sessão encerrada."); }
   });
-
-  console.log("NASH CORE: interface inicial carregada.");
+  form.addEventListener("submit", async event => {
+    event.preventDefault(); const message = input.value.trim(); if (!message) return input.focus();
+    history.push({ role: "user", content: message }); addMessage(message, "user"); input.value = "";
+    input.disabled = true; const button = form.querySelector("button[type='submit']"); button.disabled = true;
+    if (notice) notice.textContent = "NASH está pensando...";
+    try {
+      const response = await fetch("/api/chat", {
+        method: "POST", credentials: "same-origin", headers: { "content-type": "application/json" },
+        body: JSON.stringify({ messages: history.slice(-10) }),
+      });
+      const data = await response.json();
+      if (response.status === 401) { showLogin("Sua sessão expirou. Entre novamente."); return; }
+      if (!response.ok) throw new Error(data.error || "Não foi possível obter uma resposta.");
+      history.push({ role: "assistant", content: data.reply }); addMessage(data.reply, "assistant");
+      if (notice) notice.textContent = "Conectado ao NASH CORE · Workers AI";
+    } catch (error) {
+      addMessage(error.message || "Falha de conexão. Tente novamente.", "assistant");
+      if (notice) notice.textContent = "Não foi possível conectar à IA.";
+    } finally { input.disabled = false; button.disabled = false; input.focus(); }
+  });
+  checkSession(); console.log("NASH CORE: interface autenticada carregada.");
 });

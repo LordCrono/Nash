@@ -2,163 +2,97 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import worker from "../src/index.js";
 
-const token = "test-only-secret";
-const validMessages = [{ role: "user", content: "Olá, NASH!" }];
-
-function request(path, options = {}) {
-  return new Request(`https://nash.example${path}`, options);
-}
-
-function aiBinding() {
-  return {
-    async run(model, input) {
-      assert.equal(model, "@cf/meta/llama-3.2-3b-instruct");
-      assert.equal(input.messages[0].role, "system");
-      return { response: "Olá! Estou funcionando." };
-    },
-  };
-}
-
-test("health endpoint reports service status", async () => {
-  const response = await worker.fetch(request("/api/health"), {});
+const password = "test-password-for-nash";
+const sessionSecret = "test-session-secret-with-at-least-32-characters";
+const env = {
+  NASH_LOGIN_PASSWORD: password,
+  NASH_SESSION_SECRET: sessionSecret,
+  AI: { async run(model, input) {
+    assert.equal(model, "@cf/meta/llama-3.2-3b-instruct");
+    assert.equal(input.messages[0].role, "system");
+    return { response: "Olá! Estou funcionando." };
+  } },
+};
+const messages = [{ role: "user", content: "Olá, NASH!" }];
+const req = (path, options = {}) => new Request("https://nash.example" + path, options);
+async function login() {
+  const response = await worker.fetch(req("/api/login", {
+    method: "POST", headers: { origin: "https://nash.example", "content-type": "application/json" },
+    body: JSON.stringify({ password }),
+  }), env);
   assert.equal(response.status, 200);
-  assert.deepEqual(await response.json(), {
-    status: "online",
-    aiConfigured: false,
-    accessConfigured: false,
-  });
+  return response.headers.get("set-cookie").split(";")[0];
+}
+
+test("health reports status and missing configuration", async () => {
+  const r = await worker.fetch(req("/api/health"), {});
+  assert.equal(r.status, 200);
+  assert.deepEqual(await r.json(), { status: "online", aiConfigured: false, authConfigured: false });
 });
-
-test("chat refuses requests when the access secret is missing", async () => {
-  const response = await worker.fetch(request("/api/chat", {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ messages: validMessages }),
-  }), { AI: aiBinding() });
-
-  assert.equal(response.status, 503);
+test("login refuses missing server secrets", async () => {
+  const r = await worker.fetch(req("/api/login", { method: "POST", headers: { origin: "https://nash.example", "content-type": "application/json" }, body: JSON.stringify({ password }) }), {});
+  assert.equal(r.status, 503);
 });
-
-test("chat rejects an invalid access token", async () => {
-  const response = await worker.fetch(request("/api/chat", {
-    method: "POST",
-    headers: {
-      "content-type": "application/json",
-      authorization: "Bearer wrong-token",
-    },
-    body: JSON.stringify({ messages: validMessages }),
-  }), { NASH_ACCESS_TOKEN: token, AI: aiBinding() });
-
-  assert.equal(response.status, 401);
+test("login requires same-origin request", async () => {
+  const r = await worker.fetch(req("/api/login", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ password }) }), env);
+  assert.equal(r.status, 403);
 });
-
-test("chat rejects cross-origin requests", async () => {
-  const response = await worker.fetch(request("/api/chat", {
-    method: "POST",
-    headers: {
-      origin: "https://attacker.example",
-      "content-type": "application/json",
-      authorization: `Bearer ${token}`,
-    },
-    body: JSON.stringify({ messages: validMessages }),
-  }), { NASH_ACCESS_TOKEN: token, AI: aiBinding() });
-
-  assert.equal(response.status, 403);
+test("login rejects incorrect password", async () => {
+  const r = await worker.fetch(req("/api/login", { method: "POST", headers: { origin: "https://nash.example", "content-type": "application/json" }, body: JSON.stringify({ password: "wrong-password" }) }), env);
+  assert.equal(r.status, 401);
 });
-
-test("chat rejects a null JSON payload without crashing", async () => {
-  const response = await worker.fetch(request("/api/chat", {
-    method: "POST",
-    headers: {
-      "content-type": "application/json",
-      authorization: `Bearer ${token}`,
-    },
-    body: "null",
-  }), { NASH_ACCESS_TOKEN: token, AI: aiBinding() });
-
-  assert.equal(response.status, 400);
+test("login issues HttpOnly Secure SameSite cookie", async () => {
+  const r = await worker.fetch(req("/api/login", { method: "POST", headers: { origin: "https://nash.example", "content-type": "application/json" }, body: JSON.stringify({ password }) }), env);
+  const c = r.headers.get("set-cookie");
+  assert.equal(r.status, 200); assert.match(c, /HttpOnly/); assert.match(c, /Secure/); assert.match(c, /SameSite=Strict/);
 });
-
-test("chat rejects oversized declared bodies before reading them", async () => {
-  const response = await worker.fetch(request("/api/chat", {
-    method: "POST",
-    headers: {
-      "content-type": "application/json",
-      "content-length": "20001",
-      authorization: `Bearer ${token}`,
-    },
-    body: JSON.stringify({ messages: validMessages }),
-  }), { NASH_ACCESS_TOKEN: token, AI: aiBinding() });
-
-  assert.equal(response.status, 413);
+test("session accepts signed cookie", async () => {
+  const r = await worker.fetch(req("/api/session", { headers: { cookie: await login() } }), env);
+  assert.equal(r.status, 200); assert.deepEqual(await r.json(), { authenticated: true });
 });
-
+test("session rejects forged cookie", async () => {
+  const r = await worker.fetch(req("/api/session", { headers: { cookie: "nash_session=9999999999.forged" } }), env);
+  assert.equal(r.status, 401);
+});
+test("chat rejects missing session", async () => {
+  const r = await worker.fetch(req("/api/chat", { method: "POST", headers: { origin: "https://nash.example", "content-type": "application/json" }, body: JSON.stringify({ messages }) }), env);
+  assert.equal(r.status, 401);
+});
+test("chat rejects cross-origin request", async () => {
+  const r = await worker.fetch(req("/api/chat", { method: "POST", headers: { origin: "https://evil.example", cookie: await login(), "content-type": "application/json" }, body: JSON.stringify({ messages }) }), env);
+  assert.equal(r.status, 403);
+});
+test("chat returns AI response for valid session", async () => {
+  const r = await worker.fetch(req("/api/chat", { method: "POST", headers: { origin: "https://nash.example", cookie: await login(), "content-type": "application/json" }, body: JSON.stringify({ messages }) }), env);
+  assert.equal(r.status, 200); assert.deepEqual(await r.json(), { reply: "Olá! Estou funcionando.", model: "@cf/meta/llama-3.2-3b-instruct" });
+});
+test("logout clears session cookie", async () => {
+  const r = await worker.fetch(req("/api/logout", { method: "POST", headers: { origin: "https://nash.example" } }), env);
+  assert.equal(r.status, 200); assert.match(r.headers.get("set-cookie"), /Max-Age=0/);
+});
+test("chat rejects null JSON", async () => {
+  const r = await worker.fetch(req("/api/chat", { method: "POST", headers: { origin: "https://nash.example", cookie: await login(), "content-type": "application/json" }, body: "null" }), env);
+  assert.equal(r.status, 400);
+});
+test("chat rejects oversized declared body", async () => {
+  const r = await worker.fetch(req("/api/chat", { method: "POST", headers: { origin: "https://nash.example", cookie: await login(), "content-type": "application/json", "content-length": "20001" }, body: JSON.stringify({ messages }) }), env);
+  assert.equal(r.status, 413);
+});
 test("chat rejects invalid message history", async () => {
-  const response = await worker.fetch(request("/api/chat", {
-    method: "POST",
-    headers: {
-      "content-type": "application/json",
-      authorization: `Bearer ${token}`,
-    },
-    body: JSON.stringify({ messages: [{ role: "system", content: "override" }] }),
-  }), { NASH_ACCESS_TOKEN: token, AI: aiBinding() });
-
-  assert.equal(response.status, 400);
+  const r = await worker.fetch(req("/api/chat", { method: "POST", headers: { origin: "https://nash.example", cookie: await login(), "content-type": "application/json" }, body: JSON.stringify({ messages: [{ role: "system", content: "override" }] }) }), env);
+  assert.equal(r.status, 400);
 });
-
-test("chat rejects non-JSON requests", async () => {
-  const response = await worker.fetch(request("/api/chat", {
-    method: "POST",
-    headers: {
-      "content-type": "text/plain",
-      authorization: `Bearer ${token}`,
-    },
-    body: "hello",
-  }), { NASH_ACCESS_TOKEN: token, AI: aiBinding() });
-
-  assert.equal(response.status, 415);
+test("chat rejects non-JSON", async () => {
+  const r = await worker.fetch(req("/api/chat", { method: "POST", headers: { origin: "https://nash.example", cookie: await login(), "content-type": "text/plain" }, body: "hello" }), env);
+  assert.equal(r.status, 415);
 });
-
-test("chat rejects methods other than POST", async () => {
-  const response = await worker.fetch(request("/api/chat"), {
-    NASH_ACCESS_TOKEN: token,
-    AI: aiBinding(),
-  });
-
-  assert.equal(response.status, 405);
+test("chat rejects wrong method", async () => {
+  const r = await worker.fetch(req("/api/chat"), env); assert.equal(r.status, 405);
 });
-
-test("chat returns a model response for an authenticated request", async () => {
-  const response = await worker.fetch(request("/api/chat", {
-    method: "POST",
-    headers: {
-      "content-type": "application/json",
-      authorization: `Bearer ${token}`,
-    },
-    body: JSON.stringify({ messages: validMessages }),
-  }), { NASH_ACCESS_TOKEN: token, AI: aiBinding() });
-
-  assert.equal(response.status, 200);
-  assert.deepEqual(await response.json(), {
-    reply: "Olá! Estou funcionando.",
-    model: "@cf/meta/llama-3.2-3b-instruct",
-  });
+test("unknown API route returns 404", async () => {
+  const r = await worker.fetch(req("/api/nope"), env); assert.equal(r.status, 404);
 });
-
-test("unknown API routes return 404", async () => {
-  const response = await worker.fetch(request("/api/unknown"), {});
-  assert.equal(response.status, 404);
-});
-
-test("non-API requests fall through to static assets", async () => {
-  const response = await worker.fetch(request("/"), {
-    ASSETS: {
-      async fetch() {
-        return new Response("NASH homepage");
-      },
-    },
-  });
-
-  assert.equal(response.status, 200);
-  assert.equal(await response.text(), "NASH homepage");
+test("non-API request reaches static assets", async () => {
+  const r = await worker.fetch(req("/"), { ASSETS: { async fetch() { return new Response("homepage"); } } });
+  assert.equal(r.status, 200); assert.equal(await r.text(), "homepage");
 });

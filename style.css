@@ -234,3 +234,17 @@ footer {
   }
 }
 
+
+/* Login e sessão NASH 0.2 */
+[hidden] { display: none !important; }
+.login-panel { width: 100%; max-width: 430px; margin: auto; padding: 54px 0; text-align: center; }
+.login-panel h1 { font-size: clamp(32px, 8vw, 46px); line-height: 1.1; letter-spacing: -1.5px; }
+.login-panel h1 span { color: var(--accent-light); }
+.login-form { display: flex; flex-direction: column; gap: 12px; margin-top: 30px; text-align: left; }
+.login-form label { color: var(--muted); font-size: 12px; }
+.login-form input { width: 100%; padding: 15px; border: 1px solid var(--border); border-radius: 12px; outline: none; background: var(--surface); color: var(--text); font-size: 16px; }
+.login-form input:focus { border-color: var(--accent); }
+.login-form button { padding: 14px; border: 0; border-radius: 12px; background: var(--accent); color: #09090f; font-size: 15px; font-weight: 700; cursor: pointer; }
+.login-form button:disabled, .input-area button:disabled { opacity: .6; cursor: wait; }
+.login-error { min-height: 18px; color: #f0a3a3; font-size: 12px; text-align: center; }
+.logout-button { display: block; margin: 14px auto 0; padding: 9px 14px; border: 1px solid var(--border); border-radius: 10px; background: transparent; color: var(--muted); font-size: 12px; cursor: pointer; }

@@ -12,49 +12,40 @@
   <main class="app">
     <header class="topbar">
       <div class="brand">NASH<span>.</span></div>
-      <div class="status">
-        <span class="status-dot"></span>
-        Sistema inicial
-      </div>
+      <div class="status"><span class="status-dot"></span>Sistema protegido</div>
     </header>
-
-    <section class="welcome">
+    <section id="login-panel" class="login-panel" hidden>
       <div class="orb">N</div>
-      <p class="eyebrow">NASH CORE · VERSÃO 0.1</p>
-      <h1>Uma nova forma<br>de <span>evoluir.</span></h1>
-      <p class="description">
-        Conhecimento, criatividade e tecnologia trabalhando juntos.
-        Este é o começo.
-      </p>
-    </section>
-
-    <section class="chat">
-      <div class="chat-heading">
-        <span>CONVERSA</span>
-        <span class="version">NASH 0.1</span>
-      </div>
-
-      <div id="messages" class="messages">
-        <div class="message nash-message">
-          Olá! Sou o NASH. Minha interface está pronta para começar
-          a ganhar vida. O que vamos construir hoje?
-        </div>
-      </div>
-
-      <form id="chat-form" class="input-area">
-        <input
-          id="user-input"
-          type="text"
-          placeholder="Escreva sua mensagem..."
-          autocomplete="off"
-          aria-label="Digite sua mensagem"
-          required
-        >
-        <button type="submit" aria-label="Enviar">↑</button>
+      <p class="eyebrow">NASH CORE · ACESSO PRIVADO</p>
+      <h1>Bem-vindo <span>de volta.</span></h1>
+      <p class="description">Entre com sua senha para acessar seu espaço.</p>
+      <form id="login-form" class="login-form">
+        <label for="login-password">Senha de acesso</label>
+        <input id="login-password" type="password" placeholder="Sua senha" autocomplete="current-password" required maxlength="256">
+        <button type="submit">Entrar</button>
+        <p id="login-error" class="login-error" role="status" aria-live="polite"></p>
       </form>
-      <p class="notice">Interface experimental · IA ainda não conectada</p>
     </section>
-
+    <div id="app-content" hidden>
+      <section class="welcome">
+        <div class="orb">N</div>
+        <p class="eyebrow">NASH CORE · VERSÃO 0.2</p>
+        <h1>Uma nova forma<br>de <span>evoluir.</span></h1>
+        <p class="description">Conhecimento, criatividade e tecnologia trabalhando juntos. Este é o começo.</p>
+      </section>
+      <section class="chat">
+        <div class="chat-heading"><span>CONVERSA</span><span class="version">NASH 0.2</span></div>
+        <div id="messages" class="messages" aria-live="polite" aria-relevant="additions">
+          <div class="message nash-message">Olá! Sou o NASH. Agora minha interface está pronta para conversar com o modelo de IA. O que vamos construir hoje?</div>
+        </div>
+        <form id="chat-form" class="input-area">
+          <input id="user-input" type="text" placeholder="Escreva sua mensagem..." autocomplete="off" aria-label="Digite sua mensagem" required>
+          <button type="submit" aria-label="Enviar">↑</button>
+        </form>
+        <p class="notice">Conectando ao NASH CORE...</p>
+      </section>
+      <button id="logout-button" class="logout-button" type="button">Encerrar sessão</button>
+    </div>
     <footer>FEITO PARA EVOLUIR. CONSTRUÍDO SEM LIMITES.</footer>
   </main>
   <script src="./App.js" defer></script>
