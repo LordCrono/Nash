@@ -417,7 +417,18 @@ document.addEventListener("DOMContentLoaded", () => {
           "Produção alterada: NÃO",
         ].join("\n");
       } catch (error) {
-        evolverOutput.textContent = "MISSÃO NÃO CONCLUÍDA\n" + (error.message || "Falha desconhecida. Nenhuma publicação foi realizada.");
+        const message = error.message || "Falha desconhecida. Nenhuma publicação foi realizada.";
+        try {
+          const recovery = await requestEvolutionRecovery("evolution_execute", error);
+          evolverOutput.textContent = "MISSÃO NÃO CONCLUÍDA\\n" + message +
+            (recovery ? "\\n\\nDIAGNÓSTICO AUTOMÁTICO\\n" + recovery.diagnosis.diagnosis +
+              "\\nPróxima ação: " + recovery.diagnosis.nextAction +
+              "\\nRecuperação: " + recovery.repair.status +
+              (recovery.repair.pullRequest?.url ? "\\nPR de correção: " + recovery.repair.pullRequest.url : "") : "");
+        } catch (recoveryError) {
+          evolverOutput.textContent = "MISSÃO NÃO CONCLUÍDA\\n" + message +
+            "\\n\\nDiagnóstico automático indisponível: " + (recoveryError.message || "erro desconhecido");
+        }
       } finally {
         executeButton.disabled = false;
         if (proposeButton) proposeButton.disabled = false;
