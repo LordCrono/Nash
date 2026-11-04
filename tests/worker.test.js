@@ -979,7 +979,7 @@ test("study report evaluator measures structure without claiming factual accurac
   assert.equal(result.score, 100);
   assert.equal(result.status, "complete");
   assert.equal(result.missingSections.length, 0);
-  assert.match(result.limitation, /não verifica se as afirmações são verdadeiras/i);
+  assert.match(result.limitation, /não mede.*veracidade/i);
 
   const incomplete = evaluateStudyReport("RESUMO DO ESTUDO");
   assert.equal(incomplete.status, "incomplete");
