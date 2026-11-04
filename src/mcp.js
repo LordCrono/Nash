@@ -3,8 +3,7 @@ import { inspectRepository, proposeRepositoryChange, redactSecrets } from "./evo
 
 const PROTOCOL_VERSION = "2025-06-18";
 const MAX_BODY_BYTES = 12000;
-const MAX_MEMORY_CHARS = 8000;
-const WRITE_TOOLS = new Set(["nash_memory_write", "nash_memory_clear"]);
+const WRITE_TOOLS = new Set(["nash_memory_save", "nash_evolution_propose"]);
 
 function rpc(id, result) {
   return Response.json({ jsonrpc: "2.0", id, result }, { headers: { "cache-control": "no-store" } });
@@ -34,7 +33,7 @@ function tools() {
     },
     {
       name: "nash_evolution_inspect",
-      description: "Executa uma auditoria somente leitura dos arquivos permitidos do repositório NASH. Não altera arquivos nem cria commits.",
+      description: "Audita os arquivos permitidos do repositório NASH. Não altera arquivos nem cria commits.",
       inputSchema: {
         type: "object",
         properties: { focus: { type: "string", maxLength: 300, description: "Foco opcional da auditoria." } },
@@ -43,23 +42,12 @@ function tools() {
       _meta: { securitySchemes: [{ type: "oauth2", scopes: ["nash:read"] }] },
     },
     {
-      name: "nash_evolution_propose",
-      description: "Gera uma proposta de melhoria do NASH para revisão humana. Não altera arquivos, não cria commits e não publica código.",
-      inputSchema: {
-        type: "object",
-        properties: { goal: { type: "string", minLength: 1, maxLength: 500, description: "Objetivo da melhoria." } },
-        required: ["goal"],
-        additionalProperties: false,
-      },
-      _meta: { securitySchemes: [{ type: "oauth2", scopes: ["nash:read"] }] },
-    },
-    {
-      name: "nash_memory_write",
-      description: "Salva ou substitui a memória persistente do proprietário. Exige expectedVersion atual; rejeita conteúdo semelhante a credenciais.",
+      name: "nash_memory_save",
+      description: "Salva ou atualiza a memória persistente do proprietário. Exige a versão atual para evitar sobrescrever alterações concorrentes. Não aceita senhas, tokens ou chaves.",
       inputSchema: {
         type: "object",
         properties: {
-          content: { type: "string", minLength: 1, maxLength: MAX_MEMORY_CHARS },
+          content: { type: "string", minLength: 1, maxLength: 8000 },
           expectedVersion: { type: "integer", minimum: 0 },
         },
         required: ["content", "expectedVersion"],
@@ -68,19 +56,19 @@ function tools() {
       _meta: { securitySchemes: [{ type: "oauth2", scopes: ["nash:write"] }] },
     },
     {
-      name: "nash_memory_clear",
-      description: "Apaga a memória persistente do proprietário. Exige a versão atual para evitar apagar alterações recentes.",
+      name: "nash_evolution_propose",
+      description: "Gera uma proposta limitada de evolução do NASH. Nunca aplica alterações, cria commits ou publica deploy; a aprovação humana continua obrigatória.",
       inputSchema: {
         type: "object",
-        properties: { expectedVersion: { type: "integer", minimum: 0 } },
-        required: ["expectedVersion"],
+        properties: { goal: { type: "string", minLength: 1, maxLength: 500 } },
+        required: ["goal"],
         additionalProperties: false,
       },
       _meta: { securitySchemes: [{ type: "oauth2", scopes: ["nash:write"] }] },
     },
   ];
 }
-async function invoke(name, args, env, request) {
+async function invoke(name, args, env) {
   if (name === "nash_health") {
     return {
       status: "online",
@@ -89,7 +77,7 @@ async function invoke(name, args, env, request) {
         typeof env.NASH_SESSION_SECRET === "string" && env.NASH_SESSION_SECRET.length >= 32,
       memoryConfigured: Boolean(env.NASH_MEMORY),
       oauthConfigured: isMcpOAuthConfigured(env),
-      mode: "read-only",
+      mode: "scoped-read-write",
     };
   }
   if (name === "nash_memory_read") {
@@ -108,49 +96,39 @@ async function invoke(name, args, env, request) {
     if (result.error) throw new Error(result.error);
     return result;
   }
-  if (name === "nash_evolution_propose") {
-    const goal = typeof args?.goal === "string" ? args.goal.trim() : "";
-    if (!goal || goal.length > 500) throw new Error("Informe um objetivo de até 500 caracteres.");
-    const result = await proposeRepositoryChange(env, goal);
-    if (result.error) throw new Error(result.error);
-    return result;
-  }
-  if (WRITE_TOOLS.has(name)) {
+  if (name === "nash_memory_save") {
     if (!env.NASH_MEMORY) throw new Error("A memória persistente não está configurada neste ambiente.");
-    if (!env.LOGIN_RATE_LIMITER) throw new Error("O controle de frequência não está configurado.");
-    const clientIp = request.headers.get("CF-Connecting-IP") || "unknown";
-    const limit = await env.LOGIN_RATE_LIMITER.limit({ key: "nash-mcp-memory:" + clientIp });
-    if (!limit.success) throw new Error("Muitas operações MCP de memória. Aguarde um minuto.");
-    if (!Number.isSafeInteger(args?.expectedVersion) || args.expectedVersion < 0) {
-      throw new Error("expectedVersion deve ser a versão atual da memória.");
+    if (typeof args?.content !== "string" || !args.content.trim() || args.content.trim().length > 8000) {
+      throw new Error("A memória deve conter entre 1 e 8.000 caracteres.");
     }
-    let method = "PUT";
-    let body;
-    if (name === "nash_memory_write") {
-      if (typeof args.content !== "string" || !args.content.trim() || args.content.trim().length > MAX_MEMORY_CHARS) {
-        throw new Error("A memória deve conter entre 1 e 8.000 caracteres.");
-      }
-      if (redactSecrets(args.content) !== args.content) throw new Error("O conteúdo parece conter uma credencial. Não salve senhas, tokens ou chaves.");
-      body = { content: args.content.trim(), expectedVersion: args.expectedVersion };
-    } else {
-      method = "DELETE";
-      body = { expectedVersion: args.expectedVersion };
+    if (!Number.isSafeInteger(args.expectedVersion) || args.expectedVersion < 0) {
+      throw new Error("Informe a versão atual da memória antes de salvar.");
+    }
+    if (redactSecrets(args.content) !== args.content) {
+      throw new Error("O conteúdo parece conter uma credencial. Remova senhas, tokens e chaves.");
     }
     const id = env.NASH_MEMORY.idFromName("nash-owner-memory");
     const stub = env.NASH_MEMORY.get(id);
     const response = await stub.fetch("https://nash-memory.internal/memory", {
-      method,
+      method: "PUT",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify(body),
+      body: JSON.stringify({ content: args.content, expectedVersion: args.expectedVersion }),
     });
-    const result = await response.json();
-    if (!response.ok) throw new Error(result.error || "A operação de memória falhou.");
+    const record = await response.json();
+    if (!response.ok) throw new Error(record.error || "Não foi possível salvar a memória.");
+    return { saved: true, version: record.version, updatedAt: record.updatedAt };
+  }
+  if (name === "nash_evolution_propose") {
+    const goal = typeof args?.goal === "string" ? args.goal.trim() : "";
+    if (!goal || goal.length > 500) throw new Error("Descreva uma evolução em até 500 caracteres.");
+    const result = await proposeRepositoryChange(env, goal);
+    if (result.error) throw new Error(result.error);
     return result;
   }
   throw new Error("Ferramenta não encontrada.");
 }
 
-export async function handleMcp(request, env, fetcher = fetch) {
+export async function handleMcp(request, env) {
   if (request.method !== "POST") return new Response("Method Not Allowed", { status: 405, headers: { allow: "POST" } });
   const authorization = request.headers.get("authorization") || "";
   const bearer = authorization.startsWith("Bearer ") ? authorization.slice(7) : "";
@@ -177,24 +155,24 @@ export async function handleMcp(request, env, fetcher = fetch) {
     return rpcError(message?.id ?? null, -32600, "Invalid Request");
   }
   const id = Object.hasOwn(message, "id") ? message.id : undefined;
+  const requiredScope = message.method === "tools/call" && WRITE_TOOLS.has(message.params?.name)
+    ? "nash:write"
+    : "nash:read";
   let authenticated = false;
-  const requestedTool = message.params?.name;
-  const requiredScope = message.method === "tools/call" && WRITE_TOOLS.has(requestedTool)
-    ? "nash:write" : "nash:read";
   if (oauthConfigured) {
-    authenticated = bearer ? await verifyMcpAccessToken(bearer, env, fetcher, requiredScope) : false;
+    authenticated = bearer ? await verifyMcpAccessToken(bearer, env, fetch, requiredScope) : false;
   } else {
-    authenticated = requiredScope === "nash:read" && fallbackTokenConfigured && equalSecret(bearer, env.NASH_MCP_TOKEN);
+    authenticated = equalSecret(bearer, env.NASH_MCP_TOKEN);
   }
   if (!authenticated) {
     const resourceMetadata = env.NASH_MCP_PUBLIC_URL
       ? env.NASH_MCP_PUBLIC_URL.replace(/\/$/, "") + "/.well-known/oauth-protected-resource"
       : new URL("/.well-known/oauth-protected-resource", request.url).toString();
     const challenge = 'Bearer resource_metadata="' + resourceMetadata +
-      '", scope="nash:read", error="insufficient_scope", error_description="Authentication required"';
+      '", scope="' + requiredScope + '", error="insufficient_scope", error_description="Authentication required"';
     if (message.method === "tools/call" && id !== undefined) {
       return rpc(id, {
-        content: [{ type: "text", text: "Autenticação necessária para usar esta ferramenta." }],
+        content: [{ type: "text", text: "Autenticação ou permissão necessária para usar esta ferramenta." }],
         isError: true,
         _meta: { "mcp/www_authenticate": [challenge] },
       });
@@ -211,8 +189,8 @@ export async function handleMcp(request, env, fetcher = fetch) {
     return rpc(id, {
       protocolVersion: PROTOCOL_VERSION,
       capabilities: { tools: {} },
-      serverInfo: { name: "nash-personal-assistant", version: "0.1.0" },
-      instructions: "NASH MCP oferece leitura de estado, memória e auditoria; pode salvar ou apagar a memória somente com escopo nash:write e versão esperada. Propostas de evolução nunca aplicam código nem publicam deploys. Não há ferramenta para alterar produção.",
+      serverInfo: { name: "nash-personal-assistant", version: "0.2.0" },
+      instructions: "NASH MCP oferece leitura de saúde, memória e auditoria; escrita limitada à memória e geração de propostas de evolução. Propostas nunca são aplicadas automaticamente. Não há execução arbitrária de comandos, acesso a segredos ou deploy de produção.",
     });
   }
   if (message.method === "ping") return rpc(id, {});
@@ -221,7 +199,7 @@ export async function handleMcp(request, env, fetcher = fetch) {
     const name = message.params?.name;
     const args = message.params?.arguments || {};
     try {
-      const result = await invoke(name, args, env, request);
+      const result = await invoke(name, args, env);
       return rpc(id, { content: [{ type: "text", text: JSON.stringify(result) }], structuredContent: result, isError: false });
     } catch (error) {
       const result = { content: [{ type: "text", text: error instanceof Error ? error.message : "Falha ao executar ferramenta." }], isError: true };
