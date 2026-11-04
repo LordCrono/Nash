@@ -47,3 +47,8 @@ Essas variáveis não são segredos. Nunca coloque Client Secret, senha, token o
 7. Testar as ferramentas de leitura e confirmar a recuperação da memória de teste `SMOKE-7429`.
 
 A URL canônica do Preview precisa ser confirmada no deploy; não use uma URL de deployment efêmera como audience permanente. O ChatGPT pode perder acesso se o provedor não emitir refresh tokens ou não anunciar `offline_access` (ou mecanismo equivalente) em seus metadados.
+
+
+## Estado real da integração
+
+A implementação do endpoint e dos testes OAuth não representa uma conexão ativa com o ChatGPT. O handshake OAuth depende de um tenant/provedor real, variáveis do Worker Preview, callback URI e autorização em um plano/workspace elegível. Não declarar o plugin conectado antes de concluir um handshake real e executar initialize, tools/list e chamadas de ferramentas no ChatGPT.
