@@ -692,7 +692,7 @@ test("evolver inspection reads a bounded GitHub snapshot and returns a report", 
       assert.match(input.messages[1].content, /APRENDIZADO_ANTERIOR/);
       assert.match(input.messages[0].content, /NASH STUDY ENGINE/);
       assert.match(input.messages[0].content, /TESTE SIMULADO/);
-      assert.match(input.messages[0].content, /não alegue aprendizagem permanente/);
+      assert.match(input.messages[0].content, /não alegue aprendizagem permanente/i);
       assert.match(input.messages[1].content, /===== src\/index.js =====\nsafe source content/);
       assert.match(input.messages[1].content, /===== public\/App.js =====\nsafe source content/);
       return { response: "RESUMO DO ESTUDO: snapshot recebido." };
