@@ -60,8 +60,7 @@ jobs:
 
           const allowed = new Set([
             "public/style.css", "public/App.js", "public/index.html",
-            "src/memory.js", "src/index.js", "README.md",
-            "docs/ARQUITETURA.md", "docs/PLANO_DE_EVOLUCAO.md"
+            "README.md", "docs/ARQUITETURA.md", "docs/PLANO_DE_EVOLUCAO.md"
           ]);
           const paths = [...allowed];
           const snapshot = [];
@@ -78,7 +77,7 @@ jobs:
             "Retorne somente JSON válido: {\\"title\\":string,\\"summary\\":string,\\"files\\":[{\\"path\\":string,\\"reason\\":string,\\"content\\":string}]}.",
             "No máximo 2 arquivos, 8000 caracteres por arquivo e 10000 caracteres no total.",
             "Caminhos permitidos: " + [...allowed].join(", "),
-            "Não altere autenticação, secrets, permissões, workflows, wrangler config, deploy ou produção.",
+            "A allowlist é uma barreira técnica: não proponha alterações fora dela. O núcleo src/index.js e src/memory.js, autenticação, secrets, permissões, workflows, wrangler config, deploy e produção são proibidos.",
             "Não inclua credenciais. Preserve compatibilidade. Se não houver mudança segura, retorne files vazio.",
             "Não afirme que testes foram executados."
           ].join("\n");
