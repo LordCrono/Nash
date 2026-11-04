@@ -27,7 +27,7 @@ O modelo inicial é `@cf/meta/llama-3.2-3b-instruct`. Os testes automatizados us
 - `tests/worker.test.js`: testes automatizados do Worker.
 - `.github/workflows/nash-preview.yml`: testes e publicação isolada do Worker de preview.
 - `src/evolver.js`: auditoria somente leitura do próprio repositório, executada pelo NASH EVOLVER; permite selecionar a referência Git por `NASH_EVOLVER_REF` e remove padrões conhecidos de credenciais do conteúdo analisado.
-- `src/memory.js`: Durable Object SQLite que armazena a memória persistente do proprietário.
+- `src/memory.js`: Durable Object SQLite que armazena a memória persistente do proprietário. A instalação atual é single-owner; não habilitar múltiplas contas sem isolamento por usuário.
 
 ## Desenvolvimento
 
