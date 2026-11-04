@@ -234,6 +234,46 @@ export default {
       ? json({ status: "online", aiConfigured: Boolean(env.AI), authConfigured: configured(env), memoryConfigured: Boolean(env.NASH_MEMORY) })
       : json({ error: "Método não permitido." }, 405);
 
+    if (url.pathname === "/api/capabilities") {
+      if (request.method !== "GET") return json({ error: "Método não permitido." }, 405);
+      if (!configured(env)) return json({ error: "Autenticação ainda não está configurada neste ambiente." }, 503);
+      if (!(await validSession(request, env.NASH_SESSION_SECRET))) return json({ error: "Sessão expirada. Entre novamente." }, 401);
+      return json({
+        providers: {
+          cloudflare: Boolean(env.AI),
+          openai: Boolean(env.OPENAI_API_KEY),
+          gemini: Boolean(env.GEMINI_API_KEY),
+          claude: Boolean(env.ANTHROPIC_API_KEY),
+          deepseek: Boolean(env.DEEPSEEK_API_KEY),
+        },
+        integrations: {
+          githubEvolution: Boolean(env.GITHUB_EVOLUTION_TOKEN),
+          googleSearch: Boolean(env.GEMINI_API_KEY),
+          googleOAuth: false,
+          colabRuntime: false,
+          comfyui: false,
+          imageGeneration: false,
+          videoGeneration: false,
+        },
+        voice: {
+          browserSpeechRecognition: "browser_dependent",
+          browserSpeechSynthesis: "browser_dependent",
+          realtimeConversation: false,
+        },
+        operations: {
+          persistentJobQueue: false,
+          checkpointRecovery: false,
+          autonomousPullRequest: "requires_github_actions_pull_request_permission",
+          productionDeployment: false,
+        },
+        memory: {
+          durableObject: Boolean(env.NASH_MEMORY),
+          fullConversationArchive: false,
+        },
+        generatedAt: new Date().toISOString(),
+      });
+    }
+
     if (url.pathname === "/api/login") {
       if (request.method !== "POST") return json({ error: "Método não permitido." }, 405);
       if (!sameOrigin(request, url)) return json({ error: "Origem não autorizada." }, 403);
