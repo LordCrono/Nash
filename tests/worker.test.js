@@ -251,3 +251,77 @@ test("evolver proposal enforces file count and content size", () => {
   });
   assert.match(tooLarge.error, /acima do limite/);
 });
+
+
+test("evolver inspection reads a bounded GitHub snapshot and returns a report", async t => {
+  const readPaths = [];
+  t.mock.method(globalThis, "fetch", async (url, options) => {
+    readPaths.push(new URL(url).pathname);
+    assert.equal(options.headers.authorization, "Bearer test-read-token");
+    return Response.json({
+      type: "file",
+      encoding: "base64",
+      content: Buffer.from("safe source content").toString("base64"),
+    });
+  });
+  const testEnv = {
+    ...env,
+    GITHUB_READ_TOKEN: "test-read-token",
+    NASH_EVOLVER_REF: "feat/nash-evolver-foundation",
+    AI: { async run(model, input) {
+      assert.equal(model, "@cf/meta/llama-3.2-3b-instruct");
+      assert.match(input.messages[1].content, /===== src\/index.js =====\nsafe source content/);
+      return { response: "ESTADO OBSERVADO: snapshot recebido." };
+    } },
+  };
+  const r = await worker.fetch(req("/api/evolution/inspect", {
+    method: "POST",
+    headers: { origin: "https://nash.example", cookie: await login(), "content-type": "application/json" },
+    body: JSON.stringify({ focus: "auditar" }),
+  }), testEnv);
+  assert.equal(r.status, 200);
+  const body = await r.json();
+  assert.equal(body.filesAnalyzed, 8);
+  assert.equal(body.branch, "feat/nash-evolver-foundation");
+  assert.match(body.report, /snapshot recebido/);
+  assert.equal(readPaths.length, 8);
+});
+
+test("evolver proposal returns an approval-only proposal and performs no writes", async t => {
+  const readPaths = [];
+  t.mock.method(globalThis, "fetch", async (url, options) => {
+    assert.equal(options.method, undefined);
+    readPaths.push(new URL(url).pathname);
+    return Response.json({
+      type: "file",
+      encoding: "base64",
+      content: Buffer.from("existing repository file").toString("base64"),
+    });
+  });
+  const proposedContent = "/* safe visual refinement */\n:root { --test: 1; }";
+  const testEnv = {
+    ...env,
+    GITHUB_READ_TOKEN: "test-read-token",
+    NASH_EVOLVER_REF: "feat/nash-evolver-foundation",
+    AI: { async run(model, input) {
+      assert.equal(model, "@cf/meta/llama-3.2-3b-instruct");
+      assert.match(input.messages[1].content, /Objetivo do operador: melhorar a interface/);
+      return { response: JSON.stringify({
+        title: "Refinar interface",
+        summary: "Melhoria visual isolada.",
+        files: [{ path: "style.css", reason: "Melhorar legibilidade.", content: proposedContent }],
+      }) };
+    } },
+  };
+  const r = await worker.fetch(req("/api/evolution/propose", {
+    method: "POST",
+    headers: { origin: "https://nash.example", cookie: await login(), "content-type": "application/json" },
+    body: JSON.stringify({ goal: "melhorar a interface" }),
+  }), testEnv);
+  assert.equal(r.status, 200);
+  const body = await r.json();
+  assert.equal(body.applied, false);
+  assert.equal(body.requiresHumanApproval, true);
+  assert.equal(body.proposal.files[0].content, proposedContent);
+  assert.equal(readPaths.length, 9);
+});
