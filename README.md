@@ -8,6 +8,13 @@ A branch experimental ativa é `feat/session-auth`. Ela contém a interface web,
 
 O modelo inicial é `@cf/meta/llama-3.2-3b-instruct`. Os testes automatizados usam IA simulada e não comprovam inferência real. A conversa atual fica apenas em memória no navegador; ainda não há memória persistente no servidor.
 
+## Documentação técnica
+
+- [Arquitetura atual](docs/ARQUITETURA.md)
+- [Plano de evolução](docs/PLANO_DE_EVOLUCAO.md)
+- [Guia de validação do Preview](docs/GUIA_DE_TESTE_PREVIEW.md)
+- [Histórico da fundação do backend](BACKEND_MVP.md)
+
 ## Arquivos principais
 
 - `index.html`: estrutura da interface.
