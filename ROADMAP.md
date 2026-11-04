@@ -19,6 +19,7 @@ Este roadmap organiza o desenvolvimento em etapas verificáveis. Uma fase só se
 - [x] Preparar estrutura inicial de backend Cloudflare Workers.
 - [x] Preparar binding Workers AI e configuração de assets.
 - [x] Exigir segredo de acesso no endpoint de conversa.
+- [x] Criar testes automatizados para as principais rotas e validações do Worker.
 - [ ] Validar configuração e publicação no Cloudflare.
 - [ ] Conectar a interface ao backend com autenticação segura.
 - [ ] Testar integração real com o modelo de IA.
