@@ -44,7 +44,7 @@ A rota autenticada `POST /api/evolution/inspect` lê uma lista fixa de arquivos 
 
 ## Memória persistente
 
-A rota autenticada `/api/memory` lê, salva e apaga um único documento de memória do proprietário. O armazenamento é um Durable Object com SQLite, identificado por um nome fixo de conta; as operações de escrita usam controle otimista de versão para impedir sobrescritas silenciosas. O texto salvo é limitado a 8.000 caracteres, nunca é publicado em assets e é anexado ao prompt como contexto não confiável. A interface permite carregar, editar, salvar e apagar. A conversa continua sem memória se o binding não estiver configurado ou se a leitura falhar.
+A rota autenticada `/api/memory` lê, salva e apaga um único documento de memória do proprietário (instalação single-owner; não há isolamento multiusuário nesta versão). O armazenamento é um Durable Object com SQLite, identificado por um nome fixo de conta; as operações de escrita usam controle otimista de versão para impedir sobrescritas silenciosas. O texto salvo é limitado a 8.000 caracteres, nunca é publicado em assets e é anexado ao prompt como contexto não confiável. A interface permite carregar, editar, salvar e apagar. A conversa continua sem memória se o binding não estiver configurado ou se a leitura falhar.
 
 A configuração declara o Durable Object em `exports` e adiciona o binding em `previews.durable_objects`; a Cloudflare cria um namespace e armazenamento isolados para cada Preview. A memória só será efetivamente persistente depois que a nova versão do Preview for publicada e validada.
 
