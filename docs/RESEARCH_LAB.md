@@ -233,7 +233,11 @@ O mesmo conjunto de prompts deve ser aplicado a cada provedor, sem alterar a for
 - OpenAI: `OPENAI_API_KEY` e `NASH_OPENAI_MODEL`.
 - Anthropic: `ANTHROPIC_API_KEY` e `NASH_CLAUDE_MODEL`.
 - Gemini: `GEMINI_API_KEY` e `NASH_GEMINI_MODEL`.
-- Para estimativa opcional de custo, informar também as duas taxas USD por milhão de tokens e a data ISO de preços de cada provedor; não usar taxas sem fonte e data verificáveis.
+- Para estimativa opcional de custo, informar taxas e data ISO específicas do modelo:
+  - OpenAI: `NASH_OPENAI_INPUT_USD_PER_MILLION`, `NASH_OPENAI_OUTPUT_USD_PER_MILLION`, `NASH_OPENAI_PRICING_DATE`.
+  - Anthropic: `NASH_CLAUDE_INPUT_USD_PER_MILLION`, `NASH_CLAUDE_OUTPUT_USD_PER_MILLION`, `NASH_CLAUDE_PRICING_DATE`.
+  - Gemini: `NASH_GEMINI_INPUT_USD_PER_MILLION`, `NASH_GEMINI_OUTPUT_USD_PER_MILLION`, `NASH_GEMINI_PRICING_DATE`.
+  - Não usar taxas sem fonte e data verificáveis; a estimativa não contempla cache, descontos ou encargos adicionais.
 - O relatório inclui as rubricas de cada caso e campos vazios para avaliação humana; pode ser salvo em caminho novo com `--output=CAMINHO_NOVO.json`.
 
 **Comandos:**
