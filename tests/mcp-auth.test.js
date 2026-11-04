@@ -26,7 +26,7 @@ test("Auth0 JWT verifier accepts valid RS256 token with issuer, audience, expiry
   const signingInput = header + "." + payload;
   const signature = await crypto.subtle.sign("RSASSA-PKCS1-v1_5", pair.privateKey, encoder.encode(signingInput));
   const token = signingInput + "." + b64url(new Uint8Array(signature));
-  const env = { NASH_OAUTH_ISSUER: issuer, NASH_MCP_AUDIENCE: audience };
+  const env = { NASH_OAUTH_ISSUER: issuer, NASH_MCP_PUBLIC_URL: audience, NASH_MCP_AUDIENCE: audience };
   const fetcher = async url => {
     assert.equal(String(url), issuer + ".well-known/jwks.json");
     return Response.json({ keys: [jwk] });
@@ -66,9 +66,10 @@ test("protected resource metadata rejects an audience that differs from the cano
 });
 
 test("protected resource metadata requires HTTPS issuer and resource", () => {
-  assert.equal(mcpResourceMetadata({ NASH_MCP_PUBLIC_URL: "http://nash.example", NASH_OAUTH_ISSUER: "https://tenant.auth0.com/" }), null);
+  assert.equal(mcpResourceMetadata({ NASH_MCP_PUBLIC_URL: "http://nash.example", NASH_MCP_AUDIENCE: "http://nash.example", NASH_OAUTH_ISSUER: "https://tenant.auth0.com/" }), null);
   assert.deepEqual(mcpResourceMetadata({
     NASH_MCP_PUBLIC_URL: "https://nash.example",
+    NASH_MCP_AUDIENCE: "https://nash.example",
     NASH_OAUTH_ISSUER: "https://tenant.auth0.com/",
   }), {
     resource: "https://nash.example",
