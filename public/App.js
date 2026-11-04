@@ -169,7 +169,7 @@ document.addEventListener("DOMContentLoaded", () => {
           ["Histórico integral de conversas", data.memory?.fullConversationArchive],
           ["Fila persistente de tarefas", data.operations?.persistentJobQueue],
           ["Retomada por checkpoints", data.operations?.checkpointRecovery],
-          ["PR autônomo pelo Actions", data.operations?.autonomousPullRequest === "requires_github_actions_pull_request_permission" ? "permission" : data.operations?.autonomousPullRequest],
+          ["PR autônomo pelo Actions", data.operations?.autonomousPullRequest === "not_verified" ? "unknown" : data.operations?.autonomousPullRequest],
         ]],
       ];
       grid.replaceChildren();
