@@ -91,6 +91,14 @@
           <button id="evolver-propose" class="evolver-button" type="button">Apenas gerar proposta (modo manual)</button>
           <button id="evolver-apply" class="evolver-button" type="button" hidden>Aplicar proposta em branch isolada</button>
           <p class="evolver-description">MODO DE ESTUDO: cada auditoria concluída é registrada automaticamente no diário persistente de aprendizagem do NASH, quando o armazenamento está configurado. O diário guarda até 30 registros, com controle de versão; cada novo estudo acrescenta evidências e conclusões para consulta futura. Não armazena credenciais conhecidas e continua separado da memória pessoal do operador. MODO SUPERVISIONADO: ao autorizar uma missão, NASH analisa o repositório, gera a alteração, grava os arquivos permitidos em uma branch isolada e abre um PR em rascunho. A allowlist inicial inclui módulos centrais e interface, mas exclui autenticação, segurança MCP, workflows, configurações de deploy e testes. Requer GITHUB_EVOLUTION_TOKEN com Contents: read/write e Pull requests: read/write no Preview. CI e revisão humana são obrigatórios. NASH nunca faz merge nem publica em produção. A execução ocorre quando você autoriza cada missão; não roda continuamente em segundo plano.</p>
+          <section class="study-journal-panel" aria-labelledby="study-journal-title">
+            <div class="evolver-heading">
+              <h3 id="study-journal-title">Diário de aprendizagem</h3>
+              <button id="study-journal-refresh" class="evolver-button study-refresh" type="button">Atualizar</button>
+            </div>
+            <p id="study-journal-status" class="evolver-description" role="status" aria-live="polite">Os estudos salvos aparecerão aqui.</p>
+            <div id="study-journal-entries" class="study-journal-entries"></div>
+          </section>
           <pre id="evolver-output" class="evolver-output" hidden aria-live="polite"></pre>
         </section>
         <form id="chat-form" class="input-area">
