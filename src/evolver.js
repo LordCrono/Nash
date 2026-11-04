@@ -289,18 +289,44 @@ async function requestEvolutionProvider(provider, env, system, input, maxTokens)
   return { answer, model };
 }
 
+const EVOLUTION_JSON_MODEL = "@cf/meta/llama-3.3-70b-instruct-fp8-fast";
+
+async function generateStructuredWorkersProposal(env, goal, snapshot, system, maxTokens = 4500) {
+  if (!env.AI) throw new Error("Workers AI não está configurado para gerar JSON estruturado.");
+  const result = await env.AI.run(EVOLUTION_JSON_MODEL, {
+    messages: [
+      { role: "system", content: system },
+      { role: "user", content: "Missão: " + goal + "\n\nSnapshot do repositório:\n\n" + snapshot },
+    ],
+    max_tokens: maxTokens,
+    temperature: 0.1,
+    response_format: { type: "json_object" },
+  });
+  return { ...result, provider: "cloudflare-workers-ai-json", model: EVOLUTION_JSON_MODEL, reviewers: [] };
+}
+
+function parseProposalPayload(value) {
+  if (value && typeof value === "object" && !Array.isArray(value)) {
+    return value.response && typeof value.response === "object" ? value.response : value;
+  }
+  if (typeof value !== "string") throw new Error("Resposta estruturada ausente.");
+  let candidate = value.trim();
+  candidate = candidate.replace(/^\uFEFF/, "").replace(/^\s*```(?:json)?\s*/i, "").replace(/\s*```\s*$/, "");
+  try {
+    return JSON.parse(candidate);
+  } catch {
+    const start = candidate.indexOf("{");
+    const end = candidate.lastIndexOf("}");
+    if (start < 0 || end <= start) throw new Error("A resposta não contém um objeto JSON.");
+    return JSON.parse(candidate.slice(start, end + 1));
+  }
+}
+
 async function generateEvolutionResponse(env, goal, snapshot, system, maxTokens = 4500) {
   const providers = configuredEvolutionProviders(env);
   if (!providers.length) {
     if (!env.AI) throw new Error("Nenhum provedor de evolução está configurado.");
-    const result = await env.AI.run(MODEL, {
-      messages: [
-        { role: "system", content: system },
-        { role: "user", content: "Missão: " + goal + "\n\nSnapshot:\n\n" + snapshot },
-      ],
-      max_tokens: maxTokens,
-    });
-    return { ...result, provider: "cloudflare-workers-ai", model: MODEL, reviewers: [] };
+    return generateStructuredWorkersProposal(env, goal, snapshot, system, maxTokens);
   }
 
   const primaryOrder = providers.includes("deepseek")
@@ -326,14 +352,7 @@ async function generateEvolutionResponse(env, goal, snapshot, system, maxTokens 
   }
   if (!candidate) {
     if (!env.AI) throw new Error("Nenhum provedor externo conseguiu gerar a proposta.");
-    const fallback = await env.AI.run(MODEL, {
-      messages: [
-        { role: "system", content: system },
-        { role: "user", content: userInput },
-      ],
-      max_tokens: maxTokens,
-    });
-    return { ...fallback, provider: "cloudflare-workers-ai-fallback", model: MODEL, reviewers: [] };
+    return generateStructuredWorkersProposal(env, goal, snapshot, system, maxTokens);
   }
 
   const reviewers = providers.filter(provider => provider !== primary && !unavailableProviders.has(provider));
@@ -473,11 +492,21 @@ export async function proposeFromSnapshot(env, goal, inputFiles) {
     "Não inclua credenciais nem alegue que testes foram executados.",
   ].join("\n");
   try {
-    const result = await generateEvolutionResponse(env, goal.trim(), snapshot, system, 4500);
-    const raw = typeof result?.response === "string" ? result.response.trim() : "";
-    if (!raw) return { error: "Workers AI não retornou uma proposta.", status: 502 };
+    let result = await generateEvolutionResponse(env, goal.trim(), snapshot, system, 4500);
     let parsed;
-    try { parsed = JSON.parse(raw); } catch { return { error: "Workers AI não retornou JSON válido.", status: 502 }; }
+    try {
+      parsed = parseProposalPayload(result?.response);
+    } catch (primaryError) {
+      if (!env.AI || result?.provider === "cloudflare-workers-ai-json") {
+        return { error: "O motor de evolução não retornou uma proposta JSON válida.", status: 502 };
+      }
+      result = await generateStructuredWorkersProposal(env, goal.trim(), snapshot, system, 4500);
+      try {
+        parsed = parseProposalPayload(result?.response);
+      } catch {
+        return { error: "O fallback estruturado também não retornou JSON válido.", status: 502 };
+      }
+    }
     const checked = validateEvolutionProposal(parsed);
     if (checked.error) return { error: checked.error, status: 422 };
     if (checked.proposal.files.some(file => !allowed.has(file.path))) {
