@@ -55,7 +55,7 @@ Antes de qualquer publicação, será necessário:
 - Esta fundação ainda não implementa login visual nem memória persistente.
 - O frontend ainda não chama `/api/chat`.
 - Não foi executado teste local com Wrangler nem teste real de inferência.
-- Não foi realizado deploy.
+- Nenhum deploy manual foi executado por esta sessão. Como a integração Cloudflare/GitHub ainda não foi inspecionada, não é possível confirmar se o push da branch gerou uma compilação ou publicação automática de preview.
 - O endpoint protegido reduz o risco de uso público acidental, mas ainda será necessário definir uma experiência segura de autenticação para o usuário final antes de abrir a aplicação.
 
 ## Critério para considerar a etapa concluída
