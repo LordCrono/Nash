@@ -1,6 +1,9 @@
 name: NASH Autonomous Evolution
 
 on:
+  push:
+    branches:
+      - "nash/evolution-mission-*"
   workflow_dispatch:
     inputs:
       mission:
@@ -50,11 +53,9 @@ jobs:
           set -euo pipefail
           node --input-type=module <<'NODE'
           import fs from "node:fs/promises";
-          import { execFileSync } from "node:child_process";
-
           const key = process.env.DEEPSEEK_API_KEY;
           if (!key) throw new Error("Missing repository secret DEEPSEEK_API_KEY. No files were changed.");
-          const mission = (process.env.NASH_MISSION || "").trim();
+          const mission = (process.env.NASH_MISSION || await fs.readFile("NASH_MISSION.md", "utf8").catch(() => "")).trim();
           if (!mission || mission.length > 500) throw new Error("Mission must contain 1-500 characters.");
 
           const allowed = new Set([
@@ -62,7 +63,7 @@ jobs:
             "src/memory.js", "src/index.js", "README.md",
             "docs/ARQUITETURA.md", "docs/PLANO_DE_EVOLUCAO.md"
           ]);
-          const paths = [...allowed].filter(async () => true);
+          const paths = [...allowed];
           const snapshot = [];
           for (const path of paths) {
             try {
@@ -133,7 +134,7 @@ jobs:
       - name: Create isolated branch and draft pull request
         env:
           GH_TOKEN: ${{ github.token }}
-          BASE_REF: ${{ inputs.base_ref }}
+          BASE_REF: ${{ inputs.base_ref || github.ref_name }}
           RUN_ID: ${{ github.run_id }}
         run: |
           set -euo pipefail
