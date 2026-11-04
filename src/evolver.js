@@ -73,9 +73,9 @@ export function evaluateStudyReport(report) {
     return { score: 0, status: "incomplete", passed: 0, total: STUDY_REQUIRED_SECTIONS.length + 5,
       missingSections: STUDY_REQUIRED_SECTIONS.slice(), checks: [], limitation: "Avalia apenas estrutura e completude textual; não verifica se as afirmações são verdadeiras." };
   }
-  const normalized = report.normalize("NFD").replace(/[\\u0300-\\u036f]/g, "").toLocaleUpperCase("pt-BR");
+  const normalized = report.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleUpperCase("pt-BR");
   const sections = STUDY_REQUIRED_SECTIONS.map(section => {
-    const key = section.normalize("NFD").replace(/[\\u0300-\\u036f]/g, "").toLocaleUpperCase("pt-BR");
+    const key = section.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleUpperCase("pt-BR");
     return { name: section, passed: normalized.includes(key) };
   });
   const evidenceLabels = ["OBSERVADO NO CODIGO", "DOCUMENTADO", "TESTE SIMULADO", "RUNTIME CONFIRMADO", "NAO VERIFICADO"];
