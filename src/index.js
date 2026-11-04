@@ -125,25 +125,28 @@ function b64url(bytes) {
   let binary = ""; for (const byte of bytes) binary += String.fromCharCode(byte);
   return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
 }
-async function sign(expiry, secret) {
+async function sign(payload, secret) {
   const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
-  const bytes = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(String(expiry)));
+  const bytes = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(payload));
   return b64url(new Uint8Array(bytes));
 }
 async function createSession(secret) {
   const expiry = Math.floor(Date.now() / 1000) + SESSION_TTL_SECONDS;
-  return { token: expiry + "." + await sign(expiry, secret) };
+  const nonce = b64url(crypto.getRandomValues(new Uint8Array(16)));
+  const payload = expiry + "." + nonce;
+  return { token: payload + "." + await sign(payload, secret) };
 }
 async function validSession(request, secret) {
   const part = (request.headers.get("Cookie") || "").split(";").map(x => x.trim()).find(x => x.startsWith(SESSION_COOKIE + "="));
   if (!part) return false;
-  const token = part.slice(SESSION_COOKIE.length + 1), dot = token.indexOf(".");
-  if (dot < 1) return false;
-  const expText = token.slice(0, dot);
-  if (!/^[0-9]+$/.test(expText)) return false;
+  const token = part.slice(SESSION_COOKIE.length + 1);
+  const segments = token.split(".");
+  if (segments.length !== 3) return false;
+  const [expText, nonce, signature] = segments;
+  if (!/^[0-9]+$/.test(expText) || !/^[A-Za-z0-9_-]{22}$/.test(nonce)) return false;
   const exp = Number(expText), now = Math.floor(Date.now() / 1000);
   if (!Number.isSafeInteger(exp) || exp <= now || exp > now + SESSION_TTL_SECONDS) return false;
-  return safeEqual(token.slice(dot + 1), await sign(exp, secret));
+  return safeEqual(signature, await sign(expText + "." + nonce, secret));
 }
 async function getMemoryStub(env) {
   if (!env.NASH_MEMORY) return null;
