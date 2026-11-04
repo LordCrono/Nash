@@ -1,6 +1,7 @@
 import { inspectRepository, proposeRepositoryChange, proposeFromSnapshot, applyRepositoryProposal, redactSecrets, evaluateStudyReport } from "./evolver.js";
 import { verifyGitHubActionsToken } from "./github-oidc.js";
 import { dispatchPreviewDeployment } from "./control-plane.js";
+import { classifyFailure, buildRecoveryMission } from "./recovery.js";
 import { NashMemory } from "./memory.js";
 import { handleMcp } from "./mcp.js";
 import { mcpResourceMetadata } from "./mcp-auth.js";
@@ -358,6 +359,112 @@ export default {
         productionTouched: false,
         requiresHumanReview: true,
       });
+    }
+
+
+    if (url.pathname === "/api/evolution/recover") {
+      if (request.method !== "POST") return json({ error: "Método não permitido." }, 405);
+      if (!sameOrigin(request, url)) return json({ error: "Origem não autorizada." }, 403);
+      if (!configured(env)) return json({ error: "Autenticação ainda não está configurada no servidor." }, 503);
+      if (!(await validSession(request, env.NASH_SESSION_SECRET))) return json({ error: "Sessão expirada. Entre novamente." }, 401);
+      if (!env.LOGIN_RATE_LIMITER) return json({ error: "O controle de frequência não está configurado." }, 503);
+      const parsed = await readJson(request, 2048);
+      if (parsed.response) return parsed.response;
+      const failure = parsed.value?.failure;
+      if (!failure || typeof failure !== "object" || Array.isArray(failure)) {
+        return json({ error: "Envie um objeto failure com stage, code e message." }, 400);
+      }
+      if (["stage", "code", "message"].some(key => failure[key] !== undefined && typeof failure[key] !== "string")) {
+        return json({ error: "Os campos stage, code e message devem ser textos." }, 400);
+      }
+      if ((failure.stage || "").length > 80 || (failure.code || "").length > 40 || (failure.message || "").length > 1200) {
+        return json({ error: "O relato excede os limites permitidos." }, 400);
+      }
+      const clientIp = request.headers.get("CF-Connecting-IP") || "unknown";
+      const limit = await env.LOGIN_RATE_LIMITER.limit({ key: "nash-evolver-recover:" + clientIp });
+      if (!limit.success) return json({ error: "Muitas tentativas de recuperação em sequência. Aguarde um minuto." }, 429);
+
+      const safeFailure = {
+        stage: redactSecrets(failure.stage || "").slice(0, 80),
+        code: redactSecrets(failure.code || "").slice(0, 40),
+        message: redactSecrets(failure.message || "").slice(0, 1200),
+      };
+      const diagnosis = classifyFailure(safeFailure);
+      const result = {
+        diagnosed: true,
+        diagnosis,
+        repair: { attempted: false, status: "not_eligible" },
+        productionTouched: false,
+        requiresHumanReview: true,
+      };
+
+      if (diagnosis.automaticRepair) {
+        if (typeof env.GITHUB_EVOLUTION_TOKEN !== "string" || env.GITHUB_EVOLUTION_TOKEN.length < 20) {
+          result.repair = {
+            attempted: false,
+            status: "blocked_by_configuration",
+            reason: "O token de evolução do GitHub não está configurado. Nenhum arquivo foi alterado.",
+          };
+        } else {
+          const proposal = await proposeRepositoryChange(env, buildRecoveryMission(safeFailure, diagnosis));
+          if (proposal.error) {
+            result.repair = { attempted: true, status: "proposal_failed", reason: proposal.error };
+          } else if (!proposal.proposal?.files?.length) {
+            result.repair = { attempted: true, status: "no_safe_change", proposal: proposal.proposal };
+          } else {
+            const applied = await applyRepositoryProposal(env, proposal.proposal);
+            result.repair = applied.error
+              ? { attempted: true, status: "application_failed", reason: applied.error, proposal: proposal.proposal }
+              : {
+                  attempted: true,
+                  status: "draft_pr_created",
+                  proposal: proposal.proposal,
+                  branch: applied.branch,
+                  commit: applied.commit,
+                  pullRequest: applied.pullRequest,
+                  compareUrl: applied.compareUrl,
+                  ciRequired: true,
+                  requiresHumanReview: true,
+                };
+          }
+        }
+      }
+
+      if (env.NASH_MEMORY) {
+        try {
+          const stub = await getMemoryStub(env);
+          const currentResponse = await stub.fetch("https://nash-memory.internal/study");
+          const current = await currentResponse.json();
+          const summary = [
+            "DIAGNÓSTICO DE RECUPERAÇÃO",
+            "Categoria: " + diagnosis.category,
+            "Etapa: " + (safeFailure.stage || "não informada"),
+            "Código: " + (safeFailure.code || "não informado"),
+            "Diagnóstico: " + diagnosis.diagnosis,
+            "Próxima ação: " + diagnosis.nextAction,
+            "Resultado da recuperação: " + result.repair.status,
+          ].join("\n").slice(0, 3000);
+          const saved = await stub.fetch("https://nash-memory.internal/study", {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({
+              expectedVersion: current.version,
+              entry: {
+                title: "Recuperação NASH · " + new Date().toISOString().slice(0, 10),
+                content: summary,
+                source: "study-engine",
+              },
+            }),
+          });
+          result.journal = { saved: saved.ok };
+        } catch (error) {
+          console.error("NASH recovery journal save failed:", error);
+          result.journal = { saved: false };
+        }
+      } else {
+        result.journal = { saved: false, reason: "Memória persistente indisponível neste ambiente." };
+      }
+      return json(result, 200);
     }
 
 

@@ -15,8 +15,8 @@ test("GitHub OIDC rejects missing, malformed and wrong-audience tokens before ne
     repository: "LordCrono/Nash",
     repository_id: "1444960242",
     event_name: "workflow_dispatch",
-    workflow_ref: "LordCrono/Nash/.github/workflows/nash-evolve.yml@refs/heads/feat/nash-actions-evolver",
-    ref: "refs/heads/feat/nash-actions-evolver",
+    workflow_ref: "LordCrono/Nash/.github/workflows/nash-evolve.yml@refs/heads/feat/nash-multi-model-council",
+    ref: "refs/heads/feat/nash-multi-model-council",
     exp: Math.floor(Date.now() / 1000) + 300,
   });
   const token = encode({ alg: "RS256", kid: "unused" }) + "." + payload + ".signature";
@@ -40,8 +40,8 @@ test("GitHub OIDC accepts only a signed token from the authorized NASH workflow"
     repository: "LordCrono/Nash",
     repository_id: "1444960242",
     event_name: "workflow_dispatch",
-    workflow_ref: "LordCrono/Nash/.github/workflows/nash-evolve.yml@refs/heads/feat/nash-actions-evolver",
-    ref: "refs/heads/feat/nash-actions-evolver",
+    workflow_ref: "LordCrono/Nash/.github/workflows/nash-evolve.yml@refs/heads/feat/nash-multi-model-council",
+    ref: "refs/heads/feat/nash-multi-model-council",
     iat: now,
     nbf: now - 5,
     exp: now + 300,
@@ -58,7 +58,7 @@ test("GitHub OIDC accepts only a signed token from the authorized NASH workflow"
   const result = await verifyGitHubActionsToken(token);
   assert.equal(result.valid, true);
   assert.equal(result.claims.repository, "LordCrono/Nash");
-  assert.equal(result.claims.ref, "refs/heads/feat/nash-actions-evolver");
+  assert.equal(result.claims.ref, "refs/heads/feat/nash-multi-model-council");
 });
 
 test("GitHub OIDC rejects expired tokens and tokens from other refs", async () => {
