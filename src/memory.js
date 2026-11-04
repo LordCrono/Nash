@@ -9,6 +9,8 @@ function json(data, status = 200) {
   });
 }
 
+const emptyRecord = () => ({ content: "", version: 0, updatedAt: null });
+
 export class NashMemory {
   constructor(ctx, env) {
     this.ctx = ctx;
@@ -23,12 +25,10 @@ export class NashMemory {
     }
 
     try {
-      const current = await this.ctx.storage.get(MEMORY_KEY) || {
-        content: "",
-        version: 0,
-        updatedAt: null,
-      };
-      if (request.method === "GET") return json(current);
+      if (request.method === "GET") {
+        const current = await this.ctx.storage.get(MEMORY_KEY) || emptyRecord();
+        return json(current);
+      }
 
       const length = Number(request.headers.get("content-length") || 0);
       if (!Number.isSafeInteger(length) || length > MAX_BODY_BYTES) {
@@ -44,9 +44,6 @@ export class NashMemory {
           !Number.isSafeInteger(body.expectedVersion) || body.expectedVersion < 0) {
         return json({ error: "Versão esperada inválida." }, 400);
       }
-      if (body.expectedVersion !== current.version) {
-        return json({ error: "A memória foi atualizada em outra solicitação. Recarregue antes de salvar.", version: current.version }, 409);
-      }
 
       let content = "";
       if (request.method === "PUT") {
@@ -57,13 +54,30 @@ export class NashMemory {
         }
       }
 
-      const next = {
-        content,
-        version: current.version + 1,
-        updatedAt: new Date().toISOString(),
-      };
-      await this.ctx.storage.put(MEMORY_KEY, next);
-      return json(next);
+      // Version check and write must be one SQLite transaction. Without this,
+      // two concurrent requests can both read the same version and overwrite
+      // each other while both appear to have succeeded.
+      const outcome = await this.ctx.storage.transaction(async transaction => {
+        const current = await transaction.get(MEMORY_KEY) || emptyRecord();
+        if (body.expectedVersion !== current.version) {
+          return { conflict: true, version: current.version };
+        }
+        const next = {
+          content,
+          version: current.version + 1,
+          updatedAt: new Date().toISOString(),
+        };
+        await transaction.put(MEMORY_KEY, next);
+        return { record: next };
+      });
+
+      if (outcome.conflict) {
+        return json({
+          error: "A memória foi atualizada em outra solicitação. Recarregue antes de salvar.",
+          version: outcome.version,
+        }, 409);
+      }
+      return json(outcome.record);
     } catch (error) {
       console.error("NASH memory storage failed:", error);
       return json({ error: "Não foi possível acessar a memória persistente." }, 500);
