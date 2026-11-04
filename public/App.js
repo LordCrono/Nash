@@ -238,6 +238,23 @@ document.addEventListener("DOMContentLoaded", () => {
 
   const inspectButton = byId("evolver-inspect");
   const evolverOutput = byId("evolver-output");
+  async function requestEvolutionRecovery(stage, error) {
+    const response = await fetch("/api/evolution/recover", {
+      method: "POST", credentials: "same-origin",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        failure: {
+          stage,
+          code: error?.status ? String(error.status) : "",
+          message: String(error?.message || "Falha sem detalhes").slice(0, 1200),
+        },
+      }),
+    });
+    const data = await response.json();
+    if (response.status === 401) { showLogin("Sua sessão expirou. Entre novamente."); return null; }
+    if (!response.ok) throw new Error(data.error || "O diagnóstico automático não pôde ser concluído.");
+    return data;
+  }
   if (inspectButton && evolverOutput) {
     inspectButton.addEventListener("click", async () => {
       inspectButton.disabled = true;
@@ -291,7 +308,11 @@ document.addEventListener("DOMContentLoaded", () => {
         });
         const data = await response.json();
         if (response.status === 401) { showLogin("Sua sessão expirou. Entre novamente."); return; }
-        if (!response.ok) throw new Error(data.error || "Não foi possível gerar a proposta.");
+        if (!response.ok) {
+          const error = new Error(data.error || "Não foi possível gerar a proposta.");
+          error.status = response.status;
+          throw error;
+        }
         pendingProposal = data.proposal;
         if (applyButton) applyButton.hidden = !pendingProposal.files.length;
         evolverOutput.textContent = [
@@ -305,7 +326,17 @@ document.addEventListener("DOMContentLoaded", () => {
       } catch (error) {
         pendingProposal = null;
         if (applyButton) applyButton.hidden = true;
-        evolverOutput.textContent = error.message || "Falha ao gerar proposta.";
+        const message = error.message || "Falha ao gerar proposta.";
+        try {
+          const recovery = await requestEvolutionRecovery("evolution_propose", error);
+          evolverOutput.textContent = "FALHA NA PROPOSTA\\n" + message +
+            (recovery ? "\\n\\nDIAGNÓSTICO AUTOMÁTICO\\n" + recovery.diagnosis.diagnosis +
+              "\\nPróxima ação: " + recovery.diagnosis.nextAction +
+              "\\nRecuperação: " + recovery.repair.status +
+              (recovery.repair.pullRequest?.url ? "\\nPR de correção: " + recovery.repair.pullRequest.url : "") : "");
+        } catch (recoveryError) {
+          evolverOutput.textContent = message + "\\n\\nDiagnóstico automático indisponível: " + (recoveryError.message || "erro desconhecido");
+        }
       } finally {
         proposeButton.disabled = false;
       }
@@ -366,7 +397,11 @@ document.addEventListener("DOMContentLoaded", () => {
         });
         const data = await response.json();
         if (response.status === 401) { showLogin("Sua sessão expirou. Entre novamente."); return; }
-        if (!response.ok) throw new Error(data.error || "NASH não conseguiu executar a missão.");
+        if (!response.ok) {
+          const error = new Error(data.error || "NASH não conseguiu executar a missão.");
+          error.status = response.status;
+          throw error;
+        }
         evolverOutput.textContent = [
           "MISSÃO EXECUTADA PELO NASH",
           "Proposta: " + data.proposal.title,
