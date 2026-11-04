@@ -13,7 +13,6 @@ test("Cloudflare serves only the dedicated public directory", async () => {
     await access(resolve(root, "public", file));
   }
   for (const privatePath of ["src/index.js", "src/evolver.js", "wrangler.jsonc", "package.json", "tests/worker.test.js"]) {
-    await access(resolve(root, privatePath));
-    assert.equal(resolve(root, "public", privatePath).startsWith(resolve(root, "public") + "/"), false);
+    await assert.rejects(access(resolve(root, "public", privatePath)));
   }
 });
