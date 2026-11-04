@@ -77,10 +77,20 @@ export async function handleMcp(request, env) {
   if (request.method !== "POST") return new Response("Method Not Allowed", { status: 405, headers: { allow: "POST" } });
   const authorization = request.headers.get("authorization") || "";
   const bearer = authorization.startsWith("Bearer ") ? authorization.slice(7) : "";
+  const oauthConfigured = typeof env.NASH_OAUTH_ISSUER === "string" &&
+    typeof env.NASH_MCP_AUDIENCE === "string";
+  const fallbackTokenConfigured = typeof env.NASH_MCP_TOKEN === "string" &&
+    env.NASH_MCP_TOKEN.length >= 32;
+  if (!oauthConfigured && !fallbackTokenConfigured) {
+    return new Response("MCP authentication is not configured", {
+      status: 503,
+      headers: { "cache-control": "no-store" },
+    });
+  }
   let authenticated = false;
-  if (env.NASH_OAUTH_ISSUER && env.NASH_MCP_AUDIENCE) {
+  if (oauthConfigured) {
     authenticated = bearer ? await verifyMcpAccessToken(bearer, env) : false;
-  } else if (typeof env.NASH_MCP_TOKEN === "string" && env.NASH_MCP_TOKEN.length >= 32) {
+  } else {
     authenticated = equalSecret(bearer, env.NASH_MCP_TOKEN);
   }
   if (!authenticated) {
