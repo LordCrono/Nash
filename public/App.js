@@ -207,7 +207,7 @@ document.addEventListener("DOMContentLoaded", () => {
         const data = await response.json();
         if (response.status === 401) { showLogin("Sua sessão expirou. Entre novamente."); return; }
         if (!response.ok) throw new Error(data.error || "Não foi possível analisar o projeto.");
-        evolverOutput.textContent = data.report + "\n\nEstudo concluído · Arquivos analisados: " + data.filesAnalyzed + " · Branch: " + data.branch + " · Modelo: " + data.model + (data.journal?.saved ? "\nDiário de aprendizagem: registro salvo (versão " + data.journal.version + ")." : "\nDiário de aprendizagem: não foi possível salvar — " + (data.journal?.error || "estado não informado"));
+        evolverOutput.textContent = data.report + "\n\nEstudo concluído · Arquivos analisados: " + data.filesAnalyzed + " · Estudos anteriores consultados: " + (data.priorStudiesUsed || 0) + " · Branch: " + data.branch + " · Modelo: " + data.model + (data.journal?.saved ? "\nDiário de aprendizagem: registro salvo (versão " + data.journal.version + ")." : "\nDiário de aprendizagem: não foi possível salvar — " + (data.journal?.error || "estado não informado"));
       } catch (error) {
         evolverOutput.textContent = error.message || "Falha ao executar a análise.";
       } finally {
