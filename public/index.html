@@ -102,6 +102,11 @@
           </section>
           <pre id="evolver-output" class="evolver-output" hidden aria-live="polite"></pre>
         </section>
+        <div class="voice-controls" aria-label="Controles de voz do NASH">
+          <button id="voice-input" class="voice-button" type="button" aria-label="Enviar comando de voz">🎙️ Falar com NASH</button>
+          <button id="voice-toggle" class="voice-button voice-secondary" type="button" aria-pressed="false">Ativar resposta por voz</button>
+        </div>
+        <p id="voice-status" class="voice-status" role="status" aria-live="polite">A voz usa os recursos do navegador. Se o microfone não for compatível, use o ditado do teclado do celular.</p>
         <form id="chat-form" class="input-area">
           <input id="user-input" type="text" placeholder="Escreva sua mensagem..." autocomplete="off" aria-label="Digite sua mensagem" required>
           <button type="submit" aria-label="Enviar">↑</button>
