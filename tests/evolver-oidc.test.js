@@ -52,7 +52,7 @@ test("Workers AI proposal validates generated JSON and returns no change on malf
     { path: "README.md", content: "# NASH" },
   ]);
   assert.equal(result.status, 502);
-  assert.match(result.error, /JSON válido/);
+  assert.match(result.error, /JSON válida/);
 });
 
 test("Workers AI proposal blocks model attempts to edit workflows", async () => {
