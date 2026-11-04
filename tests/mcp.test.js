@@ -28,6 +28,30 @@ test("MCP endpoint rejects missing and invalid bearer credentials", async () => 
   assert.equal(invalid.status, 401);
 });
 
+test("MCP tools/call returns the OpenAI OAuth linking challenge metadata", async () => {
+  const r = await handleMcp(request({
+    jsonrpc: "2.0",
+    id: 2,
+    method: "tools/call",
+    params: { name: "nash_health", arguments: {} },
+  }, ""), {
+    NASH_OAUTH_ISSUER: "https://nash-test.us.auth0.com/",
+    NASH_MCP_AUDIENCE: "https://nash-preview.example.workers.dev",
+    NASH_MCP_PUBLIC_URL: "https://nash-preview.example.workers.dev",
+  });
+  assert.equal(r.status, 200);
+  const body = await r.json();
+  assert.equal(body.result.isError, true);
+  assert.equal(
+    body.result._meta["mcp/www_authenticate"][0].includes("error_description="),
+    true
+  );
+  assert.equal(
+    body.result._meta["mcp/www_authenticate"][0].includes("/.well-known/oauth-protected-resource"),
+    true
+  );
+});
+
 test("MCP endpoint refuses to start without a strong token", async () => {
   const r = await handleMcp(request({ jsonrpc: "2.0", id: 1, method: "ping" }), { NASH_MCP_TOKEN: "short" });
   assert.equal(r.status, 503);
