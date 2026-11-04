@@ -87,24 +87,6 @@ export async function handleMcp(request, env) {
       headers: { "cache-control": "no-store" },
     });
   }
-  let authenticated = false;
-  if (oauthConfigured) {
-    authenticated = bearer ? await verifyMcpAccessToken(bearer, env) : false;
-  } else {
-    authenticated = equalSecret(bearer, env.NASH_MCP_TOKEN);
-  }
-  if (!authenticated) {
-    const resourceMetadata = env.NASH_MCP_PUBLIC_URL
-      ? env.NASH_MCP_PUBLIC_URL.replace(/\/$/, "") + "/.well-known/oauth-protected-resource"
-      : new URL("/.well-known/oauth-protected-resource", request.url).toString();
-    return new Response("Unauthorized", {
-      status: 401,
-      headers: {
-        "cache-control": "no-store",
-        "www-authenticate": 'Bearer resource_metadata="' + resourceMetadata + '", scope="nash:read"',
-      },
-    });
-  }
   const length = Number(request.headers.get("content-length") || 0);
   if (!Number.isSafeInteger(length) || length > MAX_BODY_BYTES) return new Response("Payload Too Large", { status: 413 });
   let message;
@@ -119,6 +101,30 @@ export async function handleMcp(request, env) {
     return rpcError(message?.id ?? null, -32600, "Invalid Request");
   }
   const id = Object.hasOwn(message, "id") ? message.id : undefined;
+  let authenticated = false;
+  if (oauthConfigured) {
+    authenticated = bearer ? await verifyMcpAccessToken(bearer, env) : false;
+  } else {
+    authenticated = equalSecret(bearer, env.NASH_MCP_TOKEN);
+  }
+  if (!authenticated) {
+    const resourceMetadata = env.NASH_MCP_PUBLIC_URL
+      ? env.NASH_MCP_PUBLIC_URL.replace(/\/$/, "") + "/.well-known/oauth-protected-resource"
+      : new URL("/.well-known/oauth-protected-resource", request.url).toString();
+    const challenge = 'Bearer resource_metadata="' + resourceMetadata +
+      '", scope="nash:read", error="insufficient_scope", error_description="Authentication required"';
+    if (message.method === "tools/call" && id !== undefined) {
+      return rpc(id, {
+        content: [{ type: "text", text: "Autenticação necessária para usar esta ferramenta." }],
+        isError: true,
+        _meta: { "mcp/www_authenticate": [challenge] },
+      });
+    }
+    return new Response("Unauthorized", {
+      status: 401,
+      headers: { "cache-control": "no-store", "www-authenticate": challenge },
+    });
+  }
   if (message.method === "notifications/initialized" || message.method === "notifications/cancelled") {
     return new Response(null, { status: 202, headers: { "cache-control": "no-store" } });
   }
