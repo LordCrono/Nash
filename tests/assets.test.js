@@ -15,6 +15,16 @@ test("Cloudflare serves only the dedicated public directory", async () => {
   assert.equal(config.previews.durable_objects.bindings[0].class_name, "NashMemory");
   assert.equal(config.previews.vars.NASH_CONTROL_ENABLED, "true");
   assert.equal(config.vars?.NASH_CONTROL_ENABLED, undefined);
+  const workerSource = await readFile(resolve(root, "src/index.js"), "utf8");
+  assert.match(workerSource, /microphone=\(self\)/);
+  const html = await readFile(resolve(root, "public/index.html"), "utf8");
+  const app = await readFile(resolve(root, "public/App.js"), "utf8");
+  const styles = await readFile(resolve(root, "public/style.css"), "utf8");
+  assert.match(html, /id="voice-input"/);
+  assert.match(html, /id="voice-toggle"/);
+  assert.match(app, /SpeechRecognition \|\| window\.webkitSpeechRecognition/);
+  assert.match(app, /speechSynthesis\.speak/);
+  assert.match(styles, /\.voice-controls/);
   const previewWorkflow = await readFile(resolve(root, ".github/workflows/nash-preview.yml"), "utf8");
   assert.match(previewWorkflow, /GITHUB_ACTIONS_TOKEN: \$\{\{ secrets\.GITHUB_ACTIONS_TOKEN \}\}/);
   assert.match(previewWorkflow, /put_preview_secret GITHUB_ACTIONS_TOKEN/);
