@@ -154,6 +154,22 @@ Integrar ferramentas uma por vez, começando por ações somente de leitura. Cad
 
 **Aceite:** testes verificam autenticação, persistência, concorrência, rejeição de credenciais e salvamento automático; a validação real depende de executar o estudo no Preview e confirmar o registro após nova sessão.
 
+## Fase 0.10 — Diagnóstico e recuperação supervisionada
+
+**Implementação inicial nesta branch:**
+- Endpoint autenticado `POST /api/evolution/recover` recebe etapa, código e relato limitado de uma falha.
+- Classificador determinístico separa configuração ausente, permissão negada, workflow indisponível, falha de testes, limite de frequência, indisponibilidade temporária e casos desconhecidos.
+- Falhas de credenciais, permissões e implantação não são contornadas nem corrigidas automaticamente.
+- Para falhas de testes, quando os tokens e o motor de IA já estão configurados, o NASH pode analisar o repositório, propor uma correção dentro da allowlist e criar branch/PR em rascunho.
+- O relato é tratado como dado não confiável; não pode ampliar permissões nem alterar secrets, workflows, autenticação ou deploy.
+- O resultado do diagnóstico é registrado no Diário de Aprendizagem quando a memória persistente está disponível.
+- O CI é obrigatório no PR; o NASH não faz merge nem publica em produção.
+- O branch-base padrão do Evolver foi alinhado para `feat/nash-multi-model-council`.
+
+**Limites:** o endpoint foi implementado, mas ainda precisa passar pela CI e por um teste real no Preview. A correção autônoma cobre apenas falhas de código/testes dentro dos arquivos permitidos. Bloqueios de infraestrutura e credenciais ainda exigem configuração no painel seguro.
+
+**Aceite:** testes de classificação, autenticação e limites passam; uma falha simulada de teste gera uma proposta isolada; a CI valida o PR; nenhuma alteração de produção é feita.
+
 ## Limites atuais
 
 A memória persistente single-owner está implementada no código e coberta por testes com Durable Object simulado, mas ainda aguarda validação real no Preview. Ainda não existem histórico de conversa persistente, ferramentas gerais invocáveis pelo modelo, aplicação automática de patches, tarefas em segundo plano, painel de auditoria completo ou autonomia supervisionada. Existe uma integração restrita para solicitar o workflow fixo de Preview pelo GitHub Actions. Os testes automatizados usam IA e armazenamento simulados; somente o Preview pode confirmar inferência real e persistência entre sessões.
