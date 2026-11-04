@@ -325,3 +325,57 @@ test("evolver proposal returns an approval-only proposal and performs no writes"
   assert.equal(body.proposal.files[0].content, proposedContent);
   assert.equal(readPaths.length, 9);
 });
+
+
+test("control plane preview dispatch requires an authenticated session", async () => {
+  const r = await worker.fetch(req("/api/control/preview-deploy", {
+    method: "POST", headers: { origin: "https://nash.example" },
+  }), { ...env, GITHUB_ACTIONS_TOKEN: "x".repeat(40) });
+  assert.equal(r.status, 401);
+});
+
+test("control plane preview dispatch rejects cross-origin requests", async () => {
+  const r = await worker.fetch(req("/api/control/preview-deploy", {
+    method: "POST", headers: { origin: "https://evil.example", cookie: await login() },
+  }), { ...env, GITHUB_ACTIONS_TOKEN: "x".repeat(40) });
+  assert.equal(r.status, 403);
+});
+
+test("control plane preview dispatch requires a dedicated Actions token", async () => {
+  const r = await worker.fetch(req("/api/control/preview-deploy", {
+    method: "POST", headers: { origin: "https://nash.example", cookie: await login() },
+  }), env);
+  assert.equal(r.status, 503);
+});
+
+test("control plane dispatches only the fixed Preview workflow and branch", async t => {
+  let requestUrl, requestOptions;
+  t.mock.method(globalThis, "fetch", async (url, options) => {
+    requestUrl = String(url);
+    requestOptions = options;
+    return new Response(null, { status: 204 });
+  });
+  const controlEnv = { ...env, GITHUB_ACTIONS_TOKEN: "test-actions-token-with-enough-length" };
+  const r = await worker.fetch(req("/api/control/preview-deploy", {
+    method: "POST",
+    headers: { origin: "https://nash.example", cookie: await login() },
+  }), controlEnv);
+  assert.equal(r.status, 202);
+  assert.equal(requestUrl, "https://api.github.com/repos/LordCrono/Nash/actions/workflows/nash-preview.yml/dispatches");
+  assert.equal(requestOptions.method, "POST");
+  assert.equal(requestOptions.headers.authorization, "Bearer test-actions-token-with-enough-length");
+  assert.deepEqual(JSON.parse(requestOptions.body), { ref: "feat/nash-evolver-foundation" });
+  const body = await r.json();
+  assert.equal(body.accepted, true);
+  assert.equal(body.productionTouched, false);
+});
+
+test("control plane hides GitHub error details", async t => {
+  t.mock.method(globalThis, "fetch", async () => new Response("private response", { status: 403 }));
+  const r = await worker.fetch(req("/api/control/preview-deploy", {
+    method: "POST",
+    headers: { origin: "https://nash.example", cookie: await login() },
+  }), { ...env, GITHUB_ACTIONS_TOKEN: "test-actions-token-with-enough-length" });
+  assert.equal(r.status, 502);
+  assert.match((await r.json()).error, /Actions: write/);
+});
