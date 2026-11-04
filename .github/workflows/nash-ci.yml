@@ -8,7 +8,6 @@ on:
       - feat/deepseek-provider
       - feat/nash-oidc-evolution
       - feat/nash-multi-model-council
-      - feat/nash-multi-model-council
       - "nash/evolution/**"
   pull_request:
     branches:
@@ -17,6 +16,7 @@ on:
       - feat/nash-chatgpt-mcp
       - feat/nash-actions-evolver
       - feat/nash-oidc-evolution
+      - feat/nash-multi-model-council
   workflow_dispatch:
 
 permissions:
