@@ -81,7 +81,7 @@
             </div>
             <span class="evolver-status">PROTEGIDO</span>
           </div>
-          <p class="evolver-description">O NASH pode inspecionar seu próprio código e propor a próxima melhoria. Nesta etapa, ele não altera arquivos.</p>
+          <p class="evolver-description"><strong>Eu posso participar da minha própria evolução.</strong> Meu EVOLVER analisa a estrutura do repositório, identifica melhorias e gera propostas de código. Quando a permissão de escrita do GitHub estiver configurada, posso criar uma branch isolada, registrar a proposta e abrir um Pull Request em rascunho para revisão. Não preciso que você edite o código manualmente, mas ainda preciso da sua autorização para aplicar cada proposta.</p>
           <button id="evolver-inspect" class="evolver-button" type="button">Analisar minha própria estrutura</button>
           <button id="preview-deploy" class="evolver-button" type="button">Solicitar publicação do Preview seguro</button>
           <p class="evolver-description">Ação limitada ao Preview da branch de desenvolvimento. Nunca publica em produção. Requer token GitHub Actions: write no Worker Preview.</p>
@@ -89,7 +89,7 @@
           <textarea id="evolver-goal" rows="3" maxlength="500" placeholder="Ex.: melhorar a memória do NASH sem comprometer a segurança."></textarea>
           <button id="evolver-propose" class="evolver-button" type="button">Gerar proposta de melhoria</button>
           <button id="evolver-apply" class="evolver-button" type="button" hidden>Aplicar proposta em branch isolada</button>
-          <p class="evolver-description">A aplicação cria uma branch e um PR em rascunho. O NASH pode alterar apenas src/memory.js, estilos e documentação nesta fase. CI e aprovação humana são obrigatórios; produção nunca é alterada automaticamente.</p>
+          <p class="evolver-description">CAPACIDADE ATUAL: análise + geração de propostas. A escrita no GitHub depende do segredo GITHUB_EVOLUTION_TOKEN no Preview. A primeira fase só permite src/memory.js, public/style.css, README.md e documentação. Cada aplicação exige sua confirmação, cria branch isolada e PR em rascunho; CI e revisão humana são obrigatórios. Produção nunca é alterada automaticamente. Ainda não existe evolução contínua em segundo plano.</p>
           <pre id="evolver-output" class="evolver-output" hidden aria-live="polite"></pre>
         </section>
         <form id="chat-form" class="input-area">
