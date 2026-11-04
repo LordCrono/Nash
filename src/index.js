@@ -1,4 +1,4 @@
-import { inspectRepository } from "./evolver.js";
+import { inspectRepository, proposeRepositoryChange } from "./evolver.js";
 const MODEL = "@cf/meta/llama-3.2-3b-instruct";
 const SYSTEM_PROMPT = "Você é NASH, uma inteligência artificial pessoal em desenvolvimento. Responda em português brasileiro por padrão. Seja útil, honesto e claro. Não afirme possuir memória persistente, ferramentas ou capacidades que não estejam conectadas. Se não souber algo, diga isso.";
 const PROVIDER_CONFIG = {
@@ -206,6 +206,25 @@ export default {
         if (!limit.success) return json({ error: "Muitas análises em sequência. Aguarde um minuto." }, 429);
       }
       const result = await inspectRepository(env, focus || "Faça uma auditoria geral e identifique a próxima melhoria mais importante.");
+      if (result.error) return json({ error: result.error }, result.status);
+      return json(result);
+    }
+
+
+    if (url.pathname === "/api/evolution/propose") {
+      if (request.method !== "POST") return json({ error: "Método não permitido." }, 405);
+      if (!sameOrigin(request, url)) return json({ error: "Origem não autorizada." }, 403);
+      if (!configured(env)) return json({ error: "Autenticação ainda não está configurada no servidor." }, 503);
+      if (!(await validSession(request, env.NASH_SESSION_SECRET))) return json({ error: "Sessão expirada. Entre novamente." }, 401);
+      if (!env.LOGIN_RATE_LIMITER) return json({ error: "O controle de frequência não está configurado." }, 503);
+      const parsed = await readJson(request, 2048);
+      if (parsed.response) return parsed.response;
+      const goal = typeof parsed.value?.goal === "string" ? parsed.value.goal.trim() : "";
+      if (!goal || goal.length > 500) return json({ error: "Descreva uma melhoria em até 500 caracteres." }, 400);
+      const clientIp = request.headers.get("CF-Connecting-IP") || "unknown";
+      const limit = await env.LOGIN_RATE_LIMITER.limit({ key: "nash-evolver-propose:" + clientIp });
+      if (!limit.success) return json({ error: "Muitas propostas em sequência. Aguarde um minuto." }, 429);
+      const result = await proposeRepositoryChange(env, goal);
       if (result.error) return json({ error: result.error }, result.status);
       return json(result);
     }
