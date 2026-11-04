@@ -1,78 +1,39 @@
-# NASH — Fundação do Backend de IA
+# NASH — Histórico da fundação do backend
 
-## Objetivo
+> Este documento registra a etapa inicial e foi atualizado para apontar para a implementação atual. Ele não deve ser usado como instrução operacional antiga.
 
-Preparar uma primeira API de conversação no Cloudflare Workers, mantendo a interface estática atual e evitando expor credenciais no navegador.
+## Estado atual
 
-## Componentes adicionados
+A implementação ativa está em `src/index.js` e usa autenticação por sessão com cookie assinado, não o token Bearer provisório descrito nas primeiras notas.
 
-- `src/index.js`: Worker com rota `POST /api/chat`, validação de entrada e integração com Workers AI.
-- `wrangler.jsonc`: configuração versionada do Worker, dos arquivos estáticos e dos bindings `AI` para produção e Preview.
-- `.assetsignore`: impede que o código do servidor, a configuração, testes e documentação sejam publicados como arquivos estáticos.
-- `package.json`: comandos locais de desenvolvimento, teste e deploy; Wrangler `^4.135.0` como dependência de desenvolvimento para suportar Worker Previews.
-- `tests/worker.test.js`: testes automatizados do comportamento da API.
+- `POST /api/login`: valida senha e cria sessão.
+- `GET /api/session`: verifica a sessão.
+- `POST /api/logout`: apaga o cookie no navegador.
+- `GET /api/health`: informa estado do Worker e configuração dos bindings.
+- `POST /api/chat`: exige sessão e encaminha mensagens ao Workers AI.
 
-## Modelo inicial
+Modelo inicial: `@cf/meta/llama-3.2-3b-instruct`.
 
-`@cf/meta/llama-3.2-3b-instruct`
+## Segurança atual
 
-Modelo hospedado pelo Workers AI e otimizado para diálogo multilíngue. A documentação informa contexto de 80.000 tokens e cobrança por uso. É uma escolha inicial enxuta para validar a conversa; não representa a escolha definitiva para os futuros recursos de agente.
-
-**Candidato para avaliação futura:** `@cf/zai-org/glm-4.7-flash`, listado pela Cloudflare como modelo rápido multilíngue com chamadas de ferramentas em múltiplas etapas e recursos de programação. Antes de trocar, comparar qualidade em português, latência, limites e custo real. A arquitetura mantém o identificador do modelo isolado para facilitar essa avaliação.
-
-## Segurança implementada no código
-
-- A rota de conversa exige o segredo `NASH_ACCESS_TOKEN` no cabeçalho Authorization.
-- O segredo não deve ser colocado no HTML, JavaScript público ou GitHub.
-- Requisições de origem diferente são recusadas quando enviam o cabeçalho Origin. A validação de Origin é uma proteção complementar, não substitui autenticação.
-- Método, tipo de conteúdo, tamanho do corpo, quantidade de mensagens e tamanho de cada mensagem são validados.
-- O corpo é lido em fluxo com limite de bytes, evitando carregar uma solicitação arbitrariamente grande inteira na memória.
-- O histórico aceita apenas mensagens dos papéis `user` e `assistant`.
-- Erros internos não são enviados integralmente ao navegador.
-
-## Testes disponíveis
-
-Execute `npm test` para rodar a suíte automatizada com o Node.js. Os testes cobrem autenticação, origem, validação de mensagens, limite do corpo, método HTTP, rota inexistente, resposta simulada do modelo e encaminhamento para assets.
-
-Os testes usam um binding de IA simulado; isso valida a lógica do Worker, mas não substitui uma inferência real no Cloudflare. A suíte deve ser executada novamente após esta revisão.
-
-Comandos:
-- `npm test`: executar os testes.
-- `npm run dev`: iniciar Wrangler localmente.
-- `npm run deploy`: publicar manualmente (não executar até concluir os pré-requisitos abaixo).
-
-## Revisão de compatibilidade — 04/11/2026
-
-- Substituído o modelo `@cf/meta/llama-3.1-8b-instruct`, descontinuado pela Cloudflare em 30/05/2026, por `@cf/meta/llama-3.2-3b-instruct`.
-- Adicionada a dependência Wrangler `^4.135.0`, versão mínima exigida pela funcionalidade Worker Previews.
-- Configurado o binding `AI` também no bloco `previews`.
-- O check Cloudflare Workers Builds do commit `1404df073adfd777afd4abbcf0f63e65c4479fd4` concluiu com sucesso. Isso confirma o build, mas não comprova que a Preview URL foi aberta, que o segredo está configurado ou que ocorreu inferência real.
-
-## Configuração ainda necessária no Cloudflare
-
-Antes de qualquer publicação, será necessário:
-
-1. Localizar a Preview URL da branch `feat/ai-backend-foundation`.
-2. Testar `GET /api/health` e a entrega dos arquivos estáticos.
-3. Confirmar que o Preview tem o binding Workers AI.
-4. Definir o segredo `NASH_ACCESS_TOKEN` na configuração-base de Previews ou no Preview individual. Nunca compartilhar o valor do segredo pelo chat.
-5. Definir uma autenticação segura para o navegador antes de conectar o frontend.
-
-**Não publique esta branch em produção antes dessas verificações.**
+- Segredos `NASH_LOGIN_PASSWORD` e `NASH_SESSION_SECRET` existem somente como secrets de runtime.
+- Cookie de sessão: HttpOnly, Secure, SameSite=Strict, validade de 8 horas.
+- Validação de origem nas rotas de escrita.
+- Rate limiting por IP de conexão.
+- Limites de tamanho do corpo, quantidade e comprimento das mensagens.
+- Código do Worker e arquivos de configuração excluídos dos assets públicos.
 
 ## Limites conhecidos
 
-- Esta fundação ainda não implementa login visual nem memória persistente.
-- O frontend ainda não chama `/api/chat`.
-- Não foi executado teste local com Wrangler nem teste real de inferência.
-- O segredo Bearer atual é apenas uma proteção provisória de backend. Não é seguro colocar um token permanente no JavaScript público.
-- O check de build não equivale a teste de runtime ou disponibilidade da aplicação.
+- Logout apaga o cookie local; não há revogação server-side de sessões roubadas.
+- O histórico é mantido apenas na memória do navegador.
+- Testes automatizados usam IA simulada e não comprovam inferência real.
+- Não há ferramentas externas nem tarefas autônomas.
 
-## Critério para considerar a etapa concluída
+## Documentação operacional
 
-- Worker executa sem erro no Wrangler.
-- Arquivos estáticos continuam sendo servidos.
-- Requisição sem token é recusada.
-- Requisição válida chega ao modelo e retorna resposta.
-- Nenhuma credencial aparece nos arquivos públicos.
-- Testes automatizados e testes reais de integração passam.
+- [Plano de evolução](docs/PLANO_DE_EVOLUCAO.md)
+- [Arquitetura atual](docs/ARQUITETURA.md)
+- [Guia de validação do Preview](docs/GUIA_DE_TESTE_PREVIEW.md)
+
+Não usar as instruções de autenticação Bearer antigas desta fundação. Não publicar em produção sem aprovação explícita.
