@@ -4,7 +4,7 @@ Este documento separa o que já existe do que ainda é planejamento. Nenhuma eta
 
 ## Estado confirmado no código
 
-- Interface web responsiva com tela de login e conversa.
+- Interface web responsiva com tela de login, conversa e painel do NASH EVOLVER.\n- Auditoria somente leitura do repositório via `POST /api/evolution/inspect`, autenticada e limitada a arquivos permitidos.
 - Cloudflare Worker com endpoints `/api/health`, `/api/login`, `/api/session`, `/api/logout` e `/api/chat`.
 - Sessão assinada com HMAC-SHA-256 em cookie HttpOnly, Secure e SameSite=Strict, validade de 8 horas.
 - Verificação de origem nas operações de escrita.
@@ -32,7 +32,7 @@ Este documento separa o que já existe do que ainda é planejamento. Nenhuma eta
 
 **Aceite:** interface, autenticação e inferência real funcionam no Preview, sem alterar produção.
 
-## Fase 1 — Orquestração multi-IA
+## Fase 1 — Evolução assistida do próprio código\n\n- Permitir que o EVOLVER gere propostas estruturadas de alterações (patches) sem aplicá-las.\n- Validar patches contra allowlist de arquivos, limites de diff e política de segurança.\n- Criar branches de trabalho isoladas e executar testes em CI somente após aprovação explícita para conceder permissão de escrita.\n- Exigir revisão humana antes de merge ou publicação.\n\n**Aceite:** o agente produz uma proposta reproduzível, os testes avaliam a proposta e nenhuma alteração chega à branch base sem aprovação.\n\n## Fase 2 — Orquestração multi-IA
 
 - Validar chamadas reais dos três provedores externos em Preview.
 - Implementar modo de segunda opinião e comparação lado a lado.
@@ -41,7 +41,7 @@ Este documento separa o que já existe do que ainda é planejamento. Nenhuma eta
 
 **Aceite:** o usuário consegue solicitar comparação entre modelos e o NASH apresenta diferenças e uma síntese identificando claramente as fontes.
 
-## Fase 2 — Qualidade de conversa
+## Fase 3 — Qualidade de conversa
 
 - Melhorar estados de carregamento, erros recuperáveis e acessibilidade.
 - Permitir iniciar uma conversa nova e limpar o histórico local.
@@ -51,7 +51,7 @@ Este documento separa o que já existe do que ainda é planejamento. Nenhuma eta
 
 **Aceite:** experiência estável em celular e desktop, com erros compreensíveis e sem alegar capacidades inexistentes.
 
-## Fase 3 — Memória persistente controlada
+## Fase 4 — Memória persistente controlada
 
 Antes de implementar, escolher o armazenamento compatível com o plano e o orçamento: D1 para dados estruturados e/ou armazenamento vetorial somente se a busca semântica realmente for necessária.
 
@@ -65,7 +65,7 @@ Requisitos:
 
 **Aceite:** a memória persiste entre sessões, é consultável e pode ser corrigida ou apagada pelo usuário.
 
-## Fase 4 — Ferramentas com permissão
+## Fase 5 — Ferramentas com permissão
 
 Integrar ferramentas uma por vez, começando por ações somente de leitura. Cada ferramenta deve ter:
 - Esquema de entrada validado no servidor.
@@ -76,7 +76,7 @@ Integrar ferramentas uma por vez, começando por ações somente de leitura. Cad
 
 **Aceite:** NASH explica o que pretende fazer, executa somente ferramentas autorizadas e registra o resultado real.
 
-## Fase 5 — Agente supervisionado
+## Fase 6 — Agente supervisionado
 
 - Fila de tarefas e execução assíncrona com estado persistente.
 - Agendamentos e verificações periódicas somente após análise de custo e limites.
@@ -86,7 +86,7 @@ Integrar ferramentas uma por vez, começando por ações somente de leitura. Cad
 
 **Aceite:** tarefas retomáveis e auditáveis, sem autonomia ilimitada nem execução escondida.
 
-## Fase 6 — Evolução e operação
+## Fase 7 — Evolução e operação
 
 - Monitoramento de disponibilidade, latência, erros e custos.
 - Backup e restauração testados.

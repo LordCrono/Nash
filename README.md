@@ -4,7 +4,7 @@ Projeto de uma inteligência artificial pessoal, modular, acessível e adaptáve
 
 ## Estado atual
 
-A branch experimental ativa é `feat/session-auth`. Ela contém a interface web, um Worker Cloudflare com autenticação por sessão, rota de conversa com Workers AI e testes automatizados. A publicação e a inferência reais ainda dependem de configuração e validação no Cloudflare.
+A implementação do EVOLVER está isolada na branch `feat/nash-evolver-foundation`, aberta como proposta de integração sobre `feat/session-auth`. Ela contém a interface web, um Worker Cloudflare com autenticação por sessão, rota de conversa com Workers AI e testes automatizados. A publicação e a inferência reais ainda dependem de configuração e validação no Cloudflare.
 
 O modelo inicial é `@cf/meta/llama-3.2-3b-instruct`. Os testes automatizados usam IA simulada e não comprovam inferência real. A conversa atual fica apenas em memória no navegador; ainda não há memória persistente no servidor. O backend agora possui adaptadores selecionáveis para Workers AI, OpenAI, Claude e Gemini; os três provedores externos exigem chaves próprias configuradas como secrets no Preview.
 
@@ -26,7 +26,7 @@ O modelo inicial é `@cf/meta/llama-3.2-3b-instruct`. Os testes automatizados us
 - `package.json`: comandos de desenvolvimento e teste.
 - `tests/worker.test.js`: testes automatizados do Worker.
 - `.github/workflows/nash-preview.yml`: testes e publicação isolada do Worker de preview.
-- `src/evolver.js`: auditoria somente leitura do próprio repositório, executada pelo NASH EVOLVER.
+- `src/evolver.js`: auditoria somente leitura do próprio repositório, executada pelo NASH EVOLVER; permite selecionar a referência Git por `NASH_EVOLVER_REF` e remove padrões conhecidos de credenciais do conteúdo analisado.
 
 ## Desenvolvimento
 

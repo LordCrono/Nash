@@ -1,5 +1,5 @@
 const REPOSITORY = "LordCrono/Nash";
-const REF = "feat/nash-evolver-foundation";
+const DEFAULT_REF = "feat/nash-evolver-foundation";
 const MODEL = "@cf/meta/llama-3.2-3b-instruct";
 const FILES = [
   "src/index.js", "src/evolver.js", "App.js", "index.html",
@@ -15,9 +15,18 @@ function decodeBase64Utf8(value) {
   return new TextDecoder().decode(bytes);
 }
 
-async function readRepositoryFile(path, token) {
+export function redactSecrets(value) {
+  return value
+    .replace(/-----BEGIN [A-Z ]*PRIVATE KEY-----[\\s\\S]*?-----END [A-Z ]*PRIVATE KEY-----/g, "[REDACTED PRIVATE KEY]")
+    .replace(/\\bgithub_pat_[A-Za-z0-9_]{20,}\\b/g, "[REDACTED GITHUB TOKEN]")
+    .replace(/\\bgh[pousr]_[A-Za-z0-9]{20,}\\b/g, "[REDACTED GITHUB TOKEN]")
+    .replace(/\\bsk-[A-Za-z0-9_-]{20,}\\b/g, "[REDACTED API KEY]")
+    .replace(/\\bAIza[0-9A-Za-z_-]{20,}\\b/g, "[REDACTED API KEY]");
+}
+
+async function readRepositoryFile(path, token, ref) {
   const url = "https://api.github.com/repos/" + REPOSITORY + "/contents/" +
-    path.split("/").map(encodeURIComponent).join("/") + "?ref=" + encodeURIComponent(REF);
+    path.split("/").map(encodeURIComponent).join("/") + "?ref=" + encodeURIComponent(ref);
   const response = await fetch(url, {
     headers: {
       authorization: "Bearer " + token,
@@ -34,17 +43,17 @@ async function readRepositoryFile(path, token) {
   if (data.type !== "file" || typeof data.content !== "string" || data.encoding !== "base64") {
     throw new Error("O GitHub retornou um formato inesperado para um arquivo.");
   }
-  return decodeBase64Utf8(data.content).slice(0, MAX_FILE_CHARS);
+  return redactSecrets(decodeBase64Utf8(data.content)).slice(0, MAX_FILE_CHARS);
 }
 
 export async function inspectRepository(env, focus) {
   if (typeof env.GITHUB_READ_TOKEN !== "string" || !env.GITHUB_READ_TOKEN) {
     return { error: "O acesso de leitura ao GitHub ainda não foi configurado.", status: 503 };
   }
-  if (!env.AI) return { error: "O motor de análise do NASH não está configurado.", status: 503 };
+  if (!env.AI) return { error: "O motor de análise do NASH não está configurado.", status: 503 };\n  const ref = typeof env.NASH_EVOLVER_REF === "string" && /^[A-Za-z0-9._/-]{1,100}$/.test(env.NASH_EVOLVER_REF) ? env.NASH_EVOLVER_REF : DEFAULT_REF;
   try {
     const files = await Promise.all(FILES.map(async path => ({
-      path, content: await readRepositoryFile(path, env.GITHUB_READ_TOKEN),
+      path, content: await readRepositoryFile(path, env.GITHUB_READ_TOKEN, ref),
     })));
     let remaining = MAX_TOTAL_CHARS;
     const snapshot = files.map(file => {
@@ -70,7 +79,7 @@ export async function inspectRepository(env, focus) {
     });
     const report = typeof result?.response === "string" ? result.response.trim() : "";
     if (!report) return { error: "O motor de IA não produziu uma auditoria válida.", status: 502 };
-    return { report, filesAnalyzed: files.length, model: MODEL, branch: REF };
+    return { report, filesAnalyzed: files.length, model: MODEL, branch: ref };
   } catch (error) {
     console.error("NASH Evolver inspection failed:", error);
     return { error: "Não foi possível concluir a análise do repositório. Verifique o acesso e tente novamente.", status: 502 };

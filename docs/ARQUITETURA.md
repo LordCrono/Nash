@@ -11,7 +11,7 @@ Navegador
               ├── /api/login
               ├── /api/session
               ├── /api/logout
-              └── /api/chat
+              ├── /api/evolution/inspect\n              └── /api/chat
                     └── Workers AI
                          └── @cf/meta/llama-3.2-3b-instruct
 ```
@@ -35,7 +35,7 @@ Navegador
 
 A rota `/api/chat` aceita `provider` com os valores `cloudflare`, `openai`, `claude` ou `gemini`. A interface permite selecionar o motor. As chaves externas são lidas exclusivamente de secrets do Worker (`OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `GEMINI_API_KEY`); nunca são enviadas ao navegador. Os modelos podem ser ajustados por `NASH_OPENAI_MODEL`, `NASH_CLAUDE_MODEL` e `NASH_GEMINI_MODEL`. A chamada é feita diretamente às APIs oficiais via HTTPS. A seleção é manual nesta etapa: ainda não existe votação, execução paralela, roteamento automático ou síntese entre modelos.
 
-## Persistência atual
+## NASH EVOLVER — auditoria do próprio código\n\nA rota autenticada `POST /api/evolution/inspect` lê uma lista fixa de arquivos do repositório privado usando um token GitHub com permissão Contents: Read-only. A referência analisada pode ser definida por `NASH_EVOLVER_REF`; o padrão é `feat/nash-evolver-foundation`. O conteúdo é limitado e padrões conhecidos de tokens/chaves e chaves privadas PEM são redigidos antes de enviar o snapshot ao Workers AI. O módulo não escreve no GitHub, não executa código e não publica alterações.\n\n## Persistência atual
 
 O histórico de chat vive somente na memória JavaScript da aba. Não há banco de dados, memória server-side nem sincronização entre dispositivos.
 
