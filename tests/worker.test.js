@@ -25,16 +25,22 @@ function memoryBinding(initialContent = "") {
     content: initialContent, version: initialContent ? 1 : 0,
     updatedAt: initialContent ? "2026-11-04T12:00:00.000Z" : null,
   }]]);
+  let transactionQueue = Promise.resolve();
   const instance = new NashMemory({
     storage: {
       async get(key) { return data.get(key); },
       async put(key, value) { data.set(key, structuredClone(value)); },
       async transaction(callback) {
-        const result = await callback({
-          get: async key => data.get(key),
-          put: async (key, value) => data.set(key, structuredClone(value)),
-        });
-        return result;
+        const previous = transactionQueue;
+        let release;
+        transactionQueue = new Promise(resolve => { release = resolve; });
+        await previous;
+        try {
+          return await callback({
+            get: async key => data.get(key),
+            put: async (key, value) => data.set(key, structuredClone(value)),
+          });
+        } finally { release(); }
       },
     },
   }, {});
@@ -720,4 +726,20 @@ test("memory saved in one authenticated session is injected into a fresh chat se
   assert.equal(body.memory.state, "loaded");
   assert.equal(body.memory.version, 1);
   assert.equal(body.reply, "Memória recuperada em uma sessão autenticada nova.");
+});
+
+
+test("memory version compare-and-swap is atomic under concurrent writes", async () => {
+  const binding = memoryBinding();
+  const write = content => binding.get("nash-owner-memory").fetch("https://nash-memory.internal/memory", {
+    method: "PUT",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ content, expectedVersion: 0 }),
+  });
+  const responses = await Promise.all([write("primeira gravação"), write("segunda gravação")]);
+  assert.deepEqual(responses.map(response => response.status).sort(), [200, 409]);
+  const final = await binding.get("nash-owner-memory").fetch("https://nash-memory.internal/memory");
+  const record = await final.json();
+  assert.equal(record.version, 1);
+  assert.ok(["primeira gravação", "segunda gravação"].includes(record.content));
 });
