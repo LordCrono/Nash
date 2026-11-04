@@ -194,12 +194,12 @@ export default {
     if (!sameOrigin(request, url)) return json({ error: "Origem não autorizada." }, 403);
     if (!configured(env)) return json({ error: "Autenticação ainda não configurada no servidor." }, 503);
     if (!(await validSession(request, env.NASH_SESSION_SECRET))) return json({ error: "Sessão expirada. Entre novamente." }, 401);
-    if (!env.AI) return json({ error: "A conexão com Workers AI ainda não está configurada." }, 503);
     const parsed = await readJson(request, MAX_BODY_BYTES); if (parsed.response) return parsed.response;
     const messages = validateMessages(parsed.value?.messages);
     if (!messages) return json({ error: "Histórico inválido ou muito longo. Envie até 10 mensagens recentes." }, 400);
     const provider = parsed.value?.provider || "cloudflare";
     if (provider !== "cloudflare" && !PROVIDER_CONFIG[provider]) return json({ error: "Provedor inválido." }, 400);
+    if (provider === "cloudflare" && !env.AI) return json({ error: "A conexão com Workers AI ainda não está configurada." }, 503);
     try {
       if (provider !== "cloudflare") {
         const result = await callExternalProvider(provider, messages, env);
