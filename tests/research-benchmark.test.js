@@ -138,3 +138,26 @@ test("research benchmark runs the selected providers against the same cases", as
   assert.equal(report.evaluationMode, "human");
   assert.ok(report.notes.some(note => note.includes("Qualidade deve ser pontuada por avaliador humano")));
 });
+
+
+test("cost estimates require explicit model rates and a dated price reference", async () => {
+  const env = {
+    OPENAI_API_KEY: "test-secret",
+    NASH_OPENAI_MODEL: "gpt-6-astra",
+    NASH_OPENAI_INPUT_USD_PER_MILLION: "2",
+    NASH_OPENAI_OUTPUT_USD_PER_MILLION: "4",
+    NASH_OPENAI_PRICING_DATE: "2026-11-04",
+  };
+  const result = await runProviderCase("openai", sampleCase, env, async () => response({
+    output: [{ content: [{ type: "output_text", text: "ok" }] }],
+    usage: { input_tokens: 11, output_tokens: 7 },
+  }));
+  assert.deepEqual(result.costEstimate, { currency: "USD", amount: 0.00005, pricingDate: "2026-11-04" });
+
+  delete env.NASH_OPENAI_PRICING_DATE;
+  const withoutDatedPrice = await runProviderCase("openai", sampleCase, env, async () => response({
+    output: [{ content: [{ type: "output_text", text: "ok" }] }],
+    usage: { input_tokens: 11, output_tokens: 7 },
+  }));
+  assert.equal(withoutDatedPrice.costEstimate, null);
+});
