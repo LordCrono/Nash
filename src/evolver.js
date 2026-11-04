@@ -28,8 +28,8 @@ export function redactSecrets(value) {
     .replace(/\bglpat-[A-Za-z0-9_-]{20,}\b/g, "[REDACTED GITLAB TOKEN]")
     .replace(/\bBearer\s+[A-Za-z0-9._~+\/-]{20,}/gi, "Bearer [REDACTED TOKEN]")
     .replace(/\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b/g, "[REDACTED JWT]")
-    .replace(/(["']?(?:api[_-]?key|access[_-]?token|refresh[_-]?token|client[_-]?secret|password|secret)["']?\s*[:=]\s*["'])([^"'\s]{8,})(["'])/gi, "$1[REDACTED SECRET]$3")
-    .replace(/((?:api[_-]?key|access[_-]?token|refresh[_-]?token|client[_-]?secret|password|secret)\s*[:=]\s*)([^\s"'#,;]{8,})/gi, "$1[REDACTED SECRET]");
+    .replace(/(["']?(?:api[_-]?key|api[_-]?token|access[_-]?token|refresh[_-]?token|client[_-]?secret|password|secret|token)["']?\s*[:=]\s*["'])([^"'\s]{8,})(["'])/gi, "$1[REDACTED SECRET]$3")
+    .replace(/((?:api[_-]?key|api[_-]?token|access[_-]?token|refresh[_-]?token|client[_-]?secret|password|secret|token)\s*[:=]\s*)([^\s"'#,;]{8,})/gi, "$1[REDACTED SECRET]");
 }
 
 async function readRepositoryFile(path, token, ref) {
