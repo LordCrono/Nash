@@ -29,7 +29,7 @@
 ## Próximas ações
 
 1. Abrir o detalhe do build e localizar a Preview URL da branch `feat/ai-backend-foundation`.
-2. Testar `GET /api/health) na URL de prévia e conferir se os assets carregam.
+2. Testar `GET /api/health` na URL de prévia e conferir se os assets carregam.
 3. Confirmar no painel se o Preview possui o binding Workers AI e o segredo `NASH_ACCESS_TOKEN`; o segredo nunca deve ser enviado pelo chat nem colocado no frontend.
 4. Definir autenticação segura para o usuário final. Não colocar um token Bearer permanente no JavaScript público.
 5. Rodar `npm test` e `npm run dev` após esta revisão.
