@@ -209,7 +209,7 @@ export default {
     if (request.headers.has("Origin") && request.headers.get("Origin") !== url.origin) return json({ error: "Origem não autorizada." }, 403);
 
     if (url.pathname === "/api/health") return request.method === "GET"
-      ? json({ status: "online", aiConfigured: Boolean(env.AI), authConfigured: configured(env), memoryConfigured: Boolean(env.NASH_MEMORY) })
+      ? json({ status: "online", aiConfigured: Boolean(env.AI), openaiConfigured: Boolean(env.OPENAI_API_KEY), authConfigured: configured(env), memoryConfigured: Boolean(env.NASH_MEMORY) })
       : json({ error: "Método não permitido." }, 405);
 
     if (url.pathname === "/api/login") {
