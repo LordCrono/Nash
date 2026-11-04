@@ -1,9 +1,15 @@
 const MODEL = "@cf/meta/llama-3.2-3b-instruct";
 const MAX_MESSAGES = 10, MAX_MESSAGE_LENGTH = 4000, MAX_TOTAL_LENGTH = 12000, MAX_BODY_BYTES = 20000;
 const SESSION_TTL_SECONDS = 8 * 60 * 60, SESSION_COOKIE = "nash_session";
+const SECURITY_HEADERS = {
+  "x-content-type-options": "nosniff",
+  "referrer-policy": "no-referrer",
+  "permissions-policy": "camera=(), microphone=(), geolocation=()",
+  "content-security-policy": "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; script-src 'self'; style-src 'self'; connect-src 'self'",
+};
 
 function json(data, status = 200, headers = {}) {
-  return new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", ...headers } });
+  return new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", ...SECURITY_HEADERS, ...headers } });
 }
 function safeEqual(a, b) {
   if (typeof a !== "string" || typeof b !== "string" || a.length !== b.length) return false;
@@ -88,7 +94,13 @@ const expiredCookie = () => SESSION_COOKIE + "=; Path=/; HttpOnly; Secure; SameS
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
-    if (!url.pathname.startsWith("/api/")) return env.ASSETS ? env.ASSETS.fetch(request) : new Response("NASH assets are not configured.", { status: 503 });
+    if (!url.pathname.startsWith("/api/")) {
+      if (!env.ASSETS) return new Response("NASH assets are not configured.", { status: 503, headers: SECURITY_HEADERS });
+      const response = await env.ASSETS.fetch(request);
+      const headers = new Headers(response.headers);
+      for (const [name, value] of Object.entries(SECURITY_HEADERS)) headers.set(name, value);
+      return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
+    }
     if (request.headers.has("Origin") && request.headers.get("Origin") !== url.origin) return json({ error: "Origem não autorizada." }, 403);
 
     if (url.pathname === "/api/health") return request.method === "GET"
