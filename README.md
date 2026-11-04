@@ -39,7 +39,8 @@ O workflow da branch `feat/session-auth` executa os testes em cada push. Para pu
 
 - `CLOUDFLARE_API_TOKEN`: token Cloudflare com função **Editor** limitada ao Worker existente `nash` (ou a permissão legada equivalente, `Workers Scripts: Edit`, com escopo no recurso). Não é necessário conceder Admin nem criar outro Worker.
 - `CLOUDFLARE_ACCOUNT_ID`: identificador da conta Cloudflare.
-- `NASH_LOGIN_PASSWORD`: senha privada de acesso ao NASH (mínimo de 12 caracteres).\n- `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `GEMINI_API_KEY`: opcionais; habilitam cada provedor externo.
+- `NASH_LOGIN_PASSWORD`: senha privada de acesso ao NASH (mínimo de 12 caracteres).
+- `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `GEMINI_API_KEY`: opcionais; habilitam cada provedor externo.
 
 Para habilitar os provedores externos, adicione também, opcionalmente, `OPENAI_API_KEY`, `ANTHROPIC_API_KEY` e `GEMINI_API_KEY`. Sem essas chaves, as opções correspondentes ficam indisponíveis. O workflow gera um segredo de sessão criptograficamente aleatório a cada publicação e o envia diretamente ao Preview como secret de runtime; assim, você não precisa criar nem guardar esse segundo segredo. Nunca os coloque no código, em commits, no frontend ou em mensagens de chat. Se as credenciais de publicação não estiverem configuradas, o workflow executa os testes e pula o deploy. Se a senha de login não estiver configurada, o Preview pode ser publicado, mas o login permanecerá indisponível.
 
