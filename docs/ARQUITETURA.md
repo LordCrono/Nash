@@ -14,6 +14,7 @@ Navegador
               ├── /api/evolution/inspect
               ├── /api/memory
               └── /api/chat
+                    ├── Durable Object SQLite (memória do proprietário)
                     └── Workers AI
                          └── @cf/meta/llama-3.2-3b-instruct
 ```
@@ -30,7 +31,7 @@ Navegador
 ## Ambientes
 
 - Produção: configuração de topo em `wrangler.jsonc`; não publicar sem aprovação.
-- Preview: bloco `previews` no mesmo arquivo; configurações e secrets separados da produção.
+- Preview: bloco `previews` no mesmo arquivo; configurações e secrets separados da produção. O Durable Object recebe namespace e storage próprios por Preview.
 - GitHub Actions executa testes e publica somente Preview quando as credenciais estão configuradas.
 
 ## Camada multi-provedor (primeira implementação)
@@ -55,10 +56,9 @@ O Rate Limiting da Cloudflare é aproximado e distribuído por localidade. Não 
 
 ## Próximas decisões arquiteturais
 
-1. Validar o Preview real e a inferência em cada provedor habilitado.
+1. Validar o Preview real, a memória SQLite e a inferência em cada provedor habilitado.
 2. Implementar orquestração multi-modelo com execução paralela opcional, orçamento por tarefa e síntese de respostas.
-2. Decidir estratégia de revogação de sessão antes de abrir acesso amplo.
-3. Escolher armazenamento persistente com base em orçamento e requisitos de privacidade.
+3. Decidir estratégia de revogação de sessão antes de abrir acesso amplo.
 4. Definir autorização granular antes de adicionar ferramentas.
 5. Implementar auditoria, cancelamento e limites antes de qualquer agente em segundo plano.
 
