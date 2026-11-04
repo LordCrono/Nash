@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import worker from "../src/index.js";
-import { applyRepositoryProposal, redactSecrets, validateEvolutionProposal } from "../src/evolver.js";
+import { applyRepositoryProposal, redactSecrets, validateEvolutionProposal, evaluateStudyReport } from "../src/evolver.js";
 import { NashMemory } from "../src/memory.js";
 
 const password = "test-password-for-nash";
@@ -958,4 +958,31 @@ test("study journal rejects unauthenticated writes and credential-like content",
     body: JSON.stringify({ expectedVersion: 0, entry: { title: "Segredo", content: "github_pat_123456789012345678901234567890" } }),
   }), journalEnv);
   assert.equal(secret.status, 400);
+});
+
+
+test("study report evaluator measures structure without claiming factual accuracy", () => {
+  const complete = [
+    "RESUMO DO ESTUDO",
+    "MAPA DO SISTEMA",
+    "O QUE NASH JÁ SABE FAZER",
+    "O QUE AINDA NÃO FAZ",
+    "EVIDÊNCIAS E NÍVEL DE CONFIANÇA",
+    "LACUNAS DE CONHECIMENTO",
+    "PLANO DE ESTUDO",
+    "PRÓXIMA MISSÃO DE EVOLUÇÃO",
+    "TESTES DE ACEITAÇÃO",
+    "AÇÕES QUE EXIGEM APROVAÇÃO HUMANA",
+    "OBSERVADO NO CÓDIGO DOCUMENTADO TESTE SIMULADO RUNTIME CONFIRMADO NÃO VERIFICADO",
+  ].join("\\n");
+  const result = evaluateStudyReport(complete);
+  assert.equal(result.score, 100);
+  assert.equal(result.status, "complete");
+  assert.equal(result.missingSections.length, 0);
+  assert.match(result.limitation, /não verifica se as afirmações são verdadeiras/i);
+
+  const incomplete = evaluateStudyReport("RESUMO DO ESTUDO");
+  assert.equal(incomplete.status, "incomplete");
+  assert.ok(incomplete.score < 80);
+  assert.ok(incomplete.missingSections.length > 0);
 });
