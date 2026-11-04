@@ -61,6 +61,53 @@ jobs:
             echo "Branch: feat/nash-chatgpt-mcp"
           } >> "$GITHUB_STEP_SUMMARY"
 
+      - name: Smoke test deployed NASH and PWA
+        env:
+          NASH_LOGIN_PASSWORD: ${{ secrets.NASH_LOGIN_PASSWORD }}
+          NASH_PREVIEW_URL: https://nash-preview-mcp-nash.craftg131.workers.dev
+        run: |
+          node --input-type=module <<'NODE'
+          const base = process.env.NASH_PREVIEW_URL;
+          const healthResponse = await fetch(base + "/api/health");
+          if (!healthResponse.ok) throw new Error("NASH health endpoint failed: " + healthResponse.status);
+          const health = await healthResponse.json();
+          if (health.status !== "online" || !health.aiConfigured || !health.authConfigured || !health.memoryConfigured) {
+            throw new Error("NASH Preview bindings are incomplete: " + JSON.stringify(health));
+          }
+
+          const manifestResponse = await fetch(base + "/manifest.webmanifest");
+          if (!manifestResponse.ok) throw new Error("PWA manifest failed: " + manifestResponse.status);
+          const manifest = await manifestResponse.json();
+          if (manifest.display !== "standalone" || !manifest.icons?.some(icon => icon.src === "/icons/nash.svg")) {
+            throw new Error("PWA manifest is incomplete.");
+          }
+
+          const workerResponse = await fetch(base + "/sw.js");
+          if (!workerResponse.ok) throw new Error("Service worker failed: " + workerResponse.status);
+          const worker = await workerResponse.text();
+          for (const required of ['/api/', '/mcp', '/.well-known/']) {
+            if (!worker.includes(required)) throw new Error("Service worker cache exclusion missing: " + required);
+          }
+
+          const loginResponse = await fetch(base + "/api/login", {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ password: process.env.NASH_LOGIN_PASSWORD })
+          });
+          if (!loginResponse.ok) throw new Error("Preview login failed: " + loginResponse.status);
+          const cookies = loginResponse.headers.getSetCookie?.() || [];
+          const cookie = cookies.map(value => value.split(";")[0]).join("; ");
+          if (!cookie) throw new Error("Preview login did not issue a session cookie.");
+
+          const memoryResponse = await fetch(base + "/api/memory", { headers: { cookie } });
+          if (!memoryResponse.ok) throw new Error("Durable Object memory read failed: " + memoryResponse.status);
+          const memory = await memoryResponse.json();
+          if (typeof memory.content !== "string" || !Number.isSafeInteger(memory.version)) {
+            throw new Error("Durable Object memory returned an invalid record.");
+          }
+          console.log("NASH Preview smoke test passed: health, AI/auth/memory bindings, PWA shell, login, and persistent-memory read.");
+          NODE
+
       - name: Configure isolated Preview secrets
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
