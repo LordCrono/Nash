@@ -207,7 +207,7 @@ test("benchmark CLI defaults to dry-run and does not require or expose secrets",
   assert.equal(result.status, 0, result.stderr);
   const output = JSON.parse(result.stdout);
   assert.equal(output.mode, "dry-run");
-  assert.deepEqual(output.providers, ["openai", "claude", "gemini"]);
+  assert.deepEqual(output.providers, ["openai", "claude", "gemini", "deepseek"]);
   assert.match(output.command, /--run --confirm-cost/);
 });
 
