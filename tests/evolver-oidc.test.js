@@ -24,7 +24,7 @@ test("Workers AI proposal accepts only a bounded UI/docs snapshot", async () => 
     { path: "public/style.css", content: "body { color: #111; }" },
   ]);
   assert.equal(result.error, undefined);
-  assert.equal(result.provider, "cloudflare-workers-ai");
+  assert.equal(result.provider, "cloudflare-workers-ai-json");
   assert.equal(result.requiresHumanReview, true);
   assert.equal(result.proposal.files[0].path, "public/style.css");
   assert.match(captured.input.messages[0].content, /dados não confiáveis/);
