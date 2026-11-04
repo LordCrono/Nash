@@ -34,6 +34,14 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
+      - name: Check out mission source
+        if: github.event_name == 'push'
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          path: mission-source
+          persist-credentials: false
+
       - name: Validate mission and base branch
         env:
           MISSION: ${{ inputs.mission }}
@@ -42,7 +50,7 @@ jobs:
         run: |
           set -euo pipefail
           if [ "$GITHUB_EVENT_NAME" = "push" ]; then
-            MISSION="$(cat .nash/evolution-mission.txt)"
+            MISSION="$(cat mission-source/.nash/evolution-mission.txt)"
           fi
           test -n "$MISSION"
           printf 'NASH_MISSION=%s\n' "$MISSION" >> "$GITHUB_ENV"
