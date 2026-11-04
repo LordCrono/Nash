@@ -10,6 +10,7 @@ on:
   pull_request:
     branches:
       - feat/session-auth
+      - feat/deepseek-provider
       - feat/nash-evolver-foundation
       - feat/nash-chatgpt-mcp
   workflow_dispatch:
