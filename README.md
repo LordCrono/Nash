@@ -44,6 +44,8 @@ A configuração usa `wrangler.jsonc` e publica com o nome `nash-preview`, separ
 - Não publicar em produção sem autorização explícita.
 - Não compartilhar tokens ou senhas no chat.
 - A autenticação usa cookie HttpOnly, Secure e SameSite=Strict com validade de 8 horas.
+- O limitador de login usa o IP de conexão informado pela Cloudflare como chave, evitando um bloqueio global compartilhado entre todos os visitantes. O limite é aproximado e aplicado por localidade da Cloudflare.
+- O namespace de rate limit do Worker principal e o do bloco de Previews são separados para não compartilhar contadores entre ambientes.
 - O logout atual apaga o cookie no navegador; ainda não há revogação server-side de sessões roubadas.
 - Os testes usam uma implementação simulada de IA; sucesso nos testes não prova que Workers AI está operacional.
 - Não existe memória persistente, integração com ferramentas externas ou autonomia em segundo plano nesta versão.
