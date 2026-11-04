@@ -62,7 +62,15 @@ document.addEventListener("DOMContentLoaded", () => {
       if (response.status === 401) { showLogin("Sua sessão expirou. Entre novamente."); return; }
       if (!response.ok) throw new Error(data.error || "Não foi possível obter uma resposta.");
       history.push({ role: "assistant", content: data.reply }); addMessage(data.reply, "assistant");
-      if (notice) notice.textContent = "Conectado ao NASH CORE · " + (data.provider || "cloudflare").toUpperCase() + " · " + data.model;
+      if (notice) {
+        const memory = data.memory;
+        const memoryLabel = memory?.state === "loaded"
+          ? "MEMÓRIA CARREGADA · v" + memory.version
+          : memory?.state === "empty"
+            ? "MEMÓRIA VAZIA"
+            : "MEMÓRIA INDISPONÍVEL";
+        notice.textContent = "Conectado ao NASH CORE · " + (data.provider || "cloudflare").toUpperCase() + " · " + data.model + " · " + memoryLabel;
+      }
     } catch (error) {
       addMessage(error.message || "Falha de conexão. Tente novamente.", "assistant");
       if (notice) notice.textContent = "Não foi possível conectar à IA.";
