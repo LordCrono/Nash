@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import worker from "../src/index.js";
-import { redactSecrets } from "../src/evolver.js";
+import { redactSecrets, validateEvolutionProposal } from "../src/evolver.js";
 
 const password = "test-password-for-nash";
 const sessionSecret = "test-session-secret-with-at-least-32-characters";
@@ -187,4 +187,67 @@ test("evolver redacts common API tokens and private keys before analysis", () =>
   assert.equal(redacted.includes("123456789012345678901234567890"), false);
   assert.equal(redacted.includes("secret-material"), false);
   assert.equal((redacted.match(/\[REDACTED/g) || []).length, 5);
+});
+
+
+test("evolver proposal endpoint requires an authenticated session", async () => {
+  const r = await worker.fetch(req("/api/evolution/propose", {
+    method: "POST", headers: { origin: "https://nash.example", "content-type": "application/json" },
+    body: JSON.stringify({ goal: "Improve safe memory" }),
+  }), env);
+  assert.equal(r.status, 401);
+});
+
+test("evolver proposal endpoint refuses to run without GitHub read access", async () => {
+  const r = await worker.fetch(req("/api/evolution/propose", {
+    method: "POST", headers: { origin: "https://nash.example", cookie: await login(), "content-type": "application/json" },
+    body: JSON.stringify({ goal: "Improve safe memory" }),
+  }), env);
+  assert.equal(r.status, 503);
+  assert.deepEqual(await r.json(), { error: "O acesso de leitura ao GitHub ainda não foi configurado." });
+});
+
+test("evolver proposal validates and accepts a small allowed change", () => {
+  const result = validateEvolutionProposal({
+    title: "Improve documentation",
+    summary: "Clarify the supervised evolution flow.",
+    files: [{ path: "README.md", reason: "Document the approval boundary.", content: "# NASH\\n\\nHuman approval is required." }],
+  });
+  assert.equal(result.error, undefined);
+  assert.equal(result.proposal.files[0].path, "README.md");
+});
+
+test("evolver proposal blocks workflow and deployment configuration changes", () => {
+  const result = validateEvolutionProposal({
+    title: "Change deployment",
+    summary: "Unsafe deployment change.",
+    files: [{ path: ".github/workflows/nash-preview.yml", reason: "Change deployment.", content: "deploy: production" }],
+  });
+  assert.match(result.error, /caminho não permitido/);
+});
+
+test("evolver proposal blocks path traversal and credential-like content", () => {
+  const traversal = validateEvolutionProposal({
+    title: "Bad path", summary: "Traversal attempt.",
+    files: [{ path: "../wrangler.jsonc", reason: "Escape allowlist.", content: "{}" }],
+  });
+  assert.match(traversal.error, /caminho não permitido/);
+  const secret = validateEvolutionProposal({
+    title: "Secret", summary: "Credential-like content.",
+    files: [{ path: "README.md", reason: "Should be rejected.", content: "sk-proj-123456789012345678901234567890" }],
+  });
+  assert.match(secret.error, /credencial/);
+});
+
+test("evolver proposal enforces file count and content size", () => {
+  const tooMany = validateEvolutionProposal({
+    title: "Too many", summary: "More than two files.",
+    files: ["README.md", "App.js", "style.css"].map(path => ({ path, reason: "Change.", content: "x" })),
+  });
+  assert.match(tooMany.error, /1 a 2 arquivos/);
+  const tooLarge = validateEvolutionProposal({
+    title: "Too large", summary: "Oversized file.",
+    files: [{ path: "README.md", reason: "Change.", content: "x".repeat(6001) }],
+  });
+  assert.match(tooLarge.error, /acima do limite/);
 });
