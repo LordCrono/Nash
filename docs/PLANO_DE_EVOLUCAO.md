@@ -1,5 +1,14 @@
 # NASH — Plano de evolução
 
+## Marcos estratégicos do projeto
+
+- **Nível 1 — Concepção e identidade:** concluído como marco conceitual. Documento oficial: [Documento Fundador](DOCUMENTO_FUNDADOR_NIVEL_1.md).
+- **Nível 2 — Planejamento técnico e construção:** etapa atual. Auditar o que já existe, comparar tecnologias/custos, escolher arquitetura sustentável e evoluir o sistema existente até o NASH 0.1 funcional.
+- **Nível 3 em diante:** ainda não definido; será organizado após os resultados do Nível 2.
+
+O roadmap de capacidades 0.1–1.0 é conceitual. Não confundir esses marcos com o número de versão do pacote, interface ou servidor. A implementação deve ser avaliada por critérios de aceite, testes e validação de runtime.
+
+
 Este documento separa o que já existe do que ainda é planejamento. Nenhuma etapa futura deve ser descrita como funcional antes de passar pelos critérios de aceite.
 
 ## Estado confirmado no código
