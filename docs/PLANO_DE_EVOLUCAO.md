@@ -172,7 +172,7 @@ A memória persistente single-owner está implementada no código e coberta por 
 ## Fase 0.8 — NASH Research Benchmark multi-provedor
 
 - Corpus versionado com sete tarefas em português e rubricas de avaliação humana.
-- Executor local com adaptadores para OpenAI Responses API, Anthropic Messages API e Gemini generateContent.
+- Executor local com adaptadores para OpenAI Responses API, Anthropic Messages API e Gemini Interactions API.
 - Mesma bateria, instrução de sistema e limite de saída; chamadas sequenciais e resultados identificados por provedor, modelo e caso.
 - Coleta latência observada e uso de tokens reportado pelas APIs.
 - Custo é estimado somente quando taxas USD por milhão de tokens e data ISO são fornecidas explicitamente por modelo; sem isso permanece nulo. Qualidade não recebe pontuação automática.
