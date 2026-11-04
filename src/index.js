@@ -12,7 +12,7 @@ async function callExternalProvider(provider, messages, env) {
     return { error: "Esse provedor ainda não está configurado no servidor.", status: 503 };
   }
   const model = env[config.modelKey] || config.model;
-  const transcript = messages.map(item => (item.role === "assistant" ? "NASH" : "Usuário") + ": " + item.content).join("\\n\\n");
+  const transcript = messages.map(item => (item.role === "assistant" ? "NASH" : "Usuário") + ": " + item.content).join("\n\n");
   let endpoint, headers = { "content-type": "application/json" }, body;
 
   if (provider === "openai") {
@@ -27,7 +27,7 @@ async function callExternalProvider(provider, messages, env) {
   } else {
     endpoint = "https://generativelanguage.googleapis.com/v1beta/interactions";
     headers["x-goog-api-key"] = env[config.key];
-    body = { model, input: SYSTEM_PROMPT + "\\n\\n" + transcript, store: false, generation_config: { max_output_tokens: 700 } };
+    body = { model, input: SYSTEM_PROMPT + "\n\n" + transcript, store: false, generation_config: { max_output_tokens: 700 } };
   }
 
   const response = await fetch(endpoint, {
@@ -44,13 +44,13 @@ async function callExternalProvider(provider, messages, env) {
   let answer = "";
   if (provider === "openai") {
     answer = (data.output || []).flatMap(item => item.content || [])
-      .filter(item => item.type === "output_text").map(item => item.text || "").join("\\n").trim();
+      .filter(item => item.type === "output_text").map(item => item.text || "").join("\n").trim();
   } else if (provider === "claude") {
-    answer = (data.content || []).filter(item => item.type === "text").map(item => item.text || "").join("\\n").trim();
+    answer = (data.content || []).filter(item => item.type === "text").map(item => item.text || "").join("\n").trim();
   } else {
     answer = (data.steps || []).filter(step => step.type === "model_output")
       .flatMap(step => step.content || []).filter(item => item.type === "text")
-      .map(item => item.text || "").join("\\n").trim();
+      .map(item => item.text || "").join("\n").trim();
   }
   return answer ? { answer, model } : { error: "O provedor não retornou uma resposta de texto válida.", status: 502 };
 }
