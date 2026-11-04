@@ -114,3 +114,46 @@ test("evolution council fails over to another configured model when DeepSeek is 
     globalThis.fetch = originalFetch;
   }
 });
+
+
+test("evolution council retries malformed provider output with Workers AI JSON mode", async () => {
+  const originalFetch = globalThis.fetch;
+  const proposal = {
+    title: "Documentar executor Colab",
+    summary: "Plano técnico com limites explícitos e sem integração falsa.",
+    files: [{
+      path: "docs/ARQUITETURA.md",
+      reason: "Registrar a arquitetura segura do executor sob demanda.",
+      content: "# NASH — Arquitetura atual\n\n## Executor Colab\nPlanejado, ainda não conectado.\n",
+    }],
+  };
+  let aiCall;
+  try {
+    globalThis.fetch = async (url) => {
+      if (String(url).includes("api.deepseek.com")) {
+        return new Response(JSON.stringify({
+          choices: [{ message: { content: "Vou explicar a proposta em texto, sem JSON." } }],
+        }), { status: 200, headers: { "content-type": "application/json" } });
+      }
+      throw new Error("Unexpected provider URL");
+    };
+    const result = await proposeFromSnapshot({
+      DEEPSEEK_API_KEY: "test-deepseek-key",
+      AI: {
+        async run(model, options) {
+          aiCall = { model, options };
+          return { response: JSON.stringify(proposal) };
+        },
+      },
+    }, "Documentar o executor Colab", [
+      { path: "docs/ARQUITETURA.md", content: "# NASH — Arquitetura atual\n" },
+    ]);
+    assert.equal(result.error, undefined);
+    assert.equal(result.provider, "cloudflare-workers-ai-json");
+    assert.equal(result.proposal.files[0].path, "docs/ARQUITETURA.md");
+    assert.equal(aiCall.model, "@cf/meta/llama-3.3-70b-instruct-fp8-fast");
+    assert.deepEqual(aiCall.options.response_format, { type: "json_object" });
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
