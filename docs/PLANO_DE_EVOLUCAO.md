@@ -112,6 +112,8 @@ Integrar ferramentas uma por vez, começando por ações somente de leitura. Cad
 - Inventário documental de GitHub, Cloudflare Workers, OpenAI, Anthropic e Gemini.
 - Classificação explícita de evidências: documentado, observado no código, teste simulado, runtime confirmado e não verificado.
 - Registro inicial de riscos, lacunas e próximos experimentos.
+- Corpus versionado com sete casos de benchmark em português e critérios de avaliação manual.
+- Testes de schema para o corpus, IDs, rubricas e padrões conhecidos de credenciais.
 - Nenhuma engenharia reversa de código proprietário, extração de pesos ou contorno de controles; testes comportamentais somente em serviços e contas autorizados.
 
 **Aceite:** cada descoberta deve ser reproduzível, ter fonte e método registrados, separar mock de runtime real e resultar em uma proposta pequena e revisável antes de qualquer mudança.
