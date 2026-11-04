@@ -193,7 +193,7 @@ export async function handleMcp(request, env, fetcher = fetch) {
     return rpc(id, {
       protocolVersion: PROTOCOL_VERSION,
       capabilities: { tools: {} },
-      serverInfo: { name: "nash-personal-assistant", version: "0.2.0" },
+      serverInfo: { name: "nash-personal-assistant", version: "1.0.0" },
       instructions: "NASH MCP oferece leitura de saúde, memória e auditoria; escrita limitada à memória e geração de propostas de evolução. Propostas nunca são aplicadas automaticamente. Não há execução arbitrária de comandos, acesso a segredos ou deploy de produção.",
     });
   }
