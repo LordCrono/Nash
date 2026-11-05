@@ -667,7 +667,7 @@ export class NashMemory {
       }
       const record = { id: chatId, title: body.title.trim(), messages, updatedAt: new Date().toISOString() };
       const metadata = { id: chatId, title: record.title, updatedAt: record.updatedAt, messageCount: messages.length };
-      const chats = await this.ctx.storage.transaction(async transaction => {
+      await this.ctx.storage.transaction(async transaction => {
         const index = await transaction.get(CHAT_INDEX_KEY) || { chats: [] };
         const currentChats = Array.isArray(index.chats) ? index.chats : [];
         const nextChats = [metadata, ...currentChats.filter(item => item?.id !== chatId)]
