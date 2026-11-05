@@ -2235,6 +2235,45 @@ test("chat automatically falls back to the free OpenRouter route when Workers AI
 });
 
 
+test("chat uses opt-in Groq failover after Workers AI quota exhaustion when OpenRouter is unavailable", async () => {
+  const fallbackEnv = {
+    ...env,
+    GROQ_API_KEY: "test-groq-key",
+    NASH_ALLOW_GROQ_FALLBACK: "true",
+    AI: { async run() {
+      throw new Error("4006: you have used up your daily free allocation of 10,000 neurons");
+    } },
+  };
+  const cookie = await login(fallbackEnv);
+  const originalFetch = globalThis.fetch;
+  let requestDetails;
+  globalThis.fetch = async (url, init) => {
+    requestDetails = { url: String(url), headers: init.headers, body: JSON.parse(init.body) };
+    return new Response(JSON.stringify({
+      choices: [{ message: { content: "Resposta entregue pelo fallback Groq autorizado." } }],
+    }), { status: 200, headers: { "content-type": "application/json" } });
+  };
+  try {
+    const response = await worker.fetch(req("/api/chat", {
+      method: "POST",
+      headers: { origin: "https://nash.example", cookie, "content-type": "application/json" },
+      body: JSON.stringify({ messages, provider: "cloudflare" }),
+    }), fallbackEnv);
+    assert.equal(response.status, 200);
+    const data = await response.json();
+    assert.equal(data.provider, "groq");
+    assert.equal(data.model, "openai/gpt-oss-20b");
+    assert.equal(data.fallback.reason, "daily_quota");
+    assert.equal(data.reply, "Resposta entregue pelo fallback Groq autorizado.");
+    assert.equal(requestDetails.url, "https://api.groq.com/openai/v1/chat/completions");
+    assert.equal(requestDetails.body.model, "openai/gpt-oss-20b");
+    assert.equal(requestDetails.headers.authorization, "Bearer test-groq-key");
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+
 
 test("durable task runner falls back to the free OpenRouter route after Workers AI daily quota exhaustion", async () => {
   const ai = { async run() {
