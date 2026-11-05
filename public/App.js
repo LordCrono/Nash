@@ -607,16 +607,17 @@ document.addEventListener("DOMContentLoaded", () => {
   const historyLoadButton = byId("conversation-history-load");
   if (historyLoadButton) historyLoadButton.addEventListener("click", loadConversationHistory);
 
-  async function loadAssetLibrary() {
+  async function loadAssetLibrary(cursor = null, append = false) {
     const status = byId("asset-status"), list = byId("asset-list");
     if (!status || !list) return;
     status.textContent = "Verificando a biblioteca permanente...";
     try {
-      const response = await fetch("/api/assets", { credentials: "same-origin" });
+      const endpoint = cursor ? "/api/assets?cursor=" + encodeURIComponent(cursor) : "/api/assets";
+      const response = await fetch(endpoint, { credentials: "same-origin" });
       const data = await response.json();
       if (response.status === 401) { showLogin("Sua sessão expirou. Entre novamente."); return; }
       if (!response.ok) throw new Error(data.error || "Biblioteca indisponível.");
-      list.replaceChildren();
+      if (!append) list.replaceChildren();
       for (const asset of data.assets || []) {
         const row = document.createElement("div");
         row.className = "task-item";
@@ -648,15 +649,19 @@ document.addEventListener("DOMContentLoaded", () => {
         row.append(details, open, remove);
         list.append(row);
       }
-      status.textContent = (data.assets || []).length + " arquivo(s) nesta página." +
-        (data.truncated ? " Há mais arquivos; a paginação será carregada sob demanda." : "");
+      const more = byId("asset-more");
+      if (more) { more.hidden = !data.truncated; more.dataset.cursor = data.cursor || ""; }
+      status.textContent = list.children.length + " arquivo(s) carregados na biblioteca." +
+        (data.truncated ? " Há mais arquivos disponíveis." : "");
     } catch (error) {
       status.textContent = error.message || "Biblioteca permanente indisponível.";
       list.replaceChildren();
     }
   }
   const assetRefresh = byId("asset-refresh");
-  if (assetRefresh) assetRefresh.addEventListener("click", loadAssetLibrary);
+  if (assetRefresh) assetRefresh.addEventListener("click", () => loadAssetLibrary());
+  const assetMore = byId("asset-more");
+  if (assetMore) assetMore.addEventListener("click", () => loadAssetLibrary(assetMore.dataset.cursor, true));
   const assetUploadForm = byId("asset-upload-form");
   if (assetUploadForm) assetUploadForm.addEventListener("submit", async event => {
     event.preventDefault();
