@@ -150,7 +150,8 @@ export class NashMemory {
     const candidates = [];
     for (const job of jobs.jobs) {
       if (["queued", "retrying", "checkpointed"].includes(job.status)) candidates.push(now + 1000);
-      else if (job.status === "running" && Number.isFinite(job.leaseUntil)) candidates.push(job.leaseUntil);
+      else if (job.status === "running" && (!job.leaseToken || !Number.isFinite(job.leaseUntil))) candidates.push(now + 1000);
+      else if (job.status === "running") candidates.push(job.leaseUntil);
     }
     for (const item of schedules.schedules) if (item.enabled && Number.isFinite(Date.parse(item.nextRunAt))) candidates.push(Date.parse(item.nextRunAt));
     if (autonomy.enabled && Number.isFinite(Date.parse(autonomy.nextRunAt))) candidates.push(Date.parse(autonomy.nextRunAt));
@@ -162,7 +163,7 @@ export class NashMemory {
     const current = await this.ctx.storage.get(JOBS_KEY) || { jobs: [], version: 0, updatedAt: null };
     const now = Date.now();
     const index = current.jobs.findIndex(job => ["queued", "retrying", "checkpointed"].includes(job.status) ||
-      (job.status === "running" && Number.isFinite(job.leaseUntil) && job.leaseUntil <= now));
+      (job.status === "running" && (!job.leaseToken || !Number.isFinite(job.leaseUntil) || job.leaseUntil <= now)));
     if (index < 0) {
       const active = current.jobs.find(job => job.status === "running" && Number.isFinite(job.leaseUntil));
       if (active) {
@@ -177,11 +178,14 @@ export class NashMemory {
     const started = await this.ctx.storage.transaction(async transaction => {
       const record = await transaction.get(JOBS_KEY) || { jobs: [], version: 0, updatedAt: null };
       const currentJob = record.jobs.find(item => item.id === job.id);
-      const expiredLease = currentJob?.status === "running" && Number.isFinite(currentJob.leaseUntil) && currentJob.leaseUntil <= Date.now();
+      const expiredLease = currentJob?.status === "running" &&
+        (!currentJob.leaseToken || !Number.isFinite(currentJob.leaseUntil) || currentJob.leaseUntil <= Date.now());
       if (!currentJob || (!["queued", "retrying", "checkpointed"].includes(currentJob.status) && !expiredLease)) return null;
+      const leaseToken = crypto.randomUUID();
       const jobs = record.jobs.map(item => item.id === job.id ? {
         ...item,
         status: "running",
+        leaseToken,
         checkpoint: item.checkpoint?.stage === "result_ready" ? item.checkpoint : { stage: "started", resumed: Boolean(item.checkpoint), startedAt: new Date().toISOString() },
         leaseUntil: Date.now() + 120000,
         error: null,
@@ -253,7 +257,8 @@ export class NashMemory {
         await this.ctx.storage.transaction(async transaction => {
           const record = await transaction.get(JOBS_KEY) || { jobs: [], version: 0, updatedAt: null };
           const currentJob = record.jobs.find(item => item.id === job.id);
-          if (!currentJob || currentJob.status !== "running") return;
+          if (!currentJob || currentJob.status !== "running" || currentJob.leaseToken !== started.leaseToken ||
+              !Number.isFinite(currentJob.leaseUntil) || currentJob.leaseUntil <= Date.now()) return;
           const jobs = record.jobs.map(item => item.id === job.id ? {
             ...item,
             checkpoint: { stage: "result_ready", result, generatedAt: new Date().toISOString() },
@@ -265,10 +270,12 @@ export class NashMemory {
       await this.ctx.storage.transaction(async transaction => {
         const record = await transaction.get(JOBS_KEY) || { jobs: [], version: 0, updatedAt: null };
         const currentJob = record.jobs.find(item => item.id === job.id);
-        if (!currentJob || currentJob.status !== "running") return;
+        if (!currentJob || currentJob.status !== "running" || currentJob.leaseToken !== started.leaseToken ||
+              !Number.isFinite(currentJob.leaseUntil) || currentJob.leaseUntil <= Date.now()) return;
         const jobs = record.jobs.map(item => item.id === job.id ? {
           ...item,
           status: "completed",
+          leaseToken: null,
           result,
           leaseUntil: null,
           error: null,
@@ -288,7 +295,8 @@ export class NashMemory {
       const outcome = await this.ctx.storage.transaction(async transaction => {
         const record = await transaction.get(JOBS_KEY) || { jobs: [], version: 0, updatedAt: null };
         const currentJob = record.jobs.find(item => item.id === job.id);
-        if (!currentJob || currentJob.status !== "running") return null;
+        if (!currentJob || currentJob.status !== "running" || currentJob.leaseToken !== started.leaseToken ||
+            !Number.isFinite(currentJob.leaseUntil) || currentJob.leaseUntil <= Date.now()) return null;
         const attempts = (currentJob.attempts || 0) + 1;
         const safeError = redactSecrets(String(error?.message || error || "Falha desconhecida no executor.")).slice(0, 320);
         const quotaBlocked = /daily free allocation|neurons.*allocation|quota.*exceeded|capacity.*exceeded|reject.*busy|cota diária|no authorized inference fallback|429|rate.?limit/i.test(safeError);
@@ -298,6 +306,7 @@ export class NashMemory {
           status: retry ? "retrying" : "failed",
           attempts,
           leaseUntil: null,
+          leaseToken: null,
           error: quotaBlocked
             ? "Bloqueado por cota do provedor ou ausência de motor alternativo: " + safeError
             : retry
@@ -470,7 +479,7 @@ export class NashMemory {
             const value = structuredClone(record.value);
             if (!value || !Array.isArray(value.jobs)) throw new Error("Fila de tarefas inválida no backup.");
             const jobs = value.jobs.map(item => ["queued", "running", "retrying", "checkpointed"].includes(item.status)
-              ? { ...item, status: "cancelled", leaseUntil: null, error: "Tarefa cancelada durante restauração segura do backup.",
+              ? { ...item, status: "cancelled", leaseUntil: null, leaseToken: null, error: "Tarefa cancelada durante restauração segura do backup.",
                   checkpoint: { stage: "cancelled_by_restore", restoredAt: new Date().toISOString() } } : item);
             return { key: record.key, value: { ...value, jobs, updatedAt: new Date().toISOString() } };
           }
@@ -862,21 +871,16 @@ export class NashMemory {
             const currentJob = jobs[index];
             const status = body.status;
             if (typeof status !== "string" || !JOB_STATUSES.has(status) ||
+                status === "running" || !["cancelled", "retrying"].includes(status) ||
+                (status === "retrying" && currentJob.status !== "failed") ||
                 !JOB_TRANSITIONS[currentJob.status]?.has(status)) return { invalidTransition: true };
-            let checkpoint = currentJob.checkpoint;
-            if (body.checkpoint !== undefined) {
-              if (body.checkpoint !== null && (typeof body.checkpoint !== "object" ||
-                  Array.isArray(body.checkpoint) || JSON.stringify(body.checkpoint).length > 3000 ||
-                  redactSecrets(JSON.stringify(body.checkpoint)) !== JSON.stringify(body.checkpoint))) {
-                return { invalid: true };
-              }
-              checkpoint = body.checkpoint;
-            }
+            if (body.checkpoint !== undefined) return { invalid: true };
             jobs[index] = {
               ...currentJob,
               status,
-              checkpoint,
               attempts: currentJob.attempts + (status === "retrying" ? 1 : 0),
+              leaseUntil: status === "cancelled" ? null : currentJob.leaseUntil,
+              leaseToken: status === "cancelled" ? null : currentJob.leaseToken,
               updatedAt: new Date().toISOString(),
             };
           }

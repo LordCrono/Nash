@@ -100,3 +100,18 @@ Próximas prioridades:
 Próximo passo obrigatório: obter uma execução válida de CI/Preview para o commit atual; então verificar se o executor recusa capacidade ocupada rapidamente e se o backup passa por exportação, rejeição de checksum e restauração segura.
 
 Última revisão: 05/11/2026.
+
+
+## Atualização de 05/11/2026 — integridade e recuperação da fila durável
+
+- Cada execução que assume uma tarefa recebe um leaseToken aleatório e exclusivo.
+- Checkpoint de resultado, conclusão e tratamento de falha agora exigem que o token gravado continue sendo o token atual da tarefa. Uma execução antiga não pode sobrescrever a execução que retomou a tarefa após expiração do lease.
+- A conclusão limpa o token; falhas também o limpam para que uma retomada gere um token novo.
+- A API de tarefas não aceita mais que o cliente force estados internos como running, completed, failed ou checkpointed. O cliente pode cancelar tarefas permitidas e solicitar retry somente quando a transição de estado autoriza.
+- Foram adicionados testes para simular duas execuções concorrentes, expiração/retomada do lease, tentativa de gravação obsoleta e tentativa de forjar o estado running.
+- Código e testes gravados na branch feat/nash-durable-job-lease-fencing; commits: d584f7a (executor) e eae2380 (testes).
+- Ainda pendente: CI desta branch, revisão do resultado completo da suíte e Preview isolado. Nenhum merge ou deploy de produção.
+
+- A retomada também recupera tarefas legadas no estado running sem lease válido, e o agendador volta a programar a verificação dessas tarefas órfãs.
+- O executor verifica a validade temporal do lease além do token antes de gravar; cancelamento e restauração de backup revogam token e prazo da execução.
+- Testes adicionais cobrem recuperação de tarefa antiga sem lease, cancelamento de tarefa ativa e revogação do lease ao restaurar backup.

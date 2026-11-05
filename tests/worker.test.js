@@ -55,6 +55,8 @@ function memoryBinding(initialContent = "", doEnv = {}, initialJobs = []) {
     idFromName(name) { return name; },
     get() { return { fetch: (input, init) => instance.fetch(new Request(input, init)) }; },
     async alarm() { return instance.alarm(); },
+    async getJobs() { return structuredClone(data.get("nash:durable-jobs:v1")); },
+    async setJobs(record) { data.set("nash:durable-jobs:v1", structuredClone(record)); },
   };
 }
 
@@ -1481,6 +1483,95 @@ test("durable task runner executes queued tasks and persists completed results",
   assert.equal(recovered.jobs[0].checkpoint.stage, "completed");
 });
 
+test("durable task runner fences an expired execution from overwriting its resumed successor", async () => {
+  let aiCalls = 0;
+  let releaseFirstRun;
+  const ai = { async run() {
+    aiCalls += 1;
+    if (aiCalls === 1) return await new Promise(resolve => { releaseFirstRun = resolve; });
+    return { response: "Resultado da execução atual." };
+  } };
+  const binding = memoryBinding("", { AI: ai });
+  const taskEnv = { ...env, AI: ai, NASH_MEMORY: binding };
+  const cookie = await login(taskEnv);
+  const created = await worker.fetch(req("/api/jobs", {
+    method: "POST",
+    headers: { origin: "https://nash.example", cookie, "content-type": "application/json" },
+    body: JSON.stringify({ expectedVersion: 0, task: { title: "Concorrência", input: "Executar tarefa concorrente." } }),
+  }), taskEnv);
+  assert.equal(created.status, 200);
+
+  const staleExecution = binding.alarm();
+  for (let i = 0; i < 100 && !releaseFirstRun; i += 1) await new Promise(resolve => setImmediate(resolve));
+  assert.equal(typeof releaseFirstRun, "function");
+
+  const claimed = await binding.getJobs();
+  assert.equal(claimed.jobs[0].status, "running");
+  assert.equal(typeof claimed.jobs[0].leaseToken, "string");
+  await binding.setJobs({
+    ...claimed,
+    jobs: claimed.jobs.map(job => ({ ...job, leaseUntil: Date.now() - 1 })),
+  });
+
+  await binding.alarm();
+  releaseFirstRun({ response: "Resultado obsoleto da execução antiga." });
+  await staleExecution;
+
+  const final = await binding.getJobs();
+  assert.equal(aiCalls, 2);
+  assert.equal(final.jobs[0].status, "completed");
+  assert.equal(final.jobs[0].result, "Resultado da execução atual.");
+  assert.equal(final.jobs[0].leaseToken, null);
+});
+
+test("durable task runner recovers legacy running jobs with no valid lease", async () => {
+  const ai = { async run() { return { response: "Tarefa órfã recuperada com sucesso." }; } };
+  const orphanedJob = {
+    id: "legacy-orphaned-running-job",
+    title: "Tarefa antiga interrompida",
+    input: "Retomar tarefa antiga.",
+    status: "running",
+    checkpoint: { stage: "started" },
+    attempts: 0,
+    createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString(),
+  };
+  const binding = memoryBinding("", { AI: ai }, [orphanedJob]);
+  await binding.alarm();
+  const record = await binding.getJobs();
+  assert.equal(record.jobs[0].status, "completed");
+  assert.equal(record.jobs[0].result, "Tarefa órfã recuperada com sucesso.");
+  assert.equal(record.jobs[0].leaseToken, null);
+});
+
+test("cancelling a running durable task clears its lease ownership", async () => {
+  const runningJob = {
+    id: "cancel-running-job",
+    title: "Cancelar execução",
+    input: "Tarefa que será cancelada.",
+    status: "running",
+    checkpoint: { stage: "started" },
+    attempts: 0,
+    leaseToken: "lease-to-revoke",
+    leaseUntil: Date.now() + 120000,
+    createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString(),
+  };
+  const binding = memoryBinding("", {}, [runningJob]);
+  const taskEnv = { ...env, NASH_MEMORY: binding };
+  const cookie = await login(taskEnv);
+  const response = await worker.fetch(req("/api/jobs", {
+    method: "PATCH",
+    headers: { origin: "https://nash.example", cookie, "content-type": "application/json" },
+    body: JSON.stringify({ expectedVersion: 1, id: runningJob.id, status: "cancelled" }),
+  }), taskEnv);
+  assert.equal(response.status, 200);
+  const record = await binding.getJobs();
+  assert.equal(record.jobs[0].status, "cancelled");
+  assert.equal(record.jobs[0].leaseToken, null);
+  assert.equal(record.jobs[0].leaseUntil, null);
+});
+
 test("durable task runner exposes quota exhaustion without wasting retries", async () => {
   let attempts = 0;
   const ai = { async run() {
@@ -1563,7 +1654,21 @@ test("durable task ledger rejects stale writes, invalid client state changes, se
     headers: { origin: "https://nash.example", cookie, "content-type": "application/json" },
     body: JSON.stringify({ expectedVersion: 1, id, status: "completed" }),
   }), taskEnv);
-  assert.equal(invalid.status, 400);
+  assert.equal(invalid.status, 409);
+
+  const forgedRunning = await worker.fetch(req("/api/jobs", {
+    method: "PATCH",
+    headers: { origin: "https://nash.example", cookie, "content-type": "application/json" },
+    body: JSON.stringify({ expectedVersion: 1, id, status: "running" }),
+  }), taskEnv);
+  assert.equal(forgedRunning.status, 409);
+
+  const forgedRetry = await worker.fetch(req("/api/jobs", {
+    method: "PATCH",
+    headers: { origin: "https://nash.example", cookie, "content-type": "application/json" },
+    body: JSON.stringify({ expectedVersion: 1, id, status: "retrying" }),
+  }), taskEnv);
+  assert.equal(forgedRetry.status, 409, "queued or running tasks must not be forced into retrying");
 
   const cancelled = await worker.fetch(req("/api/jobs", {
     method: "PATCH",
@@ -1572,6 +1677,42 @@ test("durable task ledger rejects stale writes, invalid client state changes, se
   }), taskEnv);
   assert.equal(cancelled.status, 200);
   assert.equal((await cancelled.json()).jobs[0].status, "cancelled");
+
+  const failedJob = {
+    id: "failed-checkpoint-forgery",
+    title: "Tarefa com falha",
+    input: "Executar uma tarefa real.",
+    status: "failed",
+    checkpoint: { stage: "failed", attempts: 1 },
+    attempts: 1,
+    createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString(),
+  };
+  const failedEnv = { ...env, NASH_MEMORY: memoryBinding("", {}, [failedJob]) };
+  const failedCookie = await login(failedEnv);
+  const forgedCheckpoint = await worker.fetch(req("/api/jobs", {
+    method: "PATCH",
+    headers: { origin: "https://nash.example", cookie: failedCookie, "content-type": "application/json" },
+    body: JSON.stringify({
+      expectedVersion: 1,
+      id: failedJob.id,
+      status: "retrying",
+      checkpoint: { stage: "result_ready", result: "Resultado falso fornecido pelo cliente." },
+    }),
+  }), failedEnv);
+  assert.equal(forgedCheckpoint.status, 400);
+  const unchanged = await worker.fetch(req("/api/jobs", { headers: { cookie: failedCookie } }), failedEnv);
+  const unchangedRecord = await unchanged.json();
+  assert.equal(unchangedRecord.jobs[0].status, "failed");
+  assert.deepEqual(unchangedRecord.jobs[0].checkpoint, { stage: "failed", attempts: 1 });
+
+  const retry = await worker.fetch(req("/api/jobs", {
+    method: "PATCH",
+    headers: { origin: "https://nash.example", cookie: failedCookie, "content-type": "application/json" },
+    body: JSON.stringify({ expectedVersion: 1, id: failedJob.id, status: "retrying" }),
+  }), failedEnv);
+  assert.equal(retry.status, 200, "a failed task may be explicitly retried without client-supplied checkpoints");
+  assert.equal((await retry.json()).jobs[0].status, "retrying");
 });
 
 
@@ -2736,7 +2877,8 @@ test("recurring schedules enqueue durable jobs, advance their interval and can b
 });
 
 test("durable backup exports checksummed data and restores it without reactivating schedules", async () => {
-  const binding = memoryBinding("original memory", {}, [{ id: "queued-job", title: "Tarefa", input: "Executar depois", status: "queued", attempts: 0 }]);
+  const binding = memoryBinding("original memory", {}, [{ id: "queued-job", title: "Tarefa", input: "Executar depois",
+    status: "running", attempts: 0, leaseToken: "backup-lease", leaseUntil: Date.now() + 120000 }]);
   const stub = binding.get("backup-test");
   const internal = (path, options = {}) => stub.fetch("https://nash-memory.internal" + path, options);
   const schedule = await internal("/schedules", {
@@ -2772,6 +2914,8 @@ test("durable backup exports checksummed data and restores it without reactivati
   assert.equal(schedules.schedules[0].status, "paused");
   const jobs = await (await internal("/jobs")).json();
   assert.equal(jobs.jobs[0].status, "cancelled");
+  assert.equal(jobs.jobs[0].leaseToken, null);
+  assert.equal(jobs.jobs[0].leaseUntil, null);
 });
 
 test("backup restore rejects malformed durable records before changing storage", async () => {

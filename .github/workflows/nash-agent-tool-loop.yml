@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - feat/nash-agent-tool-loop
+      - feat/nash-durable-job-lease-fencing
       - feat/nash-partial-capabilities-repair
       - feat/nash-audit-catalog-79
   pull_request:
