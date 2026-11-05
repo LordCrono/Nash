@@ -18,6 +18,11 @@ test("allows only explicitly safe autonomous tools and validates their contracts
   assert.ok(AUTONOMOUS_TOOL_ALLOWLIST.has("delta.audit"));
   assert.ok(AUTONOMOUS_TOOL_ALLOWLIST.has("mission.run"));
   assert.ok(AUTONOMOUS_TOOL_ALLOWLIST.has("mission.resume"));
+  assert.ok(AUTONOMOUS_TOOL_ALLOWLIST.has("tasks.manage"));
+  assert.equal(validateAgentToolDecision({ action: "tool", toolId: "tasks.manage", input: { action: "create", title: "Auditoria", task: "Auditar os módulos do NASH" } }).valid, true);
+  assert.equal(validateAgentToolDecision({ action: "tool", toolId: "tasks.manage", input: { action: "list" } }).valid, true);
+  assert.equal(validateAgentToolDecision({ action: "tool", toolId: "tasks.manage", input: { action: "cancel", id: "00000000-0000-4000-8000-000000000000" } }).valid, true);
+  assert.equal(validateAgentToolDecision({ action: "tool", toolId: "tasks.manage", input: { action: "create", title: "Auditoria", task: "Auditar", extra: true } }).valid, false);
   assert.equal(validateAgentToolDecision({ action: "tool", toolId: "mission.resume", input: { runId: "00000000-0000-4000-8000-000000000000" } }).valid, true);
   assert.equal(validateAgentToolDecision({ action: "tool", toolId: "mission.resume", input: { runId: "not-a-run-id" } }).valid, false);
   assert.equal(validateAgentToolDecision({ action: "tool", toolId: "mission.run", input: { steps: [
