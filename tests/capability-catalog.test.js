@@ -24,11 +24,12 @@ test("catalog never represents planned capabilities as already completed", () =>
 
 test("catalog audit separates code-and-test evidence from live runtime verification", () => {
   const catalog = getNashCapabilityCatalog();
-  assert.equal(catalog.auditSummary.implementedAwaitingRuntime, 45);
-  assert.equal(catalog.auditSummary.inDevelopment, 28);
-  assert.equal(catalog.auditSummary.notImplemented, 6);
+  assert.equal(catalog.auditSummary.implementedAwaitingRuntime, 46);
+  assert.equal(catalog.auditSummary.inDevelopment, 27);
+  assert.equal(catalog.auditSummary.notImplemented, 5);
   assert.equal(catalog.auditSummary.needsAudit, 0);
   assert.equal(catalog.auditSummary.liveRuntimeVerified, 0);
+  assert.equal(catalog.capabilities.find(item => item.id === "memory-autonomy.12")?.status, "implemented_awaiting_runtime_validation");
   const chat = catalog.capabilities.find(item => item.id === "intelligence.01");
   assert.equal(chat.status, "implemented_awaiting_runtime_validation");
   assert.ok(chat.evidence.code.includes("src/agent-orchestrator.js"));
