@@ -806,46 +806,76 @@ document.addEventListener("DOMContentLoaded", () => {
   if (forceDeltaButton && goalInput && evolverOutput) {
     forceDeltaButton.addEventListener("click", async () => {
       const goal = goalInput.value.trim();
+      const runningExecuteButton = byId("evolver-execute");
       forceDeltaButton.disabled = true;
       if (proposeButton) proposeButton.disabled = true;
-      if (executeButton) executeButton.disabled = true;
+      if (runningExecuteButton) runningExecuteButton.disabled = true;
       if (applyButton) applyButton.hidden = true;
       evolverOutput.hidden = false;
-      evolverOutput.textContent = "⚡ FORÇA DELTA ativada. NASH está investigando o objetivo por engenharia direta, reversa e inversa, consultando os revisores disponíveis, construindo uma proposta segura e preparando um PR em rascunho...";
+      evolverOutput.textContent = "⚡ FORÇA DELTA: registrando uma missão persistente. Depois de entrar na fila, o NASH continua no servidor mesmo se você fechar esta página...";
       try {
-        const response = await fetch("/api/evolution/force-delta", {
+        const response = await fetch("/api/evolution/force-delta/queue", {
           method: "POST", credentials: "same-origin",
           headers: { "content-type": "application/json" },
           body: JSON.stringify(goal ? { goal } : {}),
         });
-        const data = await response.json();
+        const queued = await response.json();
         if (response.status === 401) { showLogin("Sua sessão expirou. Entre novamente."); return; }
-        if (!response.ok) throw new Error(data.error || "O ciclo Força Delta não pôde ser concluído.");
-        evolverOutput.textContent = [
-          "⚡ FORÇA DELTA v" + data.methodVersion,
-          "Status: " + data.status,
-          "Objetivo: " + (data.objective || goal || "Priorizar as 33 capacidades"),
-          data.proposal?.title || "",
-          data.proposal?.summary || data.reason || "",
-          "Motor principal: " + (data.provider || "Workers AI"),
-          "Revisores: " + ((data.reviewers || []).join(", ") || "Nenhum revisor externo disponível/configurado"),
-          "Perspectivas: " + ((data.reviewRoles || []).join(", ") || "Revisão multi-IA não disponível nesta execução"),
-          "Branch: " + (data.branch || "não criada"),
-          "Commit: " + (data.commit || "não criado"),
-          "Pull request: " + (data.pullRequest?.url || data.compareUrl || "não criado"),
-          "Diário de aprendizagem: " + (data.journal?.saved ? "registro salvo" : "não confirmado"),
-          "CI e runtime: ainda precisam ser verificados",
-          "Merge realizado: NÃO",
-          "Produção alterada: NÃO",
-        ].filter(Boolean).join("\n");
-        if (data.pullRequest?.url) evolverOutput.textContent += "\nAcompanhe o PR: " + data.pullRequest.url;
-        loadStudyJournal();
+        if (!response.ok) throw new Error(queued.error || "Não foi possível iniciar a missão persistente.");
+        const jobId = queued.job?.id;
+        if (!jobId) throw new Error("O servidor aceitou a missão, mas não retornou o identificador da tarefa.");
+        evolverOutput.textContent = "⚡ FORÇA DELTA v1.0.0 registrada. ID: " + jobId +
+          "\nA tarefa é persistente e continuará no servidor mesmo se você fechar o app.";
+        let finished = false;
+        for (let attempt = 0; attempt < 150; attempt += 1) {
+          await new Promise(resolve => window.setTimeout(resolve, 2000));
+          const statusResponse = await fetch("/api/jobs", { credentials: "same-origin" });
+          const statusData = await statusResponse.json();
+          if (statusResponse.status === 401) { showLogin("Sua sessão expirou. A tarefa continua registrada no servidor."); return; }
+          if (!statusResponse.ok) throw new Error(statusData.error || "Não foi possível consultar a missão.");
+          const job = (statusData.jobs || []).find(item => item.id === jobId);
+          if (!job) throw new Error("A missão não foi encontrada na fila persistente.");
+          if (job.status === "completed") {
+            const result = JSON.parse(job.result || "{}");
+            evolverOutput.textContent = [
+              "⚡ FORÇA DELTA v" + (result.methodVersion || "1.0.0"),
+              "Status: " + result.status,
+              "Objetivo: " + (result.objective || goal || "Priorizar as 33 capacidades"),
+              result.title || "",
+              result.summary || "",
+              "Motor principal: " + (result.provider || "Workers AI"),
+              "Revisores: " + ((result.reviewers || []).join(", ") || "Nenhum revisor externo configurado"),
+              "Perspectivas: " + ((result.reviewRoles || []).join(", ") || "Sem revisão externa nesta execução"),
+              "Branch: " + (result.branch || "não criada"),
+              "Commit: " + (result.commit || "não criado"),
+              "Pull request: " + (result.pullRequest?.url || "não criado"),
+              "Merge realizado: NÃO",
+              "Produção alterada: NÃO",
+              "Diário de aprendizagem: registro persistido",
+            ].filter(Boolean).join("\n");
+            if (result.pullRequest?.url) evolverOutput.textContent += "\nAcompanhe o PR: " + result.pullRequest.url;
+            finished = true;
+            loadStudyJournal();
+            loadTasks();
+            break;
+          }
+          if (job.status === "failed" || job.status === "cancelled") {
+            throw new Error(job.error || "A missão terminou com status " + job.status + ".");
+          }
+          evolverOutput.textContent = "⚡ FORÇA DELTA está " +
+            ({ queued: "na fila", running: "executando", retrying: "tentando novamente", checkpointed: "salva para retomada" }[job.status] || "em andamento") +
+            ". ID: " + jobId + "\nA execução é persistente e continua no servidor.";
+        }
+        if (!finished) {
+          evolverOutput.textContent += "\nA missão ainda está em andamento. Ela continuará no servidor; consulte a seção Tarefas para acompanhar o estado.";
+          loadTasks();
+        }
       } catch (error) {
-        evolverOutput.textContent = error.message || "Falha no ciclo Força Delta.";
+        evolverOutput.textContent = error.message || "Falha na missão Força Delta.";
       } finally {
         forceDeltaButton.disabled = false;
         if (proposeButton) proposeButton.disabled = false;
-        if (executeButton) executeButton.disabled = false;
+        if (runningExecuteButton) runningExecuteButton.disabled = false;
       }
     });
   }
