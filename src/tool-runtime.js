@@ -1,7 +1,7 @@
 import { fetchAuthorizedNetwork } from "./network.js";
 import { buildComfyTxt2ImgWorkflow, getComfyHistory, submitComfyWorkflow } from "./comfyui.js";
 import { transcribeAsset, synthesizeSpeech, createRealtimeVoiceSession } from "./audio.js";
-import { listAssets, readAsset, removeAsset, putAsset, normalizeAssetName, normalizeAssetMime } from "./assets.js";
+import { listAssets, readAsset, readAssetText, removeAsset, putAsset, putTextAsset, normalizeAssetName, normalizeAssetMime } from "./assets.js";
 import { googleToolStatus, searchGoogleGmail, searchGoogleDrive } from "./google-tools.js";
 import { buildForceDeltaPlan } from "./force-delta.js";
 import { inspectRepository, evaluateStudyReport } from "./evolver.js";
@@ -74,6 +74,17 @@ export function validateToolRequest(value) {
     if (typeof input.promptId !== "string" || !/^[a-f0-9-]{16,80}$/i.test(input.promptId) || !isRecord(input.file)) return { valid: false, error: "video.retrieve exige promptId e metadados do arquivo." };
   } else if (value.toolId === "library.upload") {
     if (!normalizeAssetName(input.name) || !normalizeAssetMime(input.mimeType)) return { valid: false, error: "library.upload exige nome e tipo de arquivo permitidos." };
+  } else if (value.toolId === "library.writeText") {
+    if (Object.keys(input).some(key => !["name", "mimeType", "content"].includes(key)) ||
+        !normalizeAssetName(input.name) || !["text/plain", "text/markdown", "text/csv", "application/json"].includes(String(input.mimeType || "").split(";")[0].trim().toLowerCase()) ||
+        typeof input.content !== "string" || !input.content.trim() || new TextEncoder().encode(input.content).byteLength > 4000) {
+      return { valid: false, error: "library.writeText exige nome, MIME de texto permitido e conteúdo UTF-8 de até 4 KB." };
+    }
+  } else if (value.toolId === "library.readText") {
+    if (Object.keys(input).some(key => key !== "assetId") || typeof input.assetId !== "string" ||
+        !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(input.assetId)) {
+      return { valid: false, error: "library.readText exige o ID válido de um documento." };
+    }
   } else if (value.toolId === "library.list") {
     if (input.cursor !== undefined && (typeof input.cursor !== "string" || input.cursor.length > 512)) return { valid: false, error: "Cursor da biblioteca inválido." };
   } else if (value.toolId === "library.read" || value.toolId === "library.delete") {
@@ -193,6 +204,12 @@ export async function dispatchTool(request, { env, buildNashPlan, probeComputePl
       output = { executor: "comfyui-video-workflow", promptId: validation.input.promptId, file, downloadPath: "/api/comfyui/output?" + params.toString() };
     } else if (validation.toolId === "library.upload") {
       output = await putAsset(env.NASH_R2, assetBytes, { name: validation.input.name, mimeType: validation.input.mimeType });
+      if (output.error) throw new Error(output.error);
+    } else if (validation.toolId === "library.writeText") {
+      output = await putTextAsset(env.NASH_R2, validation.input.content, { name: validation.input.name, mimeType: validation.input.mimeType });
+      if (output.error) throw new Error(output.error);
+    } else if (validation.toolId === "library.readText") {
+      output = await readAssetText(env.NASH_R2, validation.input.assetId);
       if (output.error) throw new Error(output.error);
     } else if (validation.toolId === "library.list") {
       output = await listAssets(env.NASH_R2, validation.input.cursor);
