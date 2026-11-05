@@ -229,3 +229,71 @@ test("central dispatcher routes code.sandbox to the isolated Worker Loader", asy
   assert.equal(options.globalOutbound, null);
   assert.equal(options.limits.cpuMs, 50);
 });
+
+
+test("mission.run preserves a pending step without marking it failed", async () => {
+  const originalFetch = globalThis.fetch;
+  const promptId = "12345678-1234-1234-1234-123456789012";
+  const checkpoints = [];
+  globalThis.fetch = async () => new Response("{}", {
+    status: 200, headers: { "content-type": "application/json" },
+  });
+  try {
+    const result = await dispatchTool(
+      { toolId: "mission.run", input: { steps: [{ toolId: "comfyui.status", input: { promptId } }] } },
+      {
+        env: { COMFYUI_BASE_URL: "https://comfy.example.com", COMFYUI_API_TOKEN: "0123456789abcdef" },
+        buildNashPlan: () => ({}),
+        probeComputePlan: async () => ({}),
+        onCheckpoint: async checkpoint => checkpoints.push(checkpoint),
+      },
+    );
+    assert.equal(result.status, "pending");
+    assert.equal(result.output.pending, true);
+    assert.equal(checkpoints.at(-1).status, "pending");
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("mission.resume rechecks a pending status step without replaying completed work", async () => {
+  const originalFetch = globalThis.fetch;
+  const runId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+  const promptId = "12345678-1234-1234-1234-123456789012";
+  let historyReads = 0;
+  globalThis.fetch = async () => {
+    historyReads += 1;
+    return new Response("{}", { status: 200, headers: { "content-type": "application/json" } });
+  };
+  const previous = {
+    runId,
+    toolId: "mission.run",
+    status: "pending",
+    input: { steps: [{ toolId: "comfyui.status", input: { promptId } }] },
+    timestamps: { startedAt: new Date().toISOString() },
+    checkpoints: [{ stage: "step_finished", stepIndex: 0, status: "pending" }],
+  };
+  const env = {
+    COMFYUI_BASE_URL: "https://comfy.example.com",
+    COMFYUI_API_TOKEN: "0123456789abcdef",
+    NASH_MEMORY: {
+      idFromName: () => "nash-owner-memory",
+      get: () => ({
+        fetch: async () => new Response(JSON.stringify({ runs: [previous] }), {
+          status: 200, headers: { "content-type": "application/json" },
+        }),
+      }),
+    },
+  };
+  try {
+    const result = await dispatchTool(
+      { toolId: "mission.resume", input: { runId } },
+      { env, buildNashPlan: () => ({}), probeComputePlan: async () => ({}) },
+    );
+    assert.equal(result.status, "pending");
+    assert.equal(result.output.resumedFromStep, 0);
+    assert.equal(historyReads, 1);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
