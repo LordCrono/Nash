@@ -423,10 +423,19 @@ document.addEventListener("DOMContentLoaded", () => {
   async function loadSyncedChats() {
     try {
       const response = await fetch("/api/chats", { credentials: "same-origin", cache: "no-store" });
-      if (!response.ok) return;
+      if (response.status === 401) { showLogin("Sua sessão expirou. Entre novamente."); return; }
+      if (!response.ok) throw new Error("Não foi possível listar as conversas · HTTP " + response.status);
       const payload = await response.json();
-      const remoteChats = Array.isArray(payload.chats) ? payload.chats : [];
-      let synchronizationConfirmed = true;
+      if (!payload || !Array.isArray(payload.chats)) {
+        throw new Error("O servidor retornou um índice de conversas inválido.");
+      }
+      const validRemoteChats = payload.chats.filter(meta =>
+        meta && typeof meta.id === "string" &&
+        /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(meta.id) &&
+        typeof meta.updatedAt === "string" && Number.isFinite(Date.parse(meta.updatedAt))
+      );
+      let synchronizationConfirmed = validRemoteChats.length === payload.chats.length;
+      const remoteChats = validRemoteChats;
       for (const meta of remoteChats) {
         const local = chatSessions.find(item => item.id === meta.id);
         if (local && String(local.updatedAt) >= String(meta.updatedAt)) {
@@ -436,7 +445,11 @@ document.addEventListener("DOMContentLoaded", () => {
         const detail = await fetch("/api/chats/" + encodeURIComponent(meta.id), { credentials: "same-origin", cache: "no-store" });
         if (!detail.ok) { synchronizationConfirmed = false; continue; }
         const remote = await detail.json();
-        if (!remote || !Array.isArray(remote.messages)) { synchronizationConfirmed = false; continue; }
+        if (!remote || remote.id !== meta.id || !Array.isArray(remote.messages) ||
+            typeof remote.updatedAt !== "string" || !Number.isFinite(Date.parse(remote.updatedAt))) {
+          synchronizationConfirmed = false;
+          continue;
+        }
         const position = chatSessions.findIndex(item => item.id === remote.id);
         if (position >= 0) chatSessions[position] = remote; else chatSessions.push(remote);
       }
