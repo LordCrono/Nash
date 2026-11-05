@@ -84,3 +84,19 @@ Próximas prioridades:
 4. Continuar as capacidades parciais sem declarar recursos externos indisponíveis como concluídos.
 
 Última revisão: 05/11/2026.
+
+
+## Atualização de 05/11/2026 — bloqueio de capacidade no executor e validação de backup
+
+- O executor de tarefas agora chama Workers AI com `rejectIfBusy: true`, opção documentada pela Cloudflare para recusar rapidamente requisições quando não há capacidade, em vez de aguardar indefinidamente na fila.
+- Erros de capacidade temporária são classificados como bloqueio de provedor, sem repetir chamadas para contornar cotas.
+- O Preview smoke test foi reforçado para validar exportação do backup, rejeição de checksum adulterado e restauração segura.
+- O smoke test não deixa tarefa de teste pendurada: se continuar pendente após 60 segundos, tenta cancelá-la e registra que a conclusão em runtime não foi comprovada.
+- Última suíte confirmada antes dessas mudanças do executor: **346/346 testes aprovados** no commit `0e0caf4a82534294a577dd96f3a54f33ef7c50c1`.
+- A execução Preview desse commit publicou o Worker, mas falhou porque a tarefa durável não concluiu em 60 segundos.
+- As tentativas seguintes para executar CI/Preview no commit `2d679ede3b04b6daf9942ae16fdd8e2c6870610b` falharam antes de iniciar os passos do job (nenhum runner/log disponível). A alteração recente do executor e o novo smoke test ainda não estão validados.
+- Nenhuma alteração em produção.
+
+Próximo passo obrigatório: obter uma execução válida de CI/Preview para o commit atual; então verificar se o executor recusa capacidade ocupada rapidamente e se o backup passa por exportação, rejeição de checksum e restauração segura.
+
+Última revisão: 05/11/2026.
