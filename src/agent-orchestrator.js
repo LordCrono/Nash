@@ -5,6 +5,8 @@ export const MAX_AGENT_TOOL_RESULT_CHARS = 5000;
 
 export const AUTONOMOUS_TOOL_ALLOWLIST = new Set([
   "core.plan",
+  "delta.plan",
+  "delta.audit",
   "compute.inspect",
   "network.fetch",
   "comfyui.status",
@@ -39,6 +41,8 @@ export function validateAgentToolDecision(decision) {
   }
   const allowedKeys = {
     "core.plan": ["command"],
+    "delta.plan": ["mode", "objective"],
+    "delta.audit": ["focus"],
     "compute.inspect": [],
     "network.fetch": ["url"],
     "comfyui.status": ["promptId"],
