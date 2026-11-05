@@ -5,6 +5,7 @@ document.addEventListener("DOMContentLoaded", () => {
   const form = byId("chat-form"), input = byId("user-input"), messages = byId("messages");
   const notice = document.querySelector(".notice");
   const providerSelect = byId("ai-provider");
+  const voiceButton = byId("voice-command"), voiceStatus = byId("voice-status");
   if (!loginForm || !password || !loginPanel || !appContent || !form || !input || !messages) {
     console.error("NASH: elementos essenciais da interface não encontrados."); return;
   }
@@ -16,6 +17,12 @@ document.addEventListener("DOMContentLoaded", () => {
   function showApp() {
     loginPanel.hidden = true; appContent.hidden = false; loginError.textContent = ""; input.focus();
     loadMemory();
+  }
+  function addImage(dataUri, alt = "Imagem gerada pelo NASH") {
+    if (typeof dataUri !== "string" || !dataUri.startsWith("data:image/")) return;
+    const image = document.createElement("img"); image.src = dataUri; image.alt = alt;
+    image.loading = "lazy"; image.className = "nash-generated-image"; messages.appendChild(image);
+    messages.scrollTop = messages.scrollHeight;
   }
   function addMessage(content, role) {
     const node = document.createElement("div");
@@ -51,31 +58,52 @@ document.addEventListener("DOMContentLoaded", () => {
   form.addEventListener("submit", async event => {
     event.preventDefault(); const message = input.value.trim(); if (!message) return input.focus();
     history.push({ role: "user", content: message }); addMessage(message, "user"); input.value = "";
-    input.disabled = true; const button = form.querySelector("button[type='submit']"); button.disabled = true;
-    if (notice) notice.textContent = "NASH está pensando...";
+    input.disabled = true; const buttons = [...form.querySelectorAll("button")]; buttons.forEach(button => button.disabled = true);
+    if (notice) notice.textContent = "NASH está identificando a habilidade e preparando a execução...";
     try {
-      const response = await fetch("/api/chat", {
+      const response = await fetch("/api/command", {
         method: "POST", credentials: "same-origin", headers: { "content-type": "application/json" },
-        body: JSON.stringify({ messages: history.slice(-10), provider: providerSelect ? providerSelect.value : "cloudflare" }),
+        body: JSON.stringify({ command: message, messages: history.slice(-10), provider: providerSelect ? providerSelect.value : "cloudflare" }),
       });
       const data = await response.json();
       if (response.status === 401) { showLogin("Sua sessão expirou. Entre novamente."); return; }
-      if (!response.ok) throw new Error(data.error || "Não foi possível obter uma resposta.");
-      history.push({ role: "assistant", content: data.reply }); addMessage(data.reply, "assistant");
+      if (!response.ok) throw new Error(data.error || "Não foi possível executar esse comando.");
+      if (data.dataUri) addImage(data.dataUri);
+      if (data.reply) { history.push({ role: "assistant", content: data.reply }); addMessage(data.reply, "assistant"); }
       if (notice) {
         const memory = data.memory;
-        const memoryLabel = memory?.state === "loaded"
-          ? "MEMÓRIA CARREGADA · v" + memory.version
-          : memory?.state === "empty"
-            ? "MEMÓRIA VAZIA"
-            : "MEMÓRIA INDISPONÍVEL";
-        notice.textContent = "Conectado ao NASH CORE · " + (data.provider || "cloudflare").toUpperCase() + " · " + data.model + " · " + memoryLabel;
+        const memoryLabel = memory?.state === "loaded" ? "MEMÓRIA CARREGADA · v" + memory.version
+          : memory?.state === "empty" ? "MEMÓRIA VAZIA" : "MEMÓRIA INDISPONÍVEL";
+        notice.textContent = data.intent
+          ? "COMANDO · " + data.intent.replaceAll("_", " ").toUpperCase() + " · " + (data.status || "concluído").toUpperCase()
+          : "NASH CORE · " + (data.provider || "cloudflare").toUpperCase() + " · " + data.model + " · " + memoryLabel;
       }
     } catch (error) {
       addMessage(error.message || "Falha de conexão. Tente novamente.", "assistant");
-      if (notice) notice.textContent = "Não foi possível conectar à IA.";
-    } finally { input.disabled = false; button.disabled = false; input.focus(); }
+      if (notice) notice.textContent = "Comando não concluído.";
+    } finally { input.disabled = false; buttons.forEach(button => button.disabled = false); input.focus(); }
   });
+
+  if (voiceButton) {
+    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SpeechRecognition) {
+      voiceButton.title = "Ditado por voz não suportado neste navegador. Use o microfone do teclado do iPhone.";
+      if (voiceStatus) voiceStatus.textContent = "Se o botão de voz não funcionar, use o microfone do teclado do iPhone.";
+    } else {
+      const recognition = new SpeechRecognition();
+      recognition.lang = "pt-BR"; recognition.interimResults = false; recognition.maxAlternatives = 1;
+      recognition.onstart = () => { voiceButton.textContent = "⏹"; if (voiceStatus) voiceStatus.textContent = "Ouvindo… fale seu comando em português."; };
+      recognition.onresult = event => {
+        const transcript = event.results?.[0]?.[0]?.transcript?.trim();
+        if (transcript) { input.value = transcript; if (voiceStatus) voiceStatus.textContent = "Comando reconhecido: " + transcript; form.requestSubmit(); }
+      };
+      recognition.onerror = event => { if (voiceStatus) voiceStatus.textContent = "Não foi possível reconhecer a voz (" + event.error + "). Você pode digitar ou usar o ditado do teclado."; };
+      recognition.onend = () => { voiceButton.textContent = "🎙"; };
+      voiceButton.addEventListener("click", () => {
+        try { recognition.start(); } catch { recognition.stop(); }
+      });
+    }
+  }
 
   const memoryEditor = byId("memory-content");
   const memoryStatus = byId("memory-status");
