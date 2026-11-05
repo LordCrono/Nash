@@ -6,6 +6,7 @@ on:
       - feat/nash-chatgpt-mcp
       - feat/deepseek-provider
       - feat/nash-multi-model-council
+      - feat/nash-33-capabilities-runtime-v2
   workflow_dispatch:
 
 permissions:
@@ -73,6 +74,14 @@ jobs:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
+          GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
+          GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
+          GOOGLE_REDIRECT_URI: ${{ secrets.GOOGLE_REDIRECT_URI }}
+          COMFYUI_BASE_URL: ${{ secrets.COMFYUI_BASE_URL }}
+          COMFYUI_API_TOKEN: ${{ secrets.COMFYUI_API_TOKEN }}
+          COMFYUI_CHECKPOINT: ${{ secrets.COMFYUI_CHECKPOINT }}
+          COMFYUI_SECONDARY_BASE_URL: ${{ secrets.COMFYUI_SECONDARY_BASE_URL }}
+          COMFYUI_SECONDARY_API_TOKEN: ${{ secrets.COMFYUI_SECONDARY_API_TOKEN }}
           GITHUB_READ_TOKEN: ${{ secrets.GITHUB_READ_TOKEN }}
           GITHUB_ACTIONS_TOKEN: ${{ secrets.GITHUB_ACTIONS_TOKEN }}
           GITHUB_EVOLUTION_TOKEN: ${{ secrets.GITHUB_EVOLUTION_TOKEN }}
@@ -103,6 +112,14 @@ jobs:
           if [ -n "$ANTHROPIC_API_KEY" ]; then put_preview_secret ANTHROPIC_API_KEY "$ANTHROPIC_API_KEY"; fi
           if [ -n "$GEMINI_API_KEY" ]; then put_preview_secret GEMINI_API_KEY "$GEMINI_API_KEY"; fi
           if [ -n "$DEEPSEEK_API_KEY" ]; then put_preview_secret DEEPSEEK_API_KEY "$DEEPSEEK_API_KEY"; fi
+          if [ -n "$GOOGLE_CLIENT_ID" ]; then put_preview_secret GOOGLE_CLIENT_ID "$GOOGLE_CLIENT_ID"; fi
+          if [ -n "$GOOGLE_CLIENT_SECRET" ]; then put_preview_secret GOOGLE_CLIENT_SECRET "$GOOGLE_CLIENT_SECRET"; fi
+          if [ -n "$GOOGLE_REDIRECT_URI" ]; then put_preview_secret GOOGLE_REDIRECT_URI "$GOOGLE_REDIRECT_URI"; fi
+          if [ -n "$COMFYUI_BASE_URL" ]; then put_preview_secret COMFYUI_BASE_URL "$COMFYUI_BASE_URL"; fi
+          if [ -n "$COMFYUI_API_TOKEN" ]; then put_preview_secret COMFYUI_API_TOKEN "$COMFYUI_API_TOKEN"; fi
+          if [ -n "$COMFYUI_CHECKPOINT" ]; then put_preview_secret COMFYUI_CHECKPOINT "$COMFYUI_CHECKPOINT"; fi
+          if [ -n "$COMFYUI_SECONDARY_BASE_URL" ]; then put_preview_secret COMFYUI_SECONDARY_BASE_URL "$COMFYUI_SECONDARY_BASE_URL"; fi
+          if [ -n "$COMFYUI_SECONDARY_API_TOKEN" ]; then put_preview_secret COMFYUI_SECONDARY_API_TOKEN "$COMFYUI_SECONDARY_API_TOKEN"; fi
           echo "Final Preview URL: $NASH_PREVIEW_URL"
 
       - name: Smoke test deployed NASH and PWA
@@ -154,9 +171,15 @@ jobs:
           if (!capabilities.providers || !capabilities.integrations || !capabilities.voice || !capabilities.operations || !capabilities.memory) {
             throw new Error("Capability readiness response is incomplete.");
           }
-          if (capabilities.integrations.colabRuntime !== false || capabilities.integrations.comfyui !== false ||
-              capabilities.integrations.imageGeneration !== true || capabilities.integrations.videoGeneration !== false) {
-            throw new Error("NASH reported an unimplemented media/runtime integration as available.");
+          if (capabilities.integrations.colabRuntime !== false ||
+              capabilities.integrations.imageGeneration !== true ||
+              capabilities.memory.fullConversationArchive !== true ||
+              capabilities.operations.checkpointRecovery !== true ||
+              capabilities.operations.computeManager !== "dispatch_enabled") {
+            throw new Error("NASH reported incomplete core runtime capabilities: " + JSON.stringify(capabilities));
+          }
+          if (capabilities.integrations.comfyuiVideoWorkflow && !capabilities.integrations.comfyui) {
+            throw new Error("ComfyUI video workflow was reported available without a ComfyUI integration.");
           }
           const imageGenerationResponse = await fetch(base + "/api/images/generate", {
             method: "POST",
@@ -173,6 +196,43 @@ jobs:
               typeof generatedImage.dataUri !== "string" ||
               !generatedImage.dataUri.startsWith("data:image/jpeg;base64,")) {
             throw new Error("FLUX image generation returned an invalid image result.");
+          }
+
+          const computeResponse = await fetch(base + "/api/compute/plan", { headers: { cookie } });
+          if (!computeResponse.ok) throw new Error("Compute Manager plan failed: " + computeResponse.status);
+          const computePlan = await computeResponse.json();
+          if (!Array.isArray(computePlan.executors) || typeof computePlan.gpuFailoverReady !== "boolean") {
+            throw new Error("Compute Manager returned an invalid executor registry.");
+          }
+
+          if (capabilities.integrations.r2Storage) {
+            const assetResponse = await fetch(base + "/api/assets?name=preview-smoke.png", {
+              method: "POST", headers: { "content-type": "image/png", origin: base, cookie },
+              body: new Uint8Array([137, 80, 78, 71]),
+            });
+            if (!assetResponse.ok) throw new Error("R2 upload smoke test failed: " + assetResponse.status);
+            const asset = await assetResponse.json();
+            const deleteAsset = await fetch(base + "/api/assets/" + encodeURIComponent(asset.id), {
+              method: "DELETE", headers: { origin: base, cookie },
+            });
+            if (!deleteAsset.ok) throw new Error("R2 delete smoke test failed: " + deleteAsset.status);
+          }
+
+          if (capabilities.integrations.googleOAuth) {
+            const googleStatus = await fetch(base + "/api/google/status", { headers: { cookie } });
+            if (!googleStatus.ok || !(await googleStatus.json()).configured) {
+              throw new Error("Google OAuth configuration check failed.");
+            }
+          }
+
+          if (capabilities.voice.realtimeConversation) {
+            const realtime = await fetch(base + "/api/voice/realtime-token", {
+              method: "POST", headers: { origin: base, cookie },
+            });
+            const realtimeBody = await realtime.json().catch(() => ({}));
+            if (!realtime.ok || typeof realtimeBody.clientSecret !== "string" || !realtimeBody.clientSecret.startsWith("ek_")) {
+              throw new Error("Realtime voice token smoke test failed: " + realtime.status);
+            }
           }
 
           const appResponse = await fetch(base + "/");
