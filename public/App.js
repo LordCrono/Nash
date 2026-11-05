@@ -1159,7 +1159,7 @@ document.addEventListener("DOMContentLoaded", () => {
           googleSearch: Boolean(googleSearchToggle?.checked),
           ...(providerSelect?.value === "swarm" ? {
             agents: byId("swarm-paid-agents")?.checked
-              ? ["cloudflare", "openai", "claude", "gemini", "deepseek"] : ["cloudflare"],
+              ? ["cloudflare", "openai", "claude", "gemini", "deepseek", "openrouter"] : ["cloudflare"],
             approveExternalAgents: Boolean(byId("swarm-paid-agents")?.checked),
           } : {}),
         }),
