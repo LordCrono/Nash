@@ -76,7 +76,7 @@ export async function listAssets(bucket, cursor = undefined) {
     return { error: "Cursor de paginação inválido.", status: 400 };
   }
   const result = await bucket.list({ prefix: "nash-assets/", limit: 100, ...(cursor !== undefined ? { cursor } : {}) });
-  if (!result || !Array.isArray(result.objects)) {
+  if (!result || !Array.isArray(result.objects) || typeof result.truncated !== "boolean") {
     return { error: "O armazenamento retornou uma listagem inválida.", status: 502 };
   }
   if (result.truncated === true &&
