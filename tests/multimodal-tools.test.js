@@ -7,8 +7,8 @@ const assetId = "12345678-1234-4234-8234-123456789012";
 const baseDeps = { buildNashPlan: command => ({ intent: "plan", command }), probeComputePlan: async () => ({ executors: ["ready"] }) };
 
 test("multimodal contracts validate audio, video, library, Google and mission inputs", () => {
-  assert.equal(validateToolRequest({ toolId: "audio.transcribe", input: { assetId } }).valid, true);
-  assert.equal(validateToolRequest({ toolId: "audio.synthesize", input: { text: "Olá" } }).valid, true);
+  assert.equal(validateToolRequest({ toolId: "audio.transcribe", input: { assetId, confirmed: true } }).valid, true);
+  assert.equal(validateToolRequest({ toolId: "audio.synthesize", input: { text: "Olá", confirmed: true } }).valid, true);
   assert.equal(validateToolRequest({ toolId: "video.submit", input: { workflow: { "1": { class_type: "LoadImage", inputs: {} } } } }).valid, false);
   assert.equal(validateToolRequest({ toolId: "video.submit", input: { workflow: { "1": { class_type: "LoadImage", inputs: {} } }, confirmed: true } }).valid, true);
   assert.equal(validateToolRequest({ toolId: "video.status", input: { promptId } }).valid, true);
@@ -23,7 +23,7 @@ test("audio.synthesize returns an audio artifact through the shared dispatcher",
   const originalFetch = globalThis.fetch;
   globalThis.fetch = async () => new Response(new Uint8Array([1, 2, 3, 4]), { status: 200, headers: { "content-type": "audio/mpeg" } });
   try {
-    const result = await dispatchTool({ toolId: "audio.synthesize", input: { text: "Olá NASH" } }, { env: { OPENAI_API_KEY: "test-key" }, ...baseDeps });
+    const result = await dispatchTool({ toolId: "audio.synthesize", input: { text: "Olá NASH", confirmed: true } }, { env: { OPENAI_API_KEY: "test-key" }, ...baseDeps });
     assert.equal(result.status, "completed");
     assert.equal(result.output.executor, "openai-tts");
     assert.equal(result.output.mimeType, "audio/mpeg");
@@ -75,7 +75,7 @@ test("library list, read and confirmed delete use the R2 bucket", async () => {
   } };
   const listed = await dispatchTool({ toolId: "library.list", input: {} }, { env, ...baseDeps });
   assert.equal(listed.output.assets[0].id, promptId);
-  const read = await dispatchTool({ toolId: "library.read", input: { assetId } }, { env, ...baseDeps });
+  const read = await dispatchTool({ toolId: "library.read", input: { assetId, confirmed: true } }, { env, ...baseDeps });
   assert.equal(read.output.name, "a.wav");
   const remove = await dispatchTool({ toolId: "library.delete", input: { assetId: promptId, confirmed: true } }, { env, ...baseDeps });
   assert.equal(remove.status, "completed");
@@ -107,7 +107,7 @@ test("mission.run persists a checkpoint before and after each sequential step", 
 test("mission.run stops after a failed step instead of reporting false completion", async () => {
   const result = await dispatchTool({
     toolId: "mission.run",
-    input: { steps: [{ toolId: "audio.synthesize", input: { text: "Olá" } }] },
+    input: { steps: [{ toolId: "audio.synthesize", input: { text: "Olá", confirmed: true } }] },
   }, { env: {}, ...baseDeps });
   assert.equal(result.status, "failed");
   assert.equal(result.output.completed, false);
