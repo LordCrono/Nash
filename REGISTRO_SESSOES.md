@@ -184,7 +184,7 @@ Este documento mantém o histórico cronológico do desenvolvimento do NASH. Reg
 **Limitações**
 - A execução depende de provedor de IA configurado e cota disponível.
 - Notificações persistentes são uma capacidade separada e continuam pendentes.
-- CI: 332/332 testes aprovados. Preview isolado publicado e smoke test passou, validando catálogo, registro da ferramenta e criação/listagem/desativação de agendamento. O disparo real do alarme após 15 minutos ainda não foi aguardado/testado. URL: https://5449c3a4-nash.craftg131.workers.dev.
+- CI: 332/332 testes aprovados. Preview isolado publicado e smoke test passou, validando catálogo, registro da ferramenta e criação/listagem/desativação de agendamento. O disparo real do alarme após 15 minutos ainda não foi aguardado/testado. URL: https://f974300b-nash.craftg131.workers.dev. Workflow Preview 42104586663 concluído com sucesso.
 
 **Situação ao final**
 - Implementação e testes adicionados na branch `feat/nash-recurring-scheduler-v2`, baseada na linha de desenvolvimento do PR #48.
