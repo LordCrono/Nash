@@ -85,11 +85,12 @@ async function callExternalProvider(provider, messages, env, systemPrompt = SYST
   return answer ? { answer, model, ...(sources.length ? { sources } : {}) } : { error: "O provedor não retornou uma resposta de texto válida.", status: 502 };
 }
 
-async function runNashSwarm(messages, env, systemPrompt, optionsGoogleSearch = false) {
+async function runNashSwarm(messages, env, systemPrompt, optionsGoogleSearch = false, selectedAgents = null) {
   const participants = Object.entries(PROVIDER_CONFIG)
     .filter(([, config]) => typeof env[config.key] === "string" && env[config.key].length > 0)
     .map(([provider]) => provider);
   if (env.AI) participants.unshift("cloudflare");
+  if (Array.isArray(selectedAgents)) participants = participants.filter(provider => selectedAgents.includes(provider));
   if (!participants.length) return { error: "Nenhum motor está conectado ao NASH SWARM. Configure pelo menos um provedor ou Workers AI.", status: 503 };
 
   const taskPrompt = systemPrompt + "\n\nVocê é um agente especialista trabalhando em paralelo no NASH SWARM. Produza uma análise independente, objetiva e útil para o pedido do usuário. Não finja ter executado ações externas. Identifique incertezas e dependências.";
@@ -1384,6 +1385,11 @@ export default {
     if (!limit.success) return json({ error: "Muitas mensagens em sequência. Aguarde um minuto." }, 429);
     const parsed = await readJson(request, MAX_BODY_BYTES); if (parsed.response) return parsed.response;
     const messages = validateMessages(parsed.value?.messages);
+    if (parsed.value?.agents !== undefined &&
+        (!Array.isArray(parsed.value.agents) || !parsed.value.agents.length || parsed.value.agents.length > 5 ||
+         parsed.value.agents.some(agent => !["cloudflare", "openai", "claude", "gemini", "deepseek"].includes(agent)))) {
+      return json({ error: "Lista de agentes do SWARM inválida." }, 400);
+    }
     if (!messages) return json({ error: "Histórico inválido ou muito longo. Envie até 10 mensagens recentes." }, 400);
     const provider = parsed.value?.provider || "cloudflare";
     const googleSearch = parsed.value?.googleSearch === true;
@@ -1399,7 +1405,7 @@ export default {
       const memoryContext = await buildSystemPrompt(env);
       const systemPrompt = memoryContext.prompt;
       if (provider === "swarm") {
-        const result = await runNashSwarm(messages, env, systemPrompt, googleSearch);
+        const result = await runNashSwarm(messages, env, systemPrompt, googleSearch, parsed.value.agents || null);
         if (result.error) return json({ error: result.error, ...(result.agents ? { agents: result.agents } : {}) }, result.status || 502);
         const conversationArchive = await archiveConversationTurn(env, messages.at(-1).content, result.answer);
         return json({ reply: result.answer, model: result.model, provider, agents: result.agents, partial: result.partial, memory: memoryContext.status, conversationArchive });
