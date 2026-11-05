@@ -139,12 +139,15 @@ document.addEventListener("DOMContentLoaded", () => {
     realtimeStart.disabled = true;
     if (voiceStatus) voiceStatus.textContent = "Solicitando uma sessão segura de voz ao NASH...";
     try {
-      const tokenResponse = await fetch("/api/voice/realtime-token", {
+      const tokenResponse = await fetch("/api/tools/execute", {
         method: "POST", credentials: "same-origin",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ toolId: "voice.realtime", input: {} }),
       });
-      const tokenData = await tokenResponse.json();
+      const dispatchData = await tokenResponse.json();
       if (tokenResponse.status === 401) { showLogin("Sua sessão expirou. Entre novamente."); return; }
-      if (!tokenResponse.ok) throw new Error(tokenData.error || "Não foi possível preparar a sessão Realtime.");
+      if (!tokenResponse.ok || dispatchData.status !== "completed") throw new Error(dispatchData.error?.message || "Não foi possível preparar a sessão Realtime.");
+      const tokenData = dispatchData.output || {};
       realtimeStream = await navigator.mediaDevices.getUserMedia({ audio: true });
       realtimePeer = new RTCPeerConnection();
       realtimeAudio = document.createElement("audio");
