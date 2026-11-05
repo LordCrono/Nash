@@ -158,8 +158,10 @@
         <div class="voice-controls" aria-label="Controles de voz do NASH">
           <button id="voice-input" class="voice-button" type="button" aria-label="Enviar comando de voz">🎙️ Falar com NASH</button>
           <button id="voice-toggle" class="voice-button voice-secondary" type="button" aria-pressed="false">🔊 Ouvir respostas</button>
+          <button id="realtime-start" class="voice-button" type="button">🎧 Conversa ao vivo</button>
+          <button id="realtime-stop" class="voice-button voice-secondary" type="button" hidden>Encerrar voz ao vivo</button>
         </div>
-        <p id="voice-status" class="voice-status" role="status" aria-live="polite">Toque em “Falar com NASH” para falar. Para ouvir as respostas, ative o botão de áudio. No iPhone, se o microfone não abrir, use o microfone do teclado.</p>
+        <p id="voice-status" class="voice-status" role="status" aria-live="polite">Toque em “Falar com NASH” para falar. Para ouvir as respostas, ative o botão de áudio. A conversa ao vivo usa a API Realtime e pode gerar cobrança; requer OPENAI_API_KEY no servidor.</p>
         <form id="chat-form" class="input-area">
           <input id="user-input" type="text" placeholder="Escreva aqui ou dite sua mensagem..." autocomplete="off" aria-label="Digite sua mensagem" required>
           <button type="submit" aria-label="Enviar">↑</button>
