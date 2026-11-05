@@ -1612,7 +1612,7 @@ export default {
       }
       const failureText = String(primaryFailure?.message || "Workers AI returned no text");
       const dailyQuota = /daily free allocation|neurons.*allocation|quota.*exceeded|daily limit/i.test(failureText);
-      const transientFailure = dailyQuota || /429|rate.?limit|temporarily unavailable|timeout|overloaded|5\d\d/i.test(failureText);
+      const transientFailure = !env.AI || dailyQuota || !answer || /429|rate.?limit|temporarily unavailable|timeout|overloaded|5\d\d|no text|empty/i.test(failureText);
       if (transientFailure) {
         const fallbackOrder = ["openrouter", "gemini", "groq", "deepseek", "openai", "claude"];
         for (const fallbackProvider of fallbackOrder) {
