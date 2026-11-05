@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { buildComputePlan, normalizePublicHttpsBase } from "../src/compute.js";
+import { buildComputePlan, normalizePublicHttpsBase, probeComputePlan } from "../src/compute.js";
 
 test("compute plan selects Workers AI only when its binding is callable", () => {
   const ready = buildComputePlan({ AI: { run() {} } });
@@ -36,4 +36,38 @@ test("Colab remains an authorized manual session, never an account-rotation stra
   assert.equal(colab.canExecuteNow, false);
   assert.equal(plan.policy.createAccountsToEvadeLimits, false);
   assert.equal(plan.policy.useAuthorizedSessionsOnly, true);
+});
+
+test("compute manager health-checks ComfyUI and enables image failover only when both engines respond", async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (_url, init) => {
+    assert.equal(init.headers.authorization, "Bearer test-comfy-token-123456");
+    return new Response("{}", { status: 200 });
+  };
+  try {
+    const plan = await probeComputePlan({
+      AI: { run() {} },
+      COMFYUI_BASE_URL: "https://gpu.example.com",
+      COMFYUI_API_TOKEN: "test-comfy-token-123456",
+    });
+    assert.equal(plan.mode, "dispatch_enabled");
+    assert.equal(plan.failoverReady, true);
+    assert.deepEqual(plan.failoverCapabilities, ["image"]);
+    assert.equal(plan.executors.find(item => item.id === "comfyui").status, "available");
+  } finally { globalThis.fetch = originalFetch; }
+});
+
+test("compute manager reports ComfyUI unhealthy and disables failover on failed health checks", async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => new Response("unavailable", { status: 503 });
+  try {
+    const plan = await probeComputePlan({
+      AI: { run() {} },
+      COMFYUI_BASE_URL: "https://gpu.example.com",
+      COMFYUI_API_TOKEN: "test-comfy-token-123456",
+    });
+    assert.equal(plan.mode, "dispatch_enabled");
+    assert.equal(plan.failoverReady, false);
+    assert.equal(plan.executors.find(item => item.id === "comfyui").status, "unavailable");
+  } finally { globalThis.fetch = originalFetch; }
 });
