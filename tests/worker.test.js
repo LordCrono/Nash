@@ -457,6 +457,41 @@ test("Google OAuth connects with signed state and stores encrypted refresh token
     const status = await worker.fetch(req("/api/google/status", { headers: { cookie: session } }), googleEnv);
     assert.equal(status.status, 200);
     assert.equal((await status.json()).connected, true);
+
+    globalThis.fetch = async url => {
+      const parsed = new URL(String(url));
+      if (parsed.hostname === "oauth2.googleapis.com") {
+        return new Response(JSON.stringify({ access_token: "test-google-access-token" }), { status: 200 });
+      }
+      if (parsed.hostname === "gmail.googleapis.com" && parsed.pathname.endsWith("/messages/msg-1")) {
+        return new Response(JSON.stringify({
+          snippet: "Trecho do e-mail de teste",
+          payload: { headers: [
+            { name: "Subject", value: "Orçamento" },
+            { name: "From", value: "contato@example.com" },
+            { name: "Date", value: "Thu, 5 Nov 2026 10:00:00 -0300" },
+          ] },
+        }), { status: 200 });
+      }
+      if (parsed.hostname === "gmail.googleapis.com") {
+        return new Response(JSON.stringify({ messages: [{ id: "msg-1" }], resultSizeEstimate: 1 }), { status: 200 });
+      }
+      if (parsed.hostname === "www.googleapis.com") {
+        return new Response(JSON.stringify({ files: [{ id: "file-1", name: "Beat.wav", mimeType: "audio/wav", webViewLink: "https://drive.google.com/file/d/file-1/view" }] }), { status: 200 });
+      }
+      throw new Error("Unexpected Google API request");
+    };
+    const gmail = await worker.fetch(req("/api/google/gmail?q=from%3Acontato%40example.com", { headers: { cookie: session } }), googleEnv);
+    assert.equal(gmail.status, 200);
+    assert.equal((await gmail.json()).messages[0].subject, "Orçamento");
+    const drive = await worker.fetch(req("/api/google/drive?q=Beat", { headers: { cookie: session } }), googleEnv);
+    assert.equal(drive.status, 200);
+    assert.equal((await drive.json()).files[0].name, "Beat.wav");
+    const disconnect = await worker.fetch(req("/api/google/disconnect", {
+      method: "POST", headers: { origin: "https://nash.example", cookie: session },
+    }), googleEnv);
+    assert.equal(disconnect.status, 200);
+    assert.equal((await disconnect.json()).connected, false);
   } finally { globalThis.fetch = originalFetch; }
 });
 
