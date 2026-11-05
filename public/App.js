@@ -371,7 +371,8 @@ document.addEventListener("DOMContentLoaded", () => {
         for (let attempt = 0; attempt < 90; attempt += 1) {
           await new Promise(resolve => window.setTimeout(resolve, 2000));
           status.textContent = "ComfyUI processando a imagem… (" + (attempt + 1) + "/90)";
-          const poll = await fetch("/api/comfyui/jobs/" + encodeURIComponent(job.promptId), { credentials: "same-origin" });
+          const executorQuery = job.executor === "comfyui-secondary" ? "?executor=secondary" : "";
+          const poll = await fetch("/api/comfyui/jobs/" + encodeURIComponent(job.promptId) + executorQuery, { credentials: "same-origin" });
           const state = await poll.json();
           if (poll.status === 401) { showLogin("Sua sessão expirou. Entre novamente."); return; }
           if (!poll.ok) throw new Error(state.error || "Não foi possível consultar o ComfyUI.");
@@ -383,7 +384,7 @@ document.addEventListener("DOMContentLoaded", () => {
         }
         if (!output) throw new Error("O ComfyUI ainda está processando. Consulte novamente em instantes.");
         status.textContent = "Baixando o resultado do ComfyUI…";
-        const params = new URLSearchParams({ filename: output.filename, subfolder: output.subfolder || "", type: output.type });
+        const params = new URLSearchParams({ filename: output.filename, subfolder: output.subfolder || "", type: output.type, ...(job.executor === "comfyui-secondary" ? { executor: "secondary" } : {}) });
         const outputResponse = await fetch("/api/comfyui/output?" + params.toString(), { credentials: "same-origin" });
         if (!outputResponse.ok) {
           const failure = await outputResponse.json().catch(() => ({}));
