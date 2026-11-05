@@ -169,6 +169,7 @@ export async function dispatchTool(request, { env, buildNashPlan, probeComputePl
   const validation = validateToolRequest(request);
   const runId = createId();
   const startedAt = new Date().toISOString();
+  let missionResumeLease = null;
   if (!validation.valid) {
     return normalizeToolResult({
       runId, toolId: typeof request?.toolId === "string" ? request.toolId : "unknown",
@@ -341,6 +342,17 @@ export async function dispatchTool(request, { env, buildNashPlan, probeComputePl
       };
       const rootRun = findRootMission(requestedRun);
       if (!rootRun) throw new Error("O registro não pertence a uma missão recuperável.");
+      const leaseId = crypto.randomUUID();
+      const leaseResponse = await memoryStub.fetch("https://nash-memory.internal/tool-runs/lease", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ rootRunId: rootRun.runId, leaseId, ttlMs: 300000 }),
+      });
+      const leaseBody = await leaseResponse.json().catch(() => ({}));
+      if (!leaseResponse.ok || leaseBody.claimed !== true) {
+        throw new Error("Esta missão já está sendo retomada por outra execução. Aguarde a lease expirar e tente novamente.");
+      }
+      missionResumeLease = { memoryStub, rootRunId: rootRun.runId, leaseId };
       const continuationRuns = (history.runs || []).filter(item =>
         item.toolId === "mission.resume" && findRootMission(item)?.runId === rootRun.runId);
       const latestContinuation = continuationRuns.at(-1);
@@ -408,11 +420,30 @@ export async function dispatchTool(request, { env, buildNashPlan, probeComputePl
       if (submitted.error) throw new Error("ComfyUI submission failed");
       output = { executor: "comfyui", ...submitted };
     }
+    if (missionResumeLease) {
+      try {
+        await missionResumeLease.memoryStub.fetch("https://nash-memory.internal/tool-runs/lease", {
+          method: "DELETE",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ rootRunId: missionResumeLease.rootRunId, leaseId: missionResumeLease.leaseId }),
+        });
+      } catch {}
+      missionResumeLease = null;
+    }
     return normalizeToolResult({
       runId, toolId: validation.toolId, status: dispatchStatus, output,
       startedAt, completedAt: new Date().toISOString(),
     });
   } catch {
+    if (missionResumeLease) {
+      try {
+        await missionResumeLease.memoryStub.fetch("https://nash-memory.internal/tool-runs/lease", {
+          method: "DELETE",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ rootRunId: missionResumeLease.rootRunId, leaseId: missionResumeLease.leaseId }),
+        });
+      } catch {}
+    }
     return normalizeToolResult({
       runId, toolId: validation.toolId, status: "failed",
       error: { code: "EXECUTOR_FAILED", message: "O executor falhou. Nenhum resultado foi confirmado." },
