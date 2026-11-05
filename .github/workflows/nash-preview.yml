@@ -198,6 +198,21 @@ jobs:
             throw new Error("FLUX image generation returned an invalid image result.");
           }
 
+          const swarmMarker = "NASH_SWARM_PREVIEW_" + crypto.randomUUID().replace(/-/g, "");
+          const swarmResponse = await fetch(base + "/api/chat", {
+            method: "POST",
+            headers: { "content-type": "application/json", origin: base, cookie },
+            body: JSON.stringify({
+              provider: "swarm",
+              messages: [{ role: "user", content: "Responda exatamente com este identificador, sem aspas nem explicações: " + swarmMarker }],
+            }),
+          });
+          const swarmBody = await swarmResponse.json().catch(() => ({}));
+          if (!swarmResponse.ok || typeof swarmBody.reply !== "string" ||
+              !Array.isArray(swarmBody.agents) || !swarmBody.agents.some(agent => agent.status === "completed")) {
+            throw new Error("NASH SWARM Preview smoke test failed: " + swarmResponse.status);
+          }
+
           const computeResponse = await fetch(base + "/api/compute/plan", { headers: { cookie } });
           if (!computeResponse.ok) throw new Error("Compute Manager plan failed: " + computeResponse.status);
           const computePlan = await computeResponse.json();
