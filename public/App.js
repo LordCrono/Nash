@@ -414,6 +414,7 @@ document.addEventListener("DOMContentLoaded", () => {
           ["Google Colab", "Executor GPU; nesta versão depende de sessão manual.", data.integrations?.colabRuntime],
           ["ComfyUI — conexão", "Motor local/remoto de imagens; requer gateway HTTPS, token e checkpoint.", data.integrations?.comfyuiEndpointConfigured || data.integrations?.comfyui],
           ["Download do ComfyUI", "Recuperação e salvamento do resultado no aparelho; depende da conexão ComfyUI.", data.integrations?.comfyuiEndpointConfigured || data.integrations?.comfyui],
+          ["Biblioteca R2", "Armazenamento permanente privado de arquivos; exige bucket e binding NASH_R2.", data.integrations?.r2Storage],
         ]],
         ["Imagem, vídeo e movimento", [
           ["FLUX.1 schnell", "Geração de imagens já exposta no Estúdio do NASH.", data.integrations?.imageGeneration],
