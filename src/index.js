@@ -463,8 +463,14 @@ export default {
           realtimeConversation: Boolean(env.OPENAI_API_KEY),
         },
         operations: {
-          persistentJobQueue: Boolean(env.NASH_MEMORY && env.AI),
-          taskExecutor: Boolean(env.AI),
+          persistentJobQueue: Boolean(env.NASH_MEMORY && (env.AI || env.OPENROUTER_API_KEY || (env.GEMINI_API_KEY && env.NASH_ALLOW_GEMINI_FALLBACK === "true") || (env.GROQ_API_KEY && env.NASH_ALLOW_GROQ_FALLBACK === "true"))),
+          taskExecutor: Boolean(env.AI || env.OPENROUTER_API_KEY || (env.GEMINI_API_KEY && env.NASH_ALLOW_GEMINI_FALLBACK === "true") || (env.GROQ_API_KEY && env.NASH_ALLOW_GROQ_FALLBACK === "true")),
+          inferenceFailover: {
+            openrouterFree: Boolean(env.OPENROUTER_API_KEY),
+            geminiOptIn: Boolean(env.GEMINI_API_KEY && env.NASH_ALLOW_GEMINI_FALLBACK === "true"),
+            groqOptIn: Boolean(env.GROQ_API_KEY && env.NASH_ALLOW_GROQ_FALLBACK === "true"),
+            paidProvidersOptIn: env.NASH_ALLOW_PAID_FALLBACK === "true",
+          },
           durableTaskLedger: Boolean(env.NASH_MEMORY),
           checkpointStorage: Boolean(env.NASH_MEMORY),
           checkpointRecovery: Boolean(env.NASH_MEMORY),
@@ -1633,7 +1639,7 @@ export default {
       const diagnostic = redactSecrets(failureText).slice(0, 240);
       console.error("NASH AI primary and fallback routes unavailable:", diagnostic);
       return json({ error: dailyQuota
-        ? "A cota do Workers AI foi atingida e nenhum provedor alternativo autorizado está disponível. Configure OpenRouter ou habilite um fallback externo." 
+        ? "A cota diária gratuita do Workers AI foi atingida e nenhum provedor alternativo autorizado está disponível. Configure OpenRouter ou habilite um fallback externo." 
         : "Nenhum motor de IA disponível conseguiu responder. Verifique os provedores conectados e seus limites." }, 503);
     } catch (error) {
       const diagnostic = redactSecrets(String(error?.message || "Falha desconhecida no provedor de IA")).slice(0, 300);
