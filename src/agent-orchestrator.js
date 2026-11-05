@@ -167,7 +167,16 @@ export async function runAgentToolLoop({ messages, systemPrompt, generate, execu
       executed.push({ toolId: decision.toolId, status: "blocked", reason: validation.error });
       continue;
     }
-    const fingerprint = buildWorkFingerprint(validation.toolId, validation.input);\n    const sameTurnCompleted = executed.find(item => item.fingerprint === fingerprint && item.status === "completed");\n    if (sameTurnCompleted) {\n      const skipped = { toolId: validation.toolId, fingerprint, status: "skipped", reason: "Esta mesma operação já foi concluída nesta mensagem; evitei executá-la novamente." };\n      executed.push(skipped);\n      transcript.push({ role: "assistant", content: raw });\n      transcript.push({ role: "user", content: "OPERAÇÃO DUPLICADA EVITADA: " + JSON.stringify(skipped) });\n      continue;\n    }\n    const disposition = getWorkDisposition({ toolId: validation.toolId, input: validation.input, ledger: ledgerRecords, revision: ledgerRevision });
+    const fingerprint = buildWorkFingerprint(validation.toolId, validation.input);
+    const sameTurnCompleted = executed.find(item => item.fingerprint === fingerprint && item.status === "completed");
+    if (sameTurnCompleted) {
+      const skipped = { toolId: validation.toolId, fingerprint, status: "skipped", reason: "Esta mesma operação já foi concluída nesta mensagem; evitei executá-la novamente." };
+      executed.push(skipped);
+      transcript.push({ role: "assistant", content: raw });
+      transcript.push({ role: "user", content: "OPERAÇÃO DUPLICADA EVITADA: " + JSON.stringify(skipped) });
+      continue;
+    }
+    const disposition = getWorkDisposition({ toolId: validation.toolId, input: validation.input, ledger: ledgerRecords, revision: ledgerRevision });
     if (disposition.action === "skip") {
       const skipped = { toolId: validation.toolId, status: "skipped", reason: disposition.reason, completedAt: disposition.completedAt, evidence: disposition.evidence };
       executed.push(skipped);
