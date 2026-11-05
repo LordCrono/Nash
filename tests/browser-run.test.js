@@ -7,7 +7,7 @@ const env = {
   BROWSER: {
     quickAction: async (action, options) => {
       assert.equal(action, "markdown");
-      assert.equal(options.url, "https://docs.example.com/guide");
+      assert.equal(options.url, "https://docs.example.com/guide");\n      assert.ok(Array.isArray(options.rejectRequestPattern));\n      assert.match(options.rejectRequestPattern[0], /docs\\\\\\.example\\\\\\.com/);
       return new Response(JSON.stringify({ success: true, result: "# Documentação\nConteúdo renderizado." }), {
         status: 200,
         headers: { "content-type": "application/json", "X-Browser-Ms-Used": "825" }
