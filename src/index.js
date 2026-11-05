@@ -35,7 +35,7 @@ async function runNashSwarm(messages, env, systemPrompt, optionsGoogleSearch = f
         messages: [{ role: "system", content: taskPrompt }, ...messages],
         max_tokens: 700,
       });
-      const answer = typeof result?.answer === "string" ? result.answer.trim() : "";
+      const answer = typeof result?.response === "string" ? result.response.trim() : "";
       if (!answer) throw new Error("Workers AI não retornou texto.");
       return { provider, model: MODEL, answer };
     }
@@ -1840,7 +1840,7 @@ export default {
       } else {
         primaryFailure = new Error("Workers AI binding unavailable");
       }
-      const answer = typeof result?.response === "string" ? result.response.trim() : "";
+      const answer = typeof result?.answer === "string" ? result.answer.trim() : "";
       if (answer) {
         const conversationArchive = await archiveConversationTurn(env, messages.at(-1).content, answer);
         return json({ reply: answer, model: result.model || MODEL, provider, memory: memoryContext.status, conversationArchive, ...(result.steps?.length ? { toolExecutions: result.steps } : {}), ...(commandMode ? { intent: commandIntent, status: "completed" } : {}) });
