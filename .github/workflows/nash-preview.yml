@@ -396,7 +396,7 @@ jobs:
               break;
             }
             if (task.status === "failed" || task.status === "cancelled") {
-              if (task.status === "failed" && /cota do provedor|daily free allocation|neurons.*allocation|quota.*exceeded/i.test(String(task.error || ""))) {
+              if (task.status === "failed" && /cota do provedor|daily free allocation|neurons.*allocation|quota.*exceeded|capacity.*exceeded|reject.*busy|429|rate.?limit/i.test(String(task.error || ""))) {
                 taskValidation = "blocked_by_provider_quota";
                 console.warn("Durable task execution blocked by provider quota; the failure was persisted and no retry was attempted.");
                 break;
