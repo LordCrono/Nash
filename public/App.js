@@ -406,6 +406,7 @@ document.addEventListener("DOMContentLoaded", () => {
           ["Gemini", "Modelo externo e base para Pesquisa Google.", data.providers?.gemini],
           ["Claude / Anthropic", "Modelo externo; requer chave de API própria.", data.providers?.claude],
           ["DeepSeek", "Modelo externo; requer chave de API própria.", data.providers?.deepseek],
+          ["NASH SWARM", "Orquestra em paralelo os agentes que estiverem realmente conectados.", data.providers?.swarm],
         ]],
         ["Pesquisa, código e integrações", [
           ["Pesquisa Google", "Pesquisa web via integração Gemini.", data.integrations?.googleSearch],
@@ -765,6 +766,13 @@ document.addEventListener("DOMContentLoaded", () => {
       if (response.status === 401) { showLogin("Sua sessão expirou. Entre novamente."); return; }
       if (!response.ok) throw new Error(data.error || "Não foi possível obter uma resposta.");
       history.push({ role: "assistant", content: data.reply }); const assistantNode = addMessage(data.reply, "assistant"); appendResearchSources(assistantNode, data.sources);
+      if (providerSelect?.value === "swarm" && Array.isArray(data.agents)) {
+        const statusLine = document.createElement("p");
+        statusLine.className = "evolver-description";
+        statusLine.textContent = "SWARM · " + data.agents.filter(agent => agent.status === "completed").length + "/" + data.agents.length + " agentes concluíram. " +
+          data.agents.map(agent => agent.provider + ": " + (agent.status === "completed" ? "concluído" : "falhou")).join(" · ");
+        assistantNode.append(statusLine);
+      }
       speakReply(data.reply);
       if (notice) {
         const memory = data.memory;
