@@ -784,7 +784,7 @@ export class NashMemory {
         if (!run || typeof run !== "object" || Array.isArray(run) ||
             typeof run.runId !== "string" || !/^[a-f0-9-]{16,64}$/i.test(run.runId) ||
             typeof run.toolId !== "string" || typeof run.status !== "string" ||
-            !["running", "completed", "failed", "invalid", "unsupported"].includes(run.status) ||
+            !["running", "pending", "completed", "failed", "invalid", "unsupported"].includes(run.status) ||
             JSON.stringify(run).length > 8000 || redactSecrets(JSON.stringify(run)) !== JSON.stringify(run)) {
           return json({ error: "Registro de execução inválido ou contendo possível credencial." }, 400);
         }
