@@ -32,3 +32,10 @@ test("Realtime voice prompt carries the same personality and expressive timing",
   assert.ok(NASH_VOICE_PROMPT.includes("Você é NASH"));
   assert.ok(NASH_VOICE_PROMPT.includes("timing cômico"));
 });
+
+test("NASH prioritizes concise, direct, action-oriented answers", () => {
+  for (const phrase of ["OBJETIVIDADE SEM ENROLAÇÃO", "Vá direto ao resultado", "Não repita a pergunta", "somente a pergunta mais importante", "o que foi feito, o que falta e o próximo passo"]) {
+    assert.ok(NASH_PERSONALITY_PROMPT.includes(phrase), `missing objective communication rule: ${phrase}`);
+  }
+  assert.ok(NASH_VOICE_PROMPT.includes("responda primeiro ao pedido"));
+});
