@@ -206,3 +206,21 @@ test("agent loop reopens previously verified work when the revision changes", as
   assert.equal(executions, 1);
   assert.equal(result.steps[0].status, "completed");
 });
+
+
+test("agent loop does not execute the same completed tool request twice in one turn", async () => {
+  let executions = 0;
+  const responses = [
+    { answer: JSON.stringify({ action: "tool", toolId: "compute.inspect", input: {} }) },
+    { answer: JSON.stringify({ action: "tool", toolId: "compute.inspect", input: {} }) },
+    { answer: JSON.stringify({ action: "final", answer: "Diagnóstico já realizado nesta missão." }) },
+  ];
+  const result = await runAgentToolLoop({
+    messages: [{ role: "user", content: "Diagnostique os executores." }],
+    systemPrompt: "NASH",
+    generate: async () => responses.shift(),
+    execute: async () => { executions++; return { status: "completed", output: { healthy: true } }; },
+  });
+  assert.equal(executions, 1);
+  assert.equal(result.steps[1].status, "skipped");
+});
