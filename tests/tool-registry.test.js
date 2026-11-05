@@ -60,6 +60,19 @@ test("multimodal and mission tools are connected to the shared dispatcher with h
 });
 
 
+test("recurring schedules are exposed as a connected tool only when durable memory exists", () => {
+  const blocked = buildToolRegistry({});
+  const unavailable = blocked.tools.find(tool => tool.id === "schedules.manage");
+  assert.equal(unavailable.availability, "blocked");
+  assert.equal(unavailable.dispatch, "connected");
+  assert.equal(unavailable.endpoint, "/api/schedules");
+
+  const configured = buildToolRegistry({ NASH_MEMORY: { get() {} } });
+  const available = configured.tools.find(tool => tool.id === "schedules.manage");
+  assert.equal(available.availability, "available");
+  assert.equal(available.dispatch, "connected");
+});
+
 test("network fetch is dispatchable but blocked until an owner allowlist exists", () => {
   const blocked = buildToolRegistry({});
   const tool = blocked.tools.find(item => item.id === "network.fetch");
