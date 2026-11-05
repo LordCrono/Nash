@@ -442,7 +442,7 @@ test("chat can create a Markdown document in R2 and read it back through tools",
         if (calls === 2) {
           const toolResult = input.messages.at(-1).content;
           const assetId = toolResult.match(/"id":"([0-9a-f-]{36})"/)?.[1];
-          assert.ok(assetId);
+          assert.ok(assetId, toolResult.slice(0, 1400));
           return { response: JSON.stringify({ action: "tool", toolId: "library.readText", input: { assetId } }) };
         }
         const toolResult = input.messages.at(-1).content;
