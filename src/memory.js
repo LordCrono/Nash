@@ -47,7 +47,8 @@ export class NashMemory {
     const started = await this.ctx.storage.transaction(async transaction => {
       const record = await transaction.get(JOBS_KEY) || { jobs: [], version: 0, updatedAt: null };
       const currentJob = record.jobs.find(item => item.id === job.id);
-      if (!currentJob || !["queued", "retrying", "checkpointed"].includes(currentJob.status)) return null;
+      const expiredLease = currentJob?.status === "running" && Number.isFinite(currentJob.leaseUntil) && currentJob.leaseUntil <= Date.now();
+      if (!currentJob || (!["queued", "retrying", "checkpointed"].includes(currentJob.status) && !expiredLease)) return null;
       const jobs = record.jobs.map(item => item.id === job.id ? {
         ...item,
         status: "running",
