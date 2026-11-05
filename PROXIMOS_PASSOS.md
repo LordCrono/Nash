@@ -51,9 +51,9 @@ Lacunas específicas confirmadas na auditoria (as 28 parciais continuam exigindo
 
 ## Próximos passos técnicos
 
-1. Implementar as 6 capacidades auditadas como ausentes, começando pelas que têm caminho seguro e viável; concluir as 28 capacidades parciais.
+1. Implementar as 5 capacidades auditadas como ausentes, começando pelas que têm caminho seguro e viável; concluir as 28 capacidades parciais.
 2. Completar as 28 capacidades parciais com ferramentas executáveis, tratamento de erros e testes.
-3. Revalidar as 45 capacidades com evidência de runtime no Preview, separando indisponibilidade por quota de defeito de implementação.
+3. Revalidar as 46 capacidades com evidência de runtime no Preview, separando indisponibilidade por quota de defeito de implementação.
 4. Quando houver provedor autorizado e cota disponível, testar o ciclo completo de agente em runtime, não apenas os mocks.
 5. Validar a interface no navegador e em iPhone/Android.
 6. Atualizar este arquivo e `REGISTRO_SESSOES.md` após cada etapa.
