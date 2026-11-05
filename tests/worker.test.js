@@ -2623,3 +2623,85 @@ test("evolver inspection uses a configured external provider when Workers AI is 
   assert.equal(body.model, "gpt-6-astra");
   assert.match(body.report, /auditoria externa concluída/);
 });
+
+
+test("recurring schedules enqueue durable jobs, advance their interval and can be paused", async () => {
+  const ai = { async run() { return { response: "Tarefa recorrente executada." }; } };
+  const binding = memoryBinding("", { AI: ai });
+  const scheduleEnv = { ...env, AI: ai, NASH_MEMORY: binding };
+  const cookie = await login(scheduleEnv);
+  const created = await worker.fetch(req("/api/schedules", {
+    method: "POST",
+    headers: { origin: "https://nash.example", cookie, "content-type": "application/json" },
+    body: JSON.stringify({
+      expectedVersion: 0,
+      schedule: {
+        title: "Resumo diário",
+        input: "Produzir um resumo do dia.",
+        intervalMs: 15 * 60 * 1000,
+        startAt: new Date(Date.now() - 5000).toISOString(),
+      },
+    }),
+  }), scheduleEnv);
+  assert.equal(created.status, 200);
+  const record = await created.json();
+  assert.equal(record.schedules.length, 1);
+  assert.equal(record.schedules[0].enabled, true);
+  assert.equal(record.schedules[0].runs, 0);
+
+  await binding.alarm();
+  const listed = await worker.fetch(req("/api/schedules", { headers: { cookie } }), scheduleEnv);
+  const afterRun = await listed.json();
+  assert.equal(afterRun.schedules[0].runs, 1);
+  assert.ok(Date.parse(afterRun.schedules[0].nextRunAt) > Date.now());
+
+  const jobsResponse = await worker.fetch(req("/api/jobs", { headers: { cookie } }), scheduleEnv);
+  const jobs = await jobsResponse.json();
+  assert.equal(jobs.jobs.length, 1);
+  assert.equal(jobs.jobs[0].scheduleId, record.schedules[0].id);
+  assert.equal(jobs.jobs[0].status, "completed");
+  assert.equal(jobs.jobs[0].result, "Tarefa recorrente executada.");
+
+  const paused = await worker.fetch(req("/api/schedules", {
+    method: "PATCH",
+    headers: { origin: "https://nash.example", cookie, "content-type": "application/json" },
+    body: JSON.stringify({ expectedVersion: afterRun.version, id: record.schedules[0].id, enabled: false }),
+  }), scheduleEnv);
+  assert.equal(paused.status, 200);
+  assert.equal((await paused.json()).schedules[0].enabled, false);
+});
+
+test("recurring schedules require authentication and reject unsafe intervals or stale writes", async () => {
+  const binding = memoryBinding();
+  const scheduleEnv = { ...env, NASH_MEMORY: binding };
+  const anonymous = await worker.fetch(req("/api/schedules"), scheduleEnv);
+  assert.equal(anonymous.status, 401);
+  const cookie = await login(scheduleEnv);
+  const tooFrequent = await worker.fetch(req("/api/schedules", {
+    method: "POST",
+    headers: { origin: "https://nash.example", cookie, "content-type": "application/json" },
+    body: JSON.stringify({
+      expectedVersion: 0,
+      schedule: { title: "Loop", input: "Executar.", intervalMs: 1000 },
+    }),
+  }), scheduleEnv);
+  assert.equal(tooFrequent.status, 400);
+  const created = await worker.fetch(req("/api/schedules", {
+    method: "POST",
+    headers: { origin: "https://nash.example", cookie, "content-type": "application/json" },
+    body: JSON.stringify({
+      expectedVersion: 0,
+      schedule: { title: "Tarefa", input: "Executar tarefa.", intervalMs: 15 * 60 * 1000 },
+    }),
+  }), scheduleEnv);
+  assert.equal(created.status, 200);
+  const stale = await worker.fetch(req("/api/schedules", {
+    method: "POST",
+    headers: { origin: "https://nash.example", cookie, "content-type": "application/json" },
+    body: JSON.stringify({
+      expectedVersion: 0,
+      schedule: { title: "Duplicada", input: "Executar.", intervalMs: 15 * 60 * 1000 },
+    }),
+  }), scheduleEnv);
+  assert.equal(stale.status, 409);
+});
