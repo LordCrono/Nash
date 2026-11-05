@@ -43,7 +43,7 @@ function isBackupStorageKey(key) {
   return key === MEMORY_KEY || key === STUDY_KEY || key === SCHEDULES_KEY ||
     key === NOTIFICATIONS_KEY || key === CONVERSATION_KEY || key === CHAT_INDEX_KEY ||
     key === TOOL_RUNS_KEY || key === AUTONOMY_KEY ||
-    /^nash:conversation-archive:v1:page:\\d+$/.test(key) ||
+    /^nash:conversation-archive:v1:page:\d+$/.test(key) ||
     /^nash:chat:v1:[a-f0-9-]{16,64}$/i.test(key);
 }
 
