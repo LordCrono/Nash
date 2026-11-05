@@ -224,6 +224,94 @@ async function getMemoryStub(env) {
   const id = env.NASH_MEMORY.idFromName("nash-owner-memory");
   return env.NASH_MEMORY.get(id);
 }
+
+const GOOGLE_SCOPES = [
+  "openid",
+  "email",
+  "https://www.googleapis.com/auth/gmail.readonly",
+  "https://www.googleapis.com/auth/drive.readonly",
+].join(" ");
+
+function googleOAuthConfig(env, origin) {
+  if (typeof env.GOOGLE_CLIENT_ID !== "string" || !env.GOOGLE_CLIENT_ID ||
+      typeof env.GOOGLE_CLIENT_SECRET !== "string" || !env.GOOGLE_CLIENT_SECRET ||
+      typeof env.GOOGLE_REDIRECT_URI !== "string" || !env.GOOGLE_REDIRECT_URI ||
+      !env.NASH_MEMORY || typeof env.NASH_SESSION_SECRET !== "string" || env.NASH_SESSION_SECRET.length < 32) return null;
+  try {
+    const redirect = new URL(env.GOOGLE_REDIRECT_URI);
+    if (redirect.protocol !== "https:" || redirect.origin !== origin || redirect.pathname !== "/api/google/oauth/callback" ||
+        redirect.username || redirect.password || redirect.search || redirect.hash) return null;
+    return { clientId: env.GOOGLE_CLIENT_ID, clientSecret: env.GOOGLE_CLIENT_SECRET, redirectUri: redirect.href };
+  } catch { return null; }
+}
+
+function decodeB64url(value) {
+  const normalized = value.replace(/-/g, "+").replace(/_/g, "/");
+  const binary = atob(normalized + "=".repeat((4 - normalized.length % 4) % 4));
+  return Uint8Array.from(binary, character => character.charCodeAt(0));
+}
+
+async function googleEncryptionKey(secret) {
+  const material = await crypto.subtle.digest("SHA-256", new TextEncoder().encode("NASH-GOOGLE-REFRESH-TOKEN:" + secret));
+  return crypto.subtle.importKey("raw", material, { name: "AES-GCM" }, false, ["encrypt", "decrypt"]);
+}
+
+async function encryptGoogleRefreshToken(token, secret) {
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const key = await googleEncryptionKey(secret);
+  const encrypted = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, new TextEncoder().encode(token));
+  const combined = new Uint8Array(iv.length + encrypted.byteLength);
+  combined.set(iv, 0);
+  combined.set(new Uint8Array(encrypted), iv.length);
+  return b64url(combined);
+}
+
+async function decryptGoogleRefreshToken(encrypted, secret) {
+  const bytes = decodeB64url(encrypted);
+  if (bytes.length < 29) throw new Error("Stored Google credential is invalid.");
+  const iv = bytes.slice(0, 12), cipher = bytes.slice(12);
+  const key = await googleEncryptionKey(secret);
+  const plain = await crypto.subtle.decrypt({ name: "AES-GCM", iv }, key, cipher);
+  return new TextDecoder().decode(plain);
+}
+
+async function storeGoogleRefreshToken(env, token) {
+  const encrypted = await encryptGoogleRefreshToken(token, env.NASH_SESSION_SECRET);
+  const stub = await getMemoryStub(env);
+  const response = await stub.fetch("https://nash-memory.internal/google-token", {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ encrypted }),
+  });
+  if (!response.ok) throw new Error("Google credential storage failed.");
+}
+
+async function loadGoogleRefreshToken(env) {
+  const stub = await getMemoryStub(env);
+  if (!stub) return null;
+  const response = await stub.fetch("https://nash-memory.internal/google-token");
+  if (!response.ok) throw new Error("Google credential read failed.");
+  const data = await response.json();
+  return typeof data.encrypted === "string" ? decryptGoogleRefreshToken(data.encrypted, env.NASH_SESSION_SECRET) : null;
+}
+
+async function getGoogleAccessToken(env) {
+  const refreshToken = await loadGoogleRefreshToken(env);
+  if (!refreshToken) return { error: "Conta Google ainda não conectada.", status: 401 };
+  const body = new URLSearchParams({
+    client_id: env.GOOGLE_CLIENT_ID,
+    client_secret: env.GOOGLE_CLIENT_SECRET,
+    refresh_token: refreshToken,
+    grant_type: "refresh_token",
+  });
+  const response = await fetch("https://oauth2.googleapis.com/token", {
+    method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, body,
+    signal: AbortSignal.timeout(10000),
+  });
+  if (!response.ok) return { error: "Google recusou a renovação da sessão. Reconecte a conta.", status: 401 };
+  const data = await response.json();
+  return typeof data.access_token === "string" ? { token: data.access_token } : { error: "Google não retornou um token de acesso válido.", status: 502 };
+}
+
 async function archiveConversationTurn(env, userMessage, assistantMessage) {
   if (!env.NASH_MEMORY) return { state: "unavailable" };
   try {
