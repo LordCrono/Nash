@@ -2240,7 +2240,7 @@ test("durable task runner falls back to the free OpenRouter route after Workers 
   const ai = { async run() {
     throw new Error("4006: you have used up your daily free allocation of 10,000 neurons");
   } };
-  const binding = memoryBinding("", { AI: ai });
+  const binding = memoryBinding("", { AI: ai, OPENROUTER_API_KEY: "test-openrouter-key" });
   const taskEnv = { ...env, AI: ai, OPENROUTER_API_KEY: "test-openrouter-key", NASH_MEMORY: binding };
   const originalFetch = globalThis.fetch;
   let call;
