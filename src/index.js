@@ -1452,13 +1452,13 @@ export default {
         const result = await runNashSwarm(messages, env, systemPrompt, googleSearch, selectedSwarmAgents);
         if (result.error) return json({ error: result.error, ...(result.agents ? { agents: result.agents } : {}) }, result.status || 502);
         const conversationArchive = await archiveConversationTurn(env, messages.at(-1).content, result.answer);
-        return json({ reply: result.answer, model: result.model, provider, agents: result.agents, partial: result.partial, memory: memoryContext.status, conversationArchive });
+        return json({ reply: result.answer, model: result.model, provider, agents: result.agents, partial: result.partial, memory: memoryContext.status, conversationArchive, ...(commandMode ? { intent: commandIntent, status: "completed" } : {}) });
       }
       if (provider !== "cloudflare") {
         const result = await callExternalProvider(provider, messages, env, systemPrompt, { googleSearch });
         if (result.error) return json({ error: result.error }, result.status);
         const conversationArchive = await archiveConversationTurn(env, messages.at(-1).content, result.answer);
-        return json({ reply: result.answer, model: result.model, provider, memory: memoryContext.status, conversationArchive, ...(result.sources ? { sources: result.sources } : {}) });
+        return json({ reply: result.answer, model: result.model, provider, memory: memoryContext.status, conversationArchive, ...(result.sources ? { sources: result.sources } : {}), ...(commandMode ? { intent: commandIntent, status: "completed" } : {}) });
       }
       const result = await env.AI.run(MODEL, {
         messages: [{ role: "system", content: systemPrompt }, ...messages],
@@ -1467,7 +1467,7 @@ export default {
       const answer = typeof result?.response === "string" ? result.response.trim() : "";
       if (!answer) return json({ error: "O modelo não retornou uma resposta válida. Tente novamente." }, 502);
       const conversationArchive = await archiveConversationTurn(env, messages.at(-1).content, answer);
-      return json({ reply: answer, model: MODEL, provider, memory: memoryContext.status, conversationArchive });
+      return json({ reply: answer, model: MODEL, provider, memory: memoryContext.status, conversationArchive, ...(commandMode ? { intent: commandIntent, status: "completed" } : {}) });
     } catch (error) {
       console.error("NASH AI request failed:", provider, error);
       return json({ error: "Não foi possível obter uma resposta da IA agora. Verifique a configuração e tente novamente." }, 502);
