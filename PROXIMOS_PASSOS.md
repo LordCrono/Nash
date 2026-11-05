@@ -28,13 +28,13 @@
 
 ## Auditoria honesta das 79 capacidades
 
-- **44/79** com código e testes automatizados associados: `implemented_awaiting_runtime_validation`.
-- **25/79** com implementação parcial: `in_development`.
-- **10/79** ainda sem evidência suficiente: `needs_audit`.
+- **45/79** com código e testes automatizados associados: `implemented_awaiting_runtime_validation` (inclui agendamento recorrente; runtime ainda pendente).
+- **24/79** com implementação parcial: `in_development`.
+- **10/79** sem evidência suficiente no levantamento anterior; uma delas (`memory-autonomy.11`) foi implementada nesta branch e aguarda nova validação dos testes/workflow.
 - **0/79** marcadas como runtime totalmente validado no catálogo. O smoke test do Preview valida apenas os fluxos que executa explicitamente.
 
 Os 10 IDs que ainda exigem auditoria/implementação são:
-- `memory-autonomy.11` — agendamento recorrente.
+- `memory-autonomy.11` — agendamento recorrente (implementado nesta branch; aguarda CI e Preview).
 - `memory-autonomy.12` — notificações e alertas persistentes.
 - `development.11` — execução sandbox.
 - `compute.03` — integração operacional com Google Colab.
@@ -47,7 +47,7 @@ Os 10 IDs que ainda exigem auditoria/implementação são:
 
 ## Próximos passos técnicos
 
-1. Auditar cada uma das 10 capacidades acima no código e nos bindings existentes; implementar somente quando houver caminho real, seguro e testável.
+1. Validar no CI e no Preview o agendador recorrente recém-implementado; depois auditar as 9 capacidades ainda não implementadas da lista.
 2. Completar as 25 capacidades parciais com ferramentas executáveis, tratamento de erros e testes.
 3. Revalidar as 44 capacidades com evidência de runtime no Preview, separando indisponibilidade por quota de defeito de implementação.
 4. Quando houver provedor autorizado e cota disponível, testar o ciclo completo de agente em runtime, não apenas os mocks.
@@ -63,4 +63,4 @@ Os 10 IDs que ainda exigem auditoria/implementação são:
 - Não declarar NASH finalizado enquanto o ciclo missão -> escolha de ferramenta -> execução -> verificação -> entrega não estiver validado em ambiente real e as capacidades prometidas não tiverem estado honesto.
 - O assistente não continua executando em segundo plano depois que a sessão de trabalho termina; retomar a partir deste checkpoint.
 
-Última revisão: 05/11/2026.
+Última revisão: 05/11/2026. Atualização: implementação inicial de `memory-autonomy.11` commitada na branch de trabalho; aguardando CI e validação de runtime.
