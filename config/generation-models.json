@@ -132,7 +132,7 @@
     },
     {
       "id": "nano-banana-2-direct",
-      "name": "Nano Banana 2.1",
+      "name": "Nano Banana 2.1 (Cloudflare route)",
       "family": "Gemini Image",
       "modality": "image",
       "provider": "cloudflare_workers_ai",
