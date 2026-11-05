@@ -2380,3 +2380,25 @@ test("NASH Core does not mistake Google API credentials for user OAuth consent",
   assert.equal(plan.requiresAuthorization, true);
   assert.equal(plan.execution, "user_authorization_required");
 });
+
+test("tool registry exposes executable route contracts and honest availability", async () => {
+  const response = await worker.fetch(req("/api/tools", { headers: { cookie: await login() } }), {
+    ...env,
+    NASH_MEMORY: memoryBinding(),
+  });
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.equal(body.contract, "nash-tool-registry");
+  assert.ok(body.tools.some(tool => tool.id === "image.generate" && tool.endpoint === "/api/compute/execute"));
+  assert.ok(body.tools.some(tool => tool.id === "tasks.manage" && tool.endpoint === "/api/jobs"));
+  assert.ok(body.tools.some(tool => tool.id === "comfyui.generate"));
+  assert.equal(body.counts.total, body.tools.length);
+  assert.equal(body.tools.find(tool => tool.id === "comfyui.generate").availability, "blocked");
+});
+
+test("tool registry rejects unauthenticated access and non-GET methods", async () => {
+  const denied = await worker.fetch(req("/api/tools"), env);
+  assert.equal(denied.status, 401);
+  const wrongMethod = await worker.fetch(req("/api/tools", { method: "POST", headers: { cookie: await login(), origin: "https://nash.example" } }), env);
+  assert.equal(wrongMethod.status, 405);
+});
