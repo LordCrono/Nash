@@ -2110,3 +2110,18 @@ test("universal command endpoint refuses browser control rather than claiming su
   assert.equal(data.status, "blocked_external");
 });
 
+test("universal task command creates a durable queued job", async () => {
+  const taskEnv = { ...env, NASH_MEMORY: memoryBinding() };
+  const cookie = await login(taskEnv);
+  const response = await worker.fetch(req("/api/command", {
+    method: "POST",
+    headers: { origin: "https://nash.example", cookie, "content-type": "application/json" },
+    body: JSON.stringify({ command: "Crie uma tarefa para revisar o projeto NASH" }),
+  }), taskEnv);
+  assert.equal(response.status, 200);
+  const data = await response.json();
+  assert.equal(data.intent, "task_management");
+  assert.equal(data.status, "queued");
+  assert.equal(data.task.title, "Crie uma tarefa para revisar o projeto NASH");
+});
+
