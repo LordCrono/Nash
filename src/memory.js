@@ -4,6 +4,10 @@ import { NASH_PERSONALITY_PROMPT } from "./personality.js";
 const MEMORY_KEY = "nash:owner-memory:v1";
 const STUDY_KEY = "nash:study-journal:v1";
 const JOBS_KEY = "nash:durable-jobs:v1";
+const SCHEDULES_KEY = "nash:recurring-schedules:v1";
+const MAX_SCHEDULES = 30;
+const MIN_SCHEDULE_INTERVAL_MS = 15 * 60 * 1000;
+const MAX_SCHEDULE_INTERVAL_MS = 30 * 24 * 60 * 60 * 1000;
 const CONVERSATION_KEY = "nash:conversation-archive:v1";
 const CHAT_INDEX_KEY = "nash:chats:index:v1";
 const chatRecordKey = id => "nash:chat:v1:" + id;
@@ -46,7 +50,50 @@ export class NashMemory {
     this.env = env;
   }
 
+  async enqueueDueSchedules() {
+    const now = Date.now();
+    await this.ctx.storage.transaction(async transaction => {
+      const schedulesRecord = await transaction.get(SCHEDULES_KEY) || { schedules: [], version: 0, updatedAt: null };
+      const jobsRecord = await transaction.get(JOBS_KEY) || { jobs: [], version: 0, updatedAt: null };
+      let changed = false;
+      let jobs = [...jobsRecord.jobs];
+      const schedules = schedulesRecord.schedules.map(schedule => {
+        if (!schedule.enabled || Date.parse(schedule.nextRunAt) > now) return schedule;
+        if (jobs.length >= MAX_JOBS) return { ...schedule, status: "capacity_blocked" };
+        jobs.push({ id: crypto.randomUUID(), title: schedule.title, input: schedule.input,
+          scheduleId: schedule.id, status: "queued", checkpoint: null, attempts: 0,
+          createdAt: new Date(now).toISOString(), updatedAt: new Date(now).toISOString() });
+        changed = true;
+        return { ...schedule, status: "scheduled", runs: (schedule.runs || 0) + 1,
+          lastRunAt: new Date(now).toISOString(), nextRunAt: new Date(now + schedule.intervalMs).toISOString(),
+          updatedAt: new Date(now).toISOString() };
+      });
+      if (changed) {
+        await transaction.put(JOBS_KEY, { jobs, version: jobsRecord.version + 1, updatedAt: new Date(now).toISOString() });
+        await transaction.put(SCHEDULES_KEY, { schedules, version: schedulesRecord.version + 1, updatedAt: new Date(now).toISOString() });
+      } else if (schedules.some((item, i) => item.status !== schedulesRecord.schedules[i]?.status)) {
+        await transaction.put(SCHEDULES_KEY, { ...schedulesRecord, schedules, version: schedulesRecord.version + 1, updatedAt: new Date(now).toISOString() });
+      }
+    });
+  }
+
+  async scheduleNextAlarm() {
+    const now = Date.now();
+    const jobs = await this.ctx.storage.get(JOBS_KEY) || { jobs: [] };
+    const schedules = await this.ctx.storage.get(SCHEDULES_KEY) || { schedules: [] };
+    const autonomy = await this.ctx.storage.get(AUTONOMY_KEY) || emptyAutonomy();
+    const candidates = [];
+    for (const job of jobs.jobs) {
+      if (["queued", "retrying", "checkpointed"].includes(job.status)) candidates.push(now + 1000);
+      else if (job.status === "running" && Number.isFinite(job.leaseUntil)) candidates.push(job.leaseUntil);
+    }
+    for (const item of schedules.schedules) if (item.enabled && Number.isFinite(Date.parse(item.nextRunAt))) candidates.push(Date.parse(item.nextRunAt));
+    if (autonomy.enabled && Number.isFinite(Date.parse(autonomy.nextRunAt))) candidates.push(Date.parse(autonomy.nextRunAt));
+    if (candidates.length) await this.ctx.storage.setAlarm(Math.max(now + 250, Math.min(...candidates)));
+  }
+
   async alarm() {
+    await this.enqueueDueSchedules();
     const current = await this.ctx.storage.get(JOBS_KEY) || { jobs: [], version: 0, updatedAt: null };
     const now = Date.now();
     const index = current.jobs.findIndex(job => ["queued", "retrying", "checkpointed"].includes(job.status) ||
@@ -54,10 +101,11 @@ export class NashMemory {
     if (index < 0) {
       const active = current.jobs.find(job => job.status === "running" && Number.isFinite(job.leaseUntil));
       if (active) {
-        await this.ctx.storage.setAlarm(active.leaseUntil);
+        await this.scheduleNextAlarm();
         return;
       }
       await this.runAutonomousEvolution();
+      await this.scheduleNextAlarm();
       return;
     }
     const job = current.jobs[index];
@@ -78,7 +126,7 @@ export class NashMemory {
       await transaction.put(JOBS_KEY, next);
       return jobs.find(item => item.id === job.id);
     });
-    if (!started) return;
+    if (!started) { await this.scheduleNextAlarm(); return; }
     await this.ctx.storage.setAlarm(started.leaseUntil);
 
     try {
@@ -197,12 +245,12 @@ export class NashMemory {
       return;
     }
 
+    await this.enqueueDueSchedules();
     const latest = await this.ctx.storage.get(JOBS_KEY) || { jobs: [] };
-    if (latest.jobs.some(item => ["queued", "retrying", "checkpointed"].includes(item.status))) {
-      await this.ctx.storage.setAlarm(Date.now() + 1000);
-    } else {
+    if (!latest.jobs.some(item => ["queued", "retrying", "checkpointed"].includes(item.status))) {
       await this.runAutonomousEvolution();
     }
+    await this.scheduleNextAlarm();
   }
 
   async runAutonomousEvolution() {
@@ -281,23 +329,72 @@ export class NashMemory {
     const url = new URL(request.url);
     const isStudy = url.pathname === "/study";
     const isJobs = url.pathname === "/jobs";
+    const isSchedules = url.pathname === "/schedules";
     const isConversation = url.pathname === "/conversations";
     const isChats = url.pathname === "/chats" || url.pathname.startsWith("/chats/");
     const isGoogleToken = url.pathname === "/google-token";
     const isToolRuns = url.pathname === "/tool-runs";
     const isAutonomy = url.pathname === "/autonomy";
-    if (url.pathname !== "/memory" && !isStudy && !isJobs && !isConversation && !isChats && !isGoogleToken && !isToolRuns && !isAutonomy) return json({ error: "Rota interna não encontrada." }, 404);
+    if (url.pathname !== "/memory" && !isStudy && !isJobs && !isSchedules && !isConversation && !isChats && !isGoogleToken && !isToolRuns && !isAutonomy) return json({ error: "Rota interna não encontrada." }, 404);
     if (isStudy && !["GET", "POST", "DELETE"].includes(request.method)) return json({ error: "Método não permitido." }, 405);
     if (isJobs && !["GET", "POST", "PATCH"].includes(request.method)) return json({ error: "Método não permitido." }, 405);
+    if (isSchedules && !["GET", "POST", "PATCH"].includes(request.method)) return json({ error: "Método não permitido." }, 405);
     if (isToolRuns && !["GET", "POST"].includes(request.method)) return json({ error: "Método não permitido." }, 405);
     if (isAutonomy && !["GET", "POST"].includes(request.method)) return json({ error: "Método não permitido." }, 405);
     if (isChats && !["GET", "PUT", "DELETE"].includes(request.method)) return json({ error: "Método não permitido." }, 405);
     if ((isConversation || isGoogleToken) && !["GET", "POST", "DELETE"].includes(request.method)) return json({ error: "Método não permitido." }, 405);
-    if (!isStudy && !isJobs && !isConversation && !isChats && !isGoogleToken && !isToolRuns && !isAutonomy && !["GET", "PUT", "DELETE"].includes(request.method)) {
+    if (!isStudy && !isJobs && !isSchedules && !isConversation && !isChats && !isGoogleToken && !isToolRuns && !isAutonomy && !["GET", "PUT", "DELETE"].includes(request.method)) {
       return json({ error: "Método não permitido." }, 405);
     }
 
     try {
+      if (isSchedules) {
+        if (request.method === "GET") return json(await this.ctx.storage.get(SCHEDULES_KEY) || { schedules: [], version: 0, updatedAt: null });
+        const raw = await request.text();
+        if (new TextEncoder().encode(raw).byteLength > 6000) return json({ error: "A solicitação excede o limite permitido." }, 413);
+        let body;
+        try { body = JSON.parse(raw); } catch { return json({ error: "JSON inválido." }, 400); }
+        if (!body || typeof body !== "object" || Array.isArray(body) ||
+            !Number.isSafeInteger(body.expectedVersion) || body.expectedVersion < 0) return json({ error: "Versão da agenda inválida." }, 400);
+        const outcome = await this.ctx.storage.transaction(async transaction => {
+          const current = await transaction.get(SCHEDULES_KEY) || { schedules: [], version: 0, updatedAt: null };
+          if (body.expectedVersion !== current.version) return { conflict: true, version: current.version };
+          let schedules = [...current.schedules];
+          if (request.method === "POST") {
+            const item = body.schedule;
+            const startAt = item?.startAt === undefined ? Date.now() + MIN_SCHEDULE_INTERVAL_MS : Date.parse(item.startAt);
+            if (!item || typeof item !== "object" || Array.isArray(item) ||
+                typeof item.title !== "string" || !item.title.trim() || item.title.trim().length > 120 ||
+                typeof item.input !== "string" || !item.input.trim() || item.input.trim().length > 2000 ||
+                redactSecrets(item.input) !== item.input ||
+                !Number.isSafeInteger(item.intervalMs) || item.intervalMs < MIN_SCHEDULE_INTERVAL_MS || item.intervalMs > MAX_SCHEDULE_INTERVAL_MS ||
+                !Number.isFinite(startAt) || startAt < Date.now() - 60000 || startAt > Date.now() + MAX_SCHEDULE_INTERVAL_MS) return { invalid: true };
+            if (schedules.length >= MAX_SCHEDULES) return { capacity: true };
+            schedules.push({ id: crypto.randomUUID(), title: item.title.trim(), input: item.input.trim(),
+              intervalMs: item.intervalMs, enabled: true, status: "scheduled", runs: 0,
+              nextRunAt: new Date(startAt).toISOString(), lastRunAt: null,
+              createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() });
+          } else {
+            const id = typeof body.id === "string" ? body.id : "";
+            const index = schedules.findIndex(item => item.id === id);
+            if (index < 0) return { missing: true };
+            if (typeof body.enabled !== "boolean") return { invalid: true };
+            schedules[index] = { ...schedules[index], enabled: body.enabled,
+              status: body.enabled ? "scheduled" : "paused",
+              nextRunAt: body.enabled ? new Date(Date.now() + schedules[index].intervalMs).toISOString() : schedules[index].nextRunAt,
+              updatedAt: new Date().toISOString() };
+          }
+          const record = { schedules, version: current.version + 1, updatedAt: new Date().toISOString() };
+          await transaction.put(SCHEDULES_KEY, record);
+          return { record };
+        });
+        if (outcome.conflict) return json({ error: "A agenda foi atualizada em outra solicitação. Recarregue antes de salvar.", version: outcome.version }, 409);
+        if (outcome.capacity) return json({ error: "Limite de 30 agendamentos atingido." }, 429);
+        if (outcome.missing) return json({ error: "Agendamento não encontrado." }, 404);
+        if (outcome.invalid) return json({ error: "Agendamento inválido. Intervalo permitido: 15 minutos a 30 dias." }, 400);
+        await this.scheduleNextAlarm();
+        return json(outcome.record);
+      }
       if (isAutonomy) {
         if (request.method === "GET") return json(await this.ctx.storage.get(AUTONOMY_KEY) || emptyAutonomy());
         const raw = await request.text();
