@@ -230,7 +230,6 @@ document.addEventListener("DOMContentLoaded", () => {
   }
   if (providerSelect) providerSelect.addEventListener("change", () => {
     syncGoogleSearchAvailability();
-  syncSwarmOptions();
     syncSwarmOptions();
   });
 
