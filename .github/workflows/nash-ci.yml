@@ -55,12 +55,16 @@ jobs:
         run: |
           $allErrors = @()
           foreach ($file in @("scripts/setup-nash-comfyui.ps1", "scripts/stop-nash-comfyui.ps1")) {
+            Write-Host "Parsing $file"
             $tokens = $null
             $fileErrors = $null
             [System.Management.Automation.Language.Parser]::ParseFile($file, [ref]$tokens, [ref]$fileErrors) | Out-Null
-            if ($fileErrors) { $allErrors += $fileErrors }
+            foreach ($parseError in $fileErrors) {
+              Write-Host "${file}:$($parseError.Extent.StartLineNumber):$($parseError.Extent.StartColumnNumber): $($parseError.Message) [$($parseError.Extent.Text)]"
+              $allErrors += $parseError
+            }
           }
-          if ($allErrors.Count -gt 0) { $allErrors | Format-List; exit 1 }
+          if ($allErrors.Count -gt 0) { exit 1 }
 
       - name: Install dependencies
         run: npm install --no-audit --no-fund
