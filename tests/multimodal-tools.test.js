@@ -39,7 +39,7 @@ test("audio.transcribe reads an audio asset from R2 and returns transcription te
     NASH_R2: { get: async () => ({ body: new Blob(["audio"]).stream(), size: 5, httpMetadata: { contentType: "audio/wav" }, customMetadata: { name: "voice.wav" } }) },
   };
   try {
-    const result = await dispatchTool({ toolId: "audio.transcribe", input: { assetId: promptId } }, { env, ...baseDeps });
+    const result = await dispatchTool({ toolId: "audio.transcribe", input: { assetId, confirmed: true } }, { env, ...baseDeps });
     assert.equal(result.status, "completed");
     assert.equal(result.output.text, "Teste de transcrição.");
   } finally { globalThis.fetch = originalFetch; }
@@ -74,10 +74,10 @@ test("library list, read and confirmed delete use the R2 bucket", async () => {
     delete: async () => { deleted = true; },
   } };
   const listed = await dispatchTool({ toolId: "library.list", input: {} }, { env, ...baseDeps });
-  assert.equal(listed.output.assets[0].id, promptId);
+  assert.equal(listed.output.assets[0].id, assetId);
   const read = await dispatchTool({ toolId: "library.read", input: { assetId, confirmed: true } }, { env, ...baseDeps });
   assert.equal(read.output.name, "a.wav");
-  const remove = await dispatchTool({ toolId: "library.delete", input: { assetId: promptId, confirmed: true } }, { env, ...baseDeps });
+  const remove = await dispatchTool({ toolId: "library.delete", input: { assetId, confirmed: true } }, { env, ...baseDeps });
   assert.equal(remove.status, "completed");
   assert.equal(deleted, true);
 });
