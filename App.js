@@ -246,7 +246,7 @@ document.addEventListener("DOMContentLoaded", () => {
   fetch("/api/chat")
     .then((response) => response.ok ? response.json() : null)
     .then((data) => {
-      if (data?.status === "online") setStatus("API disponível · IA pendente", false);
+      if (data?.status === "online") setStatus(data.ai === "configured" ? "Motor disponível" : "API online · IA pendente", data.ai === "configured");
     })
     .catch(() => setStatus("Modo local", false));
 
