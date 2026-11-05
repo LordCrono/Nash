@@ -1528,3 +1528,42 @@ test("public text task queue cannot be used to enqueue Force Delta jobs directly
   }), memoryEnv);
   assert.equal(response.status, 400);
 });
+
+
+test("expired Force Delta lease is failed with an uncertain-result warning instead of being replayed", async () => {
+  const initial = {
+    jobs: [{
+      id: "expired-force-delta-job",
+      title: "FORÇA DELTA",
+      kind: "force_delta",
+      input: "Continue evolução do NASH",
+      status: "running",
+      leaseUntil: Date.now() - 1000,
+      attempts: 0,
+      checkpoint: { stage: "started" },
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    }],
+    version: 1,
+    updatedAt: new Date().toISOString(),
+  };
+  const data = new Map([["nash:durable-jobs:v1", initial]]);
+  const instance = new NashMemory({
+    storage: {
+      async get(key) { return data.get(key); },
+      async put(key, value) { data.set(key, structuredClone(value)); },
+      async setAlarm() {},
+      async transaction(callback) {
+        return callback({
+          get: async key => data.get(key),
+          put: async (key, value) => data.set(key, structuredClone(value)),
+        });
+      },
+    },
+  }, {});
+  await instance.alarm();
+  const job = data.get("nash:durable-jobs:v1").jobs[0];
+  assert.equal(job.status, "failed");
+  assert.match(job.error, /Verifique o GitHub/);
+  assert.equal(job.checkpoint.stage, "expired_lease_uncertain_result");
+});
