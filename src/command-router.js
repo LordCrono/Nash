@@ -1,5 +1,5 @@
 const RULES = [
-  { intent: "image_generation", patterns: [/\b(crie|ger(e|ar)|faça|produza|desenhe)\b.*\b(imagem|foto|arte|ilustra[cç][aã]o)\b/i, /\b(imagem|foto|arte)\b.*\b(com|de|mostrando)\b/i] },
+  { intent: "network_fetch", patterns: [/\\b(?:acesse|abra|leia|consulte|baixe)\\b.*https?:\\/\\//i, /https?:\\/\\/\\S+/i] },\n  { intent: "image_generation", patterns: [/\b(crie|ger(e|ar)|faça|produza|desenhe)\b.*\b(imagem|foto|arte|ilustra[cç][aã]o)\b/i, /\b(imagem|foto|arte)\b.*\b(com|de|mostrando)\b/i] },
   { intent: "gmail_search", patterns: [/\b(gmail|e-mails?|correios)\b/i] },
   { intent: "drive_search", patterns: [/\b(google drive|drive|meus arquivos)\b/i] },
   { intent: "web_search", patterns: [/\b(pesquise|pesquisar|procure|buscar|busque|pesquisa na internet|na web)\b/i] },
@@ -21,7 +21,7 @@ export function classifyCommand(value) {
 export function getCommandCapability(intent, env = {}) {
   const configured = key => typeof env[key] === "string" && env[key].length > 0;
   const states = {
-    image_generation: { available: Boolean(env.AI), route: "/api/images/generate" },
+    network_fetch: { available: Boolean((typeof env.NASH_NETWORK_ALLOWED_HOSTS === "string" && env.NASH_NETWORK_ALLOWED_HOSTS.trim()) || ((env.NASH_PRIVATE_SERVICE || env.NASH_PRIVATE_NETWORK) && typeof (env.NASH_PRIVATE_SERVICE || env.NASH_PRIVATE_NETWORK).fetch === "function")), route: "/api/tools/execute" },\n    image_generation: { available: Boolean(env.AI), route: "/api/images/generate" },
     web_search: { available: configured("GEMINI_API_KEY"), route: "/api/chat" },
     gmail_search: { available: configured("GOOGLE_CLIENT_ID") && configured("GOOGLE_CLIENT_SECRET"), route: "/api/google/gmail" },
     drive_search: { available: configured("GOOGLE_CLIENT_ID") && configured("GOOGLE_CLIENT_SECRET"), route: "/api/google/drive" },
