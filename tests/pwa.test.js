@@ -166,3 +166,22 @@ test("persistent notification inbox is visible and wired to authenticated notifi
   assert.match(app, /notificationReadAll\.addEventListener\("click"/);
   assert.match(app, /Marcar como lida/);
 });
+
+
+test("backup and restore controls are wired to the authenticated backup API", async () => {
+  const html = await read("../public/index.html");
+  const app = await read("../public/App.js");
+  const sw = await read("../public/sw.js");
+  for (const id of ["backup-title", "backup-export", "backup-file", "backup-restore", "backup-status"]) {
+    assert.ok(html.includes('id="' + id + '"'), "missing backup control: " + id);
+  }
+  assert.match(app, /backupExportButton\.addEventListener\("click"/);
+  assert.match(app, /backupRestoreButton\.addEventListener\("click"/);
+  assert.match(app, /fetch\("\/api\/backup"/);
+  assert.match(app, /window\.confirm\("Restaurar este backup/);
+  assert.match(app, /file\.size > 1500000/);
+  assert.match(app, /data\.safety\?\.schedulesPaused/);
+  assert.match(sw, /nash-shell-v34/);
+  assert.match(html, /style\.css\?v=nash-backup-1/);
+  assert.match(html, /App\.js\?v=nash-backup-1/);
+});
