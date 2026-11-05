@@ -359,6 +359,7 @@ test("mission.resume rechecks a pending status step without replaying completed 
       { stage: "step_finished", stepIndex: 1, toolId: "comfyui.status", status: "pending" },
     ],
   };
+  let historyReads = 0;
   const env = {
     COMFYUI_BASE_URL: "https://comfy.example.com",
     COMFYUI_API_TOKEN: "0123456789abcdef",
@@ -460,6 +461,7 @@ test("mission.resume follows continuation records and preserves progress across 
       { toolId: "comfyui.status", input: { promptId: firstPromptId } },
       { toolId: "comfyui.status", input: { promptId: secondPromptId } },
       { toolId: "comfyui.status", input: { promptId: thirdPromptId } },
+      { toolId: "comfyui.status", input: { promptId: "42345678-1234-1234-1234-123456789012" } },
     ] },
     timestamps: { startedAt: new Date().toISOString() },
     checkpoints: [
@@ -489,6 +491,17 @@ test("mission.resume follows continuation records and preserves progress across 
       { stage: "step_finished", stepIndex: 3, toolId: "comfyui.status", status: "pending" },
     ],
   };
+  const thirdContinuation = {
+    runId: "ffffffff-ffff-4fff-8fff-ffffffffffff",
+    toolId: "mission.resume",
+    status: "pending",
+    input: { runId: secondContinuationRunId },
+    timestamps: { startedAt: new Date().toISOString() },
+    checkpoints: [
+      { stage: "step_finished", stepIndex: 3, toolId: "comfyui.status", status: "completed", result: { state: "completed" } },
+      { stage: "step_finished", stepIndex: 4, toolId: "comfyui.status", status: "pending" },
+    ],
+  };
   const activeResumeRun = {
     runId: activeResumeRunId,
     toolId: "mission.resume",
@@ -507,7 +520,12 @@ test("mission.resume follows continuation records and preserves progress across 
           const path = new URL(input).pathname;
           if (path === "/tool-runs/lease" && init.method === "POST") return new Response(JSON.stringify({ claimed: true }), { status: 200, headers: { "content-type": "application/json" } });
           if (path === "/tool-runs/lease" && init.method === "DELETE") return new Response(JSON.stringify({ released: true }), { status: 200, headers: { "content-type": "application/json" } });
-          if (path === "/tool-runs" && !init.method) return new Response(JSON.stringify({ runs: [root, continuation, secondContinuation, activeResumeRun] }), { status: 200, headers: { "content-type": "application/json" } });
+          if (path === "/tool-runs" && !init.method) {
+            historyReads += 1;
+            const runs = [root, continuation, secondContinuation, activeResumeRun];
+            if (historyReads >= 2) runs.splice(3, 0, thirdContinuation);
+            return new Response(JSON.stringify({ runs }), { status: 200, headers: { "content-type": "application/json" } });
+          }
           return new Response("{}", { status: 404 });
         },
       }),
@@ -520,10 +538,11 @@ test("mission.resume follows continuation records and preserves progress across 
       { env, buildNashPlan: () => { buildCalls += 1; return {}; }, probeComputePlan: async () => ({}) },
     );
     assert.equal(result.status, "pending");
-    assert.equal(result.output.resumedFromStep, 3);
-    assert.equal(buildCalls, 0, "completed steps from the root and continuation must not be replayed");
-    assert.equal(fetchedUrls.length, 1, "only the final pending step should be rechecked");
-    assert.ok(fetchedUrls[0].includes(thirdPromptId), "the latest pending step should be resumed");
+    assert.equal(result.output.resumedFromStep, 4);
+    assert.equal(historyReads, 2, "history must be reloaded after acquiring the mission lease");
+    assert.equal(buildCalls, 0, "completed steps from the root and refreshed continuation must not be replayed");
+    assert.equal(fetchedUrls.length, 1, "only the latest pending step should be rechecked");
+    assert.ok(fetchedUrls[0].includes("42345678-1234-1234-1234-123456789012"), "the checkpoint written before the previous lease release must be resumed");
   } finally {
     globalThis.fetch = originalFetch;
   }
