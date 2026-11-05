@@ -1,4 +1,4 @@
-import { buildComfyTxt2ImgWorkflow, getComfyHistory, getComfyOutput, normalizeComfyBase, submitComfyWorkflow } from "../src/comfyui.js";
+import { buildComfyTxt2ImgWorkflow, getComfyHiggsfieldStatus, getComfyHistory, getComfyOutput, normalizeComfyBase, submitComfyWorkflow } from "../src/comfyui.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import worker from "../src/index.js";
@@ -1574,6 +1574,38 @@ test("ComfyUI studio generation route requires session, same origin and configur
     assert.equal(result.promptId, "12345678-1234-1234-1234-123456789abc");
     assert.equal(submittedWorkflow["1"].inputs.ckpt_name, "sdxl.safetensors");
     assert.equal(submittedWorkflow["2"].inputs.text, "Uma capa de álbum trap");
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+
+test("ComfyUI reports Higgsfield nodes and active Seedance/Genjutsu catalog entries", async () => {
+  const originalFetch = globalThis.fetch;
+  const calls = [];
+  globalThis.fetch = async url => {
+    const path = new URL(String(url)).pathname;
+    calls.push(path);
+    if (path.endsWith("PRYXComfyUIHiggsfieldTextToVideo")) {
+      return new Response(JSON.stringify({
+        PRYXComfyUIHiggsfieldTextToVideo: {
+          input: { required: { model: [["seedance-2-5-text-to-video"]] } },
+        },
+      }), { status: 200, headers: { "content-type": "application/json" } });
+    }
+    return new Response(JSON.stringify({
+      PRYXComfyUIHiggsfieldVideoEdit: {
+        input: { required: { model: [["higgsfield-genjutsu-motion-transfer-v1-0"]] } },
+      },
+    }), { status: 200, headers: { "content-type": "application/json" } });
+  };
+  try {
+    const status = await getComfyHiggsfieldStatus({
+      COMFYUI_BASE_URL: "https://comfy.example.com",
+      COMFYUI_API_TOKEN: "test-comfy-token-123456",
+    });
+    assert.deepEqual(status, { installed: true, seedance25: true, genjutsu: true });
+    assert.equal(calls.length, 2);
   } finally {
     globalThis.fetch = originalFetch;
   }
