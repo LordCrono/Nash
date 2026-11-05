@@ -1,3 +1,4 @@
+import { ASSET_LIMIT_BYTES, listAssets, normalizeAssetMime, normalizeAssetName, putAsset, readAsset, removeAsset } from "./assets.js";
 import { buildComfyTxt2ImgWorkflow, getComfyHistory, getComfyHiggsfieldStatus, getComfyOutput, normalizeComfyBase, submitComfyWorkflow } from "./comfyui.js";
 import { inspectRepository, proposeRepositoryChange, proposeFromSnapshot, applyRepositoryProposal, redactSecrets, evaluateStudyReport } from "./evolver.js";
 import { verifyGitHubActionsToken } from "./github-oidc.js";
@@ -330,6 +331,7 @@ export default {
           comfyuiGenjutsu: comfyHiggsfield.genjutsu,
           imageGeneration: Boolean(env.AI),
           videoGeneration: false,
+          r2Storage: Boolean(env.NASH_R2 && typeof env.NASH_R2.put === "function" && typeof env.NASH_R2.get === "function" && typeof env.NASH_R2.list === "function" && typeof env.NASH_R2.delete === "function"),
         },
         voice: {
           browserSpeechRecognition: "browser_dependent",
@@ -354,6 +356,61 @@ export default {
         },
         generatedAt: new Date().toISOString(),
       });
+    }
+
+
+    if (url.pathname === "/api/assets" || url.pathname.startsWith("/api/assets/")) {
+      if (!["GET", "POST", "DELETE"].includes(request.method)) return json({ error: "Método não permitido." }, 405);
+      if (!configured(env)) return json({ error: "Autenticação ainda não está configurada neste ambiente." }, 503);
+      if (!(await validSession(request, env.NASH_SESSION_SECRET))) return json({ error: "Sessão expirada. Entre novamente." }, 401);
+      if (request.method !== "GET" && !sameOrigin(request, url)) return json({ error: "Origem não autorizada." }, 403);
+      if (!env.NASH_R2) return json({ error: "O bucket R2 ainda não está conectado. Configure o binding NASH_R2 no Worker." }, 503);
+      if (request.method !== "GET") {
+        if (!env.LOGIN_RATE_LIMITER) return json({ error: "O controle de frequência não está configurado." }, 503);
+        const clientIp = request.headers.get("CF-Connecting-IP") || "unknown";
+        const limit = await env.LOGIN_RATE_LIMITER.limit({ key: "nash-assets:" + clientIp });
+        if (!limit.success) return json({ error: "Muitas operações de arquivos. Aguarde um minuto." }, 429);
+      }
+      try {
+        if (url.pathname === "/api/assets" && request.method === "GET") {
+          const cursor = url.searchParams.get("cursor") || undefined;
+          const result = await listAssets(env.NASH_R2, cursor);
+          return result.error ? json({ error: result.error }, result.status) : json(result);
+        }
+        if (url.pathname === "/api/assets" && request.method === "POST") {
+          const mimeType = normalizeAssetMime(request.headers.get("content-type"));
+          const name = normalizeAssetName(url.searchParams.get("name"));
+          if (!mimeType || !name) return json({ error: "Informe um nome e um tipo de arquivo permitido." }, 400);
+          const lengthHeader = request.headers.get("content-length");
+          if (lengthHeader !== null && (!/^\\d+$/.test(lengthHeader) || Number(lengthHeader) > ASSET_LIMIT_BYTES)) {
+            return json({ error: "Arquivo acima do limite de 25 MB ou tamanho inválido." }, 413);
+          }
+          const bytes = new Uint8Array(await request.arrayBuffer());
+          const result = await putAsset(env.NASH_R2, bytes, { name, mimeType });
+          return result.error ? json({ error: result.error }, result.status) : json(result, 201);
+        }
+        const assetId = url.pathname.slice("/api/assets/".length);
+        if (!assetId || assetId.includes("/")) return json({ error: "Identificador de arquivo inválido." }, 400);
+        if (request.method === "GET") {
+          const result = await readAsset(env.NASH_R2, assetId);
+          if (result.error) return json({ error: result.error }, result.status);
+          return new Response(result.body, {
+            status: 200,
+            headers: {
+              "content-type": result.mimeType,
+              "content-length": String(result.size),
+              "content-disposition": "inline; filename*=UTF-8''" + encodeURIComponent(result.name),
+              "cache-control": "private, no-store",
+              "x-content-type-options": "nosniff",
+            },
+          });
+        }
+        const result = await removeAsset(env.NASH_R2, assetId);
+        return result.error ? json({ error: result.error }, result.status) : json(result);
+      } catch (error) {
+        console.error("NASH R2 asset operation failed:", String(error?.message || error).slice(0, 200));
+        return json({ error: "Não foi possível concluir a operação de armazenamento." }, 502);
+      }
     }
 
     if (url.pathname === "/api/compute/plan") {
