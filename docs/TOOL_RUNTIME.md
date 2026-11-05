@@ -70,7 +70,7 @@ The run history retains the latest 100 records. It is an execution journal, not 
 - Each due occurrence creates one ordinary durable task with a `scheduleId` and `scheduledFor` marker. Missed intervals are skipped rather than replayed in a burst; the next run is scheduled from the current processing time.
 - Creation requires an authenticated same-origin request, optimistic version check, rate limit and secret-redaction validation. Disabling requires the schedule ID and current version.
 - A scheduled task still depends on an available, authorized inference provider. Quota exhaustion is recorded as a failure; the scheduler does not bypass provider limits.
-- This capability is implemented with automated tests, but still requires runtime validation on the deployed Preview. Notifications are not included in this scheduler.
+- Automated tests validate due-alarm enqueue and task execution with a simulated clock/state. The deployed Preview smoke test validates authenticated create/list/disable and tool registration; it does not wait 15 minutes for a real alarm to fire. Notifications are not included in this scheduler.
 
 ## Multi-step missions
 
