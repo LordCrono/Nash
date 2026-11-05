@@ -47,6 +47,46 @@ function isBackupStorageKey(key) {
     /^nash:chat:v1:[a-f0-9-]{16,64}$/i.test(key);
 }
 
+function isPlainRecord(value) {
+  return Boolean(value && typeof value === "object" && !Array.isArray(value));
+}
+
+function validateBackupRecordValue(key, value) {
+  if (!isPlainRecord(value)) return false;
+  if (key === MEMORY_KEY) {
+    return typeof value.content === "string" && value.content.length <= MAX_MEMORY_CHARS &&
+      Number.isSafeInteger(value.version) && value.version >= 0;
+  }
+  if (key === JOBS_KEY) {
+    return Array.isArray(value.jobs) && value.jobs.length <= MAX_JOBS &&
+      Number.isSafeInteger(value.version) && value.version >= 0 &&
+      value.jobs.every(item => isPlainRecord(item) && typeof item.id === "string" && JOB_STATUSES.has(item.status));
+  }
+  if (key === SCHEDULES_KEY) {
+    return Array.isArray(value.schedules) && value.schedules.length <= MAX_SCHEDULES &&
+      Number.isSafeInteger(value.version) && value.version >= 0 &&
+      value.schedules.every(item => isPlainRecord(item) && typeof item.id === "string" &&
+        typeof item.title === "string" && typeof item.input === "string" &&
+        Number.isSafeInteger(item.intervalMs) && item.intervalMs >= MIN_SCHEDULE_INTERVAL_MS &&
+        item.intervalMs <= MAX_SCHEDULE_INTERVAL_MS && typeof item.enabled === "boolean");
+  }
+  if (key === AUTONOMY_KEY) {
+    return typeof value.enabled === "boolean" && Number.isSafeInteger(value.version) && value.version >= 0;
+  }
+  if (key === STUDY_KEY) {
+    return Array.isArray(value.entries) && value.entries.length <= MAX_STUDY_ENTRIES &&
+      Number.isSafeInteger(value.version) && value.version >= 0 &&
+      value.entries.every(item => isPlainRecord(item) && typeof item.title === "string" &&
+        typeof item.content === "string" && item.content.length <= MAX_STUDY_ENTRY_CHARS);
+  }
+  if (key === NOTIFICATIONS_KEY) {
+    return Array.isArray(value.items) && value.items.length <= 100 &&
+      Number.isSafeInteger(value.version) && value.version >= 0 &&
+      value.items.every(item => isPlainRecord(item) && typeof item.id === "string" && typeof item.read === "boolean");
+  }
+  return true;
+}
+
 async function backupChecksum(records) {
   const canonical = JSON.stringify([...records].sort((a, b) => a.key.localeCompare(b.key)));
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(canonical));
@@ -422,6 +462,9 @@ export class NashMemory {
         }
         if (redactSecrets(JSON.stringify(body.records)) !== JSON.stringify(body.records)) return json({ error: "O backup contém conteúdo que parece uma credencial." }, 422);
         if (await backupChecksum(body.records) !== body.checksum) return json({ error: "A integridade do backup não confere. Nenhum dado foi alterado." }, 422);
+        if (body.records.some(record => !validateBackupRecordValue(record.key, record.value))) {
+          return json({ error: "O backup contém dados persistentes com estrutura inválida. Nenhum dado foi alterado." }, 400);
+        }
         const records = body.records.map(record => {
           if (record.key === JOBS_KEY) {
             const value = structuredClone(record.value);
