@@ -35,7 +35,7 @@ Após a implementação do agendador recorrente, a classificação registrada no
 - **5/79** auditadas e ainda não implementadas: `not_implemented`.
 - **0/79** com validação integral de runtime registrada no catálogo.
 
-A capacidade `memory-autonomy.11` possui API autenticada de agendamento recorrente, fila durável, intervalos limitados e pausa. No commit anterior, CI e Preview passaram. A capacidade `memory-autonomy.12` agora possui caixa persistente de avisos para conclusão/falha de tarefas, API autenticada, leitura individual/em lote e interface com atualização periódica; permanece parcial porque push no dispositivo fechado e Notification API ainda não foram implementados.
+A capacidade `memory-autonomy.11` possui API autenticada de agendamento recorrente, fila durável, intervalos limitados e pausa; CI e Preview passaram. A capacidade `memory-autonomy.12` agora possui caixa persistente de avisos para conclusão/falha de tarefas, API autenticada, leitura individual/em lote e interface com atualização periódica; CI (331/331) e Preview smoke passaram no commit `e3165602`. Permanece parcial porque Web Push para dispositivo fechado e Notification API ainda não foram implementados.
 
 As 6 capacidades confirmadas como não implementadas são:
 - (nenhuma; notificações persistentes agora estão parciais, não completas).
@@ -65,4 +65,4 @@ As demais 29 capacidades parciais também precisam ser completadas. Testes autom
 - Não declarar NASH finalizado enquanto o ciclo missão -> escolha de ferramenta -> execução -> verificação -> entrega não estiver validado em ambiente real e as capacidades prometidas não tiverem estado honesto.
 - O assistente não continua executando em segundo plano depois que a sessão de trabalho termina; retomar a partir deste checkpoint.
 
-Última revisão: 05/11/2026. Atualização: `memory-autonomy.11` passou em CI e Preview no commit `38afff91`; `memory-autonomy.12` recebeu implementação parcial de caixa de avisos persistente e testes, aguardando CI/Preview deste novo ciclo.
+Última revisão: 05/11/2026. Atualização: `memory-autonomy.11` validada em CI/Preview; `memory-autonomy.12` possui caixa de avisos persistente e testes. CI 331/331 e Preview smoke aprovados no commit `e3165602`; Web Push e Notification API continuam pendentes.
