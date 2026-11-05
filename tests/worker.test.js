@@ -30,6 +30,7 @@ function memoryBinding(initialContent = "", doEnv = {}) {
     storage: {
       async get(key) { return data.get(key); },
       async put(key, value) { data.set(key, structuredClone(value)); },
+      async setAlarm() {},
       async transaction(callback) {
         const previous = transactionQueue;
         let release;
