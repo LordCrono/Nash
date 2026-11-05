@@ -5,6 +5,7 @@ on:
     branches:
       - feat/nash-agent-tool-loop
       - feat/nash-partial-capabilities-repair
+      - feat/nash-audit-catalog-79
   pull_request:
     branches:
       - feat/nash-79-capability-catalog-delta
