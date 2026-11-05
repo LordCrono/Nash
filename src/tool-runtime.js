@@ -4,6 +4,7 @@ import { transcribeAsset, synthesizeSpeech, createRealtimeVoiceSession } from ".
 import { listAssets, readAsset, readAssetText, convertTextAsset, removeAsset, putAsset, putTextAsset, updateTextAsset, normalizeAssetName, normalizeAssetMime } from "./assets.js";
 import { googleToolStatus, searchGoogleGmail, searchGoogleDrive } from "./google-tools.js";
 import { buildForceDeltaPlan } from "./force-delta.js";
+import { MAX_MISSION_STEPS, isMissionStepCountValid } from "./mission-sequencer.js";
 import { inspectRepository, evaluateStudyReport } from "./evolver.js";
 import { runIsolatedJavaScript, validateSandboxCode } from "./sandbox.js";
 
@@ -130,7 +131,7 @@ export function validateToolRequest(value) {
       }
     } else return { valid: false, error: "Ação tasks.manage inválida. Use create, list, cancel ou retry." };
   } else if (value.toolId === "mission.run") {
-    if (Object.keys(input).some(key => key !== "steps") || !Array.isArray(input.steps) || input.steps.length < 1 || input.steps.length > 8 || input.steps.some(step => !isRecord(step) || typeof step.toolId !== "string" || !isRecord(step.input || {}))) return { valid: false, error: "mission.run exige de 1 a 8 etapas válidas." };
+    if (Object.keys(input).some(key => key !== "steps") || !Array.isArray(input.steps) || !isMissionStepCountValid(input.steps.length) || input.steps.some(step => !isRecord(step) || typeof step.toolId !== "string" || !isRecord(step.input || {}))) return { valid: false, error: "mission.run exige de 1 a 8 etapas válidas." };
     const allowed = new Set(["network.fetch", "code.sandbox", "core.plan", "delta.plan", "delta.audit", "compute.inspect", "image.generate", "comfyui.generate", "comfyui.status", "voice.realtime", "audio.transcribe", "audio.synthesize", "video.submit", "video.status", "video.retrieve", "library.list", "library.read", "library.writetext", "library.readtext", "library.edittext", "library.converttext", "google.status", "google.gmail.search", "google.drive.search"]);
     if (input.steps.some(step => !allowed.has(step.toolId))) return { valid: false, error: "A missão contém uma ferramenta não permitida ou ainda não conectada." };
   } else if (value.toolId === "mission.resume") {
@@ -326,7 +327,7 @@ export async function dispatchTool(request, { env, buildNashPlan, probeComputePl
       const staleRunning = previous.status === "running" && Date.now() - Date.parse(previous.timestamps?.startedAt || "") > 120000;
       if (previous.status !== "failed" && !staleRunning) throw new Error("Só é possível retomar uma missão falha ou interrompida há mais de 2 minutos.");
       const originalSteps = previous.input?.steps;
-      if (!Array.isArray(originalSteps) || !originalSteps.length || originalSteps.length > 8) throw new Error("O registro original não contém uma missão recuperável.");
+      if (!Array.isArray(originalSteps) || !originalSteps.length || originalSteps.length > MAX_MISSION_STEPS) throw new Error("O registro original não contém uma missão recuperável.");
       const completed = new Set((previous.checkpoints || [])
         .filter(item => item.stage === "step_finished" && item.status === "completed")
         .map(item => item.stepIndex));
