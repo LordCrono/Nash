@@ -279,6 +279,7 @@ test("SWARM coordinator preserves structured tool decisions and executes a safe 
 test("chat can enqueue and cancel a durable background task", async () => {
   let calls = 0;
   let jobId = null;
+  let retryJobId = null;
   const env = {
     NASH_LOGIN_PASSWORD: password,
     NASH_SESSION_SECRET: secret,
@@ -295,7 +296,10 @@ test("chat can enqueue and cancel a durable background task", async () => {
         if (calls === 3) return { response: JSON.stringify({
           action: "tool", toolId: "tasks.manage", input: { action: "cancel", id: jobId },
         }) };
-        return { response: JSON.stringify({ action: "final", answer: "Tarefa cancelada conforme solicitado." }) };
+        if (calls === 5) return { response: JSON.stringify({
+          action: "tool", toolId: "tasks.manage", input: { action: "retry", id: retryJobId },
+        }) };
+        return { response: JSON.stringify({ action: "final", answer: calls === 4 ? "Tarefa cancelada conforme solicitado." : "Tarefa retomada." }) };
       },
     },
   };
@@ -327,4 +331,40 @@ test("chat can enqueue and cancel a durable background task", async () => {
   assert.equal(queue.jobs.length, 1);
   assert.equal(queue.jobs[0].id, jobId);
   assert.equal(queue.jobs[0].status, "cancelled");
+
+  const memoryStub = env.NASH_MEMORY.get(env.NASH_MEMORY.idFromName("nash-owner-memory"));
+  let durableQueue = await (await memoryStub.fetch("https://nash-memory.internal/jobs")).json();
+  const createdAgain = await memoryStub.fetch("https://nash-memory.internal/jobs", {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ expectedVersion: durableQueue.version, task: { title: "Tarefa para retry", input: "Executar novamente após falha transitória." } }),
+  });
+  durableQueue = await createdAgain.json();
+  retryJobId = durableQueue.jobs.at(-1).id;
+  let transition = await memoryStub.fetch("https://nash-memory.internal/jobs", {
+    method: "PATCH", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ expectedVersion: durableQueue.version, id: retryJobId, status: "running" }),
+  });
+  durableQueue = await transition.json();
+  transition = await memoryStub.fetch("https://nash-memory.internal/jobs", {
+    method: "PATCH", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ expectedVersion: durableQueue.version, id: retryJobId, status: "failed" }),
+  });
+  durableQueue = await transition.json();
+
+  const third = await worker.fetch(request("/api/chat", {
+    method: "POST",
+    headers: { origin: "https://nash.example", cookie, "content-type": "application/json" },
+    body: JSON.stringify({ messages: [{ role: "user", content: "Retome a tarefa que falhou" }] }),
+  }), env);
+  assert.equal(third.status, 200);
+  const retried = await third.json();
+  assert.equal(retried.toolExecutions[0].toolId, "tasks.manage");
+  assert.equal(retried.toolExecutions[0].result.output.job.status, "retrying");
+
+  const finalQueue = await worker.fetch(request("/api/jobs", { headers: { cookie } }), env);
+  const finalJobs = await finalQueue.json();
+  const retryJob = finalJobs.jobs.find(item => item.id === retryJobId);
+  assert.equal(retryJob.status, "retrying");
+  assert.equal(retryJob.attempts, 1);
+  assert.equal(calls, 6);
 });
