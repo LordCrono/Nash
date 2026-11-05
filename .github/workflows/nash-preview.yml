@@ -127,6 +127,7 @@ jobs:
           GITHUB_READ_TOKEN: ${{ secrets.GITHUB_READ_TOKEN }}
           GITHUB_ACTIONS_TOKEN: ${{ secrets.GITHUB_ACTIONS_TOKEN }}
           GITHUB_EVOLUTION_TOKEN: ${{ secrets.GITHUB_EVOLUTION_TOKEN }}
+          NASH_MCP_TOKEN: ${{ secrets.NASH_MCP_TOKEN }}
         run: |
           set -euo pipefail
           put_preview_secret() {
@@ -147,6 +148,7 @@ jobs:
           put_preview_secret NASH_LOGIN_PASSWORD "$NASH_LOGIN_PASSWORD"
           SESSION_SECRET="$(openssl rand -hex 32)"
           put_preview_secret NASH_SESSION_SECRET "$SESSION_SECRET"
+          if [ -n "$NASH_MCP_TOKEN" ]; then put_preview_secret NASH_MCP_TOKEN "$NASH_MCP_TOKEN"; fi
           if [ -n "$GITHUB_READ_TOKEN" ]; then put_preview_secret GITHUB_READ_TOKEN "$GITHUB_READ_TOKEN"; fi
           if [ -n "$GITHUB_ACTIONS_TOKEN" ]; then put_preview_secret GITHUB_ACTIONS_TOKEN "$GITHUB_ACTIONS_TOKEN"; fi
           if [ -n "$GITHUB_EVOLUTION_TOKEN" ]; then put_preview_secret GITHUB_EVOLUTION_TOKEN "$GITHUB_EVOLUTION_TOKEN"; fi
@@ -173,6 +175,7 @@ jobs:
       - name: Smoke test deployed NASH and PWA
         env:
           NASH_LOGIN_PASSWORD: ${{ secrets.NASH_LOGIN_PASSWORD }}
+          NASH_MCP_TOKEN: ${{ secrets.NASH_MCP_TOKEN }}
         run: |
           node --input-type=module <<'NODE'
           const base = process.env.NASH_PREVIEW_URL;
@@ -249,6 +252,33 @@ jobs:
           for (const requiredTool of ["network.fetch", "library.writetext", "library.readtext", "library.converttext", "delta.plan", "delta.audit"]) {
             if (!toolRegistry.tools.some(tool => tool.id === requiredTool)) {
               throw new Error("Required NASH execution tool is missing: " + requiredTool);
+            }
+          }
+
+          if (process.env.NASH_MCP_TOKEN) {
+            const mcpHeaders = {
+              "content-type": "application/json",
+              authorization: "Bearer " + process.env.NASH_MCP_TOKEN,
+            };
+            const mcpInitResponse = await fetch(base + "/mcp", {
+              method: "POST", headers: mcpHeaders,
+              body: JSON.stringify({
+                jsonrpc: "2.0", id: 1, method: "initialize",
+                params: { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "nash-preview-smoke", version: "1.0.0" } }
+              })
+            });
+            const mcpInit = await mcpInitResponse.json().catch(() => ({}));
+            if (!mcpInitResponse.ok || mcpInit.result?.serverInfo?.name !== "nash-personal-assistant") {
+              throw new Error("MCP initialize smoke test failed: " + mcpInitResponse.status);
+            }
+            const mcpListResponse = await fetch(base + "/mcp", {
+              method: "POST", headers: mcpHeaders,
+              body: JSON.stringify({ jsonrpc: "2.0", id: 2, method: "tools/list", params: {} })
+            });
+            const mcpList = await mcpListResponse.json().catch(() => ({}));
+            if (!mcpListResponse.ok || !Array.isArray(mcpList.result?.tools) ||
+                !mcpList.result.tools.some(tool => tool.name === "nash_health")) {
+              throw new Error("MCP tools/list smoke test failed: " + mcpListResponse.status);
             }
           }
 
