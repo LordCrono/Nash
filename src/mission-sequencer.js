@@ -1,3 +1,5 @@
+export const MAX_MISSION_STEPS = 8;
+
 export const NASH_CONTINUOUS_EXECUTION_POLICY = [
   "PROTOCOLO DE EXECUÇÃO CONTÍNUA NASH — PRIORIDADE MÁXIMA:",
   "1. Converta objetivos grandes em uma sequência ordenada de etapas com critérios de aceitação observáveis.",
@@ -30,4 +32,8 @@ export function canAdvanceMission(steps, completedIndex, evidenceVerified = fals
   if (!evidenceVerified || !["verified", "completed"].includes(steps[completedIndex]?.status)) return false;
   if (steps.slice(0, completedIndex).some(step => !["verified", "completed"].includes(step?.status))) return false;
   return true;
+}
+
+export function isMissionStepCountValid(count) {
+  return Number.isInteger(count) && count >= 1 && count <= MAX_MISSION_STEPS;
 }
