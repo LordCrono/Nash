@@ -124,6 +124,24 @@ export function validateToolRequest(value) {
         return { valid: false, error: "tasks.manage cancel/retry exige o ID válido da tarefa." };
       }
     } else return { valid: false, error: "Ação tasks.manage inválida. Use create, list, cancel ou retry." };
+  } else if (value.toolId === "schedules.manage") {
+    const action = input.action;
+    const keys = Object.keys(input);
+    if (action === "list") {
+      if (keys.some(key => key !== "action")) return { valid: false, error: "schedules.manage list aceita somente action." };
+    } else if (action === "create") {
+      if (keys.some(key => !["action", "title", "task", "intervalMs"].includes(key)) ||
+          typeof input.title !== "string" || !input.title.trim() || input.title.trim().length > 120 ||
+          typeof input.task !== "string" || !input.task.trim() || input.task.trim().length > 2000 ||
+          !Number.isSafeInteger(input.intervalMs) || input.intervalMs < 900000 || input.intervalMs > 2592000000) {
+        return { valid: false, error: "schedules.manage create exige title, task e intervalo entre 15 minutos e 30 dias." };
+      }
+    } else if (action === "disable") {
+      if (keys.some(key => !["action", "id"].includes(key)) || typeof input.id !== "string" ||
+          !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(input.id)) {
+        return { valid: false, error: "schedules.manage disable exige o ID válido do agendamento." };
+      }
+    } else return { valid: false, error: "Ação schedules.manage inválida. Use list, create ou disable." };
   } else if (value.toolId === "mission.run") {
     if (Object.keys(input).some(key => key !== "steps") || !Array.isArray(input.steps) || input.steps.length < 1 || input.steps.length > 8 || input.steps.some(step => !isRecord(step) || typeof step.toolId !== "string" || !isRecord(step.input || {}))) return { valid: false, error: "mission.run exige de 1 a 8 etapas válidas." };
     const allowed = new Set(["network.fetch", "core.plan", "delta.plan", "delta.audit", "compute.inspect", "image.generate", "comfyui.generate", "comfyui.status", "voice.realtime", "audio.transcribe", "audio.synthesize", "video.submit", "video.status", "video.retrieve", "library.list", "library.read", "library.writetext", "library.readtext", "library.edittext", "library.converttext", "google.status", "google.gmail.search", "google.drive.search"]);
@@ -252,6 +270,40 @@ export async function dispatchTool(request, { env, buildNashPlan, probeComputePl
     } else if (validation.toolId === "google.drive.search") {
       output = await searchGoogleDrive(env, validation.input.query);
       if (output.error) throw new Error(output.error);
+    } else if (validation.toolId === "schedules.manage") {
+      if (!env.NASH_MEMORY || typeof env.NASH_MEMORY.get !== "function") throw new Error("Memória persistente indisponível; agenda bloqueada.");
+      const scheduleStub = env.NASH_MEMORY.get(env.NASH_MEMORY.idFromName("nash-owner-memory"));
+      const readSchedules = async () => {
+        const response = await scheduleStub.fetch("https://nash-memory.internal/schedules");
+        if (!response.ok) throw new Error("Não foi possível consultar a agenda.");
+        return response.json();
+      };
+      const action = validation.input.action;
+      const schedules = await readSchedules();
+      if (action === "list") {
+        output = { schedules: (schedules.schedules || []).slice(-10).reverse(), version: schedules.version };
+      } else if (action === "create") {
+        const response = await scheduleStub.fetch("https://nash-memory.internal/schedules", {
+          method: "POST", headers: { "content-type": "application/json" },
+          body: JSON.stringify({ expectedVersion: schedules.version, schedule: {
+            title: validation.input.title.trim(), input: validation.input.task.trim(), intervalMs: validation.input.intervalMs,
+          } }),
+        });
+        const updated = await response.json();
+        if (!response.ok) throw new Error(updated.error || "Não foi possível criar o agendamento.");
+        output = { created: true, schedule: updated.schedules.at(-1), version: updated.version };
+      } else {
+        const schedule = (schedules.schedules || []).find(item => item.id === validation.input.id);
+        if (!schedule) throw new Error("Agendamento não encontrado.");
+        if (!schedule.enabled) throw new Error("Este agendamento já está desativado.");
+        const response = await scheduleStub.fetch("https://nash-memory.internal/schedules", {
+          method: "PATCH", headers: { "content-type": "application/json" },
+          body: JSON.stringify({ expectedVersion: schedules.version, id: schedule.id, enabled: false }),
+        });
+        const updated = await response.json();
+        if (!response.ok) throw new Error(updated.error || "Não foi possível desativar o agendamento.");
+        output = { disabled: true, schedule: updated.schedules.find(item => item.id === schedule.id), version: updated.version };
+      }
     } else if (validation.toolId === "tasks.manage") {
       if (!env.NASH_MEMORY || typeof env.NASH_MEMORY.get !== "function") throw new Error("Memória persistente indisponível; gerenciador de tarefas bloqueado.");
       const queueStub = env.NASH_MEMORY.get(env.NASH_MEMORY.idFromName("nash-owner-memory"));
