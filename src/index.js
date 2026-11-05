@@ -783,6 +783,27 @@ export default {
       }
     }
 
+    if (url.pathname === "/api/chats" || url.pathname.startsWith("/api/chats/")) {
+      if (!["GET", "PUT", "DELETE"].includes(request.method)) return json({ error: "Método não permitido." }, 405);
+      if (!configured(env)) return json({ error: "Autenticação ainda não está configurada neste ambiente." }, 503);
+      if (!(await validSession(request, env.NASH_SESSION_SECRET))) return json({ error: "Sessão expirada. Entre novamente." }, 401);
+      if (request.method !== "GET" && !sameOrigin(request, url)) return json({ error: "Origem não autorizada." }, 403);
+      if (!env.NASH_MEMORY) return json({ error: "Sincronização de conversas não está configurada neste ambiente." }, 503);
+      try {
+        const stub = await getMemoryStub(env);
+        const target = new URL("https://nash-memory.internal" + url.pathname.replace("/api", ""));
+        const response = await stub.fetch(target.toString(), {
+          method: request.method,
+          headers: request.method === "PUT" ? { "content-type": "application/json" } : undefined,
+          body: request.method === "PUT" ? request.body : undefined,
+        });
+        return json(await response.json(), response.status);
+      } catch (error) {
+        console.error("NASH multi-chat sync failed:", error);
+        return json({ error: "Não foi possível sincronizar as conversas com o servidor." }, 502);
+      }
+    }
+
     if (url.pathname === "/api/conversations") {
       if (!["GET", "DELETE"].includes(request.method)) return json({ error: "Método não permitido." }, 405);
       if (!configured(env)) return json({ error: "Autenticação ainda não está configurada neste ambiente." }, 503);
