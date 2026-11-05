@@ -45,9 +45,10 @@ export function buildNashPlan(command, env = {}) {
     route = "/api/chat";
     execution = available ? "web_search" : "blocked";
   } else if (intent === "gmail_search" || intent === "drive_search") {
-    available = configured(env, "GOOGLE_CLIENT_ID") && configured(env, "GOOGLE_CLIENT_SECRET");
+    const oauthConfigured = configured(env, "GOOGLE_CLIENT_ID") && configured(env, "GOOGLE_CLIENT_SECRET");
+    available = false;
     route = intent === "gmail_search" ? "/api/google/gmail" : "/api/google/drive";
-    execution = available ? "google_oauth_required" : "blocked";
+    execution = oauthConfigured ? "user_authorization_required" : "blocked";
   } else if (intent === "comfyui_generation" || intent === "video_generation") {
     available = Boolean(configured(env, "COMFYUI_BASE_URL") && configured(env, "COMFYUI_API_TOKEN") &&
       (intent === "video_generation" || configured(env, "COMFYUI_CHECKPOINT")));
@@ -87,6 +88,7 @@ export function buildNashPlan(command, env = {}) {
     route,
     execution,
     providerFallbackConfigured: hasOpenRouter,
+    requiresAuthorization: (intent === "gmail_search" || intent === "drive_search") && execution === "user_authorization_required",
     requiresConfirmation,
     risk: requiresConfirmation ? "review" : (available ? "low" : "blocked"),
     steps,
