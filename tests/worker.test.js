@@ -1104,6 +1104,18 @@ test("capabilities endpoint is authenticated and reports integration readiness w
   assert.equal(body.operations.taskExecutor, true);
   assert.equal(body.operations.forceDeltaMethodVersion, "1.0.0");
   assert.equal(body.operations.forceDeltaCycleConfigured, false);
+  assert.equal(body.operations.forceDeltaExternalCouncil, false);
+
+  const configuredForceDeltaEnv = {
+    ...capabilityEnv,
+    GITHUB_READ_TOKEN: "test-github-read-secret-value",
+    NASH_FORCE_DELTA_EXTERNAL_COUNCIL: "true",
+  };
+  const configuredCookie = await login(configuredForceDeltaEnv);
+  const configuredResponse = await worker.fetch(req("/api/capabilities", { headers: { cookie: configuredCookie } }), configuredForceDeltaEnv);
+  const configuredBody = await configuredResponse.json();
+  assert.equal(configuredBody.operations.forceDeltaCycleConfigured, true);
+  assert.equal(configuredBody.operations.forceDeltaExternalCouncil, true);
   assert.equal(body.operations.durableTaskLedger, true);
   assert.equal(body.operations.checkpointStorage, true);
   assert.equal(body.operations.checkpointRecovery, false);
