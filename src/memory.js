@@ -1,5 +1,6 @@
 import { redactSecrets } from "./evolver.js";
 import { callExternalProvider } from "./inference.js";
+import { NASH_PERSONALITY_PROMPT } from "./personality.js";
 const MEMORY_KEY = "nash:owner-memory:v1";
 const STUDY_KEY = "nash:study-journal:v1";
 const JOBS_KEY = "nash:durable-jobs:v1";
@@ -76,7 +77,7 @@ export class NashMemory {
         ? started.checkpoint.result : "";
       if (!result) {
         const taskMessages = [
-          { role: "system", content: "Você é NASH, um executor de tarefas. Execute a solicitação de forma objetiva, em português brasileiro. Se a tarefa exigir acesso externo, credenciais, ações irreversíveis ou ferramentas não disponíveis, explique a limitação e não finja que executou. Retorne o resultado produzido." },
+          { role: "system", content: NASH_PERSONALITY_PROMPT + "\n\nVocê também é o executor de tarefas do NASH. Execute a solicitação de forma objetiva. Se a tarefa exigir acesso externo, credenciais, ações irreversíveis ou ferramentas não disponíveis, explique a limitação e não finja que executou. Retorne o resultado produzido." },
           { role: "user", content: started.input },
         ];
         let response;
