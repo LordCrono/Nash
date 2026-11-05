@@ -366,6 +366,8 @@ document.addEventListener("DOMContentLoaded", () => {
           ["Retomada automática de tarefas", data.operations?.checkpointRecovery],
           ["PR autônomo pelo Actions", data.operations?.autonomousPullRequest === "not_verified" ? "unknown" : data.operations?.autonomousPullRequest],
           ["Método FORÇA DELTA", data.operations?.forceDeltaMethodVersion],
+          ["Ciclo autônomo FORÇA DELTA", data.operations?.forceDeltaCycleConfigured ? true : "configuration"],
+          ["Conselho multi-IA externo", data.operations?.forceDeltaExternalCouncil ? true : "opt_in"],
         ]],
       ];
       grid.replaceChildren();
@@ -394,6 +396,12 @@ document.addEventListener("DOMContentLoaded", () => {
           } else if (value === false) {
             state.textContent = "Não implementado";
             state.dataset.state = "missing";
+          } else if (value === "configuration") {
+            state.textContent = "Requer credenciais GitHub + motor de IA";
+            state.dataset.state = "limited";
+          } else if (value === "opt_in") {
+            state.textContent = "Desativado para evitar custos surpresa";
+            state.dataset.state = "limited";
           } else if (typeof value === "string") {
             state.textContent = value;
             state.dataset.state = "info";
