@@ -111,3 +111,7 @@ Próximo passo obrigatório: obter uma execução válida de CI/Preview para o c
 - Foram adicionados testes para simular duas execuções concorrentes, expiração/retomada do lease, tentativa de gravação obsoleta e tentativa de forjar o estado running.
 - Código e testes gravados na branch feat/nash-durable-job-lease-fencing; commits: d584f7a (executor) e eae2380 (testes).
 - Ainda pendente: CI desta branch, revisão do resultado completo da suíte e Preview isolado. Nenhum merge ou deploy de produção.
+
+- A retomada também recupera tarefas legadas no estado running sem lease válido, e o agendador volta a programar a verificação dessas tarefas órfãs.
+- O executor verifica a validade temporal do lease além do token antes de gravar; cancelamento e restauração de backup revogam token e prazo da execução.
+- Testes adicionais cobrem recuperação de tarefa antiga sem lease, cancelamento de tarefa ativa e revogação do lease ao restaurar backup.
