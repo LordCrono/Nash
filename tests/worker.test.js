@@ -1524,6 +1524,54 @@ test("durable task runner fences an expired execution from overwriting its resum
   assert.equal(final.jobs[0].leaseToken, null);
 });
 
+test("durable task runner recovers legacy running jobs with no valid lease", async () => {
+  const ai = { async run() { return { response: "Tarefa órfã recuperada com sucesso." }; } };
+  const orphanedJob = {
+    id: "legacy-orphaned-running-job",
+    title: "Tarefa antiga interrompida",
+    input: "Retomar tarefa antiga.",
+    status: "running",
+    checkpoint: { stage: "started" },
+    attempts: 0,
+    createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString(),
+  };
+  const binding = memoryBinding("", { AI: ai }, [orphanedJob]);
+  await binding.alarm();
+  const record = await binding.getJobs();
+  assert.equal(record.jobs[0].status, "completed");
+  assert.equal(record.jobs[0].result, "Tarefa órfã recuperada com sucesso.");
+  assert.equal(record.jobs[0].leaseToken, null);
+});
+
+test("cancelling a running durable task clears its lease ownership", async () => {
+  const runningJob = {
+    id: "cancel-running-job",
+    title: "Cancelar execução",
+    input: "Tarefa que será cancelada.",
+    status: "running",
+    checkpoint: { stage: "started" },
+    attempts: 0,
+    leaseToken: "lease-to-revoke",
+    leaseUntil: Date.now() + 120000,
+    createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString(),
+  };
+  const binding = memoryBinding("", {}, [runningJob]);
+  const taskEnv = { ...env, NASH_MEMORY: binding };
+  const cookie = await login(taskEnv);
+  const response = await worker.fetch(req("/api/jobs", {
+    method: "PATCH",
+    headers: { origin: "https://nash.example", cookie, "content-type": "application/json" },
+    body: JSON.stringify({ expectedVersion: 1, id: runningJob.id, status: "cancelled" }),
+  }), taskEnv);
+  assert.equal(response.status, 200);
+  const record = await binding.getJobs();
+  assert.equal(record.jobs[0].status, "cancelled");
+  assert.equal(record.jobs[0].leaseToken, null);
+  assert.equal(record.jobs[0].leaseUntil, null);
+});
+
 test("durable task runner exposes quota exhaustion without wasting retries", async () => {
   let attempts = 0;
   const ai = { async run() {
