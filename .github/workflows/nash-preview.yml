@@ -163,6 +163,46 @@ jobs:
             throw new Error("NASH capability dashboard is not present in the deployed interface.");
           }
 
+          const taskQueueResponse = await fetch(base + "/api/jobs", { headers: { cookie } });
+          if (!taskQueueResponse.ok) throw new Error("Durable task queue read failed: " + taskQueueResponse.status);
+          const taskQueue = await taskQueueResponse.json();
+          if (!Number.isSafeInteger(taskQueue.version) || !Array.isArray(taskQueue.jobs)) {
+            throw new Error("Durable task queue returned an invalid record.");
+          }
+          const taskMarker = "NASH_EXECUTOR_SMOKE_" + crypto.randomUUID().replace(/-/g, "");
+          const taskCreate = await fetch(base + "/api/jobs", {
+            method: "POST",
+            headers: { "content-type": "application/json", origin: base, cookie },
+            body: JSON.stringify({
+              expectedVersion: taskQueue.version,
+              task: { title: "Preview executor smoke test", input: "Responda exatamente com este identificador, sem aspas nem explicações: " + taskMarker }
+            })
+          });
+          if (!taskCreate.ok) throw new Error("Durable task enqueue failed: " + taskCreate.status);
+          const taskCreated = await taskCreate.json();
+          const taskId = taskCreated.jobs?.at(-1)?.id;
+          if (!taskId) throw new Error("Durable task enqueue returned no task ID.");
+          let taskCompleted = false;
+          for (let attempt = 0; attempt < 30; attempt += 1) {
+            await new Promise(resolve => setTimeout(resolve, 2000));
+            const poll = await fetch(base + "/api/jobs", { headers: { cookie } });
+            if (!poll.ok) throw new Error("Durable task status poll failed: " + poll.status);
+            const record = await poll.json();
+            const task = record.jobs.find(item => item.id === taskId);
+            if (!task) throw new Error("Durable task disappeared from persistent storage.");
+            if (task.status === "completed") {
+              if (typeof task.result !== "string" || !task.result.includes(taskMarker)) {
+                throw new Error("Durable executor completed without returning the expected output.");
+              }
+              taskCompleted = true;
+              break;
+            }
+            if (task.status === "failed" || task.status === "cancelled") {
+              throw new Error("Durable task ended with status " + task.status + ".");
+            }
+          }
+          if (!taskCompleted) throw new Error("Durable task did not complete within 60 seconds.");
+
           const memoryResponse = await fetch(sessionBase + "/api/memory", { headers: { cookie } });
           if (!memoryResponse.ok) throw new Error("Durable Object memory read failed: " + memoryResponse.status);
           const memory = await memoryResponse.json();

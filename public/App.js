@@ -134,6 +134,112 @@ document.addEventListener("DOMContentLoaded", () => {
     loginPanel.hidden = false; appContent.hidden = true; loginError.textContent = message;
     password.value = ""; password.focus();
   }
+  async function loadTasks() {
+    const status = byId("task-status");
+    const list = byId("task-list");
+    if (!status || !list) return null;
+    try {
+      const response = await fetch("/api/jobs", { credentials: "same-origin" });
+      const data = await response.json();
+      if (response.status === 401) { showLogin("Sua sessão expirou. Entre novamente."); return null; }
+      if (!response.ok) throw new Error(data.error || "Não foi possível carregar as tarefas.");
+      list.replaceChildren();
+      for (const job of [...(data.jobs || [])].reverse()) {
+        const card = document.createElement("article");
+        card.className = "task-card";
+        const heading = document.createElement("div");
+        heading.className = "task-card-heading";
+        const title = document.createElement("strong");
+        title.textContent = job.title;
+        const state = document.createElement("span");
+        state.className = "task-state";
+        state.dataset.state = job.status;
+        state.textContent = ({
+          queued: "Na fila", running: "Executando", checkpointed: "Salvo para retomada",
+          retrying: "Tentando novamente", completed: "Concluída", failed: "Falhou", cancelled: "Cancelada",
+        })[job.status] || "Estado desconhecido";
+        heading.append(title, state);
+        const time = document.createElement("small");
+        time.textContent = new Date(job.updatedAt).toLocaleString("pt-BR");
+        card.append(heading, time);
+        if (job.result) {
+          const result = document.createElement("pre");
+          result.className = "task-result";
+          result.textContent = job.result;
+          card.append(result);
+        } else if (job.error) {
+          const error = document.createElement("p");
+          error.className = "task-error";
+          error.textContent = job.error;
+          card.append(error);
+        }
+        if (["queued", "running", "retrying", "checkpointed"].includes(job.status)) {
+          const cancel = document.createElement("button");
+          cancel.type = "button";
+          cancel.className = "evolver-button task-cancel";
+          cancel.textContent = "Cancelar tarefa";
+          cancel.addEventListener("click", async () => {
+            cancel.disabled = true;
+            try {
+              const response = await fetch("/api/jobs", {
+                method: "PATCH", credentials: "same-origin",
+                headers: { "content-type": "application/json" },
+                body: JSON.stringify({ expectedVersion: data.version, id: job.id, status: "cancelled" }),
+              });
+              const result = await response.json();
+              if (!response.ok) throw new Error(result.error || "Não foi possível cancelar.");
+              await loadTasks();
+            } catch (error) {
+              status.textContent = error.message || "Falha ao cancelar a tarefa.";
+              cancel.disabled = false;
+            }
+          });
+          card.append(cancel);
+        }
+        list.append(card);
+      }
+      status.textContent = (data.jobs || []).length + " tarefa(s) registrada(s). Atualização " + new Date(data.updatedAt || Date.now()).toLocaleString("pt-BR") + ".";
+      return data;
+    } catch (error) {
+      status.textContent = error.message || "Falha ao consultar tarefas.";
+      return null;
+    }
+  }
+
+  const taskForm = byId("task-form");
+  if (taskForm) taskForm.addEventListener("submit", async event => {
+    event.preventDefault();
+    const title = byId("task-title-input").value.trim();
+    const taskInput = byId("task-input").value.trim();
+    const submit = byId("task-submit");
+    const status = byId("task-status");
+    if (!title || !taskInput) return;
+    submit.disabled = true;
+    status.textContent = "Registrando tarefa de forma persistente...";
+    try {
+      const current = await loadTasks();
+      if (!current) throw new Error("Não foi possível ler a versão atual da fila.");
+      const response = await fetch("/api/jobs", {
+        method: "POST", credentials: "same-origin",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ expectedVersion: current.version, task: { title, input: taskInput } }),
+      });
+      const data = await response.json();
+      if (response.status === 401) { showLogin("Sua sessão expirou. Entre novamente."); return; }
+      if (!response.ok) throw new Error(data.error || "Não foi possível enviar a tarefa.");
+      byId("task-title-input").value = "";
+      byId("task-input").value = "";
+      status.textContent = "Tarefa enviada. O executor do NASH foi acionado.";
+      await loadTasks();
+    } catch (error) {
+      status.textContent = error.message || "Falha ao enviar tarefa.";
+    } finally {
+      submit.disabled = false;
+    }
+  });
+  const taskRefresh = byId("task-refresh");
+  if (taskRefresh) taskRefresh.addEventListener("click", loadTasks);
+
   async function loadCapabilities() {
     const status = byId("capability-status");
     const grid = byId("capability-grid");
@@ -267,6 +373,7 @@ document.addEventListener("DOMContentLoaded", () => {
     loadMemory();
     loadStudyJournal();
     loadCapabilities();
+    loadTasks();
   }
   function addMessage(content, role) {
     const node = document.createElement("div");

@@ -33,6 +33,95 @@ export class NashMemory {
     this.env = env;
   }
 
+  async alarm() {
+    const current = await this.ctx.storage.get(JOBS_KEY) || { jobs: [], version: 0, updatedAt: null };
+    const now = Date.now();
+    const index = current.jobs.findIndex(job => ["queued", "retrying", "checkpointed"].includes(job.status) ||
+      (job.status === "running" && Number.isFinite(job.leaseUntil) && job.leaseUntil <= now));
+    if (index < 0) {
+      const active = current.jobs.find(job => job.status === "running" && Number.isFinite(job.leaseUntil));
+      if (active) await this.ctx.storage.setAlarm(active.leaseUntil);
+      return;
+    }
+    const job = current.jobs[index];
+    const started = await this.ctx.storage.transaction(async transaction => {
+      const record = await transaction.get(JOBS_KEY) || { jobs: [], version: 0, updatedAt: null };
+      const currentJob = record.jobs.find(item => item.id === job.id);
+      const expiredLease = currentJob?.status === "running" && Number.isFinite(currentJob.leaseUntil) && currentJob.leaseUntil <= Date.now();
+      if (!currentJob || (!["queued", "retrying", "checkpointed"].includes(currentJob.status) && !expiredLease)) return null;
+      const jobs = record.jobs.map(item => item.id === job.id ? {
+        ...item,
+        status: "running",
+        checkpoint: { stage: "started", resumed: Boolean(item.checkpoint), startedAt: new Date().toISOString() },
+        leaseUntil: Date.now() + 120000,
+        error: null,
+        updatedAt: new Date().toISOString(),
+      } : item);
+      const next = { jobs, version: record.version + 1, updatedAt: new Date().toISOString() };
+      await transaction.put(JOBS_KEY, next);
+      return jobs.find(item => item.id === job.id);
+    });
+    if (!started) return;
+    await this.ctx.storage.setAlarm(started.leaseUntil);
+
+    try {
+      if (!this.env.AI || typeof this.env.AI.run !== "function") throw new Error("Workers AI binding unavailable");
+      const response = await this.env.AI.run("@cf/meta/llama-3.2-3b-instruct", {
+        messages: [
+          { role: "system", content: "Você é NASH, um executor de tarefas. Execute a solicitação de forma objetiva, em português brasileiro. Se a tarefa exigir acesso externo, credenciais, ações irreversíveis ou ferramentas não disponíveis, explique a limitação e não finja que executou. Retorne o resultado produzido." },
+          { role: "user", content: started.input },
+        ],
+      });
+      const result = typeof response?.response === "string" ? response.response.trim() : "";
+      if (!result) throw new Error("Workers AI returned no text result");
+      await this.ctx.storage.transaction(async transaction => {
+        const record = await transaction.get(JOBS_KEY) || { jobs: [], version: 0, updatedAt: null };
+        const currentJob = record.jobs.find(item => item.id === job.id);
+        if (!currentJob || currentJob.status !== "running") return;
+        const jobs = record.jobs.map(item => item.id === job.id ? {
+          ...item,
+          status: "completed",
+          result: redactSecrets(result).slice(0, 6000),
+          leaseUntil: null,
+          error: null,
+          checkpoint: { stage: "completed", completedAt: new Date().toISOString() },
+          updatedAt: new Date().toISOString(),
+        } : item);
+        await transaction.put(JOBS_KEY, { jobs, version: record.version + 1, updatedAt: new Date().toISOString() });
+      });
+    } catch (error) {
+      const outcome = await this.ctx.storage.transaction(async transaction => {
+        const record = await transaction.get(JOBS_KEY) || { jobs: [], version: 0, updatedAt: null };
+        const currentJob = record.jobs.find(item => item.id === job.id);
+        if (!currentJob || currentJob.status !== "running") return null;
+        const attempts = (currentJob.attempts || 0) + 1;
+        const retry = attempts < 3;
+        const jobs = record.jobs.map(item => item.id === job.id ? {
+          ...item,
+          status: retry ? "retrying" : "failed",
+          attempts,
+          leaseUntil: null,
+          error: retry ? "Falha temporária no executor; nova tentativa agendada." : "Executor indisponível após três tentativas.",
+          checkpoint: { stage: retry ? "retry_scheduled" : "failed", attempts, failedAt: new Date().toISOString() },
+          updatedAt: new Date().toISOString(),
+        } : item);
+        await transaction.put(JOBS_KEY, { jobs, version: record.version + 1, updatedAt: new Date().toISOString() });
+        return { retry, attempts };
+      });
+      console.error("NASH durable task execution failed:", error);
+      if (outcome?.retry) {
+        const delays = [5000, 30000, 120000];
+        await this.ctx.storage.setAlarm(Date.now() + delays[Math.min(outcome.attempts - 1, delays.length - 1)]);
+      }
+      return;
+    }
+
+    const latest = await this.ctx.storage.get(JOBS_KEY) || { jobs: [] };
+    if (latest.jobs.some(item => ["queued", "retrying", "checkpointed"].includes(item.status))) {
+      await this.ctx.storage.setAlarm(Date.now() + 1000);
+    }
+  }
+
   async fetch(request) {
     const url = new URL(request.url);
     const isStudy = url.pathname === "/study";
@@ -81,7 +170,13 @@ export class NashMemory {
               createdAt: new Date().toISOString(),
               updatedAt: new Date().toISOString(),
             });
-            jobs = jobs.slice(-MAX_JOBS);
+            if (jobs.length > MAX_JOBS) {
+              const overflow = jobs.length - MAX_JOBS;
+              const terminal = jobs.filter(item => ["completed", "failed", "cancelled"].includes(item.status));
+              const remove = new Set(terminal.slice(0, overflow).map(item => item.id));
+              jobs = jobs.filter(item => !remove.has(item.id));
+              if (jobs.length > MAX_JOBS) return { capacity: true };
+            }
           } else {
             const id = typeof body.id === "string" ? body.id : "";
             const index = jobs.findIndex(job => job.id === id);
@@ -112,9 +207,13 @@ export class NashMemory {
           return { record: next };
         });
         if (outcome.conflict) return json({ error: "A fila foi atualizada em outra solicitação. Recarregue antes de salvar.", version: outcome.version }, 409);
+        if (outcome.capacity) return json({ error: "A fila atingiu o limite de 50 tarefas ativas ou pendentes. Conclua ou cancele tarefas antes de adicionar outra." }, 429);
         if (outcome.missing) return json({ error: "Tarefa não encontrada." }, 404);
         if (outcome.invalidTransition) return json({ error: "Transição de estado não permitida." }, 409);
         if (outcome.invalid) return json({ error: "Tarefa ou checkpoint inválido, muito longo ou com possível credencial." }, 400);
+        if (request.method === "POST" && typeof this.ctx.storage.setAlarm === "function") {
+          await this.ctx.storage.setAlarm(Date.now() + 1000);
+        }
         return json(outcome.record);
       }
       if (isStudy) {

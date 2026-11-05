@@ -261,7 +261,8 @@ export default {
           realtimeConversation: false,
         },
         operations: {
-          persistentJobQueue: false,
+          persistentJobQueue: Boolean(env.NASH_MEMORY && env.AI),
+          taskExecutor: Boolean(env.AI),
           durableTaskLedger: Boolean(env.NASH_MEMORY),
           checkpointStorage: Boolean(env.NASH_MEMORY),
           checkpointRecovery: false,
@@ -282,10 +283,12 @@ export default {
       if (!(await validSession(request, env.NASH_SESSION_SECRET))) return json({ error: "Sessão expirada. Entre novamente." }, 401);
       if (request.method !== "GET" && !sameOrigin(request, url)) return json({ error: "Origem não autorizada." }, 403);
       if (!env.NASH_MEMORY) return json({ error: "O armazenamento persistente de tarefas não está configurado." }, 503);
-      if (!env.LOGIN_RATE_LIMITER) return json({ error: "O controle de frequência não está configurado." }, 503);
-      const clientIp = request.headers.get("CF-Connecting-IP") || "unknown";
-      const limit = await env.LOGIN_RATE_LIMITER.limit({ key: "nash-jobs:" + clientIp });
-      if (!limit.success) return json({ error: "Muitas operações na fila. Aguarde um minuto." }, 429);
+      if (request.method !== "GET") {
+        if (!env.LOGIN_RATE_LIMITER) return json({ error: "O controle de frequência não está configurado." }, 503);
+        const clientIp = request.headers.get("CF-Connecting-IP") || "unknown";
+        const limit = await env.LOGIN_RATE_LIMITER.limit({ key: "nash-jobs:" + clientIp });
+        if (!limit.success) return json({ error: "Muitas operações na fila. Aguarde um minuto." }, 429);
+      }
       let body;
       if (request.method !== "GET") {
         const parsed = await readJson(request, 6000);
@@ -304,14 +307,8 @@ export default {
           }
         }
         if (request.method === "PATCH") {
-          if (typeof body.id !== "string" || !body.id || typeof body.status !== "string") {
-            return json({ error: "Informe id e status para atualizar a tarefa." }, 400);
-          }
-          if (body.checkpoint !== undefined && body.checkpoint !== null &&
-              (typeof body.checkpoint !== "object" || Array.isArray(body.checkpoint) ||
-               JSON.stringify(body.checkpoint).length > 3000 ||
-               redactSecrets(JSON.stringify(body.checkpoint)) !== JSON.stringify(body.checkpoint))) {
-            return json({ error: "Checkpoint inválido, muito longo ou com possível credencial." }, 400);
+          if (typeof body.id !== "string" || !body.id || body.status !== "cancelled" || body.checkpoint !== undefined) {
+            return json({ error: "Apenas o cancelamento de uma tarefa pode ser solicitado pelo cliente." }, 400);
           }
         }
       }

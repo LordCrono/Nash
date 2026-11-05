@@ -20,7 +20,7 @@ const messages = [{ role: "user", content: "Olá, NASH!" }];
 
 const req = (path, options = {}) => new Request("https://nash.example" + path, options);
 
-function memoryBinding(initialContent = "") {
+function memoryBinding(initialContent = "", doEnv = {}) {
   const data = new Map([["nash:owner-memory:v1", {
     content: initialContent, version: initialContent ? 1 : 0,
     updatedAt: initialContent ? "2026-11-04T12:00:00.000Z" : null,
@@ -30,6 +30,7 @@ function memoryBinding(initialContent = "") {
     storage: {
       async get(key) { return data.get(key); },
       async put(key, value) { data.set(key, structuredClone(value)); },
+      async setAlarm() {},
       async transaction(callback) {
         const previous = transactionQueue;
         let release;
@@ -43,10 +44,11 @@ function memoryBinding(initialContent = "") {
         } finally { release(); }
       },
     },
-  }, {});
+  }, doEnv);
   return {
     idFromName(name) { return name; },
     get() { return { fetch: (input, init) => instance.fetch(new Request(input, init)) }; },
+    async alarm() { return instance.alarm(); },
   };
 }
 
@@ -1098,7 +1100,8 @@ test("capabilities endpoint is authenticated and reports integration readiness w
     comfyui: false, imageGeneration: false, videoGeneration: false,
   });
   assert.equal(body.voice.realtimeConversation, false);
-  assert.equal(body.operations.persistentJobQueue, false);
+  assert.equal(body.operations.persistentJobQueue, true);
+  assert.equal(body.operations.taskExecutor, true);
   assert.equal(body.operations.durableTaskLedger, true);
   assert.equal(body.operations.checkpointStorage, true);
   assert.equal(body.operations.checkpointRecovery, false);
@@ -1122,8 +1125,14 @@ test("capabilities endpoint rejects cross-origin and unsupported methods", async
 });
 
 
-test("durable task ledger persists tasks and checkpoints with version control", async () => {
-  const taskEnv = { ...env, NASH_MEMORY: memoryBinding() };
+test("durable task runner executes queued tasks and persists completed results", async () => {
+  const ai = { async run(model, input) {
+    assert.equal(model, "@cf/meta/llama-3.2-3b-instruct");
+    assert.equal(input.messages[1].content, "Preparar um roteiro de vídeo curto.");
+    return { response: "Roteiro produzido pelo executor do NASH." };
+  } };
+  const binding = memoryBinding("", { AI: ai });
+  const taskEnv = { ...env, AI: ai, NASH_MEMORY: binding };
   const cookie = await login(taskEnv);
   const initial = await worker.fetch(req("/api/jobs", { headers: { cookie } }), taskEnv);
   assert.equal(initial.status, 200);
@@ -1138,37 +1147,17 @@ test("durable task ledger persists tasks and checkpoints with version control", 
   }), taskEnv);
   assert.equal(createdResponse.status, 200);
   const created = await createdResponse.json();
-  assert.equal(created.version, 1);
-  assert.equal(created.jobs.length, 1);
   assert.equal(created.jobs[0].status, "queued");
-  const id = created.jobs[0].id;
 
-  const startedResponse = await worker.fetch(req("/api/jobs", {
-    method: "PATCH",
-    headers: { origin: "https://nash.example", cookie, "content-type": "application/json" },
-    body: JSON.stringify({ expectedVersion: 1, id, status: "running" }),
-  }), taskEnv);
-  assert.equal(startedResponse.status, 200);
-  const started = await startedResponse.json();
-  assert.equal(started.jobs[0].status, "running");
-
-  const checkpointResponse = await worker.fetch(req("/api/jobs", {
-    method: "PATCH",
-    headers: { origin: "https://nash.example", cookie, "content-type": "application/json" },
-    body: JSON.stringify({ expectedVersion: 2, id, status: "checkpointed", checkpoint: { step: "outline", progress: 40 } }),
-  }), taskEnv);
-  assert.equal(checkpointResponse.status, 200);
-  const checkpointed = await checkpointResponse.json();
-  assert.deepEqual(checkpointed.jobs[0].checkpoint, { step: "outline", progress: 40 });
-
+  await binding.alarm();
   const recoveredResponse = await worker.fetch(req("/api/jobs", { headers: { cookie } }), taskEnv);
   const recovered = await recoveredResponse.json();
-  assert.equal(recovered.version, 3);
-  assert.equal(recovered.jobs[0].status, "checkpointed");
-  assert.deepEqual(recovered.jobs[0].checkpoint, { step: "outline", progress: 40 });
+  assert.equal(recovered.jobs[0].status, "completed");
+  assert.equal(recovered.jobs[0].result, "Roteiro produzido pelo executor do NASH.");
+  assert.equal(recovered.jobs[0].checkpoint.stage, "completed");
 });
 
-test("durable task ledger rejects stale writes, invalid transitions, secrets and anonymous access", async () => {
+test("durable task ledger rejects stale writes, invalid client state changes, secrets and anonymous access", async () => {
   const taskEnv = { ...env, NASH_MEMORY: memoryBinding() };
   const anonymous = await worker.fetch(req("/api/jobs"), taskEnv);
   assert.equal(anonymous.status, 401);
@@ -1190,9 +1179,9 @@ test("durable task ledger rejects stale writes, invalid transitions, secrets and
   const id = record.jobs[0].id;
 
   const stale = await worker.fetch(req("/api/jobs", {
-    method: "PATCH",
+    method: "POST",
     headers: { origin: "https://nash.example", cookie, "content-type": "application/json" },
-    body: JSON.stringify({ expectedVersion: 0, id, status: "running" }),
+    body: JSON.stringify({ expectedVersion: 0, task: { title: "Outra", input: "Tentar sobrescrever." } }),
   }), taskEnv);
   assert.equal(stale.status, 409);
 
@@ -1201,5 +1190,45 @@ test("durable task ledger rejects stale writes, invalid transitions, secrets and
     headers: { origin: "https://nash.example", cookie, "content-type": "application/json" },
     body: JSON.stringify({ expectedVersion: 1, id, status: "completed" }),
   }), taskEnv);
-  assert.equal(invalid.status, 409);
+  assert.equal(invalid.status, 400);
+
+  const cancelled = await worker.fetch(req("/api/jobs", {
+    method: "PATCH",
+    headers: { origin: "https://nash.example", cookie, "content-type": "application/json" },
+    body: JSON.stringify({ expectedVersion: 1, id, status: "cancelled" }),
+  }), taskEnv);
+  assert.equal(cancelled.status, 200);
+  assert.equal((await cancelled.json()).jobs[0].status, "cancelled");
+});
+
+
+test("durable task runner records a retry and completes on the next attempt", async () => {
+  let attempts = 0;
+  const ai = { async run() {
+    attempts += 1;
+    if (attempts === 1) throw new Error("temporary provider interruption");
+    return { response: "Resultado após retomada." };
+  } };
+  const binding = memoryBinding("", { AI: ai });
+  const taskEnv = { ...env, AI: ai, NASH_MEMORY: binding };
+  const cookie = await login(taskEnv);
+  const created = await worker.fetch(req("/api/jobs", {
+    method: "POST",
+    headers: { origin: "https://nash.example", cookie, "content-type": "application/json" },
+    body: JSON.stringify({ expectedVersion: 0, task: { title: "Tarefa resiliente", input: "Produzir um resumo." } }),
+  }), taskEnv);
+  assert.equal(created.status, 200);
+
+  await binding.alarm();
+  const afterFailure = await worker.fetch(req("/api/jobs", { headers: { cookie } }), taskEnv);
+  const retryRecord = await afterFailure.json();
+  assert.equal(retryRecord.jobs[0].status, "retrying");
+  assert.equal(retryRecord.jobs[0].attempts, 1);
+
+  await binding.alarm();
+  const afterRetry = await worker.fetch(req("/api/jobs", { headers: { cookie } }), taskEnv);
+  const completed = await afterRetry.json();
+  assert.equal(completed.jobs[0].status, "completed");
+  assert.equal(completed.jobs[0].result, "Resultado após retomada.");
+  assert.equal(completed.jobs[0].attempts, 1);
 });
