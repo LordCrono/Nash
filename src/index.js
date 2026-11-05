@@ -2,6 +2,7 @@ import { fetchAuthorizedNetwork, networkConfiguration } from "./network.js";
 import { buildToolRegistry } from "./tool-registry.js";
 import { buildNashArsenal } from "./arsenal.js";
 import { dispatchTool } from "./tool-runtime.js";
+import { runAgentToolLoop } from "./agent-orchestrator.js";
 import { buildNashCapabilityPrompt, getNashCapabilityCatalog } from "./capability-catalog.js";
 import { ASSET_LIMIT_BYTES, listAssets, normalizeAssetMime, readAssetBytes, normalizeAssetName, putAsset, readAsset, removeAsset } from "./assets.js";
 import { buildComfyTxt2ImgWorkflow, getComfyHistory, getComfyHiggsfieldStatus, getComfyOutput, normalizeComfyBase, submitComfyWorkflow } from "./comfyui.js";
@@ -34,7 +35,7 @@ async function runNashSwarm(messages, env, systemPrompt, optionsGoogleSearch = f
         messages: [{ role: "system", content: taskPrompt }, ...messages],
         max_tokens: 700,
       });
-      const answer = typeof result?.response === "string" ? result.response.trim() : "";
+      const answer = typeof result?.answer === "string" ? result.answer.trim() : "";
       if (!answer) throw new Error("Workers AI não retornou texto.");
       return { provider, model: MODEL, answer };
     }
@@ -261,6 +262,77 @@ async function getGoogleAccessToken(env) {
   if (!response.ok) return { error: "Google recusou a renovação da sessão. Reconecte a conta.", status: 401 };
   const data = await response.json();
   return typeof data.access_token === "string" ? { token: data.access_token } : { error: "Google não retornou um token de acesso válido.", status: 502 };
+}
+
+
+async function runNashAgent(messages, env, systemPrompt, provider, options = {}) {
+  if (provider !== "cloudflare" && !PROVIDER_CONFIG[provider]) return { error: "Provedor de IA inválido.", status: 400 };
+  if (provider === "cloudflare" && (!env.AI || typeof env.AI.run !== "function")) return { error: "Workers AI não está disponível.", status: 503 };
+
+  const generate = async ({ messages: transcript, systemPrompt: agentPrompt }) => {
+    if (provider === "cloudflare") {
+      const generated = await env.AI.run(MODEL, {
+        messages: [{ role: "system", content: agentPrompt }, ...transcript],
+        max_tokens: 1100,
+      });
+      const answer = typeof generated?.response === "string" ? generated.response.trim() : "";
+      if (!answer) throw new Error("Workers AI não retornou texto.");
+      return { answer, model: MODEL };
+    }
+    const result = await callExternalProvider(provider, transcript, env, agentPrompt, { googleSearch: options.googleSearch === true && provider === "gemini" });
+    if (result.error) throw new Error(result.error);
+    return result;
+  };
+
+  const execute = async request => {
+    const registry = buildToolRegistry(env);
+    const tool = registry.tools.find(item => item.id === request.toolId);
+    if (!tool || tool.dispatch !== "connected" || tool.availability === "blocked") {
+      return { status: "blocked", error: "A ferramenta não está conectada ou disponível neste ambiente." };
+    }
+    if (!env.NASH_MEMORY) return { status: "blocked", error: "Memória persistente indisponível; execução autônoma exige registro de auditoria." };
+
+    const stub = await getMemoryStub(env);
+    const runId = crypto.randomUUID();
+    const startedAt = new Date().toISOString();
+    const initial = {
+      contractVersion: 1, runId, toolId: request.toolId, status: "running",
+      output: null, error: null, timestamps: { startedAt, completedAt: null },
+    };
+    const started = await stub.fetch("https://nash-memory.internal/tool-runs", {
+      method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ run: initial }),
+    });
+    if (!started.ok) return { status: "blocked", error: "Não foi possível criar o registro de auditoria; ferramenta não iniciada." };
+
+    const result = await dispatchTool(request, {
+      env, buildNashPlan, probeComputePlan, createId: () => runId,
+    });
+    const compact = value => {
+      if (typeof value === "string") return value.length > 1200 ? value.slice(0, 1200) + "…" : value;
+      if (Array.isArray(value)) return value.slice(0, 8).map(compact);
+      if (!value || typeof value !== "object") return value;
+      const next = {};
+      for (const [key, item] of Object.entries(value)) {
+        if (["dataUri", "clientSecret", "audioBytes", "binary"].includes(key)) continue;
+        next[key] = compact(item);
+      }
+      return next;
+    };
+    const stored = await stub.fetch("https://nash-memory.internal/tool-runs", {
+      method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ run: { ...result, output: compact(result.output) } }),
+    });
+    if (!stored.ok) return { status: "failed", error: "A execução terminou, mas o resultado não foi confirmado no histórico." };
+    return { ...result, output: compact(result.output), persistence: { saved: true } };
+  };
+
+  try {
+    return await runAgentToolLoop({ messages, systemPrompt, generate, execute, maxSteps: 3 });
+  } catch (error) {
+    const message = redactSecrets(String(error?.message || "Falha no ciclo de ferramentas")).slice(0, 180);
+    return { error: "O ciclo autônomo não conseguiu concluir esta solicitação.", diagnostic: message, status: /429|quota|rate.?limit/i.test(message) ? 429 : 502 };
+  }
 }
 
 async function archiveConversationTurn(env, userMessage, assistantMessage) {
@@ -1726,7 +1798,7 @@ export default {
         return json({ reply: result.answer, model: result.model, provider, agents: result.agents, partial: result.partial, memory: memoryContext.status, conversationArchive, ...(commandMode ? { intent: commandIntent, status: "completed" } : {}) });
       }
       if (provider !== "cloudflare") {
-        let result = await callExternalProvider(provider, messages, env, systemPrompt, { googleSearch });
+        let result = await runNashAgent(messages, env, systemPrompt, provider, { googleSearch });
         let routedProvider = provider;
         let fallbackReason = null;
         if (result.error && [429, 502, 503].includes(result.status)) {
@@ -1737,12 +1809,8 @@ export default {
             if (candidate === "cloudflare") {
               if (!env.AI || typeof env.AI.run !== "function") continue;
               try {
-                const generated = await env.AI.run(MODEL, {
-                  messages: [{ role: "system", content: systemPrompt }, ...messages],
-                  max_tokens: 700,
-                });
-                const answer = typeof generated?.response === "string" ? generated.response.trim() : "";
-                if (answer) { result = { answer, model: MODEL }; routedProvider = "cloudflare"; break; }
+                const attempt = await runNashAgent(messages, env, systemPrompt, "cloudflare");
+                if (!attempt.error) { result = attempt; routedProvider = "cloudflare"; break; }
               } catch (error) {
                 console.error("NASH Cloudflare fallback failed:", redactSecrets(String(error?.message || error)).slice(0, 180));
               }
@@ -1753,7 +1821,7 @@ export default {
             if (candidate === "gemini" && env.NASH_ALLOW_GEMINI_FALLBACK !== "true") continue;
             if (candidate === "groq" && env.NASH_ALLOW_GROQ_FALLBACK !== "true") continue;
             if (["deepseek", "openai", "claude"].includes(candidate) && env.NASH_ALLOW_PAID_FALLBACK !== "true") continue;
-            const attempt = await callExternalProvider(candidate, messages, env, systemPrompt);
+            const attempt = await runNashAgent(messages, env, systemPrompt, candidate);
             if (!attempt.error) { result = attempt; routedProvider = candidate; break; }
           }
         }
@@ -1767,10 +1835,7 @@ export default {
       let primaryFailure = null;
       if (env.AI && typeof env.AI.run === "function") {
         try {
-          result = await env.AI.run(MODEL, {
-            messages: [{ role: "system", content: systemPrompt }, ...messages],
-            max_tokens: 700,
-          });
+          result = await runNashAgent(messages, env, systemPrompt, "cloudflare");
         } catch (error) { primaryFailure = error; }
       } else {
         primaryFailure = new Error("Workers AI binding unavailable");
@@ -1791,7 +1856,7 @@ export default {
           if (fallbackProvider === "gemini" && env.NASH_ALLOW_GEMINI_FALLBACK !== "true") continue;
           if (fallbackProvider === "groq" && env.NASH_ALLOW_GROQ_FALLBACK !== "true") continue;
           if (["deepseek", "openai", "claude"].includes(fallbackProvider) && env.NASH_ALLOW_PAID_FALLBACK !== "true") continue;
-          const fallback = await callExternalProvider(fallbackProvider, messages, env, systemPrompt);
+          const fallback = await runNashAgent(messages, env, systemPrompt, fallbackProvider);
           if (fallback.error) {
             console.warn("NASH inference fallback unavailable:", fallbackProvider, fallback.status || "provider_error");
             continue;
