@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { putTextAsset, readAssetText } from "../src/assets.js";
+import { putTextAsset, readAssetText, convertTextAsset } from "../src/assets.js";
 
 function createBucket() {
   const objects = new Map();
@@ -40,4 +40,28 @@ test("text library rejects unsupported formats, empty documents and content abov
   assert.equal((await putTextAsset(bucket, "x", { name: "script.js", mimeType: "text/javascript" })).status, 400);
   assert.equal((await putTextAsset(bucket, " ", { name: "empty.txt", mimeType: "text/plain" })).status, 400);
   assert.equal((await putTextAsset(bucket, "x".repeat(4100), { name: "large.txt", mimeType: "text/plain" })).status, 413);
+});
+
+test("text conversion creates a new asset and preserves the original", async () => {
+  const bucket = createBucket();
+  const source = await putTextAsset(bucket, 'name,score\n"Smoky, A",10\nNash,20', { name: "scores.csv", mimeType: "text/csv" });
+  const converted = await convertTextAsset(bucket, source.id, "application/json");
+  assert.ok(converted.id);
+  assert.equal(converted.sourceId, source.id);
+  assert.equal(converted.name, "scores.json");
+  assert.equal(converted.conversion, "text/csv -> application/json");
+  const json = await readAssetText(bucket, converted.id);
+  assert.deepEqual(JSON.parse(json.content), [
+    { name: "Smoky, A", score: "10" },
+    { name: "Nash", score: "20" },
+  ]);
+  assert.ok(bucket.objects.has("nash-assets/" + source.id));
+});
+
+test("text conversion rejects unsupported and malformed conversions", async () => {
+  const bucket = createBucket();
+  const pdf = await putTextAsset(bucket, "not really a PDF", { name: "fake.txt", mimeType: "text/plain" });
+  assert.equal((await convertTextAsset(bucket, pdf.id, "application/pdf")).status, 400);
+  const badJson = await putTextAsset(bucket, "{bad json", { name: "broken.json", mimeType: "application/json" });
+  assert.equal((await convertTextAsset(bucket, badJson.id, "text/csv")).status, 400);
 });
