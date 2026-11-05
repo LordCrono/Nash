@@ -12,7 +12,7 @@
   <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png">
   <meta name="description" content="NASH — inteligência pessoal, criatividade e tecnologia em evolução.">
   <title>NASH — Sua inteligência, sua evolução</title>
-  <link rel="stylesheet" href="./style.css?v=nash-poll-backoff-1">
+  <link rel="stylesheet" href="./style.css?v=nash-backup-1">
 </head>
 <body>
   <main class="app">
@@ -267,6 +267,20 @@
             <button id="memory-clear" class="evolver-button" type="button">Apagar memória</button>
           </div>
           <p id="memory-status" class="evolver-description" role="status" aria-live="polite">Verificando armazenamento...</p>
+          <div class="backup-panel" aria-labelledby="backup-title">
+            <div>
+              <p class="eyebrow">PROTEÇÃO DE DADOS</p>
+              <h3 id="backup-title">Backup e restauração</h3>
+              <p class="evolver-description">Baixe uma cópia JSON da memória e dos dados persistentes suportados. A restauração substitui os dados correspondentes, pausa agendamentos, desativa a autonomia e cancela tarefas pendentes. Credenciais não são incluídas.</p>
+            </div>
+            <div class="memory-actions">
+              <button id="backup-export" class="evolver-button" type="button">Baixar backup</button>
+              <label class="provider-label" for="backup-file">Arquivo de backup (.json)</label>
+              <input id="backup-file" type="file" accept="application/json,.json">
+              <button id="backup-restore" class="evolver-button" type="button">Restaurar backup</button>
+            </div>
+            <p id="backup-status" class="evolver-description" role="status" aria-live="polite">Backup manual · mantenha o arquivo em local seguro.</p>
+          </div>
         </section>
         <section class="evolver-panel" aria-labelledby="evolver-title">
           <div class="evolver-heading">
@@ -390,6 +404,6 @@
     </div>
     <footer>NASH · SIMPLES DE USAR, PRONTO PARA AJUDAR</footer>
   </main>
-  <script src="./App.js?v=nash-network-1" defer></script>
+  <script src="./App.js?v=nash-backup-1" defer></script>
 </body>
 </html>
