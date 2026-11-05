@@ -551,6 +551,7 @@ test("NASH SWARM runs configured agents in parallel and synthesizes their result
   let calls = 0;
   const swarmEnv = {
     ...env,
+    OPENAI_API_KEY: "test-openai-api-key",
     AI: { async run(model, input) {
       calls += 1;
       assert.equal(model, "@cf/meta/llama-3.2-3b-instruct");
@@ -571,6 +572,21 @@ test("NASH SWARM runs configured agents in parallel and synthesizes their result
   assert.equal(body.agents[0].provider, "cloudflare");
   assert.equal(body.agents[0].status, "completed");
   assert.equal(calls, 2);
+});
+
+test("NASH SWARM blocks paid external agents without per-request approval", async () => {
+  const paidEnv = { ...env, OPENAI_API_KEY: "test-openai-api-key" };
+  const cookie = await login(paidEnv);
+  const response = await worker.fetch(req("/api/chat", {
+    method: "POST",
+    headers: { origin: "https://nash.example", cookie, "content-type": "application/json" },
+    body: JSON.stringify({
+      provider: "swarm",
+      agents: ["cloudflare", "openai"],
+      messages,
+    }),
+  }), paidEnv);
+  assert.equal(response.status, 403);
 });
 
 test("NASH SWARM reports missing providers instead of pretending to run agents", async () => {
