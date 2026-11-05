@@ -792,10 +792,16 @@ export default {
       try {
         const stub = await getMemoryStub(env);
         const target = new URL("https://nash-memory.internal" + url.pathname.replace("/api", ""));
+        let body;
+        if (request.method === "PUT") {
+          const parsed = await readJson(request, 900000);
+          if (parsed.response) return parsed.response;
+          body = JSON.stringify(parsed.value);
+        }
         const response = await stub.fetch(target.toString(), {
           method: request.method,
           headers: request.method === "PUT" ? { "content-type": "application/json" } : undefined,
-          body: request.method === "PUT" ? request.body : undefined,
+          body,
         });
         return json(await response.json(), response.status);
       } catch (error) {
