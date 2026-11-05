@@ -1,3 +1,4 @@
+import { fetchAuthorizedNetwork } from "./network.js";
 import { buildComfyTxt2ImgWorkflow, getComfyHistory, submitComfyWorkflow } from "./comfyui.js";
 import { transcribeAsset, synthesizeSpeech, createRealtimeVoiceSession } from "./audio.js";
 import { listAssets, readAsset, removeAsset, putAsset, normalizeAssetName, normalizeAssetMime } from "./assets.js";
@@ -42,6 +43,8 @@ export function validateToolRequest(value) {
     }
   } else if (value.toolId === "compute.inspect") {
     if (Object.keys(input).length) return { valid: false, error: "compute.inspect não aceita parâmetros." };
+  } else if (value.toolId === "network.fetch") {
+    if (typeof input.url !== "string" || !input.url.trim() || input.url.length > 2048) return { valid: false, error: "network.fetch exige uma URL HTTP(S) autorizada com até 2.048 caracteres." };
   } else if (value.toolId === "comfyui.status") {
     if (typeof input.promptId !== "string" || !/^[a-f0-9-]{16,80}$/i.test(input.promptId)) {
       return { valid: false, error: "comfyui.status exige um promptId válido." };
@@ -120,6 +123,10 @@ export async function dispatchTool(request, { env, buildNashPlan, probeComputePl
     let dispatchStatus = "completed";
     if (validation.toolId === "core.plan") output = buildNashPlan(validation.input.command, env);
     else if (validation.toolId === "compute.inspect") output = await probeComputePlan(env);
+    else if (validation.toolId === "network.fetch") {
+      output = await fetchAuthorizedNetwork(validation.input.url, env);
+      if (output.error) throw new Error(output.error);
+    }
     else if (validation.toolId === "audio.transcribe") {
       output = await transcribeAsset(env, validation.input.assetId);
       if (output.error) throw new Error(output.error);
