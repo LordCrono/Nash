@@ -20,8 +20,7 @@ export function normalizeComfyBase(value) {
   try {
     const url = new URL(value.trim());
     if (url.protocol !== "https:" || url.username || url.password || url.search || url.hash ||
-        PRIVATE_HOST.test(url.hostname) || !url.hostname.includes(".") ||
-        url.hostname.endsWith(".local") || url.hostname.endsWith(".internal")) return null;
+        unsafeHost(url.hostname)) return null;
     return url.origin + url.pathname.replace(/\/+$/, "");
   } catch {
     return null;
