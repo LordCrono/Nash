@@ -64,7 +64,7 @@ test("compute manager reports ComfyUI unhealthy and disables failover on failed 
   try {
     const plan = await probeComputePlan({
       AI: { run() {} },
-      COMFYUI_BASE_URL: "https://gpu.example.com",
+      COMFYUI_BASE_URL: "https://unhealthy-gpu.example.com",
       COMFYUI_API_TOKEN: "test-comfy-token-123456",
     });
     assert.equal(plan.mode, "dispatch_enabled");
