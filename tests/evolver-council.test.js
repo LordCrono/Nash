@@ -45,6 +45,7 @@ test("evolution council uses DeepSeek to propose and OpenAI to independently rev
     assert.equal(result.proposal.files[0].path, "public/style.css");
     assert.equal(calls.length, 3);
     assert.equal(calls[0].url.includes("api.deepseek.com"), true);
+    assert.match(calls[0].body.messages[0].content, /FORÇA DELTA/);
     assert.equal(calls.some(call => call.url.includes("api.openai.com")), true);
     assert.match(calls[2].body.messages[1].content, /Revisões independentes/);
   } finally {
