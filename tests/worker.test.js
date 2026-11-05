@@ -1507,7 +1507,7 @@ test("Force Delta queue survives the request and executes from the Durable Objec
   assert.equal(result.pullRequest.url, "https://github.com/LordCrono/Nash/pull/89");
   assert.equal(result.mergePerformed, false);
 
-  const journalResponse = await worker.fetch(req("/api/study", { headers: { cookie } }), forceEnv);
+  const journalResponse = await worker.fetch(req("/api/study/journal", { headers: { cookie } }), forceEnv);
   const journal = await journalResponse.json();
   assert.equal(journal.entries.length, 1);
   assert.match(journal.entries[0].title, /Força Delta/);
