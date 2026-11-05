@@ -326,9 +326,13 @@ test("mission.resume follows continuation records and preserves progress across 
   const firstPromptId = "12345678-1234-1234-1234-123456789012";
   const secondPromptId = "22345678-1234-1234-1234-123456789012";
   const thirdPromptId = "32345678-1234-1234-1234-123456789012";
-  globalThis.fetch = async () => new Response("{}", {
-    status: 200, headers: { "content-type": "application/json" },
-  });
+  const fetchedUrls = [];
+  globalThis.fetch = async input => {
+    fetchedUrls.push(String(input));
+    return new Response("{}", {
+      status: 200, headers: { "content-type": "application/json" },
+    });
+  };
   const root = {
     runId: rootRunId,
     toolId: "mission.run",
@@ -388,6 +392,8 @@ test("mission.resume follows continuation records and preserves progress across 
     assert.equal(result.status, "pending");
     assert.equal(result.output.resumedFromStep, 3);
     assert.equal(buildCalls, 0, "completed steps from the root and continuation must not be replayed");
+    assert.equal(fetchedUrls.length, 1, "only the final pending step should be rechecked");
+    assert.ok(fetchedUrls[0].includes(thirdPromptId), "the latest pending step should be resumed");
   } finally {
     globalThis.fetch = originalFetch;
   }
