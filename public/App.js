@@ -398,10 +398,10 @@ document.addEventListener("DOMContentLoaded", () => {
         ]],
         ["Imagem, vídeo e movimento", [
           ["FLUX.1 schnell", "Geração de imagens já exposta no Estúdio do NASH.", data.integrations?.imageGeneration],
-          ["Higgsfield", "Modelos de imagem/vídeo e ferramentas criativas; integração API do NASH ainda ausente.", false],
-          ["Seedance 2.5", "Vídeo com referências de imagem, vídeo e áudio; não conectado ao NASH.", false],
-          ["Seedance 2 Fast", "Alternativa rápida para vídeo com referências; não conectada ao NASH.", false],
-          ["Genjutsu Motion Transfer", "Transferência de movimento para imagens de referência; não conectado ao NASH.", false],
+          ["PRYX ComfyUI Higgsfield", "Pacote de nós para ComfyUI com catálogo dinâmico, imagens, vídeos e referências multimodais. Requer instalar o pacote e conectar a chave API.", false],
+          ["Seedance 2.5", "Disponível no catálogo PRYX para texto, imagem, referências, edição e extensão de vídeo; requer runtime ComfyUI conectado.", false],
+          ["Seedance 2 Fast", "Modelo a verificar no catálogo ativo da conta; não presumir disponibilidade apenas pelo nome.", false],
+          ["Genjutsu Motion Transfer", "Nó documentado no ComfyUI e modelo disponível via API Higgsfield/PRYX; requer chave e runtime conectado.", false],
           ["Geração de vídeos no NASH", "Envio, acompanhamento e entrega de vídeos no próprio app.", data.integrations?.videoGeneration],
         ]],
         ["Voz, memória e conversas", [
