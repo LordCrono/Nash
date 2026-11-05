@@ -12,7 +12,7 @@ function resolveMissionReferences(value, results) {
   if (Array.isArray(value)) return value.map(item => resolveMissionReferences(item, results));
   if (!isRecord(value)) return value;
   if (Object.keys(value).length === 1 && typeof value.$ref === "string") {
-    const match = value.$ref.match(/^steps\\.(0|[1-7])\\.(runId|status|output(?:\\.[A-Za-z0-9_-]+)*)$/);
+    const match = value.$ref.match(/^steps\.(0|[1-7])\.(runId|status|output(?:\.[A-Za-z0-9_-]+)*)$/);
     if (!match) throw new Error("Referência de etapa inválida.");
     const index = Number(match[1]);
     if (index >= results.length) throw new Error("A missão tentou usar uma etapa que ainda não foi concluída.");
