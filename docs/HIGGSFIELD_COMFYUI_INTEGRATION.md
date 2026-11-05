@@ -60,3 +60,16 @@ O notebook `colab/NASH_ComfyUI_Colab.ipynb` instala ComfyUI e PRYX e permite tes
 O Worker do NASH contém um executor ComfyUI autenticado para workflows e o Estúdio de imagens pode selecionar ComfyUI. Para conexão remota, o endpoint precisa ser um gateway HTTPS controlado pelo usuário, com autenticação Bearer, e o Worker precisa receber `COMFYUI_BASE_URL` e `COMFYUI_PUBLIC_URL` como variáveis, além de `COMFYUI_API_TOKEN` como Secret. `COMFYUI_CHECKPOINT` só é necessário para a opção de geração local por checkpoint; não é necessário para os nós Higgsfield PRYX. O ComfyUI padrão não deve ser exposto diretamente à internet.
 
 O Colab gratuito não é um host válido para esse endpoint. Use um computador/servidor próprio ou um ambiente de computação que permita explicitamente servir a API. A geração Higgsfield é remota; o computador local funciona como orquestrador e não precisa baixar modelos de vídeo.
+
+
+## Compute Manager e GPU secundária
+
+O NASH agora faz health check autenticado em `COMFYUI_BASE_URL` e pode usar um segundo runtime independente quando configurado:
+
+- `COMFYUI_BASE_URL` + `COMFYUI_API_TOKEN`: executor ComfyUI primário.
+- `COMFYUI_SECONDARY_BASE_URL` + `COMFYUI_SECONDARY_API_TOKEN`: segundo executor ComfyUI.
+- `COMFYUI_CHECKPOINT`: nome do checkpoint disponível nos dois executores para a rota de imagem automática.
+
+O modo Automático do Estúdio de Imagens tenta um executor ComfyUI saudável, alterna para a GPU secundária se o primário não estiver saudável ou falhar na submissão e, por último, usa FLUX/Workers AI quando disponível. A recuperação e download do job identificam qual executor recebeu a tarefa.
+
+O painel só informa **Failover entre GPUs disponível** quando os dois endpoints ComfyUI passam no health check. Workers AI é inferência gerenciada, não uma GPU secundária. Falha depois que um workflow foi aceito pelo ComfyUI ainda exige consulta do job e não é repetida automaticamente para evitar duplicar geração/custos.
