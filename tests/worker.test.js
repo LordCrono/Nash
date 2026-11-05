@@ -1622,6 +1622,36 @@ test("ComfyUI output rejects non-image responses", async () => {
   }
 });
 
+test("ComfyUI workflow API requires explicit execution approval", async () => {
+  const comfyEnv = {
+    ...env,
+    COMFYUI_BASE_URL: "https://comfy.example.com",
+    COMFYUI_API_TOKEN: "test-comfy-token-123456",
+  };
+  const cookie = await login(comfyEnv);
+  const workflow = { "1": { class_type: "PRYXComfyUIHiggsfieldTextToVideo", inputs: { prompt: "{{NASH_PROMPT}}" } } };
+  const denied = await worker.fetch(req("/api/comfyui/jobs", {
+    method: "POST",
+    headers: { origin: "https://nash.example", cookie, "content-type": "application/json" },
+    body: JSON.stringify({ workflow }),
+  }), comfyEnv);
+  assert.equal(denied.status, 403);
+
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => new Response(JSON.stringify({
+    prompt_id: "12345678-1234-1234-1234-123456789abc", number: 4,
+  }), { status: 200, headers: { "content-type": "application/json" } });
+  try {
+    const approved = await worker.fetch(req("/api/comfyui/jobs", {
+      method: "POST",
+      headers: { origin: "https://nash.example", cookie, "content-type": "application/json" },
+      body: JSON.stringify({ workflow, approveExecution: true }),
+    }), comfyEnv);
+    assert.equal(approved.status, 202);
+    assert.equal((await approved.json()).state, "submitted");
+  } finally { globalThis.fetch = originalFetch; }
+});
+
 test("ComfyUI API requires a valid NASH session and same-origin submission", async () => {
   const anonymous = await worker.fetch(req("/api/comfyui/jobs", {
     method: "POST", headers: { origin: "https://nash.example", "content-type": "application/json" },
