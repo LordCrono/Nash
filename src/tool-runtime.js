@@ -347,8 +347,8 @@ export async function dispatchTool(request, { env, buildNashPlan, probeComputePl
       const memoryStub = env.NASH_MEMORY.get(env.NASH_MEMORY.idFromName("nash-owner-memory"));
       const historyResponse = await memoryStub.fetch("https://nash-memory.internal/tool-runs");
       if (!historyResponse.ok) throw new Error("Não foi possível consultar o histórico de missões.");
-      const history = await historyResponse.json();
-      const requestedRun = history.runs?.find(item => item.runId === validation.input.runId);
+      let history = await historyResponse.json();
+      let requestedRun = history.runs?.find(item => item.runId === validation.input.runId);
       if (!requestedRun) throw new Error("A missão original não foi encontrada.");
       const findRootMission = record => {
         let current = record;
@@ -359,7 +359,7 @@ export async function dispatchTool(request, { env, buildNashPlan, probeComputePl
         }
         return current?.toolId === "mission.run" ? current : null;
       };
-      const rootRun = findRootMission(requestedRun);
+      let rootRun = findRootMission(requestedRun);
       if (!rootRun) throw new Error("O registro não pertence a uma missão recuperável.");
       const leaseId = crypto.randomUUID();
       const leaseResponse = await memoryStub.fetch("https://nash-memory.internal/tool-runs/lease", {
@@ -372,6 +372,18 @@ export async function dispatchTool(request, { env, buildNashPlan, probeComputePl
         throw new Error("Esta missão já está sendo retomada por outra execução. Aguarde a lease expirar e tente novamente.");
       }
       missionResumeLease = { memoryStub, rootRunId: rootRun.runId, leaseId };
+      // The first history read can race with a previous resume finishing and
+      // releasing its lease. Re-read after acquiring the lease so this worker
+      // never resumes from a snapshot captured before the previous checkpoint.
+      const refreshedHistoryResponse = await memoryStub.fetch("https://nash-memory.internal/tool-runs");
+      if (!refreshedHistoryResponse.ok) throw new Error("Não foi possível atualizar o histórico após adquirir a proteção da missão.");
+      history = await refreshedHistoryResponse.json();
+      requestedRun = history.runs?.find(item => item.runId === validation.input.runId);
+      if (!requestedRun) throw new Error("A referência da missão não está mais disponível no histórico atualizado.");
+      rootRun = findRootMission(requestedRun);
+      if (!rootRun || rootRun.runId !== missionResumeLease.rootRunId) {
+        throw new Error("A missão mudou durante a aquisição da proteção; a retomada foi bloqueada.");
+      }
       const continuationRuns = (history.runs || []).filter(item =>
         item.runId !== runId &&
         item.toolId === "mission.resume" &&
