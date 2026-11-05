@@ -805,3 +805,5 @@ footer { padding-bottom: 22px; }
   html { scroll-behavior: auto; }
   *, *::before, *::after { transition-duration: .01ms !important; animation-duration: .01ms !important; }
 }
+
+.nash-generated-video { display: block; width: min(100%, 640px); max-height: 70vh; background: #080808; border: 1px solid var(--border); border-radius: 14px; }
