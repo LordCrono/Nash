@@ -705,8 +705,15 @@ export class NashMemory {
       }
       if (isNotifications) {
         if (request.method === "GET") {
-          const record = await this.ctx.storage.get(NOTIFICATIONS_KEY) || emptyNotifications();
-          return json({ ...record, unreadCount: record.notifications.filter(item => !item.readAt).length });
+          const stored = await this.ctx.storage.get(NOTIFICATIONS_KEY);
+          const record = stored && Array.isArray(stored.notifications) && Number.isSafeInteger(stored.version)
+            ? stored : emptyNotifications();
+          return json({
+            notifications: record.notifications,
+            version: record.version,
+            updatedAt: record.updatedAt || null,
+            unreadCount: record.notifications.filter(item => !item.readAt).length,
+          });
         }
         const raw = await request.text();
         if (new TextEncoder().encode(raw).byteLength > 2048) return json({ error: "Solicitação acima do limite." }, 413);
@@ -718,7 +725,9 @@ export class NashMemory {
           return json({ error: "Informe expectedVersion e um ID válido ou all=true." }, 400);
         }
         const outcome = await this.ctx.storage.transaction(async transaction => {
-          const current = await transaction.get(NOTIFICATIONS_KEY) || emptyNotifications();
+          const stored = await transaction.get(NOTIFICATIONS_KEY);
+          const current = stored && Array.isArray(stored.notifications) && Number.isSafeInteger(stored.version)
+            ? stored : emptyNotifications();
           if (body.expectedVersion !== current.version) return { conflict: true, version: current.version };
           const readAt = new Date().toISOString();
           let changed = false;
