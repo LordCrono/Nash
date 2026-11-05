@@ -392,8 +392,13 @@ export default {
           });
           if (!saved.ok) throw new Error("Mission checkpoint could not be persisted");
         };
+        let primaryDispatchIdUsed = false;
         const result = await dispatchTool(parsed.value, {
-          env, buildNashPlan, probeComputePlan, createId: () => crypto.randomUUID(),
+          env, buildNashPlan, probeComputePlan,
+          createId: () => {
+            if (!primaryDispatchIdUsed) { primaryDispatchIdUsed = true; return runId; }
+            return crypto.randomUUID();
+          },
           onCheckpoint: persistCheckpoint,
         });
         const compact = value => {
