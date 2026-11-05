@@ -123,3 +123,51 @@ test("chat can select and execute the Force Delta inverse-engineering planner", 
   assert.equal(result.toolExecutions[0].result.output.mode, "inverse");
   assert.equal(result.toolExecutions[0].result.output.executionStarted, false);
 });
+
+test("chat executes a bounded multi-tool mission and persists step checkpoints", async () => {
+  let calls = 0;
+  const env = {
+    NASH_LOGIN_PASSWORD: password,
+    NASH_SESSION_SECRET: secret,
+    LOGIN_RATE_LIMITER: { async limit() { return { success: true }; } },
+    NASH_MEMORY: createMemoryBinding(),
+    AI: {
+      async run(model, input) {
+        calls++;
+        if (calls === 1) return { response: JSON.stringify({
+          action: "tool",
+          toolId: "mission.run",
+          input: { steps: [
+            { toolId: "delta.plan", input: { mode: "inverse", objective: "Entregar uma missão completa no NASH" } },
+            { toolId: "core.plan", input: { command: "Validar a missão do NASH" } },
+          ] },
+        }) };
+        assert.ok(input.messages.some(item => item.content.includes("RESULTADO DA FERRAMENTA mission.run")));
+        return { response: JSON.stringify({ action: "final", answer: "Missão executada e checkpoints registrados." }) };
+      },
+    },
+  };
+  const cookie = await login(env);
+  const response = await worker.fetch(request("/api/chat", {
+    method: "POST",
+    headers: { origin: "https://nash.example", cookie, "content-type": "application/json" },
+    body: JSON.stringify({ messages: [{ role: "user", content: "Execute uma missão de planejamento e validação" }] }),
+  }), env);
+
+  assert.equal(response.status, 200);
+  const result = await response.json();
+  assert.equal(calls, 2);
+  assert.equal(result.reply, "Missão executada e checkpoints registrados.");
+  assert.equal(result.toolExecutions[0].toolId, "mission.run");
+  assert.equal(result.toolExecutions[0].status, "completed");
+  assert.equal(result.toolExecutions[0].result.output.steps.length, 2);
+  assert.equal(result.toolExecutions[0].result.checkpoints.length, 4);
+
+  const runsResponse = await worker.fetch(request("/api/tools/runs", { headers: { cookie } }), env);
+  const runs = await runsResponse.json();
+  assert.equal(runs.runs.length, 1);
+  assert.equal(runs.runs[0].toolId, "mission.run");
+  assert.equal(runs.runs[0].status, "completed");
+  assert.equal(runs.runs[0].checkpoints.length, 4);
+  assert.deepEqual(runs.runs[0].checkpoints.map(item => item.sequence), [1, 2, 3, 4]);
+});
