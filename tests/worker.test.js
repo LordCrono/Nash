@@ -2728,6 +2728,61 @@ test("durable backup exports checksummed data and restores it without reactivati
   assert.equal(jobs.jobs[0].status, "cancelled");
 });
 
+test("backup HTTP routes require a session, same-origin restore, and preserve current data on integrity failure", async () => {
+  const binding = memoryBinding("route backup original");
+  const routeEnv = { ...env, NASH_MEMORY: binding };
+  const anonymous = await worker.fetch(req("/api/backup"), routeEnv);
+  assert.equal(anonymous.status, 401);
+
+  const cookie = await login(routeEnv);
+  const crossOrigin = await worker.fetch(req("/api/backup", {
+    method: "POST", headers: { cookie, origin: "https://attacker.example", "content-type": "application/json" },
+    body: "{}",
+  }), routeEnv);
+  assert.equal(crossOrigin.status, 403);
+
+  const exported = await worker.fetch(req("/api/backup", { headers: { cookie } }), routeEnv);
+  assert.equal(exported.status, 200);
+  assert.match(exported.headers.get("content-disposition"), /nash-backup\.json/);
+  const backup = await exported.json();
+  assert.equal(backup.format, "nash-backup");
+  assert.ok(backup.records.length > 0);
+
+  const corrupted = structuredClone(backup);
+  corrupted.records[0].value = { overwritten: true };
+  const rejected = await worker.fetch(req("/api/backup", {
+    method: "POST", headers: { cookie, origin: "https://nash.example", "content-type": "application/json" },
+    body: JSON.stringify(corrupted),
+  }), routeEnv);
+  assert.equal(rejected.status, 422);
+
+  const memory = await worker.fetch(req("/api/memory", { headers: { cookie } }), routeEnv);
+  assert.equal((await memory.json()).content, "route backup original");
+
+  const restored = await worker.fetch(req("/api/backup", {
+    method: "POST", headers: { cookie, origin: "https://nash.example", "content-type": "application/json" },
+    body: JSON.stringify(backup),
+  }), routeEnv);
+  assert.equal(restored.status, 200);
+  assert.equal((await restored.json()).restored, true);
+});
+
+test("backup restore requires the configured rate limiter and enforces its limit", async () => {
+  const binding = memoryBinding("rate limited backup");
+  const cookie = await login();
+  const noLimiter = await worker.fetch(req("/api/backup", {
+    method: "POST", headers: { cookie, origin: "https://nash.example", "content-type": "application/json" },
+    body: "{}",
+  }), { ...env, NASH_MEMORY: binding, LOGIN_RATE_LIMITER: undefined });
+  assert.equal(noLimiter.status, 503);
+
+  const limited = await worker.fetch(req("/api/backup", {
+    method: "POST", headers: { cookie, origin: "https://nash.example", "content-type": "application/json" },
+    body: "{}",
+  }), { ...env, NASH_MEMORY: binding, LOGIN_RATE_LIMITER: { async limit() { return { success: false }; } } });
+  assert.equal(limited.status, 429);
+});
+
 test("recurring schedules require authentication and reject unsafe intervals or stale writes", async () => {
   const binding = memoryBinding();
   const scheduleEnv = { ...env, NASH_MEMORY: binding };
