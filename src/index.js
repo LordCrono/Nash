@@ -1,4 +1,4 @@
-import { inspectRepository, proposeRepositoryChange, proposeFromSnapshot, applyRepositoryProposal, redactSecrets, evaluateStudyReport } from "./evolver.js";
+import { inspectRepository, proposeRepositoryChange, proposeFromSnapshot, applyRepositoryProposal, runForceDeltaCycle, redactSecrets, evaluateStudyReport } from "./evolver.js";
 import { verifyGitHubActionsToken } from "./github-oidc.js";
 import { dispatchPreviewDeployment } from "./control-plane.js";
 import { classifyFailure, buildRecoveryMission } from "./recovery.js";
@@ -6,7 +6,7 @@ import { NashMemory } from "./memory.js";
 import { handleMcp } from "./mcp.js";
 import { mcpResourceMetadata } from "./mcp-auth.js";
 const MODEL = "@cf/meta/llama-3.2-3b-instruct";
-const SYSTEM_PROMPT = "Você é NASH, uma inteligência artificial pessoal em desenvolvimento. Responda em português brasileiro por padrão. Use linguagem simples e acolhedora, frases curtas e exemplos do cotidiano. Explique palavras difíceis sem presumir conhecimento técnico, organize instruções em passos pequenos e claros e não infantilize a pessoa. Quando o pedido parecer destinado a uma criança, mantenha a explicação apropriada à idade e recomende ajuda de um adulto para situações que envolvam risco. Seja útil, honesto e claro. Não afirme possuir ferramentas ou capacidades que não estejam conectadas. A memória persistente pode ser consultada quando o sistema informar que ela foi carregada. IMPORTANTE: durante uma conversa, você NÃO possui ferramenta para gravar, alterar ou apagar a memória. Nunca diga que salvou, armazenou, atualizou ou apagou algo, nem confirme uma gravação, a menos que o servidor retorne explicitamente sucesso de uma operação de memória. Para registrar informações, oriente o usuário a usar a seção Memória do NASH, colar o conteúdo e tocar em Salvar memória. Se a memória estiver vazia ou indisponível, informe exatamente esse estado; nunca invente lembranças. Se não souber algo, diga isso.";
+const SYSTEM_PROMPT = "Você é NASH, uma inteligência artificial pessoal em desenvolvimento. Use o método FORÇA DELTA v1.0.0, definido no projeto, para missões técnicas complexas: engenharia direta (objetivo para solução), reversa (código para comportamento real) e inversa (resultado verificável para passos mínimos), com comparação de evidências e revisão independente quando disponível. Nunca diga que executou um ciclo Força Delta sem resultado confirmado do endpoint próprio. Responda em português brasileiro por padrão. Use linguagem simples e acolhedora, frases curtas e exemplos do cotidiano. Explique palavras difíceis sem presumir conhecimento técnico, organize instruções em passos pequenos e claros e não infantilize a pessoa. Quando o pedido parecer destinado a uma criança, mantenha a explicação apropriada à idade e recomende ajuda de um adulto para situações que envolvam risco. Seja útil, honesto e claro. Não afirme possuir ferramentas ou capacidades que não estejam conectadas. A memória persistente pode ser consultada quando o sistema informar que ela foi carregada. IMPORTANTE: durante uma conversa, você NÃO possui ferramenta para gravar, alterar ou apagar a memória. Nunca diga que salvou, armazenou, atualizou ou apagou algo, nem confirme uma gravação, a menos que o servidor retorne explicitamente sucesso de uma operação de memória. Para registrar informações, oriente o usuário a usar a seção Memória do NASH, colar o conteúdo e tocar em Salvar memória. Se a memória estiver vazia ou indisponível, informe exatamente esse estado; nunca invente lembranças. Se não souber algo, diga isso.";
 const PROVIDER_CONFIG = {
   openai: { key: "OPENAI_API_KEY", modelKey: "NASH_OPENAI_MODEL", model: "gpt-6-astra" },
   claude: { key: "ANTHROPIC_API_KEY", modelKey: "NASH_CLAUDE_MODEL", model: "claude-opus-5-5" },
@@ -268,6 +268,9 @@ export default {
           checkpointRecovery: false,
           autonomousPullRequest: "not_verified",
           productionDeployment: false,
+          forceDeltaMethodVersion: "1.0.0",
+          forceDeltaCycleConfigured: Boolean(env.NASH_MEMORY && env.GITHUB_READ_TOKEN && env.GITHUB_EVOLUTION_TOKEN && (env.AI || (env.NASH_FORCE_DELTA_EXTERNAL_COUNCIL === "true" && (env.OPENAI_API_KEY || env.ANTHROPIC_API_KEY || env.GEMINI_API_KEY || env.DEEPSEEK_API_KEY)))),
+          forceDeltaExternalCouncil: env.NASH_FORCE_DELTA_EXTERNAL_COUNCIL === "true",
         },
         memory: {
           durableObject: Boolean(env.NASH_MEMORY),
@@ -339,9 +342,11 @@ export default {
           if (!body.task || typeof body.task !== "object" || Array.isArray(body.task) ||
               typeof body.task.title !== "string" || !body.task.title.trim() || body.task.title.trim().length > 120 ||
               typeof body.task.input !== "string" || !body.task.input.trim() || body.task.input.trim().length > 2000 ||
-              redactSecrets(body.task.input) !== body.task.input) {
-            return json({ error: "Tarefa inválida, vazia, muito longa ou com possível credencial." }, 400);
+              redactSecrets(body.task.input) !== body.task.input ||
+              (body.task.kind !== undefined && body.task.kind !== "text")) {
+            return json({ error: "Tarefa inválida, vazia, muito longa, com tipo não permitido ou possível credencial." }, 400);
           }
+          body.task = { ...body.task, kind: "text" };
         }
         if (request.method === "PATCH") {
           if (typeof body.id !== "string" || !body.id || body.status !== "cancelled" || body.checkpoint !== undefined) {
@@ -504,6 +509,116 @@ export default {
       });
     }
 
+
+    if (url.pathname === "/api/evolution/force-delta/queue") {
+      if (request.method !== "POST") return json({ error: "Método não permitido." }, 405);
+      if (!sameOrigin(request, url)) return json({ error: "Origem não autorizada." }, 403);
+      if (!configured(env)) return json({ error: "Autenticação ainda não está configurada neste ambiente." }, 503);
+      if (!(await validSession(request, env.NASH_SESSION_SECRET))) return json({ error: "Sessão expirada. Entre novamente." }, 401);
+      if (!env.NASH_MEMORY) return json({ error: "A fila persistente do NASH não está configurada neste ambiente." }, 503);
+      if (typeof env.GITHUB_READ_TOKEN !== "string" || env.GITHUB_READ_TOKEN.length < 20 ||
+          typeof env.GITHUB_EVOLUTION_TOKEN !== "string" || env.GITHUB_EVOLUTION_TOKEN.length < 20) {
+        return json({ error: "Configure os tokens server-side GITHUB_READ_TOKEN e GITHUB_EVOLUTION_TOKEN no Preview." }, 503);
+      }
+      const externalAvailable = env.NASH_FORCE_DELTA_EXTERNAL_COUNCIL === "true" &&
+        [env.OPENAI_API_KEY, env.ANTHROPIC_API_KEY, env.GEMINI_API_KEY, env.DEEPSEEK_API_KEY]
+          .some(value => typeof value === "string" && value.length > 10);
+      if ((!env.AI || typeof env.AI.run !== "function") && !externalAvailable) {
+        return json({ error: "Configure Workers AI ou habilite um provedor externo autorizado para o conselho Força Delta." }, 503);
+      }
+      if (!env.LOGIN_RATE_LIMITER) return json({ error: "O controle de frequência não está configurado." }, 503);
+      const parsed = await readJson(request, 2048);
+      if (parsed.response) return parsed.response;
+      const goal = typeof parsed.value?.goal === "string" && parsed.value.goal.trim()
+        ? parsed.value.goal.trim()
+        : "Continue avançando na conclusão das 33 capacidades do NASH. Priorize o bloqueio mais importante que possa ser resolvido com uma mudança pequena, verificável e reversível.";
+      if (goal.length > 500 || redactSecrets(goal) !== goal) {
+        return json({ error: "Missão inválida, muito longa ou com possível credencial." }, 400);
+      }
+      const clientIp = request.headers.get("CF-Connecting-IP") || "unknown";
+      const limit = await env.LOGIN_RATE_LIMITER.limit({ key: "nash-force-delta:" + clientIp });
+      if (!limit.success) return json({ error: "Uma missão Força Delta foi iniciada recentemente. Aguarde um minuto." }, 429);
+      try {
+        const stub = await getMemoryStub(env);
+        const currentResponse = await stub.fetch("https://nash-memory.internal/jobs");
+        const current = await currentResponse.json();
+        const active = (current.jobs || []).find(job =>
+          job.kind === "force_delta" && ["queued", "running", "retrying", "checkpointed"].includes(job.status));
+        if (active) return json({ error: "Já existe uma missão FORÇA DELTA ativa.", jobId: active.id, status: active.status }, 409);
+        const beforeIds = new Set((current.jobs || []).map(item => item.id));
+        const queuedResponse = await stub.fetch("https://nash-memory.internal/jobs", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            expectedVersion: current.version,
+            task: { title: "FORÇA DELTA · " + goal.slice(0, 90), input: goal, kind: "force_delta" },
+          }),
+        });
+        const queued = await queuedResponse.json();
+        if (!queuedResponse.ok) return json(queued, queuedResponse.status);
+        const job = (queued.jobs || []).find(item => !beforeIds.has(item.id) && item.kind === "force_delta" && item.input === goal);
+        return json({ accepted: true, backgroundExecution: true, job, version: queued.version }, 202);
+      } catch (error) {
+        console.error("NASH Force Delta queue failed:", error);
+        return json({ error: "Não foi possível iniciar a missão persistente FORÇA DELTA." }, 502);
+      }
+    }
+
+    if (url.pathname === "/api/evolution/force-delta") {
+      if (request.method !== "POST") return json({ error: "Método não permitido." }, 405);
+      if (!sameOrigin(request, url)) return json({ error: "Origem não autorizada." }, 403);
+      if (!configured(env)) return json({ error: "Autenticação ainda não está configurada neste ambiente." }, 503);
+      if (!(await validSession(request, env.NASH_SESSION_SECRET))) return json({ error: "Sessão expirada. Entre novamente." }, 401);
+      if (!env.LOGIN_RATE_LIMITER) return json({ error: "O controle de frequência não está configurado." }, 503);
+      const parsed = await readJson(request, 2048);
+      if (parsed.response) return parsed.response;
+      const goal = typeof parsed.value?.goal === "string" && parsed.value.goal.trim()
+        ? parsed.value.goal.trim()
+        : "Continue avançando na conclusão das 33 capacidades do NASH. Priorize o bloqueio mais importante que possa ser resolvido com uma mudança pequena, verificável e reversível.";
+      if (goal.length > 500 || redactSecrets(goal) !== goal) {
+        return json({ error: "Missão inválida, muito longa ou com possível credencial." }, 400);
+      }
+      const clientIp = request.headers.get("CF-Connecting-IP") || "unknown";
+      const limit = await env.LOGIN_RATE_LIMITER.limit({ key: "nash-force-delta:" + clientIp });
+      if (!limit.success) return json({ error: "Uma missão Força Delta foi iniciada recentemente. Aguarde um minuto." }, 429);
+      const result = await runForceDeltaCycle(env, goal);
+      if (result.error) return json(result, result.status || 502);
+      if (env.NASH_MEMORY) {
+        try {
+          const stub = await getMemoryStub(env);
+          const currentResponse = await stub.fetch("https://nash-memory.internal/study");
+          const current = await currentResponse.json();
+          const summary = [
+            "MÉTODO FORÇA DELTA v" + result.methodVersion,
+            "Objetivo: " + goal,
+            "Status: " + result.status,
+            "Provedor: " + (result.provider || "não informado"),
+            "Revisores: " + (result.reviewers || []).join(", "),
+            "Papéis: " + (result.reviewRoles || []).join(", "),
+            "Branch: " + (result.branch || "não criada"),
+            "PR: " + (result.pullRequest?.url || "não criado"),
+            "Produção alterada: não",
+            "Merge realizado: não",
+            "Evidência: ciclo de proposta e abertura de PR; CI e runtime ainda precisam ser verificados.",
+          ].join("\n").slice(0, 3000);
+          const saved = await stub.fetch("https://nash-memory.internal/study", {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({
+              expectedVersion: current.version,
+              entry: { title: "Força Delta · " + new Date().toISOString().slice(0, 10), content: redactSecrets(summary), source: "study-engine" },
+            }),
+          });
+          result.journal = { saved: saved.ok };
+        } catch (error) {
+          console.error("NASH Force Delta journal save failed:", error);
+          result.journal = { saved: false };
+        }
+      } else {
+        result.journal = { saved: false, reason: "Memória persistente indisponível neste ambiente." };
+      }
+      return json(result, 200);
+    }
 
     if (url.pathname === "/api/evolution/recover") {
       if (request.method !== "POST") return json({ error: "Método não permitido." }, 405);

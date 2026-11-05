@@ -365,6 +365,9 @@ document.addEventListener("DOMContentLoaded", () => {
           ["Executor automático de tarefas", data.operations?.persistentJobQueue],
           ["Retomada automática de tarefas", data.operations?.checkpointRecovery],
           ["PR autônomo pelo Actions", data.operations?.autonomousPullRequest === "not_verified" ? "unknown" : data.operations?.autonomousPullRequest],
+          ["Método FORÇA DELTA", data.operations?.forceDeltaMethodVersion],
+          ["Ciclo autônomo FORÇA DELTA", data.operations?.forceDeltaCycleConfigured ? true : "configuration"],
+          ["Conselho multi-IA externo", data.operations?.forceDeltaExternalCouncil ? true : "opt_in"],
         ]],
       ];
       grid.replaceChildren();
@@ -393,6 +396,15 @@ document.addEventListener("DOMContentLoaded", () => {
           } else if (value === false) {
             state.textContent = "Não implementado";
             state.dataset.state = "missing";
+          } else if (value === "configuration") {
+            state.textContent = "Requer credenciais GitHub + motor de IA";
+            state.dataset.state = "limited";
+          } else if (value === "opt_in") {
+            state.textContent = "Desativado para evitar custos surpresa";
+            state.dataset.state = "limited";
+          } else if (typeof value === "string") {
+            state.textContent = value;
+            state.dataset.state = "info";
           } else {
             state.textContent = "Não verificado";
             state.dataset.state = "unknown";
@@ -789,6 +801,84 @@ document.addEventListener("DOMContentLoaded", () => {
     });
   }
 
+
+  const forceDeltaButton = byId("force-delta-run");
+  if (forceDeltaButton && goalInput && evolverOutput) {
+    forceDeltaButton.addEventListener("click", async () => {
+      const goal = goalInput.value.trim();
+      const runningExecuteButton = byId("evolver-execute");
+      forceDeltaButton.disabled = true;
+      if (proposeButton) proposeButton.disabled = true;
+      if (runningExecuteButton) runningExecuteButton.disabled = true;
+      if (applyButton) applyButton.hidden = true;
+      evolverOutput.hidden = false;
+      evolverOutput.textContent = "⚡ FORÇA DELTA: registrando uma missão persistente. Depois de entrar na fila, o NASH continua no servidor mesmo se você fechar esta página...";
+      try {
+        const response = await fetch("/api/evolution/force-delta/queue", {
+          method: "POST", credentials: "same-origin",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify(goal ? { goal } : {}),
+        });
+        const queued = await response.json();
+        if (response.status === 401) { showLogin("Sua sessão expirou. Entre novamente."); return; }
+        if (!response.ok) throw new Error(queued.error || "Não foi possível iniciar a missão persistente.");
+        const jobId = queued.job?.id;
+        if (!jobId) throw new Error("O servidor aceitou a missão, mas não retornou o identificador da tarefa.");
+        evolverOutput.textContent = "⚡ FORÇA DELTA v1.0.0 registrada. ID: " + jobId +
+          "\nA tarefa é persistente e continuará no servidor mesmo se você fechar o app.";
+        let finished = false;
+        for (let attempt = 0; attempt < 150; attempt += 1) {
+          await new Promise(resolve => window.setTimeout(resolve, 2000));
+          const statusResponse = await fetch("/api/jobs", { credentials: "same-origin" });
+          const statusData = await statusResponse.json();
+          if (statusResponse.status === 401) { showLogin("Sua sessão expirou. A tarefa continua registrada no servidor."); return; }
+          if (!statusResponse.ok) throw new Error(statusData.error || "Não foi possível consultar a missão.");
+          const job = (statusData.jobs || []).find(item => item.id === jobId);
+          if (!job) throw new Error("A missão não foi encontrada na fila persistente.");
+          if (job.status === "completed") {
+            const result = JSON.parse(job.result || "{}");
+            evolverOutput.textContent = [
+              "⚡ FORÇA DELTA v" + (result.methodVersion || "1.0.0"),
+              "Status: " + result.status,
+              "Objetivo: " + (result.objective || goal || "Priorizar as 33 capacidades"),
+              result.title || "",
+              result.summary || "",
+              "Motor principal: " + (result.provider || "Workers AI"),
+              "Revisores: " + ((result.reviewers || []).join(", ") || "Nenhum revisor externo configurado"),
+              "Perspectivas: " + ((result.reviewRoles || []).join(", ") || "Sem revisão externa nesta execução"),
+              "Branch: " + (result.branch || "não criada"),
+              "Commit: " + (result.commit || "não criado"),
+              "Pull request: " + (result.pullRequest?.url || "não criado"),
+              "Merge realizado: NÃO",
+              "Produção alterada: NÃO",
+              "Diário de aprendizagem: registro persistido",
+            ].filter(Boolean).join("\n");
+            if (result.pullRequest?.url) evolverOutput.textContent += "\nAcompanhe o PR: " + result.pullRequest.url;
+            finished = true;
+            loadStudyJournal();
+            loadTasks();
+            break;
+          }
+          if (job.status === "failed" || job.status === "cancelled") {
+            throw new Error(job.error || "A missão terminou com status " + job.status + ".");
+          }
+          evolverOutput.textContent = "⚡ FORÇA DELTA está " +
+            ({ queued: "na fila", running: "executando", retrying: "tentando novamente", checkpointed: "salva para retomada" }[job.status] || "em andamento") +
+            ". ID: " + jobId + "\nA execução é persistente e continua no servidor.";
+        }
+        if (!finished) {
+          evolverOutput.textContent += "\nA missão ainda está em andamento. Ela continuará no servidor; consulte a seção Tarefas para acompanhar o estado.";
+          loadTasks();
+        }
+      } catch (error) {
+        evolverOutput.textContent = error.message || "Falha na missão Força Delta.";
+      } finally {
+        forceDeltaButton.disabled = false;
+        if (proposeButton) proposeButton.disabled = false;
+        if (runningExecuteButton) runningExecuteButton.disabled = false;
+      }
+    });
+  }
 
   const executeButton = byId("evolver-execute");
   if (executeButton && goalInput && evolverOutput) {

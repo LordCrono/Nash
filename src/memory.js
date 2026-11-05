@@ -1,4 +1,4 @@
-import { redactSecrets } from "./evolver.js";
+import { redactSecrets, runForceDeltaCycle } from "./evolver.js";
 const MEMORY_KEY = "nash:owner-memory:v1";
 const STUDY_KEY = "nash:study-journal:v1";
 const JOBS_KEY = "nash:durable-jobs:v1";
@@ -36,6 +36,28 @@ export class NashMemory {
   async alarm() {
     const current = await this.ctx.storage.get(JOBS_KEY) || { jobs: [], version: 0, updatedAt: null };
     const now = Date.now();
+    const expiredForceDelta = current.jobs.find(job =>
+      job.kind === "force_delta" && job.status === "running" &&
+      Number.isFinite(job.leaseUntil) && job.leaseUntil <= now);
+    if (expiredForceDelta) {
+      await this.ctx.storage.transaction(async transaction => {
+        const record = await transaction.get(JOBS_KEY) || { jobs: [], version: 0, updatedAt: null };
+        const jobs = record.jobs.map(item => item.id === expiredForceDelta.id && item.status === "running" ? {
+          ...item,
+          status: "failed",
+          leaseUntil: null,
+          error: "A execução Força Delta perdeu o lease e pode ter criado uma branch ou PR antes da interrupção. Verifique o GitHub antes de reenviar a missão.",
+          checkpoint: { stage: "expired_lease_uncertain_result", failedAt: new Date().toISOString() },
+          updatedAt: new Date().toISOString(),
+        } : item);
+        await transaction.put(JOBS_KEY, { jobs, version: record.version + 1, updatedAt: new Date().toISOString() });
+      });
+      const latestAfterExpiry = await this.ctx.storage.get(JOBS_KEY) || { jobs: [] };
+      if (latestAfterExpiry.jobs.some(item => ["queued", "retrying", "checkpointed"].includes(item.status))) {
+        await this.ctx.storage.setAlarm(Date.now() + 1000);
+      }
+      return;
+    }
     const index = current.jobs.findIndex(job => ["queued", "retrying", "checkpointed"].includes(job.status) ||
       (job.status === "running" && Number.isFinite(job.leaseUntil) && job.leaseUntil <= now));
     if (index < 0) {
@@ -53,7 +75,7 @@ export class NashMemory {
         ...item,
         status: "running",
         checkpoint: { stage: "started", resumed: Boolean(item.checkpoint), startedAt: new Date().toISOString() },
-        leaseUntil: Date.now() + 120000,
+        leaseUntil: Date.now() + (item.kind === "force_delta" ? 600000 : 120000),
         error: null,
         updatedAt: new Date().toISOString(),
       } : item);
@@ -65,29 +87,74 @@ export class NashMemory {
     await this.ctx.storage.setAlarm(started.leaseUntil);
 
     try {
-      if (!this.env.AI || typeof this.env.AI.run !== "function") throw new Error("Workers AI binding unavailable");
-      const response = await this.env.AI.run("@cf/meta/llama-3.2-3b-instruct", {
-        messages: [
-          { role: "system", content: "Você é NASH, um executor de tarefas. Execute a solicitação de forma objetiva, em português brasileiro. Se a tarefa exigir acesso externo, credenciais, ações irreversíveis ou ferramentas não disponíveis, explique a limitação e não finja que executou. Retorne o resultado produzido." },
-          { role: "user", content: started.input },
-        ],
-      });
-      const result = typeof response?.response === "string" ? response.response.trim() : "";
-      if (!result) throw new Error("Workers AI returned no text result");
+      let resultText = "";
+      let forceDeltaResult = null;
+      if (started.kind === "force_delta") {
+        try {
+          forceDeltaResult = await runForceDeltaCycle(this.env, started.input);
+        } catch (error) {
+          error.nonRetryable = true;
+          throw error;
+        }
+        if (forceDeltaResult.error) {
+          const failure = new Error(forceDeltaResult.error);
+          failure.nonRetryable = true;
+          throw failure;
+        }
+        resultText = JSON.stringify({
+          method: forceDeltaResult.method,
+          methodVersion: forceDeltaResult.methodVersion,
+          status: forceDeltaResult.status,
+          objective: forceDeltaResult.objective || started.input,
+          title: forceDeltaResult.proposal?.title || null,
+          summary: forceDeltaResult.proposal?.summary || forceDeltaResult.reason || null,
+          provider: forceDeltaResult.provider || "Workers AI",
+          reviewers: forceDeltaResult.reviewers || [],
+          reviewRoles: forceDeltaResult.reviewRoles || [],
+          branch: forceDeltaResult.branch || null,
+          commit: forceDeltaResult.commit || null,
+          pullRequest: forceDeltaResult.pullRequest || null,
+          productionTouched: false,
+          mergePerformed: false,
+          requiresHumanReview: true,
+        });
+      } else {
+        if (!this.env.AI || typeof this.env.AI.run !== "function") throw new Error("Workers AI binding unavailable");
+        const response = await this.env.AI.run("@cf/meta/llama-3.2-3b-instruct", {
+          messages: [
+            { role: "system", content: "Você é NASH, um executor de tarefas. Execute a solicitação de forma objetiva, em português brasileiro. Se a tarefa exigir acesso externo, credenciais, ações irreversíveis ou ferramentas não disponíveis, explique a limitação e não finja que executou. Retorne o resultado produzido." },
+            { role: "user", content: started.input },
+          ],
+        });
+        resultText = typeof response?.response === "string" ? response.response.trim() : "";
+      }
+      if (!resultText) throw new Error("Executor returned no result");
+      const safeResult = redactSecrets(resultText).slice(0, 6000);
       await this.ctx.storage.transaction(async transaction => {
         const record = await transaction.get(JOBS_KEY) || { jobs: [], version: 0, updatedAt: null };
         const currentJob = record.jobs.find(item => item.id === job.id);
         if (!currentJob || currentJob.status !== "running") return;
+        const completedAt = new Date().toISOString();
         const jobs = record.jobs.map(item => item.id === job.id ? {
           ...item,
           status: "completed",
-          result: redactSecrets(result).slice(0, 6000),
+          result: safeResult,
           leaseUntil: null,
           error: null,
-          checkpoint: { stage: "completed", completedAt: new Date().toISOString() },
-          updatedAt: new Date().toISOString(),
+          checkpoint: { stage: "completed", completedAt, method: started.kind === "force_delta" ? "FORÇA DELTA" : undefined },
+          updatedAt: completedAt,
         } : item);
-        await transaction.put(JOBS_KEY, { jobs, version: record.version + 1, updatedAt: new Date().toISOString() });
+        await transaction.put(JOBS_KEY, { jobs, version: record.version + 1, updatedAt: completedAt });
+        if (started.kind === "force_delta") {
+          const journal = await transaction.get(STUDY_KEY) || { entries: [], version: 0, updatedAt: null };
+          const entries = [...journal.entries, {
+            title: "Força Delta · " + completedAt.slice(0, 10),
+            content: safeResult.slice(0, MAX_STUDY_ENTRY_CHARS),
+            source: "study-engine",
+            createdAt: completedAt,
+          }].slice(-MAX_STUDY_ENTRIES);
+          await transaction.put(STUDY_KEY, { entries, version: journal.version + 1, updatedAt: completedAt });
+        }
       });
     } catch (error) {
       const outcome = await this.ctx.storage.transaction(async transaction => {
@@ -95,13 +162,13 @@ export class NashMemory {
         const currentJob = record.jobs.find(item => item.id === job.id);
         if (!currentJob || currentJob.status !== "running") return null;
         const attempts = (currentJob.attempts || 0) + 1;
-        const retry = attempts < 3;
+        const retry = attempts < 3 && error?.nonRetryable !== true;
         const jobs = record.jobs.map(item => item.id === job.id ? {
           ...item,
           status: retry ? "retrying" : "failed",
           attempts,
           leaseUntil: null,
-          error: retry ? "Falha temporária no executor; nova tentativa agendada." : "Executor indisponível após três tentativas.",
+          error: retry ? "Falha temporária no executor; nova tentativa agendada." : redactSecrets(String(error?.message || "Executor indisponível após três tentativas.")).slice(0, 500),
           checkpoint: { stage: retry ? "retry_scheduled" : "failed", attempts, failedAt: new Date().toISOString() },
           updatedAt: new Date().toISOString(),
         } : item);
@@ -154,15 +221,18 @@ export class NashMemory {
           let jobs = [...current.jobs];
           if (request.method === "POST") {
             const task = body.task;
+            const kind = task?.kind === undefined ? "text" : task.kind;
             if (!task || typeof task !== "object" || Array.isArray(task) ||
+                !["text", "force_delta"].includes(kind) ||
                 typeof task.title !== "string" || !task.title.trim() || task.title.trim().length > 120 ||
-                typeof task.input !== "string" || !task.input.trim() || task.input.trim().length > 2000 ||
+                typeof task.input !== "string" || !task.input.trim() || task.input.trim().length > (kind === "force_delta" ? 500 : 2000) ||
                 redactSecrets(task.input) !== task.input) {
               return { invalid: true };
             }
             jobs.push({
               id: crypto.randomUUID(),
               title: task.title.trim(),
+              kind,
               input: task.input.trim(),
               status: "queued",
               checkpoint: null,

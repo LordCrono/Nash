@@ -791,13 +791,13 @@ test("evolver inspection reads a bounded GitHub snapshot and returns a report", 
   }), testEnv);
   assert.equal(r.status, 200);
   const body = await r.json();
-  assert.equal(body.filesAnalyzed, 17);
+  assert.equal(body.filesAnalyzed, 21);
   assert.equal(body.branch, "feat/nash-chatgpt-mcp");
   assert.match(body.report, /snapshot recebido/);
   assert.equal(body.journal.saved, true);
   assert.equal(body.priorStudiesUsed, 1);
   assert.equal(body.journal.entries, 2);
-  assert.equal(readPaths.length, 17);
+  assert.equal(readPaths.length, 21);
 });
 
 test("evolver proposal returns an approval-only proposal and performs no writes", async t => {
@@ -837,7 +837,7 @@ test("evolver proposal returns an approval-only proposal and performs no writes"
   assert.equal(body.applied, false);
   assert.equal(body.requiresHumanApproval, true);
   assert.equal(body.proposal.files[0].content, proposedContent);
-  assert.equal(readPaths.length, 17);
+  assert.equal(readPaths.length, 21);
 });
 
 
@@ -952,14 +952,14 @@ test("memory version compare-and-swap is atomic under concurrent writes", async 
 
 
 test("evolution allowlist includes core application and interface but excludes security and CI", () => {
-  for (const path of ["src/index.js", "public/App.js", "public/index.html", "src/memory.js"]) {
+  for (const path of ["src/index.js", "public/App.js", "public/index.html", "src/memory.js", "src/evolver.js", "src/force-delta.js", "src/comfyui.js", "tests/worker.test.js", "tests/force-delta.test.js", "docs/FORCA_DELTA.md"]) {
     const accepted = validateEvolutionProposal({
       title: "Evolução supervisionada", summary: "Mudança permitida.",
       files: [{ path, reason: "Teste da allowlist.", content: "safe content" }],
     });
     assert.ok(accepted.proposal, path + " should be allowed");
   }
-  for (const path of ["src/mcp-auth.js", "src/mcp.js", ".github/workflows/nash-preview.yml", "wrangler.jsonc", "tests/worker.test.js"]) {
+  for (const path of ["src/mcp-auth.js", "src/mcp.js", ".github/workflows/nash-preview.yml", "wrangler.jsonc", ".github/workflows/nash-ci.yml"]) {
     const blocked = validateEvolutionProposal({
       title: "Mudança restrita", summary: "Deve ser bloqueada.",
       files: [{ path, reason: "Teste de bloqueio.", content: "unsafe content" }],
@@ -1102,6 +1102,20 @@ test("capabilities endpoint is authenticated and reports integration readiness w
   assert.equal(body.voice.realtimeConversation, false);
   assert.equal(body.operations.persistentJobQueue, true);
   assert.equal(body.operations.taskExecutor, true);
+  assert.equal(body.operations.forceDeltaMethodVersion, "1.0.0");
+  assert.equal(body.operations.forceDeltaCycleConfigured, false);
+  assert.equal(body.operations.forceDeltaExternalCouncil, false);
+
+  const configuredForceDeltaEnv = {
+    ...capabilityEnv,
+    GITHUB_READ_TOKEN: "test-github-read-secret-value",
+    NASH_FORCE_DELTA_EXTERNAL_COUNCIL: "true",
+  };
+  const configuredCookie = await login(configuredForceDeltaEnv);
+  const configuredResponse = await worker.fetch(req("/api/capabilities", { headers: { cookie: configuredCookie } }), configuredForceDeltaEnv);
+  const configuredBody = await configuredResponse.json();
+  assert.equal(configuredBody.operations.forceDeltaCycleConfigured, true);
+  assert.equal(configuredBody.operations.forceDeltaExternalCouncil, true);
   assert.equal(body.operations.durableTaskLedger, true);
   assert.equal(body.operations.checkpointStorage, true);
   assert.equal(body.operations.checkpointRecovery, false);
@@ -1302,4 +1316,254 @@ test("image generation reports provider errors without leaking provider details"
   }), imageEnv);
   assert.equal(response.status, 502);
   assert.match((await response.json()).error, /não foi possível gerar/i);
+});
+
+
+test("Force Delta endpoint requires a valid session and same-origin request", async () => {
+  const anonymous = await worker.fetch(req("/api/evolution/force-delta", {
+    method: "POST",
+    headers: { origin: "https://nash.example", "content-type": "application/json" },
+    body: JSON.stringify({ goal: "Priorizar NASH" }),
+  }), env);
+  assert.equal(anonymous.status, 401);
+
+  const cookie = await login();
+  const crossOrigin = await worker.fetch(req("/api/evolution/force-delta", {
+    method: "POST",
+    headers: { origin: "https://evil.example", cookie, "content-type": "application/json" },
+    body: JSON.stringify({ goal: "Priorizar NASH" }),
+  }), env);
+  assert.equal(crossOrigin.status, 403);
+});
+
+test("Force Delta endpoint does not create a branch without the GitHub write token", async () => {
+  const cookie = await login();
+  const response = await worker.fetch(req("/api/evolution/force-delta", {
+    method: "POST",
+    headers: { origin: "https://nash.example", cookie, "content-type": "application/json" },
+    body: JSON.stringify({ goal: "Priorizar as capacidades do NASH" }),
+  }), env);
+  assert.equal(response.status, 503);
+  const body = await response.json();
+  assert.match(body.error, /GITHUB_EVOLUTION_TOKEN/);
+});
+
+test("Force Delta endpoint rejects invalid methods and oversized or secret-bearing goals", async () => {
+  const cookie = await login();
+  const wrongMethod = await worker.fetch(req("/api/evolution/force-delta", {
+    method: "GET", headers: { cookie },
+  }), env);
+  assert.equal(wrongMethod.status, 405);
+
+  const secret = await worker.fetch(req("/api/evolution/force-delta", {
+    method: "POST",
+    headers: { origin: "https://nash.example", cookie, "content-type": "application/json" },
+    body: JSON.stringify({ goal: "Usar token sk-abcdefghijklmnopqrstuvwxyz123456" }),
+  }), env);
+  assert.equal(secret.status, 400);
+});
+
+
+test("Force Delta runs one bounded autonomous cycle and opens a draft PR without merging", async t => {
+  const requests = [];
+  t.mock.method(globalThis, "fetch", async (url, options = {}) => {
+    const parsed = new URL(url);
+    requests.push({ url: parsed.href, method: options.method || "GET" });
+    if (parsed.pathname.includes("/contents/") && (options.method || "GET") === "PUT") {
+      return Response.json({ commit: { sha: "force-delta-commit-123" } });
+    }
+    if (parsed.pathname.includes("/contents/")) {
+      return Response.json({
+        type: "file",
+        encoding: "base64",
+        content: Buffer.from("existing safe repository source").toString("base64"),
+        sha: "force-delta-file-sha",
+      });
+    }
+    if (parsed.pathname.includes("/git/ref/heads/")) {
+      return Response.json({ object: { sha: "force-delta-base-sha" } });
+    }
+    if (parsed.pathname.endsWith("/git/refs") && options.method === "POST") {
+      return Response.json({ ref: "refs/heads/nash/evolution-force-delta" }, { status: 201 });
+    }
+    if (parsed.pathname.endsWith("/pulls") && options.method === "POST") {
+      return Response.json({ number: 88, html_url: "https://github.com/LordCrono/Nash/pull/88" }, { status: 201 });
+    }
+    throw new Error("Unexpected Force Delta request: " + (options.method || "GET") + " " + parsed.href);
+  });
+
+  const proposal = {
+    title: "Documentar próxima etapa",
+    summary: "Proposta pequena gerada pelo método Força Delta.",
+    files: [{
+      path: "docs/FORCA_DELTA.md",
+      reason: "Registrar a próxima melhoria verificável.",
+      content: "# FORÇA DELTA\\n\\nPróxima melhoria documentada.\\n",
+    }],
+  };
+  const forceEnv = {
+    ...env,
+    GITHUB_READ_TOKEN: "test-read-token",
+    GITHUB_EVOLUTION_TOKEN: "test-write-token-with-enough-length",
+    NASH_EVOLVER_REF: "feat/nash-multi-model-council",
+    AI: { async run(model, input) {
+      assert.equal(model, "@cf/meta/llama-3.3-70b-instruct-fp8-fast");
+      assert.deepEqual(input.response_format, { type: "json_object" });
+      assert.match(input.messages[0].content, /FORÇA DELTA/);
+      return { response: JSON.stringify(proposal) };
+    } },
+  };
+  const cookie = await login(forceEnv);
+  const response = await worker.fetch(req("/api/evolution/force-delta", {
+    method: "POST",
+    headers: { origin: "https://nash.example", cookie, "content-type": "application/json" },
+    body: JSON.stringify({ goal: "Avançar na próxima capacidade do NASH" }),
+  }), forceEnv);
+
+  assert.equal(response.status, 200);
+  const result = await response.json();
+  assert.equal(result.method, "FORÇA DELTA");
+  assert.equal(result.methodVersion, "1.0.0");
+  assert.equal(result.status, "draft_pr_created");
+  assert.equal(result.pullRequest.url, "https://github.com/LordCrono/Nash/pull/88");
+  assert.equal(result.commit, "force-delta-commit-123");
+  assert.equal(result.mergePerformed, false);
+  assert.equal(result.productionTouched, false);
+  assert.equal(result.requiresHumanReview, true);
+  assert.equal(result.journal.saved, false);
+  assert.ok(requests.some(item => item.method === "POST" && item.url.endsWith("/pulls")));
+  assert.ok(requests.some(item => item.method === "PUT" && item.url.includes("/contents/docs/FORCA_DELTA.md")));
+});
+
+
+test("Force Delta queue survives the request and executes from the Durable Object alarm", async t => {
+  t.mock.method(globalThis, "fetch", async (url, options = {}) => {
+    const parsed = new URL(url);
+    if (parsed.pathname.includes("/contents/") && options.method === "PUT") {
+      return Response.json({ commit: { sha: "queued-force-delta-commit" } });
+    }
+    if (parsed.pathname.includes("/contents/")) {
+      return Response.json({
+        type: "file", encoding: "base64",
+        content: Buffer.from("safe repository snapshot").toString("base64"),
+        sha: "queued-force-delta-file",
+      });
+    }
+    if (parsed.pathname.includes("/git/ref/heads/")) {
+      return Response.json({ object: { sha: "queued-force-delta-base" } });
+    }
+    if (parsed.pathname.endsWith("/git/refs") && options.method === "POST") {
+      return Response.json({ ref: "refs/heads/nash/evolution-queued-force-delta" }, { status: 201 });
+    }
+    if (parsed.pathname.endsWith("/pulls") && options.method === "POST") {
+      return Response.json({ number: 89, html_url: "https://github.com/LordCrono/Nash/pull/89" }, { status: 201 });
+    }
+    throw new Error("Unexpected queued Force Delta request: " + (options.method || "GET") + " " + parsed.href);
+  });
+
+  const proposal = {
+    title: "Evoluir o diário",
+    summary: "Proposta segura criada no executor persistente.",
+    files: [{
+      path: "docs/FORCA_DELTA.md",
+      reason: "Registrar uma melhoria do método.",
+      content: "# FORÇA DELTA\\n\\nDiário atualizado.\\n",
+    }],
+  };
+  const executorEnv = {
+    GITHUB_READ_TOKEN: "test-read-token-with-enough-length",
+    GITHUB_EVOLUTION_TOKEN: "test-write-token-with-enough-length",
+    NASH_EVOLVER_REF: "feat/nash-multi-model-council",
+    AI: { async run(model, input) {
+      assert.equal(model, "@cf/meta/llama-3.3-70b-instruct-fp8-fast");
+      assert.deepEqual(input.response_format, { type: "json_object" });
+      return { response: JSON.stringify(proposal) };
+    } },
+  };
+  const durable = memoryBinding("", executorEnv);
+  const forceEnv = { ...env, ...executorEnv, NASH_MEMORY: durable };
+  const cookie = await login(forceEnv);
+  const queuedResponse = await worker.fetch(req("/api/evolution/force-delta/queue", {
+    method: "POST",
+    headers: { origin: "https://nash.example", cookie, "content-type": "application/json" },
+    body: JSON.stringify({ goal: "Continuar evolução autônoma do NASH" }),
+  }), forceEnv);
+  assert.equal(queuedResponse.status, 202);
+  const queued = await queuedResponse.json();
+  assert.equal(queued.accepted, true);
+  assert.equal(queued.backgroundExecution, true);
+  assert.equal(queued.job.kind, "force_delta");
+  assert.equal(queued.job.status, "queued");
+
+  await durable.alarm();
+
+  const jobsResponse = await worker.fetch(req("/api/jobs", { headers: { cookie } }), forceEnv);
+  const jobs = await jobsResponse.json();
+  const completed = jobs.jobs.find(job => job.id === queued.job.id);
+  assert.equal(completed.status, "completed");
+  const result = JSON.parse(completed.result);
+  assert.equal(result.method, "FORÇA DELTA");
+  assert.equal(result.status, "draft_pr_created");
+  assert.equal(result.pullRequest.url, "https://github.com/LordCrono/Nash/pull/89");
+  assert.equal(result.mergePerformed, false);
+
+  const journalResponse = await worker.fetch(req("/api/study/journal", { headers: { cookie } }), forceEnv);
+  const journal = await journalResponse.json();
+  assert.equal(journal.entries.length, 1);
+  assert.match(journal.entries[0].title, /Força Delta/);
+});
+
+test("public text task queue cannot be used to enqueue Force Delta jobs directly", async () => {
+  const memoryEnv = { ...env, NASH_MEMORY: memoryBinding() };
+  const cookie = await login(memoryEnv);
+  const currentResponse = await worker.fetch(req("/api/jobs", { headers: { cookie } }), memoryEnv);
+  const current = await currentResponse.json();
+  const response = await worker.fetch(req("/api/jobs", {
+    method: "POST",
+    headers: { origin: "https://nash.example", cookie, "content-type": "application/json" },
+    body: JSON.stringify({
+      expectedVersion: current.version,
+      task: { title: "Force Delta", input: "Run autonomous engineering", kind: "force_delta" },
+    }),
+  }), memoryEnv);
+  assert.equal(response.status, 400);
+});
+
+
+test("expired Force Delta lease is failed with an uncertain-result warning instead of being replayed", async () => {
+  const initial = {
+    jobs: [{
+      id: "expired-force-delta-job",
+      title: "FORÇA DELTA",
+      kind: "force_delta",
+      input: "Continue evolução do NASH",
+      status: "running",
+      leaseUntil: Date.now() - 1000,
+      attempts: 0,
+      checkpoint: { stage: "started" },
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    }],
+    version: 1,
+    updatedAt: new Date().toISOString(),
+  };
+  const data = new Map([["nash:durable-jobs:v1", initial]]);
+  const instance = new NashMemory({
+    storage: {
+      async get(key) { return data.get(key); },
+      async put(key, value) { data.set(key, structuredClone(value)); },
+      async setAlarm() {},
+      async transaction(callback) {
+        return callback({
+          get: async key => data.get(key),
+          put: async (key, value) => data.set(key, structuredClone(value)),
+        });
+      },
+    },
+  }, {});
+  await instance.alarm();
+  const job = data.get("nash:durable-jobs:v1").jobs[0];
+  assert.equal(job.status, "failed");
+  assert.match(job.error, /Verifique o GitHub/);
+  assert.equal(job.checkpoint.stage, "expired_lease_uncertain_result");
 });
