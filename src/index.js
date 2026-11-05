@@ -1687,9 +1687,23 @@ export default {
         let fallbackReason = null;
         if (result.error && [429, 502, 503].includes(result.status)) {
           fallbackReason = result.status === 429 ? "quota_or_rate_limit" : "provider_unavailable";
-          const fallbackOrder = ["openrouter", "groq", "gemini", "deepseek", "openai", "claude"];
+          const fallbackOrder = ["cloudflare", "openrouter", "groq", "gemini", "deepseek", "openai", "claude"];
           for (const candidate of fallbackOrder) {
             if (candidate === provider) continue;
+            if (candidate === "cloudflare") {
+              if (!env.AI || typeof env.AI.run !== "function") continue;
+              try {
+                const generated = await env.AI.run(MODEL, {
+                  messages: [{ role: "system", content: systemPrompt }, ...messages],
+                  max_tokens: 700,
+                });
+                const answer = typeof generated?.response === "string" ? generated.response.trim() : "";
+                if (answer) { result = { answer, model: MODEL }; routedProvider = "cloudflare"; break; }
+              } catch (error) {
+                console.error("NASH Cloudflare fallback failed:", redactSecrets(String(error?.message || error)).slice(0, 180));
+              }
+              continue;
+            }
             const config = PROVIDER_CONFIG[candidate];
             if (!config || typeof env[config.key] !== "string" || !env[config.key].trim()) continue;
             if (candidate === "gemini" && env.NASH_ALLOW_GEMINI_FALLBACK !== "true") continue;
