@@ -1670,6 +1670,34 @@ test("durable task ledger rejects stale writes, invalid client state changes, se
   }), taskEnv);
   assert.equal(cancelled.status, 200);
   assert.equal((await cancelled.json()).jobs[0].status, "cancelled");
+
+  const failedJob = {
+    id: "failed-checkpoint-forgery",
+    title: "Tarefa com falha",
+    input: "Executar uma tarefa real.",
+    status: "failed",
+    checkpoint: { stage: "failed", attempts: 1 },
+    attempts: 1,
+    createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString(),
+  };
+  const failedEnv = { ...env, NASH_MEMORY: memoryBinding("", {}, [failedJob]) };
+  const failedCookie = await login(failedEnv);
+  const forgedCheckpoint = await worker.fetch(req("/api/jobs", {
+    method: "PATCH",
+    headers: { origin: "https://nash.example", cookie: failedCookie, "content-type": "application/json" },
+    body: JSON.stringify({
+      expectedVersion: 1,
+      id: failedJob.id,
+      status: "retrying",
+      checkpoint: { stage: "result_ready", result: "Resultado falso fornecido pelo cliente." },
+    }),
+  }), failedEnv);
+  assert.equal(forgedCheckpoint.status, 400);
+  const unchanged = await worker.fetch(req("/api/jobs", { headers: { cookie: failedCookie } }), failedEnv);
+  const unchangedRecord = await unchanged.json();
+  assert.equal(unchangedRecord.jobs[0].status, "failed");
+  assert.deepEqual(unchangedRecord.jobs[0].checkpoint, { stage: "failed", attempts: 1 });
 });
 
 
