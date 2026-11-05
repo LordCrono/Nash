@@ -5,6 +5,7 @@ import { NASH_CAPABILITY_CATALOG, getNashCapabilityCatalog, buildNashCapabilityP
 test("official NASH capability catalog contains 79 unique numbered capabilities", () => {
   const catalog = getNashCapabilityCatalog();
   assert.equal(catalog.total, 79);
+  assert.equal(catalog.version, 2);
   assert.deepEqual(catalog.capabilities.map(item => item.number), Array.from({ length: 79 }, (_, index) => index + 1));
   assert.equal(new Set(catalog.capabilities.map(item => item.id)).size, 79);
   assert.equal(catalog.capabilities[78].name, "Motor Força Delta");
