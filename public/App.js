@@ -1120,7 +1120,8 @@ document.addEventListener("DOMContentLoaded", () => {
     let input = {};
     if (toolId === "library.upload" && !uploadFile) { status.textContent = "Selecione um arquivo para armazenar na biblioteca."; return; }
     try {
-      if (toolId === "core.plan") input = { command: command.trim() };\n      else if (toolId === "browser.inspect") input = { url: command.trim(), confirmed: true };
+      if (toolId === "core.plan") input = { command: command.trim() };
+      else if (toolId === "browser.inspect") input = { url: command.trim(), confirmed: true };
       else if (toolId === "network.fetch") input = { url: command.trim() };
       else if (toolId === "image.generate") input = { prompt: command.trim(), engine: "auto" };
       else if (toolId === "comfyui.generate") input = { prompt: command.trim(), confirmed: true };
