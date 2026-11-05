@@ -69,3 +69,46 @@ export function buildComputePlan(env = {}) {
     generatedAt: new Date().toISOString(),
   };
 }
+
+
+export async function probeComputePlan(env = {}) {
+  const plan = buildComputePlan(env);
+  const comfy = plan.executors.find(item => item.id === "comfyui");
+  const base = normalizePublicHttpsBase(env.COMFYUI_BASE_URL);
+  if (base && typeof env.COMFYUI_API_TOKEN === "string" && env.COMFYUI_API_TOKEN.length >= 16) {
+    try {
+      const healthUrl = new URL("system_stats", base.endsWith("/") ? base : base + "/");
+      const response = await fetch(healthUrl, {
+        method: "GET",
+        redirect: "manual",
+        headers: { authorization: "Bearer " + env.COMFYUI_API_TOKEN },
+        signal: AbortSignal.timeout(5000),
+      });
+      if (response.ok) {
+        comfy.status = "available";
+        comfy.canExecuteNow = true;
+        comfy.notes = "ComfyUI respondeu ao health check autenticado; o executor pode receber workflows.";
+      } else {
+        comfy.status = "unavailable";
+        comfy.notes = "O endpoint respondeu, mas o health check autenticado falhou.";
+      }
+    } catch {
+      comfy.status = "unavailable";
+      comfy.notes = "O endpoint HTTPS está configurado, mas não respondeu ao health check.";
+    }
+  }
+  const cloudflare = plan.executors.find(item => item.id === "cloudflare-workers-ai");
+  const available = plan.executors.filter(item => item.canExecuteNow);
+  plan.mode = available.length ? "dispatch_enabled" : "planning_only";
+  plan.selectedExecutor = cloudflare?.canExecuteNow ? cloudflare.id : available[0]?.id || null;
+  plan.failoverReady = Boolean(cloudflare?.canExecuteNow && comfy?.canExecuteNow);
+  plan.failoverCapabilities = plan.failoverReady ? ["image"] : [];
+  plan.limitations = [
+    "Workers AI executa texto e FLUX; ComfyUI recebe workflows de imagem/vídeo quando o endpoint passa no health check.",
+    "Failover automático atual cobre somente a rota de imagem entre Workers AI/FLUX e ComfyUI; não representa failover entre duas GPUs físicas.",
+    "Colab continua sendo sessão manual temporária e não participa de despacho automático.",
+    "A retomada de tarefas preserva checkpoints persistidos; workflows externos precisam suportar reenvio idempotente.",
+  ];
+  plan.generatedAt = new Date().toISOString();
+  return plan;
+}
