@@ -385,7 +385,14 @@ export default {
         let checkpointSequence = 0;
         const persistCheckpoint = async checkpoint => {
           checkpointSequence += 1;
-          const record = { ...initialRecord, output: { checkpoint: { ...checkpoint, sequence: checkpointSequence } } };
+          const safeCheckpoint = { ...checkpoint };
+          if (typeof safeCheckpoint.result === "string" && safeCheckpoint.result.length > 1000) safeCheckpoint.result = safeCheckpoint.result.slice(0, 1000) + "…";
+          if (safeCheckpoint.result && typeof safeCheckpoint.result === "object") {
+            safeCheckpoint.result = { ...safeCheckpoint.result };
+            delete safeCheckpoint.result.dataUri;
+            delete safeCheckpoint.result.clientSecret;
+          }
+          const record = { ...initialRecord, output: { checkpoint: { ...safeCheckpoint, sequence: checkpointSequence } } };
           const saved = await stub.fetch("https://nash-memory.internal/tool-runs", {
             method: "POST", headers: { "content-type": "application/json" },
             body: JSON.stringify({ run: record }),
