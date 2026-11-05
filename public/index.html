@@ -342,7 +342,27 @@
               <option value="auto">Automático · NASH Compute Manager</option>
               <option value="flux">FLUX.1 schnell · Cloudflare</option>
               <option value="comfyui">ComfyUI · checkpoint instalado</option>
+              <option value="gemini-image">Nano Banana 2 · Google Gemini (pago)</option>
             </select>
+            <div id="gemini-image-options" hidden>
+              <label class="provider-label" for="gemini-image-size">Resolução Nano Banana</label>
+              <select id="gemini-image-size">
+                <option value="1K">1K · US$ 0,067 por imagem</option>
+                <option value="2K">2K · US$ 0,101 por imagem</option>
+                <option value="4K">4K · US$ 0,151 por imagem</option>
+              </select>
+              <label class="provider-label" for="gemini-image-aspect">Proporção</label>
+              <select id="gemini-image-aspect">
+                <option value="1:1">1:1 · Quadrada</option>
+                <option value="16:9">16:9 · Paisagem</option>
+                <option value="9:16">9:16 · Vertical</option>
+                <option value="3:2">3:2 · Fotografia horizontal</option>
+                <option value="2:3">2:3 · Retrato</option>
+                <option value="4:5">4:5 · Social</option>
+              </select>
+              <label class="research-toggle" for="gemini-image-confirm"><input id="gemini-image-confirm" type="checkbox"><span>Autorizo uma geração paga pelo Google. A estimativa é o preço de saída da imagem; tokens de entrada, câmbio e tributos podem variar.</span></label>
+              <p id="gemini-image-cost" class="evolver-description">A geração só começa depois da confirmação explícita.</p>
+            </div>
             <label class="provider-label" for="image-prompt">O que você gostaria de ver?</label>
             <textarea id="image-prompt" rows="4" maxlength="2048" placeholder="Ex.: capa de álbum trap gótico, skatista em rua molhada à noite, estética cinematográfica..." required></textarea>
             <div class="image-examples" aria-label="Ideias para imagens">
