@@ -76,7 +76,7 @@ export function buildComputePlan(env = {}) {
     limitations: [
       "O plano identifica recursos; ainda não despacha tarefas entre provedores.",
       "Não cria contas Google nem tenta contornar limites de uso.",
-      "A fila atual do NASH executa tarefas textuais via Workers AI; retomada de etapas parciais ainda não existe.",
+      "A retomada de tarefas preserva checkpoints; a retomada de workflows externos arbitrários depende de reenvio idempotente suportado pelo executor.",
     ],
     generatedAt: new Date().toISOString(),
   };

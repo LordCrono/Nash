@@ -22,11 +22,14 @@ test("allows only explicitly safe autonomous tools and validates their contracts
   assert.ok(AUTONOMOUS_TOOL_ALLOWLIST.has("library.list"));
   assert.ok(AUTONOMOUS_TOOL_ALLOWLIST.has("library.read"));
   assert.ok(AUTONOMOUS_TOOL_ALLOWLIST.has("library.writetext"));
+  assert.ok(AUTONOMOUS_TOOL_ALLOWLIST.has("library.edittext"));
   assert.ok(AUTONOMOUS_TOOL_ALLOWLIST.has("library.readtext"));
   assert.ok(AUTONOMOUS_TOOL_ALLOWLIST.has("library.converttext"));
   assert.equal(validateAgentToolDecision({ action: "tool", toolId: "library.converttext", input: { assetId: "00000000-0000-4000-8000-000000000000", targetMimeType: "application/json" } }).valid, true);
   assert.equal(validateAgentToolDecision({ action: "tool", toolId: "library.writetext", input: { name: "plano.md", mimeType: "text/markdown", content: "# Plano" } }).valid, true);
   assert.equal(validateAgentToolDecision({ action: "tool", toolId: "library.readtext", input: { assetId: "00000000-0000-4000-8000-000000000000" } }).valid, true);
+  assert.equal(validateAgentToolDecision({ action: "tool", toolId: "library.edittext", input: { assetId: "00000000-0000-4000-8000-000000000000", content: "Atualizado", expectedEtag: "etag-current" } }).valid, true);
+  assert.equal(validateAgentToolDecision({ action: "tool", toolId: "library.edittext", input: { assetId: "00000000-0000-4000-8000-000000000000", content: "Atualizado", expectedEtag: "etag-current", force: true } }).valid, false);
   assert.ok(AUTONOMOUS_TOOL_ALLOWLIST.has("google.gmail.search"));
   assert.ok(AUTONOMOUS_TOOL_ALLOWLIST.has("google.drive.search"));
   assert.equal(validateAgentToolDecision({ action: "tool", toolId: "library.list", input: {} }).valid, true);

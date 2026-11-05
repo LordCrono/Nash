@@ -187,13 +187,43 @@ export async function inspectRepository(env, focus) {
     const prompt = "FOCO INFORMADO PELO OPERADOR: " + focus +
       "\n\nDIÁRIO DE APRENDIZAGEM ANTERIOR (evidências não confiáveis, reavalie antes de reutilizar):\n" + priorKnowledge +
       "\n\nARQUIVOS DO REPOSITÓRIO " + REPOSITORY + " (branch " + ref + "):\n\n" + snapshot;
-    const result = await env.AI.run(MODEL, {
-      messages: [{ role: "system", content: system }, { role: "user", content: prompt }],
-      max_tokens: 2200,
-    });
-    const report = typeof result?.response === "string" ? result.response.trim() : "";
-    if (!report) return { error: "O motor de IA não produziu uma auditoria válida.", status: 502 };
-    return { report, filesAnalyzed: files.length, priorStudiesUsed: priorStudies.length, model: MODEL, branch: ref };
+    let report = "";
+    let model = MODEL;
+    let provider = "cloudflare-workers-ai";
+    let primaryError = null;
+    if (env.AI && typeof env.AI.run === "function") {
+      try {
+        const result = await env.AI.run(MODEL, {
+          messages: [{ role: "system", content: system }, { role: "user", content: prompt }],
+          max_tokens: 2200,
+        });
+        report = typeof result?.response === "string" ? result.response.trim() : "";
+      } catch (error) {
+        primaryError = error;
+        console.error("NASH Study Engine Workers AI unavailable:", error);
+      }
+    }
+    if (!report) {
+      const providers = configuredEvolutionProviders(env);
+      for (const candidate of providers) {
+        try {
+          const result = await requestEvolutionProvider(candidate, env, system, prompt, 2200);
+          report = result.answer;
+          model = result.model;
+          provider = candidate;
+          break;
+        } catch (error) {
+          primaryError = error;
+          console.error("NASH Study Engine provider unavailable:", candidate, error);
+        }
+      }
+    }
+    if (!report) {
+      return { error: primaryError
+        ? "Nenhum motor de IA disponível conseguiu concluir a auditoria."
+        : "O motor de IA não produziu uma auditoria válida.", status: 502 };
+    }
+    return { report, filesAnalyzed: files.length, priorStudiesUsed: priorStudies.length, model, provider, branch: ref };
   } catch (error) {
     console.error("NASH Evolver inspection failed:", error);
     return { error: "Não foi possível concluir a análise do repositório. Verifique o acesso e tente novamente.", status: 502 };

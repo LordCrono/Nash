@@ -2586,3 +2586,40 @@ test("command mode performs a real allowlisted network fetch", async () => {
     assert.equal(result.source.scope, "public");
   } finally { globalThis.fetch = originalFetch; }
 });
+
+
+test("evolver inspection uses a configured external provider when Workers AI is absent", async t => {
+  t.mock.method(globalThis, "fetch", async (url, options) => {
+    const target = new URL(url);
+    if (target.hostname === "api.github.com") {
+      assert.equal(options.headers.authorization, "Bearer test-read-token");
+      return Response.json({
+        type: "file",
+        encoding: "base64",
+        content: Buffer.from("safe source content").toString("base64"),
+      });
+    }
+    assert.equal(target.hostname, "api.openai.com");
+    assert.equal(options.headers.authorization, "Bearer test-openai-key");
+    const payload = JSON.parse(options.body);
+    assert.match(payload.instructions, /NASH STUDY ENGINE/);
+    return Response.json({ output: [{ content: [{ type: "output_text", text: "RESUMO DO ESTUDO: auditoria externa concluída." }] }] });
+  });
+  const { AI, ...baseEnv } = env;
+  const testEnv = {
+    ...baseEnv,
+    GITHUB_READ_TOKEN: "test-read-token",
+    OPENAI_API_KEY: "test-openai-key",
+    NASH_EVOLVER_REF: "feat/nash-chatgpt-mcp",
+  };
+  const r = await worker.fetch(req("/api/evolution/inspect", {
+    method: "POST",
+    headers: { origin: "https://nash.example", cookie: await login(), "content-type": "application/json" },
+    body: JSON.stringify({ focus: "auditar" }),
+  }), testEnv);
+  assert.equal(r.status, 200);
+  const body = await r.json();
+  assert.equal(body.provider, "openai");
+  assert.equal(body.model, "gpt-6-astra");
+  assert.match(body.report, /auditoria externa concluída/);
+});
