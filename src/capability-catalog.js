@@ -173,6 +173,7 @@ const CAPABILITY_EVIDENCE = {
   "memory-autonomy.04": { code: ["src/memory.js", "src/index.js"], tests: ["tests/worker.test.js"], note: "Chats independentes sincronizados entre sessões." },
   "memory-autonomy.05": { code: ["src/memory.js", "src/index.js"], tests: ["tests/worker.test.js"], note: "Fila durável com ledger de tarefas e execução persistida." },
   "memory-autonomy.07": { code: ["src/memory.js", "src/index.js"], tests: ["tests/worker.test.js"], note: "Retentativa limitada e retomada de tarefa a partir de checkpoint." },
+  "memory-autonomy.08": { code: ["src/memory.js", "src/tool-runtime.js"], tests: ["tests/agent-integration.test.js"], note: "Criar, listar, cancelar e retomar tarefas duráveis; retomada bloqueia falhas por quota." },
   "memory-autonomy.13": { partial: true, code: ["src/memory.js", "src/evolver.js"], tests: ["tests/worker.test.js"], note: "Diário e relatório de aprendizagem persistem resultados; o ciclo de aprendizagem contínua validada ainda está em evolução." },
   "development.03": { code: ["src/evolver.js"], tests: ["tests/worker.test.js"], note: "Propostas de código com validação de caminhos, limites e revisão; não aplicam alterações automaticamente." },
   "development.04": { code: ["src/evolver.js"], tests: ["tests/worker.test.js"], note: "Aplicação supervisionada em branch isolada e Pull Request; sem publicação direta." },
