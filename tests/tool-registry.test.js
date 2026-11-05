@@ -30,3 +30,12 @@ test("tool registry distinguishes central dispatch from endpoint availability", 
   assert.equal(registry.tools.find(tool => tool.id === "comfyui.generate").dispatch, "connected");
   assert.equal(registry.tools.find(tool => tool.id === "comfyui.status").dispatch, "connected");
 });
+
+test("ComfyUI status lookup needs endpoint and token but not a generation checkpoint", () => {
+  const registry = buildToolRegistry({
+    COMFYUI_BASE_URL: "https://comfy.example.com",
+    COMFYUI_API_TOKEN: "0123456789abcdef",
+  });
+  assert.equal(registry.tools.find(tool => tool.id === "comfyui.status").availability, "configured_unverified");
+  assert.equal(registry.tools.find(tool => tool.id === "comfyui.generate").availability, "blocked");
+});
