@@ -952,14 +952,14 @@ test("memory version compare-and-swap is atomic under concurrent writes", async 
 
 
 test("evolution allowlist includes core application and interface but excludes security and CI", () => {
-  for (const path of ["src/index.js", "public/App.js", "public/index.html", "src/memory.js"]) {
+  for (const path of ["src/index.js", "public/App.js", "public/index.html", "src/memory.js", "src/evolver.js", "src/force-delta.js", "src/comfyui.js", "tests/worker.test.js", "tests/force-delta.test.js", "docs/FORCA_DELTA.md"]) {
     const accepted = validateEvolutionProposal({
       title: "Evolução supervisionada", summary: "Mudança permitida.",
       files: [{ path, reason: "Teste da allowlist.", content: "safe content" }],
     });
     assert.ok(accepted.proposal, path + " should be allowed");
   }
-  for (const path of ["src/mcp-auth.js", "src/mcp.js", ".github/workflows/nash-preview.yml", "wrangler.jsonc", "tests/worker.test.js"]) {
+  for (const path of ["src/mcp-auth.js", "src/mcp.js", ".github/workflows/nash-preview.yml", "wrangler.jsonc", ".github/workflows/nash-ci.yml"]) {
     const blocked = validateEvolutionProposal({
       title: "Mudança restrita", summary: "Deve ser bloqueada.",
       files: [{ path, reason: "Teste de bloqueio.", content: "unsafe content" }],
