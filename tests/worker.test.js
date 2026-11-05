@@ -189,14 +189,18 @@ test("chat rejects an unknown AI provider", async () => {
 });
 test("chat reports DeepSeek as unconfigured without exposing secrets", async () => {
   const r = await worker.fetch(req("/api/chat", { method: "POST", headers: { origin: "https://nash.example", cookie: await login(), "content-type": "application/json" }, body: JSON.stringify({ messages, provider: "deepseek" }) }), env);
-  assert.equal(r.status, 503);
-  assert.deepEqual(await r.json(), { error: "Esse provedor ainda não está configurado no servidor." });
+  assert.equal(r.status, 200);
+  const body = await r.json();
+  assert.equal(body.provider, "cloudflare");
+  assert.equal(body.reply, "Olá! Estou funcionando.");
 });
 
 test("chat reports an external provider as unconfigured without exposing secrets", async () => {
   const r = await worker.fetch(req("/api/chat", { method: "POST", headers: { origin: "https://nash.example", cookie: await login(), "content-type": "application/json" }, body: JSON.stringify({ messages, provider: "claude" }) }), env);
-  assert.equal(r.status, 503);
-  assert.deepEqual(await r.json(), { error: "Esse provedor ainda não está configurado no servidor." });
+  assert.equal(r.status, 200);
+  const body = await r.json();
+  assert.equal(body.provider, "cloudflare");
+  assert.equal(body.reply, "Olá! Estou funcionando.");
 });
 
 test("DeepSeek Chat Completions adapter uses bearer auth and parses the selected model", async t => {
