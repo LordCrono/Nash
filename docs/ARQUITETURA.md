@@ -28,7 +28,7 @@ PWA (iPhone / Android / desktop)
 - Configuração: `wrangler.jsonc`.
 - Preview isolado: Worker `nash-preview-mcp`, com secrets sincronizados pelo workflow de Preview.
 - Produção: separada; os workflows desta branch não devem publicar produção.
-- A URL do Preview é efêmera. A URL documentada no README corresponde à última validação registrada; sempre confira o resumo do workflow mais recente.
+- A URL do Preview é efêmera e muda a cada deploy isolado. Consulte o resumo da execução mais recente do workflow NASH Preview.
 
 ## Autenticação
 
