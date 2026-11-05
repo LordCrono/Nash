@@ -90,3 +90,13 @@ test("broad VPC network binding requires a separately configured port allowlist"
   const allowed = { ...blocked, NASH_PRIVATE_NETWORK_ALLOWED_PORTS: "8080" };
   assert.equal(validateNetworkTarget("http://10.20.0.5:8080/health", allowed).scope, "private");
 });
+
+
+test("private network diagnostics require an explicit port policy", () => {
+  const base = {
+    NASH_PRIVATE_NETWORK_ALLOWED_HOSTS: "10.20.0.5",
+    NASH_PRIVATE_NETWORK: { fetch() {} },
+  };
+  assert.equal(networkConfiguration(base).private.configured, false);
+  assert.equal(networkConfiguration({ ...base, NASH_PRIVATE_NETWORK_ALLOWED_PORTS: "8080" }).private.configured, true);
+});
