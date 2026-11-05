@@ -275,3 +275,56 @@ test("SWARM coordinator preserves structured tool decisions and executes a safe 
   assert.equal(result.toolExecutions[0].status, "completed");
   assert.equal(result.agents.length, 2);
 });
+
+test("chat can enqueue and cancel a durable background task", async () => {
+  let calls = 0;
+  let jobId = null;
+  const env = {
+    NASH_LOGIN_PASSWORD: password,
+    NASH_SESSION_SECRET: secret,
+    LOGIN_RATE_LIMITER: { async limit() { return { success: true }; } },
+    NASH_MEMORY: createMemoryBinding(),
+    AI: {
+      async run(model, input) {
+        calls++;
+        if (calls === 1) return { response: JSON.stringify({
+          action: "tool", toolId: "tasks.manage",
+          input: { action: "create", title: "Auditoria NASH", task: "Auditar os módulos pendentes e registrar evidências." },
+        }) };
+        if (calls === 2) return { response: JSON.stringify({ action: "final", answer: "Tarefa adicionada à fila persistente." }) };
+        if (calls === 3) return { response: JSON.stringify({
+          action: "tool", toolId: "tasks.manage", input: { action: "cancel", id: jobId },
+        }) };
+        return { response: JSON.stringify({ action: "final", answer: "Tarefa cancelada conforme solicitado." }) };
+      },
+    },
+  };
+  const cookie = await login(env);
+  const first = await worker.fetch(request("/api/chat", {
+    method: "POST",
+    headers: { origin: "https://nash.example", cookie, "content-type": "application/json" },
+    body: JSON.stringify({ messages: [{ role: "user", content: "Coloque a auditoria longa do NASH em segundo plano" }] }),
+  }), env);
+  assert.equal(first.status, 200);
+  const created = await first.json();
+  assert.equal(created.toolExecutions[0].toolId, "tasks.manage");
+  assert.equal(created.toolExecutions[0].result.output.queued, true);
+  jobId = created.toolExecutions[0].result.output.job.id;
+
+  const second = await worker.fetch(request("/api/chat", {
+    method: "POST",
+    headers: { origin: "https://nash.example", cookie, "content-type": "application/json" },
+    body: JSON.stringify({ messages: [{ role: "user", content: "Cancele essa tarefa da fila" }] }),
+  }), env);
+  assert.equal(second.status, 200);
+  const cancelled = await second.json();
+  assert.equal(cancelled.toolExecutions[0].toolId, "tasks.manage");
+  assert.equal(cancelled.toolExecutions[0].result.output.job.status, "cancelled");
+  assert.equal(calls, 4);
+
+  const queueResponse = await worker.fetch(request("/api/jobs", { headers: { cookie } }), env);
+  const queue = await queueResponse.json();
+  assert.equal(queue.jobs.length, 1);
+  assert.equal(queue.jobs[0].id, jobId);
+  assert.equal(queue.jobs[0].status, "cancelled");
+});
