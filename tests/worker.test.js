@@ -1445,7 +1445,7 @@ test("durable task runner exposes quota exhaustion without wasting retries", asy
   assert.equal(created.status, 200);
 
   await binding.alarm();
-  const response = await worker.fetch(req("/api/jobs", { headers: { cookie } }), taskEnv });
+  const response = await worker.fetch(req("/api/jobs", { headers: { cookie } }), taskEnv);
   const record = await response.json();
   assert.equal(record.jobs[0].status, "failed");
   assert.equal(record.jobs[0].attempts, 1);
