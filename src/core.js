@@ -33,7 +33,9 @@ export function buildNashPlan(command, env = {}) {
     route = "/api/chat";
     execution = available ? "chat" : "blocked";
   } else if (intent === "task_management") {
-    available = Boolean(env.NASH_MEMORY && (env.AI || hasExternalChat));
+    available = Boolean(env.NASH_MEMORY && (env.AI || configured(env, "OPENROUTER_API_KEY") ||
+      (configured(env, "GEMINI_API_KEY") && env.NASH_ALLOW_GEMINI_FALLBACK === "true") ||
+      (configured(env, "GROQ_API_KEY") && env.NASH_ALLOW_GROQ_FALLBACK === "true")));
     route = "/api/jobs";
     execution = available ? "durable_queue" : "blocked";
   } else if (intent === "image_generation") {
