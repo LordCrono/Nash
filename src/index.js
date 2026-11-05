@@ -16,6 +16,7 @@ const PROVIDER_CONFIG = {
   claude: { key: "ANTHROPIC_API_KEY", modelKey: "NASH_CLAUDE_MODEL", model: "claude-opus-5-5" },
   gemini: { key: "GEMINI_API_KEY", modelKey: "NASH_GEMINI_MODEL", model: "gemini-3.8-flash" },
   deepseek: { key: "DEEPSEEK_API_KEY", modelKey: "NASH_DEEPSEEK_MODEL", model: "deepseek-flash" },
+  openrouter: { key: "OPENROUTER_API_KEY", modelKey: "NASH_OPENROUTER_MODEL", model: "openrouter/free" },
 };
 
 async function callExternalProvider(provider, messages, env, systemPrompt = SYSTEM_PROMPT, options = {}) {
@@ -39,6 +40,12 @@ async function callExternalProvider(provider, messages, env, systemPrompt = SYST
   } else if (provider === "deepseek") {
     endpoint = "https://api.deepseek.com/chat/completions";
     headers.authorization = "Bearer " + env[config.key];
+    body = { model, messages: [{ role: "system", content: systemPrompt }, ...messages], max_tokens: 700, stream: false };
+  } else if (provider === "openrouter") {
+    endpoint = "https://openrouter.ai/api/v1/chat/completions";
+    headers.authorization = "Bearer " + env[config.key];
+    headers["http-referer"] = "https://nash.craftg131.workers.dev";
+    headers["x-title"] = "NASH Personal AI";
     body = { model, messages: [{ role: "system", content: systemPrompt }, ...messages], max_tokens: 700, stream: false };
   } else {
     endpoint = "https://generativelanguage.googleapis.com/v1beta/interactions";
@@ -68,7 +75,7 @@ async function callExternalProvider(provider, messages, env, systemPrompt = SYST
       .filter(item => item.type === "output_text").map(item => item.text || "").join("\n").trim();
   } else if (provider === "claude") {
     answer = (data.content || []).filter(item => item.type === "text").map(item => item.text || "").join("\n").trim();
-  } else if (provider === "deepseek") {
+  } else if (provider === "deepseek" || provider === "openrouter") {
     answer = typeof data.choices?.[0]?.message?.content === "string" ? data.choices[0].message.content.trim() : "";
   } else {
     const outputBlocks = (data.steps || []).filter(step => step.type === "model_output")
@@ -118,7 +125,7 @@ async function runNashSwarm(messages, env, systemPrompt, optionsGoogleSearch = f
       .filter(item => item.status === "rejected")
       .map(item => redactSecrets(String(item.reason?.message || item.reason || "")))
       .join(" ");
-    const quotaExhausted = /daily free allocation|neurons.*allocation|quota.*exceeded/i.test(failureDetails);
+    const quotaExhausted = /daily free allocation|neurons.*allocation|quota.*exceeded|rate limit|429|daily limit/i.test(failureDetails);
     return {
       error: quotaExhausted
         ? "A cota diária gratuita do Cloudflare Workers AI foi atingida. Aguarde a renovação da cota ou conecte outro provedor autorizado."
@@ -128,7 +135,8 @@ async function runNashSwarm(messages, env, systemPrompt, optionsGoogleSearch = f
     };
   }
   let answer;
-  if (env.AI) {
+  const cloudflareFailed = agents.some(agent => agent.provider === "cloudflare" && agent.status === "failed");
+  if (env.AI && !cloudflareFailed && completed.length > 1) {
     const synthesis = await env.AI.run(MODEL, {
       messages: [
         { role: "system", content: "Você é o coordenador do NASH SWARM. Consolide as respostas independentes em uma única entrega em português brasileiro. Elimine repetições, destaque divergências, não invente consenso e diferencie recomendações de ações realmente executadas." },
@@ -1534,7 +1542,7 @@ export default {
     }
     if (parsed.value?.agents !== undefined &&
         (!Array.isArray(parsed.value.agents) || !parsed.value.agents.length || parsed.value.agents.length > 5 ||
-         parsed.value.agents.some(agent => !["cloudflare", "openai", "claude", "gemini", "deepseek"].includes(agent)))) {
+         parsed.value.agents.some(agent => !["cloudflare", "openai", "claude", "gemini", "deepseek", "openrouter"].includes(agent)))) {
       return json({ error: "Lista de agentes do SWARM inválida." }, 400);
     }
     const selectedSwarmAgents = parsed.value?.agents || ["cloudflare"];
