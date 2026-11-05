@@ -1802,7 +1802,7 @@ export default {
             session: {
               type: "realtime",
               model: "gpt-realtime",
-              instructions: NASH_VOICE_PROMPT,
+              instructions: NASH_VOICE_PROMPT + "\n\n" + NASH_MUSIC_CREATIVE_PROMPT,
               audio: { input: { turn_detection: { type: "server_vad" } }, output: { voice: "alloy" } },
             },
           }),
