@@ -5,6 +5,8 @@ const STUDY_KEY = "nash:study-journal:v1";
 const JOBS_KEY = "nash:durable-jobs:v1";
 const CONVERSATION_KEY = "nash:conversation-archive:v1";
 const GOOGLE_TOKEN_KEY = "nash:google-refresh-token:v1";
+const TOOL_RUNS_KEY = "nash:tool-runs:v1";
+const MAX_TOOL_RUNS = 100;
 const CONVERSATION_PAGE_SIZE = 20;
 const conversationPageKey = index => CONVERSATION_KEY + ":page:" + index;
 const MAX_JOBS = 50;
@@ -197,11 +199,13 @@ export class NashMemory {
     const isJobs = url.pathname === "/jobs";
     const isConversation = url.pathname === "/conversations";
     const isGoogleToken = url.pathname === "/google-token";
-    if (url.pathname !== "/memory" && !isStudy && !isJobs && !isConversation && !isGoogleToken) return json({ error: "Rota interna não encontrada." }, 404);
+    const isToolRuns = url.pathname === "/tool-runs";
+    if (url.pathname !== "/memory" && !isStudy && !isJobs && !isConversation && !isGoogleToken && !isToolRuns) return json({ error: "Rota interna não encontrada." }, 404);
     if (isStudy && !["GET", "POST", "DELETE"].includes(request.method)) return json({ error: "Método não permitido." }, 405);
     if (isJobs && !["GET", "POST", "PATCH"].includes(request.method)) return json({ error: "Método não permitido." }, 405);
+    if (isToolRuns && !["GET", "POST"].includes(request.method)) return json({ error: "Método não permitido." }, 405);
     if ((isConversation || isGoogleToken) && !["GET", "POST", "DELETE"].includes(request.method)) return json({ error: "Método não permitido." }, 405);
-    if (!isStudy && !isJobs && !isConversation && !isGoogleToken && !["GET", "PUT", "DELETE"].includes(request.method)) {
+    if (!isStudy && !isJobs && !isConversation && !isGoogleToken && !isToolRuns && !["GET", "PUT", "DELETE"].includes(request.method)) {
       return json({ error: "Método não permitido." }, 405);
     }
 
@@ -325,6 +329,36 @@ export class NashMemory {
           return { record: { messages: appended, ...next } };
         });
         if (outcome.conflict) return json({ error: "O histórico foi atualizado em outra solicitação. Atualize antes de apagar.", version: outcome.version }, 409);
+        return json(outcome.record);
+      }
+      if (isToolRuns) {
+        if (request.method === "GET") {
+          const record = await this.ctx.storage.get(TOOL_RUNS_KEY) || { runs: [], version: 0, updatedAt: null };
+          return json(record);
+        }
+        const length = Number(request.headers.get("content-length") || 0);
+        if (!Number.isSafeInteger(length) || length > 10000) return json({ error: "Registro de execução acima do limite." }, 413);
+        const raw = await request.text();
+        if (new TextEncoder().encode(raw).byteLength > 10000) return json({ error: "Registro de execução acima do limite." }, 413);
+        let body;
+        try { body = JSON.parse(raw); } catch { return json({ error: "JSON inválido." }, 400); }
+        const run = body?.run;
+        if (!run || typeof run !== "object" || Array.isArray(run) ||
+            typeof run.runId !== "string" || !/^[a-f0-9-]{16,64}$/i.test(run.runId) ||
+            typeof run.toolId !== "string" || typeof run.status !== "string" ||
+            !["completed", "failed", "invalid", "unsupported"].includes(run.status) ||
+            JSON.stringify(run).length > 8000 || redactSecrets(JSON.stringify(run)) !== JSON.stringify(run)) {
+          return json({ error: "Registro de execução inválido ou contendo possível credencial." }, 400);
+        }
+        const outcome = await this.ctx.storage.transaction(async transaction => {
+          const current = await transaction.get(TOOL_RUNS_KEY) || { runs: [], version: 0, updatedAt: null };
+          if (current.runs.some(item => item.runId === run.runId)) return { duplicate: true, record: current };
+          const runs = [...current.runs, run].slice(-MAX_TOOL_RUNS);
+          const record = { runs, version: current.version + 1, updatedAt: new Date().toISOString() };
+          await transaction.put(TOOL_RUNS_KEY, record);
+          return { record };
+        });
+        if (outcome.duplicate) return json({ error: "Esta execução já foi registrada." }, 409);
         return json(outcome.record);
       }
       if (isJobs) {
