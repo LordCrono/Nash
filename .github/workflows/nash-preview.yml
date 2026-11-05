@@ -12,6 +12,7 @@ on:
       - feat/nash-multichat-provider-resilience
       - feat/nash-33-capability-arsenal
       - feat/nash-authorized-network-layer
+      - feat/nash-authorized-network-layer-v2
   workflow_dispatch:
 
 permissions:
