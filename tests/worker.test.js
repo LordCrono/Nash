@@ -1591,7 +1591,7 @@ test("ComfyUI reports Higgsfield nodes and active Seedance/Genjutsu catalog entr
     if (path.endsWith("PRYXComfyUIHiggsfieldTextToVideo")) {
       return new Response(JSON.stringify({
         PRYXComfyUIHiggsfieldTextToVideo: {
-          input: { required: { model: [["seedance-2-5-text-to-video"]] } },
+          input: { required: { model: [["seedance-2-text-to-video", "seedance-2-5-text-to-video"]] } },
         },
       }), { status: 200, headers: { "content-type": "application/json" } });
     }
@@ -1606,7 +1606,7 @@ test("ComfyUI reports Higgsfield nodes and active Seedance/Genjutsu catalog entr
       COMFYUI_BASE_URL: "https://comfy.example.com",
       COMFYUI_API_TOKEN: "test-comfy-token-123456",
     });
-    assert.deepEqual(status, { installed: true, seedance25: true, genjutsu: true });
+    assert.deepEqual(status, { installed: true, seedance20: true, seedance25: true, genjutsu: true });
     assert.equal(calls.length, 2);
   } finally {
     globalThis.fetch = originalFetch;
