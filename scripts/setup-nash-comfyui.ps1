@@ -40,8 +40,9 @@ if (-not (Test-Path $Plugin)) {
 & $Git -C $Plugin checkout $Pin
 if ($LASTEXITCODE -ne 0) { throw "Falha ao fixar a revisão PRYX validada." }
 & $Vpy -m pip install -r (Join-Path $Plugin "requirements.txt")
+if ($LASTEXITCODE -ne 0) { throw "Falha ao instalar dependências PRYX." }
 & $Vpy -m pip install aiohttp
-if ($LASTEXITCODE -ne 0) { throw "Falha ao instalar dependências PRYX/gateway." }
+if ($LASTEXITCODE -ne 0) { throw "Falha ao instalar dependências do gateway." }
 
 $GatewaySource = Join-Path $Root "nash_comfyui_gateway.py"
 $GatewayRepo = Join-Path $PSScriptRoot "nash_comfyui_gateway.py"
