@@ -48,6 +48,10 @@ test("NASH frontend recovery integration is syntactically valid and wired to the
   const app = await readFile(resolve(root, "public/App.js"), "utf8");
   assert.doesNotThrow(() => new Script(app));
   assert.match(app, /\/api\/conversations/);
+  assert.match(app, /\/api\/assets/);
+  assert.match(app, /asset-upload-form/);
+  assert.match(html, /id="asset-library-title"/);
+  assert.match(workerSource, /NASH_R2/);
   assert.match(app, /conversation-history-load/);
   assert.match(app, /conversation-history-clear/);
   assert.match(app, /\/api\/evolution\/recover/);
