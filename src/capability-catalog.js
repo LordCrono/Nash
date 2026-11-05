@@ -145,6 +145,9 @@ export const NASH_CAPABILITY_CATALOG = groups.flatMap(group =>
 
 const CAPABILITY_EVIDENCE = {
   "intelligence.01": { code: ["src/index.js", "src/agent-orchestrator.js"], tests: ["tests/agent-integration.test.js"], note: "Chat com seleção, execução e retorno de ferramentas." },
+  "intelligence.02": { partial: true, code: ["src/core.js", "src/agent-orchestrator.js"], tests: ["tests/agent-orchestrator.test.js", "tests/force-delta.test.js"], note: "NASH Core oferece planejamento determinístico e orquestração; ainda não é um modelo neural próprio." },
+  "intelligence.07": { partial: true, code: ["public/App.js"], tests: ["tests/pwa.test.js"], note: "Reconhecimento de voz pelo Web Speech API do navegador; suporte depende do navegador e dispositivo." },
+  "intelligence.08": { partial: true, code: ["public/App.js"], tests: ["tests/pwa.test.js"], note: "Leitura por SpeechSynthesis do navegador; vozes e disponibilidade dependem do dispositivo." },
   "intelligence.03": { code: ["src/inference.js"], tests: ["tests/worker.test.js"], note: "Adaptadores e testes de provedores; credenciais e disponibilidade variam por ambiente." },
   "intelligence.04": { code: ["src/inference.js", "src/index.js"], tests: ["tests/worker.test.js"], note: "Roteamento e failover exercitados com provedores simulados." },
   "intelligence.10": { code: ["src/index.js", "src/agent-orchestrator.js"], tests: ["tests/agent-integration.test.js", "tests/worker.test.js"], note: "Conselho SWARM e síntese estruturada com execução segura de ferramentas." },
@@ -155,6 +158,7 @@ const CAPABILITY_EVIDENCE = {
   "development.01": { code: ["src/evolver.js", "src/tool-runtime.js"], tests: ["tests/force-delta.test.js"], note: "Auditoria reversa somente leitura de repositório autorizado." },
   "development.02": { code: ["src/evolver.js", "src/force-delta.js"], tests: ["tests/force-delta.test.js"], note: "Leitura e avaliação estruturada do código do repositório." },
   "development.09": { code: ["src/tool-registry.js", "src/tool-runtime.js"], tests: ["tests/worker.test.js"], note: "Registro de ferramentas, disponibilidade e despacho por contrato." },
+  "development.10": { partial: true, code: ["src/tool-registry.js", "src/mcp.js"], tests: ["tests/worker.test.js", "tests/mcp.test.js"], note: "Registro e conectores MCP existem; instalação dinâmica e ciclo de vida completo de extensões ainda não." },
   "development.12": { code: ["src/agent-orchestrator.js", ".github/workflows/nash-agent-tool-loop.yml"], tests: ["tests/agent-orchestrator.test.js", "tests/force-delta.test.js"], note: "Suíte automatizada executada em CI; não equivale a validação de produção." },
   "network-integrations.01": { code: ["src/network.js", "src/tool-runtime.js"], tests: ["tests/worker.test.js"], note: "Acesso HTTPS público com allowlist, limites e bloqueio de destinos não autorizados." },
   "files-productivity.08": { code: ["src/tool-registry.js", "src/tool-runtime.js"], tests: ["tests/worker.test.js"], note: "Biblioteca pessoal conectada por ferramentas de leitura; disponibilidade depende de R2." },
@@ -188,6 +192,7 @@ const CAPABILITY_EVIDENCE = {
   "compute.06": { code: ["src/compute.js", "src/index.js"], tests: ["tests/compute.test.js", "tests/worker.test.js"], note: "Failover entre dois executores ComfyUI independentes e saudáveis testado." },
   "compute.07": { code: ["src/compute.js", "src/index.js"], tests: ["tests/compute.test.js", "tests/worker.test.js"], note: "FLUX e ComfyUI compartilham fluxo de despacho e fallback." },
   "compute.09": { partial: true, code: ["src/memory.js", "src/index.js", "src/control-plane.js"], tests: ["tests/worker.test.js"], note: "Ledger de tarefas, tool-runs e auditoria de dispatch; métricas e tracing completos ainda não." },
+  "compute.10": { partial: true, code: ["src/index.js", "src/inference.js"], tests: ["tests/worker.test.js"], note: "Detecção de quotas e failover de provedores; painel de custos por tarefa e faturamento ainda não." },
   "compute.11": { code: ["src/memory.js", "src/index.js", "src/tool-runtime.js"], tests: ["tests/worker.test.js", "tests/agent-integration.test.js"], note: "Checkpoints duráveis em jobs e missões multi-etapas." },
   "compute.12": { code: ["src/compute.js", "src/index.js"], tests: ["tests/compute.test.js"], note: "Falha de executor detectada e redirecionamento para executor saudável ou FLUX testado." },
   "network-integrations.02": { partial: true, code: ["src/network.js"], tests: ["tests/network.test.js"], note: "Conector privado VPC e allowlist de portas implementados; depende de binding privado configurado." },
