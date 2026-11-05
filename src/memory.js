@@ -318,7 +318,7 @@ Limite: estudo e planejamento somente; nenhuma alteração de código, commit, P
             ...current,
             enabled: body.enabled,
             status: body.enabled ? "scheduled" : "disabled",
-            nextRunAt: body.enabled ? new Date(Date.now() + 1000).toISOString() : null,
+            nextRunAt: body.enabled ? new Date(Date.now() - 1000).toISOString() : null,
             lastError: null,
             version: current.version + 1,
           };
