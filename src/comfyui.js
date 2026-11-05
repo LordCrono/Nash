@@ -1,0 +1,98 @@
+const PRIVATE_HOST = /^(localhost|127(?:\.\d{1,3}){3}|10(?:\.\d{1,3}){3}|192\.168(?:\.\d{1,3}){2}|172\.(?:1[6-9]|2\d|3[01])(?:\.\d{1,3}){2}|\[::1\])$/i;
+const PROMPT_ID = /^[a-f0-9-]{16,80}$/i;
+const MAX_WORKFLOW_BYTES = 48000;
+
+export function normalizeComfyBase(value) {
+  if (typeof value !== "string" || !value.trim()) return null;
+  try {
+    const url = new URL(value.trim());
+    if (url.protocol !== "https:" || url.username || url.password || url.search || url.hash ||
+        PRIVATE_HOST.test(url.hostname) || !url.hostname.includes(".") ||
+        url.hostname.endsWith(".local") || url.hostname.endsWith(".internal")) return null;
+    return url.origin + url.pathname.replace(/\/+$/, "");
+  } catch {
+    return null;
+  }
+}
+
+function configured(env) {
+  return normalizeComfyBase(env.COMFYUI_BASE_URL) && typeof env.COMFYUI_API_TOKEN === "string" &&
+    env.COMFYUI_API_TOKEN.length >= 16;
+}
+
+function apiUrl(base, path) {
+  return new URL(path.replace(/^\/+/, ""), base.endsWith("/") ? base : base + "/");
+}
+
+async function comfyRequest(env, path, options = {}) {
+  if (!configured(env)) return { error: "ComfyUI não está configurado com endpoint HTTPS e token válidos.", status: 503 };
+  const base = normalizeComfyBase(env.COMFYUI_BASE_URL);
+  try {
+    const response = await fetch(apiUrl(base, path), {
+      ...options,
+      redirect: "manual",
+      headers: {
+        authorization: "Bearer " + env.COMFYUI_API_TOKEN,
+        ...(options.body ? { "content-type": "application/json" } : {}),
+        ...(options.headers || {}),
+      },
+      signal: AbortSignal.timeout(30000),
+    });
+    if (response.status >= 300 && response.status < 400) {
+      return { error: "ComfyUI tentou redirecionar a solicitação; redirecionamentos foram bloqueados.", status: 502 };
+    }
+    if (!response.ok) {
+      return { error: "ComfyUI recusou a solicitação ou está indisponível.", status: response.status === 429 ? 429 : 502 };
+    }
+    return { response };
+  } catch (error) {
+    return { error: "Não foi possível alcançar o endpoint ComfyUI configurado.", status: 502 };
+  }
+}
+
+export async function submitComfyWorkflow(env, workflow) {
+  if (!configured(env)) return { error: "ComfyUI não está configurado com endpoint HTTPS e token válidos.", status: 503 };
+  if (!workflow || typeof workflow !== "object" || Array.isArray(workflow)) {
+    return { error: "Workflow ComfyUI inválido.", status: 400 };
+  }
+  let serialized;
+  try { serialized = JSON.stringify(workflow); } catch {
+    return { error: "Workflow ComfyUI inválido.", status: 400 };
+  }
+  if (new TextEncoder().encode(serialized).byteLength > MAX_WORKFLOW_BYTES ||
+      Object.keys(workflow).length === 0 || Object.keys(workflow).length > 500) {
+    return { error: "Workflow vazio ou acima do limite de 48 KB.", status: 400 };
+  }
+  const result = await comfyRequest(env, "prompt", { method: "POST", body: JSON.stringify({ prompt: workflow }) });
+  if (result.error) return result;
+  let data;
+  try { data = await result.response.json(); } catch {
+    return { error: "ComfyUI retornou uma resposta inválida.", status: 502 };
+  }
+  if (typeof data.prompt_id !== "string" || !PROMPT_ID.test(data.prompt_id)) {
+    return { error: "ComfyUI não retornou um identificador de tarefa válido.", status: 502 };
+  }
+  return { promptId: data.prompt_id, number: Number.isSafeInteger(data.number) ? data.number : null, state: "submitted" };
+}
+
+export async function getComfyHistory(env, promptId) {
+  if (typeof promptId !== "string" || !PROMPT_ID.test(promptId)) {
+    return { error: "Identificador de tarefa ComfyUI inválido.", status: 400 };
+  }
+  const result = await comfyRequest(env, "history/" + encodeURIComponent(promptId), { method: "GET" });
+  if (result.error) return result;
+  let data;
+  try { data = await result.response.json(); } catch {
+    return { error: "ComfyUI retornou um histórico inválido.", status: 502 };
+  }
+  const item = data?.[promptId];
+  if (!item || typeof item !== "object") return { promptId, state: "pending", outputs: [] };
+  const outputs = Object.values(item.outputs || {}).flatMap(output =>
+    [...(output.images || []), ...(output.gifs || []), ...(output.videos || [])]
+      .filter(file => file && typeof file.filename === "string" &&
+        file.filename.length <= 240 && !file.filename.includes("/") && !file.filename.includes("\\") &&
+        typeof file.type === "string" && ["output", "temp"].includes(file.type))
+      .map(file => ({ filename: file.filename, subfolder: typeof file.subfolder === "string" ? file.subfolder.slice(0, 240) : "", type: file.type }))
+  ).slice(0, 30);
+  return { promptId, state: "completed", outputs };
+}
