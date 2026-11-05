@@ -637,3 +637,26 @@ footer { opacity: .82; }
 @media (prefers-reduced-motion: reduce) {
   button, .image-result a, .advanced-tools > summary { transition: none; }
 }
+
+
+/* Central de capacidades em tabela: leitura clara no desktop e rolagem no iPhone */
+.capability-links { display:flex; flex-wrap:wrap; align-items:center; gap:10px; margin:10px 0 14px; font-size:13px; }
+.capability-links a { color:var(--accent-light); font-weight:700; text-decoration:none; }
+.capability-links span { color:var(--muted); line-height:1.45; }
+#capability-grid { width:100%; overflow-x:auto; border:1px solid var(--border); border-radius:12px; }
+.capability-table { width:100%; min-width:560px; border-collapse:collapse; text-align:left; font-size:13px; }
+.capability-table th, .capability-table td { padding:11px 12px; border-bottom:1px solid rgba(183,160,255,.12); vertical-align:top; }
+.capability-table thead th { position:sticky; top:0; background:#211b32; color:var(--accent-light); font-size:12px; letter-spacing:.04em; }
+.capability-table tbody th[scope="row"] { width:27%; color:var(--text); font-weight:650; }
+.capability-table td { color:var(--muted); line-height:1.45; }
+.capability-table .capability-section-row th { padding:10px 12px; background:rgba(183,160,255,.09); color:var(--accent-light); font-size:12px; text-transform:uppercase; letter-spacing:.08em; }
+.capability-state { display:inline-block; padding:5px 8px; border:1px solid var(--border); border-radius:8px; white-space:normal; font-size:11px; font-weight:700; }
+.capability-state[data-state="ready"] { color:#a7e6c0; border-color:#386b50; background:rgba(56,107,80,.15); }
+.capability-state[data-state="limited"] { color:#f0d18b; border-color:#80652d; background:rgba(128,101,45,.13); }
+.capability-state[data-state="missing"] { color:#e5a3a3; border-color:#754747; background:rgba(117,71,71,.12); }
+.capability-state[data-state="unknown"] { color:#c5bfd4; }
+@media(max-width:600px) {
+  .capability-table { min-width:520px; font-size:12px; }
+  .capability-table th, .capability-table td { padding:10px 9px; }
+  .capability-links { align-items:flex-start; flex-direction:column; }
+}

@@ -8,6 +8,8 @@ on:
       - feat/deepseek-provider
       - feat/nash-oidc-evolution
       - feat/nash-multi-model-council
+      - feat/nash-interface-capability-table-v1
+      - integration/nash-iphone-test-v1
       - "nash/evolution/**"
   pull_request:
     branches:
@@ -17,6 +19,8 @@ on:
       - feat/nash-actions-evolver
       - feat/nash-oidc-evolution
       - feat/nash-multi-model-council
+      - feat/nash-interface-capability-table-v1
+      - integration/nash-iphone-test-v1
   workflow_dispatch:
 
 permissions:
