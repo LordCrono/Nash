@@ -14,6 +14,7 @@ on:
       - feat/nash-authorized-network-layer
       - feat/nash-authorized-network-layer-v2
       - feat/nash-agent-tool-loop
+      - feat/nash-audit-catalog-79
       - feat/nash-r2-storage-runtime-v1
       - feat/nash-partial-capabilities-repair
   workflow_dispatch:
