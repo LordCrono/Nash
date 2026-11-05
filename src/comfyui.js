@@ -164,3 +164,22 @@ export async function getComfyOutput(env, file) {
     return { error: "Não foi possível recuperar a imagem do ComfyUI.", status: 502 };
   }
 }
+
+
+export function buildComfyTxt2ImgWorkflow(prompt, checkpoint) {
+  if (typeof prompt !== "string" || !prompt.trim() || prompt.length > 2048 ||
+      typeof checkpoint !== "string" || !checkpoint.trim() || checkpoint.length > 200) return null;
+  return {
+    "1": { class_type: "CheckpointLoaderSimple", inputs: { ckpt_name: checkpoint.trim() } },
+    "2": { class_type: "CLIPTextEncode", inputs: { text: prompt.trim(), clip: ["1", 1] } },
+    "3": { class_type: "CLIPTextEncode", inputs: { text: "low quality, blurry, malformed, watermark", clip: ["1", 1] } },
+    "4": { class_type: "EmptyLatentImage", inputs: { width: 1024, height: 1024, batch_size: 1 } },
+    "5": { class_type: "KSampler", inputs: {
+      seed: Date.now() % 4294967295, steps: 20, cfg: 7, sampler_name: "euler",
+      scheduler: "normal", denoise: 1, model: ["1", 0], positive: ["2", 0],
+      negative: ["3", 0], latent_image: ["4", 0]
+    } },
+    "6": { class_type: "VAEDecode", inputs: { samples: ["5", 0], vae: ["1", 2] } },
+    "7": { class_type: "SaveImage", inputs: { filename_prefix: "NASH", images: ["6", 0] } }
+  };
+}
