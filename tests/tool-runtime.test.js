@@ -7,6 +7,8 @@ test("tool contracts reject malformed and oversized inputs", () => {
   assert.equal(validateToolRequest({ toolId: "core.plan", input: { command: "" } }).valid, false);
   assert.equal(validateToolRequest({ toolId: "core.plan", input: { command: "x".repeat(4001) } }).valid, false);
   assert.equal(validateToolRequest({ toolId: "compute.inspect", input: { unexpected: true } }).valid, false);
+  assert.equal(validateToolRequest({ toolId: "comfyui.generate", input: { prompt: "cover" } }).valid, false);
+  assert.equal(validateToolRequest({ toolId: "comfyui.generate", input: { prompt: "cover", confirmed: true } }).valid, true);
 });
 
 test("central dispatcher executes the safe Core planning contract and normalizes output", async () => {
@@ -44,9 +46,9 @@ test("central dispatcher executes compute inspection and reports executor failur
   assert.doesNotMatch(JSON.stringify(failed), /secret/);
 });
 
-test("creative tools remain explicitly unsupported until connected to the central executor", async () => {
+test("unknown creative tools remain explicitly unsupported until an executor is registered", async () => {
   const result = await dispatchTool(
-    { toolId: "image.generate", input: { prompt: "abstract cover art" } },
+    { toolId: "video.generate", input: { prompt: "abstract video" } },
     { env: {}, buildNashPlan: () => ({}), probeComputePlan: async () => ({}) },
   );
   assert.equal(result.status, "unsupported");
@@ -60,4 +62,20 @@ test("normalized tool results always expose the shared envelope", () => {
     startedAt: "2026-01-01T00:00:00.000Z", completedAt: "2026-01-01T00:00:01.000Z",
   });
   assert.deepEqual(Object.keys(result), ["contractVersion", "runId", "toolId", "status", "output", "error", "timestamps"]);
+});
+
+test("image.generate invokes FLUX and returns a real image payload envelope", async () => {
+  let model = "";
+  const result = await dispatchTool(
+    { toolId: "image.generate", input: { prompt: "abstract cover art", engine: "auto" } },
+    {
+      env: { AI: { run: async (name, input) => { model = name; assert.equal(input.prompt, "abstract cover art"); return { image: "aGVsbG8=" }; } } },
+      buildNashPlan: () => ({}),
+      probeComputePlan: async () => ({}),
+    },
+  );
+  assert.equal(result.status, "completed");
+  assert.equal(model, "@cf/black-forest-labs/flux-1-schnell");
+  assert.equal(result.output.executor, "cloudflare-workers-ai");
+  assert.equal(result.output.dataUri, "data:image/jpeg;base64,aGVsbG8=");
 });
