@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { listAssets, normalizeAssetMime, normalizeAssetName, putAsset, readAsset, removeAsset } from "../src/assets.js";
+import { listAssets, normalizeAssetMime, normalizeAssetName, putAsset, readAssetBytes, readAsset, removeAsset } from "../src/assets.js";
 
 function bucketMock() {
   const objects = new Map();
@@ -77,4 +77,12 @@ test("R2 adapter reports missing bucket instead of simulating storage", async ()
   assert.equal((await listAssets(null)).status, 503);
   assert.equal((await readAsset(null, "123e4567-e89b-42d3-a456-426614174000")).status, 503);
   assert.equal((await removeAsset(null, "123e4567-e89b-42d3-a456-426614174000")).status, 503);
+});
+
+test("R2 upload body reader enforces size while streaming", async () => {
+  const request = new Request("https://nash.example/upload", { method: "POST", body: new Uint8Array([1, 2, 3]) });
+  const read = await readAssetBytes(request);
+  assert.deepEqual([...read.bytes], [1, 2, 3]);
+  const empty = await readAssetBytes(new Request("https://nash.example/upload", { method: "POST" }));
+  assert.equal(empty.status, 413);
 });
