@@ -1572,7 +1572,6 @@ export default {
         error: quotaExhausted
           ? "A cota diária gratuita do Cloudflare Workers AI foi atingida. Aguarde a renovação da cota ou conecte outro provedor autorizado."
           : "Não foi possível obter uma resposta da IA agora. Verifique a configuração e tente novamente.",
-        ...(diagnostic ? { diagnostic } : {}),
       }, 502);
     }
   },
