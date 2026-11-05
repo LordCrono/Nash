@@ -1,5 +1,18 @@
-const PRIVATE_HOST = /^(localhost|127(?:\.\d{1,3}){3}|10(?:\.\d{1,3}){3}|192\.168(?:\.\d{1,3}){2}|172\.(?:1[6-9]|2\d|3[01])(?:\.\d{1,3}){2}|\[::1\])$/i;
 const PROMPT_ID = /^[a-f0-9-]{16,80}$/i;
+function unsafeHost(hostname) {
+  const host = hostname.toLowerCase().replace(/^\[|\]$/g, "");
+  if (!host.includes(".") || host.includes(":") ||
+      ["localhost", "local", "internal", "test", "invalid"].some(suffix => host === suffix || host.endsWith("." + suffix))) return true;
+  const octets = host.split(".");
+  if (octets.length === 4 && octets.every(part => /^\d{1,3}$/.test(part) && Number(part) <= 255)) {
+    const [a, b] = octets.map(Number);
+    return a === 0 || a === 10 || a === 127 || a >= 224 ||
+      (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31) ||
+      (a === 192 && b === 168) || (a === 100 && b >= 64 && b <= 127) ||
+      (a === 198 && [18, 19].includes(b));
+  }
+  return false;
+}
 const MAX_WORKFLOW_BYTES = 48000;
 
 export function normalizeComfyBase(value) {
