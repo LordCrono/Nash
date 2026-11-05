@@ -287,9 +287,7 @@ export async function dispatchTool(request, { env, buildNashPlan, probeComputePl
           if (!["queued", "running", "retrying"].includes(job.status)) throw new Error("Somente tarefas pendentes ou em execução podem ser canceladas.");
           status = "cancelled";
         } else {
-          if (job.status !== "failed") throw new Error("Somente tarefas com falha podem ser retomadas.");
-          const failureText = JSON.stringify({ error: job.error, checkpoint: job.checkpoint }).toLowerCase();
-          if (/quota|cota|allocation|429|rate.?limit/.test(failureText)) throw new Error("Retomada bloqueada: a tarefa falhou por limite de quota. Aguarde a renovação ou ajuste um provedor autorizado.");
+          if (!["failed", "blocked"].includes(job.status)) throw new Error("Somente tarefas bloqueadas ou com falha podem ser retomadas.");
           status = "retrying";
         }
         const response = await queueStub.fetch("https://nash-memory.internal/jobs", {
