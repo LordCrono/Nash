@@ -47,7 +47,7 @@ test("Cloudflare serves only the dedicated public directory", async () => {
 test("NASH frontend recovery integration is syntactically valid and wired to the recovery API", async () => {
   const app = await readFile(resolve(root, "public/App.js"), "utf8");
   assert.doesNotThrow(() => new Script(app));
-  assert.match(app, /\/api\/evolution\/recover/);
+  assert.match(app, /\/api\/conversations/);\n  assert.match(app, /conversation-history-load/);\n  assert.match(app, /conversation-history-clear/);\n  assert.match(app, /\/api\/evolution\/recover/);
   assert.match(app, /requestEvolutionRecovery\("evolution_execute"/);
   assert.match(app, /requestEvolutionRecovery\("evolution_propose"/);
 });
