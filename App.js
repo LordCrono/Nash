@@ -20,8 +20,13 @@ document.addEventListener("DOMContentLoaded", () => {
   }
   function addImage(dataUri, alt = "Imagem gerada pelo NASH") {
     if (typeof dataUri !== "string" || !dataUri.startsWith("data:image/")) return;
+    const media = document.createElement("div"); media.className = "generated-media";
     const image = document.createElement("img"); image.src = dataUri; image.alt = alt;
-    image.loading = "lazy"; image.className = "nash-generated-image"; messages.appendChild(image);
+    image.loading = "lazy"; image.className = "nash-generated-image";
+    const download = document.createElement("a"); download.href = dataUri;
+    download.download = "nash-image.jpg"; download.textContent = "Salvar imagem";
+    download.className = "generated-download";
+    media.append(image, download); messages.appendChild(media);
     messages.scrollTop = messages.scrollHeight;
   }
   function addMessage(content, role) {
