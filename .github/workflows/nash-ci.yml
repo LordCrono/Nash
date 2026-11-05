@@ -53,11 +53,14 @@ jobs:
       - name: Validate PowerShell setup scripts
         shell: pwsh
         run: |
-          $tokens = $null
-          $errors = $null
-          [System.Management.Automation.Language.Parser]::ParseFile("scripts/setup-nash-comfyui.ps1", [ref]$tokens, [ref]$errors) | Out-Null
-          [System.Management.Automation.Language.Parser]::ParseFile("scripts/stop-nash-comfyui.ps1", [ref]$tokens, [ref]$errors) | Out-Null
-          if ($errors.Count -gt 0) { $errors | Format-List; exit 1 }
+          $allErrors = @()
+          foreach ($file in @("scripts/setup-nash-comfyui.ps1", "scripts/stop-nash-comfyui.ps1")) {
+            $tokens = $null
+            $fileErrors = $null
+            [System.Management.Automation.Language.Parser]::ParseFile($file, [ref]$tokens, [ref]$fileErrors) | Out-Null
+            if ($fileErrors) { $allErrors += $fileErrors }
+          }
+          if ($allErrors.Count -gt 0) { $allErrors | Format-List; exit 1 }
 
       - name: Install dependencies
         run: npm install --no-audit --no-fund
