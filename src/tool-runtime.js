@@ -44,11 +44,11 @@ export function validateToolRequest(value) {
       return { valid: false, error: "core.plan exige command com até 4.000 caracteres." };
     }
   } else if (value.toolId === "delta.plan") {
-    if (!["direct", "reverse", "inverse"].includes(input.mode) || typeof input.objective !== "string" || !input.objective.trim() || input.objective.length > 500) {
+    if (Object.keys(input).some(key => !["mode", "objective"].includes(key)) || !["direct", "reverse", "inverse"].includes(input.mode) || typeof input.objective !== "string" || !input.objective.trim() || input.objective.length > 500) {
       return { valid: false, error: "delta.plan exige mode direct/reverse/inverse e objective com até 500 caracteres." };
     }
   } else if (value.toolId === "delta.audit") {
-    if (typeof input.focus !== "string" || !input.focus.trim() || input.focus.length > 500) {
+    if (Object.keys(input).some(key => key !== "focus") || typeof input.focus !== "string" || !input.focus.trim() || input.focus.length > 500) {
       return { valid: false, error: "delta.audit exige focus com até 500 caracteres." };
     }
   } else if (value.toolId === "compute.inspect") {
