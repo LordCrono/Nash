@@ -2,6 +2,7 @@ import { fetchAuthorizedNetwork, networkConfiguration } from "./network.js";
 import { buildToolRegistry } from "./tool-registry.js";
 import { buildNashArsenal } from "./arsenal.js";
 import { dispatchTool } from "./tool-runtime.js";
+import { buildNashCapabilityPrompt, getNashCapabilityCatalog } from "./capability-catalog.js";
 import { ASSET_LIMIT_BYTES, listAssets, normalizeAssetMime, readAssetBytes, normalizeAssetName, putAsset, readAsset, removeAsset } from "./assets.js";
 import { buildComfyTxt2ImgWorkflow, getComfyHistory, getComfyHiggsfieldStatus, getComfyOutput, normalizeComfyBase, submitComfyWorkflow } from "./comfyui.js";
 import { inspectRepository, proposeRepositoryChange, proposeFromSnapshot, applyRepositoryProposal, redactSecrets, evaluateStudyReport } from "./evolver.js";
@@ -347,6 +348,13 @@ export default {
       if (!(await validSession(request, env.NASH_SESSION_SECRET))) return json({ error: "Sessão expirada. Entre novamente." }, 401);
       const computePlan = await probeComputePlan(env);
       return json(buildNashArsenal(env, computePlan));
+    }
+
+    if (url.pathname === "/api/catalog") {
+      if (request.method !== "GET") return json({ error: "Método não permitido." }, 405);
+      if (!configured(env)) return json({ error: "Autenticação ainda não está configurada neste ambiente." }, 503);
+      if (!(await validSession(request, env.NASH_SESSION_SECRET))) return json({ error: "Sessão expirada. Entre novamente." }, 401);
+      return json(getNashCapabilityCatalog());
     }
 
     if (url.pathname === "/api/network/status") {
@@ -1710,7 +1718,7 @@ export default {
     if (provider !== "swarm" && provider !== "cloudflare" && !PROVIDER_CONFIG[provider]) return json({ error: "Provedor inválido." }, 400);
     try {
       const memoryContext = await buildSystemPrompt(env);
-      const systemPrompt = memoryContext.prompt;
+      const systemPrompt = memoryContext.prompt + "\n\n" + buildNashCapabilityPrompt();
       if (provider === "swarm") {
         const result = await runNashSwarm(messages, env, systemPrompt, googleSearch, selectedSwarmAgents);
         if (result.error) return json({ error: result.error, ...(result.agents ? { agents: result.agents } : {}) }, result.status || 502);
