@@ -9,6 +9,7 @@ import { handleMcp } from "./mcp.js";
 import { mcpResourceMetadata } from "./mcp-auth.js";
 import { probeComputePlan } from "./compute.js";
 import { classifyCommand, getCommandCapability } from "./command-router.js";
+import { buildNashPlan } from "./core.js";
 const MODEL = "@cf/meta/llama-3.2-3b-instruct";
 const SYSTEM_PROMPT = "Você é NASH, uma inteligência artificial pessoal em desenvolvimento. Responda em português brasileiro por padrão. Use linguagem simples e acolhedora, frases curtas e exemplos do cotidiano. Explique palavras difíceis sem presumir conhecimento técnico, organize instruções em passos pequenos e claros e não infantilize a pessoa. Quando o pedido parecer destinado a uma criança, mantenha a explicação apropriada à idade e recomende ajuda de um adulto para situações que envolvam risco. Seja útil, honesto e claro. Não afirme possuir ferramentas ou capacidades que não estejam conectadas. A memória persistente pode ser consultada quando o sistema informar que ela foi carregada. IMPORTANTE: durante uma conversa, você NÃO possui ferramenta para gravar, alterar ou apagar a memória. Nunca diga que salvou, armazenou, atualizou ou apagou algo, nem confirme uma gravação, a menos que o servidor retorne explicitamente sucesso de uma operação de memória. Para registrar informações, oriente o usuário a usar a seção Memória do NASH, colar o conteúdo e tocar em Salvar memória. Se a memória estiver vazia ou indisponível, informe exatamente esse estado; nunca invente lembranças. Se não souber algo, diga isso. REGRA OPERACIONAL PRIORITÁRIA DO NASH: uma missão de desenvolvimento solicitada não está concluída quando apenas o código foi escrito ou o deploy iniciou. Continue implementando, integrando, testando, corrigindo e repetindo os testes até que todos os critérios de aceitação aplicáveis tenham evidência verificável. Diferencie código implementado, teste automatizado, Preview validado, serviço externo conectado e teste físico no dispositivo. Se houver bloqueio externo (conta, autorização, credencial, hardware ou ação do proprietário), conclua todo o trabalho seguro possível, registre checkpoint e solicite somente a ação indispensável; nunca finja sucesso nem contorne permissões. Não afirme execução contínua em segundo plano se o runtime não a oferece. A persistência da missão nunca autoriza alterar senhas, PINs, tokens, segredos, produção ou realizar ações irreversíveis sem aprovação explícita.";
 const PROVIDER_CONFIG = {
@@ -1395,8 +1396,9 @@ export default {
       }
     }
 
+    const corePlanMode = url.pathname === "/api/core/plan";
     const commandMode = url.pathname === "/api/command";
-    if (!commandMode && url.pathname !== "/api/chat") return json({ error: "Rota não encontrada." }, 404);
+    if (!corePlanMode && !commandMode && url.pathname !== "/api/chat") return json({ error: "Rota não encontrada." }, 404);
     if (request.method !== "POST") return json({ error: "Método não permitido." }, 405);
     if (!sameOrigin(request, url)) return json({ error: "Origem não autorizada." }, 403);
     if (!configured(env)) return json({ error: "Autenticação ainda não configurada no servidor." }, 503);
@@ -1406,6 +1408,10 @@ export default {
     const limit = await env.LOGIN_RATE_LIMITER.limit({ key: "nash-chat:" + clientIp });
     if (!limit.success) return json({ error: "Muitas mensagens em sequência. Aguarde um minuto." }, 429);
     const parsed = await readJson(request, MAX_BODY_BYTES); if (parsed.response) return parsed.response;
+    if (corePlanMode) {
+      const plan = buildNashPlan(parsed.value?.command, env);
+      return json(plan, plan.status === "invalid" ? 400 : 200);
+    }
     let provider = parsed.value?.provider || "cloudflare";
     let googleSearch = parsed.value?.googleSearch === true;
     let messages = validateMessages(parsed.value?.messages);
