@@ -194,6 +194,26 @@
             <figcaption><a id="image-download" class="evolver-button" download="nash-image.jpg">Baixar imagem</a> <button id="image-share" class="evolver-button" type="button">Compartilhar / Salvar no iPhone</button></figcaption>
           </figure>
         </section>
+        <section class="evolver-panel video-studio-panel" aria-labelledby="video-studio-title">
+          <div class="evolver-heading">
+            <div><p class="eyebrow">NASH STUDIO · VÍDEO</p><h2 id="video-studio-title">Estúdio de vídeos</h2></div>
+            <span class="evolver-status">COMFYUI / HIGGSFIELD</span>
+          </div>
+          <p class="evolver-description">Importe um workflow ComfyUI no formato API contendo um nó de vídeo (por exemplo, PRYX Higgsfield). No prompt, use o marcador <code>{{NASH_PROMPT}}</code> no campo de texto que deseja preencher. Configure referências e modelos no workflow antes de exportar. O workflow deve estar no formato API, não no formato visual padrão.</p>
+          <form id="video-workflow-form" class="task-form">
+            <label class="provider-label" for="video-workflow-file">Workflow API (.json)</label>
+            <input id="video-workflow-file" type="file" accept="application/json,.json" required>
+            <label class="provider-label" for="video-prompt">Prompt do vídeo</label>
+            <textarea id="video-prompt" rows="3" maxlength="4000" placeholder="Descreva o vídeo que deseja gerar..." required></textarea>
+            <label class="research-toggle" for="video-approve">
+              <input id="video-approve" type="checkbox" required>
+              <span>Autorizo executar este workflow. Ele pode gerar custos conforme os nós e modelos selecionados.</span>
+            </label>
+            <button id="video-run" class="evolver-button" type="submit">🎬 Executar workflow de vídeo</button>
+          </form>
+          <p id="video-status" class="evolver-description" role="status" aria-live="polite">Aguardando workflow ComfyUI no formato API.</p>
+          <div id="video-result" class="task-list"></div>
+        </section>
         <section class="evolver-panel asset-library-panel" aria-labelledby="asset-library-title">
           <div class="evolver-heading">
             <div><p class="eyebrow">NASH CORE · ARQUIVOS</p><h2 id="asset-library-title">Biblioteca permanente</h2></div>
