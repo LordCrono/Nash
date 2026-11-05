@@ -10,7 +10,7 @@ export const NASH_CONTINUOUS_EXECUTION_POLICY = [
   "8. Para objetivos extensos, processe lotes limitados e persistentes; cada lote deve terminar em checkpoint retomável. Não confunda limite de uma chamada com conclusão da missão.",
   "9. Continue enquanto houver etapas executáveis e orçamento/limites seguros. Não finalize só porque um lote acabou; informe o checkpoint e solicite continuação apenas quando o runtime exigir nova chamada.",
   "10. Nunca alegue execução em segundo plano ou continuidade entre sessões sem um worker/fila persistente realmente ativo."
-].join("\\n");
+].join("\n");
 
 export function getNextMissionStep(steps) {
   if (!Array.isArray(steps) || !steps.length) return { status: "invalid", reason: "A missão precisa conter etapas." };
@@ -27,7 +27,7 @@ export function getNextMissionStep(steps) {
 
 export function canAdvanceMission(steps, completedIndex, evidenceVerified = false) {
   if (!Array.isArray(steps) || !Number.isInteger(completedIndex) || completedIndex < 0 || completedIndex >= steps.length) return false;
-  if (!evidenceVerified) return false;
+  if (!evidenceVerified || !["verified", "completed"].includes(steps[completedIndex]?.status)) return false;
   if (steps.slice(0, completedIndex).some(step => !["verified", "completed"].includes(step?.status))) return false;
   return true;
 }
