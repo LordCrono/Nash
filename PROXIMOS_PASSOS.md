@@ -1,60 +1,66 @@
 # NASH — Próximos Passos e Continuidade
 
-## Estado confirmado do projeto
+## Estado confirmado em 05/11/2026
 
-- Repositório privado: `LordCrono/Nash`.
-- Branch de trabalho: `feat/session-auth`.
-- A branch `main` permanece preservada; não foi usada para estas alterações.
-- Worker Cloudflare existente: `nash`.
-- Backend: autenticação por sessão e rota de conversa com Workers AI implementadas na branch de trabalho.
-- Interface: login, chat e logout conectados à API.
-- Testes: suíte automatizada executada com sucesso no GitHub Actions em 04/11/2026.
-- Publicação: ainda não confirmada. O workflow termina com sucesso mesmo quando as credenciais não estão configuradas, pois nesse caso pula explicitamente as etapas de deploy e secrets.
-- Memória persistente, ferramentas externas e autonomia em segundo plano: ainda não implementadas.
+- Repositório: `LordCrono/Nash`.
+- Branch atual de trabalho: `feat/nash-agent-tool-loop`.
+- Pull Request: [#48 — Agent Tool Loop](https://github.com/LordCrono/Nash/pull/48), aberto como Draft, base `feat/nash-capability-catalog-delta`/camada anterior de rede autorizada.
+- Nenhum merge em produção foi realizado.
+- Preview isolado Cloudflare publicado e validado por smoke test: https://7f5e7e9c-nash.craftg131.workers.dev
+- Workflow Preview: [run 42100836608](https://github.com/LordCrono/Nash/actions/runs/42100836608), `completed / success`.
+- Suíte automatizada: **322 testes, 322 aprovados, 0 falhas** no commit `c0dbf946c271f4a488992a8a72b3a7306fe5a7d7`.
+- Workflows `NASH Agent Tool Loop Tests` e `NASH Pull Request Validation`: sucesso.
+- O Preview validou health, autenticação, PWA, memória persistente entre sessões, catálogo com 79 capacidades, registro de ferramentas, rede HTTPS pública autorizada, Compute Manager, fila durável e R2 quando configurado.
+- A validação real de FLUX, SWARM e execução de tarefas foi bloqueada por cotas/ausência de provedores externos configurados. Não contornar cotas.
 
-## O que já foi preparado
+## Núcleo já implementado nesta branch
 
-- Autenticação por cookie HttpOnly, Secure e SameSite=Strict, com validade de 8 horas.
-- Validação de origem, método, formato, tamanho e histórico de mensagens.
-- Rate limit para tentativas de login.
-- Cabeçalhos de segurança e Content Security Policy.
-- Documentação de arquitetura, plano de evolução e teste de Preview.
-- Workflow de GitHub Actions para testes e Preview isolado, sem publicar em produção.
-- Segredo de sessão gerado criptograficamente durante cada publicação do Preview.
+1. Ciclo de agente: decisão estruturada -> ferramenta autorizada -> execução -> retorno ao modelo -> continuação.
+2. SWARM com protocolo de decisão e ferramentas seguras.
+3. Missões multi-etapas, checkpoints e retomada.
+4. Fila durável de tarefas com criar, listar, cancelar e retomar.
+5. Biblioteca R2 com listagem, leitura de metadados, criação e leitura de documentos de texto.
+6. Conversão CSV <-> JSON e Markdown <-> texto simples; original preservado.
+7. Força Delta com planejamento, engenharia reversa/auditoria somente leitura e avaliação de evidências.
+8. Catálogo mestre de 79 capacidades no contexto do agente e endpoint autenticado.
+9. Rede pública HTTPS com allowlist, limites de resposta, timeout e bloqueio de redirects.
+10. Preview workflow habilitado para a branch atual e smoke tests para catálogo/ferramentas.
 
-## Próxima ação humana necessária
+## Auditoria honesta das 79 capacidades
 
-Configurar os três GitHub Actions repository secrets em:
+- **44/79** com código e testes automatizados associados: `implemented_awaiting_runtime_validation`.
+- **25/79** com implementação parcial: `in_development`.
+- **10/79** ainda sem evidência suficiente: `needs_audit`.
+- **0/79** marcadas como runtime totalmente validado no catálogo. O smoke test do Preview valida apenas os fluxos que executa explicitamente.
 
-https://github.com/LordCrono/Nash/settings/secrets/actions
+Os 10 IDs que ainda exigem auditoria/implementação são:
+- `memory-autonomy.11` — agendamento recorrente.
+- `memory-autonomy.12` — notificações e alertas persistentes.
+- `development.11` — execução sandbox.
+- `compute.03` — integração operacional com Google Colab.
+- `compute.08` — backup e restauração.
+- `network-integrations.04` — execução de tarefas em sites.
+- `files-productivity.05` — análise de PDFs.
+- `files-productivity.07` — análise de imagens/projetos.
+- `control-automation.01` — controle de navegador.
+- `control-automation.02` — controle autorizado de sistema/aplicativos.
 
-| Nome exato | Valor |
-|---|---|
-| `CLOUDFLARE_API_TOKEN` | Token de conta Cloudflare com permissão Editor limitada ao Worker existente `nash` |
-| `CLOUDFLARE_ACCOUNT_ID` | ID da conta Cloudflare já registrado no guia privado de deployment |
-| `NASH_LOGIN_PASSWORD` | Senha exclusiva, com pelo menos 12 caracteres |
+## Próximos passos técnicos
 
-Não envie o token ou a senha pelo chat. Não use Global API Key nem conceda Admin. O guia detalhado está em `DEPLOYMENT.md`.
+1. Auditar cada uma das 10 capacidades acima no código e nos bindings existentes; implementar somente quando houver caminho real, seguro e testável.
+2. Completar as 25 capacidades parciais com ferramentas executáveis, tratamento de erros e testes.
+3. Revalidar as 44 capacidades com evidência de runtime no Preview, separando indisponibilidade por quota de defeito de implementação.
+4. Quando houver provedor autorizado e cota disponível, testar o ciclo completo de agente em runtime, não apenas os mocks.
+5. Validar a interface no navegador e em iPhone/Android.
+6. Atualizar este arquivo e `REGISTRO_SESSOES.md` após cada etapa.
+7. Manter o PR #48 Draft enquanto houver falhas de runtime ou capacidades críticas pendentes. Não mesclar nem publicar em produção sem autorização específica.
 
-Depois de salvar os três secrets, execute o workflow **NASH preview** manualmente na branch `feat/session-auth` ou faça um novo push. A URL real deve ser obtida no resumo da execução; não reutilize URLs antigas como se fossem a nova publicação.
+## Limites operacionais
 
-## Próxima sequência técnica após o Preview
+- Não burlar limites/cotas, não rotacionar contas para contorná-los e não expor segredos.
+- Não presumir acesso ao Colab, navegador ou sistema operacional sem integração e permissões reais.
+- Não marcar capacidade como concluída apenas por existir no catálogo, prompt ou interface.
+- Não declarar NASH finalizado enquanto o ciclo missão -> escolha de ferramenta -> execução -> verificação -> entrega não estiver validado em ambiente real e as capacidades prometidas não tiverem estado honesto.
+- O assistente não continua executando em segundo plano depois que a sessão de trabalho termina; retomar a partir deste checkpoint.
 
-1. Confirmar que o deploy realmente ocorreu e localizar a URL gerada.
-2. Abrir a página e verificar carregamento de CSS/JS e ausência de bloqueios pela CSP.
-3. Conferir `/api/health` sem expor informações sensíveis.
-4. Testar login, persistência da sessão após recarregar, conversa, erro de IA e logout.
-5. Confirmar bindings Workers AI e rate limiter no Preview.
-6. Fazer uma conversa real em português e avaliar qualidade, latência e limites.
-7. Só então planejar memória persistente. Não adicionar banco de dados antes de validar a necessidade e o custo.
-
-## Protocolo de retomada
-
-1. Ler este arquivo e `docs/PLANO_DE_EVOLUCAO.md`.
-2. Conferir a branch e o último commit no GitHub.
-3. Conferir o último workflow e distinguir teste, deploy pulado e deploy real.
-4. Não presumir que build ou teste simulado prova funcionamento no Cloudflare.
-5. Preservar `main`; não publicar em produção sem aprovação.
-6. Registrar alterações, resultados e limitações em `REGISTRO_SESSOES.md`.
-
-Última revisão: 04/11/2026.
+Última revisão: 05/11/2026.
