@@ -214,6 +214,7 @@ test("DeepSeek Chat Completions adapter uses bearer auth and parses the selected
     model: "deepseek-flash",
     provider: "deepseek",
     memory: { state: "unavailable", reason: "binding_missing" },
+    conversationArchive: { state: "unavailable" },
   });
   assert.equal(requestBody.model, "deepseek-flash");
   assert.match(requestBody.messages[0].content, /Você é NASH/);
@@ -243,6 +244,7 @@ test("Gemini Interactions adapter separates system instructions and parses model
     model: "gemini-3.8-flash",
     provider: "gemini",
     memory: { state: "unavailable", reason: "binding_missing" },
+    conversationArchive: { state: "unavailable" },
   });
   assert.match(requestBody.system_instruction, /Você é NASH/);
   assert.equal(requestBody.input, "Usuário: Olá, NASH!");
@@ -320,6 +322,7 @@ test("OpenAI Responses adapter uses instructions, stateless storage, and output_
     model: "gpt-6-astra",
     provider: "openai",
     memory: { state: "unavailable", reason: "binding_missing" },
+    conversationArchive: { state: "unavailable" },
   });
   assert.equal(requestBody.model, "gpt-6-astra");
   assert.match(requestBody.instructions, /Você é NASH/);
@@ -350,6 +353,7 @@ test("Anthropic Messages adapter uses the current API version and system prompt"
     model: "claude-opus-5-5",
     provider: "claude",
     memory: { state: "unavailable", reason: "binding_missing" },
+    conversationArchive: { state: "unavailable" },
   });
   assert.equal(requestBody.model, "claude-opus-5-5");
   assert.match(requestBody.system, /Você é NASH/);
