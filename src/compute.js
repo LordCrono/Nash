@@ -34,7 +34,7 @@ export function buildComputePlan(env = {}) {
     persistence: "depends_on_host",
     endpointHost: comfyBase ? new URL(comfyBase).host : null,
     notes: comfyBase
-      ? "Endpoint HTTPS reconhecido; o adaptador de execução ainda precisa ser implementado e validado."
+      ? "Endpoint HTTPS reconhecido; o health check autenticado determina se pode receber workflows."
       : "Precisa de um endpoint ComfyUI HTTPS autorizado. O notebook Colab manual não conta como endpoint.",
   });
 
