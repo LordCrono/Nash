@@ -337,73 +337,91 @@ document.addEventListener("DOMContentLoaded", () => {
       const data = await response.json();
       if (response.status === 401) { showLogin("Sua sessão expirou. Entre novamente."); return; }
       if (!response.ok) throw new Error(data.error || "Não foi possível consultar as capacidades.");
-      const items = [
-        ["Provedores de IA", [
-          ["Workers AI / Cloudflare", data.providers?.cloudflare],
-          ["GPT / OpenAI", data.providers?.openai],
-          ["Gemini", data.providers?.gemini],
-          ["Claude", data.providers?.claude],
-          ["DeepSeek", data.providers?.deepseek],
+      const groups = [
+        ["IA e modelos", [
+          ["Workers AI / Cloudflare", "Motor principal de conversa e tarefas do NASH.", data.providers?.cloudflare],
+          ["GPT / OpenAI", "Modelo externo; requer chave de API própria.", data.providers?.openai],
+          ["Gemini", "Modelo externo e base para Pesquisa Google.", data.providers?.gemini],
+          ["Claude / Anthropic", "Modelo externo; requer chave de API própria.", data.providers?.claude],
+          ["DeepSeek", "Modelo externo; requer chave de API própria.", data.providers?.deepseek],
         ]],
-        ["Pesquisa e integrações", [
-          ["Pesquisa Google", data.integrations?.googleSearch],
-          ["GitHub Evolver", data.integrations?.githubEvolution],
-          ["Google OAuth privado", data.integrations?.googleOAuth],
-          ["Google Colab", data.integrations?.colabRuntime],
-          ["ComfyUI", data.integrations?.comfyui],
-          ["Geração de imagens", data.integrations?.imageGeneration],
-          ["Geração de vídeos", data.integrations?.videoGeneration],
+        ["Pesquisa, código e integrações", [
+          ["Pesquisa Google", "Pesquisa web via integração Gemini.", data.integrations?.googleSearch],
+          ["GitHub Evolver", "Analisa código e pode preparar propostas/PRs isolados.", data.integrations?.githubEvolution],
+          ["Google OAuth", "Login/integração direta com conta Google.", data.integrations?.googleOAuth],
+          ["Google Colab", "Executor GPU; nesta versão depende de sessão manual.", data.integrations?.colabRuntime],
+          ["ComfyUI — conexão", "Motor local/remoto de imagens; requer gateway HTTPS, token e checkpoint.", data.integrations?.comfyuiEndpointConfigured || data.integrations?.comfyui],
+          ["Download do ComfyUI", "Recuperação e salvamento do resultado no aparelho; depende da conexão ComfyUI.", data.integrations?.comfyuiEndpointConfigured || data.integrations?.comfyui],
         ]],
-        ["Voz, memória e execução", [
-          ["Reconhecimento de voz do navegador", data.voice?.browserSpeechRecognition === "browser_dependent" ? "browser" : data.voice?.browserSpeechRecognition],
-          ["Resposta falada do navegador", data.voice?.browserSpeechSynthesis === "browser_dependent" ? "browser" : data.voice?.browserSpeechSynthesis],
-          ["Conversa por voz em tempo real", data.voice?.realtimeConversation],
-          ["Memória Durable Object", data.memory?.durableObject],
-          ["Histórico de conversas (até 100 mensagens)", data.memory?.conversationHistory],
-          ["Arquivo integral sem limite", data.memory?.fullConversationArchive],
-          ["Registro persistente de tarefas", data.operations?.durableTaskLedger],
-          ["Armazenamento de checkpoints", data.operations?.checkpointStorage],
-          ["Executor automático de tarefas", data.operations?.persistentJobQueue],
-          ["Retomada automática de tarefas", data.operations?.checkpointRecovery],
-          ["PR autônomo pelo Actions", data.operations?.autonomousPullRequest === "not_verified" ? "unknown" : data.operations?.autonomousPullRequest],
+        ["Imagem, vídeo e movimento", [
+          ["FLUX.1 schnell", "Geração de imagens já exposta no Estúdio do NASH.", data.integrations?.imageGeneration],
+          ["Higgsfield", "Modelos de imagem/vídeo e ferramentas criativas; integração API do NASH ainda ausente.", false],
+          ["Seedance 2.5 / 2 Fast", "Vídeo com referências de imagem, vídeo e áudio; não conectado ao NASH.", false],
+          ["Genjutsu Motion Transfer", "Transferência de movimento para imagens de referência; não conectado ao NASH.", false],
+          ["Geração de vídeos no NASH", "Envio, acompanhamento e entrega de vídeos no próprio app.", data.integrations?.videoGeneration],
+        ]],
+        ["Voz, memória e conversas", [
+          ["Falar com NASH", "Reconhecimento de voz do navegador; varia por aparelho e navegador.", data.voice?.browserSpeechRecognition === "browser_dependent" ? "browser" : data.voice?.browserSpeechRecognition],
+          ["Ouvir respostas", "Leitura de respostas por voz do navegador.", data.voice?.browserSpeechSynthesis === "browser_dependent" ? "browser" : data.voice?.browserSpeechSynthesis],
+          ["Voz em tempo real", "Conversa contínua com áudio bidirecional.", data.voice?.realtimeConversation],
+          ["Memória persistente", "Armazenamento Durable Object no servidor.", data.memory?.durableObject],
+          ["Histórico de conversas", "Recuperação de conversas recentes.", data.memory?.conversationHistory],
+          ["Arquivo integral", "Arquivo completo e pesquisável de todas as conversas.", data.memory?.fullConversationArchive],
+        ]],
+        ["Tarefas e autonomia", [
+          ["Fila persistente", "Registra tarefas para execução pelo Worker.", data.operations?.persistentJobQueue],
+          ["Executor de tarefas", "Executa tarefas de texto com Workers AI.", data.operations?.taskExecutor],
+          ["Registro durável de tarefas", "Mantém estado e resultados das tarefas.", data.operations?.durableTaskLedger],
+          ["Armazenamento de checkpoints", "Binding de armazenamento disponível; retomada automática ainda separada.", data.operations?.checkpointStorage],
+          ["Retomada automática", "Retomar tarefas interrompidas do último checkpoint.", data.operations?.checkpointRecovery],
+          ["Compute Manager", "Planejamento de executores; não significa despacho automático.", data.operations?.computeManager === "planning_only" ? "planning" : data.operations?.computeManager],
+          ["Failover de executores", "Troca automática entre máquinas/provedores.", data.operations?.executorFailover],
+          ["PR autônomo", "Criação de branch/PR; requer permissão e validação do fluxo.", data.operations?.autonomousPullRequest === "not_verified" ? "unknown" : data.operations?.autonomousPullRequest],
+          ["Publicação em produção", "Bloqueada por desenho; exige revisão humana.", data.operations?.productionDeployment],
         ]],
       ];
-      grid.replaceChildren();
-      for (const [groupName, entries] of items) {
-        const group = document.createElement("section");
-        group.className = "capability-group";
-        const heading = document.createElement("h3");
-        heading.textContent = groupName;
-        group.append(heading);
-        for (const [name, value] of entries) {
-          const row = document.createElement("div");
-          row.className = "capability-row";
-          const label = document.createElement("span");
-          label.textContent = name;
-          const state = document.createElement("strong");
-          state.className = "capability-state";
-          if (value === true) {
-            state.textContent = "Chave/binding presente";
-            state.dataset.state = "ready";
-          } else if (value === "browser") {
-            state.textContent = "Depende do navegador";
-            state.dataset.state = "limited";
-          } else if (value === "permission") {
-            state.textContent = "Permissão pendente";
-            state.dataset.state = "limited";
-          } else if (value === false) {
-            state.textContent = "Não implementado";
-            state.dataset.state = "missing";
-          } else {
-            state.textContent = "Não verificado";
-            state.dataset.state = "unknown";
-          }
-          row.append(label, state);
-          group.append(row);
-        }
-        grid.append(group);
+      const table = document.createElement("table");
+      table.className = "capability-table";
+      const thead = document.createElement("thead");
+      const header = document.createElement("tr");
+      for (const label of ["Função", "O que faz", "Situação"]) {
+        const th = document.createElement("th"); th.scope = "col"; th.textContent = label; header.append(th);
       }
-      status.textContent = "Auditoria atualizada em " + new Date(data.generatedAt).toLocaleString("pt-BR") + ". Nenhuma chave ou token é exibido.";
+      thead.append(header); table.append(thead);
+      const tbody = document.createElement("tbody");
+      let counts = { ready: 0, limited: 0, missing: 0, unknown: 0 };
+      for (const [groupName, entries] of groups) {
+        const groupRow = document.createElement("tr");
+        groupRow.className = "capability-section-row";
+        const groupCell = document.createElement("th");
+        groupCell.colSpan = 3; groupCell.scope = "colgroup"; groupCell.textContent = groupName;
+        groupRow.append(groupCell); tbody.append(groupRow);
+        for (const [name, description, value] of entries) {
+          const row = document.createElement("tr");
+          const nameCell = document.createElement("th"); nameCell.scope = "row"; nameCell.textContent = name;
+          const descCell = document.createElement("td"); descCell.textContent = description;
+          const stateCell = document.createElement("td");
+          const state = document.createElement("span"); state.className = "capability-state";
+          if (value === true) {
+            state.textContent = "Configuração detectada"; state.dataset.state = "ready"; counts.ready++;
+          } else if (value === "browser") {
+            state.textContent = "Depende do navegador"; state.dataset.state = "limited"; counts.limited++;
+          } else if (value === "permission" || value === "planning") {
+            state.textContent = value === "planning" ? "Planejamento apenas" : "Permissão pendente";
+            state.dataset.state = "limited"; counts.limited++;
+          } else if (value === false) {
+            state.textContent = "Ainda não conectado"; state.dataset.state = "missing"; counts.missing++;
+          } else {
+            state.textContent = "Não verificado"; state.dataset.state = "unknown"; counts.unknown++;
+          }
+          stateCell.append(state); row.append(nameCell, descCell, stateCell); tbody.append(row);
+        }
+      }
+      table.append(tbody);
+      grid.replaceChildren(table);
+      status.textContent = "Atualizado em " + new Date(data.generatedAt).toLocaleString("pt-BR") +
+        " · " + counts.ready + " configurações detectadas · " + counts.limited + " dependentes/parciais · " +
+        counts.missing + " ainda não conectadas · " + counts.unknown + " não verificadas.";
     } catch (error) {
       status.textContent = error.message || "Falha ao verificar as integrações.";
     }
