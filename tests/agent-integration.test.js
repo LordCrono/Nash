@@ -416,6 +416,7 @@ test("chat can search the connected personal library through a read-only tool", 
 
 test("chat can create a Markdown document in R2 and read it back through tools", async () => {
   let calls = 0;
+  let assetId = null;
   let savedContent = null;
   const objects = new Map();
   const env = {
@@ -441,14 +442,19 @@ test("chat can create a Markdown document in R2 and read it back through tools",
         }) };
         if (calls === 2) {
           const toolResult = input.messages.at(-1).content;
-          const assetId = toolResult.match(/"id":"([0-9a-f-]{36})"/)?.[1];
+          assetId = toolResult.match(/"id":"([0-9a-f-]{36})"/)?.[1];
           assert.ok(assetId, toolResult.slice(0, 1400));
           return { response: JSON.stringify({ action: "tool", toolId: "library.readtext", input: { assetId } }) };
         }
+        if (calls === 3) {
+          const toolResult = input.messages.at(-1).content;
+          assert.match(toolResult, /# Plano/);
+          savedContent = toolResult;
+          return { response: JSON.stringify({ action: "tool", toolId: "library.converttext", input: { assetId, targetMimeType: "text/plain" } }) };
+        }
         const toolResult = input.messages.at(-1).content;
-        assert.match(toolResult, /# Plano/);
-        savedContent = toolResult;
-        return { response: JSON.stringify({ action: "final", answer: "Documento criado, salvo no R2 e lido de volta." }) };
+        assert.match(toolResult, /text\/markdown -> text\/plain/);
+        return { response: JSON.stringify({ action: "final", answer: "Documento criado, lido e convertido sem sobrescrever o original." }) };
       },
     },
   };
@@ -460,9 +466,9 @@ test("chat can create a Markdown document in R2 and read it back through tools",
   }), env);
   assert.equal(response.status, 200);
   const result = await response.json();
-  assert.equal(calls, 3);
-  assert.equal(result.reply, "Documento criado, salvo no R2 e lido de volta.");
-  assert.deepEqual(result.toolExecutions.map(item => item.toolId), ["library.writetext", "library.readtext"]);
+  assert.equal(calls, 4);
+  assert.equal(result.reply, "Documento criado, lido e convertido sem sobrescrever o original.");
+  assert.deepEqual(result.toolExecutions.map(item => item.toolId), ["library.writetext", "library.readtext", "library.converttext"]);
   assert.ok(savedContent.includes("Orquestrador"));
-  assert.equal(objects.size, 1);
+  assert.equal(objects.size, 2);
 });
