@@ -1305,7 +1305,9 @@ export default {
           const searchData = await searchResponse.json();
           const messages = await Promise.all((searchData.messages || []).slice(0, 8).map(async item => {
             const detailUrl = new URL("https://gmail.googleapis.com/gmail/v1/users/me/messages/" + encodeURIComponent(item.id));
-            detailUrl.search = new URLSearchParams({ format: "metadata", metadataHeaders: ["Subject", "From", "Date"] }).toString();
+            const detailParams = new URLSearchParams({ format: "metadata" });
+            for (const header of ["Subject", "From", "Date"]) detailParams.append("metadataHeaders", header);
+            detailUrl.search = detailParams.toString();
             const detail = await fetch(detailUrl, { headers: { authorization: "Bearer " + access.token }, signal: AbortSignal.timeout(10000) });
             if (!detail.ok) return { id: item.id, snippet: "" };
             const data = await detail.json();
