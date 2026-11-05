@@ -523,6 +523,7 @@ document.addEventListener("DOMContentLoaded", () => {
           ["Google OAuth", "Login/integração direta com conta Google.", data.integrations?.googleOAuth],
           ["Google Colab", "Executor GPU; nesta versão depende de sessão manual.", data.integrations?.colabRuntime],
           ["ComfyUI — conexão", "Motor local/remoto de imagens; requer gateway HTTPS, token e checkpoint.", data.integrations?.comfyuiEndpointConfigured || data.integrations?.comfyui],
+          ["ComfyUI GPU secundária", "Segundo endpoint independente; necessário para failover real entre GPUs.", data.integrations?.comfyuiSecondaryHealthy],
           ["Download do ComfyUI", "Recuperação e salvamento do resultado no aparelho; depende da conexão ComfyUI.", data.integrations?.comfyuiEndpointConfigured || data.integrations?.comfyui],
           ["Biblioteca R2", "Armazenamento permanente privado de arquivos; exige bucket e binding NASH_R2.", data.integrations?.r2Storage],
         ]],
