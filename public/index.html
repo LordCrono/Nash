@@ -12,7 +12,7 @@
   <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png">
   <meta name="description" content="NASH — inteligência pessoal, criatividade e tecnologia em evolução.">
   <title>NASH — Sua inteligência, sua evolução</title>
-  <link rel="stylesheet" href="./style.css">
+  <link rel="stylesheet" href="./style.css?v=ui-20261105">
 </head>
 <body>
   <main class="app">
@@ -37,7 +37,14 @@
         <p id="login-error" class="login-error" role="status" aria-live="polite"></p>
       </form>
     </section>
-    <div id="app-content" hidden>
+        <div id="app-content" hidden>
+      <nav class="primary-nav" aria-label="Navegação principal do NASH">
+        <a href="#messages" data-nash-target="messages" aria-current="page"><span aria-hidden="true">⌂</span><small>Início</small></a>
+        <a href="#image-studio-title" data-nash-target="image-studio-title"><span aria-hidden="true">✦</span><small>Criar</small></a>
+        <a href="#task-title" data-nash-target="task-title"><span aria-hidden="true">✓</span><small>Tarefas</small></a>
+        <a href="#asset-library-title" data-nash-target="asset-library-title"><span aria-hidden="true">▤</span><small>Biblioteca</small></a>
+        <a href="#advanced-tools" data-nash-target="advanced-tools"><span aria-hidden="true">•••</span><small>Mais</small></a>
+      </nav>
       <section class="welcome">
         <div class="orb">N</div>
         <p class="eyebrow">SEU ASSISTENTE PESSOAL</p>
@@ -266,6 +273,6 @@
     </div>
     <footer>NASH · SIMPLES DE USAR, PRONTO PARA AJUDAR</footer>
   </main>
-  <script src="./App.js" defer></script>
+  <script src="./App.js?v=ui-20261105" defer></script>
 </body>
 </html>
