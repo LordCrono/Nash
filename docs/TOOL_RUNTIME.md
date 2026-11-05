@@ -49,3 +49,22 @@ The run history retains the latest 100 records. It is an execution journal, not 
 - Provider credentials remain server-side.
 - A failed or unverified external integration is reported as such; no success is inferred from configuration alone.
 - This runtime does not claim automatic retry of uncertain external jobs.
+
+
+## Multimodal and integration executors
+
+- `voice.realtime`: creates a short-lived OpenAI Realtime client credential. The credential is returned only in the immediate response and is excluded from the execution journal.
+- `audio.transcribe`: reads an audio object from R2 and submits it to OpenAI Whisper. Requires explicit confirmation, an allowed audio MIME type and a file no larger than 25 MB.
+- `audio.synthesize`: sends up to 4,000 characters to OpenAI TTS after explicit confirmation. The audio is returned to the current response; binary bytes are not retained in the journal.
+- `video.submit`: submits a caller-provided ComfyUI workflow after explicit confirmation. The workflow is limited to 48 KB by the ComfyUI executor. The NASH does not claim to generate video unless the configured workflow actually does so.
+- `video.status` and `video.retrieve`: query ComfyUI history and produce a protected download path for an output file verified against that job's history.
+- `library.upload`, `library.list`, `library.read`, and `library.delete`: use the R2 bucket. Uploads travel as multipart data through the central execution route and are capped at 25 MB. Delete requires explicit confirmation.
+- `google.status`, `google.gmail.search`, and `google.drive.search`: use the existing encrypted Google refresh-token record and read-only OAuth scopes. OAuth consent itself remains a browser redirect flow at `/api/google/oauth/start`; the runtime never fabricates user consent.
+
+## Multi-step missions
+
+`mission.run` accepts 1–8 allowlisted tool steps and executes them sequentially. Before and after each step, the API writes a monotonic checkpoint to the persistent run journal. A failed step stops the mission; later steps are not executed. A mission is not a background worker and does not continue after the request runtime ends. External operations that return a job ID must be resumed using their status/retrieval tools rather than blindly replayed.
+
+## Privacy and external services
+
+Audio transcription, audio synthesis, Realtime voice, Google search and ComfyUI workflows contact the configured external provider. Audio processing and ComfyUI submission require explicit confirmation in the tool contract. Provider keys remain server-side. Transcription and TTS require an authorized OpenAI API key and may incur provider usage charges; R2 requires a configured bucket binding. Google searches require an existing OAuth grant with read-only Gmail and Drive scopes.
