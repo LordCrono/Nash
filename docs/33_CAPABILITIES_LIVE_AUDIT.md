@@ -83,3 +83,14 @@ Execução de Preview: smoke test aprovado. O Worker retornou este estado de con
 | Deploy de produção | não executado |
 
 **Conclusão do snapshot:** o núcleo PWA, autenticação, Workers AI, FLUX, memória, fila textual, SWARM com um agente e Compute Manager foram validados no Preview. Os conectores externos acima continuam indisponíveis porque os respectivos endpoints, bindings ou credenciais não estão configurados neste ambiente. Este snapshot não certifica geração de vídeo real, R2, Gmail/Drive, voz Realtime, controle de navegador ou failover entre GPUs.
+
+## Atualização — comando universal v1 (2026-11-05)
+
+- **Implementado no código:** campo único de comando natural em `/api/command`, com classificador de intenções e estado explícito por habilidade.
+- **Entrada de voz:** botão de microfone usa Web Speech API em pt-BR quando disponível; quando o Safari/iOS não expõe a API, a interface orienta usar o ditado do teclado do iPhone.
+- **Execução integrada nesta versão:** conversa pelo motor Cloudflare AI; geração de imagem pelo FLUX, com retorno de imagem na própria conversa; pesquisa web encaminhada ao Gemini quando a chave está configurada.
+- **Roteamento reconhecido, ainda sem execução universal:** Gmail, Drive, ComfyUI, vídeo, tarefas e controle de navegador são classificados, mas retornam estado de integração/bloqueio explícito em vez de fingir execução.
+- **Testes adicionados:** classificação de intenções, conversa comum, limites de entrada e estados de dependência.
+
+**Estado desta entrega:** base funcional do comando geral implementada; não equivale à integração de todas as 33 capacidades. A aprovação depende do CI, do Preview atualizado, de testes reais de FLUX e voz no dispositivo e da integração das habilidades ainda pendentes.
+
