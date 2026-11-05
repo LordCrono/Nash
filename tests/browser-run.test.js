@@ -10,6 +10,14 @@ const env = {
       assert.equal(options.url, "https://docs.example.com/guide");
       assert.ok(Array.isArray(options.rejectRequestPattern));
       assert.ok(options.rejectRequestPattern[0].includes("docs\\.example\\.com"));
+      const serialized = options.rejectRequestPattern[0];
+      const deny = new RegExp(serialized.slice(1, serialized.lastIndexOf("/")), "i");
+      assert.equal(deny.test("https://docs.example.com/start"), false);
+      assert.equal(deny.test("https://docs.example.com?query=1"), false);
+      assert.equal(deny.test("https://docs.example.com:443/start"), false);
+      assert.equal(deny.test("https://evil.example/start"), true);
+      assert.equal(deny.test("http://docs.example.com/start"), true);
+      assert.equal(deny.test("wss://docs.example.com/socket"), true);
       return new Response(JSON.stringify({ success: true, result: "# Documentação\nConteúdo renderizado." }), {
         status: 200,
         headers: { "content-type": "application/json", "X-Browser-Ms-Used": "825" }
