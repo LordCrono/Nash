@@ -35,6 +35,8 @@ test("catalog audit separates code-and-test evidence from live runtime verificat
   assert.ok(chat.evidence.tests.includes("tests/agent-integration.test.js"));
   const recurring = catalog.capabilities.find(item => item.id === "memory-autonomy.11");
   assert.equal(recurring.status, "implemented_awaiting_runtime_validation");
+  assert.ok(recurring.evidence.code.includes("src/memory.js"));
+  assert.ok(recurring.evidence.tests.includes("tests/worker.test.js"));
   const browser = catalog.capabilities.find(item => item.id === "control-automation.01");
   assert.equal(browser.status, "not_implemented");
   const colab = catalog.capabilities.find(item => item.id === "compute.03");
