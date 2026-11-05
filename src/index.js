@@ -2,7 +2,7 @@ import { fetchAuthorizedNetwork, networkConfiguration } from "./network.js";
 import { buildToolRegistry } from "./tool-registry.js";
 import { buildNashArsenal } from "./arsenal.js";
 import { dispatchTool } from "./tool-runtime.js";
-import { runAgentToolLoop } from "./agent-orchestrator.js";
+import { runAgentToolLoop, AUTONOMOUS_TOOL_ALLOWLIST } from "./agent-orchestrator.js";
 import { buildNashCapabilityPrompt, getNashCapabilityCatalog } from "./capability-catalog.js";
 import { ASSET_LIMIT_BYTES, listAssets, normalizeAssetMime, readAssetBytes, normalizeAssetName, putAsset, readAsset, removeAsset } from "./assets.js";
 import { buildComfyTxt2ImgWorkflow, getComfyHistory, getComfyHiggsfieldStatus, getComfyOutput, normalizeComfyBase, submitComfyWorkflow } from "./comfyui.js";
@@ -269,6 +269,15 @@ async function runNashAgent(messages, env, systemPrompt, provider, options = {})
   if (provider !== "cloudflare" && !PROVIDER_CONFIG[provider]) return { error: "Provedor de IA inválido.", status: 400 };
   if (provider === "cloudflare" && (!env.AI || typeof env.AI.run !== "function")) return { error: "Workers AI não está disponível.", status: 503 };
 
+  const availableAgentTools = env.NASH_MEMORY
+    ? buildToolRegistry(env).tools.filter(tool =>
+        AUTONOMOUS_TOOL_ALLOWLIST.has(tool.id) && tool.dispatch === "connected" && tool.availability !== "blocked"
+      ).map(tool => ({ id: tool.id, name: tool.name, input: tool.input, availability: tool.availability }))
+    : [];
+  const agentSystemPrompt = systemPrompt + "\n\nFERRAMENTAS CONECTADAS E DISPONÍVEIS NESTA SESSÃO (use somente estas; o servidor valida novamente):\n" +
+    JSON.stringify(availableAgentTools) +
+    (availableAgentTools.length ? "" : "\nNenhuma ferramenta autônoma está disponível; responda sem solicitar execução.");
+
   const generate = async ({ messages: transcript, systemPrompt: agentPrompt }) => {
     if (provider === "cloudflare") {
       const generated = await env.AI.run(MODEL, {
@@ -328,7 +337,7 @@ async function runNashAgent(messages, env, systemPrompt, provider, options = {})
   };
 
   try {
-    return await runAgentToolLoop({ messages, systemPrompt, generate, execute, maxSteps: 3 });
+    return await runAgentToolLoop({ messages, systemPrompt: agentSystemPrompt, generate, execute, maxSteps: 3 });
   } catch (error) {
     const message = redactSecrets(String(error?.message || "Falha no ciclo de ferramentas")).slice(0, 180);
     return { error: "O ciclo autônomo não conseguiu concluir esta solicitação.", diagnostic: message, status: /429|quota|rate.?limit/i.test(message) ? 429 : 502 };
