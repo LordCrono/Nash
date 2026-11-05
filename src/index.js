@@ -370,10 +370,15 @@ export default {
         if (!tool) return json({ error: "Ferramenta não encontrada no registro." }, 404);
         if (tool.availability === "blocked") return json({ error: "A ferramenta está bloqueada pela configuração atual.", toolId: tool.id, availability: tool.availability }, 503);
         const result = await dispatchTool(parsed.value, { env, buildNashPlan, probeComputePlan });
+        const runForStorage = { ...result, output: result.output && typeof result.output === "object" ? { ...result.output } : result.output };
+        if (runForStorage.output && typeof runForStorage.output === "object" && typeof runForStorage.output.dataUri === "string") {
+          delete runForStorage.output.dataUri;
+          runForStorage.output.artifactDeliveredInResponse = true;
+        }
         const stored = await stub.fetch("https://nash-memory.internal/tool-runs", {
           method: "POST",
           headers: { "content-type": "application/json" },
-          body: JSON.stringify({ run: result }),
+          body: JSON.stringify({ run: runForStorage }),
         });
         if (!stored.ok) {
           return json({ ...result, persistence: { saved: false, error: "A execução ocorreu, mas o histórico não confirmou a gravação. Não repita automaticamente." } }, 502);
