@@ -154,6 +154,45 @@ test("mission.run stops after a failed step instead of reporting false completio
   assert.equal(result.output.stoppedAt, 0);
 });
 
+test("voice.realtime creates a short-lived session through the shared dispatcher", async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => new Response(JSON.stringify({ value: "ek_test_ephemeral", expires_at: 1790000000 }), { status: 200, headers: { "content-type": "application/json" } });
+  try {
+    const result = await dispatchTool({ toolId: "voice.realtime", input: {} }, { env: { OPENAI_API_KEY: "test-key" }, ...baseDeps });
+    assert.equal(result.status, "completed");
+    assert.equal(result.output.clientSecret, "ek_test_ephemeral");
+    assert.equal(result.output.model, "gpt-realtime");
+  } finally { globalThis.fetch = originalFetch; }
+});
+
+test("Google Drive search uses the encrypted owner refresh token and read-only API", async () => {
+  const originalFetch = globalThis.fetch;
+  const secret = "nash-session-secret-for-google-test-32";
+  const material = await crypto.subtle.digest("SHA-256", new TextEncoder().encode("NASH-GOOGLE-REFRESH-TOKEN:" + secret));
+  const key = await crypto.subtle.importKey("raw", material, { name: "AES-GCM" }, false, ["encrypt"]);
+  const iv = new Uint8Array(12).fill(7);
+  const encryptedBytes = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, new TextEncoder().encode("refresh-token-test")));
+  const combined = new Uint8Array(iv.length + encryptedBytes.length);
+  combined.set(iv); combined.set(encryptedBytes, iv.length);
+  const encrypted = btoa(String.fromCharCode(...combined)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  const env = {
+    GOOGLE_CLIENT_ID: "client-id", GOOGLE_CLIENT_SECRET: "client-secret", NASH_SESSION_SECRET: secret,
+    NASH_MEMORY: {
+      idFromName: () => "owner-memory",
+      get: () => ({ fetch: async () => new Response(JSON.stringify({ encrypted }), { status: 200, headers: { "content-type": "application/json" } }) }),
+    },
+  };
+  globalThis.fetch = async url => {
+    if (String(url).includes("oauth2.googleapis.com/token")) return new Response(JSON.stringify({ access_token: "access-token" }), { status: 200, headers: { "content-type": "application/json" } });
+    return new Response(JSON.stringify({ files: [{ id: "drive-file-1", name: "NASH project", mimeType: "text/plain" }] }), { status: 200, headers: { "content-type": "application/json" } });
+  };
+  try {
+    const result = await dispatchTool({ toolId: "google.drive.search", input: { query: "NASH" } }, { env, ...baseDeps });
+    assert.equal(result.status, "completed");
+    assert.equal(result.output.files[0].name, "NASH project");
+  } finally { globalThis.fetch = originalFetch; }
+});
+
 test("Google tool status does not claim connection when OAuth is missing", async () => {
   const result = await dispatchTool({ toolId: "google.status", input: {} }, { env: {}, ...baseDeps });
   assert.equal(result.status, "failed");
