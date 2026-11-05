@@ -409,7 +409,7 @@ export default {
         integrations: {
           githubEvolution: Boolean(env.GITHUB_EVOLUTION_TOKEN),
           googleSearch: Boolean(env.GEMINI_API_KEY),
-          googleOAuth: false,
+          googleOAuth: Boolean(googleOAuthConfig(env, new URL(request.url).origin)),
           colabRuntime: false,
           comfyui: Boolean(normalizeComfyBase(env.COMFYUI_BASE_URL) && typeof env.COMFYUI_API_TOKEN === "string" && env.COMFYUI_API_TOKEN.length >= 16),
           comfyuiEndpointConfigured: Boolean(normalizeComfyBase(env.COMFYUI_BASE_URL) && typeof env.COMFYUI_API_TOKEN === "string" && env.COMFYUI_API_TOKEN.length >= 16),
@@ -1195,6 +1195,141 @@ export default {
       return json(result, 202);
     }
 
+
+
+    if (url.pathname === "/api/google/oauth/start") {
+      if (request.method !== "POST") return json({ error: "Método não permitido." }, 405);
+      if (!configured(env)) return json({ error: "Autenticação NASH ainda não está configurada." }, 503);
+      if (!(await validSession(request, env.NASH_SESSION_SECRET))) return json({ error: "Sessão NASH expirada." }, 401);
+      if (!sameOrigin(request, url)) return json({ error: "Origem não autorizada." }, 403);
+      const config = googleOAuthConfig(env, url.origin);
+      if (!config) return json({ error: "Configure GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, GOOGLE_REDIRECT_URI e o binding NASH_MEMORY. O redirect URI deve ser HTTPS e apontar para /api/google/oauth/callback." }, 503);
+      const expiry = Math.floor(Date.now() / 1000) + 600;
+      const nonce = b64url(crypto.getRandomValues(new Uint8Array(24)));
+      const payload = expiry + "." + nonce;
+      const state = payload + "." + await sign(payload, env.NASH_SESSION_SECRET);
+      const authUrl = new URL("https://accounts.google.com/o/oauth2/v2/auth");
+      authUrl.search = new URLSearchParams({
+        client_id: config.clientId,
+        redirect_uri: config.redirectUri,
+        response_type: "code",
+        scope: GOOGLE_SCOPES,
+        access_type: "offline",
+        prompt: "consent",
+        include_granted_scopes: "true",
+        state,
+      }).toString();
+      return json({ authorizationUrl: authUrl.href }, 200, {
+        "set-cookie": "nash_google_oauth_state=" + encodeURIComponent(state) + "; Max-Age=600; Path=/api/google/oauth/callback; HttpOnly; Secure; SameSite=Lax",
+      });
+    }
+
+    if (url.pathname === "/api/google/oauth/callback") {
+      if (request.method !== "GET") return json({ error: "Método não permitido." }, 405);
+      const config = googleOAuthConfig(env, url.origin);
+      if (!config) return json({ error: "Configuração OAuth Google incompleta ou redirect URI divergente." }, 503);
+      const cookiePart = (request.headers.get("Cookie") || "").split(";").map(part => part.trim())
+        .find(part => part.startsWith("nash_google_oauth_state="));
+      const cookieState = cookiePart ? decodeURIComponent(cookiePart.slice("nash_google_oauth_state=".length)) : "";
+      const state = url.searchParams.get("state") || "";
+      const segments = state.split(".");
+      if (!cookieState || state !== cookieState || segments.length !== 3 ||
+          !/^[0-9]+$/.test(segments[0]) || Number(segments[0]) <= Math.floor(Date.now() / 1000) ||
+          !safeEqual(segments[2], await sign(segments[0] + "." + segments[1], env.NASH_SESSION_SECRET))) {
+        return json({ error: "Estado OAuth inválido ou expirado. Inicie a conexão novamente." }, 400);
+      }
+      const clearState = "nash_google_oauth_state=; Max-Age=0; Path=/api/google/oauth/callback; HttpOnly; Secure; SameSite=Lax";
+      if (url.searchParams.has("error")) {
+        return new Response(null, { status: 302, headers: { location: url.origin + "/?google=denied", "set-cookie": clearState } });
+      }
+      const code = url.searchParams.get("code");
+      if (!code || code.length > 4096) return json({ error: "Código de autorização Google ausente ou inválido." }, 400, { "set-cookie": clearState });
+      try {
+        const tokenResponse = await fetch("https://oauth2.googleapis.com/token", {
+          method: "POST",
+          headers: { "content-type": "application/x-www-form-urlencoded" },
+          body: new URLSearchParams({
+            code,
+            client_id: config.clientId,
+            client_secret: config.clientSecret,
+            redirect_uri: config.redirectUri,
+            grant_type: "authorization_code",
+          }),
+          signal: AbortSignal.timeout(10000),
+        });
+        if (!tokenResponse.ok) return json({ error: "Google recusou o código de autorização. Tente conectar novamente." }, 502, { "set-cookie": clearState });
+        const tokenData = await tokenResponse.json();
+        if (typeof tokenData.refresh_token !== "string" || tokenData.refresh_token.length < 20) {
+          return json({ error: "Google não retornou refresh token. Revogue o acesso antigo e tente novamente com consentimento." }, 502, { "set-cookie": clearState });
+        }
+        await storeGoogleRefreshToken(env, tokenData.refresh_token);
+        return new Response(null, { status: 302, headers: { location: url.origin + "/?google=connected", "set-cookie": clearState } });
+      } catch {
+        return json({ error: "Não foi possível concluir a autorização Google." }, 502, { "set-cookie": clearState });
+      }
+    }
+
+    if (url.pathname === "/api/google/status" || url.pathname === "/api/google/disconnect") {
+      if (!["GET", "POST"].includes(request.method)) return json({ error: "Método não permitido." }, 405);
+      if (!configured(env)) return json({ error: "Autenticação NASH ainda não está configurada." }, 503);
+      if (!(await validSession(request, env.NASH_SESSION_SECRET))) return json({ error: "Sessão NASH expirada." }, 401);
+      if (request.method === "POST" && !sameOrigin(request, url)) return json({ error: "Origem não autorizada." }, 403);
+      if (url.pathname.endsWith("/disconnect")) {
+        const stub = await getMemoryStub(env);
+        if (!stub) return json({ error: "Memória persistente não está conectada." }, 503);
+        const removed = await stub.fetch("https://nash-memory.internal/google-token", { method: "DELETE" });
+        return removed.ok ? json({ connected: false, disconnected: true }) : json({ error: "Não foi possível remover a conexão Google." }, 502);
+      }
+      const token = await loadGoogleRefreshToken(env).catch(() => null);
+      return json({
+        configured: Boolean(googleOAuthConfig(env, url.origin)),
+        connected: Boolean(token),
+        scopes: ["Gmail leitura", "Drive leitura"],
+      });
+    }
+
+    if (url.pathname === "/api/google/gmail" || url.pathname === "/api/google/drive") {
+      if (request.method !== "GET") return json({ error: "Método não permitido." }, 405);
+      if (!configured(env)) return json({ error: "Autenticação NASH ainda não está configurada." }, 503);
+      if (!(await validSession(request, env.NASH_SESSION_SECRET))) return json({ error: "Sessão NASH expirada." }, 401);
+      const query = (url.searchParams.get("q") || "").trim();
+      if (!query || query.length > 300 || redactSecrets(query) !== query) return json({ error: "Informe uma busca de até 300 caracteres, sem credenciais." }, 400);
+      const access = await getGoogleAccessToken(env);
+      if (access.error) return json({ error: access.error }, access.status);
+      try {
+        if (url.pathname.endsWith("/gmail")) {
+          const searchUrl = new URL("https://gmail.googleapis.com/gmail/v1/users/me/messages");
+          searchUrl.search = new URLSearchParams({ q: query, maxResults: "8" }).toString();
+          const searchResponse = await fetch(searchUrl, { headers: { authorization: "Bearer " + access.token }, signal: AbortSignal.timeout(10000) });
+          if (!searchResponse.ok) return json({ error: "Gmail recusou a pesquisa. Verifique os scopes autorizados." }, 502);
+          const searchData = await searchResponse.json();
+          const messages = await Promise.all((searchData.messages || []).slice(0, 8).map(async item => {
+            const detailUrl = new URL("https://gmail.googleapis.com/gmail/v1/users/me/messages/" + encodeURIComponent(item.id));
+            detailUrl.search = new URLSearchParams({ format: "metadata", metadataHeaders: ["Subject", "From", "Date"] }).toString();
+            const detail = await fetch(detailUrl, { headers: { authorization: "Bearer " + access.token }, signal: AbortSignal.timeout(10000) });
+            if (!detail.ok) return { id: item.id, snippet: "" };
+            const data = await detail.json();
+            const headers = Object.fromEntries((data.payload?.headers || []).map(header => [String(header.name).toLowerCase(), header.value]));
+            return { id: item.id, snippet: String(data.snippet || "").slice(0, 500), subject: headers.subject || "", from: headers.from || "", date: headers.date || "" };
+          }));
+          return json({ messages, resultSizeEstimate: searchData.resultSizeEstimate || 0 });
+        }
+        const escapedQuery = query.replace(/\\/g, "\\\\").replace(/'/g, "\\'");
+        const driveUrl = new URL("https://www.googleapis.com/drive/v3/files");
+        driveUrl.search = new URLSearchParams({
+          q: "trashed = false and name contains '" + escapedQuery + "'",
+          pageSize: "10",
+          fields: "files(id,name,mimeType,modifiedTime,webViewLink)",
+          orderBy: "modifiedTime desc",
+        }).toString();
+        const driveResponse = await fetch(driveUrl, { headers: { authorization: "Bearer " + access.token }, signal: AbortSignal.timeout(10000) });
+        if (!driveResponse.ok) return json({ error: "Drive recusou a pesquisa. Verifique os scopes autorizados." }, 502);
+        const driveData = await driveResponse.json();
+        return json({ files: (driveData.files || []).slice(0, 10) });
+      } catch {
+        return json({ error: "Falha ao consultar Gmail ou Drive." }, 502);
+      }
+    }
 
     if (url.pathname === "/api/voice/realtime-token") {
       if (request.method !== "POST") return json({ error: "Método não permitido." }, 405);
