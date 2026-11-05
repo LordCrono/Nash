@@ -406,7 +406,9 @@ export async function dispatchTool(request, { env, buildNashPlan, probeComputePl
         const nonIdempotentTools = new Set(["audio.transcribe", "audio.synthesize", "voice.realtime", "library.writetext", "library.edittext", "library.converttext"]);
         if (generationTools.has(pendingToolId)) {
           const promptId = pendingCheckpoint?.result?.promptId;
-          if (pendingCheckpoint?.status !== "pending" || typeof promptId !== "string" || !/^[a-f0-9-]{16,80}$/i.test(promptId)) {
+          const isConfirmedPendingSubmit = pendingCheckpoint?.status === "pending" && pendingCheckpoint.toolId === pendingToolId;
+          const isResumedStatusCheck = ["comfyui.status", "video.status"].includes(pendingCheckpoint?.toolId);
+          if ((!isConfirmedPendingSubmit && !isResumedStatusCheck) || typeof promptId !== "string" || !/^[a-f0-9-]{16,80}$/i.test(promptId)) {
             throw new Error("A geração anterior não possui promptId confirmado. O NASH não reenviará a geração automaticamente para evitar cobrança ou duplicação; verifique o executor antes de iniciar uma nova missão.");
           }
           resumeSteps[nextIndex] = {
