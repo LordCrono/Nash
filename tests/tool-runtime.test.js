@@ -375,7 +375,7 @@ test("mission.resume follows continuation records and preserves progress across 
   let buildCalls = 0;
   try {
     const result = await dispatchTool(
-      { toolId: "mission.resume", input: { runId: secondContinuationRunId } },
+      { toolId: "mission.resume", input: { runId: continuationRunId } },
       { env, buildNashPlan: () => { buildCalls += 1; return {}; }, probeComputePlan: async () => ({}) },
     );
     assert.equal(result.status, "pending");
