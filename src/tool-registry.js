@@ -7,7 +7,8 @@ export function buildToolRegistry(env = {}) {
   const ai = Boolean(env.AI && typeof env.AI.run === "function");
   const memory = Boolean(env.NASH_MEMORY && typeof env.NASH_MEMORY.get === "function");
   const r2 = callable(env.NASH_R2, ["put", "get", "list", "delete"]);
-  const comfy = Boolean(normalizePublicHttpsBase(env.COMFYUI_BASE_URL) && typeof env.COMFYUI_API_TOKEN === "string" && env.COMFYUI_API_TOKEN.length >= 16 && has(env, "COMFYUI_CHECKPOINT"));
+  const comfyEndpoint = Boolean(normalizePublicHttpsBase(env.COMFYUI_BASE_URL) && typeof env.COMFYUI_API_TOKEN === "string" && env.COMFYUI_API_TOKEN.length >= 16);
+  const comfy = Boolean(comfyEndpoint && has(env, "COMFYUI_CHECKPOINT"));
   const chat = ai || ["OPENROUTER_API_KEY", "GROQ_API_KEY", "GEMINI_API_KEY", "OPENAI_API_KEY", "ANTHROPIC_API_KEY", "DEEPSEEK_API_KEY"].some(key => has(env, key));
   const tools = [
     { id: "chat.reply", name: "Conversa com IA", category: "intelligence", method: "POST", endpoint: "/api/chat", availability: chat ? "available" : "blocked", executor: "inference-router", input: ["messages"], output: ["reply", "provider", "model"] },
@@ -15,7 +16,7 @@ export function buildToolRegistry(env = {}) {
     { id: "tasks.manage", name: "Fila persistente de tarefas", category: "autonomy", method: "GET|POST|PATCH", endpoint: "/api/jobs", availability: memory ? "available" : "blocked", executor: "durable-object", input: ["expectedVersion", "task"], output: ["jobs", "version"] },
     { id: "image.generate", name: "Geração de imagens", category: "creative", method: "POST", endpoint: "/api/compute/execute", availability: ai ? "available" : comfy ? "configured_unverified" : "blocked", executor: "compute-dispatch", input: ["type=image", "engine", "prompt"], output: ["executor", "promptId|dataUri"] },
     { id: "comfyui.generate", name: "Workflow ComfyUI", category: "creative", method: "POST", endpoint: "/api/comfyui/generate", availability: comfy ? "configured_unverified" : "blocked", executor: "comfyui", input: ["prompt"], output: ["promptId", "state"] },
-    { id: "comfyui.status", name: "Consultar e recuperar workflow ComfyUI", category: "creative", method: "GET", endpoint: "/api/comfyui/jobs/:promptId", availability: comfy ? "configured_unverified" : "blocked", executor: "comfyui-history", input: ["promptId"], output: ["promptId", "state", "outputs"] },
+    { id: "comfyui.status", name: "Consultar e recuperar workflow ComfyUI", category: "creative", method: "GET", endpoint: "/api/comfyui/jobs/:promptId", availability: comfyEndpoint ? "configured_unverified" : "blocked", executor: "comfyui-history", input: ["promptId"], output: ["promptId", "state", "outputs"] },
     { id: "compute.inspect", name: "Diagnóstico de executores", category: "operations", method: "GET", endpoint: "/api/compute/plan", availability: "available", executor: "compute-manager", input: [], output: ["executors", "selectedExecutor", "failoverReady"] },
     { id: "assets.manage", name: "Biblioteca de arquivos", category: "storage", method: "GET|POST|DELETE", endpoint: "/api/assets", availability: r2 ? "available" : "blocked", executor: "r2-storage", input: ["name", "file"], output: ["assets", "metadata"] },
     { id: "voice.realtime", name: "Conversa por voz em tempo real", category: "audio", method: "POST", endpoint: "/api/voice/realtime-token", availability: has(env, "OPENAI_API_KEY") ? "configured_unverified" : "blocked", executor: "openai-realtime", input: [], output: ["clientSecret", "expiresAt"] },
