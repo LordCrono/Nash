@@ -371,6 +371,8 @@ export async function dispatchTool(request, { env, buildNashPlan, probeComputePl
       const history = await getComfyHistory(env, validation.input.promptId);
       if (history.error) throw new Error("ComfyUI status check failed");
       output = { executor: "comfyui", ...history };
+      if (history.state === "failed") dispatchStatus = "failed";
+      else if (history.state !== "completed") dispatchStatus = "pending";
     } else if (validation.toolId === "comfyui.generate") {
       const workflow = buildComfyTxt2ImgWorkflow(validation.input.prompt, env.COMFYUI_CHECKPOINT);
       const submitted = await submitComfyWorkflow(env, workflow);
