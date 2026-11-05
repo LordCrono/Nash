@@ -872,6 +872,7 @@ export class NashMemory {
             const status = body.status;
             if (typeof status !== "string" || !JOB_STATUSES.has(status) ||
                 status === "running" || !["cancelled", "retrying"].includes(status) ||
+                (status === "retrying" && currentJob.status !== "failed") ||
                 !JOB_TRANSITIONS[currentJob.status]?.has(status)) return { invalidTransition: true };
             if (body.checkpoint !== undefined) return { invalid: true };
             jobs[index] = {
