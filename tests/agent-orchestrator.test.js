@@ -17,6 +17,9 @@ test("allows only explicitly safe autonomous tools and validates their contracts
   assert.ok(AUTONOMOUS_TOOL_ALLOWLIST.has("delta.plan"));
   assert.ok(AUTONOMOUS_TOOL_ALLOWLIST.has("delta.audit"));
   assert.ok(AUTONOMOUS_TOOL_ALLOWLIST.has("mission.run"));
+  assert.ok(AUTONOMOUS_TOOL_ALLOWLIST.has("mission.resume"));
+  assert.equal(validateAgentToolDecision({ action: "tool", toolId: "mission.resume", input: { runId: "00000000-0000-4000-8000-000000000000" } }).valid, true);
+  assert.equal(validateAgentToolDecision({ action: "tool", toolId: "mission.resume", input: { runId: "not-a-run-id" } }).valid, false);
   assert.equal(validateAgentToolDecision({ action: "tool", toolId: "mission.run", input: { steps: [
     { toolId: "delta.plan", input: { mode: "direct", objective: "Construir o executor" } },
     { toolId: "core.plan", input: { command: "Validar o executor" } }
