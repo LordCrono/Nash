@@ -86,7 +86,7 @@ async function callExternalProvider(provider, messages, env, systemPrompt = SYST
 }
 
 async function runNashSwarm(messages, env, systemPrompt, optionsGoogleSearch = false, selectedAgents = null) {
-  const participants = Object.entries(PROVIDER_CONFIG)
+  let participants = Object.entries(PROVIDER_CONFIG)
     .filter(([, config]) => typeof env[config.key] === "string" && env[config.key].length > 0)
     .map(([provider]) => provider);
   if (env.AI) participants.unshift("cloudflare");
