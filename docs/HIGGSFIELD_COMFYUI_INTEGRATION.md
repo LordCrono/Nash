@@ -15,6 +15,8 @@ A disponibilidade efetiva depende da conta e do catálogo devolvido pela API Hig
 
 ## Instalação no ComfyUI
 
+Para Windows, o repositório inclui `scripts/setup-nash-comfyui.ps1`. Execute o PowerShell na pasta do repositório NASH com `Set-ExecutionPolicy -Scope Process Bypass` e depois `.scripts\setup-nash-comfyui.ps1`. O script instala ComfyUI em modo CPU, instala o pacote PRYX e cria um gateway com Basic Auth para o navegador e Bearer token para o Worker. As credenciais ficam em `%USERPROFILE%\NASH-ComfyUI\private-credentials.txt`, com permissões restritas ao usuário atual. O Quick Tunnel é temporário; mantenha o computador ligado durante o uso.
+
 1. Instale ComfyUI 0.35.0 ou superior.
 2. Clone o pacote PRYX em `ComfyUI/custom_nodes/pryx-comfyui-higgsfield`.
 3. Instale `requirements.txt` com o mesmo Python usado pelo ComfyUI.
@@ -38,6 +40,6 @@ O notebook `colab/NASH_ComfyUI_Colab.ipynb` instala ComfyUI e PRYX e permite tes
 
 ## Conexão ao NASH no iPhone
 
-O Worker do NASH contém um executor ComfyUI autenticado para workflows e o Estúdio de imagens pode selecionar ComfyUI. Para conexão remota, o endpoint precisa ser um gateway HTTPS controlado pelo usuário, com autenticação Bearer, e o Worker precisa receber `COMFYUI_BASE_URL`, `COMFYUI_API_TOKEN` e `COMFYUI_CHECKPOINT` como secrets. O ComfyUI padrão não deve ser exposto diretamente à internet.
+O Worker do NASH contém um executor ComfyUI autenticado para workflows e o Estúdio de imagens pode selecionar ComfyUI. Para conexão remota, o endpoint precisa ser um gateway HTTPS controlado pelo usuário, com autenticação Bearer, e o Worker precisa receber `COMFYUI_BASE_URL` e `COMFYUI_PUBLIC_URL` como variáveis, além de `COMFYUI_API_TOKEN` como Secret. `COMFYUI_CHECKPOINT` só é necessário para a opção de geração local por checkpoint; não é necessário para os nós Higgsfield PRYX. O ComfyUI padrão não deve ser exposto diretamente à internet.
 
 O Colab gratuito não é um host válido para esse endpoint. Use um computador/servidor próprio ou um ambiente de computação que permita explicitamente servir a API. A geração Higgsfield é remota; o computador local funciona como orquestrador e não precisa baixar modelos de vídeo.
