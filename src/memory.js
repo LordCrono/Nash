@@ -71,7 +71,14 @@ function validateBackupRecordValue(key, value) {
         Number.isSafeInteger(item.intervalMs) && item.intervalMs >= MIN_SCHEDULE_INTERVAL_MS &&
         item.intervalMs <= MAX_SCHEDULE_INTERVAL_MS && typeof item.enabled === "boolean");
   }
-  if (key === WORK_LEDGER_KEY) {\n    return Array.isArray(value.records) && value.records.length <= 300 &&\n      Number.isSafeInteger(value.version) && value.version >= 0 &&\n      value.records.every(item => isPlainRecord(item) && typeof item.fingerprint === "string" &&\n        typeof item.toolId === "string" && item.status === "verified" && typeof item.revision === "string" &&\n        isPlainRecord(item.evidence) && item.evidence.verified === true && Array.isArray(item.evidence.references));\n  }\n  if (key === AUTONOMY_KEY) {
+  if (key === WORK_LEDGER_KEY) {
+    return Array.isArray(value.records) && value.records.length <= 300 &&
+      Number.isSafeInteger(value.version) && value.version >= 0 &&
+      value.records.every(item => isPlainRecord(item) && typeof item.fingerprint === "string" &&
+        typeof item.toolId === "string" && item.status === "verified" && typeof item.revision === "string" &&
+        isPlainRecord(item.evidence) && item.evidence.verified === true && Array.isArray(item.evidence.references));
+  }
+  if (key === AUTONOMY_KEY) {
     return typeof value.enabled === "boolean" && Number.isSafeInteger(value.version) && value.version >= 0;
   }
   if (key === STUDY_KEY) {
