@@ -25,6 +25,32 @@ function objectKey(id) {
   return UUID.test(id || "") ? "nash-assets/" + id : null;
 }
 
+export async function readAssetBytes(request) {
+  if (!request.body) return { error: "Arquivo vazio.", status: 413 };
+  const reader = request.body.getReader();
+  const chunks = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > MAX_ASSET_BYTES) {
+        await reader.cancel();
+        return { error: "Arquivo acima do limite de 25 MB.", status: 413 };
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  if (!total) return { error: "Arquivo vazio.", status: 413 };
+  const bytes = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength; }
+  return { bytes };
+}
+
 export async function putAsset(bucket, bytes, { name, mimeType }) {
   if (!bucket || typeof bucket.put !== "function") return { error: "O armazenamento R2 não está conectado.", status: 503 };
   const safeName = normalizeAssetName(name);
