@@ -1398,6 +1398,9 @@ export default {
         const capability = getCommandCapability(commandIntent, env);
         if (!capability.available) return json({ error: "Geração de imagens indisponível neste ambiente." }, 503);
         const prompt = classified.command;
+        if (prompt.length > 2048 || redactSecrets(prompt) !== prompt) {
+          return json({ error: "O comando de imagem deve ter até 2.048 caracteres e não pode conter credenciais." }, 400);
+        }
         try {
           const generated = await env.AI.run("@cf/black-forest-labs/flux-1-schnell", { prompt, steps: 4 });
           if (typeof generated?.image !== "string" || !generated.image || generated.image.length > 12000000 ||
