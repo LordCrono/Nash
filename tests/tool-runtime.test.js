@@ -382,7 +382,7 @@ test("mission.resume rechecks a pending status step without replaying completed 
   try {
     const result = await dispatchTool(
       { toolId: "mission.resume", input: { runId } },
-      { env, buildNashPlan: () => { buildCalls += 1; return {}; }, probeComputePlan: async () => ({}), createId: () => activeResumeRunId },
+      { env, buildNashPlan: () => { buildCalls += 1; return {}; }, probeComputePlan: async () => ({}), createId: () => "ffffffff-ffff-4fff-8fff-ffffffffffff" },
     );
     assert.equal(result.status, "pending");
     assert.equal(result.output.resumedFromStep, 1);
