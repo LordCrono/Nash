@@ -483,6 +483,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
   function showApp() {
     loginPanel.hidden = true; appContent.hidden = false; loginError.textContent = ""; input.focus();
+    loadConversationHistory();
   }
   function addMessage(content, role) {
     const node = document.createElement("div");
@@ -490,6 +491,61 @@ document.addEventListener("DOMContentLoaded", () => {
     node.textContent = content; messages.appendChild(node); messages.scrollTop = messages.scrollHeight;
     return node;
   }
+  let conversationVersion = 0;
+  async function loadConversationHistory() {
+    const status = byId("conversation-history-status");
+    if (!status) return;
+    status.textContent = "Recuperando histórico persistente...";
+    try {
+      const response = await fetch("/api/conversations", { credentials: "same-origin" });
+      const data = await response.json();
+      if (response.status === 401) { showLogin("Sua sessão expirou. Entre novamente."); return; }
+      if (!response.ok) throw new Error(data.error || "Não foi possível recuperar o histórico.");
+      conversationVersion = data.version;
+      const saved = Array.isArray(data.messages) ? data.messages : [];
+      if (saved.length) {
+        messages.replaceChildren();
+        history.length = 0;
+        for (const item of saved) {
+          if (!item || !["user", "assistant"].includes(item.role) || typeof item.content !== "string") continue;
+          history.push({ role: item.role, content: item.content });
+          addMessage(item.content, item.role);
+        }
+      }
+      status.textContent = saved.length
+        ? saved.length + " mensagens recuperadas do histórico persistente."
+        : "Nenhuma mensagem anterior foi arquivada ainda.";
+    } catch (error) {
+      status.textContent = error.message || "Histórico indisponível nesta sessão.";
+    }
+  }
+  const historyLoadButton = byId("conversation-history-load");
+  if (historyLoadButton) historyLoadButton.addEventListener("click", loadConversationHistory);
+  const historyClearButton = byId("conversation-history-clear");
+  if (historyClearButton) historyClearButton.addEventListener("click", async () => {
+    const status = byId("conversation-history-status");
+    historyClearButton.disabled = true;
+    try {
+      const response = await fetch("/api/conversations", {
+        method: "DELETE", credentials: "same-origin",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ expectedVersion: conversationVersion }),
+      });
+      const data = await response.json();
+      if (response.status === 401) { showLogin("Sua sessão expirou. Entre novamente."); return; }
+      if (!response.ok) throw new Error(data.error || "Não foi possível apagar o histórico.");
+      conversationVersion = data.version;
+      history.length = 0;
+      messages.replaceChildren();
+      addMessage("Histórico apagado. Podemos começar uma nova conversa.", "assistant");
+      status.textContent = "Histórico persistente apagado.";
+    } catch (error) {
+      status.textContent = error.message || "Falha ao apagar o histórico.";
+    } finally {
+      historyClearButton.disabled = false;
+    }
+  });
+
   function appendResearchSources(messageNode, sources) {
     if (!messageNode || !Array.isArray(sources) || !sources.length) return;
     const section = document.createElement("div");
