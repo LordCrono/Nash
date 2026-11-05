@@ -2933,6 +2933,7 @@ test("chat listing rebuilds a stale index from valid durable conversation record
   assert.equal(listed.chats[0].id, id);
   assert.equal(listed.chats[0].title, "Conversa recuperada");
   assert.equal(listed.chats[0].messageCount, 1);
+  assert.notEqual(listed.updatedAt, "2026-11-05T12:00:00.000Z");
   const restored = await stub.fetch("https://nash-memory.internal/chats/" + id);
   assert.equal(restored.status, 200);
   assert.equal((await restored.json()).messages[0].content, "Registro órfão recuperado");
