@@ -478,7 +478,7 @@ document.addEventListener("DOMContentLoaded", () => {
     if (!chat) return;
     activeChatId = id; history.splice(0, history.length, ...chat.messages);
     messages.replaceChildren();
-    for (const item of history) addMessage(item.content, item.role);
+    for (const item of history) addMessage(item.content, item.role, item.toolExecutions);
     renderChatSessions();
     if (byId("conversation-history-status")) byId("conversation-history-status").textContent = "Conversa recuperada neste aparelho · " + history.length + " mensagens.";
   }
@@ -1174,10 +1174,39 @@ document.addEventListener("DOMContentLoaded", () => {
     loadAssetLibrary();
     loadGoogleStatus();
   }
-  function addMessage(content, role) {
+  function addMessage(content, role, toolExecutions = []) {
     const node = document.createElement("div");
     node.className = "message " + (role === "user" ? "user-message" : "nash-message");
-    node.textContent = content; messages.appendChild(node); messages.scrollTop = messages.scrollHeight;
+    node.textContent = content;
+    if (role !== "user" && Array.isArray(toolExecutions) && toolExecutions.length) {
+      const panel = document.createElement("div");
+      panel.className = "tool-execution-list";
+      panel.setAttribute("aria-label", "Ferramentas executadas pelo NASH");
+      for (const step of toolExecutions.slice(0, 6)) {
+        const item = document.createElement("div");
+        item.className = "tool-execution-item";
+        const name = document.createElement("strong");
+        name.textContent = String(step.toolId || "ferramenta");
+        const state = document.createElement("span");
+        state.className = "tool-execution-state";
+        state.textContent = step.status === "completed" ? "Concluída" : step.status === "failed" ? "Falhou" : "Bloqueada";
+        item.append(name, state);
+        const details = [];
+        if (step.output?.queued) details.push("enfileirada em segundo plano");
+        if (step.output?.job?.status) details.push("fila: " + step.output.job.status);
+        if (step.output?.job?.id) details.push("ID " + step.output.job.id);
+        if (Number.isInteger(step.checkpointCount) && step.checkpointCount > 0) details.push(step.checkpointCount + " checkpoints");
+        if (Number.isInteger(step.output?.resumedFromStep)) details.push("retomada da etapa " + (step.output.resumedFromStep + 1));
+        if (details.length) {
+          const detail = document.createElement("small");
+          detail.textContent = details.join(" · ");
+          item.append(detail);
+        }
+        panel.append(item);
+      }
+      node.append(panel);
+    }
+    messages.appendChild(node); messages.scrollTop = messages.scrollHeight;
     return node;
   }
   function addCommandImage(dataUri) {
@@ -1533,9 +1562,19 @@ document.addEventListener("DOMContentLoaded", () => {
       if (data.dataUri) addCommandImage(data.dataUri);
       if (data.promptId) void monitorComfyJob(data.promptId);
       if (data.reply) {
-        history.push({ role: "assistant", content: data.reply });
+        const toolExecutions = Array.isArray(data.toolExecutions) ? data.toolExecutions.slice(0, 6).map(step => ({
+          toolId: step.toolId,
+          status: step.status,
+          checkpointCount: step.result?.checkpointCount || 0,
+          output: {
+            queued: step.result?.output?.queued === true,
+            job: step.result?.output?.job ? { id: step.result.output.job.id, status: step.result.output.job.status } : null,
+            resumedFromStep: Number.isInteger(step.result?.output?.resumedFromStep) ? step.result.output.resumedFromStep : null,
+          },
+        })) : [];
+        history.push({ role: "assistant", content: data.reply, ...(toolExecutions.length ? { toolExecutions } : {}) });
         saveActiveChat();
-        const assistantNode = addMessage(data.reply, "assistant");
+        const assistantNode = addMessage(data.reply, "assistant", toolExecutions);
         appendResearchSources(assistantNode, data.sources);
       }
       if (providerSelect?.value === "swarm" && Array.isArray(data.agents)) {
