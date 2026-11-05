@@ -225,6 +225,102 @@ document.addEventListener("DOMContentLoaded", () => {
     if (!available) googleSearchToggle.checked = false;
   }
   if (providerSelect) providerSelect.addEventListener("change", syncGoogleSearchAvailability);
+
+  async function loadGoogleStatus() {
+    const status = byId("google-status"), connect = byId("google-connect"), disconnect = byId("google-disconnect");
+    if (!status) return;
+    try {
+      const response = await fetch("/api/google/status", { credentials: "same-origin" });
+      const data = await response.json();
+      if (response.status === 401) { showLogin("Sua sessão expirou. Entre novamente."); return; }
+      if (!response.ok) throw new Error(data.error || "Status Google indisponível.");
+      status.textContent = !data.configured
+        ? "OAuth Google ainda não configurado no servidor. Requer Client ID, Client Secret, Redirect URI e memória persistente."
+        : data.connected
+          ? "Conta Google conectada. Gmail e Drive disponíveis em modo somente leitura."
+          : "OAuth configurado, mas nenhuma conta Google conectada.";
+      if (connect) connect.hidden = Boolean(data.connected);
+      if (disconnect) disconnect.hidden = !data.connected;
+    } catch (error) {
+      status.textContent = error.message || "Não foi possível consultar o estado Google.";
+    }
+  }
+  const googleConnect = byId("google-connect");
+  if (googleConnect) googleConnect.addEventListener("click", async () => {
+    googleConnect.disabled = true;
+    try {
+      const response = await fetch("/api/google/oauth/start", { method: "POST", credentials: "same-origin" });
+      const data = await response.json();
+      if (response.status === 401) { showLogin("Sua sessão expirou. Entre novamente."); return; }
+      if (!response.ok) throw new Error(data.error || "Não foi possível iniciar OAuth Google.");
+      window.location.assign(data.authorizationUrl);
+    } catch (error) {
+      byId("google-status").textContent = error.message || "Falha ao conectar Google.";
+      googleConnect.disabled = false;
+    }
+  });
+  const googleDisconnect = byId("google-disconnect");
+  if (googleDisconnect) googleDisconnect.addEventListener("click", async () => {
+    if (!window.confirm("Desconectar a conta Google e apagar o refresh token armazenado?")) return;
+    const response = await fetch("/api/google/disconnect", { method: "POST", credentials: "same-origin" });
+    const data = await response.json();
+    if (!response.ok) { byId("google-status").textContent = data.error || "Falha ao desconectar."; return; }
+    byId("gmail-results").replaceChildren();
+    byId("drive-results").replaceChildren();
+    await loadGoogleStatus();
+  });
+  async function runGoogleSearch(kind) {
+    const query = byId(kind + "-query")?.value?.trim() || "";
+    const status = byId("google-status"), results = byId(kind + "-results"), button = byId(kind + "-search");
+    if (!query) { status.textContent = "Digite um termo para pesquisar."; return; }
+    button.disabled = true;
+    status.textContent = "Pesquisando " + (kind === "gmail" ? "Gmail" : "Drive") + " em modo somente leitura...";
+    try {
+      const response = await fetch("/api/google/" + kind + "?" + new URLSearchParams({ q: query }), { credentials: "same-origin" });
+      const data = await response.json();
+      if (response.status === 401) { showLogin("Sua sessão expirou ou a conta Google precisa ser reconectada."); return; }
+      if (!response.ok) throw new Error(data.error || "Pesquisa Google falhou.");
+      results.replaceChildren();
+      const items = kind === "gmail" ? data.messages || [] : data.files || [];
+      for (const item of items) {
+        const row = document.createElement("div");
+        row.className = "task-item";
+        const detail = document.createElement("div");
+        detail.className = "task-item-content";
+        const title = document.createElement("strong");
+        title.textContent = kind === "gmail" ? (item.subject || "(sem assunto)") : (item.name || "Arquivo sem nome");
+        const meta = document.createElement("small");
+        meta.textContent = kind === "gmail" ? [item.from, item.date].filter(Boolean).join(" · ") : (item.mimeType || "") + (item.modifiedTime ? " · " + item.modifiedTime : "");
+        detail.append(title, meta);
+        const snippet = document.createElement("p");
+        snippet.textContent = kind === "gmail" ? (item.snippet || "") : "";
+        detail.append(snippet);
+        const href = kind === "gmail"
+          ? "https://mail.google.com/mail/u/0/#all/" + encodeURIComponent(item.id)
+          : item.webViewLink;
+        if (typeof href === "string") {
+          try {
+            const parsed = new URL(href);
+            if (parsed.protocol === "https:" && (parsed.hostname === "mail.google.com" || parsed.hostname.endsWith(".google.com"))) {
+              const link = document.createElement("a");
+              link.href = parsed.href; link.target = "_blank"; link.rel = "noopener noreferrer";
+              link.textContent = kind === "gmail" ? "Abrir mensagem" : "Abrir arquivo";
+              detail.append(link);
+            }
+          } catch {}
+        }
+        row.append(detail); results.append(row);
+      }
+      status.textContent = items.length + " resultado(s) encontrados em " + (kind === "gmail" ? "Gmail" : "Drive") + ".";
+    } catch (error) {
+      status.textContent = error.message || "Falha na pesquisa Google.";
+    } finally { button.disabled = false; }
+  }
+  const gmailSearch = byId("gmail-search");
+  if (gmailSearch) gmailSearch.addEventListener("click", () => runGoogleSearch("gmail"));
+  const driveSearch = byId("drive-search");
+  if (driveSearch) driveSearch.addEventListener("click", () => runGoogleSearch("drive"));
+
   syncGoogleSearchAvailability();
   if (!loginForm || !password || !loginPanel || !appContent || !form || !input || !messages) {
     console.error("NASH: elementos essenciais da interface não encontrados."); return;
@@ -681,6 +777,7 @@ document.addEventListener("DOMContentLoaded", () => {
     loginPanel.hidden = true; appContent.hidden = false; loginError.textContent = ""; input.focus();
     loadConversationHistory();
     loadAssetLibrary();
+    loadGoogleStatus();
   }
   function addMessage(content, role) {
     const node = document.createElement("div");
