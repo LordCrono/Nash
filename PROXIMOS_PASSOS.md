@@ -56,7 +56,7 @@ Lacunas específicas confirmadas na auditoria (as 28 parciais continuam exigindo
 4. Quando houver provedor autorizado e cota disponível, testar o ciclo completo de agente em runtime, não apenas os mocks.
 5. Validar a interface no navegador e em iPhone/Android.
 6. Atualizar este arquivo e `REGISTRO_SESSOES.md` após cada etapa.
-7. Manter o PR #48 Draft enquanto houver falhas de runtime ou capacidades críticas pendentes. Não mesclar nem publicar em produção sem autorização específica.
+7. Manter os PRs #48 e #53 em Draft enquanto houver falhas de runtime ou capacidades críticas pendentes. Não mesclar nem publicar em produção sem autorização específica.
 
 ## Limites operacionais
 
