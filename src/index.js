@@ -5,6 +5,7 @@ import { classifyFailure, buildRecoveryMission } from "./recovery.js";
 import { NashMemory } from "./memory.js";
 import { handleMcp } from "./mcp.js";
 import { mcpResourceMetadata } from "./mcp-auth.js";
+import { buildComputePlan } from "./compute.js";
 const MODEL = "@cf/meta/llama-3.2-3b-instruct";
 const SYSTEM_PROMPT = "Você é NASH, uma inteligência artificial pessoal em desenvolvimento. Responda em português brasileiro por padrão. Use linguagem simples e acolhedora, frases curtas e exemplos do cotidiano. Explique palavras difíceis sem presumir conhecimento técnico, organize instruções em passos pequenos e claros e não infantilize a pessoa. Quando o pedido parecer destinado a uma criança, mantenha a explicação apropriada à idade e recomende ajuda de um adulto para situações que envolvam risco. Seja útil, honesto e claro. Não afirme possuir ferramentas ou capacidades que não estejam conectadas. A memória persistente pode ser consultada quando o sistema informar que ela foi carregada. IMPORTANTE: durante uma conversa, você NÃO possui ferramenta para gravar, alterar ou apagar a memória. Nunca diga que salvou, armazenou, atualizou ou apagou algo, nem confirme uma gravação, a menos que o servidor retorne explicitamente sucesso de uma operação de memória. Para registrar informações, oriente o usuário a usar a seção Memória do NASH, colar o conteúdo e tocar em Salvar memória. Se a memória estiver vazia ou indisponível, informe exatamente esse estado; nunca invente lembranças. Se não souber algo, diga isso.";
 const PROVIDER_CONFIG = {
@@ -175,6 +176,26 @@ async function getMemoryStub(env) {
   const id = env.NASH_MEMORY.idFromName("nash-owner-memory");
   return env.NASH_MEMORY.get(id);
 }
+async function archiveConversationTurn(env, userMessage, assistantMessage) {
+  if (!env.NASH_MEMORY) return { state: "unavailable" };
+  try {
+    const stub = await getMemoryStub(env);
+    const response = await stub.fetch("https://nash-memory.internal/conversations", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ messages: [
+        { role: "user", content: userMessage },
+        { role: "assistant", content: assistantMessage },
+      ] }),
+    });
+    if (!response.ok) return { state: "unavailable" };
+    const record = await response.json();
+    return { state: "saved", version: record.version, messageCount: record.messages.length };
+  } catch (error) {
+    console.error("NASH conversation archive failed:", error);
+    return { state: "unavailable" };
+  }
+}
 async function buildSystemPrompt(env) {
   const unavailable = reason => ({
     prompt: SYSTEM_PROMPT + "\n\nESTADO DA MEMÓRIA: indisponível. Não afirme que consultou, salvou ou recuperou dados persistentes. Se perguntarem sobre lembranças anteriores, informe que a memória não pôde ser consultada nesta solicitação.",
@@ -266,15 +287,25 @@ export default {
           durableTaskLedger: Boolean(env.NASH_MEMORY),
           checkpointStorage: Boolean(env.NASH_MEMORY),
           checkpointRecovery: false,
+          computeManager: "planning_only",
+          executorFailover: false,
           autonomousPullRequest: "not_verified",
           productionDeployment: false,
         },
         memory: {
           durableObject: Boolean(env.NASH_MEMORY),
+          conversationHistory: Boolean(env.NASH_MEMORY),
           fullConversationArchive: false,
         },
         generatedAt: new Date().toISOString(),
       });
+    }
+
+    if (url.pathname === "/api/compute/plan") {
+      if (request.method !== "GET") return json({ error: "Método não permitido." }, 405);
+      if (!configured(env)) return json({ error: "Autenticação ainda não está configurada neste ambiente." }, 503);
+      if (!(await validSession(request, env.NASH_SESSION_SECRET))) return json({ error: "Sessão expirada. Entre novamente." }, 401);
+      return json(buildComputePlan(env));
     }
 
     if (url.pathname === "/api/images/generate") {
@@ -311,6 +342,42 @@ export default {
           error: "Não foi possível gerar a imagem agora. Verifique a disponibilidade e a cota do Workers AI.",
           diagnostic,
         }, 502);
+      }
+    }
+
+    if (url.pathname === "/api/conversations") {
+      if (!["GET", "DELETE"].includes(request.method)) return json({ error: "Método não permitido." }, 405);
+      if (!configured(env)) return json({ error: "Autenticação ainda não está configurada neste ambiente." }, 503);
+      if (!(await validSession(request, env.NASH_SESSION_SECRET))) return json({ error: "Sessão expirada. Entre novamente." }, 401);
+      if (request.method !== "GET" && !sameOrigin(request, url)) return json({ error: "Origem não autorizada." }, 403);
+      if (!env.NASH_MEMORY) return json({ error: "O histórico persistente não está configurado neste ambiente." }, 503);
+      if (request.method === "DELETE") {
+        if (!env.LOGIN_RATE_LIMITER) return json({ error: "O controle de frequência não está configurado." }, 503);
+        const clientIp = request.headers.get("CF-Connecting-IP") || "unknown";
+        const limit = await env.LOGIN_RATE_LIMITER.limit({ key: "nash-conversations:" + clientIp });
+        if (!limit.success) return json({ error: "Muitas operações no histórico. Aguarde um minuto." }, 429);
+      }
+      let body;
+      if (request.method === "DELETE") {
+        const parsed = await readJson(request, 2048);
+        if (parsed.response) return parsed.response;
+        body = parsed.value;
+        if (!body || !Number.isSafeInteger(body.expectedVersion) || body.expectedVersion < 0) {
+          return json({ error: "Versão esperada do histórico inválida." }, 400);
+        }
+      }
+      try {
+        const stub = await getMemoryStub(env);
+        const response = await stub.fetch("https://nash-memory.internal/conversations", {
+          method: request.method,
+          headers: request.method === "DELETE" ? { "content-type": "application/json" } : undefined,
+          body: request.method === "DELETE" ? JSON.stringify(body) : undefined,
+        });
+        const result = await response.json();
+        return json(result, response.status);
+      } catch (error) {
+        console.error("NASH conversation history route failed:", error);
+        return json({ error: "Não foi possível acessar o histórico persistente." }, 502);
       }
     }
 
@@ -787,14 +854,17 @@ export default {
       if (provider !== "cloudflare") {
         const result = await callExternalProvider(provider, messages, env, systemPrompt, { googleSearch });
         if (result.error) return json({ error: result.error }, result.status);
-        return json({ reply: result.answer, model: result.model, provider, memory: memoryContext.status, ...(result.sources ? { sources: result.sources } : {}) });
+        const conversationArchive = await archiveConversationTurn(env, messages.at(-1).content, result.answer);
+        return json({ reply: result.answer, model: result.model, provider, memory: memoryContext.status, conversationArchive, ...(result.sources ? { sources: result.sources } : {}) });
       }
       const result = await env.AI.run(MODEL, {
         messages: [{ role: "system", content: systemPrompt }, ...messages],
         max_tokens: 700,
       });
       const answer = typeof result?.response === "string" ? result.response.trim() : "";
-      return answer ? json({ reply: answer, model: MODEL, provider, memory: memoryContext.status }) : json({ error: "O modelo não retornou uma resposta válida. Tente novamente." }, 502);
+      if (!answer) return json({ error: "O modelo não retornou uma resposta válida. Tente novamente." }, 502);
+      const conversationArchive = await archiveConversationTurn(env, messages.at(-1).content, answer);
+      return json({ reply: answer, model: MODEL, provider, memory: memoryContext.status, conversationArchive });
     } catch (error) {
       console.error("NASH AI request failed:", provider, error);
       return json({ error: "Não foi possível obter uma resposta da IA agora. Verifique a configuração e tente novamente." }, 502);

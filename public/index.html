@@ -49,6 +49,11 @@
         <div id="messages" class="messages" aria-live="polite" aria-relevant="additions">
           <div class="message nash-message">Olá! 😊 Eu sou o NASH. Pode me perguntar qualquer coisa, pedir uma explicação ou conversar comigo. Como posso ajudar?</div>
         </div>
+        <div class="conversation-history-controls">
+          <button id="conversation-history-load" class="evolver-button" type="button">Carregar histórico salvo</button>
+          <button id="conversation-history-clear" class="evolver-button" type="button">Apagar histórico</button>
+        </div>
+        <p id="conversation-history-status" class="evolver-description" role="status" aria-live="polite">O histórico será recuperado após entrar no NASH.</p>
         <div class="quick-prompts" aria-label="Sugestões de conversa">
           <button type="button" data-chat-prompt="Explique uma coisa interessante de um jeito bem simples.">💡 Me ensine algo</button>
           <button type="button" data-chat-prompt="Conte uma história divertida e curta.">📖 Conte uma história</button>

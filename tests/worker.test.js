@@ -123,7 +123,7 @@ test("chat rejects cross-origin request", async () => {
 });
 test("chat returns AI response for valid session", async () => {
   const r = await worker.fetch(req("/api/chat", { method: "POST", headers: { origin: "https://nash.example", cookie: await login(), "content-type": "application/json" }, body: JSON.stringify({ messages }) }), env);
-  assert.equal(r.status, 200); assert.deepEqual(await r.json(), { reply: "Olá! Estou funcionando.", model: "@cf/meta/llama-3.2-3b-instruct", provider: "cloudflare", memory: { state: "unavailable", reason: "binding_missing" } });
+  assert.equal(r.status, 200); assert.deepEqual(await r.json(), { reply: "Olá! Estou funcionando.", model: "@cf/meta/llama-3.2-3b-instruct", provider: "cloudflare", memory: { state: "unavailable", reason: "binding_missing" }, conversationArchive: { state: "unavailable" } });
 });
 
 test("chat loads persisted memory and forbids false save confirmations", async () => {
@@ -214,6 +214,7 @@ test("DeepSeek Chat Completions adapter uses bearer auth and parses the selected
     model: "deepseek-flash",
     provider: "deepseek",
     memory: { state: "unavailable", reason: "binding_missing" },
+    conversationArchive: { state: "unavailable" },
   });
   assert.equal(requestBody.model, "deepseek-flash");
   assert.match(requestBody.messages[0].content, /Você é NASH/);
@@ -243,6 +244,7 @@ test("Gemini Interactions adapter separates system instructions and parses model
     model: "gemini-3.8-flash",
     provider: "gemini",
     memory: { state: "unavailable", reason: "binding_missing" },
+    conversationArchive: { state: "unavailable" },
   });
   assert.match(requestBody.system_instruction, /Você é NASH/);
   assert.equal(requestBody.input, "Usuário: Olá, NASH!");
@@ -320,6 +322,7 @@ test("OpenAI Responses adapter uses instructions, stateless storage, and output_
     model: "gpt-6-astra",
     provider: "openai",
     memory: { state: "unavailable", reason: "binding_missing" },
+    conversationArchive: { state: "unavailable" },
   });
   assert.equal(requestBody.model, "gpt-6-astra");
   assert.match(requestBody.instructions, /Você é NASH/);
@@ -350,6 +353,7 @@ test("Anthropic Messages adapter uses the current API version and system prompt"
     model: "claude-opus-5-5",
     provider: "claude",
     memory: { state: "unavailable", reason: "binding_missing" },
+    conversationArchive: { state: "unavailable" },
   });
   assert.equal(requestBody.model, "claude-opus-5-5");
   assert.match(requestBody.system, /Você é NASH/);
@@ -1107,6 +1111,7 @@ test("capabilities endpoint is authenticated and reports integration readiness w
   assert.equal(body.operations.checkpointRecovery, false);
   assert.equal(body.operations.productionDeployment, false);
   assert.equal(body.memory.durableObject, true);
+  assert.equal(body.memory.conversationHistory, true);
   assert.equal(body.memory.fullConversationArchive, false);
   assert.equal(JSON.stringify(body).includes("test-openai-secret-value"), false);
   assert.equal(JSON.stringify(body).includes("test-github-evolution-secret-value"), false);
@@ -1302,4 +1307,75 @@ test("image generation reports provider errors without leaking provider details"
   }), imageEnv);
   assert.equal(response.status, 502);
   assert.match((await response.json()).error, /não foi possível gerar/i);
+});
+
+test("durable conversation archive appends, reads, limits and clears messages", async () => {
+  const binding = memoryBinding();
+  const stub = binding.get();
+  const first = await stub.fetch("https://nash-memory.internal/conversations", {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ messages: [
+      { role: "user", content: "Primeira pergunta" },
+      { role: "assistant", content: "Primeira resposta" },
+    ] }),
+  });
+  assert.equal(first.status, 200);
+  const record = await first.json();
+  assert.equal(record.version, 1);
+  assert.equal(record.messages.length, 2);
+  const read = await stub.fetch("https://nash-memory.internal/conversations");
+  assert.deepEqual((await read.json()).messages.map(item => item.content), ["Primeira pergunta", "Primeira resposta"]);
+  const cleared = await stub.fetch("https://nash-memory.internal/conversations", {
+    method: "DELETE", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ expectedVersion: 1 }),
+  });
+  assert.equal(cleared.status, 200);
+  assert.equal((await cleared.json()).messages.length, 0);
+});
+
+test("conversation archive rejects secrets and invalid message ordering", async () => {
+  const stub = memoryBinding().get();
+  const secret = await stub.fetch("https://nash-memory.internal/conversations", {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ messages: [{ role: "user", content: "token=ghp_123456789012345678901234567890123456" }] }),
+  });
+  assert.equal(secret.status, 400);
+  const ordering = await stub.fetch("https://nash-memory.internal/conversations", {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ messages: [{ role: "assistant", content: "Resposta sem pergunta" }] }),
+  });
+  assert.equal(ordering.status, 400);
+});
+
+test("authenticated conversation endpoint returns archive and requires same-origin for deletion", async () => {
+  const binding = memoryBinding();
+  const archiveEnv = { ...env, NASH_MEMORY: binding };
+  const cookie = await login(archiveEnv);
+  const read = await worker.fetch(req("/api/conversations", { headers: { cookie } }), archiveEnv);
+  assert.equal(read.status, 200);
+  assert.deepEqual(await read.json(), { messages: [], version: 0, updatedAt: null });
+  const crossOriginDelete = await worker.fetch(req("/api/conversations", {
+    method: "DELETE", headers: { origin: "https://evil.example", cookie, "content-type": "application/json" },
+    body: JSON.stringify({ expectedVersion: 0 }),
+  }), archiveEnv);
+  assert.equal(crossOriginDelete.status, 403);
+});
+
+test("successful chat writes user and assistant turns to durable conversation history", async () => {
+  const archiveEnv = { ...env, NASH_MEMORY: memoryBinding() };
+  const cookie = await login(archiveEnv);
+  const response = await worker.fetch(req("/api/chat", {
+    method: "POST",
+    headers: { origin: "https://nash.example", cookie, "content-type": "application/json" },
+    body: JSON.stringify({ messages: [{ role: "user", content: "Guarde este turno no histórico." }] }),
+  }), archiveEnv);
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.deepEqual(body.conversationArchive, { state: "saved", version: 1, messageCount: 2 });
+  const historyResponse = await worker.fetch(req("/api/conversations", { headers: { cookie } }), archiveEnv);
+  assert.equal(historyResponse.status, 200);
+  const historyRecord = await historyResponse.json();
+  assert.deepEqual(historyRecord.messages.map(item => item.role), ["user", "assistant"]);
+  assert.equal(historyRecord.messages[0].content, "Guarde este turno no histórico.");
+  assert.equal(historyRecord.messages[1].content, "Olá! Estou funcionando.");
 });

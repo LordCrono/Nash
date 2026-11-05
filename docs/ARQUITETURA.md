@@ -119,3 +119,17 @@ PWA (iPhone / Android / desktop)
 A suíte CI mais recente validou os testes automatizados do Worker, incluindo autenticação e contrato da rota FLUX. O Preview smoke test confirmou health, bindings, login/sessão, shell PWA, memória recuperada em nova sessão, execução de tarefa textual e geração real de imagem com FLUX. Consulte a execução mais recente do workflow para o SHA e a URL efêmera do Preview.
 
 Essa evidência não valida chamadas reais aos provedores opcionais, MCP OAuth externo, Colab, ComfyUI, geração de vídeo ou um ciclo completo de autoevolução.
+
+
+## Compute Manager — versão inicial
+
+- Rota autenticada: `GET /api/compute/plan`.
+- `src/compute.js` descreve executores e retorna um plano explícito em modo `planning_only`.
+- Workers AI só é considerado disponível se o binding `AI.run` for chamável.
+- `COMFYUI_BASE_URL` só é reconhecido como candidato quando usa HTTPS público e não contém credenciais, query ou fragmento; nenhuma chamada é feita ao endpoint nesta fase.
+- Google Colab é identificado como sessão manual temporária, sem integração OAuth ou endpoint remoto.
+- `failoverReady` permanece `false`; não existe despacho multi-executor nem retomada de checkpoints parciais.
+- A política proíbe rotação/criação de contas para contornar limites, exige sessões autorizadas e aprovação de custos.
+- Testes unitários cobrem seleção de Workers AI, validação de URL, estado não conectado do ComfyUI e tratamento manual do Colab.
+
+Consulte `docs/COMPUTE_MANAGER.md` para o plano de implementação incremental.
