@@ -105,3 +105,11 @@ Execução de Preview: smoke test aprovado. O Worker retornou este estado de con
 - A cota diária gratuita de Workers AI foi esgotada durante a validação; FLUX e SWARM ficam classificados como bloqueados por cota até a renovação ou conexão de outro provedor autorizado. Não houve nova tentativa para evitar consumo improdutivo.
 - As capacidades de vídeo por Seedance/Genjutsu, browser control, voz em tempo real, providers externos, R2, Colab e failover continuam sujeitas a conexão/configuração e testes reais. O reconhecimento de intenção não significa que essas ferramentas estejam concluídas.
 
+## Correção após o Preview 2026-11-05 (commit 8283e211)
+
+- O CI da revisão anterior passou, mas o Preview **não passou**: deploy isolado concluído; smoke test interrompido no SWARM com HTTP 502.
+- Diagnóstico: quando todos os agentes falhavam por esgotamento da cota do Workers AI, o orquestrador descartava a causa original e retornava uma mensagem genérica. O teste não reconhecia o bloqueio de cota.
+- Correção aplicada em `src/index.js`: se todos os agentes falharem e o motivo técnico indicar esgotamento de cota/neurons, o SWARM agora retorna uma mensagem explícita de cota esgotada, sem expor detalhes internos ou segredos.
+- Teste de regressão adicionado em `tests/worker.test.js`: simula a resposta de cota esgotada e exige HTTP 503 com diagnóstico explícito.
+- **Validação desta correção:** pendente de nova execução CI e Preview. Não declarar o Preview aprovado até o smoke test completo passar.
+- URL do deploy que falhou: `https://nash-preview-mcp-nash.craftg131.workers.dev`. Não usar como link de teste aprovado.
