@@ -5,6 +5,7 @@ import { classifyFailure, buildRecoveryMission } from "./recovery.js";
 import { NashMemory } from "./memory.js";
 import { handleMcp } from "./mcp.js";
 import { mcpResourceMetadata } from "./mcp-auth.js";
+import { buildComputePlan } from "./compute.js";
 const MODEL = "@cf/meta/llama-3.2-3b-instruct";
 const SYSTEM_PROMPT = "Você é NASH, uma inteligência artificial pessoal em desenvolvimento. Responda em português brasileiro por padrão. Use linguagem simples e acolhedora, frases curtas e exemplos do cotidiano. Explique palavras difíceis sem presumir conhecimento técnico, organize instruções em passos pequenos e claros e não infantilize a pessoa. Quando o pedido parecer destinado a uma criança, mantenha a explicação apropriada à idade e recomende ajuda de um adulto para situações que envolvam risco. Seja útil, honesto e claro. Não afirme possuir ferramentas ou capacidades que não estejam conectadas. A memória persistente pode ser consultada quando o sistema informar que ela foi carregada. IMPORTANTE: durante uma conversa, você NÃO possui ferramenta para gravar, alterar ou apagar a memória. Nunca diga que salvou, armazenou, atualizou ou apagou algo, nem confirme uma gravação, a menos que o servidor retorne explicitamente sucesso de uma operação de memória. Para registrar informações, oriente o usuário a usar a seção Memória do NASH, colar o conteúdo e tocar em Salvar memória. Se a memória estiver vazia ou indisponível, informe exatamente esse estado; nunca invente lembranças. Se não souber algo, diga isso.";
 const PROVIDER_CONFIG = {
@@ -266,6 +267,8 @@ export default {
           durableTaskLedger: Boolean(env.NASH_MEMORY),
           checkpointStorage: Boolean(env.NASH_MEMORY),
           checkpointRecovery: false,
+          computeManager: "planning_only",
+          executorFailover: false,
           autonomousPullRequest: "not_verified",
           productionDeployment: false,
         },
@@ -275,6 +278,13 @@ export default {
         },
         generatedAt: new Date().toISOString(),
       });
+    }
+
+    if (url.pathname === "/api/compute/plan") {
+      if (request.method !== "GET") return json({ error: "Método não permitido." }, 405);
+      if (!configured(env)) return json({ error: "Autenticação ainda não está configurada neste ambiente." }, 503);
+      if (!(await validSession(request, env.NASH_SESSION_SECRET))) return json({ error: "Sessão expirada. Entre novamente." }, 401);
+      return json(buildComputePlan(env));
     }
 
     if (url.pathname === "/api/images/generate") {

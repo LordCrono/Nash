@@ -21,13 +21,15 @@ NASH é um assistente pessoal em desenvolvimento, executado como PWA e Cloudflar
 - Conselho multi-modelo no fluxo de propostas do Evolver: um provedor gera a proposta, outros provedores configurados revisam e o provedor principal pode sintetizar. Isso não é consenso automático no chat.
 - Diagnóstico e recuperação supervisionada de falhas.
 - Fila persistente de tarefas textuais, executor Workers AI, tentativas limitadas, lease e cancelamento.
+- NASH Compute Manager v1: inventário autenticado de executores e plano de seleção, com estados explícitos para Workers AI, ComfyUI e Colab.
 - Endpoint autenticado de capacidades para mostrar presença de bindings e credenciais sem revelar seus valores.
 
 ## O que ainda não está concluído
 
 - Geração de vídeos: ainda não implementada. ComfyUI não está conectado; a geração de imagens atual usa FLUX diretamente no Workers AI.
 - Arquivamento permanente de imagens: ainda não implementado; a imagem gerada fica na sessão do navegador até ser baixada pelo usuário.
-- Google Colab: runtime ainda não integrado.
+- Google Colab: runtime ainda não integrado; nesta fase é listado como sessão manual temporária.
+- NASH Compute Manager: ainda está em modo `planning_only`; não despacha tarefas nem faz failover automático.
 - Google OAuth para dados privados: não implementado.
 - Conversa de voz em tempo real/full-duplex: não implementada.
 - Histórico integral de conversas: não implementado.
@@ -78,3 +80,8 @@ O workflow `NASH CI` executa a suíte automatizada. O workflow `NASH Preview` pu
 - [Plano de evolução](docs/PLANO_DE_EVOLUCAO.md)
 - [Guia de validação do Preview](docs/GUIA_DE_TESTE_PREVIEW.md)
 - [Research Lab](docs/RESEARCH_LAB.md)
+
+
+## NASH Compute Manager v1
+
+A rota autenticada `GET /api/compute/plan` informa quais executores estão realmente disponíveis e quais ainda são apenas candidatos. Workers AI só é marcado disponível quando `AI.run` existe. Um `COMFYUI_BASE_URL` HTTPS válido é mostrado como configurado, mas não conectado. Colab permanece sessão manual. O plano não cria contas nem contorna cotas. Consulte [Compute Manager](docs/COMPUTE_MANAGER.md) para as fases seguintes.
