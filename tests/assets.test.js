@@ -4,6 +4,7 @@ import { readFile, access } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { dirname, resolve } from "node:path";
 import { Script } from "node:vm";
+import { listAssets } from "../src/assets.js";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -89,4 +90,50 @@ test("ComfyUI image studio is connected to authenticated submit, status and outp
   assert.match(comfySource, /class_type: "KSampler"/);
   assert.match(comfySource, /class_type: "SaveImage"/);
   assert.doesNotThrow(() => new Script(app));
+});
+
+
+test("R2 asset pagination rejects invalid cursors and malformed provider responses", async () => {
+  let calls = 0;
+  const bucket = { async list(options) { calls++; return { objects: [], truncated: false }; } };
+  const invalidCursor = await listAssets(bucket, " ".repeat(2049));
+  assert.equal(invalidCursor.status, 400);
+  assert.equal(calls, 0);
+
+  const malformedObjects = await listAssets({ async list() { return { objects: null, truncated: false }; } });
+  assert.equal(malformedObjects.status, 502);
+  const malformedTruncated = await listAssets({ async list() { return { objects: [], truncated: "true" }; } });
+  assert.equal(malformedTruncated.status, 502);
+  const missingCursor = await listAssets({ async list() { return { objects: [], truncated: true }; } });
+  assert.equal(missingCursor.status, 502);
+});
+
+test("R2 asset listing exposes only valid NASH asset keys and preserves pagination cursor", async () => {
+  const id = "123e4567-e89b-42d3-a456-426614174000";
+  let options;
+  const bucket = {
+    async list(input) {
+      options = input;
+      return {
+        objects: [
+          { key: "nash-assets/" + id, customMetadata: { name: "../beat.wav" }, httpMetadata: { contentType: "audio/wav" }, size: 512, uploaded: new Date("2026-11-05T12:00:00.000Z") },
+          { key: "nash-assets/../../private", customMetadata: { name: "private" }, size: 12 },
+          { key: "other-prefix/" + id, customMetadata: { name: "wrong prefix" }, size: 10 },
+        ],
+        truncated: true,
+        cursor: "opaque-next-page-token",
+      };
+    },
+  };
+  const page = await listAssets(bucket, "previous-page-token");
+  assert.equal(options.prefix, "nash-assets/");
+  assert.equal(options.limit, 100);
+  assert.equal(options.cursor, "previous-page-token");
+  assert.equal(page.assets.length, 1);
+  assert.equal(page.assets[0].id, id);
+  assert.equal(page.assets[0].name, "beat.wav");
+  assert.equal(page.assets[0].mimeType, "audio/wav");
+  assert.equal(page.assets[0].size, 512);
+  assert.equal(page.truncated, true);
+  assert.equal(page.cursor, "opaque-next-page-token");
 });

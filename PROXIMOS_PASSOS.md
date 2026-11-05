@@ -100,3 +100,14 @@ Próximas prioridades:
 Próximo passo obrigatório: obter uma execução válida de CI/Preview para o commit atual; então verificar se o executor recusa capacidade ocupada rapidamente e se o backup passa por exportação, rejeição de checksum e restauração segura.
 
 Última revisão: 05/11/2026.
+
+
+## Auditoria do armazenamento R2 — 05/11/2026
+
+- Corrigida a validação de paginação da biblioteca: cursor recebido do cliente é limitado e validado antes de consultar o R2.
+- A resposta do bucket agora precisa conter lista de objetos e indicador booleano de truncamento; se indicar mais páginas, deve fornecer cursor válido. Isso evita ocultar páginas ou devolver paginação quebrada.
+- A listagem expõe somente chaves no prefixo `nash-assets/` cujo identificador é UUID válido; nome e MIME são normalizados e tamanho é validado.
+- Testes adicionados para cursor inválido, resposta malformada, truncamento sem cursor, metadados inesperados e paginação correta.
+- Bloqueador de configuração confirmado: `wrangler.jsonc` não declara `r2_buckets` nem binding `NASH_R2`. As rotas existem, mas retornam 503 até que o bucket Cloudflare seja criado/identificado e o binding seja configurado nos ambientes necessários.
+- Não inventei nome de bucket nem alterei configuração de produção. Para concluir a integração real, falta identificar o bucket R2 autorizado e conectá-lo ao Worker/Preview.
+- CI e Preview ainda pendentes; testes adicionados, mas não executados nesta sessão.

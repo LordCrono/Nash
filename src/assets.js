@@ -72,17 +72,30 @@ export async function putAsset(bucket, bytes, { name, mimeType }) {
 
 export async function listAssets(bucket, cursor = undefined) {
   if (!bucket || typeof bucket.list !== "function") return { error: "O armazenamento R2 não está conectado.", status: 503 };
-  const result = await bucket.list({ prefix: "nash-assets/", limit: 100, ...(cursor ? { cursor } : {}) });
-  return {
-    assets: (result.objects || []).map(item => ({
+  if (cursor !== undefined && (typeof cursor !== "string" || !cursor.trim() || cursor.length > 2048)) {
+    return { error: "Cursor de paginação inválido.", status: 400 };
+  }
+  const result = await bucket.list({ prefix: "nash-assets/", limit: 100, ...(cursor !== undefined ? { cursor } : {}) });
+  if (!result || !Array.isArray(result.objects) || typeof result.truncated !== "boolean") {
+    return { error: "O armazenamento retornou uma listagem inválida.", status: 502 };
+  }
+  if (result.truncated === true &&
+      (typeof result.cursor !== "string" || !result.cursor.trim() || result.cursor.length > 2048)) {
+    return { error: "O armazenamento indicou mais arquivos, mas não forneceu um cursor válido.", status: 502 };
+  }
+  const assets = result.objects.filter(item =>
+    item && typeof item.key === "string" && item.key.startsWith("nash-assets/") &&
+    UUID.test(item.key.slice("nash-assets/".length))).map(item => ({
       id: item.key.slice("nash-assets/".length),
-      name: item.customMetadata?.name || "Arquivo sem nome",
-      mimeType: item.httpMetadata?.contentType || "application/octet-stream",
-      size: item.size,
+      name: normalizeAssetName(item.customMetadata?.name) || "Arquivo sem nome",
+      mimeType: normalizeAssetMime(item.httpMetadata?.contentType) || "application/octet-stream",
+      size: Number.isSafeInteger(item.size) && item.size >= 0 ? item.size : 0,
       uploaded: item.uploaded?.toISOString?.() || item.customMetadata?.createdAt || null,
-    })),
-    truncated: Boolean(result.truncated),
-    cursor: result.truncated ? result.cursor : null,
+    }));
+  return {
+    assets,
+    truncated: result.truncated === true,
+    cursor: result.truncated === true ? result.cursor : null,
   };
 }
 
