@@ -130,7 +130,7 @@ export async function getComfyHistory(env, promptId) {
       .filter(file => file && typeof file.filename === "string" &&
         file.filename.length <= 240 && !file.filename.includes("/") && !file.filename.includes("\\") &&
         typeof file.type === "string" && ["output", "temp"].includes(file.type))
-      .map(file => ({ filename: file.filename, subfolder: typeof file.subfolder === "string" ? file.subfolder.slice(0, 240) : "", type: file.type, mediaKind: /\\.(mp4|webm|mov)$/i.test(file.filename) ? "video" : /\\.(mp3|wav|ogg|m4a)$/i.test(file.filename) ? "audio" : "image" }))
+      .map(file => ({ filename: file.filename, subfolder: typeof file.subfolder === "string" ? file.subfolder.slice(0, 240) : "", type: file.type, mediaKind: /\.(mp4|webm|mov)$/i.test(file.filename) ? "video" : /\.(mp3|wav|ogg|m4a)$/i.test(file.filename) ? "audio" : "image" }))
   ).slice(0, 30);
   return { promptId, state: "completed", outputs };
 }
