@@ -8,6 +8,7 @@ import { NashMemory } from "./memory.js";
 import { handleMcp } from "./mcp.js";
 import { mcpResourceMetadata } from "./mcp-auth.js";
 import { probeComputePlan } from "./compute.js";
+import { classifyCommand, getCommandCapability } from "./command-router.js";
 const MODEL = "@cf/meta/llama-3.2-3b-instruct";
 const SYSTEM_PROMPT = "Você é NASH, uma inteligência artificial pessoal em desenvolvimento. Responda em português brasileiro por padrão. Use linguagem simples e acolhedora, frases curtas e exemplos do cotidiano. Explique palavras difíceis sem presumir conhecimento técnico, organize instruções em passos pequenos e claros e não infantilize a pessoa. Quando o pedido parecer destinado a uma criança, mantenha a explicação apropriada à idade e recomende ajuda de um adulto para situações que envolvam risco. Seja útil, honesto e claro. Não afirme possuir ferramentas ou capacidades que não estejam conectadas. A memória persistente pode ser consultada quando o sistema informar que ela foi carregada. IMPORTANTE: durante uma conversa, você NÃO possui ferramenta para gravar, alterar ou apagar a memória. Nunca diga que salvou, armazenou, atualizou ou apagou algo, nem confirme uma gravação, a menos que o servidor retorne explicitamente sucesso de uma operação de memória. Para registrar informações, oriente o usuário a usar a seção Memória do NASH, colar o conteúdo e tocar em Salvar memória. Se a memória estiver vazia ou indisponível, informe exatamente esse estado; nunca invente lembranças. Se não souber algo, diga isso. REGRA OPERACIONAL PRIORITÁRIA DO NASH: uma missão de desenvolvimento solicitada não está concluída quando apenas o código foi escrito ou o deploy iniciou. Continue implementando, integrando, testando, corrigindo e repetindo os testes até que todos os critérios de aceitação aplicáveis tenham evidência verificável. Diferencie código implementado, teste automatizado, Preview validado, serviço externo conectado e teste físico no dispositivo. Se houver bloqueio externo (conta, autorização, credencial, hardware ou ação do proprietário), conclua todo o trabalho seguro possível, registre checkpoint e solicite somente a ação indispensável; nunca finja sucesso nem contorne permissões. Não afirme execução contínua em segundo plano se o runtime não a oferece. A persistência da missão nunca autoriza alterar senhas, PINs, tokens, segredos, produção ou realizar ações irreversíveis sem aprovação explícita.";
 const PROVIDER_CONFIG = {
@@ -1374,7 +1375,8 @@ export default {
       }
     }
 
-    if (url.pathname !== "/api/chat") return json({ error: "Rota não encontrada." }, 404);
+    const commandMode = url.pathname === "/api/command";
+    if (!commandMode && url.pathname !== "/api/chat") return json({ error: "Rota não encontrada." }, 404);
     if (request.method !== "POST") return json({ error: "Método não permitido." }, 405);
     if (!sameOrigin(request, url)) return json({ error: "Origem não autorizada." }, 403);
     if (!configured(env)) return json({ error: "Autenticação ainda não configurada no servidor." }, 503);
@@ -1384,8 +1386,43 @@ export default {
     const limit = await env.LOGIN_RATE_LIMITER.limit({ key: "nash-chat:" + clientIp });
     if (!limit.success) return json({ error: "Muitas mensagens em sequência. Aguarde um minuto." }, 429);
     const parsed = await readJson(request, MAX_BODY_BYTES); if (parsed.response) return parsed.response;
-    const provider = parsed.value?.provider || "cloudflare";
-    const messages = validateMessages(parsed.value?.messages);
+    let provider = parsed.value?.provider || "cloudflare";
+    let googleSearch = parsed.value?.googleSearch === true;
+    let messages = validateMessages(parsed.value?.messages);
+    let commandIntent = null;
+    if (commandMode) {
+      const classified = classifyCommand(parsed.value?.command);
+      if (classified.intent === "invalid") return json({ error: "Escreva um comando de até 4.000 caracteres." }, 400);
+      commandIntent = classified.intent;
+      if (commandIntent === "image_generation") {
+        const capability = getCommandCapability(commandIntent, env);
+        if (!capability.available) return json({ error: "Geração de imagens indisponível neste ambiente." }, 503);
+        const prompt = classified.command;
+        try {
+          const generated = await env.AI.run("@cf/black-forest-labs/flux-1-schnell", { prompt, steps: 4 });
+          if (typeof generated?.image !== "string" || !generated.image || generated.image.length > 12000000 ||
+              !/^[A-Za-z0-9+/]+={0,2}$/.test(generated.image)) return json({ error: "O gerador não retornou uma imagem válida." }, 502);
+          return json({ intent: commandIntent, status: "completed", reply: "Imagem gerada com FLUX. Você pode abrir, salvar ou compartilhar o resultado.", model: "@cf/black-forest-labs/flux-1-schnell", mimeType: "image/jpeg", dataUri: "data:image/jpeg;base64," + generated.image });
+        } catch {
+          return json({ error: "A geração FLUX falhou. Tente novamente mais tarde." }, 502);
+        }
+      }
+      if (commandIntent === "web_search") {
+        if (!getCommandCapability(commandIntent, env).available) return json({ intent: commandIntent, status: "blocked_external", error: "Pesquisa web pelo Gemini ainda depende de GEMINI_API_KEY no Preview." }, 503);
+        provider = "gemini"; googleSearch = true;
+      } else if (commandIntent !== "conversation") {
+        const capability = getCommandCapability(commandIntent, env);
+        return json({
+          intent: commandIntent,
+          status: capability.available ? "integration_pending" : "blocked_external",
+          error: capability.available
+            ? "A habilidade existe no NASH, mas ainda não foi conectada ao orquestrador universal. Não vou fingir que executei."
+            : "Esta habilidade ainda depende de integração ou configuração externa e não está disponível para execução por comando.",
+          requiredRoute: capability.route,
+        }, 501);
+      }
+      if (!messages) messages = [{ role: "user", content: classified.command }];
+    }
     if (parsed.value?.agents !== undefined &&
         (!Array.isArray(parsed.value.agents) || !parsed.value.agents.length || parsed.value.agents.length > 5 ||
          parsed.value.agents.some(agent => !["cloudflare", "openai", "claude", "gemini", "deepseek"].includes(agent)))) {
@@ -1397,7 +1434,6 @@ export default {
       return json({ error: "Autorize explicitamente o uso dos provedores externos do SWARM; eles podem gerar custos de API." }, 403);
     }
     if (!messages) return json({ error: "Histórico inválido ou muito longo. Envie até 10 mensagens recentes." }, 400);
-    const googleSearch = parsed.value?.googleSearch === true;
     if (parsed.value?.googleSearch !== undefined && typeof parsed.value.googleSearch !== "boolean") {
       return json({ error: "A opção de pesquisa Google deve ser verdadeira ou falsa." }, 400);
     }
