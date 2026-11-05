@@ -837,7 +837,7 @@ test("evolver proposal returns an approval-only proposal and performs no writes"
   assert.equal(body.applied, false);
   assert.equal(body.requiresHumanApproval, true);
   assert.equal(body.proposal.files[0].content, proposedContent);
-  assert.equal(readPaths.length, 17);
+  assert.equal(readPaths.length, 21);
 });
 
 
