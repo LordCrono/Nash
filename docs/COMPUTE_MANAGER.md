@@ -6,7 +6,7 @@ Selecionar executores de imagem/vídeo com base em configuração e health check
 
 ## Estado implementado nesta branch
 
-- GET /api/compute/plan inspeciona Workers AI e os executores ComfyUI configurados.
+- GET /api/compute/plan inspeciona Workers AI e os executores ComfyUI configurados. O modo dispatch_enabled significa que ao menos um executor pode receber trabalho (Workers AI ou ComfyUI saudável); não significa que ComfyUI esteja conectado.
 - POST /api/compute/execute aceita tarefas de imagem, verifica origem/sessão e tenta os executores ComfyUI saudáveis antes do fallback FLUX.
 - O ComfyUI primário exige COMFYUI_BASE_URL HTTPS público, COMFYUI_API_TOKEN e COMFYUI_CHECKPOINT; o endpoint precisa responder ao health check autenticado.
 - O ComfyUI secundário exige COMFYUI_SECONDARY_BASE_URL e COMFYUI_SECONDARY_API_TOKEN. Failover real entre GPUs exige dois endpoints independentes e saudáveis.
