@@ -11,6 +11,7 @@ on:
       - feat/nash-console-inspired-dashboard
       - feat/nash-multichat-provider-resilience
       - feat/nash-33-capability-arsenal
+      - feat/nash-authorized-network-layer
   workflow_dispatch:
 
 permissions:
@@ -201,6 +202,17 @@ jobs:
             method: "DELETE", headers: { origin: base, cookie }
           });
           if (!chatDelete.ok) throw new Error("Cloud chat smoke-test cleanup failed: " + chatDelete.status);
+
+          const networkStatusResponse = await fetch(base + "/api/network/status", { headers: { cookie } });
+          if (!networkStatusResponse.ok) throw new Error("Network configuration endpoint failed: " + networkStatusResponse.status);
+          const networkStatus = await networkStatusResponse.json();
+          if (!networkStatus.public || !networkStatus.private || networkStatus.limits?.maxResponseBytes !== 65536) {
+            throw new Error("Network configuration returned an invalid safety contract.");
+          }
+          const toolsResponse = await fetch(base + "/api/tools", { headers: { cookie } });
+          if (!toolsResponse.ok || !(await toolsResponse.json()).tools.some(tool => tool.id === "network.fetch")) {
+            throw new Error("Authorized network fetch is missing from the tool registry.");
+          }
 
           const capabilitiesResponse = await fetch(base + "/api/capabilities", { headers: { cookie } });
           if (!capabilitiesResponse.ok) throw new Error("Capability readiness endpoint failed: " + capabilitiesResponse.status);
