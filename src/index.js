@@ -891,8 +891,8 @@ export default {
           }
         }
         if (request.method === "PATCH") {
-          if (typeof body.id !== "string" || !body.id || !["cancelled", "retrying"].includes(body.status) || body.checkpoint !== undefined) {
-            return json({ error: "Apenas cancelar ou solicitar nova tentativa de uma tarefa falha pode ser solicitado pelo cliente." }, 400);
+          if (typeof body.id !== "string" || !body.id || body.status !== "cancelled" || body.checkpoint !== undefined) {
+            return json({ error: "Apenas o cancelamento de uma tarefa pode ser solicitado pelo cliente." }, 400);
           }
         }
       }
