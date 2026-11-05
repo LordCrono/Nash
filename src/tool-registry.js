@@ -15,12 +15,13 @@ export function buildToolRegistry(env = {}) {
     { id: "tasks.manage", name: "Fila persistente de tarefas", category: "autonomy", method: "GET|POST|PATCH", endpoint: "/api/jobs", availability: memory ? "available" : "blocked", executor: "durable-object", input: ["expectedVersion", "task"], output: ["jobs", "version"] },
     { id: "image.generate", name: "Geração de imagens", category: "creative", method: "POST", endpoint: "/api/compute/execute", availability: ai ? "available" : comfy ? "configured_unverified" : "blocked", executor: "compute-dispatch", input: ["type=image", "engine", "prompt"], output: ["executor", "promptId|dataUri"] },
     { id: "comfyui.generate", name: "Workflow ComfyUI", category: "creative", method: "POST", endpoint: "/api/comfyui/generate", availability: comfy ? "configured_unverified" : "blocked", executor: "comfyui", input: ["prompt"], output: ["promptId", "state"] },
+    { id: "comfyui.status", name: "Consultar e recuperar workflow ComfyUI", category: "creative", method: "GET", endpoint: "/api/comfyui/jobs/:promptId", availability: comfy ? "configured_unverified" : "blocked", executor: "comfyui-history", input: ["promptId"], output: ["promptId", "state", "outputs"] },
     { id: "compute.inspect", name: "Diagnóstico de executores", category: "operations", method: "GET", endpoint: "/api/compute/plan", availability: "available", executor: "compute-manager", input: [], output: ["executors", "selectedExecutor", "failoverReady"] },
     { id: "assets.manage", name: "Biblioteca de arquivos", category: "storage", method: "GET|POST|DELETE", endpoint: "/api/assets", availability: r2 ? "available" : "blocked", executor: "r2-storage", input: ["name", "file"], output: ["assets", "metadata"] },
     { id: "voice.realtime", name: "Conversa por voz em tempo real", category: "audio", method: "POST", endpoint: "/api/voice/realtime-token", availability: has(env, "OPENAI_API_KEY") ? "configured_unverified" : "blocked", executor: "openai-realtime", input: [], output: ["clientSecret", "expiresAt"] },
     { id: "google.oauth", name: "Autorização Google", category: "integrations", method: "GET", endpoint: "/api/google/oauth/start", availability: has(env, "GOOGLE_CLIENT_ID") && has(env, "GOOGLE_CLIENT_SECRET") ? "configured_unverified" : "blocked", executor: "google-oauth", input: [], output: ["authorizationUrl"] },
   ];
-  const dispatchable = new Set(["core.plan", "compute.inspect", "image.generate", "comfyui.generate"]);
+  const dispatchable = new Set(["core.plan", "compute.inspect", "image.generate", "comfyui.generate", "comfyui.status"]);
   for (const tool of tools) {
     tool.contractVersion = 1;
     tool.dispatch = dispatchable.has(tool.id) ? "connected" : "not_connected";
