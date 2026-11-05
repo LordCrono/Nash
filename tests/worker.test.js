@@ -1102,6 +1102,8 @@ test("capabilities endpoint is authenticated and reports integration readiness w
   assert.equal(body.voice.realtimeConversation, false);
   assert.equal(body.operations.persistentJobQueue, true);
   assert.equal(body.operations.taskExecutor, true);
+  assert.equal(body.operations.forceDeltaMethodVersion, "1.0.0");
+  assert.equal(body.operations.forceDeltaCycleConfigured, false);
   assert.equal(body.operations.durableTaskLedger, true);
   assert.equal(body.operations.checkpointStorage, true);
   assert.equal(body.operations.checkpointRecovery, false);
