@@ -53,7 +53,7 @@ export class NashMemory {
       const jobs = record.jobs.map(item => item.id === job.id ? {
         ...item,
         status: "running",
-        checkpoint: { stage: "started", resumed: Boolean(item.checkpoint), startedAt: new Date().toISOString() },
+        checkpoint: item.checkpoint?.stage === "result_ready" ? item.checkpoint : { stage: "started", resumed: Boolean(item.checkpoint), startedAt: new Date().toISOString() },
         leaseUntil: Date.now() + 120000,
         error: null,
         updatedAt: new Date().toISOString(),
@@ -66,15 +66,32 @@ export class NashMemory {
     await this.ctx.storage.setAlarm(started.leaseUntil);
 
     try {
-      if (!this.env.AI || typeof this.env.AI.run !== "function") throw new Error("Workers AI binding unavailable");
-      const response = await this.env.AI.run("@cf/meta/llama-3.2-3b-instruct", {
-        messages: [
-          { role: "system", content: "Você é NASH, um executor de tarefas. Execute a solicitação de forma objetiva, em português brasileiro. Se a tarefa exigir acesso externo, credenciais, ações irreversíveis ou ferramentas não disponíveis, explique a limitação e não finja que executou. Retorne o resultado produzido." },
-          { role: "user", content: started.input },
-        ],
-      });
-      const result = typeof response?.response === "string" ? response.response.trim() : "";
-      if (!result) throw new Error("Workers AI returned no text result");
+      let result = started.checkpoint?.stage === "result_ready" && typeof started.checkpoint.result === "string"
+        ? started.checkpoint.result : "";
+      if (!result) {
+        if (!this.env.AI || typeof this.env.AI.run !== "function") throw new Error("Workers AI binding unavailable");
+        const response = await this.env.AI.run("@cf/meta/llama-3.2-3b-instruct", {
+          messages: [
+            { role: "system", content: "Você é NASH, um executor de tarefas. Execute a solicitação de forma objetiva, em português brasileiro. Se a tarefa exigir acesso externo, credenciais, ações irreversíveis ou ferramentas não disponíveis, explique a limitação e não finja que executou. Retorne o resultado produzido." },
+            { role: "user", content: started.input },
+          ],
+        });
+        const generated = typeof response?.response === "string" ? response.response.trim() : "";
+        if (!generated) throw new Error("Workers AI returned no text result");
+        result = redactSecrets(generated).slice(0, 6000);
+        if (!result) throw new Error("Workers AI result was empty after redaction");
+        await this.ctx.storage.transaction(async transaction => {
+          const record = await transaction.get(JOBS_KEY) || { jobs: [], version: 0, updatedAt: null };
+          const currentJob = record.jobs.find(item => item.id === job.id);
+          if (!currentJob || currentJob.status !== "running") return;
+          const jobs = record.jobs.map(item => item.id === job.id ? {
+            ...item,
+            checkpoint: { stage: "result_ready", result, generatedAt: new Date().toISOString() },
+            updatedAt: new Date().toISOString(),
+          } : item);
+          await transaction.put(JOBS_KEY, { jobs, version: record.version + 1, updatedAt: new Date().toISOString() });
+        });
+      }
       await this.ctx.storage.transaction(async transaction => {
         const record = await transaction.get(JOBS_KEY) || { jobs: [], version: 0, updatedAt: null };
         const currentJob = record.jobs.find(item => item.id === job.id);
@@ -82,7 +99,7 @@ export class NashMemory {
         const jobs = record.jobs.map(item => item.id === job.id ? {
           ...item,
           status: "completed",
-          result: redactSecrets(result).slice(0, 6000),
+          result,
           leaseUntil: null,
           error: null,
           checkpoint: { stage: "completed", completedAt: new Date().toISOString() },
@@ -103,7 +120,7 @@ export class NashMemory {
           attempts,
           leaseUntil: null,
           error: retry ? "Falha temporária no executor; nova tentativa agendada." : "Executor indisponível após três tentativas.",
-          checkpoint: { stage: retry ? "retry_scheduled" : "failed", attempts, failedAt: new Date().toISOString() },
+          checkpoint: currentJob.checkpoint?.stage === "result_ready" ? currentJob.checkpoint : { stage: retry ? "retry_scheduled" : "failed", attempts, failedAt: new Date().toISOString() },
           updatedAt: new Date().toISOString(),
         } : item);
         await transaction.put(JOBS_KEY, { jobs, version: record.version + 1, updatedAt: new Date().toISOString() });
