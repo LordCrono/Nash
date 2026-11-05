@@ -20,3 +20,24 @@ test("catalog never represents planned capabilities as already completed", () =>
   assert.ok(NASH_CAPABILITY_CATALOG.every(item => item.status === "needs_audit" && item.proofRequired));
   assert.match(buildNashCapabilityPrompt(), /não presumir que estão implementadas/);
 });
+
+test("catalog audit separates code-and-test evidence from live runtime verification", () => {
+  const catalog = getNashCapabilityCatalog();
+  assert.equal(catalog.auditSummary.implementedAwaitingRuntime, 18);
+  assert.equal(catalog.auditSummary.needsAudit, 61);
+  assert.equal(catalog.auditSummary.liveRuntimeVerified, 0);
+  const chat = catalog.capabilities.find(item => item.id === "intelligence.01");
+  assert.equal(chat.status, "implemented_awaiting_runtime_validation");
+  assert.ok(chat.evidence.code.includes("src/agent-orchestrator.js"));
+  assert.ok(chat.evidence.tests.includes("tests/agent-integration.test.js"));
+  const voice = catalog.capabilities.find(item => item.id === "intelligence.07");
+  assert.equal(voice.status, "needs_audit");
+  assert.ok(catalog.capabilities.every(item => item.proofRequired));
+});
+
+test("agent capability prompt includes honest evidence status for all targets", () => {
+  const prompt = buildNashCapabilityPrompt();
+  assert.match(prompt, /implemented_awaiting_runtime_validation/);
+  assert.match(prompt, /src\/agent-orchestrator.js/);
+  assert.match(prompt, /não significa validação em produção/);
+});
