@@ -1,49 +1,52 @@
 # NASH
 
-NASH é uma inteligência pessoal em desenvolvimento, com interface PWA, conversa com modelos de IA, memória persistente e evolução supervisionada.
+NASH é um assistente pessoal em desenvolvimento, executado como PWA e Cloudflare Worker. Esta branch é o ambiente de desenvolvimento; produção permanece separada.
 
-## Estado desta versão
+## Estado verificado
 
-- Versão da interface e do servidor MCP: **1.0**.
-- Branch ativa: `feat/nash-chatgpt-mcp`.
-- Pull request #2: proposta em revisão, ainda draft e não mesclada.
-- O Worker de produção não é atualizado por esta branch. Testes e validação devem ocorrer no Preview.
-- O motor padrão é Cloudflare Workers AI (`@cf/meta/llama-3.2-3b-instruct`). OpenAI, Claude e Gemini são adaptadores opcionais e dependem de chaves próprias, modelos válidos e limites do provedor.
-- A memória é um documento privado do proprietário em Durable Object SQLite. A gravação pela interface e pelo MCP usa controle otimista de versão; a comparação e a escrita são executadas em uma transação SQLite.
-- O chat recebe a memória como contexto não confiável. Nesta versão, a interface web grava pela seção **Memória do NASH**; o modelo não deve afirmar que salvou algo sem confirmação do servidor.
-- O EVOLVER inspeciona uma lista limitada de arquivos e pode gerar propostas restritas. Não aplica alterações automaticamente.
+- Branch de desenvolvimento: `feat/nash-multi-model-council`.
+- Última validação de runtime registrada: commit `0b8e6de58f417c6dcb84054616092da62576b6d8`.
+- GitHub Actions: CI e deploy/smoke test do Preview concluídos com sucesso nessa revisão.
+- Preview validado: https://90f45345-nash.craftg131.workers.dev
+- O smoke test confirmou health, autenticação, sessão, PWA, memória entre sessões e uma tarefa textual enfileirada e concluída pelo Workers AI.
+- Isso não valida todas as integrações externas nem equivale a publicação em produção.
 
-## Documentos de origem e continuidade
+## O que existe no código
 
-- [Documento Fundador — Nível 1 concluído](docs/DOCUMENTO_FUNDADOR_NIVEL_1.md)
-- [Prompt de continuidade — início do Nível 2](docs/PROMPT_CONTINUIDADE_NIVEL_2.md)
-- [NASH Memory of Origin — histórico fundador](docs/MEMORY_OF_ORIGIN.md)
+- PWA responsivo com login, chat e controles de voz do navegador (STT/TTS dependentes do navegador).
+- Cloudflare Workers AI como motor padrão; adaptadores opcionais para OpenAI, Anthropic, Gemini e DeepSeek, condicionados a secrets e modelos válidos.
+- Pesquisa pública Google via ferramenta Gemini Search, quando Gemini está configurado e a opção é habilitada.
+- Memória do proprietário e Diário de Aprendizagem em Durable Object SQLite, com controle otimista de versão.
+- Evolver para inspecionar o repositório e propor mudanças limitadas por allowlist.
+- Conselho multi-modelo no fluxo de propostas do Evolver: um provedor gera a proposta, outros provedores configurados revisam e o provedor principal pode sintetizar. Isso não é consenso automático no chat.
+- Diagnóstico e recuperação supervisionada de falhas.
+- Fila persistente de tarefas textuais, executor Workers AI, tentativas limitadas, lease e cancelamento.
+- Endpoint autenticado de capacidades para mostrar presença de bindings e credenciais sem revelar seus valores.
 
-O Nível 1 é um marco conceitual. A versão técnica exibida pelo código (1.0) não significa que todos os objetivos conceituais do roadmap estejam concluídos.
+## O que ainda não está concluído
 
-## Documentação técnica
+- Geração real de imagens e vídeos: ComfyUI/backend ainda não conectado.
+- Google Colab: runtime ainda não integrado.
+- Google OAuth para dados privados: não implementado.
+- Conversa de voz em tempo real/full-duplex: não implementada.
+- Histórico integral de conversas: não implementado.
+- Retomada de checkpoints de trabalho parcial: não comprovada; o executor atual retenta a tarefa textual inteira após falhas transitórias.
+- Criação autônoma de PR pelo NASH: existe um workflow de evolução supervisionada, mas o ciclo autônomo completo ainda não foi validado de ponta a ponta.
+- Integrações OpenAI, Anthropic, Gemini e DeepSeek: só podem ser consideradas conectadas após configurar secrets válidos e testar chamadas reais.
 
-- [Arquitetura atual](docs/ARQUITETURA.md)
-- [NASH Research Lab — protocolo e auditoria inicial](docs/RESEARCH_LAB.md)
-- [Corpus inicial de benchmark dos modelos](research/benchmark-cases.json)
-- [Plano de evolução](docs/PLANO_DE_EVOLUCAO.md)
-- [Guia de validação do Preview](docs/GUIA_DE_TESTE_PREVIEW.md)
-- [Configuração OAuth/MCP](docs/mcp-auth-setup.md)
-- [Histórico da fundação do backend](BACKEND_MVP.md)
+## Estrutura
 
-## Componentes principais
+- `public/`: PWA, interface e service worker.
+- `src/index.js`: Cloudflare Worker, autenticação, chat, capacidades, fila e rotas.
+- `src/memory.js`: Durable Object SQLite para memória, diário e registro de tarefas.
+- `src/evolver.js`: inspeção, propostas e revisão multi-modelo.
+- `src/github-oidc.js`: validação de identidade OIDC do GitHub Actions.
+- `src/recovery.js`: classificação de falhas e missão de recuperação.
+- `src/mcp.js` e `src/mcp-auth.js`: servidor MCP e autenticação OAuth.
+- `wrangler.jsonc`: bindings e configuração do Worker.
+- `tests/`: testes automatizados.
 
-- `public/index.html`, `public/style.css`, `public/App.js`: PWA e interface mobile.
-- `public/sw.js`: cache versionado somente do app shell; API, MCP e OAuth nunca são armazenados no cache.
-- `src/index.js`: Worker, autenticação por sessão, chat, memória e rotas de evolução.
-- `src/memory.js`: Durable Object SQLite com compare-and-swap atômico por transação.
-- `src/mcp.js` e `src/mcp-auth.js`: endpoint MCP Streamable HTTP e validação de tokens OAuth RS256.
-- `src/evolver.js`: auditoria somente leitura e propostas de alterações em arquivos permitidos.
-- `src/control-plane.js`: dispatch fixo do workflow de Preview na branch ativa.
-- `wrangler.jsonc`: bindings do Worker, Workers AI, Durable Object e Rate Limiting.
-- `tests/`: testes automatizados do Worker, memória, MCP e PWA.
-
-## Desenvolvimento e validação
+## Desenvolvimento
 
 Requer Node.js 20 ou superior.
 
@@ -53,31 +56,23 @@ npm test
 npm run dev
 ```
 
-O workflow `NASH CI` executa `npm test`. O Preview deve ser publicado somente pelo fluxo configurado para a branch `feat/nash-chatgpt-mcp`. A URL mais recente deve ser obtida no resumo do deploy/PR; não reutilize links antigos nem confunda URLs de deployment efêmeras com o endereço canônico do recurso OAuth.
+O workflow `NASH CI` executa a suíte automatizada. O workflow `NASH Preview` publica um ambiente isolado quando habilitado e executa smoke tests. Use sempre a URL produzida pelo run mais recente; URLs de Preview podem mudar.
 
-## Integração MCP com ChatGPT
+## Segurança e operação
 
-O endpoint é `/mcp`. Ferramentas disponíveis:
+- Não colocar tokens, senhas ou chaves no código, em commits ou no chat.
+- Configurar credenciais somente em GitHub Actions Secrets / Cloudflare Worker Secrets.
+- O ambiente de Preview é isolado da produção.
+- Não há deploy automático em produção, execução de comandos arbitrários ou autonomia ilimitada.
+- Propostas do Evolver são limitadas por allowlist e devem passar por testes e revisão humana.
+- A fila executa tarefas textuais com Workers AI; não é um executor geral de navegador, sistema operacional ou ferramentas externas.
+- Testes com mocks validam contratos de código, não substituem chamadas reais a serviços externos.
 
-- `nash_health`: estado das integrações, sem revelar segredos.
-- `nash_memory_read`: leitura da memória.
-- `nash_evolution_inspect`: auditoria do repositório.
-- `nash_memory_save`: gravação da memória, exige `nash:write` e versão esperada.
-- `nash_evolution_propose`: proposta de mudança sem aplicar.
+## Documentos
 
-O código MCP não significa que o conector já esteja conectado ao ChatGPT. A conexão real depende de um provedor OAuth configurado, variáveis e secrets do Preview, callback/redirect URI e workspace/plano ChatGPT elegível. Consulte [mcp-auth-setup.md](docs/mcp-auth-setup.md). Nunca compartilhe tokens ou Client Secrets no chat.
-
-## Segurança e limites
-
-- Não fazer merge nem deploy de produção sem aprovação explícita.
-- Não colocar senhas, tokens ou chaves em código, commits, frontend ou mensagens.
-- O login usa cookie HttpOnly, Secure e SameSite=Strict, com validade de 8 horas.
-- O logout apaga o cookie no navegador; revogação server-side de sessões ainda não está implementada.
-- A instalação atual é single-owner; não habilitar múltiplas contas sem isolamento por usuário.
-- O Rate Limiting da Cloudflare é aproximado e distribuído por localidade.
-- Testes automatizados usam mocks para IA; não comprovam inferência real nem conexão OAuth.
-- Não existe agente contínuo em segundo plano nesta versão. A evolução permanece supervisionada e sem aplicação automática.
-
-## Princípios
-
-Priorizar soluções sustentáveis e de baixo custo, proteger os dados do proprietário, distinguir capacidades implementadas de planos futuros e manter aprovação humana para ações sensíveis.
+- [Documento Fundador — Nível 1](docs/DOCUMENTO_FUNDADOR_NIVEL_1.md)
+- [Continuidade — Nível 2](docs/PROMPT_CONTINUIDADE_NIVEL_2.md)
+- [Arquitetura atual](docs/ARQUITETURA.md)
+- [Plano de evolução](docs/PLANO_DE_EVOLUCAO.md)
+- [Guia de validação do Preview](docs/GUIA_DE_TESTE_PREVIEW.md)
+- [Research Lab](docs/RESEARCH_LAB.md)
