@@ -34,7 +34,7 @@ test("NASH arsenal reports connected resources without exposing secret values", 
     executors: [{ id: "comfyui", canExecuteNow: true }, { id: "comfyui-secondary", canExecuteNow: true }],
   });
   assert.equal(result.capabilities[0].status, "available");
-  assert.equal(result.capabilities[2].status, "available");
+  assert.equal(result.capabilities[2].status, "configured_unverified");
   assert.equal(result.capabilities[10].status, "available");
   assert.equal(result.capabilities[26].status, "available");
   assert.equal(result.capabilities[32].status, "available");
