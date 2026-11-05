@@ -21,8 +21,8 @@ const messages = [{ role: "user", content: "Olá, NASH!" }];
 
 const req = (path, options = {}) => new Request("https://nash.example" + path, options);
 
-function memoryBinding(initialContent = "", doEnv = {}) {
-  const data = new Map([["nash:owner-memory:v1", {
+function memoryBinding(initialContent = "", doEnv = {}, initialJobs = []) {
+  const data = new Map([["nash:durable-jobs:v1", { jobs: structuredClone(initialJobs), version: initialJobs.length ? 1 : 0, updatedAt: null }], ["nash:owner-memory:v1", {
     content: initialContent, version: initialContent ? 1 : 0,
     updatedAt: initialContent ? "2026-11-04T12:00:00.000Z" : null,
   }]]);
@@ -1249,6 +1249,29 @@ test("durable task runner executes queued tasks and persists completed results",
   assert.equal(recovered.jobs[0].status, "completed");
   assert.equal(recovered.jobs[0].result, "Roteiro produzido pelo executor do NASH.");
   assert.equal(recovered.jobs[0].checkpoint.stage, "completed");
+});
+
+test("durable task runner resumes from a saved result checkpoint without repeating the model call", async () => {
+  let aiCalls = 0;
+  const ai = { async run() { aiCalls += 1; throw new Error("The saved result should be reused."); } };
+  const savedJob = {
+    id: "resume-checkpoint-job",
+    title: "Retomar resultado",
+    input: "Gerar um texto.",
+    status: "checkpointed",
+    checkpoint: { stage: "result_ready", result: "Resultado já salvo antes da interrupção." },
+    attempts: 0,
+    createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString(),
+  };
+  const binding = memoryBinding("", { AI: ai }, [savedJob]);
+  await binding.alarm();
+  const cookie = await login({ ...env, AI: ai, NASH_MEMORY: binding });
+  const response = await worker.fetch(req("/api/jobs", { headers: { cookie } }), { ...env, AI: ai, NASH_MEMORY: binding });
+  const data = await response.json();
+  assert.equal(data.jobs[0].status, "completed");
+  assert.equal(data.jobs[0].result, "Resultado já salvo antes da interrupção.");
+  assert.equal(aiCalls, 0);
 });
 
 test("durable task ledger rejects stale writes, invalid client state changes, secrets and anonymous access", async () => {
