@@ -1384,6 +1384,7 @@ export default {
     const limit = await env.LOGIN_RATE_LIMITER.limit({ key: "nash-chat:" + clientIp });
     if (!limit.success) return json({ error: "Muitas mensagens em sequência. Aguarde um minuto." }, 429);
     const parsed = await readJson(request, MAX_BODY_BYTES); if (parsed.response) return parsed.response;
+    const provider = parsed.value?.provider || "cloudflare";
     const messages = validateMessages(parsed.value?.messages);
     if (parsed.value?.agents !== undefined &&
         (!Array.isArray(parsed.value.agents) || !parsed.value.agents.length || parsed.value.agents.length > 5 ||
@@ -1396,7 +1397,6 @@ export default {
       return json({ error: "Autorize explicitamente o uso dos provedores externos do SWARM; eles podem gerar custos de API." }, 403);
     }
     if (!messages) return json({ error: "Histórico inválido ou muito longo. Envie até 10 mensagens recentes." }, 400);
-    const provider = parsed.value?.provider || "cloudflare";
     const googleSearch = parsed.value?.googleSearch === true;
     if (parsed.value?.googleSearch !== undefined && typeof parsed.value.googleSearch !== "boolean") {
       return json({ error: "A opção de pesquisa Google deve ser verdadeira ou falsa." }, 400);
