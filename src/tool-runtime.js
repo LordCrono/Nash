@@ -1,4 +1,4 @@
-import { buildComfyTxt2ImgWorkflow, submitComfyWorkflow } from "./comfyui.js";
+import { buildComfyTxt2ImgWorkflow, getComfyHistory, submitComfyWorkflow } from "./comfyui.js";
 
 const MAX_COMMAND_CHARS = 4000;
 
@@ -20,6 +20,10 @@ export function validateToolRequest(value) {
     }
   } else if (value.toolId === "compute.inspect") {
     if (Object.keys(input).length) return { valid: false, error: "compute.inspect não aceita parâmetros." };
+  } else if (value.toolId === "comfyui.status") {
+    if (typeof input.promptId !== "string" || !/^[a-f0-9-]{16,80}$/i.test(input.promptId)) {
+      return { valid: false, error: "comfyui.status exige um promptId válido." };
+    }
   } else if (value.toolId === "image.generate" || value.toolId === "comfyui.generate") {
     if (typeof input.prompt !== "string" || !input.prompt.trim() || input.prompt.length > 2048) {
       return { valid: false, error: "A ferramenta criativa exige prompt com até 2.048 caracteres." };
@@ -84,6 +88,10 @@ export async function dispatchTool(request, { env, buildNashPlan, probeComputePl
         if (submitted.error) throw new Error("FLUX failed and ComfyUI fallback could not accept the workflow");
         output = { executor: "comfyui", fallbackFrom: "cloudflare-workers-ai", ...submitted };
       }
+    } else if (validation.toolId === "comfyui.status") {
+      const history = await getComfyHistory(env, validation.input.promptId);
+      if (history.error) throw new Error("ComfyUI status check failed");
+      output = { executor: "comfyui", ...history };
     } else if (validation.toolId === "comfyui.generate") {
       const workflow = buildComfyTxt2ImgWorkflow(validation.input.prompt, env.COMFYUI_CHECKPOINT);
       const submitted = await submitComfyWorkflow(env, workflow);
