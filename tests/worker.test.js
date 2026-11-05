@@ -2552,6 +2552,7 @@ test("tool dispatch preserves structured results in durable mission checkpoints"
   assert.equal(saved.checkpoints.length, 1);
   assert.equal(saved.checkpoints[0].stage, "step_finished");
   assert.equal(saved.checkpoints[0].status, "completed");
+  assert.match(saved.checkpoints[0].runId, /^[a-f0-9-]{36}$/i);
   assert.equal(saved.checkpoints[0].result.engine, "NASH Force Delta");
 });
 
