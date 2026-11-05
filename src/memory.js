@@ -289,7 +289,7 @@ export class NashMemory {
     if (isToolRuns && !["GET", "POST"].includes(request.method)) return json({ error: "Método não permitido." }, 405);
     if (isAutonomy && !["GET", "POST"].includes(request.method)) return json({ error: "Método não permitido." }, 405);
     if ((isConversation || isGoogleToken) && !["GET", "POST", "DELETE"].includes(request.method)) return json({ error: "Método não permitido." }, 405);
-    if (!isStudy && !isJobs && !isConversation && !isGoogleToken && !isToolRuns && !["GET", "PUT", "DELETE"].includes(request.method)) {
+    if (!isStudy && !isJobs && !isConversation && !isGoogleToken && !isToolRuns && !isAutonomy && !["GET", "PUT", "DELETE"].includes(request.method)) {
       return json({ error: "Método não permitido." }, 405);
     }
 
