@@ -1,0 +1,39 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { buildComputePlan, normalizePublicHttpsBase } from "../src/compute.js";
+
+test("compute plan selects Workers AI only when its binding is callable", () => {
+  const ready = buildComputePlan({ AI: { run() {} } });
+  assert.equal(ready.mode, "planning_only");
+  assert.equal(ready.selectedExecutor, "cloudflare-workers-ai");
+  assert.equal(ready.executors[0].canExecuteNow, true);
+  const unavailable = buildComputePlan({});
+  assert.equal(unavailable.selectedExecutor, null);
+  assert.equal(unavailable.executors[0].status, "unavailable");
+});
+
+test("ComfyUI endpoint accepts only public HTTPS origins without embedded credentials", () => {
+  assert.equal(normalizePublicHttpsBase("https://gpu.example.com/comfy/"), "https://gpu.example.com/comfy");
+  for (const value of [
+    "http://gpu.example.com", "https://localhost:8188", "https://127.0.0.1",
+    "https://10.0.0.2", "https://gpu.local", "https://user:pass@gpu.example.com",
+    "https://gpu.example.com?token=secret", "not a url",
+  ]) assert.equal(normalizePublicHttpsBase(value), null);
+});
+
+test("configured ComfyUI is not falsely advertised as executable", () => {
+  const plan = buildComputePlan({ COMFYUI_BASE_URL: "https://gpu.example.com" });
+  const comfy = plan.executors.find(item => item.id === "comfyui");
+  assert.equal(comfy.status, "configured_not_connected");
+  assert.equal(comfy.canExecuteNow, false);
+  assert.equal(comfy.endpointHost, "gpu.example.com");
+});
+
+test("Colab remains an authorized manual session, never an account-rotation strategy", () => {
+  const plan = buildComputePlan({});
+  const colab = plan.executors.find(item => item.id === "google-colab");
+  assert.equal(colab.status, "manual_session_only");
+  assert.equal(colab.canExecuteNow, false);
+  assert.equal(plan.policy.createAccountsToEvadeLimits, false);
+  assert.equal(plan.policy.useAuthorizedSessionsOnly, true);
+});
