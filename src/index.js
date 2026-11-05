@@ -431,6 +431,7 @@ export default {
         providers: {
           cloudflare: Boolean(env.AI),
           groq: Boolean(env.GROQ_API_KEY),
+          openrouter: Boolean(env.OPENROUTER_API_KEY),
           openai: Boolean(env.OPENAI_API_KEY),
           gemini: Boolean(env.GEMINI_API_KEY),
           claude: Boolean(env.ANTHROPIC_API_KEY),
