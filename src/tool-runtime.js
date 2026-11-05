@@ -359,7 +359,7 @@ export async function dispatchTool(request, { env, buildNashPlan, probeComputePl
       }
     }
     else if (validation.toolId === "image.generate") {
-      let fluxImage = null;
+      let fluxImage = null;\n      let fluxMimeType = null;
       if (env.AI && typeof env.AI.run === "function") {
         try {
           const generated = await env.AI.run("@cf/black-forest-labs/flux-1-schnell", { prompt: validation.input.prompt.trim(), steps: 4 });
@@ -369,7 +369,7 @@ export async function dispatchTool(request, { env, buildNashPlan, probeComputePl
         } catch {}
       }
       if (fluxImage) {
-        output = { executor: "cloudflare-workers-ai", model: "@cf/black-forest-labs/flux-1-schnell", mimeType: getSupportedImageMimeType(fluxImage), dataUri: "data:" + getSupportedImageMimeType(fluxImage) + ";base64," + fluxImage };
+        output = { executor: "cloudflare-workers-ai", model: "@cf/black-forest-labs/flux-1-schnell", mimeType: fluxMimeType, dataUri: "data:" + fluxMimeType + ";base64," + fluxImage };
       } else {
         const workflow = buildComfyTxt2ImgWorkflow(validation.input.prompt, env.COMFYUI_CHECKPOINT);
         if (!workflow) throw new Error("No configured image executor is available");
