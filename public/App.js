@@ -147,6 +147,14 @@ document.addEventListener("DOMContentLoaded", () => {
       const data = await response.json();
       const comfyuiLink = byId("comfyui-open");
       const comfyuiUrl = data.integrations?.comfyuiPublicUrl;
+      const comfyuiImageOption = document.querySelector('#image-engine option[value="comfyui"]');
+      if (comfyuiImageOption) {
+        const checkpointReady = Boolean(data.integrations?.comfyuiCheckpointConfigured);
+        comfyuiImageOption.disabled = !checkpointReady;
+        comfyuiImageOption.textContent = checkpointReady
+          ? "ComfyUI local · checkpoint configurado"
+          : "ComfyUI local · requer checkpoint";
+      }
       if (comfyuiLink) {
         if (typeof comfyuiUrl === "string" && comfyuiUrl.startsWith("https://")) {
           comfyuiLink.href = comfyuiUrl;
@@ -409,10 +417,10 @@ document.addEventListener("DOMContentLoaded", () => {
         ]],
         ["Imagem, vídeo e movimento", [
           ["FLUX.1 schnell", "Geração de imagens já exposta no Estúdio do NASH.", data.integrations?.imageGeneration],
-          ["PRYX ComfyUI Higgsfield", "Pacote de nós para ComfyUI com catálogo dinâmico, imagens, vídeos e referências multimodais. Requer instalar o pacote e conectar a chave API.", false],
-          ["Seedance 2.5", "Disponível no catálogo PRYX para texto, imagem, referências, edição e extensão de vídeo; requer runtime ComfyUI conectado.", false],
+          ["PRYX ComfyUI Higgsfield", "Pacote de nós instalado e detectado no ComfyUI; a chave API Higgsfield ainda precisa estar configurada.", data.integrations?.comfyuiHiggsfield],
+          ["Seedance 2.5", "Modelo detectado no catálogo PRYX do ComfyUI; requer chave API e acesso habilitado na conta.", data.integrations?.comfyuiSeedance25],
           ["Seedance 2 Fast", "Modelo a verificar no catálogo ativo da conta; não presumir disponibilidade apenas pelo nome.", false],
-          ["Genjutsu Motion Transfer", "Nó documentado no ComfyUI e modelo disponível via API Higgsfield/PRYX; requer chave e runtime conectado.", false],
+          ["Genjutsu Motion Transfer", "Modelo detectado no nó de edição PRYX do ComfyUI; requer chave API e acesso habilitado na conta.", data.integrations?.comfyuiGenjutsu],
           ["Geração de vídeos no NASH", "Envio, acompanhamento e entrega de vídeos no próprio app.", data.integrations?.videoGeneration],
         ]],
         ["Voz, memória e conversas", [
