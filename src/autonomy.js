@@ -84,5 +84,5 @@ export function sanitizeToolResult(value, budget = MAX_RESULT_CHARS) {
 
 export function isMissionLikeRequest(value) {
   if (typeof value !== "string") return false;
-  return /\b(pesquise|procure|busque|encontre|consulte|verifique|analise|analise|investigue|compare|diagnostique|execute|faça|faca|crie|gere|organize|resolva|descubra|abra|leia|localize|monte|prepare)\b/i.test(value);
+  return /\b(pesquise|procure|busque|encontre|consulte|verifique|analise|analise|investigue|compare|diagnostique|execute|faça|faca|crie|gere|organize|resolva|descubra|abra|leia|localize|monte|prepare|audite|implemente|construa|reconstrua|projete)\b/i.test(value);
 }
