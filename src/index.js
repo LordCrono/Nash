@@ -480,6 +480,7 @@ export default {
         if (!limit.success) return json({ error: "Muitas solicitações ao ComfyUI. Aguarde um minuto." }, 429);
         const parsed = await readJson(request, 50000);
         if (parsed.response) return parsed.response;
+        if (parsed.value?.approveExecution !== true) return json({ error: "Confirme explicitamente a execução deste workflow antes de enviá-lo ao ComfyUI." }, 403);
         const result = await submitComfyWorkflow(env, parsed.value?.workflow);
         return result.error ? json({ error: result.error }, result.status) : json(result, 202);
       }
