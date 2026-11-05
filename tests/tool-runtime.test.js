@@ -356,6 +356,17 @@ test("mission.resume follows continuation records and preserves progress across 
       { stage: "step_finished", stepIndex: 2, toolId: "comfyui.status", status: "pending" },
     ],
   };
+  const secondContinuation = {
+    runId: secondContinuationRunId,
+    toolId: "mission.resume",
+    status: "pending",
+    input: { runId: continuationRunId },
+    timestamps: { startedAt: new Date().toISOString() },
+    checkpoints: [
+      { stage: "step_finished", stepIndex: 2, toolId: "comfyui.status", status: "completed", result: { state: "completed" } },
+      { stage: "step_finished", stepIndex: 3, toolId: "comfyui.status", status: "pending" },
+    ],
+  };
   const env = {
     COMFYUI_BASE_URL: "https://comfy.example.com",
     COMFYUI_API_TOKEN: "0123456789abcdef",
