@@ -2938,3 +2938,41 @@ test("recurring schedules require authentication and reject unsafe intervals or 
   }), scheduleEnv);
   assert.equal(stale.status, 409);
 });
+
+
+test("mission resume leases are atomic and only the owner can release them", async () => {
+  const binding = memoryBinding();
+  const stub = binding.get("nash-owner-memory");
+  const rootRunId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+  const leaseA = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+  const leaseB = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
+  const claim = (leaseId) => stub.fetch("https://nash-memory.internal/tool-runs/lease", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ rootRunId, leaseId, ttlMs: 60000 }),
+  });
+  const [firstResponse, secondResponse] = await Promise.all([claim(leaseA), claim(leaseB)]);
+  const first = await firstResponse.json();
+  const second = await secondResponse.json();
+  assert.equal([first, second].filter(item => item.claimed === true).length, 1);
+  assert.equal([first, second].filter(item => item.claimed === false).length, 1);
+  const owner = first.claimed ? leaseA : leaseB;
+  const other = first.claimed ? leaseB : leaseA;
+
+  const wrongRelease = await stub.fetch("https://nash-memory.internal/tool-runs/lease", {
+    method: "DELETE",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ rootRunId, leaseId: other }),
+  });
+  assert.equal((await wrongRelease.json()).released, false);
+
+  const released = await stub.fetch("https://nash-memory.internal/tool-runs/lease", {
+    method: "DELETE",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ rootRunId, leaseId: owner }),
+  });
+  assert.equal((await released.json()).released, true);
+  const reclaimed = await claim(other);
+  assert.equal(reclaimed.status, 200);
+  assert.equal((await reclaimed.json()).claimed, true);
+});
