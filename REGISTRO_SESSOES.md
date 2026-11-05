@@ -121,3 +121,42 @@ Este documento mantém o histórico cronológico do desenvolvimento do NASH. Reg
 - O Preview ainda depende da configuração manual dos três secrets pelo proprietário da conta.
 - O funcionamento visual da CSP, os bindings do Preview e uma inferência real ainda precisam ser testados no navegador.
 - Nenhuma alteração foi feita em `main` e nenhum deploy de produção foi executado.
+
+---
+
+## Sessão 006 — Orquestrador autônomo, biblioteca documental e Preview real
+
+**Data:** 05/11/2026
+
+**Atividades**
+- Criado o PR #48 na branch `feat/nash-agent-tool-loop`, mantendo a branch de produção intacta.
+- Integrado o ciclo de ferramenta ao chat e ao protocolo SWARM.
+- Integrados checkpoints, retomada e execução sequencial de missões seguras.
+- Adicionadas ferramentas de criação/leitura de documentos e conversão CSV/JSON e Markdown/texto na biblioteca R2.
+- Adicionada cobertura de integração para criar, ler e converter um documento dentro de uma missão do chat.
+- Corrigida a contagem do catálogo mestre: 44 com código/testes, 25 parciais, 10 sem evidência suficiente.
+- Corrigida a configuração de allowlist no ambiente Preview.
+- Incluídos testes de smoke para o catálogo de 79 capacidades e para as ferramentas essenciais.
+- Publicado Preview isolado Cloudflare: https://7f5e7e9c-nash.craftg131.workers.dev.
+- Smoke test do Preview concluído com sucesso; rede HTTPS autorizada, catálogo, registry, PWA, login, memória, fila e infraestrutura responderam conforme os contratos.
+- Suíte automatizada concluída com 322/322 testes aprovados; workflows Agent Tool Loop e Pull Request Validation concluídos com sucesso.
+- Atualizado `PROXIMOS_PASSOS.md` com o checkpoint completo e as 10 capacidades que ainda precisam de auditoria/implementação.
+
+**Problemas identificados e correções**
+- O Preview inicialmente não recebeu a allowlist de rede porque a execução usa configuração isolada. A variável pública não secreta foi adicionada explicitamente em `previews.vars`.
+- O primeiro teste externo contra GitHub falhou no ambiente. O smoke test foi ajustado para usar um endpoint textual público estável da Cloudflare; a execução real de rede então passou.
+- FLUX, SWARM e tarefa durável não conseguiram validar inferência real porque a cota Cloudflare estava esgotada e não havia provedores externos configurados. O sistema registrou o bloqueio sem tentar contornar limites.
+
+**Situação ao final**
+- PR #48 permanece Draft e mergeável; não foi mesclado.
+- Preview isolado validado por smoke test.
+- Nenhum deploy de produção executado.
+- O NASH ainda não está finalizado: 10 capacidades sem evidência, 25 parciais e 44 aguardando validação de runtime; inferência real bloqueada por cotas/provedores indisponíveis.
+
+**Próximos passos**
+1. Auditar e implementar as 10 capacidades restantes sem inventar conectores.
+2. Completar as 25 capacidades parciais.
+3. Validar o ciclo autônomo com provedor autorizado e cota disponível.
+4. Testar interface e fluxo real em dispositivos.
+5. Manter produção protegida até revisão final.
+
