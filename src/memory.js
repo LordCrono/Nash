@@ -479,7 +479,7 @@ export class NashMemory {
             const value = structuredClone(record.value);
             if (!value || !Array.isArray(value.jobs)) throw new Error("Fila de tarefas inválida no backup.");
             const jobs = value.jobs.map(item => ["queued", "running", "retrying", "checkpointed"].includes(item.status)
-              ? { ...item, status: "cancelled", leaseUntil: null, error: "Tarefa cancelada durante restauração segura do backup.",
+              ? { ...item, status: "cancelled", leaseUntil: null, leaseToken: null, error: "Tarefa cancelada durante restauração segura do backup.",
                   checkpoint: { stage: "cancelled_by_restore", restoredAt: new Date().toISOString() } } : item);
             return { key: record.key, value: { ...value, jobs, updatedAt: new Date().toISOString() } };
           }
