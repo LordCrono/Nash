@@ -1,5 +1,5 @@
 import { validateToolRequest } from "./tool-runtime.js";
-import { getWorkDisposition, createVerifiedWorkRecord, summarizeWorkLedger } from "./work-ledger.js";
+import { buildWorkFingerprint, getWorkDisposition, createVerifiedWorkRecord, summarizeWorkLedger } from "./work-ledger.js";
 
 export const MAX_AGENT_TOOL_STEPS = 3;
 export const MAX_AGENT_TOOL_RESULT_CHARS = 5000;
@@ -167,7 +167,7 @@ export async function runAgentToolLoop({ messages, systemPrompt, generate, execu
       executed.push({ toolId: decision.toolId, status: "blocked", reason: validation.error });
       continue;
     }
-    const disposition = getWorkDisposition({ toolId: validation.toolId, input: validation.input, ledger: ledgerRecords, revision: ledgerRevision });
+    const fingerprint = buildWorkFingerprint(validation.toolId, validation.input);\n    const sameTurnCompleted = executed.find(item => item.fingerprint === fingerprint && item.status === "completed");\n    if (sameTurnCompleted) {\n      const skipped = { toolId: validation.toolId, fingerprint, status: "skipped", reason: "Esta mesma operação já foi concluída nesta mensagem; evitei executá-la novamente." };\n      executed.push(skipped);\n      transcript.push({ role: "assistant", content: raw });\n      transcript.push({ role: "user", content: "OPERAÇÃO DUPLICADA EVITADA: " + JSON.stringify(skipped) });\n      continue;\n    }\n    const disposition = getWorkDisposition({ toolId: validation.toolId, input: validation.input, ledger: ledgerRecords, revision: ledgerRevision });
     if (disposition.action === "skip") {
       const skipped = { toolId: validation.toolId, status: "skipped", reason: disposition.reason, completedAt: disposition.completedAt, evidence: disposition.evidence };
       executed.push(skipped);
@@ -188,7 +188,7 @@ export async function runAgentToolLoop({ messages, systemPrompt, generate, execu
     try { result = await execute({ toolId: validation.toolId, input: validation.input }); }
     catch { result = { status: "failed", error: "O executor falhou sem confirmar a operação." }; }
     const safeResult = compactToolResult(result);
-    const step = { toolId: validation.toolId, status: safeResult?.status || "unknown", result: safeResult };
+    const step = { toolId: validation.toolId, fingerprint, status: safeResult?.status || "unknown", result: safeResult };
     executed.push(step);
     if (safeResult?.status === "completed" && safeResult?.verification) {
       const record = createVerifiedWorkRecord({ toolId: validation.toolId, input: validation.input, revision: ledgerRevision, evidence: safeResult.verification });
