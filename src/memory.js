@@ -311,19 +311,23 @@ Limite: estudo e planejamento somente; nenhuma alteração de código, commit, P
             !Number.isSafeInteger(body.expectedVersion) || body.expectedVersion < 0) {
           return json({ error: "Informe enabled e expectedVersion válidos." }, 400);
         }
-        const current = await this.ctx.storage.get(AUTONOMY_KEY) || emptyAutonomy();
-        if (body.expectedVersion !== current.version) return json({ error: "A configuração mudou. Atualize antes de salvar.", version: current.version }, 409);
-        const next = {
-          ...current,
-          enabled: body.enabled,
-          status: body.enabled ? "scheduled" : "disabled",
-          nextRunAt: body.enabled ? new Date(Date.now() + 1000).toISOString() : null,
-          lastError: null,
-          version: current.version + 1,
-        };
-        await this.ctx.storage.put(AUTONOMY_KEY, next);
+        const outcome = await this.ctx.storage.transaction(async transaction => {
+          const current = await transaction.get(AUTONOMY_KEY) || emptyAutonomy();
+          if (body.expectedVersion !== current.version) return { conflict: true, version: current.version };
+          const next = {
+            ...current,
+            enabled: body.enabled,
+            status: body.enabled ? "scheduled" : "disabled",
+            nextRunAt: body.enabled ? new Date(Date.now() + 1000).toISOString() : null,
+            lastError: null,
+            version: current.version + 1,
+          };
+          await transaction.put(AUTONOMY_KEY, next);
+          return { record: next };
+        });
+        if (outcome.conflict) return json({ error: "A configuração mudou. Atualize antes de salvar.", version: outcome.version }, 409);
         if (body.enabled) await this.ctx.storage.setAlarm(Date.now() + 1000);
-        return json(next);
+        return json(outcome.record);
       }
       if (isGoogleToken) {
       if (request.method === "GET") {
