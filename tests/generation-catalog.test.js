@@ -5,7 +5,7 @@ import { readFile } from "node:fs/promises";
 const catalog = JSON.parse(await readFile(new URL("../config/generation-models.json", import.meta.url), "utf8"));
 
 test("generation catalog has unique stable ids and valid provider references", () => {
-  assert.ok(Array.isArray(catalog.models) && catalog.models.length >= 30);
+  assert.ok(Array.isArray(catalog.models) && catalog.models.length >= 50);
   const ids = catalog.models.map(model => model.id);
   assert.equal(new Set(ids).size, ids.length);
   const providers = new Set(catalog.providers.map(provider => provider.id));
