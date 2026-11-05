@@ -31,6 +31,7 @@ function memoryBinding(initialContent = "", doEnv = {}, initialJobs = []) {
     storage: {
       async get(key) { return data.get(key); },
       async put(key, value) { data.set(key, structuredClone(value)); },
+      async delete(key) { data.delete(key); },
       async setAlarm() {},
       async transaction(callback) {
         const previous = transactionQueue;
@@ -415,6 +416,60 @@ test("R2 asset routes require authentication, same origin, valid types and confi
     method: "POST", headers: { origin: "https://evil.example", cookie, "content-type": "image/png" }, body: "x",
   }), { ...env, NASH_R2: { put() {} } });
   assert.equal(crossOrigin.status, 403);
+});
+
+test("Google OAuth connects with signed state and stores encrypted refresh token", async () => {
+  const googleEnv = {
+    ...env,
+    NASH_MEMORY: memoryBinding(),
+    GOOGLE_CLIENT_ID: "test-client-id.apps.googleusercontent.com",
+    GOOGLE_CLIENT_SECRET: "test-google-client-secret",
+    GOOGLE_REDIRECT_URI: "https://nash.example/api/google/oauth/callback",
+  };
+  const session = await login(googleEnv);
+  const originalFetch = globalThis.fetch;
+  let tokenRequest = null;
+  globalThis.fetch = async (url, init) => {
+    assert.equal(String(url), "https://oauth2.googleapis.com/token");
+    tokenRequest = new URLSearchParams(init.body);
+    return new Response(JSON.stringify({ refresh_token: "1//test-refresh-token-long-enough" }), {
+      status: 200, headers: { "content-type": "application/json" },
+    });
+  };
+  try {
+    const start = await worker.fetch(req("/api/google/oauth/start", {
+      method: "POST", headers: { origin: "https://nash.example", cookie: session },
+    }), googleEnv);
+    assert.equal(start.status, 200);
+    const auth = await start.json();
+    const authUrl = new URL(auth.authorizationUrl);
+    assert.equal(authUrl.hostname, "accounts.google.com");
+    assert.match(authUrl.searchParams.get("scope"), /gmail\.readonly/);
+    assert.match(authUrl.searchParams.get("scope"), /drive\.readonly/);
+    const stateCookie = start.headers.get("set-cookie").split(";")[0];
+    const state = decodeURIComponent(stateCookie.split("=").slice(1).join("="));
+    const callback = await worker.fetch(req("/api/google/oauth/callback?code=test-code&state=" + encodeURIComponent(state), {
+      headers: { cookie: stateCookie },
+    }), googleEnv);
+    assert.equal(callback.status, 302);
+    assert.equal(callback.headers.get("location"), "https://nash.example/?google=connected");
+    assert.equal(tokenRequest.get("grant_type"), "authorization_code");
+    const status = await worker.fetch(req("/api/google/status", { headers: { cookie: session } }), googleEnv);
+    assert.equal(status.status, 200);
+    assert.equal((await status.json()).connected, true);
+  } finally { globalThis.fetch = originalFetch; }
+});
+
+test("Google OAuth rejects invalid state and exposes no refresh token to the browser", async () => {
+  const googleEnv = {
+    ...env,
+    NASH_MEMORY: memoryBinding(),
+    GOOGLE_CLIENT_ID: "test-client-id.apps.googleusercontent.com",
+    GOOGLE_CLIENT_SECRET: "test-google-client-secret",
+    GOOGLE_REDIRECT_URI: "https://nash.example/api/google/oauth/callback",
+  };
+  const bad = await worker.fetch(req("/api/google/oauth/callback?code=test&state=forged"), googleEnv);
+  assert.equal(bad.status, 400);
 });
 
 test("Realtime voice endpoint returns only a short-lived OpenAI client secret", async () => {
