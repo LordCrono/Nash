@@ -227,9 +227,9 @@
           <button id="evolver-inspect" class="evolver-button" type="button">Estudar minha própria arquitetura</button>
           <section class="study-journal-panel" aria-labelledby="background-evolution-title">
             <h3 id="background-evolution-title">Evolução em segundo plano</h3>
-            <p id="background-evolution-status" class="evolver-description" role="status" aria-live="polite">Desativada por padrão. Quando ativada, NASH faz um ciclo diário de estudo usando apenas Workers AI dentro da cota gratuita disponível.</p>
+            <p id="background-evolution-status" class="evolver-description" role="status" aria-live="polite">Desativada por padrão. Quando ativada, NASH faz um ciclo diário usando somente Workers AI, sem provedores externos pagos. A execução depende da cota gratuita disponível e da configuração do Cloudflare.</p>
             <button id="background-evolution-toggle" class="evolver-button" type="button">Ativar estudo diário gratuito</button>
-            <p class="evolver-description">O ciclo estuda o código e registra aprendizados no diário. Não altera arquivos, não cria commits, não abre PRs e não publica nada sozinho. Se a cota gratuita acabar ou faltar uma conexão necessária, o ciclo pausa e registra o motivo. Você pode desativá-lo a qualquer momento.</p>
+            <p class="evolver-description">O ciclo estuda o código e registra aprendizados no diário. Não altera arquivos, não cria commits, não abre PRs e não publica nada sozinho. Em Workers Free, ao esgotar a cota a execução falha e aguarda a renovação. Em Workers Paid, uso acima da franquia gratuita pode gerar cobrança: confirme o plano e o consumo no painel Cloudflare antes de ativar. O código não consegue verificar o plano de faturamento. Você pode desativá-lo a qualquer momento.</p>
           </section>
           <button id="preview-deploy" class="evolver-button" type="button">Solicitar publicação do Preview seguro</button>
           <p class="evolver-description">Ação limitada ao Preview da branch de desenvolvimento. Nunca publica em produção. Requer token GitHub Actions: write no Worker Preview.</p>
