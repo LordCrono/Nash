@@ -94,7 +94,7 @@ O NASH inclui um executor HTTP de saída restrito a destinos autorizados:
 - Ferramenta `network.fetch`: somente GET, HTTPS para hosts públicos cadastrados exatamente em `NASH_NETWORK_ALLOWED_HOSTS`.
 - Redes privadas: prefira um binding `NASH_PRIVATE_SERVICE` (Cloudflare Workers VPC Service) para expor apenas um serviço específico. Um binding `NASH_PRIVATE_NETWORK` também é aceito quando o proprietário precisa de Cloudflare Mesh/Tunnel com escopo mais amplo. Ambos exigem a allowlist exata `NASH_PRIVATE_NETWORK_ALLOWED_HOSTS`.
 - Sem redirecionamentos, credenciais embutidas na URL, acesso arbitrário a IPs locais, métodos de escrita ou conteúdo binário.
-- Resposta limitada a 64 KB e timeout de 8 segundos. A configuração pode ser consultada em `GET /api/network/status`, com sessão autenticada.
+- Resposta limitada a 64 KB e timeout de 8 segundos. Leituras públicas são armazenadas em cache por 15 segundos (até 12 URLs por isolate) e requisições simultâneas para a mesma URL são deduplicadas; conteúdo privado nunca é armazenado em cache. A configuração pode ser consultada em `GET /api/network/status`, com sessão autenticada.
 - O NASH não descobre, invade, contorna autenticação ou atravessa redes privadas por conta própria. Hosts privados só são alcançáveis quando a infraestrutura VPC e a autorização já existem.
 
 Exemplo de configuração de hosts públicos (Cloudflare Worker secrets/vars):
