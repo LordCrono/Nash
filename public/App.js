@@ -365,6 +365,7 @@ document.addEventListener("DOMContentLoaded", () => {
           ["Executor automático de tarefas", data.operations?.persistentJobQueue],
           ["Retomada automática de tarefas", data.operations?.checkpointRecovery],
           ["PR autônomo pelo Actions", data.operations?.autonomousPullRequest === "not_verified" ? "unknown" : data.operations?.autonomousPullRequest],
+          ["Método FORÇA DELTA", data.operations?.forceDeltaMethodVersion],
         ]],
       ];
       grid.replaceChildren();
@@ -393,6 +394,9 @@ document.addEventListener("DOMContentLoaded", () => {
           } else if (value === false) {
             state.textContent = "Não implementado";
             state.dataset.state = "missing";
+          } else if (typeof value === "string") {
+            state.textContent = value;
+            state.dataset.state = "info";
           } else {
             state.textContent = "Não verificado";
             state.dataset.state = "unknown";
