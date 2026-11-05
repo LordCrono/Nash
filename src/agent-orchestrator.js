@@ -46,9 +46,9 @@ export function parseAgentDecision(value) {
   return { action: "tool", toolId: parsed.toolId, input: parsed.input || {} };
 }
 
-export function validateAgentToolDecision(decision) {
+export function validateAgentToolDecision(decision, allowedTools = AUTONOMOUS_TOOL_ALLOWLIST) {
   if (!decision || decision.action !== "tool") return { valid: false, error: "Decisão de ferramenta inválida." };
-  if (!AUTONOMOUS_TOOL_ALLOWLIST.has(decision.toolId)) {
+  if (!allowedTools.has(decision.toolId)) {
     return { valid: false, error: "Esta ferramenta exige uma confirmação ou fluxo específico e não pode ser iniciada automaticamente." };
   }
   const allowedKeys = {
@@ -67,6 +67,7 @@ export function validateAgentToolDecision(decision) {
     "google.gmail.search": ["query"],
     "google.drive.search": ["query"],
     "compute.inspect": [],
+    "code.sandbox": ["code"],
     "network.fetch": ["url"],
     "comfyui.status": ["promptId"],
     "video.status": ["promptId"],
@@ -92,7 +93,7 @@ export function validateAgentToolDecision(decision) {
           typeof step.toolId !== "string" || step.toolId === "mission.run" || !isRecord(step.input || {})) {
         return { valid: false, error: "A missão contém uma etapa inválida ou aninhamento não permitido." };
       }
-      const nested = validateAgentToolDecision({ action: "tool", toolId: step.toolId, input: step.input || {} });
+      const nested = validateAgentToolDecision({ action: "tool", toolId: step.toolId, input: step.input || {} }, allowedTools);
       if (!nested.valid) return { valid: false, error: "Etapa " + step.toolId + " bloqueada: " + nested.error };
       normalizedSteps.push({ toolId: nested.toolId, input: nested.input });
     }
@@ -111,18 +112,21 @@ function compactToolResult(value) {
   return value;
 }
 
-export async function runAgentToolLoop({ messages, systemPrompt, generate, execute, maxSteps = MAX_AGENT_TOOL_STEPS }) {
+export async function runAgentToolLoop({ messages, systemPrompt, generate, execute, maxSteps = MAX_AGENT_TOOL_STEPS, availableTools = AUTONOMOUS_TOOL_ALLOWLIST }) {
   if (!Array.isArray(messages) || !messages.length || typeof generate !== "function" || typeof execute !== "function") {
     throw new TypeError("Configuração inválida do ciclo de ferramentas.");
   }
   const limit = Number.isInteger(maxSteps) ? Math.max(0, Math.min(MAX_AGENT_TOOL_STEPS, maxSteps)) : MAX_AGENT_TOOL_STEPS;
+  const allowedTools = availableTools instanceof Set
+    ? new Set([...AUTONOMOUS_TOOL_ALLOWLIST].filter(id => availableTools.has(id)))
+    : AUTONOMOUS_TOOL_ALLOWLIST;
   const transcript = messages.map(item => ({ role: item.role, content: item.content }));
   const executed = [];
   const toolInstructions = [
     "MODO AGENTE NASH: responda exclusivamente com um único objeto JSON, sem Markdown.",
     'Para concluir: {"action":"final","answer":"resposta final em português brasileiro"}.',
     'Para executar: {"action":"tool","toolId":"ID_EXATO","input":{}}.',
-    "Ferramentas autônomas permitidas: " + [...AUTONOMOUS_TOOL_ALLOWLIST].join(", ") + ".",
+    "Ferramentas autônomas permitidas: " + [...allowedTools].join(", ") + ".",
     "Use somente ferramentas permitidas e apenas quando forem necessárias para cumprir o pedido.",
     "Para encadear tarefas, use mission.run com input {steps:[{toolId:\"core.plan\",input:{command:\"...\"}}]}; no máximo 3 etapas seguras e sem aninhar outra mission.run.",
     "Se uma missão anterior retornar status failed, use mission.resume com o runId retornado para retomar da primeira etapa ainda não concluída; nunca invente um runId.",
@@ -150,7 +154,7 @@ export async function runAgentToolLoop({ messages, systemPrompt, generate, execu
     if (decision.action === "final") {
       return { answer: decision.answer, model: generated?.model || null, steps: executed, stopped: "final" };
     }
-    const validation = validateAgentToolDecision(decision);
+    const validation = validateAgentToolDecision(decision, allowedTools);
     if (!validation.valid) {
       transcript.push({ role: "assistant", content: raw });
       transcript.push({ role: "user", content: "FERRAMENTA NÃO EXECUTADA: " + validation.error + " Escolha uma ferramenta permitida ou conclua sem ferramenta." });
