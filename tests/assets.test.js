@@ -68,6 +68,12 @@ test("NASH frontend recovery integration is syntactically valid and wired to the
   assert.match(app, /conversation-history-load/);
   assert.match(app, /conversation-history-clear/);
   assert.match(app, /\/api\/evolution\/recover/);
+  assert.match(html, /id="backup-export"/);
+  assert.match(html, /id="backup-import"/);
+  assert.match(html, /id="backup-file-input"/);
+  assert.match(app, /\/api\/backup/);
+  assert.match(app, /Restaurar backup/);
+  assert.doesNotThrow(() => new Script(app));
   assert.match(app, /requestEvolutionRecovery\("evolution_execute"/);
   assert.match(app, /requestEvolutionRecovery\("evolution_propose"/);
 });
