@@ -2,11 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { generateGeminiImage, validateGeminiImageInput } from "../src/gemini-image.js";
 
-const validPng = Buffer.from([
-  0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a,
-  0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44, 0x52,
-  0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01,
-]).toString("base64");
+const validPng = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/iZk9HQAAAABJRU5ErkJggg==";
 
 test("Nano Banana requires explicit confirmation and accepts only supported resolution and aspect ratio", () => {
   assert.equal(validateGeminiImageInput({ prompt: "capa de álbum" }).valid, false);
