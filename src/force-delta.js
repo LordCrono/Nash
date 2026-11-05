@@ -63,17 +63,17 @@ const REQUIRED_EVIDENCE = ["implementation", "tests", "integration", "failureHan
 export function evaluateForceDeltaEvidence(evidence = {}) {
   const checks = REQUIRED_EVIDENCE.map(key => {
     const item = evidence?.[key];
-    const passed = Boolean(item && item.verified === true &&
+    const submitted = Boolean(item && item.verified === true &&
       typeof item.reference === "string" && item.reference.trim().length >= 3);
-    return { key, verified: passed, reference: passed ? item.reference.trim().slice(0, 240) : null };
+    return { key, submitted, reference: submitted ? item.reference.trim().slice(0, 240) : null };
   });
-  const missing = checks.filter(item => !item.verified).map(item => item.key);
+  const missing = checks.filter(item => !item.submitted).map(item => item.key);
   return {
-    status: missing.length ? "incomplete" : "verified_complete",
-    verified: checks.length - missing.length,
+    status: missing.length ? "incomplete" : "review_required",
+    submitted: checks.length - missing.length,
     required: checks.length,
     missing,
     checks,
-    rule: "Evidência precisa apontar para um teste, commit, execução, log ou resultado reproduzível.",
+    rule: "Este verificador confere apenas se referências foram fornecidas. Não abre nem valida os links; mesmo com todas as referências, a conclusão exige revisão verificável.",
   };
 }
