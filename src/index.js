@@ -369,7 +369,20 @@ export default {
         const tool = registry.tools.find(item => item.id === parsed.value?.toolId);
         if (!tool) return json({ error: "Ferramenta não encontrada no registro." }, 404);
         if (tool.availability === "blocked") return json({ error: "A ferramenta está bloqueada pela configuração atual.", toolId: tool.id, availability: tool.availability }, 503);
-        const result = await dispatchTool(parsed.value, { env, buildNashPlan, probeComputePlan });
+        const runId = crypto.randomUUID();
+        const startedAt = new Date().toISOString();
+        const initialRecord = {
+          contractVersion: 1, runId, toolId: parsed.value?.toolId || "unknown",
+          status: "running", output: null, error: null,
+          timestamps: { startedAt, completedAt: null },
+        };
+        const startedRecord = await stub.fetch("https://nash-memory.internal/tool-runs", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ run: initialRecord }),
+        });
+        if (!startedRecord.ok) return json({ error: "Não foi possível criar o checkpoint da execução. A ferramenta não foi iniciada." }, 502);
+        const result = await dispatchTool(parsed.value, { env, buildNashPlan, probeComputePlan, createId: () => runId });
         const runForStorage = { ...result, output: result.output && typeof result.output === "object" ? { ...result.output } : result.output };
         if (runForStorage.output && typeof runForStorage.output === "object" && typeof runForStorage.output.dataUri === "string") {
           delete runForStorage.output.dataUri;
@@ -381,7 +394,7 @@ export default {
           body: JSON.stringify({ run: runForStorage }),
         });
         if (!stored.ok) {
-          return json({ ...result, persistence: { saved: false, error: "A execução ocorreu, mas o histórico não confirmou a gravação. Não repita automaticamente." } }, 502);
+          return json({ ...result, persistence: { saved: false, error: "O resultado não foi confirmado no histórico. O checkpoint permanece como execução em andamento; não repita automaticamente." } }, 502);
         }
         return json({ ...result, persistence: { saved: true } }, result.status === "failed" ? 502 : result.status === "invalid" ? 400 : 200);
       } catch (error) {
