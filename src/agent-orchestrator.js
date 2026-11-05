@@ -19,6 +19,7 @@ export const AUTONOMOUS_TOOL_ALLOWLIST = new Set([
   "google.gmail.search",
   "google.drive.search",
   "compute.inspect",
+  "code.sandbox",
   "network.fetch",
   "comfyui.status",
   "video.status",
