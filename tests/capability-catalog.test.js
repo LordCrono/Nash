@@ -44,7 +44,9 @@ test("catalog audit separates code-and-test evidence from live runtime verificat
   const pdf = catalog.capabilities.find(item => item.id === "files-productivity.05");
   assert.equal(pdf.status, "in_development");
   const sandbox = catalog.capabilities.find(item => item.id === "development.11");
-  assert.equal(sandbox.status, "not_implemented");
+  assert.equal(sandbox.status, "in_development");
+  assert.ok(sandbox.evidence.code.includes("src/sandbox.js"));
+  assert.ok(sandbox.evidence.tests.includes("tests/sandbox.test.js"));
   assert.ok(catalog.capabilities.every(item => item.status !== "needs_audit"));
   assert.ok(catalog.capabilities.every(item => item.proofRequired));
 });
