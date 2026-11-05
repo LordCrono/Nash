@@ -1,0 +1,63 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { dispatchTool, normalizeToolResult, validateToolRequest, TOOL_CONTRACT_VERSION } from "../src/tool-runtime.js";
+
+test("tool contracts reject malformed and oversized inputs", () => {
+  assert.equal(validateToolRequest(null).valid, false);
+  assert.equal(validateToolRequest({ toolId: "core.plan", input: { command: "" } }).valid, false);
+  assert.equal(validateToolRequest({ toolId: "core.plan", input: { command: "x".repeat(4001) } }).valid, false);
+  assert.equal(validateToolRequest({ toolId: "compute.inspect", input: { unexpected: true } }).valid, false);
+});
+
+test("central dispatcher executes the safe Core planning contract and normalizes output", async () => {
+  const result = await dispatchTool(
+    { toolId: "core.plan", input: { command: "planejar uma tarefa" } },
+    {
+      env: {},
+      buildNashPlan: command => ({ intent: "task", command }),
+      probeComputePlan: async () => ({}),
+      createId: () => "12345678-1234-1234-1234-123456789012",
+    },
+  );
+  assert.equal(result.contractVersion, TOOL_CONTRACT_VERSION);
+  assert.equal(result.status, "completed");
+  assert.equal(result.output.intent, "task");
+  assert.equal(result.runId, "12345678-1234-1234-1234-123456789012");
+  assert.ok(result.timestamps.startedAt);
+  assert.ok(result.timestamps.completedAt);
+});
+
+test("central dispatcher executes compute inspection and reports executor failures honestly", async () => {
+  const inspected = await dispatchTool(
+    { toolId: "compute.inspect", input: {} },
+    { env: {}, buildNashPlan: () => ({}), probeComputePlan: async () => ({ executors: [] }) },
+  );
+  assert.equal(inspected.status, "completed");
+  assert.deepEqual(inspected.output, { executors: [] });
+
+  const failed = await dispatchTool(
+    { toolId: "compute.inspect", input: {} },
+    { env: {}, buildNashPlan: () => ({}), probeComputePlan: async () => { throw new Error("secret"); } },
+  );
+  assert.equal(failed.status, "failed");
+  assert.equal(failed.error.code, "EXECUTOR_FAILED");
+  assert.doesNotMatch(JSON.stringify(failed), /secret/);
+});
+
+test("creative tools remain explicitly unsupported until connected to the central executor", async () => {
+  const result = await dispatchTool(
+    { toolId: "image.generate", input: { prompt: "abstract cover art" } },
+    { env: {}, buildNashPlan: () => ({}), probeComputePlan: async () => ({}) },
+  );
+  assert.equal(result.status, "unsupported");
+  assert.equal(result.error.code, "EXECUTOR_NOT_CONNECTED");
+});
+
+test("normalized tool results always expose the shared envelope", () => {
+  const result = normalizeToolResult({
+    runId: "run-1", toolId: "x.y", status: "invalid",
+    error: { code: "INVALID_INPUT", message: "bad" },
+    startedAt: "2026-01-01T00:00:00.000Z", completedAt: "2026-01-01T00:00:01.000Z",
+  });
+  assert.deepEqual(Object.keys(result), ["contractVersion", "runId", "toolId", "status", "output", "error", "timestamps"]);
+});
