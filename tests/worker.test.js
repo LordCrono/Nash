@@ -416,6 +416,42 @@ test("R2 asset routes require authentication, same origin, valid types and confi
   assert.equal(crossOrigin.status, 403);
 });
 
+test("NASH SWARM runs configured agents in parallel and synthesizes their results", async () => {
+  let calls = 0;
+  const swarmEnv = {
+    ...env,
+    AI: { async run(model, input) {
+      calls += 1;
+      assert.equal(model, "@cf/meta/llama-3.2-3b-instruct");
+      return { response: calls === 1 ? "Análise independente." : "Síntese coletiva." };
+    } },
+  };
+  const response = await worker.fetch(req("/api/chat", {
+    method: "POST",
+    headers: { origin: "https://nash.example", cookie: await login(swarmEnv), "content-type": "application/json" },
+    body: JSON.stringify({ provider: "swarm", messages }),
+  }), swarmEnv);
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.equal(body.provider, "swarm");
+  assert.equal(body.model, "NASH SWARM");
+  assert.equal(body.reply, "Síntese coletiva.");
+  assert.equal(body.agents.length, 1);
+  assert.equal(body.agents[0].provider, "cloudflare");
+  assert.equal(body.agents[0].status, "completed");
+  assert.equal(calls, 2);
+});
+
+test("NASH SWARM reports missing providers instead of pretending to run agents", async () => {
+  const noProviders = { ...env, AI: null };
+  const response = await worker.fetch(req("/api/chat", {
+    method: "POST",
+    headers: { origin: "https://nash.example", cookie: await login(noProviders), "content-type": "application/json" },
+    body: JSON.stringify({ provider: "swarm", messages }),
+  }), noProviders);
+  assert.equal(response.status, 503);
+});
+
 test("chat rejects null JSON", async () => {
   const r = await worker.fetch(req("/api/chat", { method: "POST", headers: { origin: "https://nash.example", cookie: await login(), "content-type": "application/json" }, body: "null" }), env);
   assert.equal(r.status, 400);
@@ -1148,7 +1184,7 @@ test("capabilities endpoint is authenticated and reports integration readiness w
   assert.equal(response.status, 200);
   const body = await response.json();
   assert.deepEqual(body.providers, {
-    cloudflare: true, openai: true, gemini: true, claude: true, deepseek: true,
+    cloudflare: true, openai: true, gemini: true, claude: true, deepseek: true, swarm: true,
   });
   assert.deepEqual(body.integrations, {
     githubEvolution: true, googleSearch: true, googleOAuth: false, colabRuntime: false,
