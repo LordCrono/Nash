@@ -94,3 +94,14 @@ Execução de Preview: smoke test aprovado. O Worker retornou este estado de con
 
 **Estado desta entrega:** base funcional do comando geral implementada; não equivale à integração de todas as 33 capacidades. A aprovação depende do CI, do Preview atualizado, de testes reais de FLUX e voz no dispositivo e da integração das habilidades ainda pendentes.
 
+## Atualização — entrega de continuidade e execução assíncrona (2026-11-05)
+
+- A entrada geral envia comandos para `/api/command` e identifica intenções de conversa, imagem, pesquisa, Gmail, Drive, ComfyUI, vídeo, tarefas e controle de navegador.
+- FLUX retorna o arquivo de imagem no próprio fluxo quando a cota do Workers AI permite.
+- ComfyUI: o comando pode enviar o workflow e retornar rapidamente o `promptId`; a interface acompanha a tarefa por consultas curtas, sem manter a solicitação original aberta, e apresenta imagens/vídeos quando o histórico disponibiliza saídas.
+- Voz: reconhecimento `pt-BR` pela Web Speech API quando o navegador oferece suporte; no Safari/iOS sem essa API, o botão orienta o uso do ditado do teclado do iPhone. Ainda falta validar fisicamente no iPhone.
+- Timeout: ComfyUI tem limites explícitos de requisição (padrão de 30 s, verificações de nós em 5 s); provedores externos têm timeout explícito de 45 s; chamadas Google têm timeout de 10 s. A regra de produto exige fila/checkpoints para operações longas e não aguardar indefinidamente.
+- CI passou na revisão do código universal e dos testes de roteamento. O Preview mais recente está em validação.
+- A cota diária gratuita de Workers AI foi esgotada durante a validação; FLUX e SWARM ficam classificados como bloqueados por cota até a renovação ou conexão de outro provedor autorizado. Não houve nova tentativa para evitar consumo improdutivo.
+- As capacidades de vídeo por Seedance/Genjutsu, browser control, voz em tempo real, providers externos, R2, Colab e failover continuam sujeitas a conexão/configuração e testes reais. O reconhecimento de intenção não significa que essas ferramentas estejam concluídas.
+
