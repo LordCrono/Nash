@@ -64,7 +64,7 @@ export function validateAgentToolDecision(decision) {
   if (!validation.valid) return { valid: false, error: validation.error };
   if (decision.toolId === "mission.run") {
     const steps = decision.input.steps;
-    if (!Array.isArray(steps) || steps.length < 1 || steps.length > 3) {
+    if (!Array.isArray(steps) || steps.length < 1 || steps.length > 3 || JSON.stringify(decision.input).length > 2500) {
       return { valid: false, error: "mission.run autônomo aceita de 1 a 3 etapas por missão." };
     }
     const normalizedSteps = [];
