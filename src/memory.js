@@ -639,10 +639,12 @@ export class NashMemory {
           const nextChats = chats.slice(0, 60);
           const current = await transaction.get(CHAT_INDEX_KEY);
           const previous = Array.isArray(current?.chats) ? current.chats : [];
+          let updatedAt = current?.updatedAt || null;
           if (JSON.stringify(previous) !== JSON.stringify(nextChats)) {
-            await transaction.put(CHAT_INDEX_KEY, { chats: nextChats, updatedAt: new Date().toISOString() });
+            updatedAt = new Date().toISOString();
+            await transaction.put(CHAT_INDEX_KEY, { chats: nextChats, updatedAt });
           }
-          return { chats: nextChats, updatedAt: current?.updatedAt || null };
+          return { chats: nextChats, updatedAt };
         });
         return json(reconciled);
       }
