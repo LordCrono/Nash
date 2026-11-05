@@ -1,3 +1,4 @@
+import { buildComfyTxt2ImgWorkflow, getComfyHistory, getComfyOutput, normalizeComfyBase, submitComfyWorkflow } from "./comfyui.js";
 import { inspectRepository, proposeRepositoryChange, proposeFromSnapshot, applyRepositoryProposal, redactSecrets, evaluateStudyReport } from "./evolver.js";
 import { verifyGitHubActionsToken } from "./github-oidc.js";
 import { dispatchPreviewDeployment } from "./control-plane.js";
@@ -272,7 +273,8 @@ export default {
           googleSearch: Boolean(env.GEMINI_API_KEY),
           googleOAuth: false,
           colabRuntime: false,
-          comfyui: false,
+          comfyui: Boolean(normalizeComfyBase(env.COMFYUI_BASE_URL) && typeof env.COMFYUI_API_TOKEN === "string" && env.COMFYUI_API_TOKEN.length >= 16),
+          comfyuiEndpointConfigured: Boolean(normalizeComfyBase(env.COMFYUI_BASE_URL) && typeof env.COMFYUI_API_TOKEN === "string" && env.COMFYUI_API_TOKEN.length >= 16),
           imageGeneration: Boolean(env.AI),
           videoGeneration: false,
         },
@@ -306,6 +308,74 @@ export default {
       if (!configured(env)) return json({ error: "Autenticação ainda não está configurada neste ambiente." }, 503);
       if (!(await validSession(request, env.NASH_SESSION_SECRET))) return json({ error: "Sessão expirada. Entre novamente." }, 401);
       return json(buildComputePlan(env));
+    }
+
+    if (url.pathname === "/api/comfyui/generate") {
+      if (request.method !== "POST") return json({ error: "Método não permitido." }, 405);
+      if (!configured(env)) return json({ error: "Autenticação ainda não está configurada neste ambiente." }, 503);
+      if (!(await validSession(request, env.NASH_SESSION_SECRET))) return json({ error: "Sessão expirada. Entre novamente." }, 401);
+      if (!sameOrigin(request, url)) return json({ error: "Origem não autorizada." }, 403);
+      if (!normalizeComfyBase(env.COMFYUI_BASE_URL) || typeof env.COMFYUI_API_TOKEN !== "string" ||
+          env.COMFYUI_API_TOKEN.length < 16 || typeof env.COMFYUI_CHECKPOINT !== "string" ||
+          !env.COMFYUI_CHECKPOINT.trim()) {
+        return json({ error: "Configure endpoint, token e checkpoint ComfyUI no ambiente Preview." }, 503);
+      }
+      if (!env.LOGIN_RATE_LIMITER) return json({ error: "O controle de frequência não está configurado." }, 503);
+      const clientIp = request.headers.get("CF-Connecting-IP") || "unknown";
+      const limit = await env.LOGIN_RATE_LIMITER.limit({ key: "nash-comfyui-generate:" + clientIp });
+      if (!limit.success) return json({ error: "Muitas solicitações ao ComfyUI. Aguarde um minuto." }, 429);
+      const parsed = await readJson(request, 5000);
+      if (parsed.response) return parsed.response;
+      const workflow = buildComfyTxt2ImgWorkflow(parsed.value?.prompt, env.COMFYUI_CHECKPOINT);
+      if (!workflow) return json({ error: "Prompt inválido ou acima do limite permitido." }, 400);
+      const result = await submitComfyWorkflow(env, workflow);
+      return result.error ? json({ error: result.error }, result.status) : json(result, 202);
+    }
+
+    if (url.pathname === "/api/comfyui/output") {
+      if (request.method !== "GET") return json({ error: "Método não permitido." }, 405);
+      if (!configured(env)) return json({ error: "Autenticação ainda não está configurada neste ambiente." }, 503);
+      if (!(await validSession(request, env.NASH_SESSION_SECRET))) return json({ error: "Sessão expirada. Entre novamente." }, 401);
+      const result = await getComfyOutput(env, {
+        filename: url.searchParams.get("filename"),
+        subfolder: url.searchParams.get("subfolder") || "",
+        type: url.searchParams.get("type") || "output",
+      });
+      if (result.error) return json({ error: result.error }, result.status);
+      return new Response(result.buffer, {
+        status: 200,
+        headers: {
+          "content-type": result.mimeType,
+          "cache-control": "private, no-store",
+          "x-content-type-options": "nosniff",
+          "content-disposition": "inline",
+        },
+      });
+    }
+
+    if (url.pathname === "/api/comfyui/jobs" || url.pathname.startsWith("/api/comfyui/jobs/")) {
+      if (!["GET", "POST"].includes(request.method)) return json({ error: "Método não permitido." }, 405);
+      if (!configured(env)) return json({ error: "Autenticação ainda não está configurada neste ambiente." }, 503);
+      if (!(await validSession(request, env.NASH_SESSION_SECRET))) return json({ error: "Sessão expirada. Entre novamente." }, 401);
+      if (request.method === "POST" && !sameOrigin(request, url)) return json({ error: "Origem não autorizada." }, 403);
+      if (!normalizeComfyBase(env.COMFYUI_BASE_URL) || typeof env.COMFYUI_API_TOKEN !== "string" || env.COMFYUI_API_TOKEN.length < 16) {
+        return json({ error: "ComfyUI não está conectado. Configure endpoint HTTPS e token como secrets do Worker." }, 503);
+      }
+      if (request.method === "POST") {
+        if (!env.LOGIN_RATE_LIMITER) return json({ error: "O controle de frequência não está configurado." }, 503);
+        const clientIp = request.headers.get("CF-Connecting-IP") || "unknown";
+        const limit = await env.LOGIN_RATE_LIMITER.limit({ key: "nash-comfyui:" + clientIp });
+        if (!limit.success) return json({ error: "Muitas solicitações ao ComfyUI. Aguarde um minuto." }, 429);
+        const parsed = await readJson(request, 50000);
+        if (parsed.response) return parsed.response;
+        const result = await submitComfyWorkflow(env, parsed.value?.workflow);
+        return result.error ? json({ error: result.error }, result.status) : json(result, 202);
+      }
+      const promptId = url.pathname.startsWith("/api/comfyui/jobs/")
+        ? url.pathname.slice("/api/comfyui/jobs/".length) : "";
+      if (!promptId) return json({ error: "Informe o identificador da tarefa ComfyUI." }, 400);
+      const result = await getComfyHistory(env, promptId);
+      return result.error ? json({ error: result.error }, result.status) : json(result);
     }
 
     if (url.pathname === "/api/images/generate") {
