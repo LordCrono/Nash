@@ -26,6 +26,15 @@ test("planner accepts a valid safe tool decision and rejects destructive tools",
   assert.equal(invalid.valid, false);
 });
 
+test("planner can select Force Delta with a validated engineering goal", () => {
+  const decision = parseAutonomyDecision(JSON.stringify({
+    action: "tool", toolId: "delta.plan", input: { goal: "Audite o executor e identifique falhas", mode: "auto" },
+    reason: "Aplicar engenharia reversa"
+  }));
+  assert.equal(decision.valid, true);
+  assert.equal(decision.toolId, "delta.plan");
+});
+
 test("planner accepts a no-tool decision and rejects malformed contracts", () => {
   assert.deepEqual(parseAutonomyDecision('{"action":"respond","reason":"Conversa simples"}'), {
     valid: true, action: "respond", reason: "Conversa simples"
