@@ -1,4 +1,4 @@
-import { getComfyHistory, normalizeComfyBase, submitComfyWorkflow } from "./comfyui.js";
+import { getComfyHistory, getComfyOutput, normalizeComfyBase, submitComfyWorkflow } from "./comfyui.js";
 import { inspectRepository, proposeRepositoryChange, proposeFromSnapshot, applyRepositoryProposal, redactSecrets, evaluateStudyReport } from "./evolver.js";
 import { verifyGitHubActionsToken } from "./github-oidc.js";
 import { dispatchPreviewDeployment } from "./control-plane.js";
@@ -276,6 +276,27 @@ export default {
           fullConversationArchive: false,
         },
         generatedAt: new Date().toISOString(),
+      });
+    }
+
+    if (url.pathname === "/api/comfyui/output") {
+      if (request.method !== "GET") return json({ error: "Método não permitido." }, 405);
+      if (!configured(env)) return json({ error: "Autenticação ainda não está configurada neste ambiente." }, 503);
+      if (!(await validSession(request, env.NASH_SESSION_SECRET))) return json({ error: "Sessão expirada. Entre novamente." }, 401);
+      const result = await getComfyOutput(env, {
+        filename: url.searchParams.get("filename"),
+        subfolder: url.searchParams.get("subfolder") || "",
+        type: url.searchParams.get("type") || "output",
+      });
+      if (result.error) return json({ error: result.error }, result.status);
+      return new Response(result.buffer, {
+        status: 200,
+        headers: {
+          "content-type": result.mimeType,
+          "cache-control": "private, no-store",
+          "x-content-type-options": "nosniff",
+          "content-disposition": "inline",
+        },
       });
     }
 
