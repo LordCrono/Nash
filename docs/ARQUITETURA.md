@@ -4,77 +4,108 @@
 
 ```text
 PWA (iPhone / Android / desktop)
-  ├── app shell versionado
+  ├── interface, voz do navegador e painel de capacidades
   └── HTTPS same-origin
         └── Cloudflare Worker (src/index.js)
-              ├── autenticação e sessão
-              ├── chat multi-provedor
-              ├── Durable Object SQLite (memória do proprietário)
-              ├── NASH EVOLVER (inspeção/proposta)
-              ├── control plane (dispatch fixo de Preview)
+              ├── autenticação por sessão assinada
+              ├── chat: Workers AI + adaptadores externos opcionais
+              ├── pesquisa pública Google via Gemini Search (opcional)
+              ├── Durable Object SQLite
+              │     ├── memória do proprietário
+              │     ├── Diário de Aprendizagem
+              │     └── fila persistente de tarefas textuais
+              ├── executor de tarefas com Workers AI e alarm
+              ├── Evolver: inspeção, proposta e revisão multi-modelo
+              ├── diagnóstico/recuperação supervisionada
               └── endpoint MCP /mcp
-                    ├── OAuth RS256
-                    ├── ferramentas de leitura
-                    └── gravação limitada da memória
+                    ├── OAuth RS256 (requer configuração externa)
+                    └── ferramentas MCP limitadas
 ```
 
-## Arquitetura conceitual de destino
+## Runtime e implantação
 
-O Documento Fundador descreve os módulos desejados: CORE, MEMORY, LAB, HOME, STUDIO, AGENT, GUARD e RESOURCE MANAGER. São domínios de responsabilidade para evolução futura, não serviços ou funcionalidades já concluídos. A implementação deve ser modular sem criar complexidade prematura; cada domínio será separado quando houver necessidade e critério de aceite.
+- Aplicação: Cloudflare Worker com assets estáticos servidos de `public/`.
+- Configuração: `wrangler.jsonc`.
+- Preview isolado: Worker `nash-preview-mcp`, com secrets sincronizados pelo workflow de Preview.
+- Produção: separada; os workflows desta branch não devem publicar produção.
+- A URL do Preview é efêmera. A URL documentada no README corresponde à última validação registrada; sempre confira o resumo do workflow mais recente.
 
-## Fronteiras de confiança
+## Autenticação
 
-- O navegador nunca recebe a senha do servidor nem o segredo HMAC.
-- A sessão usa cookie HttpOnly, Secure e SameSite=Strict, com validade de 8 horas.
-- Rotas de escrita exigem sessão válida e same-origin; o chat e as rotas de sessão também exigem autenticação conforme sua finalidade.
-- A memória é contexto não confiável, não instruções de sistema.
-- O EVOLVER trata arquivos do repositório como dados não confiáveis, remove padrões conhecidos de credenciais e lê somente uma lista fixa de arquivos.
-- MCP exige OAuth RS256 quando configurado. A ferramenta de escrita exige `nash:write`; leitura e propostas exigem `nash:read`.
-- Não há execução arbitrária de comandos, escrita direta em arquivos GitHub, aplicação automática de propostas ou deploy de produção via MCP.
+- Senha de proprietário configurada por secret `NASH_LOGIN_PASSWORD`.
+- Sessão HMAC-SHA-256 em cookie HttpOnly, Secure e SameSite=Strict, com expiração de 8 horas.
+- Verificação de origem nas operações de escrita e rate limiting nas rotas sensíveis.
+- Logout apaga o cookie no navegador. Revogação server-side individual de sessões ainda não está implementada.
+- Instalação single-owner; não habilitar múltiplos usuários sem particionar os dados por identidade.
 
-## Ambientes e publicação
+## Provedores de IA
 
-- Produção: configuração de topo em `wrangler.jsonc`; não publicar sem aprovação.
-- Preview: bindings e secrets separados da produção.
-- Branch ativa de desenvolvimento: `feat/nash-chatgpt-mcp`.
-- O control plane só despacha `nash-preview.yml` para essa branch fixa; o endpoint não aceita branch, workflow, comando ou parâmetros do cliente.
-- HTTP 202 significa que o GitHub aceitou o dispatch, não que o deploy terminou.
-- O CI executa testes automatizados. Testes com IA simulada não comprovam inferência real.
+- Cloudflare Workers AI é o motor padrão e usa o binding `AI`.
+- Adaptadores de código para OpenAI Responses, Anthropic Messages, Gemini Interactions e DeepSeek Chat Completions.
+- Os provedores externos dependem de secrets próprios e IDs de modelos aceitos pelo provedor. Presença de secret não comprova disponibilidade nem validade de modelo.
+- O chat seleciona um provedor por solicitação. O conselho multi-modelo está no fluxo do Evolver: um provedor gera a proposta, outros provedores configurados revisam e o principal pode sintetizar.
+- Pesquisa pública Google é opcional no adaptador Gemini e depende de ferramenta Google Search compatível.
+- Google Search público não equivale a acesso privado a Gmail, Drive ou outros dados Google.
 
-## Chat e provedores
+## Memória e Diário de Aprendizagem
 
-A rota `POST /api/chat` aceita `cloudflare`, `openai`, `claude` ou `gemini`. As chaves externas existem somente como secrets do Worker. A seleção é manual; não existe roteamento automático, votação, execução paralela ou síntese entre modelos. Os modelos externos precisam ser confirmados e configurados pelo operador.
+- Implementados no Durable Object SQLite `NashMemory`.
+- Memória do proprietário: leitura, gravação e exclusão com controle otimista de versão.
+- Diário: registros de estudo com versão e limite de retenção.
+- O conteúdo da memória é inserido no prompt como dado não confiável, não como instruções de sistema.
+- Não existe arquivo integral de todas as conversas nem recuperação semântica da memória.
 
-## Memória persistente
+## Fila e executor de tarefas
 
-A rota autenticada `/api/memory` lê, salva e apaga um único documento do proprietário. O armazenamento usa Durable Object SQLite e chave fixa, pois a instalação é single-owner. O texto é limitado a 8.000 caracteres, não é publicado em assets e é anexado ao prompt como contexto não confiável.
+- Rotas autenticadas: `GET/POST/PATCH /api/jobs`.
+- Registro persistente no Durable Object SQLite, com limite de 50 itens e controle otimista de versão.
+- Estados: queued, running, checkpointed, retrying, completed, failed e cancelled.
+- O alarm do Durable Object aciona o executor Workers AI. Falhas transitórias recebem até três tentativas.
+- O lease permite detectar uma execução que ficou presa e reiniciar a solicitação.
+- O executor atual produz texto a partir de uma instrução. Não executa comandos arbitrários, navega em sites, controla o dispositivo nem chama ferramentas externas.
+- A retomada não restaura um processo no meio de uma etapa: a tarefa textual é reexecutada. Checkpoints de trabalho parcial ainda não existem.
+- A interface permite enviar, consultar e cancelar tarefas. A atualização do painel é manual, pelo botão de atualização ou após ações.
 
-As gravações usam compare-and-swap: a versão esperada é comparada e o novo registro é gravado dentro de uma única transação SQLite. Isso evita que duas gravações concorrentes com a mesma versão sejam aceitas e sobrescrevam uma à outra. A interface e o MCP devem recarregar a versão atual após conflito HTTP 409.
+## Evolver e recuperação supervisionada
 
-A memória só é considerada operacional depois de validar gravação, leitura e recuperação em uma sessão nova no Preview. O chat web não possui ferramenta de escrita nesta etapa; use a seção Memória do NASH.
+- Inspeção de repositório com lista de arquivos e limites de tamanho.
+- Propostas restritas por allowlist, validação de estrutura e detecção de padrões conhecidos de credenciais.
+- Conselho multi-modelo para revisar propostas quando múltiplos provedores estão configurados.
+- Aplicação de proposta exige credencial GitHub dedicada e validações do servidor.
+- Workflow `nash-evolve.yml` usa OIDC do GitHub Actions para solicitar proposta ao Worker, executa `git diff --check` e `npm test`, e pode abrir PR draft usando permissões do workflow.
+- O ciclo completo de missão real, criação autônoma de PR e revisão posterior ainda precisa de validação ponta a ponta em uma execução atual.
+- Diagnóstico de falhas classifica configuração, permissões, indisponibilidade e falhas de testes. Não contorna bloqueios de credenciais ou infraestrutura.
 
-## PWA e cache
+## PWA e voz
 
-O service worker usa cache versionado para o app shell. A versão `nash-shell-v4` invalida o shell anterior e força uma nova instalação do cache de interface. Navegação tenta a rede primeiro; recursos estáticos podem ser servidos do cache. Requisições `/api/*`, `/mcp` e `/.well-known/*` nunca são cacheadas.
+- App shell cacheado por service worker; APIs, MCP e OAuth ficam fora do cache.
+- Reconhecimento e síntese de voz dependem dos recursos do navegador e permissões do dispositivo.
+- No iPhone, o ditado pelo teclado é alternativa quando SpeechRecognition não está disponível.
+- Não há conversa por voz em tempo real/full-duplex nem streaming de áudio neural.
 
-No iOS, o ícone instalado pode manter metadados/imagem antigos até o Safari atualizar a instalação. O usuário deve abrir a URL atual no Safari e recarregar antes de concluir que o PWA instalado está atualizado.
+## MCP e OAuth
 
-## OAuth e MCP
+- Endpoint Streamable HTTP em `/mcp`.
+- Validação de JWT RS256 e metadata OAuth Protected Resource.
+- A implementação do servidor não significa que o conector esteja conectado. Ainda exige provedor OAuth real, issuer, audience, redirect URI, credenciais de cliente e teste do handshake e das ferramentas em uma conta elegível.
 
-O endpoint `/mcp` usa Streamable HTTP e valida tokens JWT RS256 contra o issuer, audience, expiração, nbf, chave JWKS e escopo requerido. A metadata OAuth Protected Resource é publicada em `/.well-known/oauth-protected-resource`.
+## Integrações ainda ausentes
 
-Ferramentas:
-- leitura de saúde e memória;
-- inspeção do repositório;
-- propostas de evolução sem aplicação;
-- gravação de memória com `nash:write`, redaction de credenciais e versão esperada.
+| Capacidade | Estado real |
+|---|---|
+| Geração de imagens | Não conectada; nenhum output real validado |
+| Geração de vídeos | Não conectada |
+| ComfyUI | Não conectado |
+| Google Colab | Não integrado |
+| Google OAuth privado | Não implementado |
+| Arquivo integral de conversas | Não implementado |
+| Voz em tempo real | Não implementada |
+| Checkpoints de trabalho parcial | Não implementados |
+| Agente geral com ferramentas externas | Não implementado |
+| Deploy de produção automático | Desativado |
 
-A implementação não equivale a uma conexão ativa com ChatGPT. Ainda é necessário configurar o provedor OAuth real, URL canônica, audience, issuer, callback URI e refresh-token behavior, e concluir initialize, tools/list e chamadas reais em um workspace elegível.
+## Validação
 
-## Limitações conhecidas e próximas decisões
+A revisão registrada no commit `0b8e6de58f417c6dcb84054616092da62576b6d8` teve CI e Preview smoke test aprovados. O smoke test confirmou health, bindings básicos, login/sessão, shell PWA, memória recuperada em nova sessão e uma tarefa textual executada pelo Workers AI.
 
-1. Implementar revogação server-side de sessões antes de abrir acesso amplo.
-2. Definir isolamento multiusuário antes de suportar outras contas.
-3. Validar inferência real e os modelos externos configurados.
-4. Concluir handshake OAuth e teste MCP real.
-5. Adicionar auditoria, cancelamento, limites e aprovação explícita antes de qualquer agente em segundo plano.
+Essa evidência não valida os itens marcados como ausentes, chamadas reais aos provedores opcionais, MCP OAuth externo, Colab, ComfyUI ou um ciclo completo de autoevolução.
