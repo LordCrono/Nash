@@ -5,10 +5,9 @@ NASH é um assistente pessoal em desenvolvimento, executado como PWA e Cloudflar
 ## Estado verificado
 
 - Branch de desenvolvimento: `feat/nash-multi-model-council`.
-- Última validação de runtime registrada: commit `0b8e6de58f417c6dcb84054616092da62576b6d8`.
-- GitHub Actions: CI e deploy/smoke test do Preview concluídos com sucesso nessa revisão.
+- GitHub Actions: acompanhe a execução mais recente de CI e Preview para ver o estado verificado da branch.
 - Preview: abra a [execução mais recente do workflow NASH Preview](https://github.com/LordCrono/Nash/actions/workflows/nash-preview.yml) e use a URL exibida no resumo. O endereço muda a cada deploy isolado.
-- O smoke test confirmou health, autenticação, sessão, PWA, memória entre sessões e uma tarefa textual enfileirada e concluída pelo Workers AI.
+- O Preview smoke test agora verifica health, autenticação, sessão, PWA, memória entre sessões, execução de tarefa textual e geração real de uma imagem pelo FLUX.1 schnell.
 - Isso não valida todas as integrações externas nem equivale a publicação em produção.
 
 ## O que existe no código
@@ -16,6 +15,7 @@ NASH é um assistente pessoal em desenvolvimento, executado como PWA e Cloudflar
 - PWA responsivo com login, chat e controles de voz do navegador (STT/TTS dependentes do navegador).
 - Cloudflare Workers AI como motor padrão; adaptadores opcionais para OpenAI, Anthropic, Gemini e DeepSeek, condicionados a secrets e modelos válidos.
 - Pesquisa pública Google via ferramenta Gemini Search, quando Gemini está configurado e a opção é habilitada.
+- Estúdio de imagens integrado ao FLUX.1 schnell via Workers AI, com prévia e download no navegador.
 - Memória do proprietário e Diário de Aprendizagem em Durable Object SQLite, com controle otimista de versão.
 - Evolver para inspecionar o repositório e propor mudanças limitadas por allowlist.
 - Conselho multi-modelo no fluxo de propostas do Evolver: um provedor gera a proposta, outros provedores configurados revisam e o provedor principal pode sintetizar. Isso não é consenso automático no chat.
@@ -25,7 +25,8 @@ NASH é um assistente pessoal em desenvolvimento, executado como PWA e Cloudflar
 
 ## O que ainda não está concluído
 
-- Geração real de imagens e vídeos: ComfyUI/backend ainda não conectado.
+- Geração de vídeos: ainda não implementada. ComfyUI não está conectado; a geração de imagens atual usa FLUX diretamente no Workers AI.
+- Arquivamento permanente de imagens: ainda não implementado; a imagem gerada fica na sessão do navegador até ser baixada pelo usuário.
 - Google Colab: runtime ainda não integrado.
 - Google OAuth para dados privados: não implementado.
 - Conversa de voz em tempo real/full-duplex: não implementada.
@@ -66,6 +67,7 @@ O workflow `NASH CI` executa a suíte automatizada. O workflow `NASH Preview` pu
 - Não há deploy automático em produção, execução de comandos arbitrários ou autonomia ilimitada.
 - Propostas do Evolver são limitadas por allowlist e devem passar por testes e revisão humana.
 - A fila executa tarefas textuais com Workers AI; não é um executor geral de navegador, sistema operacional ou ferramentas externas.
+- A geração de imagens consome a cota de Workers AI. A interface não promete uso ilimitado; consulte os limites e preços da Cloudflare antes de ampliar o uso.
 - Testes com mocks validam contratos de código, não substituem chamadas reais a serviços externos.
 
 ## Documentos

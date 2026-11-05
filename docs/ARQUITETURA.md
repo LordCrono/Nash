@@ -10,6 +10,7 @@ PWA (iPhone / Android / desktop)
               ├── autenticação por sessão assinada
               ├── chat: Workers AI + adaptadores externos opcionais
               ├── pesquisa pública Google via Gemini Search (opcional)
+              ├── geração de imagens FLUX.1 schnell via Workers AI
               ├── Durable Object SQLite
               │     ├── memória do proprietário
               │     ├── Diário de Aprendizagem
@@ -46,6 +47,15 @@ PWA (iPhone / Android / desktop)
 - O chat seleciona um provedor por solicitação. O conselho multi-modelo está no fluxo do Evolver: um provedor gera a proposta, outros provedores configurados revisam e o principal pode sintetizar.
 - Pesquisa pública Google é opcional no adaptador Gemini e depende de ferramenta Google Search compatível.
 - Google Search público não equivale a acesso privado a Gmail, Drive ou outros dados Google.
+
+## Geração de imagens
+
+- Rota autenticada `POST /api/images/generate`, com validação de origem, sessão, prompt, detecção de padrões de credenciais e rate limiting.
+- Usa o modelo Cloudflare Workers AI `@cf/black-forest-labs/flux-1-schnell` com quatro etapas como configuração inicial.
+- O Worker retorna um JPEG em data URI; a interface mostra a prévia e oferece download.
+- A imagem não é arquivada no servidor/R2 nesta versão. Se a tela for encerrada antes do download, o usuário pode perder o resultado.
+- O uso consome a cota de Workers AI; acima da franquia aplicável, os limites e custos dependem do plano Cloudflare.
+- ComfyUI, Colab, edição com imagem de referência, geração de vídeo e histórico de imagens ainda não estão integrados.
 
 ## Memória e Diário de Aprendizagem
 
@@ -93,7 +103,7 @@ PWA (iPhone / Android / desktop)
 
 | Capacidade | Estado real |
 |---|---|
-| Geração de imagens | Não conectada; nenhum output real validado |
+| Geração de imagens | FLUX.1 schnell conectado; geração real validada no Preview; download local, sem arquivo persistente |
 | Geração de vídeos | Não conectada |
 | ComfyUI | Não conectado |
 | Google Colab | Não integrado |
@@ -106,6 +116,6 @@ PWA (iPhone / Android / desktop)
 
 ## Validação
 
-A revisão registrada no commit `0b8e6de58f417c6dcb84054616092da62576b6d8` teve CI e Preview smoke test aprovados. O smoke test confirmou health, bindings básicos, login/sessão, shell PWA, memória recuperada em nova sessão e uma tarefa textual executada pelo Workers AI.
+A suíte CI mais recente validou os testes automatizados do Worker, incluindo autenticação e contrato da rota FLUX. O Preview smoke test confirmou health, bindings, login/sessão, shell PWA, memória recuperada em nova sessão, execução de tarefa textual e geração real de imagem com FLUX. Consulte a execução mais recente do workflow para o SHA e a URL efêmera do Preview.
 
-Essa evidência não valida os itens marcados como ausentes, chamadas reais aos provedores opcionais, MCP OAuth externo, Colab, ComfyUI ou um ciclo completo de autoevolução.
+Essa evidência não valida chamadas reais aos provedores opcionais, MCP OAuth externo, Colab, ComfyUI, geração de vídeo ou um ciclo completo de autoevolução.

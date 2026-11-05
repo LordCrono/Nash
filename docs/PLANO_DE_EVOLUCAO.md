@@ -19,13 +19,14 @@ A versão `1.0` do pacote/interface não significa que o roadmap conceitual este
 - Fila persistente de tarefas textuais, executor Workers AI, tentativas limitadas, lease e cancelamento.
 - MCP Streamable HTTP com validação OAuth RS256, aguardando configuração e handshake reais.
 - Voz de navegador, dependente do dispositivo.
+- Estúdio de imagens com FLUX.1 schnell via Workers AI, prévia e download no navegador; geração real validada no Preview.
 - Central de capacidades que informa estados sem expor secrets.
 
 ## Evidência de validação disponível
 
-A revisão do commit `0b8e6de58f417c6dcb84054616092da62576b6d8` teve CI e Preview smoke test aprovados. O smoke test confirmou login, sessão, health, PWA, memória recuperada em sessão independente e execução de uma tarefa textual pelo Workers AI.
+A CI validou os testes automatizados, incluindo a rota de geração de imagens. O Preview smoke test confirmou login, sessão, health, PWA, memória recuperada em sessão independente, execução de tarefa textual e geração real de imagem pelo FLUX.1 schnell.
 
-A evidência não confirma todos os provedores externos, MCP OAuth, autoevolução completa, Colab, ComfyUI, geração de imagem/vídeo ou voz em tempo real.
+A evidência não confirma todos os provedores externos, MCP OAuth, autoevolução completa, Colab, ComfyUI, geração de vídeo ou voz em tempo real.
 
 ## Pendências por prioridade
 
@@ -59,14 +60,16 @@ A evidência não confirma todos os provedores externos, MCP OAuth, autoevoluç�
 
 ### P3 — Estúdio de imagens
 
-- Implementar UI de estúdio com prompt, parâmetros e histórico de jobs.
-- Integrar um backend real de geração, preferencialmente ComfyUI por workflow API.
-- Definir endpoint privado, autenticação, modelo/checkpoint e armazenamento de outputs.
-- Persistir metadados e estado; armazenar arquivos grandes em serviço apropriado (por exemplo, R2, se provisionado).
-- Tratar falhas, timeout, cancelamento e outputs ausentes.
-- Não marcar geração como pronta até recuperar e exibir uma imagem real criada pelo backend.
+**Primeira versão implementada e validada:** interface de prompt, endpoint autenticado, FLUX.1 schnell via Workers AI, prévia e download no navegador. O Preview smoke test gera uma imagem real.
 
-**Aceite:** prompt enviado, job executado, imagem recuperada e exibida no NASH em teste de Preview.
+Pendências para evoluir o estúdio:
+- Persistir imagens e metadados em R2 ou armazenamento equivalente.
+- Adicionar histórico de jobs e galeria privada.
+- Oferecer parâmetros seguros de proporção/seed/qualidade conforme suporte do modelo.
+- Integrar ComfyUI como backend avançado opcional, sem remover o gerador FLUX funcional.
+- Tratar cancelamento de inferência longa e retentativas com estado persistente.
+
+**Aceite da primeira versão:** prompt enviado, job executado, imagem real recuperada e exibida no NASH em teste de Preview — concluído. Os itens acima formam a próxima fase.
 
 ### P4 — Google Colab
 
