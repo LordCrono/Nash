@@ -220,9 +220,10 @@ jobs:
             body: JSON.stringify({ toolId: "network.fetch", input: { url: "https://api.github.com/repos/LordCrono/Nash" } })
           });
           const networkRun = await networkRunResponse.json().catch(() => ({}));
+          let fetchedRepo = null;
+          try { fetchedRepo = JSON.parse(networkRun.output?.body || "null"); } catch {}
           if (!networkRunResponse.ok || networkRun.status !== "completed" ||
-              networkRun.output?.scope !== "public" ||
-              !String(networkRun.output?.body || "").includes('"full_name":"LordCrono/Nash"')) {
+              networkRun.output?.scope !== "public" || fetchedRepo?.full_name !== "LordCrono/Nash") {
             throw new Error("Real allowlisted network fetch failed: " + networkRunResponse.status + " " + JSON.stringify(networkRun.error || networkRun.output));
           }
 
