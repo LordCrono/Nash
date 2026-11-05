@@ -1663,6 +1663,13 @@ test("durable task ledger rejects stale writes, invalid client state changes, se
   }), taskEnv);
   assert.equal(forgedRunning.status, 409);
 
+  const forgedRetry = await worker.fetch(req("/api/jobs", {
+    method: "PATCH",
+    headers: { origin: "https://nash.example", cookie, "content-type": "application/json" },
+    body: JSON.stringify({ expectedVersion: 1, id, status: "retrying" }),
+  }), taskEnv);
+  assert.equal(forgedRetry.status, 409, "queued or running tasks must not be forced into retrying");
+
   const cancelled = await worker.fetch(req("/api/jobs", {
     method: "PATCH",
     headers: { origin: "https://nash.example", cookie, "content-type": "application/json" },
@@ -1698,6 +1705,14 @@ test("durable task ledger rejects stale writes, invalid client state changes, se
   const unchangedRecord = await unchanged.json();
   assert.equal(unchangedRecord.jobs[0].status, "failed");
   assert.deepEqual(unchangedRecord.jobs[0].checkpoint, { stage: "failed", attempts: 1 });
+
+  const retry = await worker.fetch(req("/api/jobs", {
+    method: "PATCH",
+    headers: { origin: "https://nash.example", cookie: failedCookie, "content-type": "application/json" },
+    body: JSON.stringify({ expectedVersion: 1, id: failedJob.id, status: "retrying" }),
+  }), failedEnv);
+  assert.equal(retry.status, 200, "a failed task may be explicitly retried without client-supplied checkpoints");
+  assert.equal((await retry.json()).jobs[0].status, "retrying");
 });
 
 
