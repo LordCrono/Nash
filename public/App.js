@@ -643,6 +643,7 @@ document.addEventListener("DOMContentLoaded", () => {
       const groups = [
         ["IA e modelos", [
           ["Workers AI / Cloudflare", "Motor principal de conversa e tarefas do NASH.", data.providers?.cloudflare],
+          ["Groq", "Motor externo de inferência; depende de chave e limites da conta.", data.providers?.groq],
           ["GPT / OpenAI", "Modelo externo; requer chave de API própria.", data.providers?.openai],
           ["Gemini", "Modelo externo e base para Pesquisa Google.", data.providers?.gemini],
           ["Claude / Anthropic", "Modelo externo; requer chave de API própria.", data.providers?.claude],
@@ -1159,7 +1160,7 @@ document.addEventListener("DOMContentLoaded", () => {
           googleSearch: Boolean(googleSearchToggle?.checked),
           ...(providerSelect?.value === "swarm" ? {
             agents: byId("swarm-paid-agents")?.checked
-              ? ["cloudflare", "openai", "claude", "gemini", "deepseek", "openrouter"] : ["cloudflare"],
+              ? ["cloudflare", "openai", "claude", "gemini", "deepseek", "groq", "openrouter"] : ["cloudflare"],
             approveExternalAgents: Boolean(byId("swarm-paid-agents")?.checked),
           } : {}),
         }),
