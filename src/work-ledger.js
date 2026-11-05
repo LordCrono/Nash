@@ -7,7 +7,7 @@ function stableValue(value) {
 }
 
 export function buildWorkFingerprint(toolId, input = {}) {
-  if (typeof toolId !== "string" || !/^[a-z][a-z0-9]*(?:\\.[a-z][a-z0-9]*){1,3}$/.test(toolId) || !isRecord(input)) {
+  if (typeof toolId !== "string" || !/^[a-z][a-z0-9]*(?:\.[a-z][a-z0-9]*){1,3}$/.test(toolId) || !isRecord(input)) {
     throw new TypeError("Ferramenta e entrada inválidas para identificar o trabalho.");
   }
   return toolId + ":" + JSON.stringify(stableValue(input));
