@@ -341,9 +341,12 @@ export async function dispatchTool(request, { env, buildNashPlan, probeComputePl
       if (nextIndex < 0) {
         output = { completed: true, parentRunId: previous.runId, resumedFromStep: originalSteps.length, message: "Todas as etapas já estavam concluídas." };
       } else {
-        const restoredResults = (previous.checkpoints || [])
-          .filter(item => item.stage === "step_finished" && item.status === "completed" && Number.isInteger(item.stepIndex))
-          .map(item => ({ stepIndex: item.stepIndex, runId: item.runId || null, status: "completed", output: item.result ?? null, error: null }));
+        const restoredResults = [];
+        for (const item of previous.checkpoints || []) {
+          if (item.stage === "step_finished" && item.status === "completed" && Number.isInteger(item.stepIndex)) {
+            restoredResults[item.stepIndex] = { stepIndex: item.stepIndex, runId: item.runId || null, status: "completed", output: item.result ?? null, error: null };
+          }
+        }
         const resumed = await dispatchTool({ toolId: "mission.run", input: { steps: originalSteps } }, {
           env, buildNashPlan, probeComputePlan, createId, resumeState: { results: restoredResults },
           onCheckpoint: typeof onCheckpoint === "function" ? checkpoint => onCheckpoint({ ...checkpoint, stepIndex: checkpoint.stepIndex, totalSteps: originalSteps.length }) : null,
