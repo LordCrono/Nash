@@ -206,6 +206,41 @@ document.addEventListener("DOMContentLoaded", () => {
     }
   }
 
+  const imageForm = byId("image-form");
+  if (imageForm) imageForm.addEventListener("submit", async event => {
+    event.preventDefault();
+    const prompt = byId("image-prompt").value.trim();
+    const button = byId("image-generate");
+    const status = byId("image-status");
+    const result = byId("image-result");
+    const image = byId("generated-image");
+    const download = byId("image-download");
+    if (!prompt) return;
+    button.disabled = true;
+    status.textContent = "O NASH está criando sua imagem com FLUX.1 schnell. Isso pode levar alguns segundos...";
+    try {
+      const response = await fetch("/api/images/generate", {
+        method: "POST", credentials: "same-origin",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ prompt }),
+      });
+      const data = await response.json();
+      if (response.status === 401) { showLogin("Sua sessão expirou. Entre novamente."); return; }
+      if (!response.ok) throw new Error(data.error || "Não foi possível gerar a imagem.");
+      if (typeof data.dataUri !== "string" || !data.dataUri.startsWith("data:image/jpeg;base64,")) {
+        throw new Error("O servidor não retornou uma imagem válida.");
+      }
+      image.src = data.dataUri;
+      download.href = data.dataUri;
+      result.hidden = false;
+      status.textContent = "Imagem criada com sucesso pelo " + data.model + ". Ela está nesta sessão; baixe para guardar uma cópia.";
+    } catch (error) {
+      status.textContent = error.message || "Falha ao gerar a imagem. Tente novamente.";
+    } finally {
+      button.disabled = false;
+    }
+  });
+
   const taskForm = byId("task-form");
   if (taskForm) taskForm.addEventListener("submit", async event => {
     event.preventDefault();
