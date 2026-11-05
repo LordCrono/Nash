@@ -112,10 +112,23 @@
                <option value="image.generate">Gerar imagem · FLUX / fallback ComfyUI</option>
                <option value="comfyui.generate">Gerar imagem · ComfyUI direto</option>
                <option value="comfyui.status">Consultar workflow ComfyUI · recuperar estado</option>
+               <option value="voice.realtime">Criar sessão de voz em tempo real</option>
+               <option value="audio.transcribe">Transcrever áudio da biblioteca</option>
+               <option value="audio.synthesize">Sintetizar fala (TTS)</option>
+               <option value="video.submit">Enviar workflow de vídeo</option>
+               <option value="video.status">Acompanhar workflow de vídeo</option>
+               <option value="video.retrieve">Recuperar saída de vídeo</option>
+               <option value="library.list">Listar biblioteca</option>
+               <option value="library.read">Recuperar arquivo</option>
+               <option value="library.delete">Excluir arquivo</option>
+               <option value="google.status">Verificar conexão Google</option>
+               <option value="google.gmail.search">Pesquisar Gmail</option>
+               <option value="google.drive.search">Pesquisar Drive</option>
+               <option value="mission.run">Executar missão multi-etapas</option>
              </select>
              <label for="tool-execute-command">Comando ou prompt</label>
-             <textarea id="tool-execute-command" rows="3" maxlength="4000" placeholder="Comando, prompt ou promptId de um workflow ComfyUI..."></textarea>
-             <label class="research-toggle" for="tool-execute-confirm"><input id="tool-execute-confirm" type="checkbox"><span>Confirmo o envio deste workflow ao meu endpoint ComfyUI e o uso de seus recursos.</span></label>
+             <textarea id="tool-execute-command" rows="3" maxlength="4000" placeholder="Texto, ID de arquivo, promptId ou JSON de workflow / missão..."></textarea>
+             <label class="research-toggle" for="tool-execute-confirm"><input id="tool-execute-confirm" type="checkbox"><span>Confirmo operações que enviam workflows ou excluem arquivos. A ferramenta também valida suas próprias permissões.</span></label>
              <button id="tool-execute-button" class="evolver-button" type="button">Executar</button>
              <p id="tool-execute-status" class="evolver-description" role="status" aria-live="polite">As execuções ficam registradas no histórico persistente.</p>
              <div id="tool-execute-result" class="tool-execute-result" aria-live="polite"></div>
