@@ -172,3 +172,69 @@ test("chat executes a bounded multi-tool mission and persists step checkpoints",
   assert.equal(runs.runs[0].checkpoints.length, 4);
   assert.deepEqual(runs.runs[0].checkpoints.map(item => item.sequence), [1, 2, 3, 4]);
 });
+
+test("chat resumes a failed mission from the first unfinished step", async t => {
+  let aiCalls = 0;
+  let networkCalls = 0;
+  t.mock.method(globalThis, "fetch", async () => {
+    networkCalls++;
+    if (networkCalls === 1) return new Response("temporary failure", { status: 503, headers: { "content-type": "text/plain" } });
+    return new Response('{"ok":true}', { status: 200, headers: { "content-type": "application/json" } });
+  });
+  const env = {
+    NASH_LOGIN_PASSWORD: password,
+    NASH_SESSION_SECRET: secret,
+    LOGIN_RATE_LIMITER: { async limit() { return { success: true }; } },
+    NASH_MEMORY: createMemoryBinding(),
+    NASH_NETWORK_ALLOWED_HOSTS: "api.github.com",
+    AI: {
+      async run(model, input) {
+        aiCalls++;
+        if (aiCalls === 1) return { response: JSON.stringify({
+          action: "tool",
+          toolId: "mission.run",
+          input: { steps: [
+            { toolId: "core.plan", input: { command: "Planejar uma coleta autorizada" } },
+            { toolId: "network.fetch", input: { url: "https://api.github.com/repos/example/mission-resume" } },
+          ] },
+        }) };
+        if (aiCalls === 2) {
+          const toolResult = input.messages.at(-1).content;
+          assert.match(toolResult, /"status":"failed"/);
+          const runId = toolResult.match(/"runId":"([0-9a-f-]{36})"/)?.[1];
+          assert.ok(runId);
+          return { response: JSON.stringify({ action: "tool", toolId: "mission.resume", input: { runId } }) };
+        }
+        assert.ok(input.messages.at(-1).content.includes("RESULTADO DA FERRAMENTA mission.resume"));
+        return { response: JSON.stringify({ action: "final", answer: "A missão foi retomada e concluída." }) };
+      },
+    },
+  };
+  const cookie = await login(env);
+  const response = await worker.fetch(request("/api/chat", {
+    method: "POST",
+    headers: { origin: "https://nash.example", cookie, "content-type": "application/json" },
+    body: JSON.stringify({ messages: [{ role: "user", content: "Execute e recupere a missão se a rede falhar" }] }),
+  }), env);
+
+  assert.equal(response.status, 200);
+  const result = await response.json();
+  assert.equal(aiCalls, 3);
+  assert.equal(networkCalls, 2);
+  assert.equal(result.reply, "A missão foi retomada e concluída.");
+  assert.equal(result.toolExecutions.length, 2);
+  assert.equal(result.toolExecutions[0].status, "failed");
+  assert.equal(result.toolExecutions[1].toolId, "mission.resume");
+  assert.equal(result.toolExecutions[1].status, "completed");
+  assert.equal(result.toolExecutions[1].result.output.resumedFromStep, 1);
+
+  const runsResponse = await worker.fetch(request("/api/tools/runs", { headers: { cookie } }), env);
+  const runs = await runsResponse.json();
+  const original = runs.runs.find(item => item.toolId === "mission.run");
+  const resumed = runs.runs.find(item => item.toolId === "mission.resume");
+  assert.equal(original.status, "failed");
+  assert.equal(original.checkpoints.filter(item => item.stage === "step_finished")[0].status, "completed");
+  assert.equal(original.checkpoints.filter(item => item.stage === "step_finished")[1].status, "failed");
+  assert.equal(resumed.status, "completed");
+  assert.equal(resumed.checkpoints[0].stepIndex, 1);
+});
