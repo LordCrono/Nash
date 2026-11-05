@@ -88,8 +88,8 @@ Execução de Preview: smoke test aprovado. O Worker retornou este estado de con
 
 - **Implementado no código:** campo único de comando natural em `/api/command`, com classificador de intenções e estado explícito por habilidade.
 - **Entrada de voz:** botão de microfone usa Web Speech API em pt-BR quando disponível; quando o Safari/iOS não expõe a API, a interface orienta usar o ditado do teclado do iPhone.
-- **Execução integrada nesta versão:** conversa pelo motor Cloudflare AI; geração de imagem pelo FLUX, com retorno de imagem na própria conversa; pesquisa web encaminhada ao Gemini quando a chave está configurada.
-- **Roteamento reconhecido, ainda sem execução universal:** Gmail, Drive, ComfyUI, vídeo, tarefas e controle de navegador são classificados, mas retornam estado de integração/bloqueio explícito em vez de fingir execução.
+- **Execução integrada nesta versão:** conversa pelo motor Cloudflare AI; geração de imagem pelo FLUX, com retorno de imagem na própria conversa; pesquisa web encaminhada ao Gemini quando a chave está configurada; criação de tarefas na fila durável; envio de workflows de imagem ao ComfyUI quando endpoint, token e checkpoint estão configurados.
+- **Roteamento reconhecido, ainda sem execução universal:** Gmail e Drive dependem do OAuth do proprietário; vídeo depende de workflow e provedor de vídeo real; controle de navegador ainda não tem runtime de agente. Esses comandos retornam estado de integração/bloqueio explícito em vez de fingir execução.
 - **Testes adicionados:** classificação de intenções, conversa comum, limites de entrada e estados de dependência.
 
 **Estado desta entrega:** base funcional do comando geral implementada; não equivale à integração de todas as 33 capacidades. A aprovação depende do CI, do Preview atualizado, de testes reais de FLUX e voz no dispositivo e da integração das habilidades ainda pendentes.
