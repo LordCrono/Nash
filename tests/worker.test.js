@@ -2,6 +2,7 @@ import { buildComfyTxt2ImgWorkflow, getComfyHiggsfieldStatus, getComfyHistory, g
 import test from "node:test";
 import assert from "node:assert/strict";
 import worker from "../src/index.js";
+import { buildNashPlan } from "../src/core.js";
 import { applyRepositoryProposal, redactSecrets, validateEvolutionProposal, evaluateStudyReport } from "../src/evolver.js";
 import { NashMemory } from "../src/memory.js";
 
@@ -2268,4 +2269,59 @@ test("durable task runner falls back to the free OpenRouter route after Workers 
   } finally {
     globalThis.fetch = originalFetch;
   }
+});
+
+
+test("NASH Core creates a truthful plan for a chat request without claiming execution", () => {
+  const plan = buildNashPlan("Olá, NASH!", { AI: { run() {} } });
+  assert.equal(plan.status, "ready");
+  assert.equal(plan.intent, "conversation");
+  assert.equal(plan.route, "/api/chat");
+  assert.equal(plan.steps.at(-1).state, "pending");
+});
+
+test("NASH Core blocks browser control and explains missing capability", () => {
+  const plan = buildNashPlan("Acesse o site e clique em entrar", { AI: { run() {} } });
+  assert.equal(plan.status, "blocked");
+  assert.equal(plan.intent, "browser_control");
+  assert.equal(plan.available, false);
+  assert.equal(plan.steps.find(step => step.id === "execute").state, "blocked");
+});
+
+test("NASH Core requires confirmation for sensitive actions", () => {
+  const plan = buildNashPlan("Apague os arquivos antigos do Drive", {
+    GOOGLE_CLIENT_ID: "configured-client",
+    GOOGLE_CLIENT_SECRET: "configured-secret",
+  });
+  assert.equal(plan.status, "requires_confirmation");
+  assert.equal(plan.requiresConfirmation, true);
+  assert.equal(plan.risk, "review");
+  assert.equal(plan.steps.find(step => step.id === "confirm").state, "requires_confirmation");
+});
+
+test("NASH Core uses OpenRouter configuration as a task-executor fallback only when durable memory exists", () => {
+  const available = buildNashPlan("Crie uma tarefa para revisar o NASH", {
+    NASH_MEMORY: {},
+    OPENROUTER_API_KEY: "configured-key",
+  });
+  assert.equal(available.status, "ready");
+  assert.equal(available.execution, "durable_queue");
+  const unavailable = buildNashPlan("Crie uma tarefa para revisar o NASH", {
+    OPENROUTER_API_KEY: "configured-key",
+  });
+  assert.equal(unavailable.status, "blocked");
+});
+
+test("authenticated NASH Core plan endpoint returns a plan without running the command", async () => {
+  const cookie = await login();
+  const response = await worker.fetch(req("/api/core/plan", {
+    method: "POST",
+    headers: { origin: "https://nash.example", cookie, "content-type": "application/json" },
+    body: JSON.stringify({ command: "Acesse o site e clique em entrar" }),
+  }), env);
+  assert.equal(response.status, 200);
+  const plan = await response.json();
+  assert.equal(plan.intent, "browser_control");
+  assert.equal(plan.status, "blocked");
+  assert.equal(plan.available, false);
 });
