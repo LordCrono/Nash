@@ -72,12 +72,14 @@
         <label class="provider-label" for="ai-provider">Modelo de inteligência artificial</label>
         <select id="ai-provider" class="provider-select" aria-label="Escolher motor de IA">
           <option value="cloudflare">NASH · Workers AI</option>
+          <option value="openrouter">OpenRouter · Modelos gratuitos</option>
           <option value="swarm">NASH SWARM · Todos os agentes conectados</option>
           <option value="openai">GPT · OpenAI API</option>
           <option value="claude">Claude · Anthropic API</option>
           <option value="gemini">Gemini · Google API</option>
           <option value="deepseek">DeepSeek · API</option>
         </select>
+        <p class="evolver-description">Alternativa gratuita: OpenRouter com modelo openrouter/free (até 50 solicitações/dia no plano gratuito). Requer uma chave OPENROUTER_API_KEY configurada como segredo no Worker. O NASH não solicita nem armazena a chave na interface.</p>
         <section class="evolver-panel capability-panel" aria-labelledby="capability-title">
           <div class="evolver-heading">
             <div>
