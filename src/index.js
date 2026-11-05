@@ -270,7 +270,7 @@ async function getGoogleAccessToken(env) {
 
 
 async function runNashAgent(messages, env, systemPrompt, provider, options = {}) {
-  if (provider !== "cloudflare" && !PROVIDER_CONFIG[provider]) return { error: "Provedor de IA inválido.", status: 400 };
+  if (provider !== "cloudflare" && provider !== "swarm" && !PROVIDER_CONFIG[provider]) return { error: "Provedor de IA inválido.", status: 400 };
   if (provider === "cloudflare" && (!env.AI || typeof env.AI.run !== "function")) return { error: "Workers AI não está disponível.", status: 503 };
 
   const availableAgentTools = env.NASH_MEMORY
@@ -283,6 +283,7 @@ async function runNashAgent(messages, env, systemPrompt, provider, options = {})
     (availableAgentTools.length ? "" : "\nNenhuma ferramenta autônoma está disponível; responda sem solicitar execução.");
 
   const observedSources = [];
+  const observedAgents = [];
   const generate = async ({ messages: transcript, systemPrompt: agentPrompt }) => {
     if (provider === "cloudflare") {
       const generated = await env.AI.run(MODEL, {
@@ -292,6 +293,13 @@ async function runNashAgent(messages, env, systemPrompt, provider, options = {})
       const answer = typeof generated?.response === "string" ? generated.response.trim() : "";
       if (!answer) throw new Error("Workers AI não retornou texto.");
       return { answer, model: MODEL };
+    }
+    if (provider === "swarm") {
+      const council = await runNashSwarm(transcript, env, agentPrompt, options.googleSearch === true, options.selectedAgents || null, true);
+      if (council.error) throw Object.assign(new Error(council.error), { status: council.status || 502 });
+      if (Array.isArray(council.agents)) observedAgents.push(...council.agents);
+      if (Array.isArray(council.sources)) observedSources.push(...council.sources);
+      return { answer: council.answer, model: council.model, agents: council.agents, sources: council.sources };
     }
     const result = await callExternalProvider(provider, transcript, env, agentPrompt, { googleSearch: options.googleSearch === true && provider === "gemini" });
     if (result.error) throw new Error(result.error);
@@ -378,14 +386,14 @@ async function runNashAgent(messages, env, systemPrompt, provider, options = {})
   };
 
   try {
-    const loopResult = await runAgentToolLoop({ messages, systemPrompt: agentSystemPrompt, generate, execute, maxSteps: 3 });
+    const loopResult = await runAgentToolLoop({ messages, systemPrompt: agentSystemPrompt, generate, execute, maxSteps: Number.isInteger(options.maxSteps) ? options.maxSteps : 3 });
     const sources = observedSources.filter((item, index, all) => all.findIndex(other => other.url === item.url) === index).slice(0, 8);
-    return { ...loopResult, ...(sources.length ? { sources } : {}) };
+    return { ...loopResult, ...(sources.length ? { sources } : {}), ...(observedAgents.length ? { agents: observedAgents.slice(0, 21) } : {}) };
   } catch (error) {
     const rawMessage = String(error?.message || "Falha no ciclo de ferramentas");
     const quotaFailure = /daily free allocation|neurons.*allocation|quota|rate.?limit|429/i.test(rawMessage);
     const message = (quotaFailure ? rawMessage : redactSecrets(rawMessage)).slice(0, 180);
-    return { error: "O ciclo autônomo não conseguiu concluir esta solicitação.", diagnostic: message, status: quotaFailure ? 429 : 502 };
+    return { error: "O ciclo autônomo não conseguiu concluir esta solicitação.", diagnostic: message, status: quotaFailure ? 429 : error?.status === 503 ? 503 : 502 };
   }
 }
 
