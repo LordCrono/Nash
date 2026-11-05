@@ -32,10 +32,9 @@ export function buildToolRegistry(env = {}) {
     { id: "mission.run", name: "Orquestrar missão multi-etapas", category: "autonomy", method: "POST", endpoint: "/api/tools/execute", availability: memory ? "available" : "blocked", executor: "mission-orchestrator", input: ["steps"], output: ["steps", "completed"] },
     { id: "compute.inspect", name: "Diagnóstico de executores", category: "operations", method: "GET", endpoint: "/api/compute/plan", availability: "available", executor: "compute-manager", input: [], output: ["executors", "selectedExecutor", "failoverReady"] },
     { id: "assets.manage", name: "Biblioteca de arquivos", category: "storage", method: "GET|POST|DELETE", endpoint: "/api/assets", availability: r2 ? "available" : "blocked", executor: "r2-storage", input: ["name", "file"], output: ["assets", "metadata"] },
-    { id: "voice.realtime", name: "Conversa por voz em tempo real", category: "audio", method: "POST", endpoint: "/api/voice/realtime-token", availability: has(env, "OPENAI_API_KEY") ? "configured_unverified" : "blocked", executor: "openai-realtime", input: [], output: ["clientSecret", "expiresAt"] },
     { id: "google.oauth", name: "Autorização Google", category: "integrations", method: "GET", endpoint: "/api/google/oauth/start", availability: has(env, "GOOGLE_CLIENT_ID") && has(env, "GOOGLE_CLIENT_SECRET") ? "configured_unverified" : "blocked", executor: "google-oauth", input: [], output: ["authorizationUrl"] },
   ];
-  const dispatchable = new Set(["core.plan", "compute.inspect", "image.generate", "comfyui.generate", "comfyui.status", "audio.transcribe", "audio.synthesize", "video.submit", "video.status", "video.retrieve", "library.list", "library.read", "library.delete", "google.status", "google.gmail.search", "google.drive.search", "mission.run"]);
+  const dispatchable = new Set(["core.plan", "compute.inspect", "image.generate", "comfyui.generate", "comfyui.status", "audio.transcribe", "audio.synthesize", "voice.realtime", "video.submit", "video.status", "video.retrieve", "library.list", "library.read", "library.delete", "google.status", "google.gmail.search", "google.drive.search", "mission.run"]);
   for (const tool of tools) {
     tool.contractVersion = 1;
     tool.dispatch = dispatchable.has(tool.id) ? "connected" : "not_connected";
