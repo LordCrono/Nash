@@ -523,7 +523,7 @@ test("mission.resume follows continuation records and preserves progress across 
           if (path === "/tool-runs" && !init.method) {
             historyReads += 1;
             const runs = [root, continuation, secondContinuation, activeResumeRun];
-            if (historyReads >= 2) runs.splice(3, 0, thirdContinuation);
+            if (historyReads >= 2) runs.push(thirdContinuation);
             return new Response(JSON.stringify({ runs }), { status: 200, headers: { "content-type": "application/json" } });
           }
           return new Response("{}", { status: 404 });
