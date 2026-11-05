@@ -271,3 +271,29 @@ Este documento mantém o histórico cronológico do desenvolvimento do NASH. Reg
 1. Validar o Preview e o fluxo real de backup/restauração.
 2. Implementar feedback verificável de qualidade e resultados para evolução do diário.
 3. Avançar as capacidades de automação somente com runtime autorizado e controles de segurança.
+
+
+## Sessão 011 — Proteção contra fila de capacidade no executor e smoke test de backup
+
+**Data:** 05/11/2026
+
+**Atividades**
+- Investigada a falha do Preview: o smoke test expirava após 60 segundos aguardando uma tarefa durável, sem registrar conclusão nem falha.
+- Consultada a documentação atual do Workers AI; a opção `rejectIfBusy: true` permite recusar rapidamente chamadas quando o provedor não tem capacidade disponível.
+- Aplicada essa opção ao executor de tarefas em segundo plano.
+- Incluída a classificação de erros de capacidade temporária como bloqueio de provedor, sem retry para contornar limites.
+- Ajustado o Preview smoke test para cancelar uma tarefa que permaneça pendente após 60 segundos, sem declarar execução concluída.
+- Adicionados ao Preview smoke test: exportação de backup, validação de formato/checksum, rejeição de checksum adulterado e restauração segura com verificação de memória recuperada.
+
+**Validação**
+- Último CI integral confirmado antes da alteração do executor: 346/346 testes aprovados no commit `0e0caf4a82534294a577dd96f3a54f33ef7c50c1`.
+- Preview desse commit publicou o Worker, mas falhou no smoke test por tarefa durável pendente após 60 segundos.
+- As novas execuções no commit `2d679ede3b04b6daf9942ae16fdd8e2c6870610b` falharam antes do início dos passos de CI/Preview; não havia runner nem logs para diagnosticar a execução.
+- Portanto, a nova opção `rejectIfBusy` e os testes de backup em runtime permanecem aguardando validação. Não afirmar sucesso.
+- Nenhuma alteração em produção.
+
+**Próximos passos**
+1. Reexecutar CI/Preview quando o runner estiver disponível.
+2. Confirmar a resposta rápida a capacidade indisponível.
+3. Validar exportação, checksum adulterado e restauração segura no Preview.
+4. Manter o PR #48 Draft até a validação ser concluída.
