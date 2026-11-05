@@ -179,9 +179,11 @@ export class NashMemory {
       const currentJob = record.jobs.find(item => item.id === job.id);
       const expiredLease = currentJob?.status === "running" && Number.isFinite(currentJob.leaseUntil) && currentJob.leaseUntil <= Date.now();
       if (!currentJob || (!["queued", "retrying", "checkpointed"].includes(currentJob.status) && !expiredLease)) return null;
+      const leaseToken = crypto.randomUUID();
       const jobs = record.jobs.map(item => item.id === job.id ? {
         ...item,
         status: "running",
+        leaseToken,
         checkpoint: item.checkpoint?.stage === "result_ready" ? item.checkpoint : { stage: "started", resumed: Boolean(item.checkpoint), startedAt: new Date().toISOString() },
         leaseUntil: Date.now() + 120000,
         error: null,
@@ -253,7 +255,7 @@ export class NashMemory {
         await this.ctx.storage.transaction(async transaction => {
           const record = await transaction.get(JOBS_KEY) || { jobs: [], version: 0, updatedAt: null };
           const currentJob = record.jobs.find(item => item.id === job.id);
-          if (!currentJob || currentJob.status !== "running") return;
+          if (!currentJob || currentJob.status !== "running" || currentJob.leaseToken !== started.leaseToken) return;
           const jobs = record.jobs.map(item => item.id === job.id ? {
             ...item,
             checkpoint: { stage: "result_ready", result, generatedAt: new Date().toISOString() },
@@ -265,10 +267,11 @@ export class NashMemory {
       await this.ctx.storage.transaction(async transaction => {
         const record = await transaction.get(JOBS_KEY) || { jobs: [], version: 0, updatedAt: null };
         const currentJob = record.jobs.find(item => item.id === job.id);
-        if (!currentJob || currentJob.status !== "running") return;
+        if (!currentJob || currentJob.status !== "running" || currentJob.leaseToken !== started.leaseToken) return;
         const jobs = record.jobs.map(item => item.id === job.id ? {
           ...item,
           status: "completed",
+          leaseToken: null,
           result,
           leaseUntil: null,
           error: null,
@@ -288,7 +291,7 @@ export class NashMemory {
       const outcome = await this.ctx.storage.transaction(async transaction => {
         const record = await transaction.get(JOBS_KEY) || { jobs: [], version: 0, updatedAt: null };
         const currentJob = record.jobs.find(item => item.id === job.id);
-        if (!currentJob || currentJob.status !== "running") return null;
+        if (!currentJob || currentJob.status !== "running" || currentJob.leaseToken !== started.leaseToken) return null;
         const attempts = (currentJob.attempts || 0) + 1;
         const safeError = redactSecrets(String(error?.message || error || "Falha desconhecida no executor.")).slice(0, 320);
         const quotaBlocked = /daily free allocation|neurons.*allocation|quota.*exceeded|capacity.*exceeded|reject.*busy|cota diária|no authorized inference fallback|429|rate.?limit/i.test(safeError);
@@ -298,6 +301,7 @@ export class NashMemory {
           status: retry ? "retrying" : "failed",
           attempts,
           leaseUntil: null,
+          leaseToken: null,
           error: quotaBlocked
             ? "Bloqueado por cota do provedor ou ausência de motor alternativo: " + safeError
             : retry
@@ -862,6 +866,7 @@ export class NashMemory {
             const currentJob = jobs[index];
             const status = body.status;
             if (typeof status !== "string" || !JOB_STATUSES.has(status) ||
+                status === "running" || !["cancelled", "retrying"].includes(status) ||
                 !JOB_TRANSITIONS[currentJob.status]?.has(status)) return { invalidTransition: true };
             let checkpoint = currentJob.checkpoint;
             if (body.checkpoint !== undefined) {
