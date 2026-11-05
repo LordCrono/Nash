@@ -18,7 +18,7 @@ NASH é um assistente pessoal em desenvolvimento, executado como PWA e Cloudflar
 - Estúdio de imagens integrado ao FLUX.1 schnell via Workers AI, com prévia e download no navegador.
 - Memória do proprietário e Diário de Aprendizagem em Durable Object SQLite, com controle otimista de versão.
 - Evolver para inspecionar o repositório e propor mudanças limitadas por allowlist.
-- Método FORÇA DELTA v1.0.0: engenharia direta, reversa e inversa; revisões com papéis distintos; criação de branch e PR em rascunho por ciclo autenticado, sem merge nem publicação.
+- Método FORÇA DELTA v1.0.0: engenharia direta, reversa e inversa; revisões com papéis distintos; fila persistente em Durable Object; criação de branch e PR em rascunho por ciclo autenticado, sem merge nem publicação.
 - Conselho externo pago do ciclo FORÇA DELTA fica desativado por padrão; requer `NASH_FORCE_DELTA_EXTERNAL_COUNCIL=true`. O padrão usa Workers AI para evitar chamadas externas inesperadas.
 - Conselho multi-modelo no fluxo de propostas do Evolver: um provedor gera a proposta, outros provedores configurados revisam e o provedor principal pode sintetizar. Isso não é consenso automático no chat.
 - Diagnóstico e recuperação supervisionada de falhas.
