@@ -1661,10 +1661,28 @@ export default {
         return json({ reply: result.answer, model: result.model, provider, agents: result.agents, partial: result.partial, memory: memoryContext.status, conversationArchive, ...(commandMode ? { intent: commandIntent, status: "completed" } : {}) });
       }
       if (provider !== "cloudflare") {
-        const result = await callExternalProvider(provider, messages, env, systemPrompt, { googleSearch });
-        if (result.error) return json({ error: result.error }, result.status);
+        let result = await callExternalProvider(provider, messages, env, systemPrompt, { googleSearch });
+        let routedProvider = provider;
+        let fallbackReason = null;
+        if (result.error && [429, 502, 503].includes(result.status)) {
+          fallbackReason = result.status === 429 ? "quota_or_rate_limit" : "provider_unavailable";
+          const fallbackOrder = ["openrouter", "groq", "gemini", "deepseek", "openai", "claude"];
+          for (const candidate of fallbackOrder) {
+            if (candidate === provider) continue;
+            const config = PROVIDER_CONFIG[candidate];
+            if (!config || typeof env[config.key] !== "string" || !env[config.key].trim()) continue;
+            if (candidate === "gemini" && env.NASH_ALLOW_GEMINI_FALLBACK !== "true") continue;
+            if (candidate === "groq" && env.NASH_ALLOW_GROQ_FALLBACK !== "true") continue;
+            if (["deepseek", "openai", "claude"].includes(candidate) && env.NASH_ALLOW_PAID_FALLBACK !== "true") continue;
+            const attempt = await callExternalProvider(candidate, messages, env, systemPrompt);
+            if (!attempt.error) { result = attempt; routedProvider = candidate; break; }
+          }
+        }
+        if (result.error) return json({ error: result.status === 429
+          ? "O provedor atingiu sua cota ou limite de requisições. Nenhum fallback autorizado e disponível respondeu."
+          : result.error, provider, status: result.status, fallbackAttempted: Boolean(fallbackReason) }, result.status);
         const conversationArchive = await archiveConversationTurn(env, messages.at(-1).content, result.answer);
-        return json({ reply: result.answer, model: result.model, provider, memory: memoryContext.status, conversationArchive, ...(result.sources ? { sources: result.sources } : {}), ...(commandMode ? { intent: commandIntent, status: "completed" } : {}) });
+        return json({ reply: result.answer, model: result.model, provider: routedProvider, ...(routedProvider !== provider ? { fallback: { from: provider, reason: fallbackReason } } : {}), memory: memoryContext.status, conversationArchive, ...(result.sources ? { sources: result.sources } : {}), ...(commandMode ? { intent: commandIntent, status: "completed" } : {}) });
       }
       let result = null;
       let primaryFailure = null;
