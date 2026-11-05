@@ -338,10 +338,10 @@ async function runNashAgent(messages, env, systemPrompt, provider, options = {})
     let checkpointSequence = 0;
     const checkpointsByStep = new Map();
     const compactCheckpointValue = (value, depth = 0) => {
-      if (typeof value === "string") return value.length > 40 ? value.slice(0, 40) + "…" : value;
+      if (typeof value === "string") return value.length > 100 ? value.slice(0, 100) + "…" : value;
       if (Array.isArray(value)) return value.slice(0, 2).map(item => compactCheckpointValue(item, depth + 1));
       if (!value || typeof value !== "object") return value;
-      if (depth > 3) return null;
+      if (depth >= 2) return null;
       const compacted = {};
       for (const [key, item] of Object.entries(value).slice(0, 4)) {
         if (["dataUri", "clientSecret", "audioBytes", "binary", "accessToken", "refreshToken"].includes(key)) continue;
@@ -350,17 +350,17 @@ async function runNashAgent(messages, env, systemPrompt, provider, options = {})
       return compacted;
     };
     const onCheckpoint = async checkpoint => {
-      const checkpointRecord = compactCheckpointValue({
+      const checkpointRecord = {
         sequence: ++checkpointSequence,
         stage: checkpoint.stage,
         stepIndex: checkpoint.stepIndex,
         totalSteps: checkpoint.totalSteps,
         toolId: checkpoint.toolId,
         status: checkpoint.status,
-        result: checkpoint.result === undefined ? null : checkpoint.result,
-        error: typeof checkpoint.error === "string" ? checkpoint.error.slice(0, 180) : null,
+        result: checkpoint.result === undefined ? null : compactCheckpointValue(checkpoint.result),
+        error: typeof checkpoint.error === "string" ? checkpoint.error.slice(0, 120) : null,
         savedAt: new Date().toISOString(),
-      });
+      };
       if (Number.isInteger(checkpointRecord.stepIndex)) checkpointsByStep.set(checkpointRecord.stepIndex, checkpointRecord);
       const checkpoints = Array.from(checkpointsByStep.values()).slice(-8);
       const savedCheckpoint = await stub.fetch("https://nash-memory.internal/tool-runs", {
