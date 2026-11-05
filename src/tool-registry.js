@@ -12,6 +12,7 @@ export function buildToolRegistry(env = {}) {
   const chat = ai || ["OPENROUTER_API_KEY", "GROQ_API_KEY", "GEMINI_API_KEY", "OPENAI_API_KEY", "ANTHROPIC_API_KEY", "DEEPSEEK_API_KEY"].some(key => has(env, key));
   const tools = [
     { id: "chat.reply", name: "Conversa com IA", category: "intelligence", method: "POST", endpoint: "/api/chat", availability: chat ? "available" : "blocked", executor: "inference-router", input: ["messages"], output: ["reply", "provider", "model"] },
+    { id: "delta.plan", name: "Planejamento Delta", category: "development", method: "POST", endpoint: "/api/tools/execute", availability: "available", executor: "force-delta-planner", input: ["goal", "mode"], output: ["mode", "steps", "acceptanceCriteria", "guardrails"] },
     { id: "core.plan", name: "Planejamento de comandos", category: "intelligence", method: "POST", endpoint: "/api/core/plan", availability: true ? "available" : "blocked", executor: "nash-core", input: ["command"], output: ["intent", "steps", "risk"] },
     { id: "tasks.manage", name: "Fila persistente de tarefas", category: "autonomy", method: "GET|POST|PATCH", endpoint: "/api/jobs", availability: memory ? "available" : "blocked", executor: "durable-object", input: ["expectedVersion", "task"], output: ["jobs", "version"] },
     { id: "image.generate", name: "Geração de imagens", category: "creative", method: "POST", endpoint: "/api/compute/execute", availability: ai ? "available" : comfy ? "configured_unverified" : "blocked", executor: "compute-dispatch", input: ["type=image", "engine", "prompt"], output: ["executor", "promptId|dataUri"] },
@@ -36,7 +37,7 @@ export function buildToolRegistry(env = {}) {
     { id: "assets.manage", name: "Biblioteca de arquivos", category: "storage", method: "GET|POST|DELETE", endpoint: "/api/assets", availability: r2 ? "available" : "blocked", executor: "r2-storage", input: ["name", "file"], output: ["assets", "metadata"] },
     { id: "google.oauth", name: "Autorização Google", category: "integrations", method: "GET", endpoint: "/api/google/oauth/start", availability: has(env, "GOOGLE_CLIENT_ID") && has(env, "GOOGLE_CLIENT_SECRET") ? "configured_unverified" : "blocked", executor: "google-oauth", input: [], output: ["authorizationUrl"] },
   ];
-  const dispatchable = new Set(["network.fetch", "core.plan", "compute.inspect", "image.generate", "comfyui.generate", "comfyui.status", "audio.transcribe", "audio.synthesize", "voice.realtime", "video.submit", "video.status", "video.retrieve", "library.upload", "library.list", "library.read", "library.delete", "google.status", "google.gmail.search", "google.drive.search", "mission.run"]);
+  const dispatchable = new Set(["network.fetch", "delta.plan", "core.plan", "compute.inspect", "image.generate", "comfyui.generate", "comfyui.status", "audio.transcribe", "audio.synthesize", "voice.realtime", "video.submit", "video.status", "video.retrieve", "library.upload", "library.list", "library.read", "library.delete", "google.status", "google.gmail.search", "google.drive.search", "mission.run"]);
   for (const tool of tools) {
     tool.contractVersion = 1;
     tool.dispatch = dispatchable.has(tool.id) ? "connected" : "not_connected";
