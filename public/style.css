@@ -1015,3 +1015,9 @@ button:not(:disabled):hover{border-color:rgba(133,164,255,.65)}
   .capability-card-heading { flex-direction:column; gap:5px; }
   .capability-card .capability-state { max-width:100%; text-align:left; }
 }
+/* Compact execution trace: operational evidence, not a decorative dashboard. */
+.tool-execution-list { margin-top:10px; padding-top:8px; border-top:1px solid var(--border); display:grid; gap:6px; }
+.tool-execution-item { display:flex; flex-wrap:wrap; align-items:baseline; gap:7px; min-width:0; color:var(--muted); font-size:11px; line-height:1.4; }
+.tool-execution-item strong { color:var(--text); font-weight:650; overflow-wrap:anywhere; }
+.tool-execution-state { padding:1px 6px; border:1px solid var(--border); border-radius:999px; font-size:10px; }
+.tool-execution-item small { flex-basis:100%; color:var(--muted); font-size:10px; overflow-wrap:anywhere; }
