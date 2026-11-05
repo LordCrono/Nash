@@ -325,8 +325,8 @@ function parseProposalPayload(value) {
   }
 }
 
-async function generateEvolutionResponse(env, goal, snapshot, system, maxTokens = 4500) {
-  const providers = configuredEvolutionProviders(env);
+async function generateEvolutionResponse(env, goal, snapshot, system, maxTokens = 4500, options = {}) {
+  const providers = options.useExternalProviders === false ? [] : configuredEvolutionProviders(env);
   if (!providers.length) {
     if (!env.AI) throw new Error("Nenhum provedor de evolução está configurado.");
     return generateStructuredWorkersProposal(env, goal, snapshot, system, maxTokens);
@@ -416,7 +416,7 @@ async function generateEvolutionResponse(env, goal, snapshot, system, maxTokens 
   }
 }
 
-export async function proposeRepositoryChange(env, goal) {
+export async function proposeRepositoryChange(env, goal, options = {}) {
   if (typeof env.GITHUB_READ_TOKEN !== "string" || !env.GITHUB_READ_TOKEN) {
     return { error: "O acesso de leitura ao GitHub ainda não foi configurado.", status: 503 };
   }
@@ -448,7 +448,7 @@ export async function proposeRepositoryChange(env, goal) {
       "Prefira a menor mudança possível. Preserve funcionalidades existentes e não invente testes executados.",
       "Não inclua tokens, chaves, senhas ou qualquer segredo. Se não houver mudança segura, retorne {" + "\"title\":\"Sem proposta segura\",\"summary\":\"Explique o bloqueio.\",\"files\":[]}." ,
     ].join("\n");
-    const result = await generateEvolutionResponse(env, goal, snapshot, system, 4500);
+    const result = await generateEvolutionResponse(env, goal, snapshot, system, 4500, options);
     const raw = typeof result?.response === "string" ? result.response.trim() : "";
     if (!raw) return { error: "O motor não produziu uma proposta.", status: 502 };
     let parsed;
@@ -649,7 +649,9 @@ export async function runForceDeltaCycle(env, goal) {
   if (typeof env.GITHUB_EVOLUTION_TOKEN !== "string" || env.GITHUB_EVOLUTION_TOKEN.length < 20) {
     return { error: "O token de escrita do GitHub não está configurado no Preview. Nenhuma alteração foi realizada.", status: 503 };
   }
-  const proposalResult = await proposeRepositoryChange(env, mission);
+  const proposalResult = await proposeRepositoryChange(env, mission, {
+    useExternalProviders: env.NASH_FORCE_DELTA_EXTERNAL_COUNCIL === "true",
+  });
   if (proposalResult.error) return proposalResult;
   if (!proposalResult.proposal?.files?.length) {
     return {
