@@ -341,12 +341,10 @@ export async function dispatchTool(request, { env, buildNashPlan, probeComputePl
       };
       const rootRun = findRootMission(requestedRun);
       if (!rootRun) throw new Error("O registro não pertence a uma missão recuperável.");
-      const targetIndex = history.runs.findIndex(item => item.runId === requestedRun.runId);
-      const continuationRuns = (history.runs || []).filter((item, index) =>
-        item.toolId === "mission.resume" && findRootMission(item)?.runId === rootRun.runId &&
-        (requestedRun.runId === rootRun.runId || index <= targetIndex));
+      const continuationRuns = (history.runs || []).filter(item =>
+        item.toolId === "mission.resume" && findRootMission(item)?.runId === rootRun.runId);
       const latestContinuation = continuationRuns.at(-1);
-      const stateRecord = requestedRun.runId === rootRun.runId && latestContinuation ? latestContinuation : requestedRun;
+      const stateRecord = latestContinuation || requestedRun;
       const staleRunning = stateRecord.status === "running" && Date.now() - Date.parse(stateRecord.timestamps?.startedAt || "") > 120000;
       if (!["failed", "pending"].includes(stateRecord.status) && !staleRunning) throw new Error("Só é possível retomar uma missão pendente, falha ou interrompida há mais de 2 minutos.");
       const originalSteps = rootRun.input?.steps;
