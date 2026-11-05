@@ -9,6 +9,8 @@ test("tool contracts reject malformed and oversized inputs", () => {
   assert.equal(validateToolRequest({ toolId: "compute.inspect", input: { unexpected: true } }).valid, false);
   assert.equal(validateToolRequest({ toolId: "comfyui.generate", input: { prompt: "cover" } }).valid, false);
   assert.equal(validateToolRequest({ toolId: "comfyui.generate", input: { prompt: "cover", confirmed: true } }).valid, true);
+  assert.equal(validateToolRequest({ toolId: "comfyui.status", input: { promptId: "invalid" } }).valid, false);
+  assert.equal(validateToolRequest({ toolId: "comfyui.status", input: { promptId: "12345678-1234-1234-1234-123456789012" } }).valid, true);
 });
 
 test("central dispatcher executes the safe Core planning contract and normalizes output", async () => {
@@ -138,6 +140,29 @@ test("comfyui.generate submits only after explicit confirmation", async () => {
     assert.equal(submitted, true);
     assert.equal(result.status, "completed");
     assert.equal(result.output.executor, "comfyui");
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("comfyui.status retrieves persisted workflow completion and output metadata", async () => {
+  const originalFetch = globalThis.fetch;
+  const promptId = "12345678-1234-1234-1234-123456789012";
+  globalThis.fetch = async () => new Response(JSON.stringify({
+    [promptId]: { outputs: { "7": { images: [{ filename: "NASH_00001.png", subfolder: "", type: "output" }] } } },
+  }), { status: 200, headers: { "content-type": "application/json" } });
+  try {
+    const result = await dispatchTool(
+      { toolId: "comfyui.status", input: { promptId } },
+      {
+        env: { COMFYUI_BASE_URL: "https://comfy.example.com", COMFYUI_API_TOKEN: "0123456789abcdef" },
+        buildNashPlan: () => ({}),
+        probeComputePlan: async () => ({}),
+      },
+    );
+    assert.equal(result.status, "completed");
+    assert.equal(result.output.state, "completed");
+    assert.equal(result.output.outputs[0].filename, "NASH_00001.png");
   } finally {
     globalThis.fetch = originalFetch;
   }
