@@ -332,6 +332,8 @@ export default {
           comfyuiSeedance25: comfyHiggsfield.seedance25,
           comfyuiGenjutsu: comfyHiggsfield.genjutsu,
           comfyuiVideoWorkflow: Boolean(normalizeComfyBase(env.COMFYUI_BASE_URL) && typeof env.COMFYUI_API_TOKEN === "string" && env.COMFYUI_API_TOKEN.length >= 16 && comfyHiggsfield.installed),
+          comfyuiSecondaryConfigured: Boolean(normalizeComfyBase(env.COMFYUI_SECONDARY_BASE_URL) && typeof env.COMFYUI_SECONDARY_API_TOKEN === "string" && env.COMFYUI_SECONDARY_API_TOKEN.length >= 16),
+          comfyuiSecondaryHealthy: computePlan.executors.some(item => item.id === "comfyui-secondary" && item.canExecuteNow),
           imageGeneration: Boolean(env.AI),
           videoGeneration: false,
           r2Storage: Boolean(env.NASH_R2 && typeof env.NASH_R2.put === "function" && typeof env.NASH_R2.get === "function" && typeof env.NASH_R2.list === "function" && typeof env.NASH_R2.delete === "function"),
