@@ -269,9 +269,15 @@ test("mission.resume rechecks a pending status step without replaying completed 
     runId,
     toolId: "mission.run",
     status: "pending",
-    input: { steps: [{ toolId: "comfyui.status", input: { promptId } }] },
+    input: { steps: [
+      { toolId: "core.plan", input: { command: "preserve this completed result" } },
+      { toolId: "comfyui.status", input: { promptId } },
+    ] },
     timestamps: { startedAt: new Date().toISOString() },
-    checkpoints: [{ stage: "step_finished", stepIndex: 0, status: "pending" }],
+    checkpoints: [
+      { stage: "step_finished", stepIndex: 0, toolId: "core.plan", runId: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", status: "completed", result: { preserved: true } },
+      { stage: "step_finished", stepIndex: 1, toolId: "comfyui.status", status: "pending" },
+    ],
   };
   const env = {
     COMFYUI_BASE_URL: "https://comfy.example.com",
@@ -285,13 +291,15 @@ test("mission.resume rechecks a pending status step without replaying completed 
       }),
     },
   };
+  let buildCalls = 0;
   try {
     const result = await dispatchTool(
       { toolId: "mission.resume", input: { runId } },
-      { env, buildNashPlan: () => ({}), probeComputePlan: async () => ({}) },
+      { env, buildNashPlan: () => { buildCalls += 1; return {}; }, probeComputePlan: async () => ({}) },
     );
     assert.equal(result.status, "pending");
     assert.equal(result.output.resumedFromStep, 0);
+    assert.equal(buildCalls, 0, "completed step must not be replayed");
     assert.equal(historyReads, 1);
   } finally {
     globalThis.fetch = originalFetch;
