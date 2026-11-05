@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - feat/nash-agent-tool-loop
+      - feat/nash-browser-run-readonly-v1-ci
       - feat/nash-partial-capabilities-repair
       - feat/nash-audit-catalog-79
   pull_request:
