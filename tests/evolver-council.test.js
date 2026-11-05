@@ -40,6 +40,8 @@ test("evolution council uses DeepSeek to propose and OpenAI to independently rev
     assert.equal(result.error, undefined);
     assert.equal(result.provider, "multi-model-council");
     assert.equal(result.reviewers.includes("openai"), true);
+    assert.deepEqual(result.reviewRoles, ["reverse"]);
+    assert.match(calls[1].body.instructions, /ENGENHARIA REVERSA/);
     assert.equal(result.proposal.files[0].path, "public/style.css");
     assert.equal(calls.length, 3);
     assert.equal(calls[0].url.includes("api.deepseek.com"), true);
