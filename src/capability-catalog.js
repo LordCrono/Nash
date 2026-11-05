@@ -128,7 +128,7 @@ const groups = [
   }
 ];
 
-export const NASH_CAPABILITY_CATALOG_VERSION = 1;
+export const NASH_CAPABILITY_CATALOG_VERSION = 2;
 
 export const NASH_CAPABILITY_CATALOG = groups.flatMap(group =>
   group.capabilities.map(([name, description], index) => ({
