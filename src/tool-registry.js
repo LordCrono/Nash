@@ -1,0 +1,33 @@
+const has = (env, key) => typeof env?.[key] === "string" && env[key].trim().length > 0;
+const callable = (value, methods) => Boolean(value && methods.every(method => typeof value[method] === "function"));
+
+export function buildToolRegistry(env = {}) {
+  const ai = Boolean(env.AI && typeof env.AI.run === "function");
+  const memory = Boolean(env.NASH_MEMORY && typeof env.NASH_MEMORY.get === "function");
+  const r2 = callable(env.NASH_R2, ["put", "get", "list", "delete"]);
+  const comfy = has(env, "COMFYUI_BASE_URL") && has(env, "COMFYUI_API_TOKEN") && has(env, "COMFYUI_CHECKPOINT");
+  const chat = ai || ["OPENROUTER_API_KEY", "GROQ_API_KEY", "GEMINI_API_KEY", "OPENAI_API_KEY", "ANTHROPIC_API_KEY", "DEEPSEEK_API_KEY"].some(key => has(env, key));
+  const tools = [
+    { id: "chat.reply", name: "Conversa com IA", category: "intelligence", method: "POST", endpoint: "/api/chat", availability: chat ? "available" : "blocked", executor: "inference-router", input: ["messages"], output: ["reply", "provider", "model"] },
+    { id: "core.plan", name: "Planejamento de comandos", category: "intelligence", method: "POST", endpoint: "/api/core/plan", availability: true ? "available" : "blocked", executor: "nash-core", input: ["command"], output: ["intent", "steps", "risk"] },
+    { id: "tasks.manage", name: "Fila persistente de tarefas", category: "autonomy", method: "GET|POST|PATCH", endpoint: "/api/jobs", availability: memory ? "available" : "blocked", executor: "durable-object", input: ["expectedVersion", "task"], output: ["jobs", "version"] },
+    { id: "image.generate", name: "Geração de imagens", category: "creative", method: "POST", endpoint: "/api/compute/execute", availability: ai || comfy ? "available" : "blocked", executor: "compute-dispatch", input: ["type=image", "engine", "prompt"], output: ["executor", "promptId|dataUri"] },
+    { id: "comfyui.generate", name: "Workflow ComfyUI", category: "creative", method: "POST", endpoint: "/api/comfyui/generate", availability: comfy ? "configured_unverified" : "blocked", executor: "comfyui", input: ["prompt"], output: ["promptId", "state"] },
+    { id: "compute.inspect", name: "Diagnóstico de executores", category: "operations", method: "GET", endpoint: "/api/compute/plan", availability: "available", executor: "compute-manager", input: [], output: ["executors", "selectedExecutor", "failoverReady"] },
+    { id: "assets.manage", name: "Biblioteca de arquivos", category: "storage", method: "GET|POST|DELETE", endpoint: "/api/assets", availability: r2 ? "available" : "blocked", executor: "r2-storage", input: ["name", "file"], output: ["assets", "metadata"] },
+    { id: "voice.realtime", name: "Conversa por voz em tempo real", category: "audio", method: "POST", endpoint: "/api/voice/realtime-token", availability: has(env, "OPENAI_API_KEY") ? "configured_unverified" : "blocked", executor: "openai-realtime", input: [], output: ["clientSecret", "expiresAt"] },
+    { id: "google.oauth", name: "Autorização Google", category: "integrations", method: "GET", endpoint: "/api/google/oauth/start", availability: has(env, "GOOGLE_CLIENT_ID") && has(env, "GOOGLE_CLIENT_SECRET") ? "configured_unverified" : "blocked", executor: "google-oauth", input: [], output: ["authorizationUrl"] },
+  ];
+  return {
+    version: 1,
+    contract: "nash-tool-registry",
+    tools,
+    counts: {
+      total: tools.length,
+      available: tools.filter(tool => tool.availability === "available").length,
+      configuredUnverified: tools.filter(tool => tool.availability === "configured_unverified").length,
+      blocked: tools.filter(tool => tool.availability === "blocked").length,
+    },
+    rule: "A ferramenta só está disponível quando a rota e o executor correspondente existem; configured_unverified exige teste real antes de ser considerada operacional.",
+  };
+}
