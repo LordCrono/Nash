@@ -171,6 +171,13 @@ jobs:
           if (!capabilities.providers || !capabilities.integrations || !capabilities.voice || !capabilities.operations || !capabilities.memory) {
             throw new Error("Capability readiness response is incomplete.");
           }
+          console.log("NASH readiness snapshot:", JSON.stringify({
+            providers: capabilities.providers,
+            integrations: capabilities.integrations,
+            voice: capabilities.voice,
+            operations: capabilities.operations,
+            memory: capabilities.memory,
+          }));
           if (capabilities.integrations.colabRuntime !== false ||
               capabilities.integrations.imageGeneration !== true ||
               capabilities.memory.fullConversationArchive !== true ||
