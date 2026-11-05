@@ -1124,7 +1124,7 @@ test("capabilities endpoint is authenticated and reports integration readiness w
   assert.equal(response.status, 200);
   const body = await response.json();
   assert.deepEqual(body.providers, {
-    cloudflare: true, openai: true, gemini: true, claude: true, deepseek: true,
+    cloudflare: true, openai: true, gemini: true, claude: true, deepseek: true, swarm: true,
   });
   assert.deepEqual(body.integrations, {
     githubEvolution: true, googleSearch: true, googleOAuth: false, colabRuntime: false,
