@@ -37,7 +37,7 @@ A chave da API Higgsfield é independente da conexão Higgsfield usada dentro do
    .\scripts\setup-nash-comfyui.ps1
    ```
 4. O script inicia ComfyUI, o gateway autenticado e um Cloudflare Quick Tunnel. Copie a URL e credenciais do arquivo `%USERPROFILE%\NASH-ComfyUI\private-credentials.txt`.
-5. No painel Cloudflare, abra **Workers e Pages → nash → Configurações → Variáveis e segredos**. Adicione `COMFYUI_BASE_URL` e `COMFYUI_PUBLIC_URL` como variáveis de texto e `COMFYUI_API_TOKEN` como Secret. Salve e publique a nova configuração do Worker.
+5. No painel Cloudflare, abra **Workers e Pages → nash → Configurações → Variáveis e segredos → Preview**. Adicione `COMFYUI_BASE_URL` e `COMFYUI_PUBLIC_URL` como variáveis de texto e `COMFYUI_API_TOKEN` como Secret **somente no ambiente Preview**. Salve e publique a configuração de Preview; não altere Production.
 6. Entre no NASH pelo iPhone e abra a Central de capacidades. O link **Abrir ComfyUI · Higgsfield** aparece quando o endpoint está configurado; o navegador pedirá usuário e senha Basic Auth do arquivo local.
 7. No ComfyUI, abra **Settings → PRYX ComfyUI Higgsfield → Credentials**, salve a chave API Higgsfield e valide a estimativa. Os nós Seedance e Genjutsu passam a aparecer no catálogo quando liberados pela conta.
 
@@ -57,6 +57,6 @@ O notebook `colab/NASH_ComfyUI_Colab.ipynb` instala ComfyUI e PRYX e permite tes
 
 ## Conexão ao NASH no iPhone
 
-O Worker do NASH contém um executor ComfyUI autenticado para workflows e o Estúdio de imagens pode selecionar ComfyUI. Para conexão remota, o endpoint precisa ser um gateway HTTPS controlado pelo usuário, com autenticação Bearer, e o Worker precisa receber `COMFYUI_BASE_URL` e `COMFYUI_PUBLIC_URL` como variáveis, além de `COMFYUI_API_TOKEN` como Secret. `COMFYUI_CHECKPOINT` só é necessário para a opção de geração local por checkpoint; não é necessário para os nós Higgsfield PRYX. O ComfyUI padrão não deve ser exposto diretamente à internet.
+O Worker do NASH contém um executor ComfyUI autenticado para workflows e o Estúdio de imagens pode selecionar ComfyUI. Para conexão remota, o endpoint precisa ser um gateway HTTPS controlado pelo usuário, com autenticação Bearer, e o ambiente **Preview** do Worker precisa receber `COMFYUI_BASE_URL` e `COMFYUI_PUBLIC_URL` como variáveis, além de `COMFYUI_API_TOKEN` como Secret. `COMFYUI_CHECKPOINT` só é necessário para a opção de geração local por checkpoint; não é necessário para os nós Higgsfield PRYX. O ComfyUI padrão não deve ser exposto diretamente à internet.
 
 O Colab gratuito não é um host válido para esse endpoint. Use um computador/servidor próprio ou um ambiente de computação que permita explicitamente servir a API. A geração Higgsfield é remota; o computador local funciona como orquestrador e não precisa baixar modelos de vídeo.
