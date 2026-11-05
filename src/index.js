@@ -1011,6 +1011,38 @@ export default {
       }
     }
 
+    if (url.pathname === "/api/schedules") {
+      if (!["GET", "POST", "PATCH"].includes(request.method)) return json({ error: "Método não permitido." }, 405);
+      if (!configured(env)) return json({ error: "Autenticação ainda não está configurada neste ambiente." }, 503);
+      if (!(await validSession(request, env.NASH_SESSION_SECRET))) return json({ error: "Sessão expirada. Entre novamente." }, 401);
+      if (request.method !== "GET" && !sameOrigin(request, url)) return json({ error: "Origem não autorizada." }, 403);
+      if (!env.NASH_MEMORY) return json({ error: "O armazenamento persistente de agendamentos não está configurado." }, 503);
+      if (request.method !== "GET") {
+        if (!env.LOGIN_RATE_LIMITER) return json({ error: "O controle de frequência não está configurado." }, 503);
+        const clientIp = request.headers.get("CF-Connecting-IP") || "unknown";
+        const limit = await env.LOGIN_RATE_LIMITER.limit({ key: "nash-schedules:" + clientIp });
+        if (!limit.success) return json({ error: "Muitas alterações na agenda. Aguarde um minuto." }, 429);
+      }
+      let body;
+      if (request.method !== "GET") {
+        const parsed = await readJson(request, 6000);
+        if (parsed.response) return parsed.response;
+        body = parsed.value;
+      }
+      try {
+        const stub = await getMemoryStub(env);
+        const response = await stub.fetch("https://nash-memory.internal/schedules", {
+          method: request.method,
+          headers: request.method === "GET" ? undefined : { "content-type": "application/json" },
+          body: request.method === "GET" ? undefined : JSON.stringify(body),
+        });
+        return json(await response.json(), response.status);
+      } catch (error) {
+        console.error("NASH recurring schedule route failed:", error);
+        return json({ error: "Não foi possível acessar os agendamentos persistentes." }, 502);
+      }
+    }
+
     if (url.pathname === "/api/jobs") {
       if (!["GET", "POST", "PATCH"].includes(request.method)) return json({ error: "Método não permitido." }, 405);
       if (!configured(env)) return json({ error: "Autenticação ainda não está configurada neste ambiente." }, 503);
