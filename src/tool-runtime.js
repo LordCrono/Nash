@@ -8,6 +8,24 @@ const MAX_COMMAND_CHARS = 4000;
 export const TOOL_CONTRACT_VERSION = 1;
 
 const isRecord = value => Boolean(value && typeof value === "object" && !Array.isArray(value));
+function resolveMissionReferences(value, results) {
+  if (Array.isArray(value)) return value.map(item => resolveMissionReferences(item, results));
+  if (!isRecord(value)) return value;
+  if (Object.keys(value).length === 1 && typeof value.$ref === "string") {
+    const match = value.$ref.match(/^steps\\.(0|[1-7])\\.(runId|status|output(?:\\.[A-Za-z0-9_-]+)*)$/);
+    if (!match) throw new Error("Referência de etapa inválida.");
+    const index = Number(match[1]);
+    if (index >= results.length) throw new Error("A missão tentou usar uma etapa que ainda não foi concluída.");
+    let resolved = results[index];
+    for (const key of match[2].split(".")) {
+      if (!resolved || typeof resolved !== "object" || !Object.prototype.hasOwnProperty.call(resolved, key)) throw new Error("A referência da etapa não existe no resultado anterior.");
+      resolved = resolved[key];
+    }
+    return resolved;
+  }
+  return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, resolveMissionReferences(item, results)]));
+}
+
 
 export function validateToolRequest(value) {
   if (!isRecord(value) || typeof value.toolId !== "string" ||
@@ -153,7 +171,8 @@ export async function dispatchTool(request, { env, buildNashPlan, probeComputePl
       for (let index = 0; index < validation.input.steps.length; index++) {
         const step = validation.input.steps[index];
         if (typeof onCheckpoint === "function") await onCheckpoint({ stage: "step_started", stepIndex: index, totalSteps: validation.input.steps.length, toolId: step.toolId });
-        const stepResult = await dispatchTool(step, { env, buildNashPlan, probeComputePlan, createId });
+        const resolvedInput = resolveMissionReferences(step.input || {}, results);
+        const stepResult = await dispatchTool({ toolId: step.toolId, input: resolvedInput }, { env, buildNashPlan, probeComputePlan, createId });
         results.push({ stepIndex: index, ...stepResult });
         if (typeof onCheckpoint === "function") await onCheckpoint({ stage: "step_finished", stepIndex: index, totalSteps: validation.input.steps.length, toolId: step.toolId, status: stepResult.status, result: stepResult.status === "completed" ? stepResult.output : null, error: stepResult.error });
         if (stepResult.status !== "completed") {
