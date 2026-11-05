@@ -349,7 +349,13 @@ export async function dispatchTool(request, { env, buildNashPlan, probeComputePl
     }
     else if (validation.toolId === "image.generate.gemini") {
       const generated = await generateGeminiImage(validation.input, env);
-      if (generated.error) throw new Error(generated.error);
+      if (generated.error) {
+        return normalizeToolResult({
+          runId, toolId: validation.toolId, status: "failed",
+          error: { code: "PROVIDER_FAILED", message: generated.error },
+          startedAt, completedAt: new Date().toISOString(),
+        });
+      }
       output = generated;
     }
     else if (validation.toolId === "image.generate") {
