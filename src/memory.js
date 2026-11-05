@@ -40,7 +40,7 @@ const BACKUP_FORMAT = "nash-backup";
 const BACKUP_VERSION = 1;
 
 function isBackupStorageKey(key) {
-  return key === MEMORY_KEY || key === STUDY_KEY || key === SCHEDULES_KEY ||
+  return key === MEMORY_KEY || key === STUDY_KEY || key === JOBS_KEY || key === SCHEDULES_KEY ||
     key === NOTIFICATIONS_KEY || key === CONVERSATION_KEY || key === CHAT_INDEX_KEY ||
     key === TOOL_RUNS_KEY || key === AUTONOMY_KEY ||
     /^nash:conversation-archive:v1:page:\d+$/.test(key) ||
@@ -443,6 +443,15 @@ export class NashMemory {
           return json({ error: "A integridade do backup não confere. Nenhum dado foi alterado." }, 422);
         }
         const records = body.records.map(record => {
+          if (record.key === JOBS_KEY) {
+            const value = structuredClone(record.value);
+            if (!value || !Array.isArray(value.jobs)) throw new Error("Fila de tarefas inválida no backup.");
+            const jobs = value.jobs.map(item => ["queued", "running", "retrying", "checkpointed"].includes(item.status)
+              ? { ...item, status: "cancelled", leaseUntil: null, error: "Tarefa cancelada durante restauração segura do backup.",
+                  checkpoint: { stage: "cancelled_by_restore", restoredAt: new Date().toISOString() } }
+              : item);
+            return { key: record.key, value: { ...value, jobs, updatedAt: new Date().toISOString() } };
+          }
           if (record.key === SCHEDULES_KEY) {
             const value = structuredClone(record.value);
             if (!value || !Array.isArray(value.schedules)) throw new Error("Agenda inválida no backup.");
