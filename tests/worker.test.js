@@ -1881,6 +1881,42 @@ test("Compute Manager dispatches image work to healthy ComfyUI", async () => {
   } finally { globalThis.fetch = originalFetch; }
 });
 
+test("Compute Manager fails over from primary to healthy secondary ComfyUI GPU", async () => {
+  const comfyEnv = {
+    ...env,
+    COMFYUI_BASE_URL: "https://gpu-a.example.com",
+    COMFYUI_API_TOKEN: "test-primary-token-123456",
+    COMFYUI_SECONDARY_BASE_URL: "https://gpu-b.example.com",
+    COMFYUI_SECONDARY_API_TOKEN: "test-secondary-token-123456",
+    COMFYUI_CHECKPOINT: "sdxl.safetensors",
+  };
+  const cookie = await login(comfyEnv);
+  const originalFetch = globalThis.fetch;
+  const calls = [];
+  globalThis.fetch = async (url, init) => {
+    const parsed = new URL(String(url));
+    calls.push({ host: parsed.host, path: parsed.pathname, authorization: init.headers.authorization });
+    if (parsed.host === "gpu-a.example.com") return new Response("unavailable", { status: 503 });
+    if (parsed.pathname.endsWith("/system_stats")) return new Response("{}", { status: 200 });
+    return new Response(JSON.stringify({
+      prompt_id: "12345678-1234-1234-1234-123456789abc", number: 2,
+    }), { status: 200, headers: { "content-type": "application/json" } });
+  };
+  try {
+    const response = await worker.fetch(req("/api/compute/execute", {
+      method: "POST",
+      headers: { origin: "https://nash.example", cookie, "content-type": "application/json" },
+      body: JSON.stringify({ type: "image", engine: "auto", prompt: "Arte urbana noturna" }),
+    }), comfyEnv);
+    assert.equal(response.status, 202);
+    const data = await response.json();
+    assert.equal(data.executor, "comfyui-secondary");
+    assert.equal(data.state, "submitted");
+    assert.ok(calls.some(call => call.host === "gpu-b.example.com" && call.path.endsWith("/prompt")));
+    assert.ok(calls.every(call => !call.authorization?.includes("test-primary-token-123456") || call.host === "gpu-a.example.com"));
+  } finally { globalThis.fetch = originalFetch; }
+});
+
 test("Compute Manager falls back to FLUX when ComfyUI health check fails", async () => {
   const ai = { async run() { return { image: "aGVsbG8=" }; } };
   const comfyEnv = {
