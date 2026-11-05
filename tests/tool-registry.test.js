@@ -55,6 +55,6 @@ test("multimodal and mission tools are connected to the shared dispatcher with h
   for (const id of ["voice.realtime", "audio.transcribe", "audio.synthesize", "video.submit", "video.status", "video.retrieve", "library.list", "library.read", "library.delete", "google.status", "google.gmail.search", "google.drive.search", "mission.run"]) {
     assert.equal(registry.tools.find(tool => tool.id === id).dispatch, "connected", id);
   }
-  assert.equal(registry.tools.find(tool => tool.id === "audio.transcribe").availability, "available");
+  assert.equal(registry.tools.find(tool => tool.id === "audio.transcribe").availability, "configured_unverified");
   assert.equal(registry.tools.find(tool => tool.id === "video.submit").availability, "configured_unverified");
 });
