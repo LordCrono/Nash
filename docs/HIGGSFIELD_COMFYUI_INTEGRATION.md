@@ -15,7 +15,7 @@ A disponibilidade efetiva depende da conta e do catálogo devolvido pela API Hig
 
 ## Instalação no ComfyUI
 
-Para Windows, o repositório inclui `scripts/setup-nash-comfyui.ps1`. Execute o PowerShell na pasta do repositório NASH com `Set-ExecutionPolicy -Scope Process Bypass` e depois `.scripts\setup-nash-comfyui.ps1`. O script instala ComfyUI em modo CPU, instala o pacote PRYX e cria um gateway com Basic Auth para o navegador e Bearer token para o Worker. As credenciais ficam em `%USERPROFILE%\NASH-ComfyUI\private-credentials.txt`, com permissões restritas ao usuário atual. O Quick Tunnel é temporário; mantenha o computador ligado durante o uso.
+Para Windows, o repositório inclui `scripts/setup-nash-comfyui.ps1`. Execute o PowerShell na pasta do repositório NASH com `Set-ExecutionPolicy -Scope Process Bypass` e depois `.scripts\setup-nash-comfyui.ps1`. O script instala ComfyUI em modo CPU, instala o pacote PRYX e cria um gateway com Basic Auth para o navegador e Bearer token para o Worker. As credenciais ficam em `%USERPROFILE%\NASH-ComfyUI\private-credentials.txt`, com permissões restritas ao usuário atual. O Quick Tunnel é temporário; mantenha o computador ligado durante o uso. Para encerrar os processos, execute `.scripts\stop-nash-comfyui.ps1` no PowerShell. O arquivo de credenciais não é apagado.
 
 1. Instale ComfyUI 0.35.0 ou superior.
 2. Clone o pacote PRYX em `ComfyUI/custom_nodes/pryx-comfyui-higgsfield`.
