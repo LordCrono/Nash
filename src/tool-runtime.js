@@ -3,6 +3,8 @@ import { buildComfyTxt2ImgWorkflow, getComfyHistory, submitComfyWorkflow } from 
 import { transcribeAsset, synthesizeSpeech, createRealtimeVoiceSession } from "./audio.js";
 import { listAssets, readAsset, removeAsset, putAsset, normalizeAssetName, normalizeAssetMime } from "./assets.js";
 import { googleToolStatus, searchGoogleGmail, searchGoogleDrive } from "./google-tools.js";
+import { buildForceDeltaPlan } from "./force-delta.js";
+import { inspectRepository, evaluateStudyReport } from "./evolver.js";
 
 const MAX_COMMAND_CHARS = 4000;
 
@@ -40,6 +42,14 @@ export function validateToolRequest(value) {
   if (value.toolId === "core.plan") {
     if (typeof input.command !== "string" || !input.command.trim() || input.command.length > MAX_COMMAND_CHARS) {
       return { valid: false, error: "core.plan exige command com até 4.000 caracteres." };
+    }
+  } else if (value.toolId === "delta.plan") {
+    if (!["direct", "reverse", "inverse"].includes(input.mode) || typeof input.objective !== "string" || !input.objective.trim() || input.objective.length > 500) {
+      return { valid: false, error: "delta.plan exige mode direct/reverse/inverse e objective com até 500 caracteres." };
+    }
+  } else if (value.toolId === "delta.audit") {
+    if (typeof input.focus !== "string" || !input.focus.trim() || input.focus.length > 500) {
+      return { valid: false, error: "delta.audit exige focus com até 500 caracteres." };
     }
   } else if (value.toolId === "compute.inspect") {
     if (Object.keys(input).length) return { valid: false, error: "compute.inspect não aceita parâmetros." };
@@ -122,6 +132,18 @@ export async function dispatchTool(request, { env, buildNashPlan, probeComputePl
     let output;
     let dispatchStatus = "completed";
     if (validation.toolId === "core.plan") output = buildNashPlan(validation.input.command, env);
+    else if (validation.toolId === "delta.plan") output = buildForceDeltaPlan(validation.input);
+    else if (validation.toolId === "delta.audit") {
+      const audit = await inspectRepository(env, validation.input.focus);
+      if (audit.error) throw new Error(audit.error);
+      output = {
+        engine: "NASH Force Delta",
+        mode: "reverse",
+        ...audit,
+        evaluation: evaluateStudyReport(audit.report),
+        executionClaim: "read_only_audit",
+      };
+    }
     else if (validation.toolId === "compute.inspect") output = await probeComputePlan(env);
     else if (validation.toolId === "network.fetch") {
       output = await fetchAuthorizedNetwork(validation.input.url, env);
