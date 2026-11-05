@@ -298,7 +298,7 @@ test("mission.resume rechecks a pending status step without replaying completed 
       { env, buildNashPlan: () => { buildCalls += 1; return {}; }, probeComputePlan: async () => ({}) },
     );
     assert.equal(result.status, "pending");
-    assert.equal(result.output.resumedFromStep, 0);
+    assert.equal(result.output.resumedFromStep, 1);
     assert.equal(buildCalls, 0, "completed step must not be replayed");
     assert.equal(historyReads, 1);
   } finally {
