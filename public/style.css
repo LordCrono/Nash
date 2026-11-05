@@ -549,3 +549,91 @@ button:disabled { opacity: .65; cursor: wait; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; transition-duration: .01ms !important; }
 }
+
+
+/* NASH visual polish — leve profundidade, sem competir com o conteúdo */
+:root {
+  --accent-glow: rgba(183, 160, 255, .18);
+  --surface-raised: #191827;
+}
+body {
+  background:
+    radial-gradient(ellipse at 50% -18%, rgba(124, 92, 190, .20), transparent 48%),
+    radial-gradient(ellipse at 100% 42%, rgba(74, 56, 112, .10), transparent 38%),
+    var(--background);
+}
+.app { isolation: isolate; }
+.topbar {
+  padding: 10px 12px;
+  border: 1px solid rgba(183, 160, 255, .14);
+  border-radius: 16px;
+  background: rgba(17, 16, 29, .76);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, .16);
+  backdrop-filter: blur(12px);
+}
+.brand { letter-spacing: 2px; text-shadow: 0 0 22px var(--accent-glow); }
+.brand span, .welcome h1 span, .login-panel h1 span { color: var(--accent-light); }
+.orb {
+  border: 1px solid rgba(226, 215, 255, .42);
+  background: radial-gradient(circle at 32% 25%, #d8caff 0, #9475db 34%, #44316f 72%, #211a35 100%);
+  box-shadow: 0 0 0 7px rgba(183, 160, 255, .055), 0 12px 34px rgba(113, 83, 178, .24);
+}
+.welcome { text-align: center; }
+.welcome .description { margin-left: auto; margin-right: auto; color: #d0cede; }
+.chat, .image-studio-panel, .evolver-panel, .login-panel {
+  border-color: rgba(183, 160, 255, .20);
+  box-shadow: 0 16px 42px rgba(0, 0, 0, .20);
+}
+.chat {
+  background: linear-gradient(155deg, rgba(25, 24, 40, .98), rgba(15, 15, 26, .98));
+}
+.chat-heading { color: var(--accent-light); }
+.message {
+  border: 1px solid rgba(183, 160, 255, .12);
+  box-shadow: 0 5px 18px rgba(0, 0, 0, .12);
+}
+.nash-message { background: linear-gradient(135deg, #222034, #191827); }
+.user-message { background: linear-gradient(135deg, #433267, #302347); }
+.input-area {
+  border-color: rgba(183, 160, 255, .32);
+  background: rgba(8, 8, 17, .88);
+  box-shadow: 0 0 0 3px rgba(183, 160, 255, .045);
+}
+.input-area:focus-within { border-color: var(--accent); box-shadow: 0 0 0 4px var(--accent-glow); }
+button, .image-result a, .advanced-tools > summary {
+  transition: transform .16s ease, border-color .16s ease, background-color .16s ease, box-shadow .16s ease;
+}
+button:not(:disabled):hover, .image-result a:hover {
+  border-color: var(--accent-light);
+  box-shadow: 0 5px 18px rgba(126, 96, 190, .18);
+  filter: brightness(1.08);
+}
+button:not(:disabled):active, .image-result a:active { transform: translateY(1px) scale(.99); }
+.quick-prompts button, .image-examples button {
+  border-color: rgba(183, 160, 255, .22);
+  background: linear-gradient(145deg, #222035, #171624);
+}
+.advanced-tools {
+  border-color: rgba(183, 160, 255, .25);
+  background: linear-gradient(145deg, rgba(26, 24, 42, .96), rgba(15, 15, 25, .96));
+}
+.advanced-tools[open] > summary { border-bottom: 1px solid rgba(183, 160, 255, .15); }
+.evolver-panel, .image-studio-panel {
+  background: linear-gradient(145deg, rgba(25, 24, 40, .98), rgba(14, 14, 24, .98));
+}
+.evolver-button {
+  border-color: rgba(183, 160, 255, .46);
+  background: linear-gradient(135deg, #302548, #211b32);
+}
+#image-generate {
+  border: 1px solid rgba(231, 221, 255, .42);
+  background: linear-gradient(110deg, #b7a0ff, #d2c3ff);
+  color: #171222;
+  box-shadow: 0 8px 22px rgba(145, 113, 214, .18);
+}
+.voice-button { box-shadow: 0 5px 16px rgba(0, 0, 0, .15); }
+.install-hint { background: linear-gradient(120deg, rgba(124, 58, 237, .12), rgba(183, 160, 255, .06)); }
+footer { opacity: .82; }
+@media (prefers-reduced-motion: reduce) {
+  button, .image-result a, .advanced-tools > summary { transition: none; }
+}
