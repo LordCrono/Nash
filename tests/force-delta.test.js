@@ -20,14 +20,14 @@ test("Force Delta rejects invalid modes and oversized objectives", () => {
   assert.ok(buildForceDeltaPlan({ mode: "direct", objective: "x".repeat(501) }).error);
 });
 
-test("Force Delta never marks work complete without all five evidence categories", () => {
+test("Force Delta never marks work complete based only on submitted evidence references", () => {
   const empty = evaluateForceDeltaEvidence({});
   assert.equal(empty.status, "incomplete");
   assert.deepEqual(empty.missing, ["implementation", "tests", "integration", "failureHandling", "runtime"]);
   const verified = Object.fromEntries(empty.missing.map(key => [key, { verified: true, reference: "test:" + key }]));
   const complete = evaluateForceDeltaEvidence(verified);
-  assert.equal(complete.status, "verified_complete");
-  assert.equal(complete.verified, 5);
+  assert.equal(complete.status, "review_required");
+  assert.equal(complete.submitted, 5);
 });
 
 test("Force Delta rejects unverifiable evidence claims", () => {
