@@ -276,6 +276,23 @@ document.addEventListener("DOMContentLoaded", () => {
     }
   });
 
+  const imageCopyPromptButton = byId("image-copy-prompt");
+  if (imageCopyPromptButton) imageCopyPromptButton.addEventListener("click", async () => {
+    const prompt = byId("image-prompt").value.trim();
+    if (!prompt) {
+      byId("image-status").textContent = "Escreva um prompt antes de copiar.";
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(prompt);
+      byId("image-status").textContent = "Prompt copiado. Cole-o na célula PROMPT do notebook ComfyUI no Colab.";
+    } catch {
+      const field = byId("image-prompt");
+      field.focus(); field.select();
+      byId("image-status").textContent = "Selecionei o prompt. Copie e cole-o na célula PROMPT do notebook ComfyUI.";
+    }
+  });
+
   const taskForm = byId("task-form");
   if (taskForm) taskForm.addEventListener("submit", async event => {
     event.preventDefault();
