@@ -1,4 +1,4 @@
-import { getComfyHistory, getComfyOutput, normalizeComfyBase, submitComfyWorkflow } from "../src/comfyui.js";
+import { buildComfyTxt2ImgWorkflow, getComfyHistory, getComfyOutput, normalizeComfyBase, submitComfyWorkflow } from "../src/comfyui.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import worker from "../src/index.js";
@@ -1428,4 +1428,76 @@ test("ComfyUI API requires a valid NASH session and same-origin submission", asy
     body: JSON.stringify({ workflow: { "1": { class_type: "Test", inputs: {} } } }),
   }), env);
   assert.equal(unconfigured.status, 503);
+});
+
+
+test("ComfyUI text-to-image workflow validates prompt and checkpoint and wires all nodes", () => {
+  assert.equal(buildComfyTxt2ImgWorkflow("", "model.safetensors"), null);
+  assert.equal(buildComfyTxt2ImgWorkflow("A test", ""), null);
+  const workflow = buildComfyTxt2ImgWorkflow("Uma cidade cyberpunk", "sdxl.safetensors");
+  assert.equal(workflow["1"].inputs.ckpt_name, "sdxl.safetensors");
+  assert.equal(workflow["2"].inputs.text, "Uma cidade cyberpunk");
+  assert.deepEqual(workflow["2"].inputs.clip, ["1", 1]);
+  assert.deepEqual(workflow["5"].inputs.model, ["1", 0]);
+  assert.deepEqual(workflow["5"].inputs.positive, ["2", 0]);
+  assert.deepEqual(workflow["6"].inputs.samples, ["5", 0]);
+  assert.deepEqual(workflow["7"].inputs.images, ["6", 0]);
+});
+
+test("ComfyUI studio generation route requires session, same origin and configured checkpoint", async () => {
+  const missingCheckpointEnv = {
+    ...env, COMFYUI_BASE_URL: "https://comfy.example.com",
+    COMFYUI_API_TOKEN: "test-comfy-token-123456",
+  };
+  const cookieWithoutCheckpoint = await login(missingCheckpointEnv);
+  const missingCheckpoint = await worker.fetch(req("/api/comfyui/generate", {
+    method: "POST",
+    headers: { origin: "https://nash.example", cookie: cookieWithoutCheckpoint, "content-type": "application/json" },
+    body: JSON.stringify({ prompt: "A test image" }),
+  }), missingCheckpointEnv);
+  assert.equal(missingCheckpoint.status, 503);
+
+  const comfyEnv = {
+    ...missingCheckpointEnv,
+    COMFYUI_CHECKPOINT: "sdxl.safetensors",
+  };
+  const cookie = await login(comfyEnv);
+  const anonymous = await worker.fetch(req("/api/comfyui/generate", {
+    method: "POST",
+    headers: { origin: "https://nash.example", "content-type": "application/json" },
+    body: JSON.stringify({ prompt: "A test image" }),
+  }), comfyEnv);
+  assert.equal(anonymous.status, 401);
+
+  const crossOrigin = await worker.fetch(req("/api/comfyui/generate", {
+    method: "POST",
+    headers: { origin: "https://evil.example", cookie, "content-type": "application/json" },
+    body: JSON.stringify({ prompt: "A test image" }),
+  }), comfyEnv);
+  assert.equal(crossOrigin.status, 403);
+
+  const originalFetch = globalThis.fetch;
+  let submittedWorkflow;
+  globalThis.fetch = async (_url, init) => {
+    submittedWorkflow = JSON.parse(init.body).prompt;
+    return new Response(JSON.stringify({
+      prompt_id: "12345678-1234-1234-1234-123456789abc",
+      number: 8,
+    }), { status: 200, headers: { "content-type": "application/json" } });
+  };
+  try {
+    const response = await worker.fetch(req("/api/comfyui/generate", {
+      method: "POST",
+      headers: { origin: "https://nash.example", cookie, "content-type": "application/json" },
+      body: JSON.stringify({ prompt: "Uma capa de álbum trap" }),
+    }), comfyEnv);
+    assert.equal(response.status, 202);
+    const result = await response.json();
+    assert.equal(result.state, "submitted");
+    assert.equal(result.promptId, "12345678-1234-1234-1234-123456789abc");
+    assert.equal(submittedWorkflow["1"].inputs.ckpt_name, "sdxl.safetensors");
+    assert.equal(submittedWorkflow["2"].inputs.text, "Uma capa de álbum trap");
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
 });
