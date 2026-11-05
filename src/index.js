@@ -443,24 +443,31 @@ export default {
         return json({ error: "ComfyUI exige endpoint HTTPS, token e checkpoint configurados." }, 503);
       }
       let comfyFailure = null;
-      if ((engine === "auto" || engine === "comfyui") && comfyConfigured) {
+      if (engine === "auto" || engine === "comfyui") {
         const plan = await probeComputePlan(env);
-        const comfyAvailable = plan.executors.some(item => item.id === "comfyui" && item.canExecuteNow);
-        if (engine === "comfyui" || comfyAvailable) {
+        const candidates = engine === "comfyui"
+          ? plan.executors.filter(item => item.id === "comfyui" && item.canExecuteNow)
+          : plan.executors.filter(item => ["comfyui", "comfyui-secondary"].includes(item.id) && item.canExecuteNow);
+        if (engine === "comfyui" && !candidates.length) return json({ error: "ComfyUI primário não passou no health check autenticado." }, 503);
+        for (const candidate of candidates) {
+          const secondary = candidate.id === "comfyui-secondary";
+          const executorEnv = secondary ? {
+            ...env,
+            COMFYUI_BASE_URL: env.COMFYUI_SECONDARY_BASE_URL,
+            COMFYUI_API_TOKEN: env.COMFYUI_SECONDARY_API_TOKEN,
+          } : env;
           const workflow = buildComfyTxt2ImgWorkflow(prompt, env.COMFYUI_CHECKPOINT);
-          const submitted = await submitComfyWorkflow(env, workflow);
+          const submitted = await submitComfyWorkflow(executorEnv, workflow);
           if (!submitted.error) return json({
-            executor: "comfyui",
+            executor: candidate.id,
             promptId: submitted.promptId,
             state: submitted.state,
             fallbackAvailable: Boolean(env.AI && typeof env.AI.run === "function"),
           }, 202);
           comfyFailure = submitted.error;
-          if (engine === "comfyui") return json({ error: submitted.error }, submitted.status || 502);
-        } else {
-          comfyFailure = "ComfyUI não respondeu ao health check autenticado.";
-          if (engine === "comfyui") return json({ error: comfyFailure }, 502);
         }
+        if (!candidates.length) comfyFailure = "Nenhum executor ComfyUI passou no health check autenticado.";
+        if (engine === "comfyui") return json({ error: comfyFailure || "ComfyUI indisponível." }, 502);
       }
       if (engine === "comfyui") return json({ error: comfyFailure || "ComfyUI indisponível." }, 502);
       if (!env.AI || typeof env.AI.run !== "function") return json({
