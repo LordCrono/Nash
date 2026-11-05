@@ -36,7 +36,7 @@ async def proxy(request: web.Request) -> web.StreamResponse:
         return web.Response(
             status=401,
             text="Autenticação necessária.",
-            headers={"WWW-Authenticate": 'Basic realm="NASH ComfyUI", charset="UTF-8", Cache-Control": "no-store"},
+            headers={"WWW-Authenticate": 'Basic realm="NASH ComfyUI", charset="UTF-8"', "Cache-Control": "no-store"},
         )
 
     if request.path == "/nash-gateway/health":
