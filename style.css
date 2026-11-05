@@ -234,3 +234,17 @@ footer {
   }
 }
 
+
+.status-dot.is-online { background: #6ee7b7; box-shadow: 0 0 10px #6ee7b7; }
+.new-chat {
+  border: 1px solid var(--border);
+  background: var(--surface-light);
+  color: var(--accent-light);
+  border-radius: 8px;
+  padding: 7px 10px;
+  font-size: 11px;
+  cursor: pointer;
+}
+.new-chat:hover { border-color: var(--accent); }
+.input-area button:disabled, .input-area input:disabled { opacity: .55; cursor: wait; }
+.messages { overflow-y: auto; max-height: 48vh; }
