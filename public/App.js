@@ -30,6 +30,29 @@ document.addEventListener("DOMContentLoaded", () => {
       }
     });
   }
+  const homeHub = document.querySelector(".home-hub");
+  if (homeHub) {
+    homeHub.addEventListener("click", event => {
+      const link = event.target.closest("a[data-nash-destination]");
+      if (!link) return;
+      const target = byId(link.dataset.nashDestination);
+      if (!target) return;
+      let containingDetails = target.closest("details");
+      while (containingDetails) {
+        containingDetails.open = true;
+        containingDetails = containingDetails.parentElement?.closest("details") || null;
+      }
+      event.preventDefault();
+      const destination = target.matches("details") ? target.querySelector("summary") : target;
+      if (destination) {
+        destination.scrollIntoView({ behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" });
+        if (destination.matches("h1,h2,h3,summary")) {
+          if (!destination.hasAttribute("tabindex")) destination.setAttribute("tabindex", "-1");
+          destination.focus({ preventScroll: true });
+        }
+      }
+    });
+  }
   const voiceInputButton = byId("voice-input");
   const voiceToggleButton = byId("voice-toggle");
   const voiceStatus = byId("voice-status");
