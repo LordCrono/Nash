@@ -35,7 +35,8 @@ test("Nano Banana calls the official Gemini endpoint and returns a verified imag
   assert.equal(calledOptions.headers["x-goog-api-key"], "server-side-test-key-1234567890");
   const body = JSON.parse(calledOptions.body);
   assert.equal(body.contents[0].parts[0].text, "capa de álbum");
-  assert.equal(body.generationConfig.responseFormat.image.imageSize, "1K");
+  assert.equal(body.generationConfig.imageConfig.imageSize, "1K");
+  assert.deepEqual(body.generationConfig.responseModalities, ["TEXT", "IMAGE"]);
   assert.equal(result.model, "gemini-3.1-flash-image");
   assert.equal(result.modelName, "Nano Banana 2");
   assert.equal(result.mimeType, "image/png");
