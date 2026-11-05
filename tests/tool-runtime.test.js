@@ -279,17 +279,6 @@ test("mission.resume rechecks a pending status step without replaying completed 
       { stage: "step_finished", stepIndex: 1, toolId: "comfyui.status", status: "pending" },
     ],
   };
-  const secondContinuation = {
-    runId: secondContinuationRunId,
-    toolId: "mission.resume",
-    status: "pending",
-    input: { runId: continuationRunId },
-    timestamps: { startedAt: new Date().toISOString() },
-    checkpoints: [
-      { stage: "step_finished", stepIndex: 2, toolId: "comfyui.status", status: "completed", result: { state: "completed" } },
-      { stage: "step_finished", stepIndex: 3, toolId: "comfyui.status", status: "pending" },
-    ],
-  };
   const env = {
     COMFYUI_BASE_URL: "https://comfy.example.com",
     COMFYUI_API_TOKEN: "0123456789abcdef",
