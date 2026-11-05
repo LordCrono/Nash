@@ -1107,6 +1107,7 @@ test("capabilities endpoint is authenticated and reports integration readiness w
   assert.equal(body.operations.checkpointRecovery, false);
   assert.equal(body.operations.productionDeployment, false);
   assert.equal(body.memory.durableObject, true);
+  assert.equal(body.memory.conversationHistory, true);
   assert.equal(body.memory.fullConversationArchive, false);
   assert.equal(JSON.stringify(body).includes("test-openai-secret-value"), false);
   assert.equal(JSON.stringify(body).includes("test-github-evolution-secret-value"), false);
