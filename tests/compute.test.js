@@ -51,8 +51,9 @@ test("compute manager health-checks ComfyUI and enables image failover only when
       COMFYUI_API_TOKEN: "test-comfy-token-123456",
     });
     assert.equal(plan.mode, "dispatch_enabled");
-    assert.equal(plan.failoverReady, true);
-    assert.deepEqual(plan.failoverCapabilities, ["image"]);
+    assert.equal(plan.failoverReady, false);
+    assert.equal(plan.imageFallbackReady, true);
+    assert.deepEqual(plan.failoverCapabilities, []);
     assert.equal(plan.executors.find(item => item.id === "comfyui").status, "available");
   } finally { globalThis.fetch = originalFetch; }
 });
