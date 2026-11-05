@@ -754,7 +754,7 @@ document.addEventListener("DOMContentLoaded", () => {
       table.className = "capability-table";
       const head = document.createElement("thead");
       const headRow = document.createElement("tr");
-      for (const label of ["Ferramenta", "Executor / rota", "Estado"]) {
+      for (const label of ["Ferramenta", "Executor / rota", "Disponibilidade", "Despacho central"]) {
         const th = document.createElement("th"); th.textContent = label; headRow.append(th);
       }
       head.append(headRow); table.append(head);
@@ -772,18 +772,91 @@ document.addEventListener("DOMContentLoaded", () => {
         const state = document.createElement("span"); state.className = "capability-state";
         state.dataset.state = tool.availability === "available" ? "ready" : tool.availability === "blocked" ? "missing" : "unknown";
         state.textContent = labels[tool.availability] || "Não verificada";
-        stateCell.append(state); row.append(name, route, stateCell); body.append(row);
+        stateCell.append(state);
+        const dispatch = document.createElement("td");
+        dispatch.textContent = tool.dispatch === "connected" ? "Conectado · contrato v" + tool.contractVersion : "Ainda não conectado";
+        row.append(name, route, stateCell, dispatch); body.append(row);
       }
       table.append(body); grid.replaceChildren(table);
       const counts = data.counts || {};
       if (count) count.textContent = (counts.total || 0) + " ferramentas";
       status.textContent = (counts.available || 0) + " disponíveis pela rota · " +
         (counts.configuredUnverified || 0) + " configuradas sem validação · " +
-        (counts.blocked || 0) + " bloqueadas.";
+        (counts.blocked || 0) + " bloqueadas. A coluna de despacho mostra quais já usam o executor central.";
     } catch (error) {
       status.textContent = error.message || "Falha ao consultar o registro.";
     }
   }
+
+  async function loadToolRuns() {
+    const status = byId("tool-runs-status");
+    const list = byId("tool-runs-list");
+    if (!status || !list) return;
+    status.textContent = "Consultando histórico persistente...";
+    try {
+      const response = await fetch("/api/tools/runs", { credentials: "same-origin" });
+      const data = await response.json();
+      if (response.status === 401) { showLogin("Sua sessão expirou. Entre novamente."); return; }
+      if (!response.ok) throw new Error(data.error || "Não foi possível consultar o histórico.");
+      list.replaceChildren();
+      const runs = Array.isArray(data.runs) ? data.runs.slice().reverse() : [];
+      status.textContent = runs.length + " execução(ões) registradas · versão " + (data.version || 0) + ".";
+      for (const run of runs.slice(0, 10)) {
+        const item = document.createElement("article");
+        item.className = "capability-card";
+        const heading = document.createElement("h4");
+        heading.textContent = run.toolId + " · " + run.status;
+        const time = document.createElement("p");
+        time.textContent = run.timestamps?.completedAt || run.timestamps?.startedAt || "Horário indisponível";
+        const detail = document.createElement("p");
+        detail.textContent = run.error?.message || (run.output ? JSON.stringify(run.output).slice(0, 500) : "Sem saída.");
+        item.append(heading, time, detail); list.append(item);
+      }
+    } catch (error) {
+      status.textContent = error.message || "Falha ao consultar o histórico.";
+    }
+  }
+
+  async function executeRegisteredTool() {
+    const toolId = byId("tool-execute-select")?.value;
+    const command = byId("tool-execute-command")?.value || "";
+    const status = byId("tool-execute-status");
+    const output = byId("tool-execute-result");
+    const button = byId("tool-execute-button");
+    if (!toolId || !status || !output || !button) return;
+    if (toolId === "core.plan" && !command.trim()) {
+      status.textContent = "Escreva um comando para planejar.";
+      return;
+    }
+    button.disabled = true;
+    status.textContent = "Executando pelo despachante central...";
+    output.textContent = "";
+    try {
+      const response = await fetch("/api/tools/execute", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ toolId, input: toolId === "core.plan" ? { command: command.trim() } : {} }),
+      });
+      const result = await response.json();
+      if (response.status === 401) { showLogin("Sua sessão expirou. Entre novamente."); return; }
+      output.textContent = JSON.stringify(result, null, 2);
+      if (!response.ok) throw new Error(result.error || result.error?.message || "A execução não foi concluída.");
+      status.textContent = result.status === "completed"
+        ? "Execução concluída e registrada no histórico."
+        : "Execução não concluída: " + (result.error?.message || result.status);
+      await loadToolRuns();
+    } catch (error) {
+      status.textContent = error.message || "Falha ao executar ferramenta.";
+    } finally {
+      button.disabled = false;
+    }
+  }
+
+  const toolExecuteButton = byId("tool-execute-button");
+  if (toolExecuteButton) toolExecuteButton.addEventListener("click", executeRegisteredTool);
+  const toolRunsRefresh = byId("tool-runs-refresh");
+  if (toolRunsRefresh) toolRunsRefresh.addEventListener("click", loadToolRuns);
 
   const refreshCapabilities = byId("capability-refresh");
   if (refreshCapabilities) refreshCapabilities.addEventListener("click", loadCapabilities);
