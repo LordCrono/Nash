@@ -145,6 +145,17 @@ document.addEventListener("DOMContentLoaded", () => {
     try {
       const response = await fetch("/api/jobs", { credentials: "same-origin" });
       const data = await response.json();
+      const comfyuiLink = byId("comfyui-open");
+      const comfyuiUrl = data.integrations?.comfyuiPublicUrl;
+      if (comfyuiLink) {
+        if (typeof comfyuiUrl === "string" && comfyuiUrl.startsWith("https://")) {
+          comfyuiLink.href = comfyuiUrl;
+          comfyuiLink.hidden = false;
+        } else {
+          comfyuiLink.hidden = true;
+          comfyuiLink.removeAttribute("href");
+        }
+      }
       if (response.status === 401) { showLogin("Sua sessão expirou. Entre novamente."); return null; }
       if (!response.ok) throw new Error(data.error || "Não foi possível carregar as tarefas.");
       list.replaceChildren();
