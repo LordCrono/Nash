@@ -40,6 +40,23 @@ jobs:
       - name: Install Wrangler
         run: npm install --no-audit --no-fund
 
+      - name: Ensure R2 buckets exist
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -euo pipefail
+          ensure_bucket() {
+            local bucket_name="$1"
+            if npx wrangler r2 bucket info "$bucket_name" >/dev/null 2>&1; then
+              echo "R2 bucket already exists: $bucket_name"
+            else
+              npx wrangler r2 bucket create "$bucket_name"
+            fi
+          }
+          ensure_bucket nash-assets
+          ensure_bucket nash-assets-preview
+
       - name: Validate required secrets
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
