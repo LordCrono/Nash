@@ -67,3 +67,22 @@ test("blocks unsafe tools and never exceeds the configured execution limit", asy
   assert.equal(result.steps[0].status, "blocked");
   assert.ok(MAX_AGENT_TOOL_STEPS <= 3);
 });
+
+test("bounds large tool results before returning them to the model", async () => {
+  let returnedContext = "";
+  let calls = 0;
+  const result = await runAgentToolLoop({
+    messages: [{ role: "user", content: "Analise o resultado" }],
+    systemPrompt: "system",
+    generate: async ({ messages }) => {
+      calls++;
+      if (calls === 1) return { answer: '{"action":"tool","toolId":"compute.inspect","input":{}}' };
+      returnedContext = messages.at(-1).content;
+      return { answer: '{"action":"final","answer":"Resultado resumido."}' };
+    },
+    execute: async () => ({ status: "completed", output: "x".repeat(6000) })
+  });
+  assert.ok(returnedContext.length < 5500);
+  assert.match(returnedContext, /"truncated":true/);
+  assert.equal(result.answer, "Resultado resumido.");
+});
