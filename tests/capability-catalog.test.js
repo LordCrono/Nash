@@ -24,19 +24,25 @@ test("catalog never represents planned capabilities as already completed", () =>
 test("catalog audit separates code-and-test evidence from live runtime verification", () => {
   const catalog = getNashCapabilityCatalog();
   assert.equal(catalog.auditSummary.implementedAwaitingRuntime, 44);
-  assert.equal(catalog.auditSummary.inDevelopment, 25);
-  assert.equal(catalog.auditSummary.needsAudit, 10);
+  assert.equal(catalog.auditSummary.inDevelopment, 29);
+  assert.equal(catalog.auditSummary.notImplemented, 6);
+  assert.equal(catalog.auditSummary.needsAudit, 0);
   assert.equal(catalog.auditSummary.liveRuntimeVerified, 0);
   const chat = catalog.capabilities.find(item => item.id === "intelligence.01");
   assert.equal(chat.status, "implemented_awaiting_runtime_validation");
   assert.ok(chat.evidence.code.includes("src/agent-orchestrator.js"));
   assert.ok(chat.evidence.tests.includes("tests/agent-integration.test.js"));
   const recurring = catalog.capabilities.find(item => item.id === "memory-autonomy.11");
-  assert.equal(recurring.status, "needs_audit");
+  assert.equal(recurring.status, "in_development");
   const browser = catalog.capabilities.find(item => item.id === "control-automation.01");
-  assert.equal(browser.status, "needs_audit");
+  assert.equal(browser.status, "not_implemented");
   const colab = catalog.capabilities.find(item => item.id === "compute.03");
-  assert.equal(colab.status, "needs_audit");
+  assert.equal(colab.status, "in_development");
+  const pdf = catalog.capabilities.find(item => item.id === "files-productivity.05");
+  assert.equal(pdf.status, "in_development");
+  const sandbox = catalog.capabilities.find(item => item.id === "development.11");
+  assert.equal(sandbox.status, "not_implemented");
+  assert.ok(catalog.capabilities.every(item => item.status !== "needs_audit"));
   assert.ok(catalog.capabilities.every(item => item.proofRequired));
 });
 
