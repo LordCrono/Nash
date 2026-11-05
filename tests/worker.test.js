@@ -1309,6 +1309,8 @@ test("ComfyUI endpoint accepts only public HTTPS origins", () => {
   assert.equal(normalizeComfyBase("https://comfy.example.com/"), "https://comfy.example.com");
   assert.equal(normalizeComfyBase("http://comfy.example.com"), null);
   assert.equal(normalizeComfyBase("https://127.0.0.1"), null);
+  assert.equal(normalizeComfyBase("https://169.254.169.254"), null);
+  assert.equal(normalizeComfyBase("https://[::1]"), null);
   assert.equal(normalizeComfyBase("https://comfy.local"), null);
   assert.equal(normalizeComfyBase("https://user:pass@comfy.example.com"), null);
 });
