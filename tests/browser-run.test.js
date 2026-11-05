@@ -7,7 +7,9 @@ const env = {
   BROWSER: {
     quickAction: async (action, options) => {
       assert.equal(action, "markdown");
-      assert.equal(options.url, "https://docs.example.com/guide");\n      assert.ok(Array.isArray(options.rejectRequestPattern));\n      assert.match(options.rejectRequestPattern[0], /docs\\\\\\.example\\\\\\.com/);
+      assert.equal(options.url, "https://docs.example.com/guide");
+      assert.ok(Array.isArray(options.rejectRequestPattern));
+      assert.ok(options.rejectRequestPattern[0].includes("docs\\.example\\.com"));\n      assert.ok(Array.isArray(options.rejectRequestPattern));\n      assert.match(options.rejectRequestPattern[0], /docs\\\\\\.example\\\\\\.com/);
       return new Response(JSON.stringify({ success: true, result: "# Documentação\nConteúdo renderizado." }), {
         status: 200,
         headers: { "content-type": "application/json", "X-Browser-Ms-Used": "825" }
@@ -32,6 +34,7 @@ test("browser inspection requires explicit confirmation and returns bounded Mark
   const result = await inspectBrowserPage({ url: "https://docs.example.com/guide", confirmed: true }, env);
   assert.equal(result.provider, "cloudflare-browser-run");
   assert.equal(result.readOnly, true);
+  assert.equal(result.contentTrust, "untrusted_external_page");
   assert.equal(result.browserMsUsed, 825);
   assert.match(result.markdown, /Conteúdo renderizado/);
 });
