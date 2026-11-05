@@ -72,13 +72,38 @@ export class NashMemory {
       let result = started.checkpoint?.stage === "result_ready" && typeof started.checkpoint.result === "string"
         ? started.checkpoint.result : "";
       if (!result) {
-        if (!this.env.AI || typeof this.env.AI.run !== "function") throw new Error("Workers AI binding unavailable");
-        const response = await this.env.AI.run("@cf/meta/llama-3.2-3b-instruct", {
-          messages: [
-            { role: "system", content: "Você é NASH, um executor de tarefas. Execute a solicitação de forma objetiva, em português brasileiro. Se a tarefa exigir acesso externo, credenciais, ações irreversíveis ou ferramentas não disponíveis, explique a limitação e não finja que executou. Retorne o resultado produzido." },
-            { role: "user", content: started.input },
-          ],
-        });
+        const taskMessages = [
+          { role: "system", content: "Você é NASH, um executor de tarefas. Execute a solicitação de forma objetiva, em português brasileiro. Se a tarefa exigir acesso externo, credenciais, ações irreversíveis ou ferramentas não disponíveis, explique a limitação e não finja que executou. Retorne o resultado produzido." },
+          { role: "user", content: started.input },
+        ];
+        let response;
+        try {
+          if (!this.env.AI || typeof this.env.AI.run !== "function") throw new Error("Workers AI binding unavailable");
+          response = await this.env.AI.run("@cf/meta/llama-3.2-3b-instruct", { messages: taskMessages });
+        } catch (primaryError) {
+          const dailyQuota = /daily free allocation|neurons.*allocation|quota.*exceeded/i.test(String(primaryError?.message || primaryError || ""));
+          if (!dailyQuota || typeof this.env.OPENROUTER_API_KEY !== "string" || !this.env.OPENROUTER_API_KEY) throw primaryError;
+          const fallbackResponse = await fetch("https://openrouter.ai/api/v1/chat/completions", {
+            method: "POST",
+            headers: {
+              "content-type": "application/json",
+              authorization: "Bearer " + this.env.OPENROUTER_API_KEY,
+              "x-title": "NASH Personal AI",
+            },
+            body: JSON.stringify({
+              model: "openrouter/free",
+              messages: taskMessages,
+              max_tokens: 900,
+              stream: false,
+            }),
+            signal: AbortSignal.timeout(45000),
+          });
+          if (!fallbackResponse.ok) throw new Error("OpenRouter free fallback unavailable (HTTP " + fallbackResponse.status + ")");
+          const fallbackData = await fallbackResponse.json();
+          const fallbackText = fallbackData?.choices?.[0]?.message?.content;
+          if (typeof fallbackText !== "string" || !fallbackText.trim()) throw new Error("OpenRouter free fallback returned no text");
+          response = { response: fallbackText.trim(), provider: "openrouter", model: "openrouter/free" };
+        }
         const generated = typeof response?.response === "string" ? response.response.trim() : "";
         if (!generated) throw new Error("Workers AI returned no text result");
         result = redactSecrets(generated).slice(0, 6000);
