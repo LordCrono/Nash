@@ -137,3 +137,29 @@ Uma capacidade só está pronta quando:
 - preview e download funcionam no iPhone;
 - o teste automatizado e o smoke test real passam;
 - a dependência e eventual custo estão transparentes.
+
+
+## NASH SWARM — orquestração coletiva
+
+O SWARM é um modo de execução do NASH Core, não um aplicativo separado. O usuário envia um pedido por texto ou voz; a entrada de voz é convertida em texto pelo navegador e segue o mesmo contrato do chat.
+
+### Fluxo
+1. Validar sessão, origem, tamanho e conteúdo do pedido.
+2. Consultar o Capability Registry e selecionar apenas agentes realmente configurados.
+3. Executar em paralelo os agentes disponíveis (Workers AI, OpenAI, Anthropic, Gemini e DeepSeek), cada um com o mesmo pedido e contexto de memória.
+4. Reunir resultados, registrar falhas parciais e pedir ao coordenador para sintetizar uma entrega única.
+5. Arquivar a conversa e retornar a lista de agentes, modelos e estados; nunca ocultar falhas ou afirmar que um agente indisponível participou.
+
+### Regras de execução
+- O SWARM usa somente provedores com credenciais configuradas; ausência de credencial não é mascarada.
+- Workers AI pode atuar como agente e coordenador de síntese. Sem coordenador, o sistema apresenta as respostas individuais em vez de inventar uma síntese.
+- Execução paralela tem timeout e limite de saída por agente. Operações externas, pagas ou irreversíveis exigem confirmação específica antes de serem executadas.
+- O modo atual é uma primeira versão funcional de consulta/síntese multiagente. Ainda não equivale a execução autônoma de pipelines multimodais; imagem, vídeo, movimento, áudio e tarefas de código precisam ser conectados ao Workflow Engine por contratos próprios e testes end-to-end.
+- Estados devem indicar agentes concluídos, falhos e indisponíveis; um resultado parcial nunca é rotulado como conclusão total.
+
+### Critérios de aceite
+- Um pedido chega pelo campo único do chat e pode ser ditado por voz.
+- Mais de um agente configurado executa em paralelo.
+- A resposta informa os participantes reais e falhas parciais.
+- A síntese não inventa consenso nem execução de ferramentas.
+- Testes cobrem autenticação, execução paralela, falha de provedor, ausência de provedores e arquivamento.
