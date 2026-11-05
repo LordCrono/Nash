@@ -356,7 +356,16 @@ async function runNashAgent(messages, env, systemPrompt, provider, options = {})
       body: JSON.stringify({ run: { ...result, output: compact(result.output), ...(checkpoints.length ? { checkpoints: checkpoints.slice(-6) } : {}) } }),
     });
     if (!stored.ok) return { status: "failed", error: "A execução terminou, mas o resultado não foi confirmado no histórico." };
-    return { ...result, output: compact(result.output), ...(checkpoints.length ? { checkpoints: checkpoints.slice(-6) } : {}), persistence: { saved: true } };
+    const latestCheckpoint = checkpoints.at(-1);
+    return {
+      ...result,
+      output: compact(result.output),
+      ...(checkpoints.length ? {
+        checkpointCount: checkpoints.length,
+        latestCheckpoint: latestCheckpoint ? { sequence: latestCheckpoint.sequence, stage: latestCheckpoint.stage, stepIndex: latestCheckpoint.stepIndex, status: latestCheckpoint.status } : null,
+      } : {}),
+      persistence: { saved: true },
+    };
   };
 
   try {
