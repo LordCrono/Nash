@@ -615,8 +615,22 @@ document.addEventListener("DOMContentLoaded", () => {
     }
     if (!active && geminiImageConfirm) geminiImageConfirm.checked = false;
   }
-  if (imageEngineSelect) imageEngineSelect.addEventListener("change", updateGeminiImageOptions);
-  if (geminiImageSize) geminiImageSize.addEventListener("change", updateGeminiImageOptions);
+  const geminiImageAspect = byId("gemini-image-aspect");
+  if (imageEngineSelect) imageEngineSelect.addEventListener("change", () => {
+    if (geminiImageConfirm) geminiImageConfirm.checked = false;
+    updateGeminiImageOptions();
+  });
+  if (geminiImageSize) geminiImageSize.addEventListener("change", () => {
+    if (geminiImageConfirm) geminiImageConfirm.checked = false;
+    updateGeminiImageOptions();
+  });
+  if (geminiImageAspect) geminiImageAspect.addEventListener("change", () => {
+    if (geminiImageConfirm) geminiImageConfirm.checked = false;
+  });
+  const geminiImagePrompt = byId("image-prompt");
+  if (geminiImagePrompt) geminiImagePrompt.addEventListener("input", () => {
+    if (imageEngineSelect?.value === "gemini-image" && geminiImageConfirm) geminiImageConfirm.checked = false;
+  });
   updateGeminiImageOptions();
 
   const imageForm = byId("image-form");
@@ -1216,7 +1230,10 @@ document.addEventListener("DOMContentLoaded", () => {
       status.textContent = result.status === "completed" ? "Execução concluída. O histórico registra o resultado e metadados." : "Execução não concluída: " + (result.error?.message || result.status);
       await loadToolRuns();
     } catch (error) { status.textContent = error.message || "Falha ao executar ferramenta."; }
-    finally { button.disabled = false; }
+    finally {
+      if (toolId === "image.generate.gemini" && byId("tool-execute-confirm")) byId("tool-execute-confirm").checked = false;
+      button.disabled = false;
+    }
   }
 
   const toolExecuteButton = byId("tool-execute-button");
