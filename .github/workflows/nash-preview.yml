@@ -24,12 +24,13 @@ permissions:
   contents: read
 
 concurrency:
-  group: nash-preview-${{ github.ref }}
+  group: nash-preview-notifications-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
   preview:
     name: Deploy isolated Cloudflare Preview
+    timeout-minutes: 10
     runs-on: ubuntu-latest
     steps:
       - name: Check out NASH
@@ -59,7 +60,7 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
-          npx wrangler preview --config wrangler.jsonc --name nash-preview-mcp --worker-name nash --ignore-base-config --json | tee preview-output.json
+          npx wrangler preview --config wrangler.jsonc --name nash-preview-notifications --worker-name nash-notifications --ignore-base-config --json | tee preview-output.json
           PREVIEW_URL="$(grep -Eo 'https://[A-Za-z0-9.-]+\.workers\.dev' preview-output.json | head -n 1 || true)"
           echo "NASH_PREVIEW_URL=$PREVIEW_URL" >> "$GITHUB_ENV"
           if [ -z "$PREVIEW_URL" ]; then
@@ -71,7 +72,7 @@ jobs:
             echo
             echo "Preview URL: $PREVIEW_URL"
             echo
-            echo "Worker: nash · Preview: nash-preview-mcp"
+            echo "Worker: nash · Preview: nash-preview-notifications"
             echo "Branch: $GITHUB_REF_NAME"
           } >> "$GITHUB_STEP_SUMMARY"
 
@@ -107,7 +108,7 @@ jobs:
             local secret_name="$1"
             local secret_value="$2"
             local output
-            output="$(printf '%s' "$secret_value" | npx wrangler preview secret put "$secret_name" --name nash-preview-mcp --worker-name nash --config wrangler.jsonc 2>&1)"
+            output="$(printf '%s' "$secret_value" | npx wrangler preview secret put "$secret_name" --name nash-preview-notifications --worker-name nash-notifications --config wrangler.jsonc 2>&1)"
             printf '%s\n' "$output"
             local deployed_url
             deployed_url="$(printf '%s\n' "$output" | grep -Eo 'https://[A-Za-z0-9.-]+\.workers\.dev' | tail -n 1 || true)"
