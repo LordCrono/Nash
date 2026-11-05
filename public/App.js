@@ -1485,6 +1485,49 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 
 
+  const backgroundEvolutionToggle = byId("background-evolution-toggle");
+  const backgroundEvolutionStatus = byId("background-evolution-status");
+  async function loadBackgroundEvolution() {
+    if (!backgroundEvolutionToggle || !backgroundEvolutionStatus) return;
+    try {
+      const response = await fetch("/api/evolution/autonomy", { credentials: "same-origin" });
+      const data = await response.json();
+      if (response.status === 401) { showLogin("Sua sessão expirou. Entre novamente."); return; }
+      if (!response.ok) throw new Error(data.error || "Não foi possível consultar a evolução em segundo plano.");
+      backgroundEvolutionToggle.textContent = data.enabled ? "Desativar estudo diário" : "Ativar estudo diário gratuito";
+      const last = data.lastCompletedAt ? " Último ciclo concluído: " + new Date(data.lastCompletedAt).toLocaleString("pt-BR") + "." : "";
+      const next = data.nextRunAt ? " Próximo ciclo previsto: " + new Date(data.nextRunAt).toLocaleString("pt-BR") + "." : "";
+      const issue = data.lastError ? " Bloqueio: " + data.lastError : "";
+      backgroundEvolutionStatus.textContent = (data.enabled ? "Ativo · " + (data.status || "agendado") + "." : "Desativado.") + last + next + issue;
+    } catch (error) {
+      backgroundEvolutionStatus.textContent = error.message || "Estado da evolução em segundo plano indisponível.";
+    }
+  }
+  if (backgroundEvolutionToggle) {
+    backgroundEvolutionToggle.addEventListener("click", async () => {
+      backgroundEvolutionToggle.disabled = true;
+      try {
+        const currentResponse = await fetch("/api/evolution/autonomy", { credentials: "same-origin" });
+        const current = await currentResponse.json();
+        if (!currentResponse.ok) throw new Error(current.error || "Não foi possível ler a configuração atual.");
+        const response = await fetch("/api/evolution/autonomy", {
+          method: "POST", credentials: "same-origin",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ enabled: !current.enabled, expectedVersion: current.version }),
+        });
+        const data = await response.json();
+        if (response.status === 401) { showLogin("Sua sessão expirou. Entre novamente."); return; }
+        if (!response.ok) throw new Error(data.error || "Não foi possível alterar a evolução em segundo plano.");
+        await loadBackgroundEvolution();
+      } catch (error) {
+        backgroundEvolutionStatus.textContent = error.message || "Falha ao alterar a evolução em segundo plano.";
+      } finally {
+        backgroundEvolutionToggle.disabled = false;
+      }
+    });
+    loadBackgroundEvolution();
+  }
+
   const proposeButton = byId("evolver-propose");
   const goalInput = byId("evolver-goal");
   const applyButton = byId("evolver-apply");
