@@ -4,6 +4,32 @@ document.addEventListener("DOMContentLoaded", () => {
   const appContent = byId("app-content"), loginError = byId("login-error"), logout = byId("logout-button");
   const form = byId("chat-form"), input = byId("user-input"), messages = byId("messages");
   const notice = document.querySelector(".notice");
+
+  // Primary navigation: keep every major destination reachable on mobile and desktop.
+  const primaryNav = document.querySelector(".primary-nav");
+  if (primaryNav) {
+    primaryNav.addEventListener("click", event => {
+      const link = event.target.closest("a[data-nash-target]");
+      if (!link) return;
+      const target = byId(link.dataset.nashTarget);
+      if (!target) return;
+      const containingDetails = target.closest("details");
+      if (containingDetails) containingDetails.open = true;
+      primaryNav.querySelectorAll("a[data-nash-target]").forEach(item => {
+        item.removeAttribute("aria-current");
+      });
+      link.setAttribute("aria-current", "page");
+      const destination = target.matches("details") ? target.querySelector("summary") : target;
+      event.preventDefault();
+      if (destination) {
+        destination.scrollIntoView({ behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" });
+        if (destination.matches("h1,h2,h3,summary")) {
+          if (!destination.hasAttribute("tabindex")) destination.setAttribute("tabindex", "-1");
+          destination.focus({ preventScroll: true });
+        }
+      }
+    });
+  }
   const voiceInputButton = byId("voice-input");
   const voiceToggleButton = byId("voice-toggle");
   const voiceStatus = byId("voice-status");

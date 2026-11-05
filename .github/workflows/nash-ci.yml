@@ -12,6 +12,7 @@ on:
       - feat/nash-comfyui-higgsfield-bridge-v1
       - feat/nash-comfyui-higgsfield-final-v1
       - integration/nash-iphone-test-v1
+      - feat/nash-interface-polish-v1
       - "nash/evolution/**"
   pull_request:
     branches:
