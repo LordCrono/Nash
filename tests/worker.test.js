@@ -1200,3 +1200,35 @@ test("durable task ledger rejects stale writes, invalid client state changes, se
   assert.equal(cancelled.status, 200);
   assert.equal((await cancelled.json()).jobs[0].status, "cancelled");
 });
+
+
+test("durable task runner records a retry and completes on the next attempt", async () => {
+  let attempts = 0;
+  const ai = { async run() {
+    attempts += 1;
+    if (attempts === 1) throw new Error("temporary provider interruption");
+    return { response: "Resultado após retomada." };
+  } };
+  const binding = memoryBinding("", { AI: ai });
+  const taskEnv = { ...env, AI: ai, NASH_MEMORY: binding };
+  const cookie = await login(taskEnv);
+  const created = await worker.fetch(req("/api/jobs", {
+    method: "POST",
+    headers: { origin: "https://nash.example", cookie, "content-type": "application/json" },
+    body: JSON.stringify({ expectedVersion: 0, task: { title: "Tarefa resiliente", input: "Produzir um resumo." } }),
+  }), taskEnv);
+  assert.equal(created.status, 200);
+
+  await binding.alarm();
+  const afterFailure = await worker.fetch(req("/api/jobs", { headers: { cookie } }), taskEnv);
+  const retryRecord = await afterFailure.json();
+  assert.equal(retryRecord.jobs[0].status, "retrying");
+  assert.equal(retryRecord.jobs[0].attempts, 1);
+
+  await binding.alarm();
+  const afterRetry = await worker.fetch(req("/api/jobs", { headers: { cookie } }), taskEnv);
+  const completed = await afterRetry.json();
+  assert.equal(completed.jobs[0].status, "completed");
+  assert.equal(completed.jobs[0].result, "Resultado após retomada.");
+  assert.equal(completed.jobs[0].attempts, 1);
+});
