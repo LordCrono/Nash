@@ -363,16 +363,35 @@ export default {
         const clientIp = request.headers.get("CF-Connecting-IP") || "unknown";
         const limit = await env.LOGIN_RATE_LIMITER.limit({ key: "nash-tool-dispatch:" + clientIp });
         if (!limit.success) return json({ error: "Muitas execuções de ferramentas. Aguarde um minuto." }, 429);
-        const parsed = await readJson(request, 60000);
-        if (parsed.response) return parsed.response;
+        let parsedValue;
+        let assetBytes = null;
+        const requestType = request.headers.get("content-type") || "";
+        if (requestType.toLowerCase().startsWith("multipart/form-data")) {
+          const declaredLength = Number(request.headers.get("content-length") || 0);
+          if (declaredLength > ASSET_LIMIT_BYTES + 65536) return json({ error: "Arquivo acima do limite de 25 MB." }, 413);
+          const form = await request.formData();
+          const file = form.get("file");
+          if (!file || typeof file.arrayBuffer !== "function" || !Number.isFinite(file.size) || file.size < 1 || file.size > ASSET_LIMIT_BYTES) {
+            return json({ error: "Selecione um arquivo válido de até 25 MB." }, 413);
+          }
+          const name = normalizeAssetName(String(form.get("name") || file.name || ""));
+          const mimeType = normalizeAssetMime(String(form.get("mimeType") || file.type || ""));
+          if (!name || !mimeType) return json({ error: "Nome ou tipo de arquivo não permitido." }, 400);
+          assetBytes = new Uint8Array(await file.arrayBuffer());
+          parsedValue = { toolId: "library.upload", input: { name, mimeType } };
+        } else {
+          const parsed = await readJson(request, 60000);
+          if (parsed.response) return parsed.response;
+          parsedValue = parsed.value;
+        }
         const registry = buildToolRegistry(env);
-        const tool = registry.tools.find(item => item.id === parsed.value?.toolId);
+        const tool = registry.tools.find(item => item.id === parsedValue?.toolId);
         if (!tool) return json({ error: "Ferramenta não encontrada no registro." }, 404);
         if (tool.availability === "blocked") return json({ error: "A ferramenta está bloqueada pela configuração atual.", toolId: tool.id, availability: tool.availability }, 503);
         const runId = crypto.randomUUID();
         const startedAt = new Date().toISOString();
         const initialRecord = {
-          contractVersion: 1, runId, toolId: parsed.value?.toolId || "unknown",
+          contractVersion: 1, runId, toolId: parsedValue?.toolId || "unknown",
           status: "running", output: null, error: null,
           timestamps: { startedAt, completedAt: null },
         };
@@ -400,13 +419,13 @@ export default {
           if (!saved.ok) throw new Error("Mission checkpoint could not be persisted");
         };
         let primaryDispatchIdUsed = false;
-        const result = await dispatchTool(parsed.value, {
+        const result = await dispatchTool(parsedValue, {
           env, buildNashPlan, probeComputePlan,
           createId: () => {
             if (!primaryDispatchIdUsed) { primaryDispatchIdUsed = true; return runId; }
             return crypto.randomUUID();
           },
-          onCheckpoint: persistCheckpoint,
+          onCheckpoint: persistCheckpoint, assetBytes,
         });
         const compact = value => {
           if (typeof value === "string") return value.length > 1200 ? value.slice(0, 1200) + "…" : value;
