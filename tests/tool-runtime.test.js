@@ -307,6 +307,43 @@ test("mission.resume rechecks a pending status step without replaying completed 
 });
 
 
+test("mission.resume reports an already completed mission without rejecting or replaying it", async () => {
+  const runId = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee";
+  const completedRun = {
+    runId,
+    toolId: "mission.run",
+    status: "completed",
+    input: { steps: [
+      { toolId: "core.plan", input: { command: "first completed step" } },
+      { toolId: "delta.plan", input: { mode: "direct", objective: "second completed step" } },
+    ] },
+    timestamps: { startedAt: new Date().toISOString() },
+    checkpoints: [
+      { stage: "step_finished", stepIndex: 0, toolId: "core.plan", status: "completed", result: { first: true } },
+      { stage: "step_finished", stepIndex: 1, toolId: "delta.plan", status: "completed", result: { second: true } },
+    ],
+  };
+  const env = {
+    NASH_MEMORY: {
+      idFromName: () => "nash-owner-memory",
+      get: () => ({
+        fetch: async () => new Response(JSON.stringify({ runs: [completedRun] }), {
+          status: 200, headers: { "content-type": "application/json" },
+        }),
+      }),
+    },
+  };
+  let executionCalls = 0;
+  const result = await dispatchTool(
+    { toolId: "mission.resume", input: { runId } },
+    { env, buildNashPlan: () => { executionCalls += 1; return {}; }, probeComputePlan: async () => ({}) },
+  );
+  assert.equal(result.status, "completed");
+  assert.equal(result.output.completed, true);
+  assert.equal(result.output.resumedFromStep, 2);
+  assert.equal(executionCalls, 0, "completed steps must never be replayed");
+});
+
 test("mission.resume follows continuation records and preserves progress across repeated resumptions", async () => {
   const originalFetch = globalThis.fetch;
   const rootRunId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
