@@ -203,4 +203,4 @@ Implementação em `feat/nash-persistent-notifications-v1`, derivada do estado d
 - Central visual na PWA com contador, atualização, leitura de alertas e permissão explícita para Notification API.
 - Polling de 30 segundos enquanto o app está aberto. Web Push com o app fechado permanece pendente e não foi simulado.
 - Catálogo atualizado: 46 implementadas aguardando validação em runtime, 28 parciais, 5 não implementadas, 0 sem auditoria.
-- Testes e Preview ainda aguardam execução pelo GitHub Actions.
+- CI: 337/337 testes aprovados, 0 falhas. Preview isolado: smoke test passou, incluindo leitura e marcação de notificações como lidas. Run: https://github.com/LordCrono/Nash/actions/runs/42107397758. URL: https://10f1a931-nash-notifications.craftg131.workers.dev.
