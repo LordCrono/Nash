@@ -35,8 +35,14 @@ export class NashMemory {
 
   async alarm() {
     const current = await this.ctx.storage.get(JOBS_KEY) || { jobs: [], version: 0, updatedAt: null };
-    const index = current.jobs.findIndex(job => ["queued", "retrying", "checkpointed"].includes(job.status));
-    if (index < 0) return;
+    const now = Date.now();
+    const index = current.jobs.findIndex(job => ["queued", "retrying", "checkpointed"].includes(job.status) ||
+      (job.status === "running" && Number.isFinite(job.leaseUntil) && job.leaseUntil <= now));
+    if (index < 0) {
+      const active = current.jobs.find(job => job.status === "running" && Number.isFinite(job.leaseUntil));
+      if (active) await this.ctx.storage.setAlarm(active.leaseUntil);
+      return;
+    }
     const job = current.jobs[index];
     const started = await this.ctx.storage.transaction(async transaction => {
       const record = await transaction.get(JOBS_KEY) || { jobs: [], version: 0, updatedAt: null };
@@ -46,6 +52,7 @@ export class NashMemory {
         ...item,
         status: "running",
         checkpoint: { stage: "started", resumed: Boolean(item.checkpoint), startedAt: new Date().toISOString() },
+        leaseUntil: Date.now() + 120000,
         error: null,
         updatedAt: new Date().toISOString(),
       } : item);
@@ -54,6 +61,7 @@ export class NashMemory {
       return jobs.find(item => item.id === job.id);
     });
     if (!started) return;
+    await this.ctx.storage.setAlarm(started.leaseUntil);
 
     try {
       if (!this.env.AI || typeof this.env.AI.run !== "function") throw new Error("Workers AI binding unavailable");
@@ -67,10 +75,13 @@ export class NashMemory {
       if (!result) throw new Error("Workers AI returned no text result");
       await this.ctx.storage.transaction(async transaction => {
         const record = await transaction.get(JOBS_KEY) || { jobs: [], version: 0, updatedAt: null };
+        const currentJob = record.jobs.find(item => item.id === job.id);
+        if (!currentJob || currentJob.status !== "running") return;
         const jobs = record.jobs.map(item => item.id === job.id ? {
           ...item,
           status: "completed",
-          result: result.slice(0, 6000),
+          result: redactSecrets(result).slice(0, 6000),
+          leaseUntil: null,
           error: null,
           checkpoint: { stage: "completed", completedAt: new Date().toISOString() },
           updatedAt: new Date().toISOString(),
@@ -88,6 +99,7 @@ export class NashMemory {
           ...item,
           status: retry ? "retrying" : "failed",
           attempts,
+          leaseUntil: null,
           error: retry ? "Falha temporária no executor; nova tentativa agendada." : "Executor indisponível após três tentativas.",
           checkpoint: { stage: retry ? "retry_scheduled" : "failed", attempts, failedAt: new Date().toISOString() },
           updatedAt: new Date().toISOString(),
