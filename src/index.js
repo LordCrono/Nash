@@ -91,7 +91,7 @@ async function runNashSwarm(messages, env, systemPrompt) {
   if (env.AI) participants.unshift("cloudflare");
   if (!participants.length) return { error: "Nenhum motor está conectado ao NASH SWARM. Configure pelo menos um provedor ou Workers AI.", status: 503 };
 
-  const taskPrompt = systemPrompt + "\\n\\nVocê é um agente especialista trabalhando em paralelo no NASH SWARM. Produza uma análise independente, objetiva e útil para o pedido do usuário. Não finja ter executado ações externas. Identifique incertezas e dependências.";
+  const taskPrompt = systemPrompt + "\n\nVocê é um agente especialista trabalhando em paralelo no NASH SWARM. Produza uma análise independente, objetiva e útil para o pedido do usuário. Não finja ter executado ações externas. Identifique incertezas e dependências.";
   const settled = await Promise.allSettled(participants.map(async provider => {
     if (provider === "cloudflare") {
       const result = await env.AI.run(MODEL, {
@@ -116,15 +116,15 @@ async function runNashSwarm(messages, env, systemPrompt) {
     const synthesis = await env.AI.run(MODEL, {
       messages: [
         { role: "system", content: "Você é o coordenador do NASH SWARM. Consolide as respostas independentes em uma única entrega em português brasileiro. Elimine repetições, destaque divergências, não invente consenso e diferencie recomendações de ações realmente executadas." },
-        { role: "user", content: "PEDIDO ORIGINAL:\\n" + messages.at(-1).content + "\\n\\nANÁLISES DOS AGENTES:\\n" + completed.map(agent => "[" + agent.provider + "]\\n" + agent.answer).join("\\n\\n") },
+        { role: "user", content: "PEDIDO ORIGINAL:\n" + messages.at(-1).content + "\n\nANÁLISES DOS AGENTES:\n" + completed.map(agent => "[" + agent.provider + "]\n" + agent.answer).join("\n\n") },
       ],
       max_tokens: 1200,
     });
     answer = typeof synthesis?.response === "string" ? synthesis.response.trim() : "";
   }
   if (!answer) {
-    answer = completed.map(agent => "### " + agent.provider + "\\n" + agent.answer).join("\\n\\n");
-    if (completed.length > 1) answer = "O coordenador de síntese não está disponível; seguem as respostas independentes dos agentes.\\n\\n" + answer;
+    answer = completed.map(agent => "### " + agent.provider + "\n" + agent.answer).join("\n\n");
+    if (completed.length > 1) answer = "O coordenador de síntese não está disponível; seguem as respostas independentes dos agentes.\n\n" + answer;
   }
   return { answer, model: "NASH SWARM", agents, partial: completed.length !== participants.length };
 }
