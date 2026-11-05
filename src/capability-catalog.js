@@ -143,18 +143,63 @@ export const NASH_CAPABILITY_CATALOG = groups.flatMap(group =>
   }))
 ).map((item, index) => ({ ...item, number: index + 1 }));
 
+const CAPABILITY_EVIDENCE = {
+  "intelligence.01": { code: ["src/index.js", "src/agent-orchestrator.js"], tests: ["tests/agent-integration.test.js"], note: "Chat com seleção, execução e retorno de ferramentas." },
+  "intelligence.03": { code: ["src/inference.js"], tests: ["tests/worker.test.js"], note: "Adaptadores e testes de provedores; credenciais e disponibilidade variam por ambiente." },
+  "intelligence.04": { code: ["src/inference.js", "src/index.js"], tests: ["tests/worker.test.js"], note: "Roteamento e failover exercitados com provedores simulados." },
+  "intelligence.10": { code: ["src/index.js", "src/agent-orchestrator.js"], tests: ["tests/agent-integration.test.js", "tests/worker.test.js"], note: "Conselho SWARM e síntese estruturada com execução segura de ferramentas." },
+  "memory-autonomy.01": { code: ["src/memory.js", "src/index.js"], tests: ["tests/agent-integration.test.js"], note: "Persistência de conversas, execuções e checkpoints testada com armazenamento simulado." },
+  "memory-autonomy.06": { code: ["src/tool-runtime.js", "src/agent-orchestrator.js"], tests: ["tests/agent-integration.test.js"], note: "Executor de ferramentas e missões com retorno de resultados." },
+  "memory-autonomy.09": { code: ["src/tool-runtime.js", "src/index.js"], tests: ["tests/agent-integration.test.js"], note: "Checkpoints persistentes e retomada de missão após falha transitória." },
+  "memory-autonomy.10": { code: ["src/core.js", "src/force-delta.js"], tests: ["tests/agent-integration.test.js", "tests/force-delta.test.js"], note: "Planejamento de comandos e planos Delta diretos, reversos e inversos." },
+  "development.01": { code: ["src/evolver.js", "src/tool-runtime.js"], tests: ["tests/force-delta.test.js"], note: "Auditoria reversa somente leitura de repositório autorizado." },
+  "development.02": { code: ["src/evolver.js", "src/force-delta.js"], tests: ["tests/force-delta.test.js"], note: "Leitura e avaliação estruturada do código do repositório." },
+  "development.09": { code: ["src/tool-registry.js", "src/tool-runtime.js"], tests: ["tests/worker.test.js"], note: "Registro de ferramentas, disponibilidade e despacho por contrato." },
+  "development.12": { code: ["src/agent-orchestrator.js", ".github/workflows/nash-agent-tool-loop.yml"], tests: ["tests/agent-orchestrator.test.js", "tests/force-delta.test.js"], note: "Suíte automatizada executada em CI; não equivale a validação de produção." },
+  "network-integrations.01": { code: ["src/network.js", "src/tool-runtime.js"], tests: ["tests/worker.test.js"], note: "Acesso HTTPS público com allowlist, limites e bloqueio de destinos não autorizados." },
+  "files-productivity.08": { code: ["src/tool-registry.js", "src/tool-runtime.js"], tests: ["tests/worker.test.js"], note: "Biblioteca pessoal conectada por ferramentas de leitura; disponibilidade depende de R2." },
+  "control-automation.04": { code: ["src/tool-runtime.js", "src/index.js"], tests: ["tests/agent-integration.test.js"], note: "Missões de ponta a ponta limitadas, com checkpoints e recuperação de falhas." },
+  "control-automation.05": { code: ["src/agent-orchestrator.js", "src/tool-runtime.js"], tests: ["tests/agent-integration.test.js"], note: "Orquestração multi-ferramenta com validação de subetapas." },
+  "control-automation.06": { code: ["src/tool-runtime.js", "src/agent-orchestrator.js"], tests: ["tests/worker.test.js", "tests/agent-orchestrator.test.js"], note: "Allowlist e bloqueio de ações fora do escopo autônomo." },
+  "delta.01": { code: ["src/force-delta.js", "src/tool-runtime.js", "src/evolver.js"], tests: ["tests/force-delta.test.js", "tests/agent-integration.test.js"], note: "Planejador direto/reverso/inverso e auditoria reversa somente leitura." },
+};
+
 export function getNashCapabilityCatalog() {
+  const capabilities = NASH_CAPABILITY_CATALOG.map(item => {
+    const evidence = CAPABILITY_EVIDENCE[item.id];
+    return evidence ? {
+      ...item,
+      status: "implemented_awaiting_runtime_validation",
+      statusLabel: "Implementada; aguardando validação em runtime",
+      evidenceLevel: "code_and_automated_tests",
+      proofRequired: true,
+      evidence,
+    } : {
+      ...item,
+      status: "needs_audit",
+      statusLabel: "Auditoria pendente",
+      evidenceLevel: "not_audited",
+      proofRequired: true,
+    };
+  });
+  const implementedAwaitingRuntime = capabilities.filter(item => item.status === "implemented_awaiting_runtime_validation").length;
   return {
     version: NASH_CAPABILITY_CATALOG_VERSION,
-    total: NASH_CAPABILITY_CATALOG.length,
+    total: capabilities.length,
+    auditSummary: {
+      implementedAwaitingRuntime,
+      needsAudit: capabilities.length - implementedAwaitingRuntime,
+      liveRuntimeVerified: 0,
+      note: "Nenhuma capacidade recebe status verde sem evidência de execução em ambiente real. Testes automatizados não substituem validação no deployment.",
+    },
     groups: groups.map(group => ({
       id: group.id,
       name: group.name,
       count: group.capabilities.length
     })),
-    capabilities: NASH_CAPABILITY_CATALOG,
+    capabilities,
     policy: {
-      statusMeaning: "needs_audit significa que a capacidade ainda precisa ser auditada no código e validada em execução; não declara implementação concluída.",
+      statusMeaning: "implemented_awaiting_runtime_validation significa que há código e testes automatizados associados, mas ainda falta validação no ambiente implantado. needs_audit significa que a evidência é insuficiente.",
       completionRequires: ["implementation", "execution", "integration", "failureHandling", "verifiedEvidence"],
       forceDelta: {
         centralMethod: true,
@@ -167,7 +212,9 @@ export function getNashCapabilityCatalog() {
 }
 
 export function buildNashCapabilityPrompt() {
-  return "CATÁLOGO OFICIAL NASH (" + NASH_CAPABILITY_CATALOG.length + " capacidades-alvo; não presumir que estão implementadas):\n" +
-    NASH_CAPABILITY_CATALOG.map(item => item.number + ". " + item.name).join("\n") +
-    "\nForça Delta é o método central de engenharia direta, reversa e inversa. Antes de afirmar que uma capacidade existe, verifique seu executor e evidência. Status needs_audit não significa funcional.";
+  const catalog = getNashCapabilityCatalog();
+  return "CATÁLOGO OFICIAL NASH (" + catalog.total + " capacidades-alvo; não presumir que estão implementadas):\n" +
+    catalog.capabilities.map(item => item.number + ". " + item.name + " [" + item.status + "]" +
+      (item.evidence ? " — código/testes: " + item.evidence.code.join(", ") + " | " + item.evidence.tests.join(", ") : "")).join("\n") +
+    "\nForça Delta é o método central de engenharia direta, reversa e inversa. Antes de afirmar que uma capacidade existe, verifique seu executor e evidência. Status implemented_awaiting_runtime_validation ainda não significa validação em produção.";
 }
