@@ -285,9 +285,16 @@ test("mission.resume rechecks a pending status step without replaying completed 
     NASH_MEMORY: {
       idFromName: () => "nash-owner-memory",
       get: () => ({
-        fetch: async () => new Response(JSON.stringify({ runs: [previous] }), {
-          status: 200, headers: { "content-type": "application/json" },
-        }),
+        fetch: async (input, init = {}) => {
+          const path = new URL(input).pathname;
+          if (path === "/tool-runs/lease" && init.method === "POST") return new Response(JSON.stringify({ claimed: true }), { status: 200, headers: { "content-type": "application/json" } });
+          if (path === "/tool-runs/lease" && init.method === "DELETE") return new Response(JSON.stringify({ released: true }), { status: 200, headers: { "content-type": "application/json" } });
+          if (path === "/tool-runs" && !init.method) {
+            historyReads += 1;
+            return new Response(JSON.stringify({ runs: [previous] }), { status: 200, headers: { "content-type": "application/json" } });
+          }
+          return new Response("{}", { status: 404 });
+        },
       }),
     },
   };
@@ -327,9 +334,13 @@ test("mission.resume reports an already completed mission without rejecting or r
     NASH_MEMORY: {
       idFromName: () => "nash-owner-memory",
       get: () => ({
-        fetch: async () => new Response(JSON.stringify({ runs: [completedRun] }), {
-          status: 200, headers: { "content-type": "application/json" },
-        }),
+        fetch: async (input, init = {}) => {
+          const path = new URL(input).pathname;
+          if (path === "/tool-runs/lease" && init.method === "POST") return new Response(JSON.stringify({ claimed: true }), { status: 200, headers: { "content-type": "application/json" } });
+          if (path === "/tool-runs/lease" && init.method === "DELETE") return new Response(JSON.stringify({ released: true }), { status: 200, headers: { "content-type": "application/json" } });
+          if (path === "/tool-runs" && !init.method) return new Response(JSON.stringify({ runs: [completedRun] }), { status: 200, headers: { "content-type": "application/json" } });
+          return new Response("{}", { status: 404 });
+        },
       }),
     },
   };
@@ -403,9 +414,13 @@ test("mission.resume follows continuation records and preserves progress across 
     NASH_MEMORY: {
       idFromName: () => "nash-owner-memory",
       get: () => ({
-        fetch: async () => new Response(JSON.stringify({ runs: [root, continuation, secondContinuation] }), {
-          status: 200, headers: { "content-type": "application/json" },
-        }),
+        fetch: async (input, init = {}) => {
+          const path = new URL(input).pathname;
+          if (path === "/tool-runs/lease" && init.method === "POST") return new Response(JSON.stringify({ claimed: true }), { status: 200, headers: { "content-type": "application/json" } });
+          if (path === "/tool-runs/lease" && init.method === "DELETE") return new Response(JSON.stringify({ released: true }), { status: 200, headers: { "content-type": "application/json" } });
+          if (path === "/tool-runs" && !init.method) return new Response(JSON.stringify({ runs: [root, continuation, secondContinuation] }), { status: 200, headers: { "content-type": "application/json" } });
+          return new Response("{}", { status: 404 });
+        },
       }),
     },
   };
