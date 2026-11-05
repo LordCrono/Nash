@@ -91,12 +91,12 @@ export async function submitComfyWorkflow(env, workflow) {
 }
 
 export async function getComfyHiggsfieldStatus(env) {
-  if (!configured(env)) return { installed: false, seedance25: false, genjutsu: false };
+  if (!configured(env)) return { installed: false, seedance20: false, seedance25: false, genjutsu: false };
   const [textResult, editResult] = await Promise.all([
     comfyRequest(env, "object_info/PRYXComfyUIHiggsfieldTextToVideo", { method: "GET", timeoutMs: 5000 }),
     comfyRequest(env, "object_info/PRYXComfyUIHiggsfieldVideoEdit", { method: "GET", timeoutMs: 5000 }),
   ]);
-  if (textResult.error || editResult.error) return { installed: false, seedance25: false, genjutsu: false };
+  if (textResult.error || editResult.error) return { installed: false, seedance20: false, seedance25: false, genjutsu: false };
   try {
     const textInfo = await textResult.response.json();
     const editInfo = await editResult.response.json();
@@ -104,6 +104,7 @@ export async function getComfyHiggsfieldStatus(env) {
     const editSchema = JSON.stringify(editInfo);
     return {
       installed: Boolean(textInfo?.PRYXComfyUIHiggsfieldTextToVideo && editInfo?.PRYXComfyUIHiggsfieldVideoEdit),
+      seedance20: textSchema.includes("seedance-2-text-to-video"),
       seedance25: textSchema.includes("seedance-2-5-text-to-video"),
       genjutsu: editSchema.includes("higgsfield-genjutsu-motion-transfer-v1-0"),
     };
