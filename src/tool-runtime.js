@@ -1,6 +1,6 @@
 import { buildComfyTxt2ImgWorkflow, getComfyHistory, submitComfyWorkflow } from "./comfyui.js";
 import { transcribeAsset, synthesizeSpeech, createRealtimeVoiceSession } from "./audio.js";
-import { listAssets, readAsset, removeAsset } from "./assets.js";
+import { listAssets, readAsset, removeAsset, putAsset, normalizeAssetName, normalizeAssetMime } from "./assets.js";
 import { googleToolStatus, searchGoogleGmail, searchGoogleDrive } from "./google-tools.js";
 
 const MAX_COMMAND_CHARS = 4000;
@@ -41,6 +41,8 @@ export function validateToolRequest(value) {
     if (typeof input.promptId !== "string" || !/^[a-f0-9-]{16,80}$/i.test(input.promptId)) return { valid: false, error: "video.status exige um promptId válido." };
   } else if (value.toolId === "video.retrieve") {
     if (typeof input.promptId !== "string" || !/^[a-f0-9-]{16,80}$/i.test(input.promptId) || !isRecord(input.file)) return { valid: false, error: "video.retrieve exige promptId e metadados do arquivo." };
+  } else if (value.toolId === "library.upload") {
+    if (!normalizeAssetName(input.name) || !normalizeAssetMime(input.mimeType)) return { valid: false, error: "library.upload exige nome e tipo de arquivo permitidos." };
   } else if (value.toolId === "library.list") {
     if (input.cursor !== undefined && (typeof input.cursor !== "string" || input.cursor.length > 512)) return { valid: false, error: "Cursor da biblioteca inválido." };
   } else if (value.toolId === "library.read" || value.toolId === "library.delete") {
@@ -82,7 +84,7 @@ export function normalizeToolResult({ runId, toolId, status, output = null, erro
   };
 }
 
-export async function dispatchTool(request, { env, buildNashPlan, probeComputePlan, createId = () => crypto.randomUUID(), onCheckpoint = null }) {
+export async function dispatchTool(request, { env, buildNashPlan, probeComputePlan, createId = () => crypto.randomUUID(), onCheckpoint = null, assetBytes = null }) {
   const validation = validateToolRequest(request);
   const runId = createId();
   const startedAt = new Date().toISOString();
@@ -121,6 +123,9 @@ export async function dispatchTool(request, { env, buildNashPlan, probeComputePl
       if (!file) throw new Error("O arquivo não pertence às saídas conhecidas deste workflow.");
       const params = new URLSearchParams({ filename: file.filename, subfolder: file.subfolder, type: file.type });
       output = { executor: "comfyui-video-workflow", promptId: validation.input.promptId, file, downloadPath: "/api/comfyui/output?" + params.toString() };
+    } else if (validation.toolId === "library.upload") {
+      output = await putAsset(env.NASH_R2, assetBytes, { name: validation.input.name, mimeType: validation.input.mimeType });
+      if (output.error) throw new Error(output.error);
     } else if (validation.toolId === "library.list") {
       output = await listAssets(env.NASH_R2, validation.input.cursor);
       if (output.error) throw new Error(output.error);
