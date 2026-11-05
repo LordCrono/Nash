@@ -8,6 +8,8 @@ document.addEventListener("DOMContentLoaded", () => {
   const voiceToggleButton = byId("voice-toggle");
   const voiceStatus = byId("voice-status");
   let voiceEnabled = false;
+  let imageObjectUrl = null;
+  let generatedImageBlob = null;
   let recognition = null;
 
   function speakReply(text) {
@@ -238,14 +240,39 @@ document.addEventListener("DOMContentLoaded", () => {
       if (typeof data.dataUri !== "string" || !data.dataUri.startsWith("data:image/jpeg;base64,")) {
         throw new Error("O servidor não retornou uma imagem válida.");
       }
-      image.src = data.dataUri;
-      download.href = data.dataUri;
+      const imageResponse = await fetch(data.dataUri);
+      if (!imageResponse.ok) throw new Error("Não foi possível preparar o arquivo da imagem.");
+      const imageBlob = await imageResponse.blob();
+      if (!imageBlob.type.startsWith("image/") || !imageBlob.size) throw new Error("O arquivo recebido não é uma imagem válida.");
+      if (imageObjectUrl) URL.revokeObjectURL(imageObjectUrl);
+      generatedImageBlob = imageBlob;
+      imageObjectUrl = URL.createObjectURL(imageBlob);
+      image.src = imageObjectUrl;
+      download.href = imageObjectUrl;
+      download.download = "nash-image.jpg";
       result.hidden = false;
       status.textContent = "Imagem criada com sucesso pelo " + data.model + ". Ela está nesta sessão; baixe para guardar uma cópia.";
     } catch (error) {
       status.textContent = error.message || "Falha ao gerar a imagem. Tente novamente.";
     } finally {
       button.disabled = false;
+    }
+  });
+
+  const imageShareButton = byId("image-share");
+  if (imageShareButton) imageShareButton.addEventListener("click", async () => {
+    if (!generatedImageBlob) return;
+    const file = new File([generatedImageBlob], "nash-image.jpg", { type: generatedImageBlob.type || "image/jpeg" });
+    try {
+      if (navigator.share && navigator.canShare && navigator.canShare({ files: [file] })) {
+        await navigator.share({ files: [file], title: "Imagem criada pelo NASH" });
+        byId("image-status").textContent = "Compartilhamento aberto. No iPhone, escolha Salvar imagem para guardar na Fototeca.";
+      } else if (imageObjectUrl) {
+        window.open(imageObjectUrl, "_blank", "noopener");
+        byId("image-status").textContent = "Imagem aberta em outra aba. Use o menu do navegador para salvar ou compartilhar.";
+      }
+    } catch (error) {
+      if (error.name !== "AbortError") byId("image-status").textContent = "Não foi possível abrir o compartilhamento. Use o botão Baixar imagem.";
     }
   });
 
