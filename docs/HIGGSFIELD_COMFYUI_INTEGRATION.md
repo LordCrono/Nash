@@ -1,0 +1,43 @@
+# NASH + ComfyUI + Higgsfield
+
+## Integração Higgsfield no ComfyUI
+
+O pacote utilizado é [PRYX ComfyUI Higgsfield](https://github.com/PRYX-STUDIO/pryx-comfyui-higgsfield), fixado nesta integração na revisão `e74bbf597f4fe15014f94f472124bf168662b034`. Ele usa a API oficial Higgsfield e carrega o catálogo de modelos, schemas e opções da conta conectada.
+
+Capacidades incluídas pelo pacote:
+- Imagem: geração e edição por modelos disponíveis no catálogo, incluindo SOUL, Recraft, Ideogram, Z-Image, Marketing Studio e outros.
+- Vídeo: texto para vídeo, imagem para vídeo, referências para vídeo, edição e extensão.
+- Movimento: Genjutsu Motion Transfer, Object Swap, Restyle e variantes Light quando disponíveis na conta.
+- Seedance 2.5: texto para vídeo, imagem para vídeo, referência para vídeo, edição e extensão, conforme endpoints ativos no catálogo.
+- Referências multimodais: imagens, vídeos e áudio, com validação de formatos e limites.
+
+A disponibilidade efetiva depende da conta e do catálogo devolvido pela API Higgsfield. O nome no catálogo não garante acesso ou créditos.
+
+## Instalação no ComfyUI
+
+1. Instale ComfyUI 0.35.0 ou superior.
+2. Clone o pacote PRYX em `ComfyUI/custom_nodes/pryx-comfyui-higgsfield`.
+3. Instale `requirements.txt` com o mesmo Python usado pelo ComfyUI.
+4. Reinicie ComfyUI.
+5. Em Settings → PRYX ComfyUI Higgsfield → Credentials, configure a chave API no formato `key-id:key-secret`, ou use `HF_KEY` no ambiente do processo.
+6. Reinicie ComfyUI se a descoberta do catálogo pedir.
+
+A chave da API Higgsfield é independente da conexão Higgsfield usada dentro do ChatGPT. Nunca a coloque no workflow, no navegador, no GitHub ou no chat.
+
+## Segurança de custos
+
+- Os nós de geração começam em `estimate_only`.
+- Confira créditos e valor em USD antes de alterar para `generate`.
+- Use `max_usd` positivo para bloquear estimativas ausentes ou acima do limite.
+- O pacote não repete automaticamente um POST de geração após timeout ambíguo.
+- Estimativa não é recibo final; cobranças reais podem variar conforme o serviço.
+
+## Colab gratuito
+
+O notebook `colab/NASH_ComfyUI_Colab.ipynb` instala ComfyUI e PRYX e permite testar geração interativa pelo próprio notebook. Não crie túnel público nem transforme o runtime gratuito em servidor web: as regras oficiais do Colab proíbem hospedar interfaces/serviços web e usar a VM para contornar esse limite. Consulte a [FAQ oficial do Colab](https://research.google.com/colaboratory/intl/pt-BR/faq.html).
+
+## Conexão ao NASH no iPhone
+
+O Worker do NASH contém um executor ComfyUI autenticado para workflows e o Estúdio de imagens pode selecionar ComfyUI. Para conexão remota, o endpoint precisa ser um gateway HTTPS controlado pelo usuário, com autenticação Bearer, e o Worker precisa receber `COMFYUI_BASE_URL`, `COMFYUI_API_TOKEN` e `COMFYUI_CHECKPOINT` como secrets. O ComfyUI padrão não deve ser exposto diretamente à internet.
+
+O Colab gratuito não é um host válido para esse endpoint. Use um computador/servidor próprio ou um ambiente de computação que permita explicitamente servir a API. A geração Higgsfield é remota; o computador local funciona como orquestrador e não precisa baixar modelos de vídeo.
