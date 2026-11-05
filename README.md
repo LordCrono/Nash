@@ -123,6 +123,11 @@ O catálogo oficial contém 79 capacidades e usa quatro estados distintos:
 | `not_implemented` | Auditoria confirmou que a implementação ainda não existe. |
 | `needs_audit` | Evidência insuficiente; não foi possível concluir a auditoria. |
 
-Na versão 2, a auditoria registra 44 capacidades com código/testes, 29 parciais, 6 explicitamente não implementadas e nenhuma sem auditoria. Nenhuma capacidade é considerada validada em produção sem evidência de runtime.
+Na versão 2, a auditoria registra 46 capacidades com código/testes, 30 parciais, 3 explicitamente não implementadas e nenhuma sem auditoria. As capacidades com código/testes ainda aguardam validação em runtime. Nenhuma capacidade é considerada validada em produção sem evidência de runtime.
 
 A Força Delta permanece como método central de engenharia direta, reversa e inversa. O catálogo não transforma documentação ou presença de arquivos em prova de execução.
+
+
+## Backup e restauração
+
+A rota autenticada `GET /api/backup` exporta os dados persistentes suportados em JSON com checksum SHA-256. A rota `POST /api/backup` valida formato, chaves permitidas e integridade antes de restaurar em transação. O limite atual é 1,5 MB. Credenciais Google não são exportadas. Para segurança, a restauração pausa agendamentos, desativa a evolução autônoma e cancela tarefas que ainda não terminaram, evitando execução inesperada. Guarde o arquivo exportado em local seguro; o backup não é enviado automaticamente ao R2.
