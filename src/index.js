@@ -305,8 +305,12 @@ export default {
           dataUri: "data:image/jpeg;base64," + generated.image,
         });
       } catch (error) {
-        console.error("NASH image generation failed:", error);
-        return json({ error: "Não foi possível gerar a imagem agora. Verifique a disponibilidade e a cota do Workers AI." }, 502);
+        const diagnostic = redactSecrets(String(error?.message || "Falha desconhecida no modelo de imagem")).slice(0, 300);
+        console.error("NASH image generation failed:", diagnostic);
+        return json({
+          error: "Não foi possível gerar a imagem agora. Verifique a disponibilidade e a cota do Workers AI.",
+          diagnostic,
+        }, 502);
       }
     }
 
