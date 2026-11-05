@@ -160,3 +160,38 @@ Este documento mantém o histórico cronológico do desenvolvimento do NASH. Reg
 4. Testar interface e fluxo real em dispositivos.
 5. Manter produção protegida até revisão final.
 
+
+
+## Sessão 007 — Agendamento recorrente e caixa persistente de avisos
+
+**Data:** 05/11/2026
+
+**Atividades**
+- Implementada a capacidade `memory-autonomy.11`: API autenticada para criar/listar/pausar agendamentos recorrentes, com intervalos entre 15 minutos e 30 dias, fila durável e coordenação do Durable Object alarm.
+- Adicionada proteção contra excesso de agendamentos, payloads inválidos e atualizações concorrentes.
+- Implementada a base parcial de `memory-autonomy.12`: caixa de avisos persistente para tarefas concluídas ou falhas definitivas; avisos limitados aos 100 mais recentes; leitura individual e em lote.
+- Criadas rotas autenticadas para consultar e marcar avisos como lidos.
+- Adicionada interface na Central de tarefas, com atualização periódica enquanto o NASH está aberto.
+- Adicionados testes de integração para execução recorrente, criação do aviso de conclusão, leitura do aviso e interface da caixa de entrada.
+- Corrigida a contagem de evidências do catálogo e a expectativa do teste que verificava os estados.
+
+**Testes e resultados**
+- CI no commit `a89d672b21715fc434af875fff20b4a82405b30c`: **331 testes aprovados, 0 falhas**.
+- Workflow de validação da PR: sucesso.
+- Preview deste commit ainda está aguardando execução; não declarar runtime validado nesta etapa.
+
+**Limitações**
+- A caixa de avisos é persistente e consultável no app; ainda não envia Web Push quando o app/navegador está fechado nem usa Notification API nativa.
+- O agendador recorrente passou em testes e em Preview no commit anterior `38afff91`; a validação do Preview com as novas notificações ainda está pendente.
+- PR #48 continua Draft; nenhuma alteração em produção ou merge.
+
+**Estado do catálogo**
+- 45/79 implementadas com código/testes, aguardando validação de runtime.
+- 29/79 parciais.
+- 5/79 auditadas e ainda não implementadas.
+- 0/79 com validação integral de runtime registrada no catálogo.
+
+**Próximos passos**
+1. Concluir o Preview do commit atual e corrigir eventuais falhas.
+2. Completar notificações com push autorizado e teste em dispositivo.
+3. Avançar para a próxima capacidade não implementada: execução sandbox isolada.
