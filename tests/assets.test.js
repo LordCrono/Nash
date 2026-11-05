@@ -53,6 +53,10 @@ test("NASH frontend recovery integration is syntactically valid and wired to the
   assert.match(app, /\/api\/assets/);
   assert.match(html, /id="video-workflow-form"/);
   assert.match(html, /id="realtime-start"/);
+  assert.match(html, /id="google-workspace-title"/);
+  assert.match(app, /\/api\/google\/oauth\/start/);
+  assert.match(app, /\/api\/google\/gmail/);
+  assert.match(app, /\/api\/google\/drive/);
   assert.match(app, /\/api\/voice\/realtime-token/);
   assert.match(app, /RTCPeerConnection/);
   assert.match(app, /\/api\/comfyui\/jobs/);
