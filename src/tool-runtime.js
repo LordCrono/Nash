@@ -85,7 +85,7 @@ export function validateToolRequest(value) {
     if (typeof input.query !== "string" || !input.query.trim() || input.query.length > 300) return { valid: false, error: "A pesquisa Google exige query com até 300 caracteres." };
   } else if (value.toolId === "mission.run") {
     if (!Array.isArray(input.steps) || input.steps.length < 1 || input.steps.length > 8 || input.steps.some(step => !isRecord(step) || typeof step.toolId !== "string" || !isRecord(step.input || {}))) return { valid: false, error: "mission.run exige de 1 a 8 etapas válidas." };
-    const allowed = new Set(["network.fetch", "core.plan", "compute.inspect", "image.generate", "comfyui.generate", "comfyui.status", "voice.realtime", "audio.transcribe", "audio.synthesize", "video.submit", "video.status", "video.retrieve", "library.list", "library.read", "google.status", "google.gmail.search", "google.drive.search"]);
+    const allowed = new Set(["network.fetch", "core.plan", "delta.plan", "delta.audit", "compute.inspect", "image.generate", "comfyui.generate", "comfyui.status", "voice.realtime", "audio.transcribe", "audio.synthesize", "video.submit", "video.status", "video.retrieve", "library.list", "library.read", "google.status", "google.gmail.search", "google.drive.search"]);
     if (input.steps.some(step => !allowed.has(step.toolId))) return { valid: false, error: "A missão contém uma ferramenta não permitida ou ainda não conectada." };
   } else if (value.toolId === "image.generate" || value.toolId === "comfyui.generate") {
     if (typeof input.prompt !== "string" || !input.prompt.trim() || input.prompt.length > 2048) {
