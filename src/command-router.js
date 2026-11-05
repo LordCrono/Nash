@@ -26,7 +26,7 @@ export function getCommandCapability(intent, env = {}) {
     network_fetch: {
       available: Boolean((typeof env.NASH_NETWORK_ALLOWED_HOSTS === "string" && env.NASH_NETWORK_ALLOWED_HOSTS.trim()) ||
         (privateBinding && typeof privateBinding.fetch === "function")),
-      route: "/api/tools/execute",
+      route: "/api/command",
     },
     image_generation: { available: Boolean(env.AI), route: "/api/images/generate" },
     web_search: { available: configured("GEMINI_API_KEY"), route: "/api/chat" },
