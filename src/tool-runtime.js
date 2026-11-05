@@ -307,7 +307,12 @@ export async function dispatchTool(request, { env, buildNashPlan, probeComputePl
         const resolvedInput = resolveMissionReferences(step.input || {}, results);
         const stepResult = await dispatchTool({ toolId: step.toolId, input: resolvedInput }, { env, buildNashPlan, probeComputePlan, createId });
         results.push({ stepIndex: index, ...stepResult });
-        if (typeof onCheckpoint === "function") await onCheckpoint({ stage: "step_finished", stepIndex: index, totalSteps: validation.input.steps.length, toolId: step.toolId, status: stepResult.status, result: stepResult.status === "completed" ? stepResult.output : null, error: stepResult.error });
+        if (typeof onCheckpoint === "function") await onCheckpoint({ stage: "step_finished", stepIndex: index, totalSteps: validation.input.steps.length, toolId: step.toolId, status: stepResult.status, result: ["completed", "pending"].includes(stepResult.status) ? stepResult.output : null, error: stepResult.error });
+        if (stepResult.status === "pending") {
+          dispatchStatus = "pending";
+          output = { completed: false, pending: true, stoppedAt: index, steps: results, reason: "Uma etapa ainda está em execução. A missão pode ser retomada sem reenviar a operação." };
+          break;
+        }
         if (stepResult.status !== "completed") {
           dispatchStatus = "failed";
           output = { completed: false, stoppedAt: index, steps: results, reason: "A missão foi interrompida porque uma etapa não foi concluída." };
@@ -324,7 +329,7 @@ export async function dispatchTool(request, { env, buildNashPlan, probeComputePl
       const previous = history.runs?.find(item => item.runId === validation.input.runId);
       if (!previous || previous.toolId !== "mission.run") throw new Error("A missão original não foi encontrada.");
       const staleRunning = previous.status === "running" && Date.now() - Date.parse(previous.timestamps?.startedAt || "") > 120000;
-      if (previous.status !== "failed" && !staleRunning) throw new Error("Só é possível retomar uma missão falha ou interrompida há mais de 2 minutos.");
+      if (!["failed", "pending"].includes(previous.status) && !staleRunning) throw new Error("Só é possível retomar uma missão pendente, falha ou interrompida há mais de 2 minutos.");
       const originalSteps = previous.input?.steps;
       if (!Array.isArray(originalSteps) || !originalSteps.length || originalSteps.length > 3) throw new Error("O registro original não contém uma missão recuperável.");
       const completed = new Set((previous.checkpoints || [])
