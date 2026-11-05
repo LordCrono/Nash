@@ -19,13 +19,16 @@ test("primary navigation points to real NASH destinations", () => {
 
 test("navigation expands advanced tools before focusing a nested destination", () => {
   assert.ok(app.includes('target.closest("details")'));
+  assert.ok(app.includes('a[data-nash-destination]'));
+  assert.ok(html.includes('class="home-hub"'));
+  assert.ok(html.includes('NASH OS · CENTRAL DE COMANDO'));
   assert.ok(app.includes("containingDetails.open = true"));
   assert.ok(app.includes("aria-current"));
   assert.ok(app.includes("scrollIntoView"));
 });
 
 test("PWA shell cache is versioned with the refreshed UI assets", () => {
-  assert.ok(serviceWorker.includes("nash-shell-v28"));
-  assert.ok(serviceWorker.includes("/style.css?v=nash-tool-multimodal-8"));
-  assert.ok(serviceWorker.includes("/App.js?v=nash-tool-multimodal-8"));
+  assert.ok(serviceWorker.includes("nash-shell-v30"));
+  assert.ok(serviceWorker.includes("/style.css?v=nash-console-ui-1"));
+  assert.ok(serviceWorker.includes("/App.js?v=nash-console-ui-1"));
 });
