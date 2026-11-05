@@ -50,7 +50,7 @@ test("PWA shell cache is versioned so a fresh install receives the updated app s
   const sw = await read("../public/sw.js");
   const html = await read("../public/index.html");
   assert.match(sw, /nash-shell-v13/);
-  assert.match(html, /Olá! Eu sou o <span>NASH\\.<\\/span>/);
+  assert.ok(html.includes("Olá! Eu sou o <span>NASH.</span>"));
   assert.match(html, /Mais opções e ferramentas/);
   assert.match(html, /data-chat-prompt/);
   assert.match(html, /image-studio-panel/);
