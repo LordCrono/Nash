@@ -16,13 +16,14 @@ on:
       - feat/nash-agent-tool-loop
       - feat/nash-audit-catalog-79
       - feat/nash-partial-capabilities-repair
+      - feat/nash-recurring-scheduler-v2
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: nash-preview-multichat
+  group: nash-preview-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -218,7 +219,7 @@ jobs:
           const toolsResponse = await fetch(base + "/api/tools", { headers: { cookie } });
           if (!toolsResponse.ok) throw new Error("Tool registry endpoint failed: " + toolsResponse.status);
           const toolRegistry = await toolsResponse.json();
-          for (const requiredTool of ["network.fetch", "library.writetext", "library.readtext", "library.converttext", "delta.plan", "delta.audit"]) {
+          for (const requiredTool of ["network.fetch", "library.writetext", "library.readtext", "library.converttext", "delta.plan", "delta.audit", "schedules.manage"]) {
             if (!toolRegistry.tools.some(tool => tool.id === requiredTool)) {
               throw new Error("Required NASH execution tool is missing: " + requiredTool);
             }
@@ -239,7 +240,8 @@ jobs:
           if (!catalogResponse.ok) throw new Error("Capability catalog endpoint failed: " + catalogResponse.status);
           const catalog = await catalogResponse.json();
           if (catalog.total !== 79 || catalog.capabilities?.length !== 79 ||
-              !catalog.capabilities.some(item => item.name === "Motor Força Delta")) {
+              !catalog.capabilities.some(item => item.name === "Motor Força Delta") ||
+              catalog.capabilities.find(item => item.id === "memory-autonomy.11")?.status !== "implemented_awaiting_runtime_validation") {
             throw new Error("NASH official 79-capability catalog is incomplete.");
           }
 
@@ -404,6 +406,37 @@ jobs:
           }
           if (!taskCompleted && taskValidation === "passed") throw new Error("Durable task did not complete within 60 seconds.");
 
+          const scheduleList = await fetch(base + "/api/schedules", { headers: { cookie } });
+          if (!scheduleList.ok) throw new Error("Recurring schedule list failed: " + scheduleList.status);
+          const scheduleRecord = await scheduleList.json();
+          if (!Number.isSafeInteger(scheduleRecord.version) || !Array.isArray(scheduleRecord.schedules)) {
+            throw new Error("Recurring schedule store returned an invalid record.");
+          }
+          const scheduleCreate = await fetch(base + "/api/schedules", {
+            method: "POST",
+            headers: { "content-type": "application/json", origin: base, cookie },
+            body: JSON.stringify({
+              expectedVersion: scheduleRecord.version,
+              schedule: { title: "Preview schedule smoke test", input: "Smoke test de tarefa recorrente.", intervalMs: 900000 }
+            })
+          });
+          if (!scheduleCreate.ok) throw new Error("Recurring schedule creation failed: " + scheduleCreate.status);
+          const scheduleCreated = await scheduleCreate.json();
+          const schedule = scheduleCreated.schedules?.at(-1);
+          if (!schedule?.id || schedule.enabled !== true || !schedule.nextRunAt) {
+            throw new Error("Recurring schedule creation returned an invalid record.");
+          }
+          const scheduleDisable = await fetch(base + "/api/schedules", {
+            method: "PATCH",
+            headers: { "content-type": "application/json", origin: base, cookie },
+            body: JSON.stringify({ expectedVersion: scheduleCreated.version, id: schedule.id, enabled: false })
+          });
+          if (!scheduleDisable.ok) throw new Error("Recurring schedule disable failed: " + scheduleDisable.status);
+          const scheduleDisabled = await scheduleDisable.json();
+          if (scheduleDisabled.schedules?.find(item => item.id === schedule.id)?.enabled !== false) {
+            throw new Error("Recurring schedule was not disabled in persistent storage.");
+          }
+
           const memoryResponse = await fetch(sessionBase + "/api/memory", { headers: { cookie } });
           if (!memoryResponse.ok) throw new Error("Durable Object memory read failed: " + memoryResponse.status);
           const memory = await memoryResponse.json();
@@ -436,5 +469,5 @@ jobs:
           const freshMemory = await freshMemoryResponse.json();
           if (!freshMemory.content.includes(marker)) throw new Error("Memory was not recovered in a separate authenticated session.");
 
-          console.log("NASH Preview smoke test passed for available services: health, AI/auth/memory bindings, PWA shell, login, memory write/recovery. FLUX validation: " + fluxValidation + ". SWARM validation: " + swarmValidation + ". Durable task validation: " + taskValidation + ".");
+          console.log("NASH Preview smoke test passed for available services: health, AI/auth/memory bindings, PWA shell, login, memory write/recovery, recurring schedule create/list/disable. FLUX validation: " + fluxValidation + ". SWARM validation: " + swarmValidation + ". Durable task validation: " + taskValidation + ".");
           NODE
