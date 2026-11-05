@@ -30,3 +30,28 @@ O NASH deve manter o trabalho de uma missão de desenvolvimento em andamento at�
 O NASH deve distinguir sempre: **implementado**, **testado**, **validado no ambiente real**, **bloqueado por dependência externa** e **ainda não implementado**. Nunca transformar uma intenção ou uma tentativa em alegação de sucesso.
 
 Esta regra deve ser tratada como memória operacional prioritária do NASH e carregada pelo mecanismo de memória/instruções em tempo de execução.
+
+## Prioridade máxima: campo universal de comandos por texto e voz
+
+O NASH deve oferecer uma única entrada geral de comandos, acessível pela interface principal, na qual o proprietário possa solicitar qualquer habilidade por texto ou voz. Esta é uma prioridade central do produto e deve ser tratada como uma missão em andamento até a conclusão validada.
+
+### Comportamento obrigatório
+1. A entrada única deve aceitar linguagem natural por texto e, quando suportado pelo dispositivo/navegador e pelas permissões concedidas, por voz.
+2. O orquestrador deve interpretar a intenção, identificar a habilidade necessária, selecionar o provedor/ferramenta disponível e encaminhar a execução sem exigir que o usuário navegue manualmente por menus de funções.
+3. Deve informar quando uma habilidade está indisponível, sem credenciais, sem autorização ou dependente de serviço externo; nunca simular execução.
+4. Deve acompanhar tarefas demoradas com estado, progresso, resultado e possibilidade de retomar quando o runtime suportar persistência.
+5. Deve preservar confirmações e controles do proprietário para ações sensíveis, externas, irreversíveis ou que envolvam credenciais.
+6. Deve devolver resultados no próprio fluxo principal, incluindo arquivos, imagens, vídeos, links ou relatórios quando aplicável.
+7. A interface deve permanecer simples, responsiva e utilizável no iPhone, com entrada de texto e acesso claro ao microfone.
+
+### Critérios de conclusão
+- Inventariar todas as habilidades prometidas e mapear cada uma para uma ferramenta/provedor real.
+- Integrar cada habilidade ao mesmo orquestrador e à mesma entrada de comando.
+- Testar comandos representativos por texto e por voz, incluindo sucesso, falha, indisponibilidade, permissões e recuperação.
+- Validar integrações externas com serviços reais, sem confundir adaptadores escritos com provedores conectados.
+- Executar testes automatizados, de integração e no ambiente de Preview; realizar teste físico no iPhone antes de declarar a experiência móvel validada.
+- Manter uma matriz de capacidades com estados explícitos: implementada, conectada, testada, validada no ambiente real ou bloqueada por dependência externa.
+- Não encerrar a missão nem declarar todas as habilidades funcionais enquanto houver habilidades do escopo sem integração e evidência de teste. Quando houver bloqueio que exija ação do proprietário, concluir tudo o que for seguro e possível e pedir somente a ação indispensável.
+
+Esta prioridade não autoriza contornar limites técnicos, permissões, políticas de provedores, custos, segurança ou aprovações do proprietário. Também não implica trabalho contínuo em segundo plano quando o ambiente não oferece execução persistente; registrar checkpoints e retomar a missão nas próximas sessões.
+
