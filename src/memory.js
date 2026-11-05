@@ -85,6 +85,10 @@ export class NashMemory {
         } else {
           primaryError = new Error("Workers AI binding unavailable");
         }
+        if (response && (typeof response.response !== "string" || !response.response.trim())) {
+          primaryError = new Error("Workers AI returned no text");
+          response = null;
+        }
         if (!response) {
           const failureText = String(primaryError?.message || "Workers AI returned no result");
           const canFailover = !this.env.AI || /daily free allocation|neurons.*allocation|quota.*exceeded|429|rate.?limit|temporarily unavailable|timeout|overloaded|5\d\d/i.test(failureText);
