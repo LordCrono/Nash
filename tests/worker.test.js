@@ -2194,3 +2194,41 @@ test("universal command explains exhausted free Workers AI allocation", async ()
   assert.match(data.error, /cota diária gratuita/i);
 });
 
+
+
+test("chat automatically falls back to the free OpenRouter route when Workers AI daily quota is exhausted", async () => {
+  const fallbackEnv = {
+    ...env,
+    OPENROUTER_API_KEY: "test-openrouter-key",
+    AI: { async run() {
+      throw new Error("4006: you have used up your daily free allocation of 10,000 neurons");
+    } },
+  };
+  const cookie = await login(fallbackEnv);
+  const originalFetch = globalThis.fetch;
+  let requestDetails;
+  globalThis.fetch = async (url, init) => {
+    requestDetails = { url: String(url), headers: init.headers, body: JSON.parse(init.body) };
+    return new Response(JSON.stringify({
+      choices: [{ message: { content: "Resposta entregue pelo motor alternativo gratuito." } }],
+    }), { status: 200, headers: { "content-type": "application/json" } });
+  };
+  try {
+    const response = await worker.fetch(req("/api/chat", {
+      method: "POST",
+      headers: { origin: "https://nash.example", cookie, "content-type": "application/json" },
+      body: JSON.stringify({ messages, provider: "cloudflare" }),
+    }), fallbackEnv);
+    assert.equal(response.status, 200);
+    const data = await response.json();
+    assert.equal(data.provider, "openrouter");
+    assert.equal(data.model, "openrouter/free");
+    assert.equal(data.fallback.reason, "daily_quota");
+    assert.equal(data.reply, "Resposta entregue pelo motor alternativo gratuito.");
+    assert.equal(requestDetails.url, "https://openrouter.ai/api/v1/chat/completions");
+    assert.equal(requestDetails.body.model, "openrouter/free");
+    assert.equal(requestDetails.headers.authorization, "Bearer test-openrouter-key");
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
