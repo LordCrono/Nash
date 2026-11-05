@@ -969,6 +969,36 @@ export default {
       }
     }
 
+    if (url.pathname === "/api/backup") {
+      if (!["GET", "POST"].includes(request.method)) return json({ error: "Método não permitido." }, 405);
+      if (!configured(env)) return json({ error: "Autenticação ainda não está configurada neste ambiente." }, 503);
+      if (!(await validSession(request, env.NASH_SESSION_SECRET))) return json({ error: "Sessão expirada. Entre novamente." }, 401);
+      if (request.method !== "GET" && !sameOrigin(request, url)) return json({ error: "Origem não autorizada." }, 403);
+      if (!env.NASH_MEMORY) return json({ error: "O armazenamento persistente não está configurado." }, 503);
+      let body;
+      if (request.method === "POST") {
+        if (!env.LOGIN_RATE_LIMITER) return json({ error: "O controle de frequência não está configurado." }, 503);
+        const clientIp = request.headers.get("CF-Connecting-IP") || "unknown";
+        const limit = await env.LOGIN_RATE_LIMITER.limit({ key: "nash-backup:" + clientIp });
+        if (!limit.success) return json({ error: "Muitas operações de backup. Aguarde um minuto." }, 429);
+        const parsed = await readJson(request, 1500000);
+        if (parsed.response) return parsed.response;
+        body = parsed.value;
+      }
+      try {
+        const stub = await getMemoryStub(env);
+        const response = await stub.fetch("https://nash-memory.internal/backup", {
+          method: request.method,
+          headers: request.method === "POST" ? { "content-type": "application/json" } : undefined,
+          body: request.method === "POST" ? JSON.stringify(body) : undefined,
+        });
+        return json(await response.json(), response.status, request.method === "GET" ? { "content-disposition": 'attachment; filename="nash-backup.json"' } : undefined);
+      } catch (error) {
+        console.error("NASH backup route failed:", error);
+        return json({ error: "Não foi possível criar ou restaurar o backup." }, 502);
+      }
+    }
+
     if (url.pathname === "/api/conversations") {
       if (!["GET", "DELETE"].includes(request.method)) return json({ error: "Método não permitido." }, 405);
       if (!configured(env)) return json({ error: "Autenticação ainda não está configurada neste ambiente." }, 503);
