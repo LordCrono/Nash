@@ -1,4 +1,4 @@
-import { inspectRepository, proposeRepositoryChange, proposeFromSnapshot, applyRepositoryProposal, redactSecrets, evaluateStudyReport } from "./evolver.js";
+import { inspectRepository, proposeRepositoryChange, proposeFromSnapshot, applyRepositoryProposal, runForceDeltaCycle, redactSecrets, evaluateStudyReport } from "./evolver.js";
 import { verifyGitHubActionsToken } from "./github-oidc.js";
 import { dispatchPreviewDeployment } from "./control-plane.js";
 import { classifyFailure, buildRecoveryMission } from "./recovery.js";
@@ -504,6 +504,62 @@ export default {
       });
     }
 
+
+    if (url.pathname === "/api/evolution/force-delta") {
+      if (request.method !== "POST") return json({ error: "Método não permitido." }, 405);
+      if (!sameOrigin(request, url)) return json({ error: "Origem não autorizada." }, 403);
+      if (!configured(env)) return json({ error: "Autenticação ainda não está configurada neste ambiente." }, 503);
+      if (!(await validSession(request, env.NASH_SESSION_SECRET))) return json({ error: "Sessão expirada. Entre novamente." }, 401);
+      if (!env.LOGIN_RATE_LIMITER) return json({ error: "O controle de frequência não está configurado." }, 503);
+      const parsed = await readJson(request, 2048);
+      if (parsed.response) return parsed.response;
+      const goal = typeof parsed.value?.goal === "string" && parsed.value.goal.trim()
+        ? parsed.value.goal.trim()
+        : "Continue avançando na conclusão das 33 capacidades do NASH. Priorize o bloqueio mais importante que possa ser resolvido com uma mudança pequena, verificável e reversível.";
+      if (goal.length > 500 || redactSecrets(goal) !== goal) {
+        return json({ error: "Missão inválida, muito longa ou com possível credencial." }, 400);
+      }
+      const clientIp = request.headers.get("CF-Connecting-IP") || "unknown";
+      const limit = await env.LOGIN_RATE_LIMITER.limit({ key: "nash-force-delta:" + clientIp });
+      if (!limit.success) return json({ error: "Uma missão Força Delta foi iniciada recentemente. Aguarde um minuto." }, 429);
+      const result = await runForceDeltaCycle(env, goal);
+      if (result.error) return json(result, result.status || 502);
+      if (env.NASH_MEMORY) {
+        try {
+          const stub = await getMemoryStub(env);
+          const currentResponse = await stub.fetch("https://nash-memory.internal/study");
+          const current = await currentResponse.json();
+          const summary = [
+            "MÉTODO FORÇA DELTA v" + result.methodVersion,
+            "Objetivo: " + goal,
+            "Status: " + result.status,
+            "Provedor: " + (result.provider || "não informado"),
+            "Revisores: " + (result.reviewers || []).join(", "),
+            "Papéis: " + (result.reviewRoles || []).join(", "),
+            "Branch: " + (result.branch || "não criada"),
+            "PR: " + (result.pullRequest?.url || "não criado"),
+            "Produção alterada: não",
+            "Merge realizado: não",
+            "Evidência: ciclo de proposta e abertura de PR; CI e runtime ainda precisam ser verificados.",
+          ].join("\\n").slice(0, 3000);
+          const saved = await stub.fetch("https://nash-memory.internal/study", {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({
+              expectedVersion: current.version,
+              entry: { title: "Força Delta · " + new Date().toISOString().slice(0, 10), content: redactSecrets(summary), source: "study-engine" },
+            }),
+          });
+          result.journal = { saved: saved.ok };
+        } catch (error) {
+          console.error("NASH Force Delta journal save failed:", error);
+          result.journal = { saved: false };
+        }
+      } else {
+        result.journal = { saved: false, reason: "Memória persistente indisponível neste ambiente." };
+      }
+      return json(result, 200);
+    }
 
     if (url.pathname === "/api/evolution/recover") {
       if (request.method !== "POST") return json({ error: "Método não permitido." }, 405);
