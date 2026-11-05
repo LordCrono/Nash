@@ -43,7 +43,7 @@ export function validateNetworkTarget(rawUrl, env = {}) {
     return { valid: true, scope: "public", url };
   }
   if (privateHosts.has(host) && (isPrivateIPv4(host) || !isIPv4(host)) &&
-      env.NASH_PRIVATE_NETWORK && typeof env.NASH_PRIVATE_NETWORK.fetch === "function") {
+      ((env.NASH_PRIVATE_SERVICE && typeof env.NASH_PRIVATE_SERVICE.fetch === "function") || (env.NASH_PRIVATE_NETWORK && typeof env.NASH_PRIVATE_NETWORK.fetch === "function"))) {
     return { valid: true, scope: "private", url };
   }
   return { valid: false, error: "Destino não autorizado. Cadastre o host exato na allowlist correspondente." };
@@ -86,7 +86,7 @@ export async function fetchAuthorizedNetwork(rawUrl, env = {}) {
   if (!target.valid) return { error: target.error, status: 403 };
   const headers = { accept: "application/json, text/plain, text/html;q=0.8, application/xml;q=0.7" };
   try {
-    const fetcher = target.scope === "private" ? env.NASH_PRIVATE_NETWORK.fetch.bind(env.NASH_PRIVATE_NETWORK) : fetch;
+    const privateBinding = env.NASH_PRIVATE_SERVICE || env.NASH_PRIVATE_NETWORK;\n    const fetcher = target.scope === "private" ? privateBinding.fetch.bind(privateBinding) : fetch;
     const response = await fetcher(target.url.toString(), {
       method: "GET",
       headers,
@@ -122,10 +122,10 @@ export async function fetchAuthorizedNetwork(rawUrl, env = {}) {
 export function networkConfiguration(env = {}) {
   const publicHosts = [...hostList(env.NASH_NETWORK_ALLOWED_HOSTS)];
   const privateHosts = [...hostList(env.NASH_PRIVATE_NETWORK_ALLOWED_HOSTS)];
-  const privateReady = Boolean(env.NASH_PRIVATE_NETWORK && typeof env.NASH_PRIVATE_NETWORK.fetch === "function" && privateHosts.length);
+  const privateBinding = env.NASH_PRIVATE_SERVICE ? "vpc-service" : env.NASH_PRIVATE_NETWORK ? "vpc-network" : null;\n  const privateReady = Boolean(privateBinding && typeof (env.NASH_PRIVATE_SERVICE || env.NASH_PRIVATE_NETWORK).fetch === "function" && privateHosts.length);
   return {
     public: { configured: publicHosts.length > 0, allowedHosts: publicHosts },
-    private: { configured: privateReady, allowedHosts: privateReady ? privateHosts : [] },
+    private: { configured: privateReady, binding: privateReady ? privateBinding : null, allowedHosts: privateReady ? privateHosts : [] },
     limits: { methods: ["GET"], timeoutMs: TIMEOUT_MS, maxResponseBytes: MAX_RESPONSE_BYTES, redirects: "blocked" },
     security: { exactHostAllowlist: true, credentialsInUrl: false, arbitraryPrivateAccess: false },
   };
