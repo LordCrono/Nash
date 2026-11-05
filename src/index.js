@@ -1443,6 +1443,64 @@ export default {
         if (result.error) return json({ error: result.error }, result.status || 502);
         return json({ intent: commandIntent, status: "queued", reply: "Workflow enviado ao ComfyUI. O resultado poderá ser consultado quando a execução terminar.", ...result }, 202);
       }
+      if (commandIntent === "gmail_search" || commandIntent === "drive_search") {
+        const access = await getGoogleAccessToken(env);
+        if (access.error) return json({ intent: commandIntent, status: "blocked_external", error: access.error }, access.status || 503);
+        const isGmail = commandIntent === "gmail_search";
+        let query = classified.command
+          .replace(/^(?:por favor[, ]*)?(?:pesquise|pesquisar|procure|procurar|encontre|encontrar|busque|buscar)\\s+/i, "")
+          .replace(/\\b(?:meus?|minhas?)\\s+(?:e-?mails?|mensagens|arquivos|documentos)\\b/i, "")
+          .replace(/\\b(?:gmail|google drive|drive|e-?mails?)\\b/i, "")
+          .trim();
+        query = query.replace(/^(?:sobre|de|do|da|dos|das|com|contendo|chamado|chamada)\\s+/i, "").trim();
+        if (!query || query.length > 300 || redactSecrets(query) !== query) {
+          return json({ intent: commandIntent, status: "needs_details", reply: isGmail
+            ? "Diga o que devo procurar nos seus e-mails, por exemplo: ‘procure e-mails sobre orçamento’."
+            : "Diga o nome ou assunto do arquivo que devo procurar no Drive." });
+        }
+        try {
+          if (isGmail) {
+            const searchUrl = new URL("https://gmail.googleapis.com/gmail/v1/users/me/messages");
+            searchUrl.search = new URLSearchParams({ q: query, maxResults: "8" }).toString();
+            const searchResponse = await fetch(searchUrl, { headers: { authorization: "Bearer " + access.token }, signal: AbortSignal.timeout(10000) });
+            if (!searchResponse.ok) return json({ error: "Gmail recusou a pesquisa. Verifique a autorização e os scopes." }, 502);
+            const searchData = await searchResponse.json();
+            const messagesFound = await Promise.all((searchData.messages || []).slice(0, 8).map(async item => {
+              const detailUrl = new URL("https://gmail.googleapis.com/gmail/v1/users/me/messages/" + encodeURIComponent(item.id));
+              const params = new URLSearchParams({ format: "metadata" });
+              for (const header of ["Subject", "From", "Date"]) params.append("metadataHeaders", header);
+              detailUrl.search = params.toString();
+              const detail = await fetch(detailUrl, { headers: { authorization: "Bearer " + access.token }, signal: AbortSignal.timeout(10000) });
+              if (!detail.ok) return { snippet: "" };
+              const data = await detail.json();
+              const headers = Object.fromEntries((data.payload?.headers || []).map(header => [String(header.name).toLowerCase(), header.value]));
+              return { subject: headers.subject || "(sem assunto)", from: headers.from || "remetente desconhecido", date: headers.date || "", snippet: String(data.snippet || "").slice(0, 300) };
+            }));
+            const reply = messagesFound.length
+              ? "Encontrei " + messagesFound.length + " e-mail(s):\\n" + messagesFound.map((item, index) => (index + 1) + ". " + item.subject + " — " + item.from + (item.date ? " — " + item.date : "") + (item.snippet ? "\\n   " + item.snippet : "")).join("\\n")
+              : "Não encontrei e-mails para: " + query;
+            return json({ intent: commandIntent, status: "completed", reply, count: searchData.resultSizeEstimate || 0 });
+          }
+          const escapedQuery = query.replace(/\\\\/g, "\\\\\\\\").replace(/'/g, "\\\\'");
+          const driveUrl = new URL("https://www.googleapis.com/drive/v3/files");
+          driveUrl.search = new URLSearchParams({
+            q: "trashed = false and name contains '" + escapedQuery + "'",
+            pageSize: "10",
+            fields: "files(id,name,mimeType,modifiedTime,webViewLink)",
+            orderBy: "modifiedTime desc",
+          }).toString();
+          const driveResponse = await fetch(driveUrl, { headers: { authorization: "Bearer " + access.token }, signal: AbortSignal.timeout(10000) });
+          if (!driveResponse.ok) return json({ error: "Drive recusou a pesquisa. Verifique a autorização e os scopes." }, 502);
+          const driveData = await driveResponse.json();
+          const filesFound = (driveData.files || []).slice(0, 10);
+          const reply = filesFound.length
+            ? "Encontrei " + filesFound.length + " arquivo(s) no Drive:\\n" + filesFound.map((file, index) => (index + 1) + ". " + file.name + (file.modifiedTime ? " — atualizado em " + file.modifiedTime : "") + (file.webViewLink ? "\\n   " + file.webViewLink : "")).join("\\n")
+            : "Não encontrei arquivos com o nome: " + query;
+          return json({ intent: commandIntent, status: "completed", reply, files: filesFound });
+        } catch {
+          return json({ error: "Falha ao consultar Gmail ou Drive." }, 502);
+        }
+      }
       if (commandIntent === "web_search") {
         if (!getCommandCapability(commandIntent, env).available) return json({ intent: commandIntent, status: "blocked_external", error: "Pesquisa web pelo Gemini ainda depende de GEMINI_API_KEY no Preview." }, 503);
         provider = "gemini"; googleSearch = true;
