@@ -116,7 +116,7 @@ test("creative tool dispatch requires explicit ComfyUI confirmation and supports
   assert.match(html, /value="comfyui\.generate"/);
   assert.match(html, /value="comfyui\.status"/);
   assert.match(html, /tool-execute-confirm/);
-  assert.match(app, /toolId === "comfyui\.generate" && !confirmed/);
+  assert.match(app, /\["comfyui\.generate","video\.submit","library\.delete"\]\.includes\(toolId\) && !confirmed/);
   assert.match(app, /toolId === "comfyui\.status"/);
   assert.match(app, /prompt: command\.trim\(\), confirmed: true/);
 });
