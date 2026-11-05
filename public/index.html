@@ -17,7 +17,8 @@
 <body>
   <main class="app">
     <header class="topbar">
-      <div class="brand">NASH<span>.</span></div>
+      <div class="brand" aria-label="NASH">NASH<span>.</span></div>
+      <button id="text-size-toggle" class="text-size-toggle" type="button" aria-pressed="false" aria-label="Aumentar tamanho das letras">A+</button>
       <div class="status"><span class="status-dot"></span>Sistema protegido</div>
     </header>
       <div id="install-hint" class="install-hint" hidden>
@@ -39,16 +40,24 @@
     <div id="app-content" hidden>
       <section class="welcome">
         <div class="orb">N</div>
-        <p class="eyebrow">NASH CORE · VERSÃO 1.0</p>
-        <h1>Uma nova forma<br>de <span>evoluir.</span></h1>
-        <p class="description">Conhecimento, criatividade e tecnologia trabalhando juntos. Este é o começo.</p>
+        <p class="eyebrow">SEU ASSISTENTE PESSOAL</p>
+        <h1>Olá! Eu sou o <span>NASH.</span></h1>
+        <p class="description">Você pode conversar comigo, pedir ajuda ou criar uma imagem. Escreva ou use sua voz.</p>
       </section>
       <section class="chat">
-        <div class="chat-heading"><span>CONVERSA</span><span class="version">NASH 1.0</span></div>
+        <div class="chat-heading"><span>Conversa</span><span class="version">Estou aqui para ajudar</span></div>
         <div id="messages" class="messages" aria-live="polite" aria-relevant="additions">
-          <div class="message nash-message">Olá! Sou o NASH. Agora minha interface está pronta para conversar com o modelo de IA. O que vamos construir hoje?</div>
+          <div class="message nash-message">Olá! 😊 Eu sou o NASH. Pode me perguntar qualquer coisa, pedir uma explicação ou conversar comigo. Como posso ajudar?</div>
         </div>
-        <label class="provider-label" for="ai-provider">Motor de IA</label>
+        <div class="quick-prompts" aria-label="Sugestões de conversa">
+          <button type="button" data-chat-prompt="Explique uma coisa interessante de um jeito bem simples.">💡 Me ensine algo</button>
+          <button type="button" data-chat-prompt="Conte uma história divertida e curta.">📖 Conte uma história</button>
+          <button type="button" data-chat-prompt="Me ajude a organizar minhas tarefas de hoje.">📅 Me ajude a planejar</button>
+        </div>
+        <details id="advanced-tools" class="advanced-tools">
+          <summary>Mais opções e ferramentas</summary>
+          <p class="advanced-intro">Estas opções são para quem deseja ajustar ou administrar o NASH. A conversa normal não precisa delas.</p>
+        <label class="provider-label" for="ai-provider">Modelo de inteligência artificial</label>
         <select id="ai-provider" class="provider-select" aria-label="Escolher motor de IA">
           <option value="cloudflare">NASH · Workers AI</option>
           <option value="openai">GPT · OpenAI API</option>
@@ -92,26 +101,7 @@
           <p id="task-status" class="evolver-description" role="status" aria-live="polite">Carregando tarefas...</p>
           <div id="task-list" class="task-list"></div>
         </section>
-      <section class="evolver-panel image-studio-panel" aria-labelledby="image-studio-title">
-          <div class="evolver-heading">
-            <div>
-              <p class="eyebrow">NASH STUDIO · GERAÇÃO VISUAL</p>
-              <h2 id="image-studio-title">Estúdio de imagens</h2>
-            </div>
-            <span class="evolver-status">FLUX.1 SCHNELL</span>
-          </div>
-          <p class="evolver-description">Descreva a imagem e o NASH vai gerá-la no Cloudflare Workers AI. Esta primeira versão cria uma imagem por solicitação e não depende do ComfyUI ou do Colab. O uso consome a cota de IA da sua conta Cloudflare; limites e possíveis cobranças dependem do plano.</p>
-          <form id="image-form" class="task-form">
-            <label class="provider-label" for="image-prompt">Descreva a imagem que deseja criar</label>
-            <textarea id="image-prompt" rows="4" maxlength="2048" placeholder="Ex.: capa de álbum trap gótico, skatista em rua molhada à noite, estética cinematográfica..." required></textarea>
-            <button id="image-generate" class="evolver-button" type="submit">✨ Gerar imagem</button>
-          </form>
-          <p id="image-status" class="evolver-description" role="status" aria-live="polite">Pronto para criar.</p>
-          <figure id="image-result" class="image-result" hidden>
-            <img id="generated-image" alt="Imagem gerada pelo NASH" loading="lazy">
-            <figcaption><a id="image-download" class="evolver-button" download="nash-image.jpg">Baixar imagem</a></figcaption>
-          </figure>
-        </section>
+
       <section class="evolver-panel" aria-labelledby="memory-title">
           <div class="evolver-heading">
             <div>
@@ -158,20 +148,46 @@
           </section>
           <pre id="evolver-output" class="evolver-output" hidden aria-live="polite"></pre>
         </section>
+        </details>
         <div class="voice-controls" aria-label="Controles de voz do NASH">
           <button id="voice-input" class="voice-button" type="button" aria-label="Enviar comando de voz">🎙️ Falar com NASH</button>
-          <button id="voice-toggle" class="voice-button voice-secondary" type="button" aria-pressed="false">Ativar resposta por voz</button>
+          <button id="voice-toggle" class="voice-button voice-secondary" type="button" aria-pressed="false">🔊 Ouvir respostas</button>
         </div>
-        <p id="voice-status" class="voice-status" role="status" aria-live="polite">A voz usa os recursos do navegador. Se o microfone não for compatível, use o ditado do teclado do celular.</p>
+        <p id="voice-status" class="voice-status" role="status" aria-live="polite">Toque em “Falar com NASH” para falar. Para ouvir as respostas, ative o botão de áudio. No iPhone, se o microfone não abrir, use o microfone do teclado.</p>
         <form id="chat-form" class="input-area">
-          <input id="user-input" type="text" placeholder="Escreva sua mensagem..." autocomplete="off" aria-label="Digite sua mensagem" required>
+          <input id="user-input" type="text" placeholder="Escreva aqui ou dite sua mensagem..." autocomplete="off" aria-label="Digite sua mensagem" required>
           <button type="submit" aria-label="Enviar">↑</button>
         </form>
-        <p class="notice">Conectando ao NASH CORE...</p>
+      <section class="evolver-panel image-studio-panel" aria-labelledby="image-studio-title">
+          <div class="evolver-heading">
+            <div>
+              <p class="eyebrow">NASH STUDIO · GERAÇÃO VISUAL</p>
+              <h2 id="image-studio-title">Estúdio de imagens</h2>
+            </div>
+            <span class="evolver-status">FLUX.1 SCHNELL</span>
+          </div>
+          <p class="evolver-description">Escreva o que você quer ver ou escolha uma ideia abaixo. O NASH cria a imagem e você pode salvar no seu aparelho. A geração usa a cota de IA da Cloudflare.</p>
+          <form id="image-form" class="task-form">
+            <label class="provider-label" for="image-prompt">O que você gostaria de ver?</label>
+            <textarea id="image-prompt" rows="4" maxlength="2048" placeholder="Ex.: capa de álbum trap gótico, skatista em rua molhada à noite, estética cinematográfica..." required></textarea>
+            <div class="image-examples" aria-label="Ideias para imagens">
+              <button type="button" data-image-prompt="Um gatinho astronauta explorando a Lua, desenho alegre e colorido.">🐱 Gatinho no espaço</button>
+              <button type="button" data-image-prompt="Um castelo mágico em uma floresta iluminada, ilustração de livro infantil.">🏰 Castelo mágico</button>
+              <button type="button" data-image-prompt="Um skatista fazendo uma manobra em uma pista futurista, arte cinematográfica.">🛹 Skate futurista</button>
+            </div>
+            <button id="image-generate" class="evolver-button" type="submit">🎨 Criar imagem</button>
+          </form>
+          <p id="image-status" class="evolver-description" role="status" aria-live="polite">Pronto para criar.</p>
+          <figure id="image-result" class="image-result" hidden>
+            <img id="generated-image" alt="Imagem gerada pelo NASH" loading="lazy">
+            <figcaption><a id="image-download" class="evolver-button" download="nash-image.jpg">Baixar imagem</a></figcaption>
+          </figure>
+        </section>
+        <p class="notice" role="status" aria-live="polite">Conectando ao NASH...</p>
       </section>
       <button id="logout-button" class="logout-button" type="button">Encerrar sessão</button>
     </div>
-    <footer>FEITO PARA EVOLUIR. CONSTRUÍDO SEM LIMITES.</footer>
+    <footer>NASH · SIMPLES DE USAR, PRONTO PARA AJUDAR</footer>
   </main>
   <script src="./App.js" defer></script>
 </body>

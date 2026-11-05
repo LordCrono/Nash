@@ -33,7 +33,7 @@ document.addEventListener("DOMContentLoaded", () => {
       return;
     }
     voiceEnabled = !voiceEnabled;
-    voiceToggleButton.textContent = voiceEnabled ? "Desativar resposta por voz" : "Ativar resposta por voz";
+    voiceToggleButton.textContent = voiceEnabled ? "🔇 Parar áudio" : "🔊 Ouvir respostas";
     voiceToggleButton.setAttribute("aria-pressed", String(voiceEnabled));
     if (!voiceEnabled) window.speechSynthesis.cancel();
     if (voiceStatus) voiceStatus.textContent = voiceEnabled
@@ -206,6 +206,12 @@ document.addEventListener("DOMContentLoaded", () => {
     }
   }
 
+  document.querySelectorAll("[data-image-prompt]").forEach(button => {
+    button.addEventListener("click", () => {
+      const prompt = byId("image-prompt");
+      if (prompt) { prompt.value = button.dataset.imagePrompt || ""; prompt.focus(); }
+    });
+  });
   const imageForm = byId("image-form");
   if (imageForm) imageForm.addEventListener("submit", async event => {
     event.preventDefault();
@@ -403,12 +409,34 @@ document.addEventListener("DOMContentLoaded", () => {
   const refreshStudyJournal = byId("study-journal-refresh");
   if (refreshStudyJournal) refreshStudyJournal.addEventListener("click", loadStudyJournal);
 
-  function showApp() {
-    loginPanel.hidden = true; appContent.hidden = false; loginError.textContent = ""; input.focus();
+  const advancedTools = byId("advanced-tools");
+  let advancedLoaded = false;
+  if (advancedTools) advancedTools.addEventListener("toggle", () => {
+    if (!advancedTools.open || advancedLoaded) return;
+    advancedLoaded = true;
     loadMemory();
     loadStudyJournal();
     loadCapabilities();
     loadTasks();
+  });
+
+  const textSizeToggle = byId("text-size-toggle");
+  if (textSizeToggle) textSizeToggle.addEventListener("click", () => {
+    const enlarged = document.body.classList.toggle("large-text");
+    textSizeToggle.setAttribute("aria-pressed", String(enlarged));
+    textSizeToggle.setAttribute("aria-label", enlarged ? "Diminuir tamanho das letras" : "Aumentar tamanho das letras");
+    textSizeToggle.textContent = enlarged ? "A−" : "A+";
+  });
+
+  document.querySelectorAll("[data-chat-prompt]").forEach(button => {
+    button.addEventListener("click", () => {
+      input.value = button.dataset.chatPrompt || "";
+      input.focus();
+    });
+  });
+
+  function showApp() {
+    loginPanel.hidden = true; appContent.hidden = false; loginError.textContent = ""; input.focus();
   }
   function addMessage(content, role) {
     const node = document.createElement("div");
