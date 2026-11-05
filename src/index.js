@@ -1401,6 +1401,9 @@ export default {
     if (parsed.value?.googleSearch !== undefined && typeof parsed.value.googleSearch !== "boolean") {
       return json({ error: "A opção de pesquisa Google deve ser verdadeira ou falsa." }, 400);
     }
+    if (googleSearch && provider === "swarm" && !selectedSwarmAgents.includes("gemini")) {
+      return json({ error: "Inclua o agente Gemini no SWARM para usar a Pesquisa Google." }, 400);
+    }
     if (googleSearch && provider !== "gemini" && provider !== "swarm") {
       return json({ error: "A Pesquisa Google está disponível nesta versão quando o motor Gemini está selecionado." }, 400);
     }
