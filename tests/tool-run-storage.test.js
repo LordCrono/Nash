@@ -57,3 +57,22 @@ test("tool run storage rejects duplicate terminal updates and possible secrets",
   const secretRun = { ...run, runId: "22345678-1234-1234-1234-123456789012", error: { message: "api_key=abcdefghijklmnop" } };
   assert.equal((await memory.fetch(request(secretRun))).status, 400);
 });
+
+test("tool run storage accepts monotonic running checkpoints and then a terminal mission result", async () => {
+  const memory = createMemory();
+  const runId = "32345678-1234-1234-1234-123456789012";
+  const base = {
+    contractVersion: 1, runId, toolId: "mission.run", status: "running",
+    timestamps: { startedAt: "2026-11-05T00:00:00.000Z", completedAt: null },
+  };
+  const send = run => memory.fetch(request(run));
+  assert.equal((await send({ ...base, output: null })).status, 200);
+  assert.equal((await send({ ...base, output: { checkpoint: { sequence: 1, stage: "step_started", stepIndex: 0 } } })).status, 200);
+  assert.equal((await send({ ...base, output: { checkpoint: { sequence: 2, stage: "step_finished", stepIndex: 0 } } })).status, 200);
+  assert.equal((await send({ ...base, output: { checkpoint: { sequence: 2, stage: "duplicate" } } })).status, 409);
+  const terminal = { ...base, status: "completed", output: { completed: true }, timestamps: { ...base.timestamps, completedAt: "2026-11-05T00:00:05.000Z" } };
+  assert.equal((await send(terminal)).status, 200);
+  const history = await (await memory.fetch(new Request("https://nash-memory.internal/tool-runs"))).json();
+  assert.equal(history.runs.length, 1);
+  assert.equal(history.runs[0].status, "completed");
+});
