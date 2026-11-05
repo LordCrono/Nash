@@ -2064,3 +2064,49 @@ test("Compute Manager falls back to FLUX when ComfyUI health check fails", async
   } finally { globalThis.fetch = originalFetch; }
 });
 
+test("universal command endpoint routes ordinary language through authenticated NASH chat", async () => {
+  const cookie = await login();
+  const response = await worker.fetch(req("/api/command", {
+    method: "POST",
+    headers: { origin: "https://nash.example", cookie, "content-type": "application/json" },
+    body: JSON.stringify({ command: "Olá, NASH!", messages: [{ role: "user", content: "Olá, NASH!" }] }),
+  }), env);
+  assert.equal(response.status, 200);
+  const data = await response.json();
+  assert.equal(data.intent, "conversation");
+  assert.equal(data.status, "completed");
+  assert.equal(data.reply, "Olá! Estou funcionando.");
+});
+
+test("universal command endpoint returns a real FLUX image payload", async () => {
+  const imageEnv = { ...env, AI: { async run(model, input) {
+    assert.equal(model, "@cf/black-forest-labs/flux-1-schnell");
+    assert.match(input.prompt, /skatista/);
+    return { image: "aGVsbG8=" };
+  } } };
+  const cookie = await login(imageEnv);
+  const response = await worker.fetch(req("/api/command", {
+    method: "POST",
+    headers: { origin: "https://nash.example", cookie, "content-type": "application/json" },
+    body: JSON.stringify({ command: "Crie uma imagem de um skatista" }),
+  }), imageEnv);
+  assert.equal(response.status, 200);
+  const data = await response.json();
+  assert.equal(data.intent, "image_generation");
+  assert.equal(data.status, "completed");
+  assert.equal(data.dataUri, "data:image/jpeg;base64,aGVsbG8=");
+});
+
+test("universal command endpoint refuses browser control rather than claiming success", async () => {
+  const cookie = await login();
+  const response = await worker.fetch(req("/api/command", {
+    method: "POST",
+    headers: { origin: "https://nash.example", cookie, "content-type": "application/json" },
+    body: JSON.stringify({ command: "Acesse o site e clique em entrar" }),
+  }), env);
+  assert.equal(response.status, 501);
+  const data = await response.json();
+  assert.equal(data.intent, "browser_control");
+  assert.equal(data.status, "blocked_external");
+});
+
