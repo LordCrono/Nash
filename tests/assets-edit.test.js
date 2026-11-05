@@ -117,6 +117,9 @@ test("library.edittext is validated, dispatched and visible in the tool registry
   assert.equal(result.output.id, created.id);
   assert.equal((await readAssetText(bucket, created.id)).content, "after");
 
+  const mission = validateToolRequest({ toolId: "mission.run", input: { steps: [{ toolId: "library.edittext", input: request.input }] } });
+  assert.equal(mission.valid, true);
+
   const tool = buildToolRegistry({ NASH_R2: bucket }).tools.find(item => item.id === "library.edittext");
   assert.equal(tool.availability, "available");
   assert.deepEqual(tool.input, ["assetId", "content", "expectedEtag"]);
