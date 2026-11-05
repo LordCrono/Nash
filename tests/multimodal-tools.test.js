@@ -3,16 +3,17 @@ import assert from "node:assert/strict";
 import { dispatchTool, validateToolRequest } from "../src/tool-runtime.js";
 
 const promptId = "12345678-1234-1234-1234-123456789012";
+const assetId = "12345678-1234-4234-8234-123456789012";
 const baseDeps = { buildNashPlan: command => ({ intent: "plan", command }), probeComputePlan: async () => ({ executors: ["ready"] }) };
 
 test("multimodal contracts validate audio, video, library, Google and mission inputs", () => {
-  assert.equal(validateToolRequest({ toolId: "audio.transcribe", input: { assetId: promptId } }).valid, true);
+  assert.equal(validateToolRequest({ toolId: "audio.transcribe", input: { assetId } }).valid, true);
   assert.equal(validateToolRequest({ toolId: "audio.synthesize", input: { text: "Olá" } }).valid, true);
   assert.equal(validateToolRequest({ toolId: "video.submit", input: { workflow: { "1": { class_type: "LoadImage", inputs: {} } } } }).valid, false);
   assert.equal(validateToolRequest({ toolId: "video.submit", input: { workflow: { "1": { class_type: "LoadImage", inputs: {} } }, confirmed: true } }).valid, true);
   assert.equal(validateToolRequest({ toolId: "video.status", input: { promptId } }).valid, true);
   assert.equal(validateToolRequest({ toolId: "library.delete", input: { assetId: promptId } }).valid, false);
-  assert.equal(validateToolRequest({ toolId: "library.delete", input: { assetId: promptId, confirmed: true } }).valid, true);
+  assert.equal(validateToolRequest({ toolId: "library.delete", input: { assetId, confirmed: true } }).valid, true);
   assert.equal(validateToolRequest({ toolId: "google.gmail.search", input: { query: "from:me" } }).valid, true);
   assert.equal(validateToolRequest({ toolId: "mission.run", input: { steps: [{ toolId: "core.plan", input: { command: "planejar" } }] } }).valid, true);
   assert.equal(validateToolRequest({ toolId: "mission.run", input: { steps: [{ toolId: "shell.exec", input: {} }] } }).valid, false);
@@ -67,14 +68,14 @@ test("video submit, status and retrieval use ComfyUI workflow history", async ()
 test("library list, read and confirmed delete use the R2 bucket", async () => {
   let deleted = false;
   const env = { NASH_R2: {
-    list: async () => ({ objects: [{ key: "nash-assets/" + promptId, size: 4, customMetadata: { name: "a.wav" }, httpMetadata: { contentType: "audio/wav" } }], truncated: false }),
+    list: async () => ({ objects: [{ key: "nash-assets/" + assetId, size: 4, customMetadata: { name: "a.wav" }, httpMetadata: { contentType: "audio/wav" } }], truncated: false }),
     get: async () => ({ body: new Blob(["data"]).stream(), size: 4, customMetadata: { name: "a.wav" }, httpMetadata: { contentType: "audio/wav" } }),
     head: async () => ({}),
     delete: async () => { deleted = true; },
   } };
   const listed = await dispatchTool({ toolId: "library.list", input: {} }, { env, ...baseDeps });
   assert.equal(listed.output.assets[0].id, promptId);
-  const read = await dispatchTool({ toolId: "library.read", input: { assetId: promptId } }, { env, ...baseDeps });
+  const read = await dispatchTool({ toolId: "library.read", input: { assetId } }, { env, ...baseDeps });
   assert.equal(read.output.name, "a.wav");
   const remove = await dispatchTool({ toolId: "library.delete", input: { assetId: promptId, confirmed: true } }, { env, ...baseDeps });
   assert.equal(remove.status, "completed");
