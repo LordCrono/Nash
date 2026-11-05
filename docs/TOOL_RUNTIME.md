@@ -63,7 +63,7 @@ The run history retains the latest 100 records. It is an execution journal, not 
 
 ## Multi-step missions
 
-`mission.run` accepts 1–8 allowlisted tool steps and executes them sequentially. Before and after each step, the API writes a monotonic checkpoint to the persistent run journal. A failed step stops the mission; later steps are not executed. A mission is not a background worker and does not continue after the request runtime ends. External operations that return a job ID must be resumed using their status/retrieval tools rather than blindly replayed.
+`mission.run` accepts 1–8 allowlisted tool steps and executes them sequentially. Inputs may reference a prior result using a restricted path such as `{ "$ref": "steps.0.output.promptId" }`; references to future steps and arbitrary object properties are rejected. Before and after each step, the API writes a monotonic checkpoint to the persistent run journal. A failed step stops the mission; later steps are not executed. A mission is not a background worker and does not continue after the request runtime ends. External operations that return a job ID must be resumed using their status/retrieval tools rather than blindly replayed.
 
 ## Privacy and external services
 
