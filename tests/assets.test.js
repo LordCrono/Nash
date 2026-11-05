@@ -51,6 +51,9 @@ test("NASH frontend recovery integration is syntactically valid and wired to the
   assert.doesNotThrow(() => new Script(app));
   assert.match(app, /\/api\/conversations/);
   assert.match(app, /\/api\/assets/);
+  assert.match(html, /id="video-workflow-form"/);
+  assert.match(app, /\/api\/comfyui\/jobs/);
+  assert.match(app, /injectVideoPrompt/);
   assert.match(app, /asset-upload-form/);
   assert.match(html, /id="asset-library-title"/);
   assert.match(workerSource, /NASH_R2/);
