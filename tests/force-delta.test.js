@@ -1,6 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { buildForceDeltaPlan, evaluateForceDeltaEvidence } from "../src/force-delta.js";
+import { dispatchTool, validateToolRequest } from "../src/tool-runtime.js";
+import { buildNashPlan } from "../src/core.js";
+import { probeComputePlan } from "../src/compute.js";
 
 test("Force Delta builds distinct direct, reverse and inverse engineering workflows", () => {
   for (const mode of ["direct", "reverse", "inverse"]) {
@@ -40,4 +43,36 @@ test("Force Delta rejects unverifiable evidence claims", () => {
   });
   assert.equal(result.status, "incomplete");
   assert.deepEqual(result.missing, ["tests", "integration", "failureHandling"]);
+});
+
+test("Force Delta tool contracts reject unrecognized parameters", () => {
+  assert.equal(validateToolRequest({ toolId: "delta.plan", input: { mode: "direct", objective: "Auditar", override: true } }).valid, false);
+  assert.equal(validateToolRequest({ toolId: "delta.audit", input: { focus: "Auditar", branch: "main" } }).valid, false);
+});
+
+test("Force Delta reverse audit dispatches a read-only repository inspection", async t => {
+  t.mock.method(globalThis, "fetch", async () => Response.json({
+    type: "file",
+    encoding: "base64",
+    content: Buffer.from("safe source content").toString("base64"),
+  }));
+  const env = {
+    GITHUB_READ_TOKEN: "test-read-token",
+    NASH_EVOLVER_REF: "feat/nash-agent-tool-loop",
+    AI: { async run(model, input) {
+      assert.equal(model, "@cf/meta/llama-3.2-3b-instruct");
+      assert.match(input.messages[1].content, /===== src\/force-delta.js =====/);
+      return { response: "RESUMO DO ESTUDO: auditoria de leitura concluída.\nMAPA DO SISTEMA: módulos identificados." };
+    } },
+  };
+  const result = await dispatchTool(
+    { toolId: "delta.audit", input: { focus: "Auditar o orquestrador e a Força Delta" } },
+    { env, buildNashPlan, probeComputePlan }
+  );
+  assert.equal(result.status, "completed");
+  assert.equal(result.output.engine, "NASH Force Delta");
+  assert.equal(result.output.mode, "reverse");
+  assert.equal(result.output.executionClaim, "read_only_audit");
+  assert.equal(result.output.filesAnalyzed, 24);
+  assert.equal(result.output.evaluation.status, "incomplete");
 });
