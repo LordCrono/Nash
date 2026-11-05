@@ -28,26 +28,28 @@
 
 ## Auditoria honesta das 79 capacidades
 
-- **45/79** com código e testes automatizados associados: `implemented_awaiting_runtime_validation` (inclui agendamento recorrente; runtime ainda pendente).
-- **24/79** com implementação parcial: `in_development`.
-- **10/79** sem evidência suficiente no levantamento anterior; uma delas (`memory-autonomy.11`) foi implementada nesta branch e aguarda nova validação dos testes/workflow.
-- **0/79** marcadas como runtime totalmente validado no catálogo. O smoke test do Preview valida apenas os fluxos que executa explicitamente.
+Após a implementação do agendador recorrente, a classificação registrada no catálogo é:
 
-Os 10 IDs que ainda exigem auditoria/implementação são:
-- `memory-autonomy.11` — agendamento recorrente (implementado nesta branch; aguarda CI e Preview).
+- **45/79** com código e testes automatizados associados: `implemented_awaiting_runtime_validation`.
+- **28/79** com implementação parcial: `in_development`.
+- **6/79** auditadas e ainda não implementadas: `not_implemented`.
+- **0/79** com validação integral de runtime registrada no catálogo.
+
+A capacidade `memory-autonomy.11` agora possui API autenticada de agendamento recorrente, fila durável, intervalos limitados, pausa e testes automatizados. Ainda aguarda validação no Preview.
+
+As 6 capacidades confirmadas como não implementadas são:
 - `memory-autonomy.12` — notificações e alertas persistentes.
-- `development.11` — execução sandbox.
-- `compute.03` — integração operacional com Google Colab.
-- `compute.08` — backup e restauração.
-- `network-integrations.04` — execução de tarefas em sites.
-- `files-productivity.05` — análise de PDFs.
-- `files-productivity.07` — análise de imagens/projetos.
+- `development.11` — execução sandbox isolada.
+- `compute.08` — backup e restauração verificáveis.
+- `network-integrations.04` — execução de ações em sites.
 - `control-automation.01` — controle de navegador.
-- `control-automation.02` — controle autorizado de sistema/aplicativos.
+- `control-automation.02` — controle autorizado do sistema e aplicativos.
+
+As demais 28 capacidades parciais também precisam ser completadas. Testes automatizados não substituem validação de runtime no deployment.
 
 ## Próximos passos técnicos
 
-1. Validar no CI e no Preview o agendador recorrente recém-implementado; depois auditar as 9 capacidades ainda não implementadas da lista.
+1. Validar no CI e no Preview o agendador recorrente recém-implementado; depois implementar as 6 capacidades ainda não implementadas e completar as 28 parciais.
 2. Completar as 25 capacidades parciais com ferramentas executáveis, tratamento de erros e testes.
 3. Revalidar as 44 capacidades com evidência de runtime no Preview, separando indisponibilidade por quota de defeito de implementação.
 4. Quando houver provedor autorizado e cota disponível, testar o ciclo completo de agente em runtime, não apenas os mocks.
@@ -63,4 +65,4 @@ Os 10 IDs que ainda exigem auditoria/implementação são:
 - Não declarar NASH finalizado enquanto o ciclo missão -> escolha de ferramenta -> execução -> verificação -> entrega não estiver validado em ambiente real e as capacidades prometidas não tiverem estado honesto.
 - O assistente não continua executando em segundo plano depois que a sessão de trabalho termina; retomar a partir deste checkpoint.
 
-Última revisão: 05/11/2026. Atualização: implementação inicial de `memory-autonomy.11` commitada na branch de trabalho; aguardando CI e validação de runtime.
+Última revisão: 05/11/2026. Atualização: `memory-autonomy.11` implementada na branch de trabalho; CI inicial identificou e corrigiu uma expectativa antiga de contagem no catálogo. Nova execução de CI pendente.
