@@ -111,9 +111,10 @@
                <option value="compute.inspect">Inspecionar executores</option>
                <option value="image.generate">Gerar imagem · FLUX / fallback ComfyUI</option>
                <option value="comfyui.generate">Gerar imagem · ComfyUI direto</option>
+               <option value="comfyui.status">Consultar workflow ComfyUI · recuperar estado</option>
              </select>
              <label for="tool-execute-command">Comando ou prompt</label>
-             <textarea id="tool-execute-command" rows="3" maxlength="4000" placeholder="Descreva o que deseja planejar ou criar..."></textarea>
+             <textarea id="tool-execute-command" rows="3" maxlength="4000" placeholder="Comando, prompt ou promptId de um workflow ComfyUI..."></textarea>
              <label class="research-toggle" for="tool-execute-confirm"><input id="tool-execute-confirm" type="checkbox"><span>Confirmo o envio deste workflow ao meu endpoint ComfyUI e o uso de seus recursos.</span></label>
              <button id="tool-execute-button" class="evolver-button" type="button">Executar</button>
              <p id="tool-execute-status" class="evolver-description" role="status" aria-live="polite">As execuções ficam registradas no histórico persistente.</p>
