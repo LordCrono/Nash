@@ -79,6 +79,7 @@ test("every visible action control is wired to a real handler", async () => {
     /voiceToggleButton\.addEventListener\("click"/,
     /voiceInputButton\.addEventListener\("click"/,
     /imageForm\.addEventListener\("submit"/,
+    /imageShareButton\.addEventListener\("click"/,
     /form\.addEventListener\("submit"/,
     /logout\.addEventListener\("click"/,
     /data-chat-prompt[\s\S]{0,220}addEventListener\("click"/,
@@ -88,7 +89,7 @@ test("every visible action control is wired to a real handler", async () => {
   for (const id of ["text-size-toggle", "install-app", "capability-refresh", "task-refresh", "task-submit",
     "memory-load", "memory-save", "memory-clear", "evolver-inspect", "preview-deploy",
     "evolver-execute", "evolver-propose", "evolver-apply", "study-journal-refresh",
-    "voice-input", "voice-toggle", "image-generate", "logout-button"]) {
+    "voice-input", "voice-toggle", "image-generate", "image-share", "logout-button"]) {
     assert.ok(html.includes('id="' + id + '"'), "missing expected control: " + id);
   }
   assert.match(app, /task-cancel[\s\S]{0,400}addEventListener\("click"/, "dynamic task cancellation must be actionable");
