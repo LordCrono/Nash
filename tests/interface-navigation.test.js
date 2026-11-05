@@ -9,22 +9,23 @@ const [html, app, serviceWorker] = await Promise.all([
 ]);
 
 test("primary navigation points to real NASH destinations", () => {
-  const ids = new Set([...html.matchAll(/\\bid="([^"]+)"/g)].map(match => match[1]));
-  const targets = [...html.matchAll(/data-nash-target="([^"]+)"/g)].map(match => match[1]);
+  const allIds = [...html.matchAll(/id=["']([^"']+)["']/g)].map(match => match[1]);
+  const ids = new Set(allIds);
+  const targets = [...html.matchAll(/data-nash-target=["']([^"']+)["']/g)].map(match => match[1]);
   assert.deepEqual(targets, ["messages", "image-studio-title", "task-title", "asset-library-title", "advanced-tools"]);
   for (const target of targets) assert.ok(ids.has(target), `missing navigation target: ${target}`);
-  assert.equal(new Set([...html.matchAll(/\\bid="([^"]+)"/g)].map(match => match[1])).size, ids.size, "HTML ids must be unique");
+  assert.equal(ids.size, allIds.length, "HTML ids must be unique");
 });
 
 test("navigation expands advanced tools before focusing a nested destination", () => {
-  assert.match(app, /target\.closest\("details"\)/);
-  assert.match(app, /containingDetails\.open = true/);
-  assert.match(app, /aria-current/);
-  assert.match(app, /scrollIntoView/);
+  assert.ok(app.includes('target.closest("details")'));
+  assert.ok(app.includes("containingDetails.open = true"));
+  assert.ok(app.includes("aria-current"));
+  assert.ok(app.includes("scrollIntoView"));
 });
 
 test("PWA shell cache is versioned with the refreshed UI assets", () => {
-  assert.match(serviceWorker, /nash-shell-v15/);
-  assert.match(serviceWorker, /style\\.css\\?v=ui-20261105/);
-  assert.match(serviceWorker, /App\\.js\\?v=ui-20261105/);
+  assert.ok(serviceWorker.includes("nash-shell-v15"));
+  assert.ok(serviceWorker.includes("/style.css?v=ui-20261105"));
+  assert.ok(serviceWorker.includes("/App.js?v=ui-20261105"));
 });
