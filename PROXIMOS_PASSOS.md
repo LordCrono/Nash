@@ -100,3 +100,13 @@ Próximas prioridades:
 Próximo passo obrigatório: obter uma execução válida de CI/Preview para o commit atual; então verificar se o executor recusa capacidade ocupada rapidamente e se o backup passa por exportação, rejeição de checksum e restauração segura.
 
 Última revisão: 05/11/2026.
+
+
+## Sincronização resiliente de chats — 05/11/2026
+
+- O cliente agora serializa gravações remotas por ID de conversa, evitando que uma gravação antiga termine depois e sobrescreva uma atualização mais nova.
+- O carregamento do histórico integral aguarda a tentativa de recuperar os chats remotos, evitando uma corrida entre as duas rotas de recuperação.
+- A interface só informa que uma conversa foi salva depois de receber resposta HTTP de sucesso; em falha, informa que a sincronização não foi confirmada, sem alegar que existe cópia local persistente.
+- Teste estático adicionado para validar sintaxe do frontend, fila serializada, ordem de recuperação e mensagens honestas de estado.
+- Limitação mantida: o cliente não possui cache local persistente de conversas; se o servidor estiver indisponível, a interface informa que não confirmou a gravação. Não se deve prometer recuperação offline.
+- Validação automatizada e Preview continuam pendentes enquanto o runner do GitHub Actions não inicializar.
