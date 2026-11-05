@@ -914,6 +914,7 @@ document.addEventListener("DOMContentLoaded", () => {
     loadStudyJournal();
     loadCapabilities();
     loadToolRegistry();
+    loadToolRuns();
     loadTasks();
   });
 
