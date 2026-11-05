@@ -1,7 +1,5 @@
 const MAX_CODE_CHARS = 5000;
 const MAX_OUTPUT_BYTES = 12000;
-const MAX_LOG_LINES = 50;
-const MAX_LOG_CHARS = 500;
 const CPU_LIMIT_MS = 50;
 const TIMEOUT_MS = 5000;
 const COMPATIBILITY_DATE = "2026-11-04";
@@ -44,7 +42,7 @@ export async function runIsolatedJavaScript(env, code) {
     'export class Code extends WorkerEntrypoint {',
     '  async run() {',
     '    const logs = [];',
-    '    const safeConsole = Object.freeze({',
+    '    const console = Object.freeze({',
     '      log: (...values) => { if (logs.length < 50) logs.push(values.map(format).join(" ").slice(0, 500)); },',
     '      info: (...values) => { if (logs.length < 50) logs.push(values.map(format).join(" ").slice(0, 500)); },',
     '      warn: (...values) => { if (logs.length < 50) logs.push(values.map(format).join(" ").slice(0, 500)); },',
@@ -59,10 +57,7 @@ export async function runIsolatedJavaScript(env, code) {
     '    return { result: JSON.parse(serialized), logs };',
     '  }',
     '}',
-  ].join("\n").replace(
-    '    const safeConsole = Object.freeze({',
-    '    const console = Object.freeze({',
-  );
+  ].join("\n");
 
   const sandbox = loader.load({
     compatibilityDate: COMPATIBILITY_DATE,
