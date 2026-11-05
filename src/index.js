@@ -342,9 +342,11 @@ export default {
           if (!body.task || typeof body.task !== "object" || Array.isArray(body.task) ||
               typeof body.task.title !== "string" || !body.task.title.trim() || body.task.title.trim().length > 120 ||
               typeof body.task.input !== "string" || !body.task.input.trim() || body.task.input.trim().length > 2000 ||
-              redactSecrets(body.task.input) !== body.task.input) {
-            return json({ error: "Tarefa inválida, vazia, muito longa ou com possível credencial." }, 400);
+              redactSecrets(body.task.input) !== body.task.input ||
+              (body.task.kind !== undefined && body.task.kind !== "text")) {
+            return json({ error: "Tarefa inválida, vazia, muito longa, com tipo não permitido ou possível credencial." }, 400);
           }
+          body.task = { ...body.task, kind: "text" };
         }
         if (request.method === "PATCH") {
           if (typeof body.id !== "string" || !body.id || body.status !== "cancelled" || body.checkpoint !== undefined) {
