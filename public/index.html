@@ -88,6 +88,30 @@
           <span>🔎 Pesquisar na Web com Google (Gemini)</span>
         </label>
         <p class="research-hint">Ative somente quando quiser respostas pesquisadas e com fontes. A pesquisa pode gerar cobrança na API Gemini.</p>
+
+        <section class="evolver-panel google-workspace-panel" aria-labelledby="google-workspace-title">
+          <div class="evolver-heading">
+            <div><p class="eyebrow">NASH CONNECT · GOOGLE</p><h2 id="google-workspace-title">Gmail e Drive</h2></div>
+            <span class="evolver-status">LEITURA</span>
+          </div>
+          <p class="evolver-description">Conecte sua conta Google por OAuth. Esta primeira versão solicita somente permissões de leitura do Gmail e Drive; o NASH não envia e-mails nem altera arquivos.</p>
+          <div class="memory-actions">
+            <button id="google-connect" class="evolver-button" type="button">Conectar conta Google</button>
+            <button id="google-disconnect" class="evolver-button" type="button" hidden>Desconectar</button>
+          </div>
+          <p id="google-status" class="evolver-description" role="status" aria-live="polite">Verificando conexão Google...</p>
+          <div class="task-form">
+            <label class="provider-label" for="gmail-query">Pesquisar Gmail</label>
+            <input id="gmail-query" type="text" maxlength="300" placeholder="Ex.: from:contato@example.com orçamento">
+            <button id="gmail-search" class="evolver-button" type="button">Pesquisar mensagens</button>
+            <div id="gmail-results" class="task-list"></div>
+            <label class="provider-label" for="drive-query">Pesquisar Drive</label>
+            <input id="drive-query" type="text" maxlength="300" placeholder="Nome do arquivo ou documento">
+            <button id="drive-search" class="evolver-button" type="button">Pesquisar arquivos</button>
+            <div id="drive-results" class="task-list"></div>
+          </div>
+        </section>
+
       <section class="evolver-panel task-panel" aria-labelledby="task-title">
           <div class="evolver-heading">
             <div>
