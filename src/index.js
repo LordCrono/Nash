@@ -600,23 +600,30 @@ export default {
         });
         if (!startedRecord.ok) return json({ error: "Não foi possível criar o checkpoint da execução. A ferramenta não foi iniciada." }, 502);
         let checkpointSequence = 0;
+        const checkpointsByStep = new Map();
         const checkpoints = [];
+        const compactCheckpointValue = (value, depth = 0) => {
+          if (typeof value === "string") return value.length > 500 ? value.slice(0, 500) + "…" : value;
+          if (Array.isArray(value)) return value.slice(0, 8).map(item => compactCheckpointValue(item, depth + 1));
+          if (!value || typeof value !== "object" || depth > 4) return value;
+          const next = {};
+          for (const [key, item] of Object.entries(value).slice(0, 20)) {
+            if (["dataUri", "clientSecret", "audioBytes", "binary", "accessToken", "refreshToken"].includes(key)) continue;
+            next[key] = compactCheckpointValue(item, depth + 1);
+          }
+          return next;
+        };
         const persistCheckpoint = async checkpoint => {
           checkpointSequence += 1;
-          const safeCheckpoint = { ...checkpoint };
-          if (typeof safeCheckpoint.result === "string" && safeCheckpoint.result.length > 1000) safeCheckpoint.result = safeCheckpoint.result.slice(0, 1000) + "…";
-          if (safeCheckpoint.result && typeof safeCheckpoint.result === "object") {
-            safeCheckpoint.result = { ...safeCheckpoint.result };
-            delete safeCheckpoint.result.dataUri;
-            delete safeCheckpoint.result.clientSecret;
-          }
-          const record = { ...initialRecord, output: { checkpoint: { ...safeCheckpoint, sequence: checkpointSequence } } };
+          const safeCheckpoint = compactCheckpointValue({ ...checkpoint, sequence: checkpointSequence });
+          if (Number.isInteger(safeCheckpoint.stepIndex)) checkpointsByStep.set(safeCheckpoint.stepIndex, safeCheckpoint);
+          checkpoints.splice(0, checkpoints.length, ...Array.from(checkpointsByStep.values()).slice(-8));
+          const record = { ...initialRecord, checkpoints, output: { checkpoint: { sequence: checkpointSequence, stage: safeCheckpoint.stage, stepIndex: safeCheckpoint.stepIndex } } };
           const saved = await stub.fetch("https://nash-memory.internal/tool-runs", {
             method: "POST", headers: { "content-type": "application/json" },
             body: JSON.stringify({ run: record }),
           });
           if (!saved.ok) throw new Error("Mission checkpoint could not be persisted");
-          checkpoints.push({ ...safeCheckpoint, sequence: checkpointSequence });
         };
         let primaryDispatchIdUsed = false;
         const result = await dispatchTool(parsedValue, {
