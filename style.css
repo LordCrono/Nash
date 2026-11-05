@@ -291,3 +291,5 @@ footer {
 .generated-media { align-self: flex-start; max-width: 100%; }
 .generated-download { display: inline-flex; margin-top: 9px; padding: 9px 13px; border: 1px solid #514477; border-radius: 9px; color: var(--accent-light); background: #211a32; text-decoration: none; font-size: 12px; font-weight: 700; }
 .generated-download:focus, .generated-download:hover { outline: 1px solid var(--accent); }
+
+.nash-generated-video { display: block; width: min(100%, 640px); max-height: 70vh; background: #080808; border: 1px solid var(--border); border-radius: 14px; }
