@@ -576,6 +576,21 @@ test("NASH SWARM runs configured agents in parallel and synthesizes their result
   assert.equal(calls, 2);
 });
 
+test("NASH SWARM reports exhausted Workers AI quota instead of a generic agent failure", async () => {
+  const quotaEnv = { ...env, AI: { async run() {
+    throw new Error("4006: you have used up your daily free allocation of 10,000 neurons");
+  } } };
+  const response = await worker.fetch(req("/api/chat", {
+    method: "POST",
+    headers: { origin: "https://nash.example", cookie: await login(quotaEnv), "content-type": "application/json" },
+    body: JSON.stringify({ provider: "swarm", agents: ["cloudflare"], messages }),
+  }), quotaEnv);
+  assert.equal(response.status, 503);
+  const body = await response.json();
+  assert.match(body.error, /cota diária gratuita/i);
+  assert.equal(body.agents[0].status, "failed");
+});
+
 test("NASH SWARM requires Gemini participation before enabling Google Search", async () => {
   const swarmEnv = { ...env, AI: { async run() { return { response: "unused" }; } } };
   const cookie = await login(swarmEnv);
