@@ -39,16 +39,19 @@ function apiUrl(base, path) {
 async function comfyRequest(env, path, options = {}) {
   if (!configured(env)) return { error: "ComfyUI não está configurado com endpoint HTTPS e token válidos.", status: 503 };
   const base = normalizeComfyBase(env.COMFYUI_BASE_URL);
+  const timeoutMs = Number.isFinite(options.timeoutMs) ? options.timeoutMs : 30000;
+  const requestOptions = { ...options };
+  delete requestOptions.timeoutMs;
   try {
     const response = await fetch(apiUrl(base, path), {
-      ...options,
+      ...requestOptions,
       redirect: "manual",
       headers: {
         authorization: "Bearer " + env.COMFYUI_API_TOKEN,
         ...(options.body ? { "content-type": "application/json" } : {}),
         ...(options.headers || {}),
       },
-      signal: AbortSignal.timeout(30000),
+      signal: AbortSignal.timeout(timeoutMs),
     });
     if (response.status >= 300 && response.status < 400) {
       return { error: "ComfyUI tentou redirecionar a solicitação; redirecionamentos foram bloqueados.", status: 502 };
@@ -90,8 +93,8 @@ export async function submitComfyWorkflow(env, workflow) {
 export async function getComfyHiggsfieldStatus(env) {
   if (!configured(env)) return { installed: false, seedance25: false, genjutsu: false };
   const [textResult, editResult] = await Promise.all([
-    comfyRequest(env, "object_info/PRYXComfyUIHiggsfieldTextToVideo", { method: "GET" }),
-    comfyRequest(env, "object_info/PRYXComfyUIHiggsfieldVideoEdit", { method: "GET" }),
+    comfyRequest(env, "object_info/PRYXComfyUIHiggsfieldTextToVideo", { method: "GET", timeoutMs: 5000 }),
+    comfyRequest(env, "object_info/PRYXComfyUIHiggsfieldVideoEdit", { method: "GET", timeoutMs: 5000 }),
   ]);
   if (textResult.error || editResult.error) return { installed: false, seedance25: false, genjutsu: false };
   try {
