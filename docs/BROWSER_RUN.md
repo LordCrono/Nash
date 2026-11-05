@@ -31,3 +31,11 @@ Não use curingas. O executor bloqueia HTTP, credenciais na URL, endereços IP, 
 O Browser Run tem uma franquia publicada de 10 minutos de navegador por dia no Workers Free e 10 horas por mês no Workers Paid. No plano Paid, o excedente de horas é cobrado a US$ 0,09 por hora. Esta ferramenta exige confirmação por chamada e não é incluída na allowlist autônoma do agente. A confirmação não garante que o consumo total da conta esteja dentro da franquia: acompanhe o painel Browser Run.
 
 Fonte oficial: https://developers.cloudflare.com/browser-run/pricing/
+
+## Garantias de execução
+
+- `browser.inspect` requer `confirmed: true` na entrada validada pelo runtime.
+- A interface apresenta uma confirmação antes de enviar a chamada.
+- A ferramenta permanece fora de `AUTONOMOUS_TOOL_ALLOWLIST`; o agente não pode iniciá-la por decisão autônoma.
+- Os testes de runtime verificam o registro, a confirmação, a allowlist de hosts e a exclusão da execução autônoma.
+- Até que CI e Preview executem com sucesso, o estado permanece `configured_unverified`.
