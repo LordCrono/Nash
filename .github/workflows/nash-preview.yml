@@ -16,7 +16,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: nash-preview-mcp
+  group: nash-preview-multichat
   cancel-in-progress: false
 
 jobs:
