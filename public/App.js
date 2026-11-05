@@ -1772,6 +1772,95 @@ document.addEventListener("DOMContentLoaded", () => {
     }
   }
 
+
+  const backupExport = byId("backup-export");
+  const backupImportTrigger = byId("backup-import-trigger");
+  const backupFile = byId("backup-file");
+  const backupStatus = byId("backup-status");
+  const MAX_BACKUP_FILE_BYTES = 1500000;
+
+  async function exportBackup() {
+    if (!backupExport || !backupStatus) return;
+    backupExport.disabled = true;
+    backupStatus.textContent = "Preparando backup seguro...";
+    try {
+      const response = await fetch("/api/backup", { credentials: "same-origin", cache: "no-store" });
+      if (response.status === 401) { showLogin("Sua sessão expirou. Entre novamente."); return; }
+      const backup = await response.json();
+      if (!response.ok) throw new Error(backup.error || "Não foi possível exportar o backup.");
+      if (backup.format !== "nash-backup" || !Array.isArray(backup.records) || typeof backup.checksum !== "string") {
+        throw new Error("O servidor retornou um arquivo de backup inválido.");
+      }
+      const blob = new Blob([JSON.stringify(backup, null, 2)], { type: "application/json" });
+      const objectUrl = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = objectUrl;
+      link.download = "nash-backup-" + new Date().toISOString().slice(0, 10) + ".json";
+      link.hidden = true;
+      document.body.append(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1500);
+      backupStatus.textContent = "Backup exportado · " + backup.records.length + " registros · " + (blob.size / 1024).toFixed(1) + " KB. Guarde o arquivo em local seguro.";
+    } catch (error) {
+      backupStatus.textContent = error.message || "Falha ao exportar backup.";
+    } finally {
+      backupExport.disabled = false;
+    }
+  }
+
+  async function restoreBackupFile(file) {
+    if (!file || !backupStatus) return;
+    if (file.size < 1 || file.size > MAX_BACKUP_FILE_BYTES) {
+      backupStatus.textContent = "O arquivo deve ter entre 1 byte e 1,5 MB.";
+      return;
+    }
+    backupImportTrigger.disabled = true;
+    backupStatus.textContent = "Validando arquivo de backup...";
+    try {
+      const backup = JSON.parse(await file.text());
+      if (!backup || backup.format !== "nash-backup" || backup.version !== 1 ||
+          !Array.isArray(backup.records) || typeof backup.checksum !== "string") {
+        throw new Error("Este arquivo não é um backup NASH compatível.");
+      }
+      const accepted = window.confirm(
+        "ATENÇÃO: restaurar este backup substituirá os dados persistentes atuais do NASH. " +
+        "Tarefas pendentes serão canceladas e agendamentos ficarão pausados. " +
+        "Confirma restaurar " + backup.records.length + " registros?"
+      );
+      if (!accepted) {
+        backupStatus.textContent = "Restauração cancelada. Nenhum dado foi alterado.";
+        return;
+      }
+      backupStatus.textContent = "Enviando e verificando integridade do backup...";
+      const response = await fetch("/api/backup", {
+        method: "POST", credentials: "same-origin",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(backup),
+      });
+      const result = await response.json();
+      if (response.status === 401) { showLogin("Sua sessão expirou. Entre novamente."); return; }
+      if (!response.ok) throw new Error(result.error || "A restauração foi recusada. Os dados atuais foram preservados.");
+      await loadMemory();
+      if (typeof loadTasks === "function") await loadTasks();
+      if (typeof loadNotifications === "function") await loadNotifications();
+      backupStatus.textContent = "Backup restaurado · " + result.records + " registros verificados. Agendamentos pausados e autonomia desativada por segurança.";
+    } catch (error) {
+      backupStatus.textContent = error instanceof SyntaxError
+        ? "Arquivo JSON inválido. Nenhum dado foi alterado."
+        : error.message || "Falha ao restaurar backup.";
+    } finally {
+      backupImportTrigger.disabled = false;
+      if (backupFile) backupFile.value = "";
+    }
+  }
+
+  if (backupExport) backupExport.addEventListener("click", exportBackup);
+  if (backupImportTrigger && backupFile) {
+    backupImportTrigger.addEventListener("click", () => backupFile.click());
+    backupFile.addEventListener("change", () => restoreBackupFile(backupFile.files?.[0]));
+  }
+
   if (memoryLoad) memoryLoad.addEventListener("click", loadMemory);
   if (memorySave) memorySave.addEventListener("click", saveMemory);
   if (memoryClear) memoryClear.addEventListener("click", clearMemory);
