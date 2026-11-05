@@ -71,3 +71,23 @@ test("compute manager reports ComfyUI unhealthy and disables failover on failed 
     assert.equal(plan.executors.find(item => item.id === "comfyui").status, "unavailable");
   } finally { globalThis.fetch = originalFetch; }
 });
+
+test("Compute Manager marks GPU failover ready only with two independent healthy ComfyUI endpoints", async () => {
+  const originalFetch = globalThis.fetch;
+  const hosts = [];
+  globalThis.fetch = async url => {
+    hosts.push(new URL(String(url)).host);
+    return new Response("{}", { status: 200 });
+  };
+  try {
+    const plan = await probeComputePlan({
+      COMFYUI_BASE_URL: "https://gpu-a.example.com",
+      COMFYUI_API_TOKEN: "test-primary-token-123456",
+      COMFYUI_SECONDARY_BASE_URL: "https://gpu-b.example.com",
+      COMFYUI_SECONDARY_API_TOKEN: "test-secondary-token-123456",
+    });
+    assert.equal(plan.gpuFailoverReady, true);
+    assert.equal(plan.failoverReady, true);
+    assert.deepEqual(hosts.sort(), ["gpu-a.example.com", "gpu-b.example.com"]);
+  } finally { globalThis.fetch = originalFetch; }
+});
