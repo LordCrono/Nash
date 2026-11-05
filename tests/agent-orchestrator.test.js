@@ -17,7 +17,8 @@ test("allows only explicitly safe autonomous tools and validates their contracts
   assert.equal(validateAgentToolDecision({ action: "tool", toolId: "compute.inspect", input: {} }).valid, true);
   assert.equal(validateAgentToolDecision({ action: "tool", toolId: "library.delete", input: { assetId: "00000000-0000-4000-8000-000000000000", confirmed: true } }).valid, false);
   assert.equal(validateAgentToolDecision({ action: "tool", toolId: "mission.run", input: { steps: [] } }).valid, false);
-  assert.equal(validateAgentToolDecision({ action: "tool", toolId: "compute.inspect", input: { unexpected: true } }).valid, false);\n  assert.equal(validateAgentToolDecision({ action: "tool", toolId: "network.fetch", input: { url: "https://api.github.com", bypass: true } }).valid, false);
+  assert.equal(validateAgentToolDecision({ action: "tool", toolId: "compute.inspect", input: { unexpected: true } }).valid, false);
+  assert.equal(validateAgentToolDecision({ action: "tool", toolId: "network.fetch", input: { url: "https://api.github.com", bypass: true } }).valid, false);
 });
 
 test("returns final answer without executing tools", async () => {
