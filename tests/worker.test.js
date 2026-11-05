@@ -2132,7 +2132,7 @@ test("universal Gmail command reports missing Google authorization instead of fa
     headers: { origin: "https://nash.example", cookie, "content-type": "application/json" },
     body: JSON.stringify({ command: "Procure meus e-mails do banco" }),
   }), env);
-  assert.equal(response.status, 503);
+  assert.equal(response.status, 401);
   const data = await response.json();
   assert.equal(data.intent, "gmail_search");
   assert.equal(data.status, "blocked_external");
