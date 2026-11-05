@@ -1,0 +1,26 @@
+name: NASH Tests
+
+on:
+  push:
+    branches:
+      - feat/nash-clean-ui-and-provider-audit
+  pull_request:
+    branches:
+      - feat/nash-33-capabilities-runtime-v2
+
+permissions:
+  contents: read
+
+jobs:
+  unit-tests:
+    name: Node.js unit tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out NASH
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Run test suite
+        run: node --test
