@@ -2,7 +2,7 @@
 
 Updated: 2026-11-04
 
-This catalog is an inventory and integration plan for image, video, audio, and 3D generation. It deliberately distinguishes a model being listed by a provider from being configured and callable in NASH.
+This catalog currently inventories 55 model routes across image, video, audio, and 3D generation. It deliberately distinguishes a model being listed by a provider from being configured and callable in NASH.
 
 ## Current state
 
@@ -15,7 +15,7 @@ This catalog is an inventory and integration plan for image, video, audio, and 3
 ## Provider strategy
 
 1. **Runway Dev unified API** is the first integration target for broad model coverage: one server-side adapter can reach Runway, Seedance, Kling, Veo, MiniMax, WAN, Grok and image/audio families where enabled by the account.
-2. **Higgsfield API** is a dedicated route for Genjutsu / Genjutsu Light, Cinema Studio and its model-specific workflows. Keep its own adapter because request shapes and credentials differ.
+2. **Higgsfield API** is a dedicated route for Genjutsu Motion Control (`hf_mult_motion_control`), Genjutsu Lite Motion Control (`hf_mult_motion_control_flash`), Genjutsu object replacement, Cinema Studio 4.0 and its model-specific workflows. Keep its own adapter because request shapes and credentials differ.
 3. **Pika API** is an additional provider route for Pika-native generation and partner models exposed in its catalog.
 4. **Google Gemini API** is the direct route for Nano Banana when direct provider access is preferred.
 5. **Cloudflare Workers AI** remains the low-friction default route for FLUX and compatible models.
