@@ -825,7 +825,7 @@ document.addEventListener("DOMContentLoaded", () => {
     const output = byId("tool-execute-result");
     const button = byId("tool-execute-button");
     if (!toolId || !status || !output || !button) return;
-    if (["core.plan", "image.generate", "comfyui.generate"].includes(toolId) && !command.trim()) {
+    if (["core.plan", "image.generate", "comfyui.generate", "comfyui.status"].includes(toolId) && !command.trim()) {
       status.textContent = "Escreva um comando ou prompt para executar.";
       return;
     }
@@ -842,7 +842,9 @@ document.addEventListener("DOMContentLoaded", () => {
         ? { prompt: command.trim(), engine: "auto" }
         : toolId === "comfyui.generate"
           ? { prompt: command.trim(), confirmed: true }
-          : {};
+          : toolId === "comfyui.status"
+            ? { promptId: command.trim() }
+            : {};
     try {
       const response = await fetch("/api/tools/execute", {
         method: "POST",
