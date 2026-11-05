@@ -165,7 +165,7 @@ export function normalizeToolResult({ runId, toolId, status, output = null, erro
   };
 }
 
-export async function dispatchTool(request, { env, buildNashPlan, probeComputePlan, createId = () => crypto.randomUUID(), onCheckpoint = null, assetBytes = null }) {
+export async function dispatchTool(request, { env, buildNashPlan, probeComputePlan, createId = () => crypto.randomUUID(), onCheckpoint = null, assetBytes = null, resumeState = null }) {
   const validation = validateToolRequest(request);
   const runId = createId();
   const startedAt = new Date().toISOString();
@@ -300,14 +300,16 @@ export async function dispatchTool(request, { env, buildNashPlan, probeComputePl
         output = { job: updated.jobs.find(item => item.id === job.id), version: updated.version };
       }
     } else if (validation.toolId === "mission.run") {
-      const results = [];
+      const results = Array.isArray(resumeState?.results) ? [...resumeState.results] : [];
+      const completedSteps = new Set(results.filter(item => item?.status === "completed").map(item => item.stepIndex));
       for (let index = 0; index < validation.input.steps.length; index++) {
+        if (completedSteps.has(index)) continue;
         const step = validation.input.steps[index];
         if (typeof onCheckpoint === "function") await onCheckpoint({ stage: "step_started", stepIndex: index, totalSteps: validation.input.steps.length, toolId: step.toolId });
         const resolvedInput = resolveMissionReferences(step.input || {}, results);
         const stepResult = await dispatchTool({ toolId: step.toolId, input: resolvedInput }, { env, buildNashPlan, probeComputePlan, createId });
         results.push({ stepIndex: index, ...stepResult });
-        if (typeof onCheckpoint === "function") await onCheckpoint({ stage: "step_finished", stepIndex: index, totalSteps: validation.input.steps.length, toolId: step.toolId, status: stepResult.status, result: ["completed", "pending"].includes(stepResult.status) ? stepResult.output : null, error: stepResult.error });
+        if (typeof onCheckpoint === "function") await onCheckpoint({ stage: "step_finished", stepIndex: index, totalSteps: validation.input.steps.length, toolId: step.toolId, status: stepResult.status, runId: stepResult.runId, result: ["completed", "pending"].includes(stepResult.status) ? stepResult.output : null, error: stepResult.error });
         if (stepResult.status === "pending") {
           dispatchStatus = "pending";
           output = { completed: false, pending: true, stoppedAt: index, steps: results, reason: "Uma etapa ainda está em execução. A missão pode ser retomada sem reenviar a operação." };
@@ -339,10 +341,12 @@ export async function dispatchTool(request, { env, buildNashPlan, probeComputePl
       if (nextIndex < 0) {
         output = { completed: true, parentRunId: previous.runId, resumedFromStep: originalSteps.length, message: "Todas as etapas já estavam concluídas." };
       } else {
-        const remainingSteps = originalSteps.slice(nextIndex);
-        const resumed = await dispatchTool({ toolId: "mission.run", input: { steps: remainingSteps } }, {
-          env, buildNashPlan, probeComputePlan, createId,
-          onCheckpoint: typeof onCheckpoint === "function" ? checkpoint => onCheckpoint({ ...checkpoint, stepIndex: checkpoint.stepIndex + nextIndex, totalSteps: originalSteps.length }) : null,
+        const restoredResults = (previous.checkpoints || [])
+          .filter(item => item.stage === "step_finished" && item.status === "completed" && Number.isInteger(item.stepIndex))
+          .map(item => ({ stepIndex: item.stepIndex, runId: item.runId || null, status: "completed", output: item.result ?? null, error: null }));
+        const resumed = await dispatchTool({ toolId: "mission.run", input: { steps: originalSteps } }, {
+          env, buildNashPlan, probeComputePlan, createId, resumeState: { results: restoredResults },
+          onCheckpoint: typeof onCheckpoint === "function" ? checkpoint => onCheckpoint({ ...checkpoint, stepIndex: checkpoint.stepIndex, totalSteps: originalSteps.length }) : null,
         });
         if (resumed.status === "pending") dispatchStatus = "pending";
         else if (resumed.status !== "completed") dispatchStatus = "failed";
