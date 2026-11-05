@@ -359,7 +359,6 @@ test("mission.resume rechecks a pending status step without replaying completed 
       { stage: "step_finished", stepIndex: 1, toolId: "comfyui.status", status: "pending" },
     ],
   };
-  let historyReads = 0;
   const env = {
     COMFYUI_BASE_URL: "https://comfy.example.com",
     COMFYUI_API_TOKEN: "0123456789abcdef",
@@ -510,6 +509,7 @@ test("mission.resume follows continuation records and preserves progress across 
     timestamps: { startedAt: new Date().toISOString() },
     checkpoints: [],
   };
+  let historyReads = 0;
   const env = {
     COMFYUI_BASE_URL: "https://comfy.example.com",
     COMFYUI_API_TOKEN: "0123456789abcdef",
