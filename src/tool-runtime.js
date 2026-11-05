@@ -5,6 +5,7 @@ import { listAssets, readAsset, readAssetText, convertTextAsset, removeAsset, pu
 import { googleToolStatus, searchGoogleGmail, searchGoogleDrive } from "./google-tools.js";
 import { buildForceDeltaPlan } from "./force-delta.js";
 import { inspectRepository, evaluateStudyReport } from "./evolver.js";
+import { runIsolatedJavaScript, validateSandboxCode } from "./sandbox.js";
 
 const MAX_COMMAND_CHARS = 4000;
 
@@ -53,6 +54,10 @@ export function validateToolRequest(value) {
     }
   } else if (value.toolId === "compute.inspect") {
     if (Object.keys(input).length) return { valid: false, error: "compute.inspect não aceita parâmetros." };
+  } else if (value.toolId === "code.sandbox") {
+    if (Object.keys(input).some(key => key !== "code")) return { valid: false, error: "code.sandbox aceita somente o campo code." };
+    const sandboxValidation = validateSandboxCode(input.code);
+    if (!sandboxValidation.valid) return { valid: false, error: sandboxValidation.error };
   } else if (value.toolId === "network.fetch") {
     if (typeof input.url !== "string" || !input.url.trim() || input.url.length > 2048) return { valid: false, error: "network.fetch exige uma URL HTTP(S) autorizada com até 2.048 caracteres." };
   } else if (value.toolId === "comfyui.status") {
@@ -190,6 +195,7 @@ export async function dispatchTool(request, { env, buildNashPlan, probeComputePl
       };
     }
     else if (validation.toolId === "compute.inspect") output = await probeComputePlan(env);
+    else if (validation.toolId === "code.sandbox") output = await runIsolatedJavaScript(env, validation.input.code);
     else if (validation.toolId === "network.fetch") {
       output = await fetchAuthorizedNetwork(validation.input.url, env);
       if (output.error) throw new Error(output.error);
