@@ -132,3 +132,29 @@ test("bounds large tool results before returning them to the model", async () =>
   assert.match(returnedContext, /"truncated":true/);
   assert.equal(result.answer, "Resultado resumido.");
 });
+
+
+test("agent loop does not advertise or execute the sandbox when the runtime binding is absent", async () => {
+  let executions = 0;
+  const prompts = [];
+  const responses = [
+    { answer: JSON.stringify({ action: "tool", toolId: "code.sandbox", input: { code: "return 1;" } }) },
+    { answer: JSON.stringify({ action: "final", answer: "Sandbox indisponível neste ambiente." }) },
+  ];
+  const result = await runAgentToolLoop({
+    messages: [{ role: "user", content: "Calcule um valor com código." }],
+    systemPrompt: "NASH",
+    generate: async ({ systemPrompt }) => {
+      prompts.push(systemPrompt);
+      return responses.shift();
+    },
+    execute: async () => {
+      executions += 1;
+      return { status: "completed", output: 1 };
+    },
+    availableTools: new Set(["core.plan"]),
+  });
+  assert.equal(executions, 0);
+  assert.equal(result.steps[0].status, "blocked");
+  assert.doesNotMatch(prompts[0], /code\.sandbox/);
+});
