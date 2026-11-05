@@ -110,3 +110,19 @@ NASH_PRIVATE_NETWORK_ALLOWED_HOSTS=10.20.0.8,service.corp.internal
 ```
 
 Se você optar por VPC Network em vez de VPC Service, use o binding `NASH_PRIVATE_NETWORK`, configure-o para um Tunnel/Mesh autorizado e defina `NASH_PRIVATE_NETWORK_ALLOWED_PORTS` (por exemplo, `443,8080`). O código bloqueia portas não listadas. VPC Services é a opção recomendada porque limita o alcance a um serviço e usa a porta configurada no próprio serviço. A disponibilidade depende das permissões de conectividade da conta; Workers VPC está em beta. Não configure hosts que não controla ou para os quais não possui autorização.
+
+
+## Auditoria do catálogo oficial de capacidades
+
+O catálogo oficial contém 79 capacidades e usa quatro estados distintos:
+
+| Estado | Significado |
+| --- | --- |
+| `implemented_awaiting_runtime_validation` | Código e testes associados; falta validação em runtime no ambiente implantado. |
+| `in_development` | Implementação parcial; lacunas registradas por capacidade. |
+| `not_implemented` | Auditoria confirmou que a implementação ainda não existe. |
+| `needs_audit` | Evidência insuficiente; não foi possível concluir a auditoria. |
+
+Na versão 2, a auditoria registra 44 capacidades com código/testes, 29 parciais, 6 explicitamente não implementadas e nenhuma sem auditoria. Nenhuma capacidade é considerada validada em produção sem evidência de runtime.
+
+A Força Delta permanece como método central de engenharia direta, reversa e inversa. O catálogo não transforma documentação ou presença de arquivos em prova de execução.
