@@ -214,6 +214,18 @@ jobs:
             throw new Error("Authorized network fetch is missing from the tool registry.");
           }
 
+          const networkRunResponse = await fetch(base + "/api/tools/execute", {
+            method: "POST",
+            headers: { "content-type": "application/json", origin: base, cookie },
+            body: JSON.stringify({ toolId: "network.fetch", input: { url: "https://api.github.com/repos/LordCrono/Nash" } })
+          });
+          const networkRun = await networkRunResponse.json().catch(() => ({}));
+          if (!networkRunResponse.ok || networkRun.status !== "completed" ||
+              networkRun.output?.scope !== "public" ||
+              !String(networkRun.output?.body || "").includes('"full_name":"LordCrono/Nash"')) {
+            throw new Error("Real allowlisted network fetch failed: " + networkRunResponse.status + " " + JSON.stringify(networkRun.error || networkRun.output));
+          }
+
           const capabilitiesResponse = await fetch(base + "/api/capabilities", { headers: { cookie } });
           if (!capabilitiesResponse.ok) throw new Error("Capability readiness endpoint failed: " + capabilitiesResponse.status);
           const capabilities = await capabilitiesResponse.json();
