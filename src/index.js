@@ -544,7 +544,7 @@ export default {
             "Produção alterada: não",
             "Merge realizado: não",
             "Evidência: ciclo de proposta e abertura de PR; CI e runtime ainda precisam ser verificados.",
-          ].join("\\n").slice(0, 3000);
+          ].join("\n").slice(0, 3000);
           const saved = await stub.fetch("https://nash-memory.internal/study", {
             method: "POST",
             headers: { "content-type": "application/json" },
