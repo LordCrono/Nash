@@ -446,7 +446,7 @@ document.addEventListener("DOMContentLoaded", () => {
         const active = chatSessions.find(item => item.id === activeChatId);
         if (!active) activeChatId = chatSessions[0].id;
         const selected = chatSessions.find(item => item.id === activeChatId);
-        if (selected && !history.length) openChatSession(selected.id);
+        if (selected) openChatSession(selected.id);
       }
       persistChatSessions();
       renderChatSessions();
