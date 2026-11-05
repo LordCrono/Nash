@@ -21,7 +21,7 @@ if len(BEARER_TOKEN) < 32 or not BASIC_USER or len(BASIC_PASSWORD) < 16:
 
 def same_public_origin(request: web.Request) -> bool:
     origin = request.headers.get("Origin", "")
-    host = request.headers.get("Host", "")
+    host = request.headers.get("X-Forwarded-Host") or request.headers.get("Host", "")
     proto = request.headers.get("X-Forwarded-Proto", "https")
     expected = f"{proto}://{host}"
     return bool(origin and host and hmac.compare_digest(origin.rstrip("/"), expected.rstrip("/")))
