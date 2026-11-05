@@ -132,11 +132,12 @@ export function networkConfiguration(env = {}) {
   const publicHosts = [...hostList(env.NASH_NETWORK_ALLOWED_HOSTS)];
   const privateHosts = [...hostList(env.NASH_PRIVATE_NETWORK_ALLOWED_HOSTS)];
   const privateBinding = env.NASH_PRIVATE_SERVICE ? "vpc-service" : env.NASH_PRIVATE_NETWORK ? "vpc-network" : null;
-  const privateReady = Boolean(privateBinding && typeof (env.NASH_PRIVATE_SERVICE || env.NASH_PRIVATE_NETWORK).fetch === "function" && privateHosts.length);
+  const privateNetworkPorts = (typeof env.NASH_PRIVATE_NETWORK_ALLOWED_PORTS === "string" ? env.NASH_PRIVATE_NETWORK_ALLOWED_PORTS : "").split(",").map(value => Number(value.trim())).filter(value => Number.isInteger(value) && value > 0 && value <= 65535);
+  const privateReady = Boolean(privateBinding && typeof (env.NASH_PRIVATE_SERVICE || env.NASH_PRIVATE_NETWORK).fetch === "function" && privateHosts.length && (privateBinding === "vpc-service" || privateNetworkPorts.length));
   return {
     public: { configured: publicHosts.length > 0, allowedHosts: publicHosts },
     private: { configured: privateReady, binding: privateReady ? privateBinding : null, allowedHosts: privateReady ? privateHosts : [] },
-    limits: { methods: ["GET"], timeoutMs: TIMEOUT_MS, maxResponseBytes: MAX_RESPONSE_BYTES, redirects: "blocked", publicPort: 443, privateNetworkPorts: (typeof env.NASH_PRIVATE_NETWORK_ALLOWED_PORTS === "string" ? env.NASH_PRIVATE_NETWORK_ALLOWED_PORTS : "").split(",").map(value => Number(value.trim())).filter(value => Number.isInteger(value) && value > 0 && value <= 65535) },
+    limits: { methods: ["GET"], timeoutMs: TIMEOUT_MS, maxResponseBytes: MAX_RESPONSE_BYTES, redirects: "blocked", publicPort: 443, privateNetworkPorts },
     security: { exactHostAllowlist: true, credentialsInUrl: false, arbitraryPrivateAccess: false },
   };
 }
