@@ -1809,3 +1809,61 @@ test("ComfyUI reports Higgsfield nodes and active Seedance/Genjutsu catalog entr
     globalThis.fetch = originalFetch;
   }
 });
+
+
+test("Compute Manager dispatches image work to healthy ComfyUI", async () => {
+  const comfyEnv = {
+    ...env,
+    COMFYUI_BASE_URL: "https://comfy.example.com",
+    COMFYUI_API_TOKEN: "test-comfy-token-123456",
+    COMFYUI_CHECKPOINT: "sdxl.safetensors",
+  };
+  const cookie = await login(comfyEnv);
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async url => {
+    const path = new URL(String(url)).pathname;
+    if (path.endsWith("/system_stats")) return new Response("{}", { status: 200 });
+    return new Response(JSON.stringify({
+      prompt_id: "12345678-1234-1234-1234-123456789abc", number: 1,
+    }), { status: 200, headers: { "content-type": "application/json" } });
+  };
+  try {
+    const response = await worker.fetch(req("/api/compute/execute", {
+      method: "POST",
+      headers: { origin: "https://nash.example", cookie, "content-type": "application/json" },
+      body: JSON.stringify({ type: "image", engine: "auto", prompt: "Uma capa cinematográfica" }),
+    }), comfyEnv);
+    assert.equal(response.status, 202);
+    const data = await response.json();
+    assert.equal(data.executor, "comfyui");
+    assert.equal(data.state, "submitted");
+    assert.equal(data.fallbackAvailable, true);
+  } finally { globalThis.fetch = originalFetch; }
+});
+
+test("Compute Manager falls back to FLUX when ComfyUI health check fails", async () => {
+  const ai = { async run() { return { image: "aGVsbG8=" }; } };
+  const comfyEnv = {
+    ...env,
+    AI: ai,
+    COMFYUI_BASE_URL: "https://comfy.example.com",
+    COMFYUI_API_TOKEN: "test-comfy-token-123456",
+    COMFYUI_CHECKPOINT: "sdxl.safetensors",
+  };
+  const cookie = await login(comfyEnv);
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => new Response("ComfyUI unavailable", { status: 503 });
+  try {
+    const response = await worker.fetch(req("/api/compute/execute", {
+      method: "POST",
+      headers: { origin: "https://nash.example", cookie, "content-type": "application/json" },
+      body: JSON.stringify({ type: "image", engine: "auto", prompt: "Uma capa cinematográfica" }),
+    }), comfyEnv);
+    assert.equal(response.status, 200);
+    const data = await response.json();
+    assert.equal(data.executor, "cloudflare-workers-ai");
+    assert.equal(data.fallback, true);
+    assert.match(data.dataUri, /^data:image\\/jpeg;base64,/);
+  } finally { globalThis.fetch = originalFetch; }
+});
+
