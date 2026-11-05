@@ -356,7 +356,8 @@ document.addEventListener("DOMContentLoaded", () => {
         ["Imagem, vídeo e movimento", [
           ["FLUX.1 schnell", "Geração de imagens já exposta no Estúdio do NASH.", data.integrations?.imageGeneration],
           ["Higgsfield", "Modelos de imagem/vídeo e ferramentas criativas; integração API do NASH ainda ausente.", false],
-          ["Seedance 2.5 / 2 Fast", "Vídeo com referências de imagem, vídeo e áudio; não conectado ao NASH.", false],
+          ["Seedance 2.5", "Vídeo com referências de imagem, vídeo e áudio; não conectado ao NASH.", false],
+          ["Seedance 2 Fast", "Alternativa rápida para vídeo com referências; não conectada ao NASH.", false],
           ["Genjutsu Motion Transfer", "Transferência de movimento para imagens de referência; não conectado ao NASH.", false],
           ["Geração de vídeos no NASH", "Envio, acompanhamento e entrega de vídeos no próprio app.", data.integrations?.videoGeneration],
         ]],
