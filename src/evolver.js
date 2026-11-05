@@ -1,5 +1,5 @@
 const REPOSITORY = "LordCrono/Nash";
-const DEFAULT_REF = "feat/nash-multi-model-council";
+const DEFAULT_REF = "feat/nash-agent-tool-loop";
 const MODEL = "@cf/meta/llama-3.2-3b-instruct";
 const FILES = [
   "src/index.js", "src/agent-orchestrator.js", "src/force-delta.js", "src/capability-catalog.js",
