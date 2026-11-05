@@ -229,3 +229,30 @@ test("central dispatcher routes code.sandbox to the isolated Worker Loader", asy
   assert.equal(options.globalOutbound, null);
   assert.equal(options.limits.cpuMs, 50);
 });
+
+
+test("missions reject paid or externally metered media execution without a human approval flow", () => {
+  for (const toolId of [
+    "image.generate",
+    "comfyui.generate",
+    "voice.realtime",
+    "audio.transcribe",
+    "audio.synthesize",
+    "video.submit",
+  ]) {
+    const result = validateToolRequest({
+      toolId: "mission.run",
+      input: { steps: [{ toolId, input: { prompt: "test", confirmed: true } }] },
+    });
+    assert.equal(result.valid, false, toolId);
+    assert.match(result.error, /ferramenta não permitida/);
+  }
+
+  for (const toolId of ["comfyui.status", "video.status", "video.retrieve", "network.fetch", "compute.inspect"]) {
+    const result = validateToolRequest({
+      toolId: "mission.run",
+      input: { steps: [{ toolId, input: {} }] },
+    });
+    assert.equal(result.valid, true, toolId);
+  }
+});
