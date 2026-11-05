@@ -1231,7 +1231,7 @@ test("capabilities endpoint is authenticated and reports integration readiness w
     githubEvolution: true, googleSearch: true, googleOAuth: false, colabRuntime: false,
     comfyui: false, comfyuiEndpointConfigured: false, comfyuiPublicUrl: null,
     comfyuiCheckpointConfigured: false, comfyuiHiggsfield: false, comfyuiSeedance20: false, comfyuiSeedance25: false,
-    comfyuiGenjutsu: false, comfyuiVideoWorkflow: false, imageGeneration: true, videoGeneration: false, r2Storage: false,
+    comfyuiGenjutsu: false, comfyuiVideoWorkflow: false, comfyuiSecondaryConfigured: false, comfyuiSecondaryHealthy: false, imageGeneration: true, videoGeneration: false, r2Storage: false,
   });
   assert.equal(body.voice.realtimeConversation, true);
   assert.equal(body.operations.persistentJobQueue, true);
