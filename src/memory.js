@@ -5,6 +5,7 @@ const MEMORY_KEY = "nash:owner-memory:v1";
 const STUDY_KEY = "nash:study-journal:v1";
 const JOBS_KEY = "nash:durable-jobs:v1";
 const SCHEDULES_KEY = "nash:recurring-schedules:v1";
+const NOTIFICATIONS_KEY = "nash:notifications:v1";
 const MAX_SCHEDULES = 30;
 const MIN_SCHEDULE_INTERVAL_MS = 15 * 60 * 1000;
 const MAX_SCHEDULE_INTERVAL_MS = 30 * 24 * 60 * 60 * 1000;
@@ -217,7 +218,14 @@ export class NashMemory {
           checkpoint: { stage: "completed", completedAt: new Date().toISOString() },
           updatedAt: new Date().toISOString(),
         } : item);
-        await transaction.put(JOBS_KEY, { jobs, version: record.version + 1, updatedAt: new Date().toISOString() });
+        const updatedAt = new Date().toISOString();
+        await transaction.put(JOBS_KEY, { jobs, version: record.version + 1, updatedAt });
+        const notificationRecord = await transaction.get(NOTIFICATIONS_KEY) || { items: [], version: 0, updatedAt: null };
+        const notification = { id: crypto.randomUUID(), jobId: job.id, type: "task_completed",
+          title: "Tarefa concluída: " + currentJob.title, message: result.slice(0, 500),
+          read: false, createdAt: updatedAt };
+        const items = [notification, ...(notificationRecord.items || []).filter(item => item.jobId !== job.id)].slice(0, 100);
+        await transaction.put(NOTIFICATIONS_KEY, { items, version: notificationRecord.version + 1, updatedAt });
       });
     } catch (error) {
       const outcome = await this.ctx.storage.transaction(async transaction => {
@@ -241,7 +249,17 @@ export class NashMemory {
           checkpoint: currentJob.checkpoint?.stage === "result_ready" ? currentJob.checkpoint : { stage: retry ? "retry_scheduled" : "failed", attempts, failedAt: new Date().toISOString() },
           updatedAt: new Date().toISOString(),
         } : item);
-        await transaction.put(JOBS_KEY, { jobs, version: record.version + 1, updatedAt: new Date().toISOString() });
+        const updatedAt = new Date().toISOString();
+        await transaction.put(JOBS_KEY, { jobs, version: record.version + 1, updatedAt });
+        if (!retry) {
+          const notificationRecord = await transaction.get(NOTIFICATIONS_KEY) || { items: [], version: 0, updatedAt: null };
+          const notification = { id: crypto.randomUUID(), jobId: job.id, type: "task_failed",
+            title: "Tarefa falhou: " + currentJob.title,
+            message: redactSecrets(String(error?.message || "Falha no executor.")).slice(0, 500),
+            read: false, createdAt: updatedAt };
+          const items = [notification, ...(notificationRecord.items || []).filter(item => item.jobId !== job.id)].slice(0, 100);
+          await transaction.put(NOTIFICATIONS_KEY, { items, version: notificationRecord.version + 1, updatedAt });
+        }
         return { retry, attempts };
       });
       console.error("NASH durable task execution failed:", error);
@@ -337,24 +355,52 @@ export class NashMemory {
     const isStudy = url.pathname === "/study";
     const isJobs = url.pathname === "/jobs";
     const isSchedules = url.pathname === "/schedules";
+    const isNotifications = url.pathname === "/notifications";
     const isConversation = url.pathname === "/conversations";
     const isChats = url.pathname === "/chats" || url.pathname.startsWith("/chats/");
     const isGoogleToken = url.pathname === "/google-token";
     const isToolRuns = url.pathname === "/tool-runs";
     const isAutonomy = url.pathname === "/autonomy";
-    if (url.pathname !== "/memory" && !isStudy && !isJobs && !isSchedules && !isConversation && !isChats && !isGoogleToken && !isToolRuns && !isAutonomy) return json({ error: "Rota interna não encontrada." }, 404);
+    if (url.pathname !== "/memory" && !isStudy && !isJobs && !isSchedules && !isNotifications && !isConversation && !isChats && !isGoogleToken && !isToolRuns && !isAutonomy) return json({ error: "Rota interna não encontrada." }, 404);
     if (isStudy && !["GET", "POST", "DELETE"].includes(request.method)) return json({ error: "Método não permitido." }, 405);
     if (isJobs && !["GET", "POST", "PATCH"].includes(request.method)) return json({ error: "Método não permitido." }, 405);
     if (isSchedules && !["GET", "POST", "PATCH"].includes(request.method)) return json({ error: "Método não permitido." }, 405);
+    if (isNotifications && !["GET", "PATCH"].includes(request.method)) return json({ error: "Método não permitido." }, 405);
     if (isToolRuns && !["GET", "POST"].includes(request.method)) return json({ error: "Método não permitido." }, 405);
     if (isAutonomy && !["GET", "POST"].includes(request.method)) return json({ error: "Método não permitido." }, 405);
     if (isChats && !["GET", "PUT", "DELETE"].includes(request.method)) return json({ error: "Método não permitido." }, 405);
     if ((isConversation || isGoogleToken) && !["GET", "POST", "DELETE"].includes(request.method)) return json({ error: "Método não permitido." }, 405);
-    if (!isStudy && !isJobs && !isSchedules && !isConversation && !isChats && !isGoogleToken && !isToolRuns && !isAutonomy && !["GET", "PUT", "DELETE"].includes(request.method)) {
+    if (!isStudy && !isJobs && !isSchedules && !isNotifications && !isConversation && !isChats && !isGoogleToken && !isToolRuns && !isAutonomy && !["GET", "PUT", "DELETE"].includes(request.method)) {
       return json({ error: "Método não permitido." }, 405);
     }
 
     try {
+      if (isNotifications) {
+        if (request.method === "GET") return json(await this.ctx.storage.get(NOTIFICATIONS_KEY) || { items: [], version: 0, updatedAt: null });
+        const raw = await request.text();
+        if (new TextEncoder().encode(raw).byteLength > 2048) return json({ error: "Solicitação acima do limite." }, 413);
+        let body;
+        try { body = JSON.parse(raw); } catch { return json({ error: "JSON inválido." }, 400); }
+        if (!body || typeof body !== "object" || Array.isArray(body) ||
+            !Number.isSafeInteger(body.expectedVersion) || body.expectedVersion < 0 ||
+            (body.readAll !== true && (typeof body.id !== "string" || body.read !== true))) {
+          return json({ error: "Informe a versão e uma notificação válida para marcar como lida." }, 400);
+        }
+        const outcome = await this.ctx.storage.transaction(async transaction => {
+          const current = await transaction.get(NOTIFICATIONS_KEY) || { items: [], version: 0, updatedAt: null };
+          if (body.expectedVersion !== current.version) return { conflict: true, version: current.version };
+          if (!body.readAll && !current.items.some(item => item.id === body.id)) return { missing: true };
+          const updatedAt = new Date().toISOString();
+          const items = current.items.map(item => body.readAll || item.id === body.id
+            ? { ...item, read: true, readAt: item.readAt || updatedAt } : item);
+          const record = { items, version: current.version + 1, updatedAt };
+          await transaction.put(NOTIFICATIONS_KEY, record);
+          return { record };
+        });
+        if (outcome.conflict) return json({ error: "As notificações foram atualizadas. Recarregue a lista.", version: outcome.version }, 409);
+        if (outcome.missing) return json({ error: "Notificação não encontrada." }, 404);
+        return json(outcome.record);
+      }
       if (isSchedules) {
         if (request.method === "GET") return json(await this.ctx.storage.get(SCHEDULES_KEY) || { schedules: [], version: 0, updatedAt: null });
         const raw = await request.text();
