@@ -100,3 +100,17 @@ Próximas prioridades:
 Próximo passo obrigatório: obter uma execução válida de CI/Preview para o commit atual; então verificar se o executor recusa capacidade ocupada rapidamente e se o backup passa por exportação, rejeição de checksum e restauração segura.
 
 Última revisão: 05/11/2026.
+
+
+## Atualização de 05/11/2026 — primeira camada de Browser Run
+
+- Criada a branch isolada `feat/nash-browser-run-readonly-v1-ci` e o PR Draft #66, baseado em `feat/nash-agent-tool-loop`.
+- Implementado `browser.inspect` com Cloudflare Browser Run Quick Action `markdown`: navegação headless somente leitura, allowlist exata, bloqueio de solicitações fora da allowlist, limite de 16 KB e confirmação explícita por chamada.
+- Conteúdo de páginas externas é marcado como dado não confiável. A ferramenta não foi adicionada à allowlist autônoma do agente.
+- Interface manual, registro de ferramentas, dispatcher, binding `BROWSER`, documentação e testes foram adicionados.
+- Esta entrega não habilita cliques, formulários, login ou controle do navegador local. `network-integrations.03` continua parcial; as capacidades de controle interativo do navegador, ações em sites e controle do sistema continuam pendentes.
+- O Browser Run tem franquia publicada de 10 minutos/dia no Workers Free; uso além da franquia de plano pode ser cobrado. A ferramenta exige confirmação e deve permanecer sob monitoramento de consumo.
+- Testes automatizados foram adicionados, mas ainda não há execução de CI/Preview confirmada para o PR #66. Não marcar como runtime validado.
+- Nenhum merge ou deploy de produção foi realizado.
+
+Próximo passo: obter execução válida da suíte automatizada para o PR #66; corrigir falhas de código se surgirem; depois ativar o binding apenas no Preview e validar uma página da allowlist. Somente então avaliar a próxima camada de sessões interativas com confirmação humana.
