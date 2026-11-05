@@ -320,7 +320,7 @@ async function runNashAgent(messages, env, systemPrompt, provider, options = {})
       env, buildNashPlan, probeComputePlan, createId: () => runId,
     });
     const compact = value => {
-      if (typeof value === "string") return value.length > 1200 ? value.slice(0, 1200) + "…" : value;
+      if (typeof value === "string") return value.length > 4800 ? value.slice(0, 4800) + "…" : value;
       if (Array.isArray(value)) return value.slice(0, 8).map(compact);
       if (!value || typeof value !== "object") return value;
       const next = {};
