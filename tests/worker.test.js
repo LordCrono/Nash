@@ -1552,7 +1552,7 @@ test("ComfyUI history returns only safe output file metadata", async () => {
       COMFYUI_API_TOKEN: "test-comfy-token-123456",
     }, "12345678-1234-1234-1234-123456789abc");
     assert.equal(result.state, "completed");
-    assert.deepEqual(result.outputs, [{ filename: "result.png", subfolder: "", type: "output" }]);
+    assert.deepEqual(result.outputs, [{ filename: "result.png", subfolder: "", type: "output", mediaKind: "image" }]);
     assert.equal((await getComfyHistory({}, "invalid")).status, 400);
   } finally {
     globalThis.fetch = originalFetch;
