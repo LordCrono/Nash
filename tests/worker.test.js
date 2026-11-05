@@ -2498,6 +2498,33 @@ test("NASH Core does not mistake Google API credentials for user OAuth consent",
   assert.equal(plan.execution, "user_authorization_required");
 });
 
+test("tool dispatch rejects oversized and secret-bearing inputs before creating a run", async () => {
+  const binding = memoryBinding();
+  const dispatchEnv = {
+    ...env,
+    NASH_MEMORY: binding,
+    LOGIN_RATE_LIMITER: { async limit() { return { success: true }; } },
+  };
+  const cookie = await login(dispatchEnv);
+  const send = input => worker.fetch(req("/api/tools/execute", {
+    method: "POST",
+    headers: { origin: "https://nash.example", cookie, "content-type": "application/json" },
+    body: JSON.stringify({ toolId: "core.plan", input }),
+  }), dispatchEnv);
+
+  const oversized = await send({ command: "x".repeat(5100) });
+  assert.equal(oversized.status, 413);
+  assert.match((await oversized.json()).error, /5 KB/);
+
+  const secret = await send({ command: "api_key=abcdefghijklmnop" });
+  assert.equal(secret.status, 400);
+  assert.match((await secret.json()).error, /credencial/i);
+
+  const history = await worker.fetch(req("/api/tools/runs", { headers: { cookie } }), dispatchEnv);
+  assert.equal(history.status, 200);
+  assert.deepEqual((await history.json()).runs, []);
+});
+
 test("tool registry exposes executable route contracts and honest availability", async () => {
   const response = await worker.fetch(req("/api/tools", { headers: { cookie: await login() } }), {
     ...env,
