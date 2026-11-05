@@ -1,4 +1,4 @@
-const PRIVATE_HOST = /^(localhost|127(?:\\.\\d{1,3}){3}|10(?:\\.\\d{1,3}){3}|192\\.168(?:\\.\\d{1,3}){2}|172\\.(?:1[6-9]|2\\d|3[01])(?:\\.\\d{1,3}){2}|\\[::1\\])$/i;
+const PRIVATE_HOST = /^(localhost|127(?:\.\d{1,3}){3}|10(?:\.\d{1,3}){3}|192\.168(?:\.\d{1,3}){2}|172\.(?:1[6-9]|2\d|3[01])(?:\.\d{1,3}){2}|\[::1\])$/i;
 
 export function normalizePublicHttpsBase(value) {
   if (typeof value !== "string" || !value.trim()) return null;
@@ -7,7 +7,7 @@ export function normalizePublicHttpsBase(value) {
     if (url.protocol !== "https:" || url.username || url.password || url.search || url.hash ||
         PRIVATE_HOST.test(url.hostname) || !url.hostname.includes(".") ||
         url.hostname.endsWith(".local") || url.hostname.endsWith(".internal")) return null;
-    return url.origin + url.pathname.replace(/\\/+$/, "");
+    return url.origin + url.pathname.replace(/\/+$/, "");
   } catch {
     return null;
   }
