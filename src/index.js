@@ -340,7 +340,8 @@ async function runNashAgent(messages, env, systemPrompt, provider, options = {})
 
   try {
     const loopResult = await runAgentToolLoop({ messages, systemPrompt: agentSystemPrompt, generate, execute, maxSteps: 3 });
-    const sources = observedSources.filter((item, index, all) => all.findIndex(other => other.url === item.url) === index).slice(0, 8);\n    return { ...loopResult, ...(sources.length ? { sources } : {}) };
+    const sources = observedSources.filter((item, index, all) => all.findIndex(other => other.url === item.url) === index).slice(0, 8);
+    return { ...loopResult, ...(sources.length ? { sources } : {}) };
   } catch (error) {
     const message = redactSecrets(String(error?.message || "Falha no ciclo de ferramentas")).slice(0, 180);
     return { error: "O ciclo autônomo não conseguiu concluir esta solicitação.", diagnostic: message, status: /daily free allocation|neurons.*allocation|quota|rate.?limit|429/i.test(message) ? 429 : 502 };
