@@ -49,7 +49,7 @@ test("service worker never caches API, MCP, or OAuth traffic", async () => {
 test("PWA shell cache is versioned so a fresh install receives the updated app shell", async () => {
   const sw = await read("../public/sw.js");
   const html = await read("../public/index.html");
-  assert.match(sw, /nash-shell-v23/);
+  assert.match(sw, /nash-shell-v24/);
   assert.ok(html.includes("Olá! Eu sou o <span>NASH.</span>"));
   assert.match(html, /Mais opções e ferramentas/);
   assert.match(html, /data-chat-prompt/);
@@ -119,4 +119,15 @@ test("creative tool dispatch requires explicit ComfyUI confirmation and supports
   assert.match(app, /toolId === "comfyui\.generate" && !confirmed/);
   assert.match(app, /toolId === "comfyui\.status"/);
   assert.match(app, /prompt: command\.trim\(\), confirmed: true/);
+});
+
+test("central runner exposes audio video library Google and multi-step mission tools", async () => {
+  const html = await read("../public/index.html");
+  const app = await read("../public/App.js");
+  for (const id of ["voice.realtime", "audio.transcribe", "audio.synthesize", "video.submit", "video.status", "video.retrieve", "library.list", "library.read", "library.delete", "google.status", "google.gmail.search", "google.drive.search", "mission.run"]) {
+    assert.ok(html.includes('value="' + id + '"'), "missing tool option: " + id);
+  }
+  assert.match(app, /toolId === "video.submit"/);
+  assert.match(app, /toolId === "mission.run"/);
+  assert.match(app, /data:audio\//);
 });
