@@ -314,6 +314,7 @@ export default {
           gemini: Boolean(env.GEMINI_API_KEY),
           claude: Boolean(env.ANTHROPIC_API_KEY),
           deepseek: Boolean(env.DEEPSEEK_API_KEY),
+          swarm: Boolean(env.AI || env.OPENAI_API_KEY || env.ANTHROPIC_API_KEY || env.GEMINI_API_KEY || env.DEEPSEEK_API_KEY),
         },
         integrations: {
           githubEvolution: Boolean(env.GITHUB_EVOLUTION_TOKEN),
