@@ -1,3 +1,4 @@
+import { getComfyHistory, normalizeComfyBase, submitComfyWorkflow } from "../src/comfyui.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import worker from "../src/index.js";
@@ -1302,4 +1303,68 @@ test("image generation reports provider errors without leaking provider details"
   }), imageEnv);
   assert.equal(response.status, 502);
   assert.match((await response.json()).error, /não foi possível gerar/i);
+});
+
+test("ComfyUI endpoint accepts only public HTTPS origins", () => {
+  assert.equal(normalizeComfyBase("https://comfy.example.com/"), "https://comfy.example.com");
+  assert.equal(normalizeComfyBase("http://comfy.example.com"), null);
+  assert.equal(normalizeComfyBase("https://127.0.0.1"), null);
+  assert.equal(normalizeComfyBase("https://comfy.local"), null);
+  assert.equal(normalizeComfyBase("https://user:pass@comfy.example.com"), null);
+});
+
+test("ComfyUI workflow submission uses bearer auth and validates prompt id", async () => {
+  const originalFetch = globalThis.fetch;
+  let requestUrl, requestInit;
+  globalThis.fetch = async (url, init) => {
+    requestUrl = String(url);
+    requestInit = init;
+    return new Response(JSON.stringify({ prompt_id: "12345678-1234-1234-1234-123456789abc", number: 7 }), {
+      status: 200, headers: { "content-type": "application/json" },
+    });
+  };
+  try {
+    const result = await submitComfyWorkflow({
+      COMFYUI_BASE_URL: "https://comfy.example.com",
+      COMFYUI_API_TOKEN: "test-comfy-token-123456",
+    }, { "1": { class_type: "CheckpointLoaderSimple", inputs: {} } });
+    assert.equal(result.state, "submitted");
+    assert.equal(result.number, 7);
+    assert.match(requestUrl, /\/prompt$/);
+    assert.equal(requestInit.headers.authorization, "Bearer test-comfy-token-123456");
+    assert.equal(JSON.parse(requestInit.body).prompt["1"].class_type, "CheckpointLoaderSimple");
+    assert.equal(requestInit.redirect, "manual");
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("ComfyUI workflow submission rejects oversized and malformed workflows", async () => {
+  const env = { COMFYUI_BASE_URL: "https://comfy.example.com", COMFYUI_API_TOKEN: "test-comfy-token-123456" };
+  assert.equal((await submitComfyWorkflow(env, [])).status, 400);
+  assert.equal((await submitComfyWorkflow(env, { data: "x".repeat(49000) })).status, 400);
+});
+
+test("ComfyUI history returns only safe output file metadata", async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => new Response(JSON.stringify({
+    "12345678-1234-1234-1234-123456789abc": {
+      outputs: { "9": { images: [
+        { filename: "result.png", subfolder: "", type: "output" },
+        { filename: "../secret.png", subfolder: "", type: "output" },
+        { filename: "other.png", subfolder: "", type: "input" },
+      ] } },
+    },
+  }), { status: 200, headers: { "content-type": "application/json" } });
+  try {
+    const result = await getComfyHistory({
+      COMFYUI_BASE_URL: "https://comfy.example.com",
+      COMFYUI_API_TOKEN: "test-comfy-token-123456",
+    }, "12345678-1234-1234-1234-123456789abc");
+    assert.equal(result.state, "completed");
+    assert.deepEqual(result.outputs, [{ filename: "result.png", subfolder: "", type: "output" }]);
+    assert.equal((await getComfyHistory({}, "invalid")).status, 400);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
 });
