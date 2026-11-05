@@ -267,6 +267,16 @@
             <button id="memory-clear" class="evolver-button" type="button">Apagar memória</button>
           </div>
           <p id="memory-status" class="evolver-description" role="status" aria-live="polite">Verificando armazenamento...</p>
+          <div class="backup-panel" aria-labelledby="backup-title">
+            <h3 id="backup-title">Backup e restauração</h3>
+            <p class="evolver-description">Exporte uma cópia dos dados persistentes do NASH ou restaure um arquivo de backup anterior. A restauração substitui os dados persistentes atuais. Agendamentos ficam pausados e tarefas em andamento são canceladas por segurança.</p>
+            <div class="memory-actions">
+              <button id="backup-export" class="evolver-button" type="button">Exportar backup</button>
+              <button id="backup-import-trigger" class="evolver-button" type="button">Restaurar backup</button>
+            </div>
+            <input id="backup-file" type="file" accept=".json,application/json" hidden>
+            <p id="backup-status" class="evolver-description" role="status" aria-live="polite">Backups incluem memória, conversas, tarefas e configurações persistentes compatíveis. Arquivos da biblioteca R2 e credenciais externas não são incluídos.</p>
+          </div>
         </section>
         <section class="evolver-panel" aria-labelledby="evolver-title">
           <div class="evolver-heading">
