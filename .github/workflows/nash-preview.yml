@@ -238,7 +238,7 @@ jobs:
           }
 
           const notificationList = await fetch(base + "/api/notifications", { headers: { cookie } });
-          if (!notificationList.ok) throw new Error("Persistent notification API failed: " + notificationList.status);
+          if (!notificationList.ok) throw new Error("Persistent notification API failed: " + notificationList.status + " " + (await notificationList.text()).slice(0,500));
           const notificationRecord = await notificationList.json();
           if (!Array.isArray(notificationRecord.notifications) || !Number.isSafeInteger(notificationRecord.unreadCount)) {
             throw new Error("Persistent notification API returned an invalid record.");
