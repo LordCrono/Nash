@@ -161,7 +161,8 @@ test("chat executes a bounded multi-tool mission and persists step checkpoints",
   assert.equal(result.toolExecutions[0].toolId, "mission.run");
   assert.equal(result.toolExecutions[0].status, "completed");
   assert.equal(result.toolExecutions[0].result.output.steps.length, 2);
-  assert.equal(result.toolExecutions[0].result.checkpoints.length, 4);
+  assert.equal(result.toolExecutions[0].result.checkpointCount, 4);
+  assert.equal(result.toolExecutions[0].result.latestCheckpoint.sequence, 4);
 
   const runsResponse = await worker.fetch(request("/api/tools/runs", { headers: { cookie } }), env);
   const runs = await runsResponse.json();
