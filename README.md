@@ -85,3 +85,28 @@ O workflow `NASH CI` executa a suíte automatizada. O workflow `NASH Preview` pu
 ## Arsenal das 33 capacidades\n\nO endpoint autenticado `GET /api/arsenal` lista as 33 capacidades escolhidas para o NASH, o executor associado, a situação real e o motivo de qualquer bloqueio. A lista distingue implementação, configuração não verificada, dependência do navegador, sessão manual, suporte parcial e recurso ainda não implementado. O registro não declara uma integração funcional só porque uma chave existe.\n\n## NASH Compute Manager v1
 
 A rota autenticada `GET /api/compute/plan` informa quais executores estão realmente disponíveis e quais ainda são apenas candidatos. Workers AI só é marcado disponível quando `AI.run` existe. Um `COMFYUI_BASE_URL` HTTPS válido é mostrado como configurado, mas não conectado. Colab permanece sessão manual. O plano não cria contas nem contorna cotas. Consulte [Compute Manager](docs/COMPUTE_MANAGER.md) para as fases seguintes.
+
+
+## Conectividade de rede do NASH
+
+O NASH inclui um executor HTTP de saída restrito a destinos autorizados:
+
+- Ferramenta `network.fetch`: somente GET, HTTPS para hosts públicos cadastrados exatamente em `NASH_NETWORK_ALLOWED_HOSTS`.
+- Redes privadas: prefira um binding `NASH_PRIVATE_SERVICE` (Cloudflare Workers VPC Service) para expor apenas um serviço específico. Um binding `NASH_PRIVATE_NETWORK` também é aceito quando o proprietário precisa de Cloudflare Mesh/Tunnel com escopo mais amplo. Ambos exigem a allowlist exata `NASH_PRIVATE_NETWORK_ALLOWED_HOSTS`.
+- Sem redirecionamentos, credenciais embutidas na URL, acesso arbitrário a IPs locais, métodos de escrita ou conteúdo binário.
+- Resposta limitada a 64 KB e timeout de 8 segundos. Leituras públicas são armazenadas em cache por 15 segundos (até 12 URLs por isolate) e requisições simultâneas para a mesma URL são deduplicadas; conteúdo privado nunca é armazenado em cache. A configuração pode ser consultada em `GET /api/network/status`, com sessão autenticada.
+- O NASH não descobre, invade, contorna autenticação ou atravessa redes privadas por conta própria. Hosts privados só são alcançáveis quando a infraestrutura VPC e a autorização já existem.
+
+Exemplo de configuração de hosts públicos (Cloudflare Worker secrets/vars):
+
+```text
+NASH_NETWORK_ALLOWED_HOSTS=api.example.com,docs.example.com
+```
+
+Para rede privada, crie primeiro um VPC Service no Cloudflare conectado a um Tunnel autorizado. Depois, adicione o binding com o ID real do serviço ao `wrangler.jsonc` (não use o ID de exemplo):\n\n```jsonc\n\"vpc_services\": [\n  { \"binding\": \"NASH_PRIVATE_SERVICE\", \"service_id\": \"SEU-VPC-SERVICE-ID\", \"remote\": true }\n]\n```\n\nEm seguida, configure a variável:
+
+```text
+NASH_PRIVATE_NETWORK_ALLOWED_HOSTS=10.20.0.8,service.corp.internal
+```
+
+Se você optar por VPC Network em vez de VPC Service, use o binding `NASH_PRIVATE_NETWORK`, configure-o para um Tunnel/Mesh autorizado e defina `NASH_PRIVATE_NETWORK_ALLOWED_PORTS` (por exemplo, `443,8080`). O código bloqueia portas não listadas. VPC Services é a opção recomendada porque limita o alcance a um serviço e usa a porta configurada no próprio serviço. A disponibilidade depende das permissões de conectividade da conta; Workers VPC está em beta. Não configure hosts que não controla ou para os quais não possui autorização.

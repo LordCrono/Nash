@@ -167,3 +167,34 @@ test("comfyui.status retrieves persisted workflow completion and output metadata
     globalThis.fetch = originalFetch;
   }
 });
+
+
+test("central dispatcher executes an allowlisted public network read", async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async url => {
+    assert.equal(String(url), "https://api.example.com/status");
+    return new Response('{"connected":true}', { status: 200, headers: { "content-type": "application/json" } });
+  };
+  try {
+    const result = await dispatchTool(
+      { toolId: "network.fetch", input: { url: "https://api.example.com/status" } },
+      {
+        env: { NASH_NETWORK_ALLOWED_HOSTS: "api.example.com" },
+        buildNashPlan: () => ({}),
+        probeComputePlan: async () => ({}),
+      },
+    );
+    assert.equal(result.status, "completed");
+    assert.equal(result.output.scope, "public");
+    assert.equal(result.output.body, '{"connected":true}');
+  } finally { globalThis.fetch = originalFetch; }
+});
+
+test("central dispatcher refuses network destinations outside the owner allowlist", async () => {
+  const result = await dispatchTool(
+    { toolId: "network.fetch", input: { url: "https://unlisted.example.com/" } },
+    { env: {}, buildNashPlan: () => ({}), probeComputePlan: async () => ({}) },
+  );
+  assert.equal(result.status, "failed");
+  assert.equal(result.error.code, "EXECUTOR_FAILED");
+});

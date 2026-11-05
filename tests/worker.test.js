@@ -2547,3 +2547,42 @@ test("background evolution rejects stale settings, anonymous access and cross-or
   }), autonomyEnv);
   assert.equal(stale.status, 409);
 });
+
+
+test("network status endpoint is authenticated and reports safe connector limits", async () => {
+  const unauthenticated = await worker.fetch(req("/api/network/status"), env);
+  assert.equal(unauthenticated.status, 401);
+  const cookie = await login();
+  const response = await worker.fetch(req("/api/network/status", { headers: { cookie } }), {
+    ...env, NASH_NETWORK_ALLOWED_HOSTS: "api.github.com",
+  });
+  assert.equal(response.status, 200);
+  const status = await response.json();
+  assert.equal(status.public.configured, true);
+  assert.equal(status.private.configured, false);
+  assert.equal(status.limits.maxResponseBytes, 65536);
+});
+
+test("command mode performs a real allowlisted network fetch", async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async url => {
+    assert.equal(String(url), "https://api.example.com/status");
+    return new Response('{"nash":"connected"}', {
+      status: 200, headers: { "content-type": "application/json" },
+    });
+  };
+  try {
+    const cookie = await login();
+    const response = await worker.fetch(req("/api/command", {
+      method: "POST",
+      headers: { origin: "https://nash.example", cookie, "content-type": "application/json" },
+      body: JSON.stringify({ command: "Acesse https://api.example.com/status" }),
+    }), { ...env, NASH_NETWORK_ALLOWED_HOSTS: "api.example.com" });
+    assert.equal(response.status, 200);
+    const result = await response.json();
+    assert.equal(result.intent, "network_fetch");
+    assert.equal(result.status, "completed");
+    assert.match(result.reply, /nash/);
+    assert.equal(result.source.scope, "public");
+  } finally { globalThis.fetch = originalFetch; }
+});

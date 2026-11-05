@@ -31,3 +31,11 @@ test("capability status reflects actual configured dependencies", () => {
   assert.equal(getCommandCapability("browser_control", {}).available, false);
   assert.equal(getCommandCapability("comfyui_generation", {}).available, false);
 });
+
+
+test("classifies direct URL requests for the real network executor", () => {
+  assert.equal(classifyCommand("Acesse https://api.github.com/repos/LordCrono/Nash").intent, "network_fetch");
+  assert.equal(classifyCommand("https://docs.github.com/en/workflows").intent, "network_fetch");
+  assert.equal(getCommandCapability("network_fetch", { NASH_NETWORK_ALLOWED_HOSTS: "api.github.com" }).available, true);
+  assert.equal(getCommandCapability("network_fetch", {}).available, false);
+});
