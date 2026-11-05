@@ -368,3 +368,48 @@ test("chat can enqueue and cancel a durable background task", async () => {
   assert.equal(retryJob.attempts, 1);
   assert.equal(calls, 6);
 });
+
+test("chat can search the connected personal library through a read-only tool", async () => {
+  let calls = 0;
+  const assetId = "00000000-0000-4000-8000-000000000099";
+  const env = {
+    NASH_LOGIN_PASSWORD: password,
+    NASH_SESSION_SECRET: secret,
+    LOGIN_RATE_LIMITER: { async limit() { return { success: true }; } },
+    NASH_MEMORY: createMemoryBinding(),
+    NASH_R2: {
+      async put() {},
+      async get() { return null; },
+      async delete() {},
+      async list() {
+        return { objects: [{
+          key: "nash-assets/" + assetId,
+          customMetadata: { name: "smoky-beat.wav" },
+          httpMetadata: { contentType: "audio/wav" },
+          size: 2048,
+          uploaded: new Date("2026-11-05T12:00:00.000Z"),
+        }], truncated: false };
+      },
+    },
+    AI: {
+      async run() {
+        calls++;
+        if (calls === 1) return { response: JSON.stringify({ action: "tool", toolId: "library.list", input: {} }) };
+        return { response: JSON.stringify({ action: "final", answer: "Encontrei um arquivo na sua biblioteca." }) };
+      },
+    },
+  };
+  const cookie = await login(env);
+  const response = await worker.fetch(request("/api/chat", {
+    method: "POST",
+    headers: { origin: "https://nash.example", cookie, "content-type": "application/json" },
+    body: JSON.stringify({ messages: [{ role: "user", content: "Liste os arquivos da minha biblioteca" }] }),
+  }), env);
+  assert.equal(response.status, 200);
+  const result = await response.json();
+  assert.equal(calls, 2);
+  assert.equal(result.toolExecutions[0].toolId, "library.list");
+  assert.equal(result.toolExecutions[0].status, "completed");
+  assert.equal(result.toolExecutions[0].result.output.assets[0].name, "smoky-beat.wav");
+  assert.equal(result.toolExecutions[0].result.output.assets[0].id, assetId);
+});
