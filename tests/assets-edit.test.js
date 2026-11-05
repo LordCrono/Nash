@@ -4,8 +4,6 @@ import { putTextAsset, readAssetText, updateTextAsset } from "../src/assets.js";
 import { validateToolRequest, dispatchTool } from "../src/tool-runtime.js";
 import { buildToolRegistry } from "../src/tool-registry.js";
 
-const ASSET_ID = "123e4567-e89b-42d3-a456-426614174000";
-
 function createBucket() {
   const objects = new Map();
   let version = 0;
@@ -70,6 +68,27 @@ test("text document edit rejects stale versions instead of overwriting newer con
   assert.equal(conflict.status, 409);
   const current = await readAssetText(bucket, created.id);
   assert.equal(current.content, "version two");
+});
+
+test("text document edit uses conditional R2 write to reject a race after the initial read", async () => {
+  const bucket = createBucket();
+  const created = await putTextAsset(bucket, "version one", { name: "race.md", mimeType: "text/markdown" });
+  const stale = await readAssetText(bucket, created.id);
+  const originalGet = bucket.get.bind(bucket);
+  let injected = false;
+  bucket.get = async key => {
+    const snapshot = await originalGet(key);
+    if (!injected) {
+      injected = true;
+      const current = bucket.objects.get(key);
+      bucket.objects.set(key, { ...current, etag: "etag-racing-writer", bytes: new TextEncoder().encode("external update") });
+    }
+    return snapshot;
+  };
+  const result = await updateTextAsset(bucket, created.id, "our stale update", stale.etag);
+  assert.equal(result.status, 409);
+  const current = await readAssetText(bucket, created.id);
+  assert.equal(current.content, "external update");
 });
 
 test("text document edit rejects invalid IDs, missing versions, unsupported files and oversized content", async () => {
