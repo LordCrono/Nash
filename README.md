@@ -7,7 +7,7 @@ NASH é um assistente pessoal em desenvolvimento, executado como PWA e Cloudflar
 - Branch de desenvolvimento: `feat/nash-multi-model-council`.
 - Última validação de runtime registrada: commit `0b8e6de58f417c6dcb84054616092da62576b6d8`.
 - GitHub Actions: CI e deploy/smoke test do Preview concluídos com sucesso nessa revisão.
-- Preview validado: https://90f45345-nash.craftg131.workers.dev
+- Preview: abra a [execução mais recente do workflow NASH Preview](https://github.com/LordCrono/Nash/actions/workflows/nash-preview.yml) e use a URL exibida no resumo. O endereço muda a cada deploy isolado.
 - O smoke test confirmou health, autenticação, sessão, PWA, memória entre sessões e uma tarefa textual enfileirada e concluída pelo Workers AI.
 - Isso não valida todas as integrações externas nem equivale a publicação em produção.
 
