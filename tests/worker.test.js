@@ -33,6 +33,7 @@ function memoryBinding(initialContent = "", doEnv = {}, initialJobs = []) {
       async get(key) { return data.get(key); },
       async put(key, value) { data.set(key, structuredClone(value)); },
       async delete(key) { data.delete(key); },
+      async list() { return new Map([...data.entries()].map(([key, value]) => [key, structuredClone(value)])); },
       async setAlarm() {},
       async transaction(callback) {
         const previous = transactionQueue;
@@ -44,6 +45,7 @@ function memoryBinding(initialContent = "", doEnv = {}, initialJobs = []) {
             get: async key => data.get(key),
             put: async (key, value) => data.set(key, structuredClone(value)),
             delete: async key => data.delete(key),
+            list: async () => new Map([...data.entries()].map(([key, value]) => [key, structuredClone(value)])),
           });
         } finally { release(); }
       },
@@ -2685,6 +2687,51 @@ test("recurring schedules enqueue durable jobs, advance their interval and can b
   }), scheduleEnv);
   assert.equal(paused.status, 200);
   assert.equal((await paused.json()).schedules[0].enabled, false);
+});
+
+test("durable backup exports checksummed data and restores it without reactivating schedules", async () => {
+  const binding = memoryBinding("original memory");
+  const stub = binding.get("backup-test");
+  const internal = (path, options = {}) => stub.fetch("https://nash-memory.internal" + path, options);
+  const schedule = await internal("/schedules", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ expectedVersion: 0, schedule: {
+      title: "Rotina", input: "Revisar tarefas", intervalMs: 86400000,
+      startAt: new Date(Date.now() + 3600000).toISOString(),
+    } }),
+  });
+  assert.equal(schedule.status, 200);
+  const exported = await internal("/backup");
+  assert.equal(exported.status, 200);
+  const backup = await exported.json();
+  assert.equal(backup.format, "nash-backup");
+  assert.equal(backup.version, 1);
+  assert.ok(backup.records.some(item => item.key === "nash:owner-memory:v1"));
+  assert.ok(!backup.records.some(item => item.key.includes("google-refresh-token")));
+  const tampered = structuredClone(backup);
+  tampered.records.find(item => item.key === "nash:owner-memory:v1").value.content = "tampered";
+  const rejected = await internal("/backup", {
+    method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(tampered),
+  });
+  assert.equal(rejected.status, 422);
+  const changed = await internal("/memory", {
+    method: "PUT", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ content: "changed memory", expectedVersion: 1 }),
+  });
+  assert.equal(changed.status, 200);
+  const restored = await internal("/backup", {
+    method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(backup),
+  });
+  assert.equal(restored.status, 200);
+  const result = await restored.json();
+  assert.equal(result.restored, true);
+  assert.equal(result.safety.schedulesPaused, true);
+  const memory = await (await internal("/memory")).json();
+  assert.equal(memory.content, "original memory");
+  const schedules = await (await internal("/schedules")).json();
+  assert.equal(schedules.schedules[0].enabled, false);
+  assert.equal(schedules.schedules[0].status, "paused");
 });
 
 test("recurring schedules require authentication and reject unsafe intervals or stale writes", async () => {
