@@ -1,5 +1,5 @@
 import { buildComfyTxt2ImgWorkflow, getComfyHistory, submitComfyWorkflow } from "./comfyui.js";
-import { transcribeAsset, synthesizeSpeech } from "./audio.js";
+import { transcribeAsset, synthesizeSpeech, createRealtimeVoiceSession } from "./audio.js";
 import { listAssets, readAsset, removeAsset } from "./assets.js";
 import { googleToolStatus, searchGoogleGmail, searchGoogleDrive } from "./google-tools.js";
 
@@ -44,7 +44,7 @@ export function validateToolRequest(value) {
   } else if (value.toolId === "library.read" || value.toolId === "library.delete") {
     if (typeof input.assetId !== "string" || !/^[a-f0-9-]{36}$/i.test(input.assetId)) return { valid: false, error: "A operação exige um ID válido da biblioteca." };
     if (value.toolId === "library.delete" && input.confirmed !== true) return { valid: false, error: "A exclusão exige confirmação explícita." };
-  } else if (value.toolId === "google.status") {
+  } else if (value.toolId === "voice.realtime" || value.toolId === "google.status") {
     if (Object.keys(input).length) return { valid: false, error: "google.status não aceita parâmetros." };
   } else if (value.toolId === "google.gmail.search" || value.toolId === "google.drive.search") {
     if (typeof input.query !== "string" || !input.query.trim() || input.query.length > 300) return { valid: false, error: "A pesquisa Google exige query com até 300 caracteres." };
@@ -127,6 +127,9 @@ export async function dispatchTool(request, { env, buildNashPlan, probeComputePl
       output = { id: validation.input.assetId, name: asset.name, mimeType: asset.mimeType, size: asset.size, downloadPath: "/api/assets/" + validation.input.assetId };
     } else if (validation.toolId === "library.delete") {
       output = await removeAsset(env.NASH_R2, validation.input.assetId);
+      if (output.error) throw new Error(output.error);
+    } else if (validation.toolId === "voice.realtime") {
+      output = await createRealtimeVoiceSession(env);
       if (output.error) throw new Error(output.error);
     } else if (validation.toolId === "google.status") {
       output = await googleToolStatus(env);
