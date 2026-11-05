@@ -125,7 +125,7 @@ Esses resultados não validam Colab, ComfyUI remoto, modelos externos ou geraç�
 ## Compute Manager — versão inicial
 
 - Rota autenticada: `GET /api/compute/plan`.
-- src/compute.js faz health check autenticado dos executores ComfyUI primário e secundário e marca dispatch_enabled quando ao menos um está saudável; sem executor externo disponível, o plano fica em modo de planejamento.
+- src/compute.js faz health check autenticado dos executores ComfyUI primário e secundário e marca dispatch_enabled quando qualquer executor consegue executar: binding Workers AI disponível ou ComfyUI saudável. No Preview verificado, o modo ficou dispatch_enabled por causa do binding Workers AI, embora ComfyUI estivesse desconectado.
 - O endpoint de imagem tenta ComfyUI configurado e usa FLUX via Workers AI como fallback. FLUX é inferência gerenciada, não uma segunda GPU.
 - Failover entre GPUs exige dois endpoints ComfyUI independentes e saudáveis; isso não estava disponível no Preview verificado.
 - O notebook Colab gratuito é uma alternativa manual, não participa do despacho automático.
