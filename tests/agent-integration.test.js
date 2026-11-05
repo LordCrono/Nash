@@ -90,3 +90,36 @@ test("chat autonomously plans, dispatches a safe tool, reads its result and comp
   assert.equal(runs.runs[0].toolId, "core.plan");
   assert.equal(runs.runs[0].status, "completed");
 });
+
+test("chat can select and execute the Force Delta inverse-engineering planner", async () => {
+  let calls = 0;
+  const env = {
+    NASH_LOGIN_PASSWORD: password,
+    NASH_SESSION_SECRET: secret,
+    LOGIN_RATE_LIMITER: { async limit() { return { success: true }; } },
+    NASH_MEMORY: createMemoryBinding(),
+    AI: {
+      async run(model) {
+        calls++;
+        if (calls === 1) return { response: JSON.stringify({
+          action: "tool", toolId: "delta.plan",
+          input: { mode: "inverse", objective: "Entregar uma IA que execute missões completas" }
+        }) };
+        return { response: JSON.stringify({ action: "final", answer: "Plano Força Delta estruturado." }) };
+      },
+    },
+  };
+  const cookie = await login(env);
+  const response = await worker.fetch(request("/api/chat", {
+    method: "POST",
+    headers: { origin: "https://nash.example", cookie, "content-type": "application/json" },
+    body: JSON.stringify({ messages: [{ role: "user", content: "Planeje a missão com Força Delta" }] }),
+  }), env);
+  assert.equal(response.status, 200);
+  const result = await response.json();
+  assert.equal(result.reply, "Plano Força Delta estruturado.");
+  assert.equal(result.toolExecutions[0].toolId, "delta.plan");
+  assert.equal(result.toolExecutions[0].status, "completed");
+  assert.equal(result.toolExecutions[0].result.output.mode, "inverse");
+  assert.equal(result.toolExecutions[0].result.output.executionStarted, false);
+});
