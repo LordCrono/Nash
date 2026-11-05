@@ -3,12 +3,14 @@
 ## Estado confirmado em 05/11/2026
 
 - Repositório: `LordCrono/Nash`.
-- Branch atual de trabalho: `feat/nash-agent-tool-loop`.
+- Branch de integração: `feat/nash-agent-tool-loop`.
+- Branch da missão atual: `feat/nash-recurring-scheduler-v2`.
 - Pull Request: [#48 — Agent Tool Loop](https://github.com/LordCrono/Nash/pull/48), aberto como Draft, base `feat/nash-capability-catalog-delta`/camada anterior de rede autorizada.
+- PR #53 — [Agendamento recorrente durável](https://github.com/LordCrono/Nash/pull/53), Draft, base `feat/nash-agent-tool-loop`.
 - Nenhum merge em produção foi realizado.
-- Preview isolado Cloudflare publicado e validado por smoke test: https://7f5e7e9c-nash.craftg131.workers.dev
-- Workflow Preview: [run 42100836608](https://github.com/LordCrono/Nash/actions/runs/42100836608), `completed / success`.
-- Suíte automatizada: **322 testes, 322 aprovados, 0 falhas** no commit `c0dbf946c271f4a488992a8a72b3a7306fe5a7d7`.
+- Preview isolado Cloudflare publicado e validado por smoke test: https://f974300b-nash.craftg131.workers.dev
+- Workflow Preview: [run 42104586663](https://github.com/LordCrono/Nash/actions/runs/42104586663), `completed / success`.
+- Suíte automatizada: **332 testes, 332 aprovados, 0 falhas** no commit `c0dbf946c271f4a488992a8a72b3a7306fe5a7d7`.
 - Workflows `NASH Agent Tool Loop Tests` e `NASH Pull Request Validation`: sucesso.
 - O Preview validou health, autenticação, PWA, memória persistente entre sessões, catálogo com 79 capacidades, registro de ferramentas, rede HTTPS pública autorizada, Compute Manager, fila durável e R2 quando configurado.
 - A validação real de FLUX, SWARM e execução de tarefas foi bloqueada por cotas/ausência de provedores externos configurados. Não contornar cotas.
@@ -62,7 +64,7 @@ Lacunas específicas confirmadas na auditoria (as 28 parciais continuam exigindo
 - Não presumir acesso ao Colab, navegador ou sistema operacional sem integração e permissões reais.
 - Não marcar capacidade como concluída apenas por existir no catálogo, prompt ou interface.
 - Não declarar NASH finalizado enquanto o ciclo missão -> escolha de ferramenta -> execução -> verificação -> entrega não estiver validado em ambiente real e as capacidades prometidas não tiverem estado honesto.
-- O assistente não continua executando em segundo plano depois que a sessão de trabalho termina; retomar a partir deste checkpoint.
+- A fila durável e os agendamentos podem disparar tarefas após o fechamento da sessão, via Durable Object Alarm. Isso não é execução contínua ilimitada: depende do ambiente Cloudflare, da configuração e de um provedor autorizado; o disparo temporal recorrente ainda aguarda validação.
 
 Última revisão: 05/11/2026.
 
