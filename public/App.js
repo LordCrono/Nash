@@ -827,15 +827,15 @@ document.addEventListener("DOMContentLoaded", () => {
     if (!toolId || !status || !output || !button) return;
     const needsText = ["core.plan","image.generate","comfyui.generate","comfyui.status","audio.transcribe","audio.synthesize","video.submit","video.status","video.retrieve","library.read","library.delete","google.gmail.search","google.drive.search","mission.run"].includes(toolId);
     if (needsText && !command.trim()) { status.textContent = "Preencha os dados necessários para esta ferramenta."; return; }
-    if (["comfyui.generate","video.submit","library.delete"].includes(toolId) && !confirmed) { status.textContent = "Confirme a operação antes de continuar."; return; }
+    if (["comfyui.generate","audio.transcribe","audio.synthesize","video.submit","library.delete"].includes(toolId) && !confirmed) { status.textContent = "Confirme a operação antes de continuar."; return; }
     let input = {};
     try {
       if (toolId === "core.plan") input = { command: command.trim() };
       else if (toolId === "image.generate") input = { prompt: command.trim(), engine: "auto" };
       else if (toolId === "comfyui.generate") input = { prompt: command.trim(), confirmed: true };
       else if (toolId === "comfyui.status" || toolId === "video.status") input = { promptId: command.trim() };
-      else if (toolId === "audio.transcribe") input = { assetId: command.trim() };
-      else if (toolId === "audio.synthesize") input = { text: command.trim(), voice: "alloy" };
+      else if (toolId === "audio.transcribe") input = { assetId: command.trim(), confirmed: true };
+      else if (toolId === "audio.synthesize") input = { text: command.trim(), voice: "alloy", confirmed: true };
       else if (toolId === "library.read") input = { assetId: command.trim() };
       else if (toolId === "library.delete") input = { assetId: command.trim(), confirmed: true };
       else if (toolId === "google.gmail.search" || toolId === "google.drive.search") input = { query: command.trim() };
