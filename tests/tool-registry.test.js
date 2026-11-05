@@ -58,3 +58,13 @@ test("multimodal and mission tools are connected to the shared dispatcher with h
   assert.equal(registry.tools.find(tool => tool.id === "audio.transcribe").availability, "configured_unverified");
   assert.equal(registry.tools.find(tool => tool.id === "video.submit").availability, "configured_unverified");
 });
+
+
+test("network fetch is dispatchable but blocked until an owner allowlist exists", () => {
+  const blocked = buildToolRegistry({});
+  const tool = blocked.tools.find(item => item.id === "network.fetch");
+  assert.equal(tool.availability, "blocked");
+  assert.equal(tool.dispatch, "connected");
+  const configured = buildToolRegistry({ NASH_NETWORK_ALLOWED_HOSTS: "api.example.com" });
+  assert.equal(configured.tools.find(item => item.id === "network.fetch").availability, "configured_unverified");
+});
