@@ -319,7 +319,7 @@ export default {
         return result.error ? json({ error: result.error }, result.status) : json(result, 202);
       }
       const promptId = url.pathname.startsWith("/api/comfyui/jobs/")
-        ? decodeURIComponent(url.pathname.slice("/api/comfyui/jobs/".length)) : "";
+        ? url.pathname.slice("/api/comfyui/jobs/".length) : "";
       if (!promptId) return json({ error: "Informe o identificador da tarefa ComfyUI." }, 400);
       const result = await getComfyHistory(env, promptId);
       return result.error ? json({ error: result.error }, result.status) : json(result);
