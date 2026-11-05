@@ -1099,7 +1099,8 @@ test("capabilities endpoint is authenticated and reports integration readiness w
     comfyui: false, imageGeneration: false, videoGeneration: false,
   });
   assert.equal(body.voice.realtimeConversation, false);
-  assert.equal(body.operations.persistentJobQueue, false);
+  assert.equal(body.operations.persistentJobQueue, true);
+  assert.equal(body.operations.taskExecutor, true);
   assert.equal(body.operations.durableTaskLedger, true);
   assert.equal(body.operations.checkpointStorage, true);
   assert.equal(body.operations.checkpointRecovery, false);
@@ -1155,7 +1156,7 @@ test("durable task runner executes queued tasks and persists completed results",
   assert.equal(recovered.jobs[0].checkpoint.stage, "completed");
 });
 
-test("durable task ledger rejects stale writes, invalid transitions, secrets and anonymous access", async () => {
+test("durable task ledger rejects stale writes, invalid client state changes, secrets and anonymous access", async () => {
   const taskEnv = { ...env, NASH_MEMORY: memoryBinding() };
   const anonymous = await worker.fetch(req("/api/jobs"), taskEnv);
   assert.equal(anonymous.status, 401);
@@ -1177,9 +1178,9 @@ test("durable task ledger rejects stale writes, invalid transitions, secrets and
   const id = record.jobs[0].id;
 
   const stale = await worker.fetch(req("/api/jobs", {
-    method: "PATCH",
+    method: "POST",
     headers: { origin: "https://nash.example", cookie, "content-type": "application/json" },
-    body: JSON.stringify({ expectedVersion: 0, id, status: "running" }),
+    body: JSON.stringify({ expectedVersion: 0, task: { title: "Outra", input: "Tentar sobrescrever." } }),
   }), taskEnv);
   assert.equal(stale.status, 409);
 
@@ -1188,5 +1189,13 @@ test("durable task ledger rejects stale writes, invalid transitions, secrets and
     headers: { origin: "https://nash.example", cookie, "content-type": "application/json" },
     body: JSON.stringify({ expectedVersion: 1, id, status: "completed" }),
   }), taskEnv);
-  assert.equal(invalid.status, 409);
+  assert.equal(invalid.status, 400);
+
+  const cancelled = await worker.fetch(req("/api/jobs", {
+    method: "PATCH",
+    headers: { origin: "https://nash.example", cookie, "content-type": "application/json" },
+    body: JSON.stringify({ expectedVersion: 1, id, status: "cancelled" }),
+  }), taskEnv);
+  assert.equal(cancelled.status, 200);
+  assert.equal((await cancelled.json()).jobs[0].status, "cancelled");
 });
