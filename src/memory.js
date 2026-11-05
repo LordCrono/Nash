@@ -619,7 +619,7 @@ export class NashMemory {
         if (outcome.missing) return json({ error: "Tarefa não encontrada." }, 404);
         if (outcome.invalidTransition) return json({ error: "Transição de estado não permitida." }, 409);
         if (outcome.invalid) return json({ error: "Tarefa ou checkpoint inválido, muito longo ou com possível credencial." }, 400);
-        if (request.method === "POST" && typeof this.ctx.storage.setAlarm === "function") {
+        if ((request.method === "POST" || (request.method === "PATCH" && body.status === "retrying")) && typeof this.ctx.storage.setAlarm === "function") {
           await this.ctx.storage.setAlarm(Date.now() + 1000);
         }
         return json(outcome.record);
