@@ -1202,7 +1202,7 @@ test("capabilities endpoint is authenticated and reports integration readiness w
   assert.equal(body.operations.productionDeployment, false);
   assert.equal(body.memory.durableObject, true);
   assert.equal(body.memory.conversationHistory, true);
-  assert.equal(body.memory.fullConversationArchive, false);
+  assert.equal(body.memory.fullConversationArchive, true);
   assert.equal(JSON.stringify(body).includes("test-openai-secret-value"), false);
   assert.equal(JSON.stringify(body).includes("test-github-evolution-secret-value"), false);
 });
@@ -1446,6 +1446,40 @@ test("durable conversation archive appends, reads, limits and clears messages", 
   assert.equal((await cleared.json()).messages.length, 0);
 });
 
+test("conversation archive stores and retrieves more than 100 messages across durable pages", async () => {
+  const stub = memoryBinding().get();
+  for (let index = 0; index < 60; index += 1) {
+    const response = await stub.fetch("https://nash-memory.internal/conversations", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ messages: [
+        { role: "user", content: "Pergunta " + index },
+        { role: "assistant", content: "Resposta " + index },
+      ] }),
+    });
+    assert.equal(response.status, 200);
+  }
+  const pages = [];
+  let cursor = 0, last;
+  do {
+    const response = await stub.fetch("https://nash-memory.internal/conversations?limit=40&after=" + cursor);
+    last = await response.json();
+    pages.push(...last.messages);
+    cursor = last.nextCursor;
+  } while (cursor !== null);
+  assert.equal(pages.length, 120);
+  assert.equal(last.messageCount, 120);
+  assert.equal(pages[0].content, "Pergunta 0");
+  assert.equal(pages[119].content, "Resposta 59");
+  const cleared = await stub.fetch("https://nash-memory.internal/conversations", {
+    method: "DELETE", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ expectedVersion: 60 }),
+  });
+  assert.equal(cleared.status, 200);
+  const empty = await stub.fetch("https://nash-memory.internal/conversations");
+  assert.equal((await empty.json()).messageCount, 0);
+});
+
 test("conversation archive rejects secrets and invalid message ordering", async () => {
   const stub = memoryBinding().get();
   const secret = await stub.fetch("https://nash-memory.internal/conversations", {
@@ -1466,7 +1500,7 @@ test("authenticated conversation endpoint returns archive and requires same-orig
   const cookie = await login(archiveEnv);
   const read = await worker.fetch(req("/api/conversations", { headers: { cookie } }), archiveEnv);
   assert.equal(read.status, 200);
-  assert.deepEqual(await read.json(), { messages: [], version: 0, updatedAt: null });
+  assert.deepEqual(await read.json(), { messages: [], version: 0, messageCount: 0, nextCursor: null, updatedAt: null });
   const crossOriginDelete = await worker.fetch(req("/api/conversations", {
     method: "DELETE", headers: { origin: "https://evil.example", cookie, "content-type": "application/json" },
     body: JSON.stringify({ expectedVersion: 0 }),
