@@ -109,7 +109,7 @@ export async function getComfyHiggsfieldStatus(env) {
       genjutsu: editSchema.includes("higgsfield-genjutsu-motion-transfer-v1-0"),
     };
   } catch {
-    return { installed: false, seedance25: false, genjutsu: false };
+    return { installed: false, seedance20: false, seedance25: false, genjutsu: false };
   }
 }
 
