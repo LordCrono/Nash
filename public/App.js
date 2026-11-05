@@ -90,6 +90,104 @@ document.addEventListener("DOMContentLoaded", () => {
       if (voiceStatus) voiceStatus.textContent = "Não foi possível iniciar o microfone. Verifique a permissão e tente novamente.";
     }
   });
+  let realtimePeer = null, realtimeStream = null, realtimeChannel = null, realtimeAudio = null;
+  let liveAssistantNode = null, liveAssistantText = "";
+  function stopRealtimeVoice() {
+    if (realtimeChannel) { try { realtimeChannel.close(); } catch {} realtimeChannel = null; }
+    if (realtimePeer) { try { realtimePeer.close(); } catch {} realtimePeer = null; }
+    if (realtimeStream) { for (const track of realtimeStream.getTracks()) track.stop(); realtimeStream = null; }
+    if (realtimeAudio) { realtimeAudio.srcObject = null; realtimeAudio.remove(); realtimeAudio = null; }
+    const start = byId("realtime-start"), stop = byId("realtime-stop");
+    if (start) start.hidden = false;
+    if (stop) stop.hidden = true;
+    if (voiceStatus) voiceStatus.textContent = "Conversa em tempo real encerrada.";
+  }
+  const realtimeStart = byId("realtime-start");
+  const realtimeStop = byId("realtime-stop");
+  if (realtimeStop) realtimeStop.addEventListener("click", stopRealtimeVoice);
+  if (realtimeStart) realtimeStart.addEventListener("click", async () => {
+    if (!navigator.mediaDevices?.getUserMedia || !window.RTCPeerConnection) {
+      if (voiceStatus) voiceStatus.textContent = "Este navegador não oferece WebRTC com microfone. Use o comando por voz convencional.";
+      return;
+    }
+    realtimeStart.disabled = true;
+    if (voiceStatus) voiceStatus.textContent = "Solicitando uma sessão segura de voz ao NASH...";
+    try {
+      const tokenResponse = await fetch("/api/voice/realtime-token", {
+        method: "POST", credentials: "same-origin",
+      });
+      const tokenData = await tokenResponse.json();
+      if (tokenResponse.status === 401) { showLogin("Sua sessão expirou. Entre novamente."); return; }
+      if (!tokenResponse.ok) throw new Error(tokenData.error || "Não foi possível preparar a sessão Realtime.");
+      realtimeStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      realtimePeer = new RTCPeerConnection();
+      realtimeAudio = document.createElement("audio");
+      realtimeAudio.autoplay = true;
+      realtimeAudio.playsInline = true;
+      realtimeAudio.hidden = true;
+      document.body.append(realtimeAudio);
+      realtimePeer.ontrack = event => {
+        realtimeAudio.srcObject = event.streams[0];
+        realtimeAudio.play().catch(() => {});
+      };
+      for (const track of realtimeStream.getTracks()) realtimePeer.addTrack(track, realtimeStream);
+      realtimeChannel = realtimePeer.createDataChannel("oai-events");
+      realtimeChannel.onopen = () => {
+        realtimeStart.hidden = true;
+        realtimeStop.hidden = false;
+        if (voiceStatus) voiceStatus.textContent = "NASH está conectado por voz em tempo real. Pode falar.";
+      };
+      realtimeChannel.onmessage = event => {
+        let payload;
+        try { payload = JSON.parse(event.data); } catch { return; }
+        if (payload.type === "conversation.item.input_audio_transcription.completed" && payload.transcript) {
+          history.push({ role: "user", content: payload.transcript });
+          addMessage(payload.transcript, "user");
+          liveAssistantNode = null;
+          liveAssistantText = "";
+        } else if (payload.type === "response.output_audio_transcript.delta" || payload.type === "response.output_text.delta") {
+          if (!liveAssistantNode) {
+            liveAssistantNode = addMessage("", "assistant");
+            liveAssistantText = "";
+          }
+          liveAssistantText += payload.delta || "";
+          liveAssistantNode.textContent = liveAssistantText;
+        } else if (payload.type === "response.done") {
+          if (liveAssistantText.trim()) history.push({ role: "assistant", content: liveAssistantText.trim() });
+          liveAssistantNode = null;
+          liveAssistantText = "";
+        } else if (payload.type === "error") {
+          if (voiceStatus) voiceStatus.textContent = "Erro na conversa ao vivo: " + (payload.error?.message || "falha no provedor");
+        }
+      };
+      const offer = await realtimePeer.createOffer();
+      await realtimePeer.setLocalDescription(offer);
+      if (realtimePeer.iceGatheringState !== "complete") {
+        await new Promise(resolve => {
+          const done = () => {
+            if (realtimePeer?.iceGatheringState === "complete") {
+              realtimePeer.removeEventListener("icegatheringstatechange", done);
+              resolve();
+            }
+          };
+          realtimePeer.addEventListener("icegatheringstatechange", done);
+          done();
+        });
+      }
+      const answer = await fetch("https://api.openai.com/v1/realtime/calls", {
+        method: "POST",
+        headers: { authorization: "Bearer " + tokenData.clientSecret, "content-type": "application/sdp" },
+        body: realtimePeer.localDescription.sdp,
+      });
+      if (!answer.ok) throw new Error("A API Realtime recusou a conexão WebRTC.");
+      await realtimePeer.setRemoteDescription({ type: "answer", sdp: await answer.text() });
+    } catch (error) {
+      stopRealtimeVoice();
+      if (voiceStatus) voiceStatus.textContent = error.message || "Não foi possível iniciar a conversa em tempo real.";
+    } finally { realtimeStart.disabled = false; }
+  });
+  window.addEventListener("pagehide", stopRealtimeVoice);
+
   const installHint = byId("install-hint");
   const installCopy = byId("install-copy");
   const installButton = byId("install-app");
@@ -122,11 +220,117 @@ document.addEventListener("DOMContentLoaded", () => {
   const googleSearchToggle = byId("google-search");
   function syncGoogleSearchAvailability() {
     if (!googleSearchToggle) return;
-    const available = providerSelect?.value === "gemini";
+    const available = providerSelect?.value === "gemini" || (providerSelect?.value === "swarm" && Boolean(byId("swarm-paid-agents")?.checked));
     googleSearchToggle.disabled = !available;
     if (!available) googleSearchToggle.checked = false;
   }
-  if (providerSelect) providerSelect.addEventListener("change", syncGoogleSearchAvailability);
+  function syncSwarmOptions() {
+    const wrapper = byId("swarm-paid-agents-wrap");
+    if (wrapper) wrapper.hidden = providerSelect?.value !== "swarm";
+    syncGoogleSearchAvailability();
+  }
+  const swarmPaidAgents = byId("swarm-paid-agents");
+  if (swarmPaidAgents) swarmPaidAgents.addEventListener("change", syncGoogleSearchAvailability);
+  if (providerSelect) providerSelect.addEventListener("change", () => {
+    syncGoogleSearchAvailability();
+    syncSwarmOptions();
+  });
+
+  async function loadGoogleStatus() {
+    const status = byId("google-status"), connect = byId("google-connect"), disconnect = byId("google-disconnect");
+    if (!status) return;
+    try {
+      const response = await fetch("/api/google/status", { credentials: "same-origin" });
+      const data = await response.json();
+      if (response.status === 401) { showLogin("Sua sessão expirou. Entre novamente."); return; }
+      if (!response.ok) throw new Error(data.error || "Status Google indisponível.");
+      status.textContent = !data.configured
+        ? "OAuth Google ainda não configurado no servidor. Requer Client ID, Client Secret, Redirect URI e memória persistente."
+        : data.connected
+          ? "Conta Google conectada. Gmail e Drive disponíveis em modo somente leitura."
+          : "OAuth configurado, mas nenhuma conta Google conectada.";
+      if (connect) connect.hidden = Boolean(data.connected);
+      if (disconnect) disconnect.hidden = !data.connected;
+    } catch (error) {
+      status.textContent = error.message || "Não foi possível consultar o estado Google.";
+    }
+  }
+  const googleConnect = byId("google-connect");
+  if (googleConnect) googleConnect.addEventListener("click", async () => {
+    googleConnect.disabled = true;
+    try {
+      const response = await fetch("/api/google/oauth/start", { method: "POST", credentials: "same-origin" });
+      const data = await response.json();
+      if (response.status === 401) { showLogin("Sua sessão expirou. Entre novamente."); return; }
+      if (!response.ok) throw new Error(data.error || "Não foi possível iniciar OAuth Google.");
+      window.location.assign(data.authorizationUrl);
+    } catch (error) {
+      byId("google-status").textContent = error.message || "Falha ao conectar Google.";
+      googleConnect.disabled = false;
+    }
+  });
+  const googleDisconnect = byId("google-disconnect");
+  if (googleDisconnect) googleDisconnect.addEventListener("click", async () => {
+    if (!window.confirm("Desconectar a conta Google e apagar o refresh token armazenado?")) return;
+    const response = await fetch("/api/google/disconnect", { method: "POST", credentials: "same-origin" });
+    const data = await response.json();
+    if (!response.ok) { byId("google-status").textContent = data.error || "Falha ao desconectar."; return; }
+    byId("gmail-results").replaceChildren();
+    byId("drive-results").replaceChildren();
+    await loadGoogleStatus();
+  });
+  async function runGoogleSearch(kind) {
+    const query = byId(kind + "-query")?.value?.trim() || "";
+    const status = byId("google-status"), results = byId(kind + "-results"), button = byId(kind + "-search");
+    if (!query) { status.textContent = "Digite um termo para pesquisar."; return; }
+    button.disabled = true;
+    status.textContent = "Pesquisando " + (kind === "gmail" ? "Gmail" : "Drive") + " em modo somente leitura...";
+    try {
+      const response = await fetch("/api/google/" + kind + "?" + new URLSearchParams({ q: query }), { credentials: "same-origin" });
+      const data = await response.json();
+      if (response.status === 401) { showLogin("Sua sessão expirou ou a conta Google precisa ser reconectada."); return; }
+      if (!response.ok) throw new Error(data.error || "Pesquisa Google falhou.");
+      results.replaceChildren();
+      const items = kind === "gmail" ? data.messages || [] : data.files || [];
+      for (const item of items) {
+        const row = document.createElement("div");
+        row.className = "task-item";
+        const detail = document.createElement("div");
+        detail.className = "task-item-content";
+        const title = document.createElement("strong");
+        title.textContent = kind === "gmail" ? (item.subject || "(sem assunto)") : (item.name || "Arquivo sem nome");
+        const meta = document.createElement("small");
+        meta.textContent = kind === "gmail" ? [item.from, item.date].filter(Boolean).join(" · ") : (item.mimeType || "") + (item.modifiedTime ? " · " + item.modifiedTime : "");
+        detail.append(title, meta);
+        const snippet = document.createElement("p");
+        snippet.textContent = kind === "gmail" ? (item.snippet || "") : "";
+        detail.append(snippet);
+        const href = kind === "gmail"
+          ? "https://mail.google.com/mail/u/0/#all/" + encodeURIComponent(item.id)
+          : item.webViewLink;
+        if (typeof href === "string") {
+          try {
+            const parsed = new URL(href);
+            if (parsed.protocol === "https:" && (parsed.hostname === "mail.google.com" || parsed.hostname.endsWith(".google.com"))) {
+              const link = document.createElement("a");
+              link.href = parsed.href; link.target = "_blank"; link.rel = "noopener noreferrer";
+              link.textContent = kind === "gmail" ? "Abrir mensagem" : "Abrir arquivo";
+              detail.append(link);
+            }
+          } catch {}
+        }
+        row.append(detail); results.append(row);
+      }
+      status.textContent = items.length + " resultado(s) encontrados em " + (kind === "gmail" ? "Gmail" : "Drive") + ".";
+    } catch (error) {
+      status.textContent = error.message || "Falha na pesquisa Google.";
+    } finally { button.disabled = false; }
+  }
+  const gmailSearch = byId("gmail-search");
+  if (gmailSearch) gmailSearch.addEventListener("click", () => runGoogleSearch("gmail"));
+  const driveSearch = byId("drive-search");
+  if (driveSearch) driveSearch.addEventListener("click", () => runGoogleSearch("drive"));
+
   syncGoogleSearchAvailability();
   if (!loginForm || !password || !loginPanel || !appContent || !form || !input || !messages) {
     console.error("NASH: elementos essenciais da interface não encontrados."); return;
@@ -250,21 +454,31 @@ document.addEventListener("DOMContentLoaded", () => {
     let imageBlob;
     let modelLabel;
     try {
-      if (engine === "comfyui") {
-        status.textContent = "Enviando workflow ao ComfyUI…";
-        const submitted = await fetch("/api/comfyui/generate", {
+      if (engine === "comfyui" || engine === "auto") {
+        status.textContent = engine === "auto" ? "NASH Compute Manager selecionando o melhor executor…" : "Enviando workflow ao ComfyUI…";
+        const endpoint = engine === "auto" ? "/api/compute/execute" : "/api/comfyui/generate";
+        const payload = engine === "auto" ? { type: "image", engine: "auto", prompt } : { prompt };
+        const submitted = await fetch(endpoint, {
           method: "POST", credentials: "same-origin",
           headers: { "content-type": "application/json" },
-          body: JSON.stringify({ prompt }),
+          body: JSON.stringify(payload),
         });
         const job = await submitted.json();
         if (submitted.status === 401) { showLogin("Sua sessão expirou. Entre novamente."); return; }
-        if (!submitted.ok) throw new Error(job.error || "Não foi possível iniciar o ComfyUI.");
+        if (!submitted.ok) throw new Error(job.error || "Não foi possível iniciar o executor de imagem.");
+        if (typeof job.dataUri === "string" && job.dataUri.startsWith("data:image/jpeg;base64,")) {
+          const imageResponse = await fetch(job.dataUri);
+          if (!imageResponse.ok) throw new Error("Não foi possível preparar a imagem do executor automático.");
+          imageBlob = await imageResponse.blob();
+          modelLabel = job.executor === "cloudflare-workers-ai" ? "FLUX.1 schnell (NASH Compute Manager)" : "NASH Compute Manager";
+          if (job.fallback) modelLabel += " · fallback automático";
+        } else {
         let output = null;
         for (let attempt = 0; attempt < 90; attempt += 1) {
           await new Promise(resolve => window.setTimeout(resolve, 2000));
           status.textContent = "ComfyUI processando a imagem… (" + (attempt + 1) + "/90)";
-          const poll = await fetch("/api/comfyui/jobs/" + encodeURIComponent(job.promptId), { credentials: "same-origin" });
+          const executorQuery = job.executor === "comfyui-secondary" ? "?executor=secondary" : "";
+          const poll = await fetch("/api/comfyui/jobs/" + encodeURIComponent(job.promptId) + executorQuery, { credentials: "same-origin" });
           const state = await poll.json();
           if (poll.status === 401) { showLogin("Sua sessão expirou. Entre novamente."); return; }
           if (!poll.ok) throw new Error(state.error || "Não foi possível consultar o ComfyUI.");
@@ -276,14 +490,15 @@ document.addEventListener("DOMContentLoaded", () => {
         }
         if (!output) throw new Error("O ComfyUI ainda está processando. Consulte novamente em instantes.");
         status.textContent = "Baixando o resultado do ComfyUI…";
-        const params = new URLSearchParams({ filename: output.filename, subfolder: output.subfolder || "", type: output.type });
+        const params = new URLSearchParams({ filename: output.filename, subfolder: output.subfolder || "", type: output.type, ...(job.executor === "comfyui-secondary" ? { executor: "secondary" } : {}) });
         const outputResponse = await fetch("/api/comfyui/output?" + params.toString(), { credentials: "same-origin" });
         if (!outputResponse.ok) {
           const failure = await outputResponse.json().catch(() => ({}));
           throw new Error(failure.error || "Não foi possível recuperar a imagem do ComfyUI.");
         }
         imageBlob = await outputResponse.blob();
-        modelLabel = "ComfyUI";
+        modelLabel = engine === "auto" ? "ComfyUI (NASH Compute Manager)" : "ComfyUI";
+        }
       } else {
         status.textContent = "O NASH está criando sua imagem com FLUX.1 schnell…";
         const response = await fetch("/api/images/generate", {
@@ -406,6 +621,7 @@ document.addEventListener("DOMContentLoaded", () => {
           ["Gemini", "Modelo externo e base para Pesquisa Google.", data.providers?.gemini],
           ["Claude / Anthropic", "Modelo externo; requer chave de API própria.", data.providers?.claude],
           ["DeepSeek", "Modelo externo; requer chave de API própria.", data.providers?.deepseek],
+          ["NASH SWARM", "Orquestra em paralelo os agentes que estiverem realmente conectados.", data.providers?.swarm],
         ]],
         ["Pesquisa, código e integrações", [
           ["Pesquisa Google", "Pesquisa web via integração Gemini.", data.integrations?.googleSearch],
@@ -413,7 +629,9 @@ document.addEventListener("DOMContentLoaded", () => {
           ["Google OAuth", "Login/integração direta com conta Google.", data.integrations?.googleOAuth],
           ["Google Colab", "Executor GPU; nesta versão depende de sessão manual.", data.integrations?.colabRuntime],
           ["ComfyUI — conexão", "Motor local/remoto de imagens; requer gateway HTTPS, token e checkpoint.", data.integrations?.comfyuiEndpointConfigured || data.integrations?.comfyui],
+          ["ComfyUI GPU secundária", "Segundo endpoint independente; necessário para failover real entre GPUs.", data.integrations?.comfyuiSecondaryHealthy],
           ["Download do ComfyUI", "Recuperação e salvamento do resultado no aparelho; depende da conexão ComfyUI.", data.integrations?.comfyuiEndpointConfigured || data.integrations?.comfyui],
+          ["Biblioteca R2", "Armazenamento permanente privado de arquivos; exige bucket e binding NASH_R2.", data.integrations?.r2Storage],
         ]],
         ["Imagem, vídeo e movimento", [
           ["FLUX.1 schnell", "Geração de imagens já exposta no Estúdio do NASH.", data.integrations?.imageGeneration],
@@ -421,6 +639,7 @@ document.addEventListener("DOMContentLoaded", () => {
           ["Seedance 2.5", "Modelo detectado no catálogo PRYX do ComfyUI; requer chave API e acesso habilitado na conta.", data.integrations?.comfyuiSeedance25],
           ["Seedance 2.0", "Alternativa mais antiga presente no catálogo PRYX; não há um ID separado chamado Seedance 2 Fast nesta revisão.", data.integrations?.comfyuiSeedance20],
           ["Genjutsu Motion Transfer", "Modelo detectado no nó de edição PRYX do ComfyUI; requer chave API e acesso habilitado na conta.", data.integrations?.comfyuiGenjutsu],
+          ["Workflow de vídeo ComfyUI", "Executa workflows API importados e recupera vídeos; requer ComfyUI e nós Higgsfield detectados.", data.integrations?.comfyuiVideoWorkflow],
           ["Geração de vídeos no NASH", "Envio, acompanhamento e entrega de vídeos no próprio app.", data.integrations?.videoGeneration],
         ]],
         ["Voz, memória e conversas", [
@@ -436,9 +655,10 @@ document.addEventListener("DOMContentLoaded", () => {
           ["Executor de tarefas", "Executa tarefas de texto com Workers AI.", data.operations?.taskExecutor],
           ["Registro durável de tarefas", "Mantém estado e resultados das tarefas.", data.operations?.durableTaskLedger],
           ["Armazenamento de checkpoints", "Binding de armazenamento disponível; retomada automática ainda separada.", data.operations?.checkpointStorage],
-          ["Retomada automática", "Retomar tarefas interrompidas do último checkpoint.", data.operations?.checkpointRecovery],
-          ["Compute Manager", "Planejamento de executores; não significa despacho automático.", data.operations?.computeManager === "planning_only" ? "planning" : data.operations?.computeManager],
-          ["Failover de executores", "Troca automática entre máquinas/provedores.", data.operations?.executorFailover],
+          ["Retomada por checkpoint", "Reutiliza resultado persistido após interrupção; pipelines multimodais ainda precisam de checkpoints próprios.", data.operations?.checkpointRecovery],
+          ["Compute Manager", "Despacho automático para imagem e health checks de executores ComfyUI.", data.operations?.computeManager === "planning_only" ? "planning" : data.operations?.computeManager],
+          ["Fallback FLUX / ComfyUI", "Fallback de inferência gerenciada para imagem quando o ComfyUI falha.", data.operations?.managedInferenceFallback],
+          ["Failover entre GPUs", "Requer dois endpoints ComfyUI independentes e saudáveis.", data.operations?.executorFailover],
           ["PR autônomo", "Criação de branch/PR; requer permissão e validação do fluxo.", data.operations?.autonomousPullRequest === "not_verified" ? "unknown" : data.operations?.autonomousPullRequest],
           ["Publicação em produção", "Bloqueada por desenho; exige revisão humana.", data.operations?.productionDeployment],
         ]],
@@ -566,6 +786,8 @@ document.addEventListener("DOMContentLoaded", () => {
   function showApp() {
     loginPanel.hidden = true; appContent.hidden = false; loginError.textContent = ""; input.focus();
     loadConversationHistory();
+    loadAssetLibrary();
+    loadGoogleStatus();
   }
   function addMessage(content, role) {
     const node = document.createElement("div");
@@ -577,14 +799,20 @@ document.addEventListener("DOMContentLoaded", () => {
   async function loadConversationHistory() {
     const status = byId("conversation-history-status");
     if (!status) return;
-    status.textContent = "Recuperando histórico persistente...";
+    status.textContent = "Recuperando o histórico integral...";
     try {
-      const response = await fetch("/api/conversations", { credentials: "same-origin" });
-      const data = await response.json();
-      if (response.status === 401) { showLogin("Sua sessão expirou. Entre novamente."); return; }
-      if (!response.ok) throw new Error(data.error || "Não foi possível recuperar o histórico.");
-      conversationVersion = data.version;
-      const saved = Array.isArray(data.messages) ? data.messages : [];
+      const pages = [];
+      let cursor = 0, data = null;
+      do {
+        const response = await fetch("/api/conversations?limit=100&after=" + cursor, { credentials: "same-origin" });
+        data = await response.json();
+        if (response.status === 401) { showLogin("Sua sessão expirou. Entre novamente."); return; }
+        if (!response.ok) throw new Error(data.error || "Não foi possível recuperar o histórico.");
+        conversationVersion = data.version;
+        pages.push(Array.isArray(data.messages) ? data.messages : []);
+        cursor = Number.isSafeInteger(data.nextCursor) ? data.nextCursor : null;
+      } while (cursor !== null);
+      const saved = pages.flat();
       if (saved.length) {
         messages.replaceChildren();
         history.length = 0;
@@ -595,7 +823,7 @@ document.addEventListener("DOMContentLoaded", () => {
         }
       }
       status.textContent = saved.length
-        ? saved.length + " mensagens recuperadas do histórico persistente."
+        ? saved.length + " mensagens recuperadas do histórico integral."
         : "Nenhuma mensagem anterior foi arquivada ainda.";
     } catch (error) {
       status.textContent = error.message || "Histórico indisponível nesta sessão.";
@@ -603,6 +831,171 @@ document.addEventListener("DOMContentLoaded", () => {
   }
   const historyLoadButton = byId("conversation-history-load");
   if (historyLoadButton) historyLoadButton.addEventListener("click", loadConversationHistory);
+
+  function injectVideoPrompt(value, prompt) {
+    if (typeof value === "string") return value.replaceAll("{{NASH_PROMPT}}", prompt);
+    if (Array.isArray(value)) return value.map(item => injectVideoPrompt(item, prompt));
+    if (value && typeof value === "object") {
+      const result = {};
+      for (const [key, item] of Object.entries(value)) result[key] = injectVideoPrompt(item, prompt);
+      return result;
+    }
+    return value;
+  }
+  const videoWorkflowForm = byId("video-workflow-form");
+  if (videoWorkflowForm) videoWorkflowForm.addEventListener("submit", async event => {
+    event.preventDefault();
+    const file = byId("video-workflow-file")?.files?.[0];
+    const prompt = byId("video-prompt")?.value?.trim() || "";
+    const status = byId("video-status"), resultPanel = byId("video-result"), button = byId("video-run");
+    if (!file || !prompt || !byId("video-approve")?.checked) return;
+    if (file.size > 48000) { status.textContent = "Workflow acima do limite de 48 KB."; return; }
+    button.disabled = true;
+    resultPanel.replaceChildren();
+    status.textContent = "Validando workflow e enviando ao ComfyUI...";
+    try {
+      const parsed = JSON.parse(await file.text());
+      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error("O arquivo não contém um workflow API válido.");
+      const workflow = injectVideoPrompt(parsed, prompt);
+      const submitted = await fetch("/api/comfyui/jobs", {
+        method: "POST", credentials: "same-origin",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ workflow, approveExecution: true }),
+      });
+      const job = await submitted.json();
+      if (submitted.status === 401) { showLogin("Sua sessão expirou. Entre novamente."); return; }
+      if (!submitted.ok) throw new Error(job.error || "Não foi possível enviar o workflow.");
+      status.textContent = "Workflow enviado. Aguardando geração... ID: " + job.promptId;
+      let completed = null;
+      for (let attempt = 0; attempt < 300; attempt += 1) {
+        await new Promise(resolve => setTimeout(resolve, 2000));
+        const poll = await fetch("/api/comfyui/jobs/" + encodeURIComponent(job.promptId), { credentials: "same-origin" });
+        const state = await poll.json();
+        if (!poll.ok) throw new Error(state.error || "Falha ao consultar o workflow.");
+        if (state.state === "failed") throw new Error("O ComfyUI informou falha na geração.");
+        if (Array.isArray(state.outputs) && state.outputs.length) { completed = state; break; }
+        status.textContent = "ComfyUI processando... tentativa " + (attempt + 1) + "/300.";
+      }
+      if (!completed) throw new Error("A geração não terminou dentro de 10 minutos. O job pode continuar no ComfyUI.");
+      let rendered = 0;
+      for (const output of completed.outputs) {
+        const params = new URLSearchParams({ filename: output.filename, subfolder: output.subfolder || "", type: output.type || "output" });
+        const mediaUrl = "/api/comfyui/output?" + params.toString();
+        const mediaResponse = await fetch(mediaUrl, { credentials: "same-origin" });
+        if (!mediaResponse.ok) continue;
+        const blob = await mediaResponse.blob();
+        const objectUrl = URL.createObjectURL(blob);
+        const wrapper = document.createElement("div");
+        wrapper.className = "task-item";
+        let media;
+        if (output.mediaKind === "video" || blob.type.startsWith("video/")) {
+          media = document.createElement("video");
+          media.controls = true;
+          media.playsInline = true;
+        } else if (output.mediaKind === "audio" || blob.type.startsWith("audio/")) {
+          media = document.createElement("audio");
+          media.controls = true;
+        } else {
+          media = document.createElement("img");
+          media.alt = "Resultado gerado pelo workflow NASH";
+          media.loading = "lazy";
+        }
+        media.src = objectUrl;
+        media.style.maxWidth = "100%";
+        media.style.borderRadius = "12px";
+        const download = document.createElement("a");
+        download.href = objectUrl;
+        download.download = output.filename;
+        download.textContent = "Baixar " + output.filename;
+        wrapper.append(media, download);
+        resultPanel.append(wrapper);
+        rendered += 1;
+      }
+      if (!rendered) throw new Error("O workflow terminou, mas não retornou mídias compatíveis para exibição.");
+      status.textContent = "Concluído: " + rendered + " arquivo(s) recuperado(s).";
+    } catch (error) {
+      status.textContent = error.message || "Falha ao executar o workflow de vídeo.";
+    } finally { button.disabled = false; }
+  });
+
+  async function loadAssetLibrary(cursor = null, append = false) {
+    const status = byId("asset-status"), list = byId("asset-list");
+    if (!status || !list) return;
+    status.textContent = "Verificando a biblioteca permanente...";
+    try {
+      const endpoint = cursor ? "/api/assets?cursor=" + encodeURIComponent(cursor) : "/api/assets";
+      const response = await fetch(endpoint, { credentials: "same-origin" });
+      const data = await response.json();
+      if (response.status === 401) { showLogin("Sua sessão expirou. Entre novamente."); return; }
+      if (!response.ok) throw new Error(data.error || "Biblioteca indisponível.");
+      if (!append) list.replaceChildren();
+      for (const asset of data.assets || []) {
+        const row = document.createElement("div");
+        row.className = "task-item";
+        const details = document.createElement("div");
+        details.className = "task-item-content";
+        const title = document.createElement("strong");
+        title.textContent = asset.name + " · " + Math.ceil(asset.size / 1024) + " KB";
+        const meta = document.createElement("small");
+        meta.textContent = asset.mimeType;
+        details.append(title, meta);
+        const open = document.createElement("a");
+        open.href = "/api/assets/" + encodeURIComponent(asset.id);
+        open.target = "_blank";
+        open.rel = "noopener";
+        open.textContent = "Abrir";
+        const remove = document.createElement("button");
+        remove.type = "button";
+        remove.className = "evolver-button";
+        remove.textContent = "Apagar";
+        remove.addEventListener("click", async () => {
+          if (!window.confirm("Apagar este arquivo permanentemente?")) return;
+          const deleted = await fetch("/api/assets/" + encodeURIComponent(asset.id), {
+            method: "DELETE", credentials: "same-origin",
+          });
+          const result = await deleted.json();
+          if (!deleted.ok) { status.textContent = result.error || "Não foi possível apagar o arquivo."; return; }
+          await loadAssetLibrary();
+        });
+        row.append(details, open, remove);
+        list.append(row);
+      }
+      const more = byId("asset-more");
+      if (more) { more.hidden = !data.truncated; more.dataset.cursor = data.cursor || ""; }
+      status.textContent = list.children.length + " arquivo(s) carregados na biblioteca." +
+        (data.truncated ? " Há mais arquivos disponíveis." : "");
+    } catch (error) {
+      status.textContent = error.message || "Biblioteca permanente indisponível.";
+      list.replaceChildren();
+    }
+  }
+  const assetRefresh = byId("asset-refresh");
+  if (assetRefresh) assetRefresh.addEventListener("click", () => loadAssetLibrary());
+  const assetMore = byId("asset-more");
+  if (assetMore) assetMore.addEventListener("click", () => loadAssetLibrary(assetMore.dataset.cursor, true));
+  const assetUploadForm = byId("asset-upload-form");
+  if (assetUploadForm) assetUploadForm.addEventListener("submit", async event => {
+    event.preventDefault();
+    const file = byId("asset-file")?.files?.[0], button = byId("asset-upload"), status = byId("asset-status");
+    if (!file) { status.textContent = "Escolha um arquivo antes de enviar."; return; }
+    button.disabled = true;
+    status.textContent = "Enviando arquivo para o armazenamento privado...";
+    try {
+      const response = await fetch("/api/assets?name=" + encodeURIComponent(file.name), {
+        method: "POST", credentials: "same-origin",
+        headers: { "content-type": file.type || "application/octet-stream" }, body: file,
+      });
+      const data = await response.json();
+      if (response.status === 401) { showLogin("Sua sessão expirou. Entre novamente."); return; }
+      if (!response.ok) throw new Error(data.error || "Falha ao salvar arquivo.");
+      byId("asset-file").value = "";
+      status.textContent = "Arquivo salvo permanentemente: " + data.name;
+      await loadAssetLibrary();
+    } catch (error) {
+      status.textContent = error.message || "Falha ao salvar arquivo.";
+    } finally { button.disabled = false; }
+  });
+
   const historyClearButton = byId("conversation-history-clear");
   if (historyClearButton) historyClearButton.addEventListener("click", async () => {
     const status = byId("conversation-history-status");
@@ -673,7 +1066,7 @@ document.addEventListener("DOMContentLoaded", () => {
   });
   if (logout) logout.addEventListener("click", async () => {
     try { await fetch("/api/logout", { method: "POST", credentials: "same-origin" }); }
-    finally { if (recognition) recognition.stop(); if ("speechSynthesis" in window) window.speechSynthesis.cancel(); history.length = 0; messages.replaceChildren(); if (memoryEditor) memoryEditor.value = ""; memoryReady = false; showLogin("Sessão encerrada."); }
+    finally { stopRealtimeVoice(); if (recognition) recognition.stop(); if ("speechSynthesis" in window) window.speechSynthesis.cancel(); history.length = 0; messages.replaceChildren(); if (memoryEditor) memoryEditor.value = ""; memoryReady = false; showLogin("Sessão encerrada."); }
   });
   form.addEventListener("submit", async event => {
     event.preventDefault(); const message = input.value.trim(); if (!message) return input.focus();
@@ -683,12 +1076,28 @@ document.addEventListener("DOMContentLoaded", () => {
     try {
       const response = await fetch("/api/chat", {
         method: "POST", credentials: "same-origin", headers: { "content-type": "application/json" },
-        body: JSON.stringify({ messages: history.slice(-10), provider: providerSelect ? providerSelect.value : "cloudflare", googleSearch: Boolean(googleSearchToggle?.checked) }),
+        body: JSON.stringify({
+          messages: history.slice(-10),
+          provider: providerSelect ? providerSelect.value : "cloudflare",
+          googleSearch: Boolean(googleSearchToggle?.checked),
+          ...(providerSelect?.value === "swarm" ? {
+            agents: byId("swarm-paid-agents")?.checked
+              ? ["cloudflare", "openai", "claude", "gemini", "deepseek"] : ["cloudflare"],
+            approveExternalAgents: Boolean(byId("swarm-paid-agents")?.checked),
+          } : {}),
+        }),
       });
       const data = await response.json();
       if (response.status === 401) { showLogin("Sua sessão expirou. Entre novamente."); return; }
       if (!response.ok) throw new Error(data.error || "Não foi possível obter uma resposta.");
       history.push({ role: "assistant", content: data.reply }); const assistantNode = addMessage(data.reply, "assistant"); appendResearchSources(assistantNode, data.sources);
+      if (providerSelect?.value === "swarm" && Array.isArray(data.agents)) {
+        const statusLine = document.createElement("p");
+        statusLine.className = "evolver-description";
+        statusLine.textContent = "SWARM · " + data.agents.filter(agent => agent.status === "completed").length + "/" + data.agents.length + " agentes concluíram. " +
+          data.agents.map(agent => agent.provider + ": " + (agent.status === "completed" ? "concluído" : "falhou")).join(" · ");
+        assistantNode.append(statusLine);
+      }
       speakReply(data.reply);
       if (notice) {
         const memory = data.memory;

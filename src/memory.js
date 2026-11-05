@@ -3,6 +3,9 @@ const MEMORY_KEY = "nash:owner-memory:v1";
 const STUDY_KEY = "nash:study-journal:v1";
 const JOBS_KEY = "nash:durable-jobs:v1";
 const CONVERSATION_KEY = "nash:conversation-archive:v1";
+const GOOGLE_TOKEN_KEY = "nash:google-refresh-token:v1";
+const CONVERSATION_PAGE_SIZE = 20;
+const conversationPageKey = index => CONVERSATION_KEY + ":page:" + index;
 const MAX_JOBS = 50;
 const JOB_STATUSES = new Set(["queued", "running", "checkpointed", "retrying", "completed", "failed", "cancelled"]);
 const JOB_TRANSITIONS = {
@@ -53,7 +56,7 @@ export class NashMemory {
       const jobs = record.jobs.map(item => item.id === job.id ? {
         ...item,
         status: "running",
-        checkpoint: { stage: "started", resumed: Boolean(item.checkpoint), startedAt: new Date().toISOString() },
+        checkpoint: item.checkpoint?.stage === "result_ready" ? item.checkpoint : { stage: "started", resumed: Boolean(item.checkpoint), startedAt: new Date().toISOString() },
         leaseUntil: Date.now() + 120000,
         error: null,
         updatedAt: new Date().toISOString(),
@@ -66,15 +69,32 @@ export class NashMemory {
     await this.ctx.storage.setAlarm(started.leaseUntil);
 
     try {
-      if (!this.env.AI || typeof this.env.AI.run !== "function") throw new Error("Workers AI binding unavailable");
-      const response = await this.env.AI.run("@cf/meta/llama-3.2-3b-instruct", {
-        messages: [
-          { role: "system", content: "Você é NASH, um executor de tarefas. Execute a solicitação de forma objetiva, em português brasileiro. Se a tarefa exigir acesso externo, credenciais, ações irreversíveis ou ferramentas não disponíveis, explique a limitação e não finja que executou. Retorne o resultado produzido." },
-          { role: "user", content: started.input },
-        ],
-      });
-      const result = typeof response?.response === "string" ? response.response.trim() : "";
-      if (!result) throw new Error("Workers AI returned no text result");
+      let result = started.checkpoint?.stage === "result_ready" && typeof started.checkpoint.result === "string"
+        ? started.checkpoint.result : "";
+      if (!result) {
+        if (!this.env.AI || typeof this.env.AI.run !== "function") throw new Error("Workers AI binding unavailable");
+        const response = await this.env.AI.run("@cf/meta/llama-3.2-3b-instruct", {
+          messages: [
+            { role: "system", content: "Você é NASH, um executor de tarefas. Execute a solicitação de forma objetiva, em português brasileiro. Se a tarefa exigir acesso externo, credenciais, ações irreversíveis ou ferramentas não disponíveis, explique a limitação e não finja que executou. Retorne o resultado produzido." },
+            { role: "user", content: started.input },
+          ],
+        });
+        const generated = typeof response?.response === "string" ? response.response.trim() : "";
+        if (!generated) throw new Error("Workers AI returned no text result");
+        result = redactSecrets(generated).slice(0, 6000);
+        if (!result) throw new Error("Workers AI result was empty after redaction");
+        await this.ctx.storage.transaction(async transaction => {
+          const record = await transaction.get(JOBS_KEY) || { jobs: [], version: 0, updatedAt: null };
+          const currentJob = record.jobs.find(item => item.id === job.id);
+          if (!currentJob || currentJob.status !== "running") return;
+          const jobs = record.jobs.map(item => item.id === job.id ? {
+            ...item,
+            checkpoint: { stage: "result_ready", result, generatedAt: new Date().toISOString() },
+            updatedAt: new Date().toISOString(),
+          } : item);
+          await transaction.put(JOBS_KEY, { jobs, version: record.version + 1, updatedAt: new Date().toISOString() });
+        });
+      }
       await this.ctx.storage.transaction(async transaction => {
         const record = await transaction.get(JOBS_KEY) || { jobs: [], version: 0, updatedAt: null };
         const currentJob = record.jobs.find(item => item.id === job.id);
@@ -82,7 +102,7 @@ export class NashMemory {
         const jobs = record.jobs.map(item => item.id === job.id ? {
           ...item,
           status: "completed",
-          result: redactSecrets(result).slice(0, 6000),
+          result,
           leaseUntil: null,
           error: null,
           checkpoint: { stage: "completed", completedAt: new Date().toISOString() },
@@ -103,7 +123,7 @@ export class NashMemory {
           attempts,
           leaseUntil: null,
           error: retry ? "Falha temporária no executor; nova tentativa agendada." : "Executor indisponível após três tentativas.",
-          checkpoint: { stage: retry ? "retry_scheduled" : "failed", attempts, failedAt: new Date().toISOString() },
+          checkpoint: currentJob.checkpoint?.stage === "result_ready" ? currentJob.checkpoint : { stage: retry ? "retry_scheduled" : "failed", attempts, failedAt: new Date().toISOString() },
           updatedAt: new Date().toISOString(),
         } : item);
         await transaction.put(JOBS_KEY, { jobs, version: record.version + 1, updatedAt: new Date().toISOString() });
@@ -128,18 +148,69 @@ export class NashMemory {
     const isStudy = url.pathname === "/study";
     const isJobs = url.pathname === "/jobs";
     const isConversation = url.pathname === "/conversations";
-    if (url.pathname !== "/memory" && !isStudy && !isJobs && !isConversation) return json({ error: "Rota interna não encontrada." }, 404);
+    const isGoogleToken = url.pathname === "/google-token";
+    if (url.pathname !== "/memory" && !isStudy && !isJobs && !isConversation && !isGoogleToken) return json({ error: "Rota interna não encontrada." }, 404);
     if (isStudy && !["GET", "POST", "DELETE"].includes(request.method)) return json({ error: "Método não permitido." }, 405);
     if (isJobs && !["GET", "POST", "PATCH"].includes(request.method)) return json({ error: "Método não permitido." }, 405);
-    if (isConversation && !["GET", "POST", "DELETE"].includes(request.method)) return json({ error: "Método não permitido." }, 405);
-    if (!isStudy && !isJobs && !isConversation && !["GET", "PUT", "DELETE"].includes(request.method)) {
+    if ((isConversation || isGoogleToken) && !["GET", "POST", "DELETE"].includes(request.method)) return json({ error: "Método não permitido." }, 405);
+    if (!isStudy && !isJobs && !isConversation && !isGoogleToken && !["GET", "PUT", "DELETE"].includes(request.method)) {
       return json({ error: "Método não permitido." }, 405);
     }
 
     try {
-      if (isConversation) {
+      if (isGoogleToken) {
+      if (request.method === "GET") {
+        const encrypted = await this.ctx.storage.get(GOOGLE_TOKEN_KEY) || null;
+        return json({ encrypted, connected: Boolean(encrypted) });
+      }
+      if (request.method === "DELETE") {
+        await this.ctx.storage.delete(GOOGLE_TOKEN_KEY);
+        return json({ deleted: true, connected: false });
+      }
+      const raw = await request.text();
+      if (new TextEncoder().encode(raw).byteLength > 12000) return json({ error: "Credencial criptografada acima do limite." }, 413);
+      let body;
+      try { body = JSON.parse(raw); } catch { return json({ error: "JSON inválido." }, 400); }
+      if (typeof body?.encrypted !== "string" || !/^[A-Za-z0-9_-]{40,10000}$/.test(body.encrypted)) {
+        return json({ error: "Credencial criptografada inválida." }, 400);
+      }
+      await this.ctx.storage.put(GOOGLE_TOKEN_KEY, body.encrypted);
+      return json({ stored: true, connected: true });
+    }
+
+    if (isConversation) {
         if (request.method === "GET") {
-          return json(await this.ctx.storage.get(CONVERSATION_KEY) || { messages: [], version: 0, updatedAt: null });
+          const current = await this.ctx.storage.get(CONVERSATION_KEY) || { messages: [], version: 0, updatedAt: null };
+          const count = Number.isSafeInteger(current.messageCount) ? current.messageCount : (Array.isArray(current.messages) ? current.messages.length : 0);
+          const limitValue = Number(url.searchParams.get("limit") || 100);
+          const afterValue = Number(url.searchParams.get("after") || 0);
+          if (!Number.isSafeInteger(limitValue) || limitValue < 1 || limitValue > 100 ||
+              !Number.isSafeInteger(afterValue) || afterValue < 0 || afterValue > count) {
+            return json({ error: "Cursor ou limite do histórico inválido." }, 400);
+          }
+          const endIndex = Math.min(count, afterValue + limitValue);
+          let messages;
+          if (Array.isArray(current.messages)) {
+            messages = current.messages.slice(afterValue, endIndex);
+          } else {
+            messages = [];
+            const firstPage = Math.floor(afterValue / CONVERSATION_PAGE_SIZE);
+            const lastPage = endIndex > afterValue ? Math.floor((endIndex - 1) / CONVERSATION_PAGE_SIZE) : firstPage - 1;
+            for (let pageIndex = firstPage; pageIndex <= lastPage; pageIndex += 1) {
+              const page = await this.ctx.storage.get(conversationPageKey(pageIndex)) || [];
+              const pageStart = pageIndex * CONVERSATION_PAGE_SIZE;
+              const from = Math.max(0, afterValue - pageStart);
+              const to = Math.min(page.length, endIndex - pageStart);
+              messages.push(...page.slice(from, to));
+            }
+          }
+          return json({
+            messages,
+            version: current.version || 0,
+            messageCount: count,
+            nextCursor: endIndex < count ? endIndex : null,
+            updatedAt: current.updatedAt || null,
+          });
         }
         const length = Number(request.headers.get("content-length") || 0);
         if (!Number.isSafeInteger(length) || length > 30000) return json({ error: "A solicitação excede o limite permitido." }, 413);
@@ -169,14 +240,41 @@ export class NashMemory {
         }
         const outcome = await this.ctx.storage.transaction(async transaction => {
           const current = await transaction.get(CONVERSATION_KEY) || { messages: [], version: 0, updatedAt: null };
-          if (request.method === "DELETE" && body.expectedVersion !== current.version) return { conflict: true, version: current.version };
-          const messages = request.method === "DELETE" ? [] : [
-            ...current.messages,
-            ...body.messages.map(item => ({ role: item.role, content: item.content.trim(), createdAt: new Date().toISOString() })),
-          ].slice(-100);
-          const next = { messages, version: current.version + 1, updatedAt: new Date().toISOString() };
+          const legacyMessages = Array.isArray(current.messages) ? current.messages : null;
+          const messageCount = Number.isSafeInteger(current.messageCount) ? current.messageCount : (legacyMessages?.length || 0);
+          if (request.method === "DELETE" && body.expectedVersion !== (current.version || 0)) {
+            return { conflict: true, version: current.version || 0 };
+          }
+          if (request.method === "DELETE") {
+            const pageCount = Math.ceil(messageCount / CONVERSATION_PAGE_SIZE);
+            for (let pageIndex = 0; pageIndex < pageCount; pageIndex += 1) {
+              await transaction.delete(conversationPageKey(pageIndex));
+            }
+            const next = { messageCount: 0, version: (current.version || 0) + 1, updatedAt: new Date().toISOString() };
+            await transaction.put(CONVERSATION_KEY, next);
+            return { record: { messages: [], ...next } };
+          }
+          if (legacyMessages?.length) {
+            for (let offset = 0, pageIndex = 0; offset < legacyMessages.length; offset += CONVERSATION_PAGE_SIZE, pageIndex += 1) {
+              await transaction.put(conversationPageKey(pageIndex), legacyMessages.slice(offset, offset + CONVERSATION_PAGE_SIZE));
+            }
+          }
+          const appended = body.messages.map(item => ({
+            role: item.role,
+            content: item.content.trim(),
+            createdAt: new Date().toISOString(),
+          }));
+          let nextCount = messageCount;
+          for (const item of appended) {
+            const pageIndex = Math.floor(nextCount / CONVERSATION_PAGE_SIZE);
+            const page = await transaction.get(conversationPageKey(pageIndex)) || [];
+            page.push(item);
+            await transaction.put(conversationPageKey(pageIndex), page);
+            nextCount += 1;
+          }
+          const next = { messageCount: nextCount, version: (current.version || 0) + 1, updatedAt: new Date().toISOString() };
           await transaction.put(CONVERSATION_KEY, next);
-          return { record: next };
+          return { record: { messages: appended, ...next } };
         });
         if (outcome.conflict) return json({ error: "O histórico foi atualizado em outra solicitação. Atualize antes de apagar.", version: outcome.version }, 409);
         return json(outcome.record);

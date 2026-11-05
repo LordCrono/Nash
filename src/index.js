@@ -1,3 +1,4 @@
+import { ASSET_LIMIT_BYTES, listAssets, normalizeAssetMime, readAssetBytes, normalizeAssetName, putAsset, readAsset, removeAsset } from "./assets.js";
 import { buildComfyTxt2ImgWorkflow, getComfyHistory, getComfyHiggsfieldStatus, getComfyOutput, normalizeComfyBase, submitComfyWorkflow } from "./comfyui.js";
 import { inspectRepository, proposeRepositoryChange, proposeFromSnapshot, applyRepositoryProposal, redactSecrets, evaluateStudyReport } from "./evolver.js";
 import { verifyGitHubActionsToken } from "./github-oidc.js";
@@ -6,7 +7,7 @@ import { classifyFailure, buildRecoveryMission } from "./recovery.js";
 import { NashMemory } from "./memory.js";
 import { handleMcp } from "./mcp.js";
 import { mcpResourceMetadata } from "./mcp-auth.js";
-import { buildComputePlan } from "./compute.js";
+import { probeComputePlan } from "./compute.js";
 const MODEL = "@cf/meta/llama-3.2-3b-instruct";
 const SYSTEM_PROMPT = "Você é NASH, uma inteligência artificial pessoal em desenvolvimento. Responda em português brasileiro por padrão. Use linguagem simples e acolhedora, frases curtas e exemplos do cotidiano. Explique palavras difíceis sem presumir conhecimento técnico, organize instruções em passos pequenos e claros e não infantilize a pessoa. Quando o pedido parecer destinado a uma criança, mantenha a explicação apropriada à idade e recomende ajuda de um adulto para situações que envolvam risco. Seja útil, honesto e claro. Não afirme possuir ferramentas ou capacidades que não estejam conectadas. A memória persistente pode ser consultada quando o sistema informar que ela foi carregada. IMPORTANTE: durante uma conversa, você NÃO possui ferramenta para gravar, alterar ou apagar a memória. Nunca diga que salvou, armazenou, atualizou ou apagou algo, nem confirme uma gravação, a menos que o servidor retorne explicitamente sucesso de uma operação de memória. Para registrar informações, oriente o usuário a usar a seção Memória do NASH, colar o conteúdo e tocar em Salvar memória. Se a memória estiver vazia ou indisponível, informe exatamente esse estado; nunca invente lembranças. Se não souber algo, diga isso.";
 const PROVIDER_CONFIG = {
@@ -84,14 +85,15 @@ async function callExternalProvider(provider, messages, env, systemPrompt = SYST
   return answer ? { answer, model, ...(sources.length ? { sources } : {}) } : { error: "O provedor não retornou uma resposta de texto válida.", status: 502 };
 }
 
-async function runNashSwarm(messages, env, systemPrompt) {
-  const participants = Object.entries(PROVIDER_CONFIG)
+async function runNashSwarm(messages, env, systemPrompt, optionsGoogleSearch = false, selectedAgents = null) {
+  let participants = Object.entries(PROVIDER_CONFIG)
     .filter(([, config]) => typeof env[config.key] === "string" && env[config.key].length > 0)
     .map(([provider]) => provider);
   if (env.AI) participants.unshift("cloudflare");
+  if (Array.isArray(selectedAgents)) participants = participants.filter(provider => selectedAgents.includes(provider));
   if (!participants.length) return { error: "Nenhum motor está conectado ao NASH SWARM. Configure pelo menos um provedor ou Workers AI.", status: 503 };
 
-  const taskPrompt = systemPrompt + "\\n\\nVocê é um agente especialista trabalhando em paralelo no NASH SWARM. Produza uma análise independente, objetiva e útil para o pedido do usuário. Não finja ter executado ações externas. Identifique incertezas e dependências.";
+  const taskPrompt = systemPrompt + "\n\nVocê é um agente especialista trabalhando em paralelo no NASH SWARM. Produza uma análise independente, objetiva e útil para o pedido do usuário. Não finja ter executado ações externas. Identifique incertezas e dependências.";
   const settled = await Promise.allSettled(participants.map(async provider => {
     if (provider === "cloudflare") {
       const result = await env.AI.run(MODEL, {
@@ -102,7 +104,7 @@ async function runNashSwarm(messages, env, systemPrompt) {
       if (!answer) throw new Error("Workers AI não retornou texto.");
       return { provider, model: MODEL, answer };
     }
-    const result = await callExternalProvider(provider, messages, env, taskPrompt);
+    const result = await callExternalProvider(provider, messages, env, taskPrompt, { googleSearch: provider === "gemini" && optionsGoogleSearch });
     if (result.error) throw new Error(result.error);
     return { provider, model: result.model, answer: result.answer };
   }));
@@ -116,15 +118,15 @@ async function runNashSwarm(messages, env, systemPrompt) {
     const synthesis = await env.AI.run(MODEL, {
       messages: [
         { role: "system", content: "Você é o coordenador do NASH SWARM. Consolide as respostas independentes em uma única entrega em português brasileiro. Elimine repetições, destaque divergências, não invente consenso e diferencie recomendações de ações realmente executadas." },
-        { role: "user", content: "PEDIDO ORIGINAL:\\n" + messages.at(-1).content + "\\n\\nANÁLISES DOS AGENTES:\\n" + completed.map(agent => "[" + agent.provider + "]\\n" + agent.answer).join("\\n\\n") },
+        { role: "user", content: "PEDIDO ORIGINAL:\n" + messages.at(-1).content + "\n\nANÁLISES DOS AGENTES:\n" + completed.map(agent => "[" + agent.provider + "]\n" + agent.answer).join("\n\n") },
       ],
       max_tokens: 1200,
     });
     answer = typeof synthesis?.response === "string" ? synthesis.response.trim() : "";
   }
   if (!answer) {
-    answer = completed.map(agent => "### " + agent.provider + "\\n" + agent.answer).join("\\n\\n");
-    if (completed.length > 1) answer = "O coordenador de síntese não está disponível; seguem as respostas independentes dos agentes.\\n\\n" + answer;
+    answer = completed.map(agent => "### " + agent.provider + "\n" + agent.answer).join("\n\n");
+    if (completed.length > 1) answer = "O coordenador de síntese não está disponível; seguem as respostas independentes dos agentes.\n\n" + answer;
   }
   return { answer, model: "NASH SWARM", agents, partial: completed.length !== participants.length };
 }
@@ -223,6 +225,96 @@ async function getMemoryStub(env) {
   const id = env.NASH_MEMORY.idFromName("nash-owner-memory");
   return env.NASH_MEMORY.get(id);
 }
+
+const GOOGLE_SCOPES = [
+  "openid",
+  "email",
+  "https://www.googleapis.com/auth/gmail.readonly",
+  "https://www.googleapis.com/auth/drive.readonly",
+].join(" ");
+
+function googleOAuthConfig(env, origin) {
+  if (typeof env.GOOGLE_CLIENT_ID !== "string" || !env.GOOGLE_CLIENT_ID ||
+      typeof env.GOOGLE_CLIENT_SECRET !== "string" || !env.GOOGLE_CLIENT_SECRET ||
+      typeof env.GOOGLE_REDIRECT_URI !== "string" || !env.GOOGLE_REDIRECT_URI ||
+      !env.NASH_MEMORY || typeof env.NASH_SESSION_SECRET !== "string" || env.NASH_SESSION_SECRET.length < 32) return null;
+  try {
+    const redirect = new URL(env.GOOGLE_REDIRECT_URI);
+    if (redirect.protocol !== "https:" || redirect.origin !== origin || redirect.pathname !== "/api/google/oauth/callback" ||
+        redirect.username || redirect.password || redirect.search || redirect.hash) return null;
+    return { clientId: env.GOOGLE_CLIENT_ID, clientSecret: env.GOOGLE_CLIENT_SECRET, redirectUri: redirect.href };
+  } catch { return null; }
+}
+
+function decodeB64url(value) {
+  const normalized = value.replace(/-/g, "+").replace(/_/g, "/");
+  const binary = atob(normalized + "=".repeat((4 - normalized.length % 4) % 4));
+  return Uint8Array.from(binary, character => character.charCodeAt(0));
+}
+
+async function googleEncryptionKey(secret) {
+  const material = await crypto.subtle.digest("SHA-256", new TextEncoder().encode("NASH-GOOGLE-REFRESH-TOKEN:" + secret));
+  return crypto.subtle.importKey("raw", material, { name: "AES-GCM" }, false, ["encrypt", "decrypt"]);
+}
+
+async function encryptGoogleRefreshToken(token, secret) {
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const key = await googleEncryptionKey(secret);
+  const encrypted = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, new TextEncoder().encode(token));
+  const combined = new Uint8Array(iv.length + encrypted.byteLength);
+  combined.set(iv, 0);
+  combined.set(new Uint8Array(encrypted), iv.length);
+  return b64url(combined);
+}
+
+async function decryptGoogleRefreshToken(encrypted, secret) {
+  const bytes = decodeB64url(encrypted);
+  if (bytes.length < 29) throw new Error("Stored Google credential is invalid.");
+  const iv = bytes.slice(0, 12), cipher = bytes.slice(12);
+  const key = await googleEncryptionKey(secret);
+  const plain = await crypto.subtle.decrypt({ name: "AES-GCM", iv }, key, cipher);
+  return new TextDecoder().decode(plain);
+}
+
+async function storeGoogleRefreshToken(env, token) {
+  const encrypted = await encryptGoogleRefreshToken(token, env.NASH_SESSION_SECRET);
+  const stub = await getMemoryStub(env);
+  const response = await stub.fetch("https://nash-memory.internal/google-token", {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ encrypted }),
+  });
+  if (!response.ok) throw new Error("Google credential storage failed.");
+}
+
+async function loadGoogleRefreshToken(env) {
+  const stub = await getMemoryStub(env);
+  if (!stub) return null;
+  const response = await stub.fetch("https://nash-memory.internal/google-token");
+  if (!response.ok) throw new Error("Google credential read failed.");
+  const data = await response.json();
+  return typeof data.encrypted === "string" ? decryptGoogleRefreshToken(data.encrypted, env.NASH_SESSION_SECRET) : null;
+}
+
+async function getGoogleAccessToken(env) {
+  let refreshToken;
+  try { refreshToken = await loadGoogleRefreshToken(env); }
+  catch { return { error: "Credencial Google armazenada inválida. Desconecte e conecte novamente.", status: 401 }; }
+  if (!refreshToken) return { error: "Conta Google ainda não conectada.", status: 401 };
+  const body = new URLSearchParams({
+    client_id: env.GOOGLE_CLIENT_ID,
+    client_secret: env.GOOGLE_CLIENT_SECRET,
+    refresh_token: refreshToken,
+    grant_type: "refresh_token",
+  });
+  const response = await fetch("https://oauth2.googleapis.com/token", {
+    method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, body,
+    signal: AbortSignal.timeout(10000),
+  });
+  if (!response.ok) return { error: "Google recusou a renovação da sessão. Reconecte a conta.", status: 401 };
+  const data = await response.json();
+  return typeof data.access_token === "string" ? { token: data.access_token } : { error: "Google não retornou um token de acesso válido.", status: 502 };
+}
+
 async function archiveConversationTurn(env, userMessage, assistantMessage) {
   if (!env.NASH_MEMORY) return { state: "unavailable" };
   try {
@@ -237,7 +329,7 @@ async function archiveConversationTurn(env, userMessage, assistantMessage) {
     });
     if (!response.ok) return { state: "unavailable" };
     const record = await response.json();
-    return { state: "saved", version: record.version, messageCount: record.messages.length };
+    return { state: "saved", version: record.version, messageCount: record.messageCount };
   } catch (error) {
     console.error("NASH conversation archive failed:", error);
     return { state: "unavailable" };
@@ -307,6 +399,7 @@ export default {
       if (!configured(env)) return json({ error: "Autenticação ainda não está configurada neste ambiente." }, 503);
       if (!(await validSession(request, env.NASH_SESSION_SECRET))) return json({ error: "Sessão expirada. Entre novamente." }, 401);
       const comfyHiggsfield = await getComfyHiggsfieldStatus(env);
+      const computePlan = await probeComputePlan(env);
       return json({
         providers: {
           cloudflare: Boolean(env.AI),
@@ -314,11 +407,12 @@ export default {
           gemini: Boolean(env.GEMINI_API_KEY),
           claude: Boolean(env.ANTHROPIC_API_KEY),
           deepseek: Boolean(env.DEEPSEEK_API_KEY),
+          swarm: Boolean(env.AI || env.OPENAI_API_KEY || env.ANTHROPIC_API_KEY || env.GEMINI_API_KEY || env.DEEPSEEK_API_KEY),
         },
         integrations: {
           githubEvolution: Boolean(env.GITHUB_EVOLUTION_TOKEN),
           googleSearch: Boolean(env.GEMINI_API_KEY),
-          googleOAuth: false,
+          googleOAuth: Boolean(googleOAuthConfig(env, new URL(request.url).origin)),
           colabRuntime: false,
           comfyui: Boolean(normalizeComfyBase(env.COMFYUI_BASE_URL) && typeof env.COMFYUI_API_TOKEN === "string" && env.COMFYUI_API_TOKEN.length >= 16),
           comfyuiEndpointConfigured: Boolean(normalizeComfyBase(env.COMFYUI_BASE_URL) && typeof env.COMFYUI_API_TOKEN === "string" && env.COMFYUI_API_TOKEN.length >= 16),
@@ -328,39 +422,176 @@ export default {
           comfyuiSeedance20: comfyHiggsfield.seedance20,
           comfyuiSeedance25: comfyHiggsfield.seedance25,
           comfyuiGenjutsu: comfyHiggsfield.genjutsu,
+          comfyuiVideoWorkflow: Boolean(normalizeComfyBase(env.COMFYUI_BASE_URL) && typeof env.COMFYUI_API_TOKEN === "string" && env.COMFYUI_API_TOKEN.length >= 16 && comfyHiggsfield.installed),
+          comfyuiSecondaryConfigured: Boolean(normalizeComfyBase(env.COMFYUI_SECONDARY_BASE_URL) && typeof env.COMFYUI_SECONDARY_API_TOKEN === "string" && env.COMFYUI_SECONDARY_API_TOKEN.length >= 16),
+          comfyuiSecondaryHealthy: computePlan.executors.some(item => item.id === "comfyui-secondary" && item.canExecuteNow),
           imageGeneration: Boolean(env.AI),
           videoGeneration: false,
+          r2Storage: Boolean(env.NASH_R2 && typeof env.NASH_R2.put === "function" && typeof env.NASH_R2.get === "function" && typeof env.NASH_R2.list === "function" && typeof env.NASH_R2.delete === "function"),
         },
         voice: {
           browserSpeechRecognition: "browser_dependent",
           browserSpeechSynthesis: "browser_dependent",
-          realtimeConversation: false,
+          realtimeConversation: Boolean(env.OPENAI_API_KEY),
         },
         operations: {
           persistentJobQueue: Boolean(env.NASH_MEMORY && env.AI),
           taskExecutor: Boolean(env.AI),
           durableTaskLedger: Boolean(env.NASH_MEMORY),
           checkpointStorage: Boolean(env.NASH_MEMORY),
-          checkpointRecovery: false,
-          computeManager: "planning_only",
-          executorFailover: false,
+          checkpointRecovery: Boolean(env.NASH_MEMORY),
+          computeManager: computePlan.mode,
+          executorFailover: computePlan.gpuFailoverReady,
+          managedInferenceFallback: computePlan.imageFallbackReady,
           autonomousPullRequest: "not_verified",
           productionDeployment: false,
         },
         memory: {
           durableObject: Boolean(env.NASH_MEMORY),
           conversationHistory: Boolean(env.NASH_MEMORY),
-          fullConversationArchive: false,
+          fullConversationArchive: Boolean(env.NASH_MEMORY),
         },
         generatedAt: new Date().toISOString(),
       });
+    }
+
+
+    if (url.pathname === "/api/assets" || url.pathname.startsWith("/api/assets/")) {
+      if (!["GET", "POST", "DELETE"].includes(request.method)) return json({ error: "Método não permitido." }, 405);
+      if (!configured(env)) return json({ error: "Autenticação ainda não está configurada neste ambiente." }, 503);
+      if (!(await validSession(request, env.NASH_SESSION_SECRET))) return json({ error: "Sessão expirada. Entre novamente." }, 401);
+      if (request.method !== "GET" && !sameOrigin(request, url)) return json({ error: "Origem não autorizada." }, 403);
+      if (!env.NASH_R2 || !["put", "get", "list", "delete"].every(method => typeof env.NASH_R2[method] === "function")) return json({ error: "O bucket R2 ainda não está conectado. Configure o binding NASH_R2 no Worker." }, 503);
+      if (request.method !== "GET") {
+        if (!env.LOGIN_RATE_LIMITER) return json({ error: "O controle de frequência não está configurado." }, 503);
+        const clientIp = request.headers.get("CF-Connecting-IP") || "unknown";
+        const limit = await env.LOGIN_RATE_LIMITER.limit({ key: "nash-assets:" + clientIp });
+        if (!limit.success) return json({ error: "Muitas operações de arquivos. Aguarde um minuto." }, 429);
+      }
+      try {
+        if (url.pathname === "/api/assets" && request.method === "GET") {
+          const cursor = url.searchParams.get("cursor") || undefined;
+          const result = await listAssets(env.NASH_R2, cursor);
+          return result.error ? json({ error: result.error }, result.status) : json(result);
+        }
+        if (url.pathname === "/api/assets" && request.method === "POST") {
+          const mimeType = normalizeAssetMime(request.headers.get("content-type"));
+          const name = normalizeAssetName(url.searchParams.get("name"));
+          if (!mimeType || !name) return json({ error: "Informe um nome e um tipo de arquivo permitido." }, 400);
+          const lengthHeader = request.headers.get("content-length");
+          if (lengthHeader !== null && (!/^\\d+$/.test(lengthHeader) || Number(lengthHeader) > ASSET_LIMIT_BYTES)) {
+            return json({ error: "Arquivo acima do limite de 25 MB ou tamanho inválido." }, 413);
+          }
+          const body = await readAssetBytes(request);
+          if (body.error) return json({ error: body.error }, body.status);
+          const result = await putAsset(env.NASH_R2, body.bytes, { name, mimeType });
+          return result.error ? json({ error: result.error }, result.status) : json(result, 201);
+        }
+        const assetId = url.pathname.slice("/api/assets/".length);
+        if (!assetId || assetId.includes("/")) return json({ error: "Identificador de arquivo inválido." }, 400);
+        if (request.method === "GET") {
+          const result = await readAsset(env.NASH_R2, assetId);
+          if (result.error) return json({ error: result.error }, result.status);
+          return new Response(result.body, {
+            status: 200,
+            headers: {
+              "content-type": result.mimeType,
+              "content-length": String(result.size),
+              "content-disposition": "inline; filename*=UTF-8''" + encodeURIComponent(result.name),
+              "cache-control": "private, no-store",
+              "x-content-type-options": "nosniff",
+            },
+          });
+        }
+        const result = await removeAsset(env.NASH_R2, assetId);
+        return result.error ? json({ error: result.error }, result.status) : json(result);
+      } catch (error) {
+        console.error("NASH R2 asset operation failed:", String(error?.message || error).slice(0, 200));
+        return json({ error: "Não foi possível concluir a operação de armazenamento." }, 502);
+      }
+    }
+
+
+    if (url.pathname === "/api/compute/execute") {
+      if (request.method !== "POST") return json({ error: "Método não permitido." }, 405);
+      if (!configured(env)) return json({ error: "Autenticação ainda não está configurada neste ambiente." }, 503);
+      if (!(await validSession(request, env.NASH_SESSION_SECRET))) return json({ error: "Sessão expirada. Entre novamente." }, 401);
+      if (!sameOrigin(request, url)) return json({ error: "Origem não autorizada." }, 403);
+      if (!env.LOGIN_RATE_LIMITER) return json({ error: "O controle de frequência não está configurado." }, 503);
+      const clientIp = request.headers.get("CF-Connecting-IP") || "unknown";
+      const limit = await env.LOGIN_RATE_LIMITER.limit({ key: "nash-compute:" + clientIp });
+      if (!limit.success) return json({ error: "Muitas tarefas de computação. Aguarde um minuto." }, 429);
+      const parsed = await readJson(request, 6000);
+      if (parsed.response) return parsed.response;
+      const taskType = parsed.value?.type;
+      const engine = parsed.value?.engine || "auto";
+      const prompt = typeof parsed.value?.prompt === "string" ? parsed.value.prompt.trim() : "";
+      if (taskType !== "image" || !["auto", "flux", "comfyui"].includes(engine) ||
+          !prompt || prompt.length > 2048 || redactSecrets(prompt) !== prompt) {
+        return json({ error: "Tarefa de imagem, motor ou prompt inválido." }, 400);
+      }
+      const comfyConfigured = Boolean(normalizeComfyBase(env.COMFYUI_BASE_URL) &&
+        typeof env.COMFYUI_API_TOKEN === "string" && env.COMFYUI_API_TOKEN.length >= 16 &&
+        typeof env.COMFYUI_CHECKPOINT === "string" && env.COMFYUI_CHECKPOINT.trim());
+      if (engine === "comfyui" && !comfyConfigured) {
+        return json({ error: "ComfyUI exige endpoint HTTPS, token e checkpoint configurados." }, 503);
+      }
+      let comfyFailure = null;
+      if (engine === "auto" || engine === "comfyui") {
+        const plan = await probeComputePlan(env);
+        const candidates = engine === "comfyui"
+          ? plan.executors.filter(item => item.id === "comfyui" && item.canExecuteNow)
+          : plan.executors.filter(item => ["comfyui", "comfyui-secondary"].includes(item.id) && item.canExecuteNow);
+        if (engine === "comfyui" && !candidates.length) return json({ error: "ComfyUI primário não passou no health check autenticado." }, 503);
+        for (const candidate of candidates) {
+          const secondary = candidate.id === "comfyui-secondary";
+          const executorEnv = secondary ? {
+            ...env,
+            COMFYUI_BASE_URL: env.COMFYUI_SECONDARY_BASE_URL,
+            COMFYUI_API_TOKEN: env.COMFYUI_SECONDARY_API_TOKEN,
+          } : env;
+          const workflow = buildComfyTxt2ImgWorkflow(prompt, env.COMFYUI_CHECKPOINT);
+          const submitted = await submitComfyWorkflow(executorEnv, workflow);
+          if (!submitted.error) return json({
+            executor: candidate.id,
+            promptId: submitted.promptId,
+            state: submitted.state,
+            fallbackAvailable: Boolean(env.AI && typeof env.AI.run === "function"),
+          }, 202);
+          comfyFailure = submitted.error;
+        }
+        if (!candidates.length) comfyFailure = "Nenhum executor ComfyUI passou no health check autenticado.";
+        if (engine === "comfyui") return json({ error: comfyFailure || "ComfyUI indisponível." }, 502);
+      }
+      if (engine === "comfyui") return json({ error: comfyFailure || "ComfyUI indisponível." }, 502);
+      if (!env.AI || typeof env.AI.run !== "function") return json({
+        error: "Nenhum executor de imagem está disponível.",
+        ...(comfyFailure ? { previousExecutorFailure: "ComfyUI indisponível" } : {}),
+      }, 503);
+      try {
+        const generated = await env.AI.run("@cf/black-forest-labs/flux-1-schnell", { prompt, steps: 4 });
+        if (typeof generated?.image !== "string" || !generated.image ||
+            generated.image.length > 12000000 || !/^[A-Za-z0-9+/]+={0,2}$/.test(generated.image)) {
+          throw new Error("Image model returned an invalid image payload");
+        }
+        return json({
+          executor: "cloudflare-workers-ai",
+          fallback: Boolean(comfyFailure),
+          ...(comfyFailure ? { fallbackReason: "ComfyUI não estava disponível; NASH selecionou FLUX." } : {}),
+          model: "@cf/black-forest-labs/flux-1-schnell",
+          mimeType: "image/jpeg",
+          dataUri: "data:image/jpeg;base64," + generated.image,
+        });
+      } catch {
+        return json({ error: "Nenhum executor de imagem conseguiu concluir a tarefa." }, 502);
+      }
     }
 
     if (url.pathname === "/api/compute/plan") {
       if (request.method !== "GET") return json({ error: "Método não permitido." }, 405);
       if (!configured(env)) return json({ error: "Autenticação ainda não está configurada neste ambiente." }, 503);
       if (!(await validSession(request, env.NASH_SESSION_SECRET))) return json({ error: "Sessão expirada. Entre novamente." }, 401);
-      return json(buildComputePlan(env));
+      return json(await probeComputePlan(env));
     }
 
     if (url.pathname === "/api/comfyui/generate") {
@@ -389,7 +620,12 @@ export default {
       if (request.method !== "GET") return json({ error: "Método não permitido." }, 405);
       if (!configured(env)) return json({ error: "Autenticação ainda não está configurada neste ambiente." }, 503);
       if (!(await validSession(request, env.NASH_SESSION_SECRET))) return json({ error: "Sessão expirada. Entre novamente." }, 401);
-      const result = await getComfyOutput(env, {
+      const outputExecutorEnv = url.searchParams.get("executor") === "secondary" ? {
+        ...env,
+        COMFYUI_BASE_URL: env.COMFYUI_SECONDARY_BASE_URL,
+        COMFYUI_API_TOKEN: env.COMFYUI_SECONDARY_API_TOKEN,
+      } : env;
+      const result = await getComfyOutput(outputExecutorEnv, {
         filename: url.searchParams.get("filename"),
         subfolder: url.searchParams.get("subfolder") || "",
         type: url.searchParams.get("type") || "output",
@@ -411,8 +647,14 @@ export default {
       if (!configured(env)) return json({ error: "Autenticação ainda não está configurada neste ambiente." }, 503);
       if (!(await validSession(request, env.NASH_SESSION_SECRET))) return json({ error: "Sessão expirada. Entre novamente." }, 401);
       if (request.method === "POST" && !sameOrigin(request, url)) return json({ error: "Origem não autorizada." }, 403);
-      if (!normalizeComfyBase(env.COMFYUI_BASE_URL) || typeof env.COMFYUI_API_TOKEN !== "string" || env.COMFYUI_API_TOKEN.length < 16) {
-        return json({ error: "ComfyUI não está conectado. Configure endpoint HTTPS e token como secrets do Worker." }, 503);
+      const secondaryExecutor = request.method === "GET" && url.searchParams.get("executor") === "secondary";
+      const jobsExecutorEnv = secondaryExecutor ? {
+        ...env,
+        COMFYUI_BASE_URL: env.COMFYUI_SECONDARY_BASE_URL,
+        COMFYUI_API_TOKEN: env.COMFYUI_SECONDARY_API_TOKEN,
+      } : env;
+      if (!normalizeComfyBase(jobsExecutorEnv.COMFYUI_BASE_URL) || typeof jobsExecutorEnv.COMFYUI_API_TOKEN !== "string" || jobsExecutorEnv.COMFYUI_API_TOKEN.length < 16) {
+        return json({ error: "ComfyUI selecionado não está conectado. Configure endpoint HTTPS e token como secrets do Worker." }, 503);
       }
       if (request.method === "POST") {
         if (!env.LOGIN_RATE_LIMITER) return json({ error: "O controle de frequência não está configurado." }, 503);
@@ -421,13 +663,14 @@ export default {
         if (!limit.success) return json({ error: "Muitas solicitações ao ComfyUI. Aguarde um minuto." }, 429);
         const parsed = await readJson(request, 50000);
         if (parsed.response) return parsed.response;
+        if (parsed.value?.approveExecution !== true) return json({ error: "Confirme explicitamente a execução deste workflow antes de enviá-lo ao ComfyUI." }, 403);
         const result = await submitComfyWorkflow(env, parsed.value?.workflow);
         return result.error ? json({ error: result.error }, result.status) : json(result, 202);
       }
       const promptId = url.pathname.startsWith("/api/comfyui/jobs/")
         ? url.pathname.slice("/api/comfyui/jobs/".length) : "";
       if (!promptId) return json({ error: "Informe o identificador da tarefa ComfyUI." }, 400);
-      const result = await getComfyHistory(env, promptId);
+      const result = await getComfyHistory(jobsExecutorEnv, promptId);
       return result.error ? json({ error: result.error }, result.status) : json(result);
     }
 
@@ -491,7 +734,13 @@ export default {
       }
       try {
         const stub = await getMemoryStub(env);
-        const response = await stub.fetch("https://nash-memory.internal/conversations", {
+        const conversationUrl = new URL("https://nash-memory.internal/conversations");
+        if (request.method === "GET") {
+          for (const key of ["limit", "after"]) {
+            if (url.searchParams.has(key)) conversationUrl.searchParams.set(key, url.searchParams.get(key));
+          }
+        }
+        const response = await stub.fetch(conversationUrl.toString(), {
           method: request.method,
           headers: request.method === "DELETE" ? { "content-type": "application/json" } : undefined,
           body: request.method === "DELETE" ? JSON.stringify(body) : undefined,
@@ -949,6 +1198,182 @@ export default {
       return json(result, 202);
     }
 
+
+
+    if (url.pathname === "/api/google/oauth/start") {
+      if (request.method !== "POST") return json({ error: "Método não permitido." }, 405);
+      if (!configured(env)) return json({ error: "Autenticação NASH ainda não está configurada." }, 503);
+      if (!(await validSession(request, env.NASH_SESSION_SECRET))) return json({ error: "Sessão NASH expirada." }, 401);
+      if (!sameOrigin(request, url)) return json({ error: "Origem não autorizada." }, 403);
+      const config = googleOAuthConfig(env, url.origin);
+      if (!config) return json({ error: "Configure GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, GOOGLE_REDIRECT_URI e o binding NASH_MEMORY. O redirect URI deve ser HTTPS e apontar para /api/google/oauth/callback." }, 503);
+      const expiry = Math.floor(Date.now() / 1000) + 600;
+      const nonce = b64url(crypto.getRandomValues(new Uint8Array(24)));
+      const payload = expiry + "." + nonce;
+      const state = payload + "." + await sign(payload, env.NASH_SESSION_SECRET);
+      const authUrl = new URL("https://accounts.google.com/o/oauth2/v2/auth");
+      authUrl.search = new URLSearchParams({
+        client_id: config.clientId,
+        redirect_uri: config.redirectUri,
+        response_type: "code",
+        scope: GOOGLE_SCOPES,
+        access_type: "offline",
+        prompt: "consent",
+        include_granted_scopes: "true",
+        state,
+      }).toString();
+      return json({ authorizationUrl: authUrl.href }, 200, {
+        "set-cookie": "nash_google_oauth_state=" + encodeURIComponent(state) + "; Max-Age=600; Path=/api/google/oauth/callback; HttpOnly; Secure; SameSite=Lax",
+      });
+    }
+
+    if (url.pathname === "/api/google/oauth/callback") {
+      if (request.method !== "GET") return json({ error: "Método não permitido." }, 405);
+      const config = googleOAuthConfig(env, url.origin);
+      if (!config) return json({ error: "Configuração OAuth Google incompleta ou redirect URI divergente." }, 503);
+      const cookiePart = (request.headers.get("Cookie") || "").split(";").map(part => part.trim())
+        .find(part => part.startsWith("nash_google_oauth_state="));
+      const cookieState = cookiePart ? decodeURIComponent(cookiePart.slice("nash_google_oauth_state=".length)) : "";
+      const state = url.searchParams.get("state") || "";
+      const segments = state.split(".");
+      if (!cookieState || state !== cookieState || segments.length !== 3 ||
+          !/^[0-9]+$/.test(segments[0]) || Number(segments[0]) <= Math.floor(Date.now() / 1000) ||
+          !safeEqual(segments[2], await sign(segments[0] + "." + segments[1], env.NASH_SESSION_SECRET))) {
+        return json({ error: "Estado OAuth inválido ou expirado. Inicie a conexão novamente." }, 400);
+      }
+      const clearState = "nash_google_oauth_state=; Max-Age=0; Path=/api/google/oauth/callback; HttpOnly; Secure; SameSite=Lax";
+      if (url.searchParams.has("error")) {
+        return new Response(null, { status: 302, headers: { location: url.origin + "/?google=denied", "set-cookie": clearState } });
+      }
+      const code = url.searchParams.get("code");
+      if (!code || code.length > 4096) return json({ error: "Código de autorização Google ausente ou inválido." }, 400, { "set-cookie": clearState });
+      try {
+        const tokenResponse = await fetch("https://oauth2.googleapis.com/token", {
+          method: "POST",
+          headers: { "content-type": "application/x-www-form-urlencoded" },
+          body: new URLSearchParams({
+            code,
+            client_id: config.clientId,
+            client_secret: config.clientSecret,
+            redirect_uri: config.redirectUri,
+            grant_type: "authorization_code",
+          }),
+          signal: AbortSignal.timeout(10000),
+        });
+        if (!tokenResponse.ok) return json({ error: "Google recusou o código de autorização. Tente conectar novamente." }, 502, { "set-cookie": clearState });
+        const tokenData = await tokenResponse.json();
+        if (typeof tokenData.refresh_token !== "string" || tokenData.refresh_token.length < 20) {
+          return json({ error: "Google não retornou refresh token. Revogue o acesso antigo e tente novamente com consentimento." }, 502, { "set-cookie": clearState });
+        }
+        await storeGoogleRefreshToken(env, tokenData.refresh_token);
+        return new Response(null, { status: 302, headers: { location: url.origin + "/?google=connected", "set-cookie": clearState } });
+      } catch {
+        return json({ error: "Não foi possível concluir a autorização Google." }, 502, { "set-cookie": clearState });
+      }
+    }
+
+    if (url.pathname === "/api/google/status" || url.pathname === "/api/google/disconnect") {
+      if (!["GET", "POST"].includes(request.method)) return json({ error: "Método não permitido." }, 405);
+      if (!configured(env)) return json({ error: "Autenticação NASH ainda não está configurada." }, 503);
+      if (!(await validSession(request, env.NASH_SESSION_SECRET))) return json({ error: "Sessão NASH expirada." }, 401);
+      if (request.method === "POST" && !sameOrigin(request, url)) return json({ error: "Origem não autorizada." }, 403);
+      if (url.pathname.endsWith("/disconnect")) {
+        const stub = await getMemoryStub(env);
+        if (!stub) return json({ error: "Memória persistente não está conectada." }, 503);
+        const removed = await stub.fetch("https://nash-memory.internal/google-token", { method: "DELETE" });
+        return removed.ok ? json({ connected: false, disconnected: true }) : json({ error: "Não foi possível remover a conexão Google." }, 502);
+      }
+      const token = await loadGoogleRefreshToken(env).catch(() => null);
+      return json({
+        configured: Boolean(googleOAuthConfig(env, url.origin)),
+        connected: Boolean(token),
+        scopes: ["Gmail leitura", "Drive leitura"],
+      });
+    }
+
+    if (url.pathname === "/api/google/gmail" || url.pathname === "/api/google/drive") {
+      if (request.method !== "GET") return json({ error: "Método não permitido." }, 405);
+      if (!configured(env)) return json({ error: "Autenticação NASH ainda não está configurada." }, 503);
+      if (!(await validSession(request, env.NASH_SESSION_SECRET))) return json({ error: "Sessão NASH expirada." }, 401);
+      const query = (url.searchParams.get("q") || "").trim();
+      if (!query || query.length > 300 || redactSecrets(query) !== query) return json({ error: "Informe uma busca de até 300 caracteres, sem credenciais." }, 400);
+      const access = await getGoogleAccessToken(env);
+      if (access.error) return json({ error: access.error }, access.status);
+      try {
+        if (url.pathname.endsWith("/gmail")) {
+          const searchUrl = new URL("https://gmail.googleapis.com/gmail/v1/users/me/messages");
+          searchUrl.search = new URLSearchParams({ q: query, maxResults: "8" }).toString();
+          const searchResponse = await fetch(searchUrl, { headers: { authorization: "Bearer " + access.token }, signal: AbortSignal.timeout(10000) });
+          if (!searchResponse.ok) return json({ error: "Gmail recusou a pesquisa. Verifique os scopes autorizados." }, 502);
+          const searchData = await searchResponse.json();
+          const messages = await Promise.all((searchData.messages || []).slice(0, 8).map(async item => {
+            const detailUrl = new URL("https://gmail.googleapis.com/gmail/v1/users/me/messages/" + encodeURIComponent(item.id));
+            const detailParams = new URLSearchParams({ format: "metadata" });
+            for (const header of ["Subject", "From", "Date"]) detailParams.append("metadataHeaders", header);
+            detailUrl.search = detailParams.toString();
+            const detail = await fetch(detailUrl, { headers: { authorization: "Bearer " + access.token }, signal: AbortSignal.timeout(10000) });
+            if (!detail.ok) return { id: item.id, snippet: "" };
+            const data = await detail.json();
+            const headers = Object.fromEntries((data.payload?.headers || []).map(header => [String(header.name).toLowerCase(), header.value]));
+            return { id: item.id, snippet: String(data.snippet || "").slice(0, 500), subject: headers.subject || "", from: headers.from || "", date: headers.date || "" };
+          }));
+          return json({ messages, resultSizeEstimate: searchData.resultSizeEstimate || 0 });
+        }
+        const escapedQuery = query.replace(/\\/g, "\\\\").replace(/'/g, "\\'");
+        const driveUrl = new URL("https://www.googleapis.com/drive/v3/files");
+        driveUrl.search = new URLSearchParams({
+          q: "trashed = false and name contains '" + escapedQuery + "'",
+          pageSize: "10",
+          fields: "files(id,name,mimeType,modifiedTime,webViewLink)",
+          orderBy: "modifiedTime desc",
+        }).toString();
+        const driveResponse = await fetch(driveUrl, { headers: { authorization: "Bearer " + access.token }, signal: AbortSignal.timeout(10000) });
+        if (!driveResponse.ok) return json({ error: "Drive recusou a pesquisa. Verifique os scopes autorizados." }, 502);
+        const driveData = await driveResponse.json();
+        return json({ files: (driveData.files || []).slice(0, 10) });
+      } catch {
+        return json({ error: "Falha ao consultar Gmail ou Drive." }, 502);
+      }
+    }
+
+    if (url.pathname === "/api/voice/realtime-token") {
+      if (request.method !== "POST") return json({ error: "Método não permitido." }, 405);
+      if (!configured(env)) return json({ error: "Autenticação ainda não está configurada neste ambiente." }, 503);
+      if (!(await validSession(request, env.NASH_SESSION_SECRET))) return json({ error: "Sessão expirada. Entre novamente." }, 401);
+      if (!sameOrigin(request, url)) return json({ error: "Origem não autorizada." }, 403);
+      if (typeof env.OPENAI_API_KEY !== "string" || !env.OPENAI_API_KEY.trim()) {
+        return json({ error: "Configure OPENAI_API_KEY no Worker para habilitar voz em tempo real." }, 503);
+      }
+      if (!env.LOGIN_RATE_LIMITER) return json({ error: "O controle de frequência não está configurado." }, 503);
+      const clientIp = request.headers.get("CF-Connecting-IP") || "unknown";
+      const limit = await env.LOGIN_RATE_LIMITER.limit({ key: "nash-realtime-voice:" + clientIp });
+      if (!limit.success) return json({ error: "Muitas tentativas de iniciar voz ao vivo. Aguarde um minuto." }, 429);
+      try {
+        const response = await fetch("https://api.openai.com/v1/realtime/client_secrets", {
+          method: "POST",
+          headers: { authorization: "Bearer " + env.OPENAI_API_KEY, "content-type": "application/json" },
+          body: JSON.stringify({
+            expires_after: { anchor: "created_at", seconds: 60 },
+            session: {
+              type: "realtime",
+              model: "gpt-realtime",
+              instructions: "Você é NASH, assistente pessoal do usuário. Fale em português brasileiro, seja claro, objetivo e honesto sobre o que consegue executar. Não afirme que realizou ações externas sem confirmação.",
+              audio: { input: { turn_detection: { type: "server_vad" } }, output: { voice: "alloy" } },
+            },
+          }),
+          signal: AbortSignal.timeout(10000),
+        });
+        if (!response.ok) return json({ error: "A API Realtime não autorizou a criação da sessão. Verifique a chave e o acesso à API." }, response.status === 429 ? 429 : 502);
+        const data = await response.json();
+        if (typeof data?.value !== "string" || !data.value.startsWith("ek_") || !Number.isFinite(data.expires_at)) {
+          return json({ error: "A API Realtime retornou uma credencial temporária inválida." }, 502);
+        }
+        return json({ clientSecret: data.value, expiresAt: data.expires_at, model: "gpt-realtime" });
+      } catch {
+        return json({ error: "Não foi possível iniciar uma sessão de voz em tempo real." }, 502);
+      }
+    }
+
     if (url.pathname !== "/api/chat") return json({ error: "Rota não encontrada." }, 404);
     if (request.method !== "POST") return json({ error: "Método não permitido." }, 405);
     if (!sameOrigin(request, url)) return json({ error: "Origem não autorizada." }, 403);
@@ -959,14 +1384,27 @@ export default {
     const limit = await env.LOGIN_RATE_LIMITER.limit({ key: "nash-chat:" + clientIp });
     if (!limit.success) return json({ error: "Muitas mensagens em sequência. Aguarde um minuto." }, 429);
     const parsed = await readJson(request, MAX_BODY_BYTES); if (parsed.response) return parsed.response;
-    const messages = validateMessages(parsed.value?.messages);
-    if (!messages) return json({ error: "Histórico inválido ou muito longo. Envie até 10 mensagens recentes." }, 400);
     const provider = parsed.value?.provider || "cloudflare";
+    const messages = validateMessages(parsed.value?.messages);
+    if (parsed.value?.agents !== undefined &&
+        (!Array.isArray(parsed.value.agents) || !parsed.value.agents.length || parsed.value.agents.length > 5 ||
+         parsed.value.agents.some(agent => !["cloudflare", "openai", "claude", "gemini", "deepseek"].includes(agent)))) {
+      return json({ error: "Lista de agentes do SWARM inválida." }, 400);
+    }
+    const selectedSwarmAgents = parsed.value?.agents || ["cloudflare"];
+    const requestsExternalAgents = selectedSwarmAgents.some(agent => agent !== "cloudflare");
+    if (provider === "swarm" && requestsExternalAgents && parsed.value?.approveExternalAgents !== true) {
+      return json({ error: "Autorize explicitamente o uso dos provedores externos do SWARM; eles podem gerar custos de API." }, 403);
+    }
+    if (!messages) return json({ error: "Histórico inválido ou muito longo. Envie até 10 mensagens recentes." }, 400);
     const googleSearch = parsed.value?.googleSearch === true;
     if (parsed.value?.googleSearch !== undefined && typeof parsed.value.googleSearch !== "boolean") {
       return json({ error: "A opção de pesquisa Google deve ser verdadeira ou falsa." }, 400);
     }
-    if (googleSearch && provider !== "gemini") {
+    if (googleSearch && provider === "swarm" && !selectedSwarmAgents.includes("gemini")) {
+      return json({ error: "Inclua o agente Gemini no SWARM para usar a Pesquisa Google." }, 400);
+    }
+    if (googleSearch && provider !== "gemini" && provider !== "swarm") {
       return json({ error: "A Pesquisa Google está disponível nesta versão quando o motor Gemini está selecionado." }, 400);
     }
     if (provider !== "swarm" && provider !== "cloudflare" && !PROVIDER_CONFIG[provider]) return json({ error: "Provedor inválido." }, 400);
@@ -975,7 +1413,7 @@ export default {
       const memoryContext = await buildSystemPrompt(env);
       const systemPrompt = memoryContext.prompt;
       if (provider === "swarm") {
-        const result = await runNashSwarm(messages, env, systemPrompt);
+        const result = await runNashSwarm(messages, env, systemPrompt, googleSearch, selectedSwarmAgents);
         if (result.error) return json({ error: result.error, ...(result.agents ? { agents: result.agents } : {}) }, result.status || 502);
         const conversationArchive = await archiveConversationTurn(env, messages.at(-1).content, result.answer);
         return json({ reply: result.answer, model: result.model, provider, agents: result.agents, partial: result.partial, memory: memoryContext.status, conversationArchive });

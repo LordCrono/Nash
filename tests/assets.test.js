@@ -46,8 +46,24 @@ test("Cloudflare serves only the dedicated public directory", async () => {
 
 test("NASH frontend recovery integration is syntactically valid and wired to the recovery API", async () => {
   const app = await readFile(resolve(root, "public/App.js"), "utf8");
+  const html = await readFile(resolve(root, "public/index.html"), "utf8");
+  const workerSource = await readFile(resolve(root, "src/index.js"), "utf8");
   assert.doesNotThrow(() => new Script(app));
   assert.match(app, /\/api\/conversations/);
+  assert.match(app, /\/api\/assets/);
+  assert.match(html, /id="video-workflow-form"/);
+  assert.match(html, /id="realtime-start"/);
+  assert.match(html, /id="google-workspace-title"/);
+  assert.match(app, /\/api\/google\/oauth\/start/);
+  assert.match(app, /\/api\/google\//);
+  assert.match(app, /\/api\/google\//);
+  assert.match(app, /\/api\/voice\/realtime-token/);
+  assert.match(app, /RTCPeerConnection/);
+  assert.match(app, /\/api\/comfyui\/jobs/);
+  assert.match(app, /injectVideoPrompt/);
+  assert.match(app, /asset-upload-form/);
+  assert.match(html, /id="asset-library-title"/);
+  assert.match(workerSource, /NASH_R2/);
   assert.match(app, /conversation-history-load/);
   assert.match(app, /conversation-history-clear/);
   assert.match(app, /\/api\/evolution\/recover/);

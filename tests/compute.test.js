@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { buildComputePlan, normalizePublicHttpsBase } from "../src/compute.js";
+import { buildComputePlan, normalizePublicHttpsBase, probeComputePlan } from "../src/compute.js";
 
 test("compute plan selects Workers AI only when its binding is callable", () => {
   const ready = buildComputePlan({ AI: { run() {} } });
@@ -36,4 +36,59 @@ test("Colab remains an authorized manual session, never an account-rotation stra
   assert.equal(colab.canExecuteNow, false);
   assert.equal(plan.policy.createAccountsToEvadeLimits, false);
   assert.equal(plan.policy.useAuthorizedSessionsOnly, true);
+});
+
+test("compute manager health-checks ComfyUI and enables image failover only when both engines respond", async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (_url, init) => {
+    assert.equal(init.headers.authorization, "Bearer test-comfy-token-123456");
+    return new Response("{}", { status: 200 });
+  };
+  try {
+    const plan = await probeComputePlan({
+      AI: { run() {} },
+      COMFYUI_BASE_URL: "https://gpu.example.com",
+      COMFYUI_API_TOKEN: "test-comfy-token-123456",
+    });
+    assert.equal(plan.mode, "dispatch_enabled");
+    assert.equal(plan.failoverReady, false);
+    assert.equal(plan.imageFallbackReady, true);
+    assert.deepEqual(plan.failoverCapabilities, []);
+    assert.equal(plan.executors.find(item => item.id === "comfyui").status, "available");
+  } finally { globalThis.fetch = originalFetch; }
+});
+
+test("compute manager reports ComfyUI unhealthy and disables failover on failed health checks", async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => new Response("unavailable", { status: 503 });
+  try {
+    const plan = await probeComputePlan({
+      AI: { run() {} },
+      COMFYUI_BASE_URL: "https://gpu.example.com",
+      COMFYUI_API_TOKEN: "test-comfy-token-123456",
+    });
+    assert.equal(plan.mode, "dispatch_enabled");
+    assert.equal(plan.failoverReady, false);
+    assert.equal(plan.executors.find(item => item.id === "comfyui").status, "unavailable");
+  } finally { globalThis.fetch = originalFetch; }
+});
+
+test("Compute Manager marks GPU failover ready only with two independent healthy ComfyUI endpoints", async () => {
+  const originalFetch = globalThis.fetch;
+  const hosts = [];
+  globalThis.fetch = async url => {
+    hosts.push(new URL(String(url)).host);
+    return new Response("{}", { status: 200 });
+  };
+  try {
+    const plan = await probeComputePlan({
+      COMFYUI_BASE_URL: "https://gpu-a.example.com",
+      COMFYUI_API_TOKEN: "test-primary-token-123456",
+      COMFYUI_SECONDARY_BASE_URL: "https://gpu-b.example.com",
+      COMFYUI_SECONDARY_API_TOKEN: "test-secondary-token-123456",
+    });
+    assert.equal(plan.gpuFailoverReady, true);
+    assert.equal(plan.failoverReady, true);
+    assert.deepEqual(hosts.sort(), ["gpu-a.example.com", "gpu-b.example.com"]);
+  } finally { globalThis.fetch = originalFetch; }
 });

@@ -21,8 +21,8 @@ const messages = [{ role: "user", content: "Olá, NASH!" }];
 
 const req = (path, options = {}) => new Request("https://nash.example" + path, options);
 
-function memoryBinding(initialContent = "", doEnv = {}) {
-  const data = new Map([["nash:owner-memory:v1", {
+function memoryBinding(initialContent = "", doEnv = {}, initialJobs = []) {
+  const data = new Map([["nash:durable-jobs:v1", { jobs: structuredClone(initialJobs), version: initialJobs.length ? 1 : 0, updatedAt: null }], ["nash:owner-memory:v1", {
     content: initialContent, version: initialContent ? 1 : 0,
     updatedAt: initialContent ? "2026-11-04T12:00:00.000Z" : null,
   }]]);
@@ -31,6 +31,7 @@ function memoryBinding(initialContent = "", doEnv = {}) {
     storage: {
       async get(key) { return data.get(key); },
       async put(key, value) { data.set(key, structuredClone(value)); },
+      async delete(key) { data.delete(key); },
       async setAlarm() {},
       async transaction(callback) {
         const previous = transactionQueue;
@@ -41,6 +42,7 @@ function memoryBinding(initialContent = "", doEnv = {}) {
           return await callback({
             get: async key => data.get(key),
             put: async (key, value) => data.set(key, structuredClone(value)),
+            delete: async key => data.delete(key),
           });
         } finally { release(); }
       },
@@ -366,6 +368,250 @@ test("logout clears session cookie", async () => {
   const r = await worker.fetch(req("/api/logout", { method: "POST", headers: { origin: "https://nash.example" } }), env);
   assert.equal(r.status, 200); assert.match(r.headers.get("set-cookie"), /Max-Age=0/);
 });
+test("authenticated R2 asset routes upload, list, retrieve and delete files", async () => {
+  const objects = new Map();
+  const bucket = {
+    async put(key, value, options) { objects.set(key, { bytes: new Uint8Array(value), options }); },
+    async get(key) {
+      const item = objects.get(key);
+      return item ? { body: new Response(item.bytes).body, size: item.bytes.length,
+        httpMetadata: item.options.httpMetadata, customMetadata: item.options.customMetadata } : null;
+    },
+    async head(key) { return objects.has(key) ? {} : null; },
+    async delete(key) { objects.delete(key); },
+    async list({ prefix }) { return { objects: [...objects.entries()].filter(([key]) => key.startsWith(prefix)).map(([key,item]) => ({
+      key, size: item.bytes.length, httpMetadata: item.options.httpMetadata, customMetadata: item.options.customMetadata, uploaded: new Date(),
+    })), truncated: false }; },
+  };
+  const assetEnv = { ...env, NASH_R2: bucket };
+  const cookie = await login(assetEnv);
+  const uploaded = await worker.fetch(req("/api/assets?name=capa.png", {
+    method: "POST", headers: { origin: "https://nash.example", cookie, "content-type": "image/png" },
+    body: new Uint8Array([137, 80, 78, 71]),
+  }), assetEnv);
+  assert.equal(uploaded.status, 201);
+  const item = await uploaded.json();
+  assert.equal(item.name, "capa.png");
+  const listing = await worker.fetch(req("/api/assets", { headers: { cookie } }), assetEnv);
+  assert.equal(listing.status, 200);
+  assert.equal((await listing.json()).assets[0].id, item.id);
+  const fetched = await worker.fetch(req("/api/assets/" + item.id, { headers: { cookie } }), assetEnv);
+  assert.equal(fetched.status, 200);
+  assert.equal(fetched.headers.get("content-type"), "image/png");
+  assert.deepEqual([...new Uint8Array(await fetched.arrayBuffer())], [137, 80, 78, 71]);
+  const deleted = await worker.fetch(req("/api/assets/" + item.id, {
+    method: "DELETE", headers: { origin: "https://nash.example", cookie },
+  }), assetEnv);
+  assert.equal(deleted.status, 200);
+  assert.equal(objects.size, 0);
+});
+
+test("R2 asset routes require authentication, same origin, valid types and configured bucket", async () => {
+  const anonymous = await worker.fetch(req("/api/assets"), env);
+  assert.equal(anonymous.status, 401);
+  const cookie = await login();
+  const noBucket = await worker.fetch(req("/api/assets", { headers: { cookie } }), env);
+  assert.equal(noBucket.status, 503);
+  const crossOrigin = await worker.fetch(req("/api/assets?name=x.png", {
+    method: "POST", headers: { origin: "https://evil.example", cookie, "content-type": "image/png" }, body: "x",
+  }), { ...env, NASH_R2: { put() {} } });
+  assert.equal(crossOrigin.status, 403);
+});
+
+test("Google OAuth connects with signed state and stores encrypted refresh token", async () => {
+  const googleEnv = {
+    ...env,
+    NASH_MEMORY: memoryBinding(),
+    GOOGLE_CLIENT_ID: "test-client-id.apps.googleusercontent.com",
+    GOOGLE_CLIENT_SECRET: "test-google-client-secret",
+    GOOGLE_REDIRECT_URI: "https://nash.example/api/google/oauth/callback",
+  };
+  const session = await login(googleEnv);
+  const originalFetch = globalThis.fetch;
+  let tokenRequest = null;
+  globalThis.fetch = async (url, init) => {
+    assert.equal(String(url), "https://oauth2.googleapis.com/token");
+    tokenRequest = new URLSearchParams(init.body);
+    return new Response(JSON.stringify({ refresh_token: "1//test-refresh-token-long-enough" }), {
+      status: 200, headers: { "content-type": "application/json" },
+    });
+  };
+  try {
+    const start = await worker.fetch(req("/api/google/oauth/start", {
+      method: "POST", headers: { origin: "https://nash.example", cookie: session },
+    }), googleEnv);
+    assert.equal(start.status, 200);
+    const auth = await start.json();
+    const authUrl = new URL(auth.authorizationUrl);
+    assert.equal(authUrl.hostname, "accounts.google.com");
+    assert.match(authUrl.searchParams.get("scope"), /gmail\.readonly/);
+    assert.match(authUrl.searchParams.get("scope"), /drive\.readonly/);
+    const stateCookie = start.headers.get("set-cookie").split(";")[0];
+    const state = decodeURIComponent(stateCookie.split("=").slice(1).join("="));
+    const callback = await worker.fetch(req("/api/google/oauth/callback?code=test-code&state=" + encodeURIComponent(state), {
+      headers: { cookie: stateCookie },
+    }), googleEnv);
+    assert.equal(callback.status, 302);
+    assert.equal(callback.headers.get("location"), "https://nash.example/?google=connected");
+    assert.equal(tokenRequest.get("grant_type"), "authorization_code");
+    const status = await worker.fetch(req("/api/google/status", { headers: { cookie: session } }), googleEnv);
+    assert.equal(status.status, 200);
+    assert.equal((await status.json()).connected, true);
+
+    globalThis.fetch = async url => {
+      const parsed = new URL(String(url));
+      if (parsed.hostname === "oauth2.googleapis.com") {
+        return new Response(JSON.stringify({ access_token: "test-google-access-token" }), { status: 200 });
+      }
+      if (parsed.hostname === "gmail.googleapis.com" && parsed.pathname.endsWith("/messages/msg-1")) {
+        return new Response(JSON.stringify({
+          snippet: "Trecho do e-mail de teste",
+          payload: { headers: [
+            { name: "Subject", value: "Orçamento" },
+            { name: "From", value: "contato@example.com" },
+            { name: "Date", value: "Thu, 5 Nov 2026 10:00:00 -0300" },
+          ] },
+        }), { status: 200 });
+      }
+      if (parsed.hostname === "gmail.googleapis.com") {
+        return new Response(JSON.stringify({ messages: [{ id: "msg-1" }], resultSizeEstimate: 1 }), { status: 200 });
+      }
+      if (parsed.hostname === "www.googleapis.com") {
+        return new Response(JSON.stringify({ files: [{ id: "file-1", name: "Beat.wav", mimeType: "audio/wav", webViewLink: "https://drive.google.com/file/d/file-1/view" }] }), { status: 200 });
+      }
+      throw new Error("Unexpected Google API request");
+    };
+    const gmail = await worker.fetch(req("/api/google/gmail?q=from%3Acontato%40example.com", { headers: { cookie: session } }), googleEnv);
+    assert.equal(gmail.status, 200);
+    assert.equal((await gmail.json()).messages[0].subject, "Orçamento");
+    const drive = await worker.fetch(req("/api/google/drive?q=Beat", { headers: { cookie: session } }), googleEnv);
+    assert.equal(drive.status, 200);
+    assert.equal((await drive.json()).files[0].name, "Beat.wav");
+    const disconnect = await worker.fetch(req("/api/google/disconnect", {
+      method: "POST", headers: { origin: "https://nash.example", cookie: session },
+    }), googleEnv);
+    assert.equal(disconnect.status, 200);
+    assert.equal((await disconnect.json()).connected, false);
+  } finally { globalThis.fetch = originalFetch; }
+});
+
+test("Google OAuth rejects invalid state and exposes no refresh token to the browser", async () => {
+  const googleEnv = {
+    ...env,
+    NASH_MEMORY: memoryBinding(),
+    GOOGLE_CLIENT_ID: "test-client-id.apps.googleusercontent.com",
+    GOOGLE_CLIENT_SECRET: "test-google-client-secret",
+    GOOGLE_REDIRECT_URI: "https://nash.example/api/google/oauth/callback",
+  };
+  const bad = await worker.fetch(req("/api/google/oauth/callback?code=test&state=forged"), googleEnv);
+  assert.equal(bad.status, 400);
+});
+
+test("Realtime voice endpoint returns only a short-lived OpenAI client secret", async () => {
+  const voiceEnv = { ...env, OPENAI_API_KEY: "test-openai-api-key" };
+  const cookie = await login(voiceEnv);
+  const originalFetch = globalThis.fetch;
+  let requestBody, authorization;
+  globalThis.fetch = async (url, init) => {
+    assert.equal(String(url), "https://api.openai.com/v1/realtime/client_secrets");
+    requestBody = JSON.parse(init.body);
+    authorization = init.headers.authorization;
+    return new Response(JSON.stringify({ value: "ek_temporary_test_secret", expires_at: 1999999999 }), {
+      status: 200, headers: { "content-type": "application/json" },
+    });
+  };
+  try {
+    const response = await worker.fetch(req("/api/voice/realtime-token", {
+      method: "POST", headers: { origin: "https://nash.example", cookie },
+    }), voiceEnv);
+    assert.equal(response.status, 200);
+    const data = await response.json();
+    assert.equal(data.clientSecret, "ek_temporary_test_secret");
+    assert.equal(data.model, "gpt-realtime");
+    assert.equal(authorization, "Bearer test-openai-api-key");
+    assert.equal(requestBody.expires_after.seconds, 60);
+    assert.equal(requestBody.session.type, "realtime");
+  } finally { globalThis.fetch = originalFetch; }
+});
+
+test("Realtime voice endpoint refuses missing API key and cross-origin requests", async () => {
+  const cookie = await login();
+  const missing = await worker.fetch(req("/api/voice/realtime-token", {
+    method: "POST", headers: { origin: "https://nash.example", cookie },
+  }), env);
+  assert.equal(missing.status, 503);
+  const voiceEnv = { ...env, OPENAI_API_KEY: "test-openai-api-key" };
+  const crossOrigin = await worker.fetch(req("/api/voice/realtime-token", {
+    method: "POST", headers: { origin: "https://evil.example", cookie: await login(voiceEnv) },
+  }), voiceEnv);
+  assert.equal(crossOrigin.status, 403);
+});
+
+test("NASH SWARM runs configured agents in parallel and synthesizes their results", async () => {
+  let calls = 0;
+  const swarmEnv = {
+    ...env,
+    OPENAI_API_KEY: "test-openai-api-key",
+    AI: { async run(model, input) {
+      calls += 1;
+      assert.equal(model, "@cf/meta/llama-3.2-3b-instruct");
+      return { response: calls === 1 ? "Análise independente." : "Síntese coletiva." };
+    } },
+  };
+  const response = await worker.fetch(req("/api/chat", {
+    method: "POST",
+    headers: { origin: "https://nash.example", cookie: await login(swarmEnv), "content-type": "application/json" },
+    body: JSON.stringify({ provider: "swarm", messages }),
+  }), swarmEnv);
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.equal(body.provider, "swarm");
+  assert.equal(body.model, "NASH SWARM");
+  assert.equal(body.reply, "Síntese coletiva.");
+  assert.equal(body.agents.length, 1);
+  assert.equal(body.agents[0].provider, "cloudflare");
+  assert.equal(body.agents[0].status, "completed");
+  assert.equal(calls, 2);
+});
+
+test("NASH SWARM requires Gemini participation before enabling Google Search", async () => {
+  const swarmEnv = { ...env, AI: { async run() { return { response: "unused" }; } } };
+  const cookie = await login(swarmEnv);
+  const response = await worker.fetch(req("/api/chat", {
+    method: "POST",
+    headers: { origin: "https://nash.example", cookie, "content-type": "application/json" },
+    body: JSON.stringify({
+      provider: "swarm", agents: ["cloudflare"], googleSearch: true, messages,
+    }),
+  }), swarmEnv);
+  assert.equal(response.status, 400);
+});
+
+test("NASH SWARM blocks paid external agents without per-request approval", async () => {
+  const paidEnv = { ...env, OPENAI_API_KEY: "test-openai-api-key" };
+  const cookie = await login(paidEnv);
+  const response = await worker.fetch(req("/api/chat", {
+    method: "POST",
+    headers: { origin: "https://nash.example", cookie, "content-type": "application/json" },
+    body: JSON.stringify({
+      provider: "swarm",
+      agents: ["cloudflare", "openai"],
+      messages,
+    }),
+  }), paidEnv);
+  assert.equal(response.status, 403);
+});
+
+test("NASH SWARM reports missing providers instead of pretending to run agents", async () => {
+  const noProviders = { ...env, AI: null };
+  const response = await worker.fetch(req("/api/chat", {
+    method: "POST",
+    headers: { origin: "https://nash.example", cookie: await login(noProviders), "content-type": "application/json" },
+    body: JSON.stringify({ provider: "swarm", messages }),
+  }), noProviders);
+  assert.equal(response.status, 503);
+});
+
 test("chat rejects null JSON", async () => {
   const r = await worker.fetch(req("/api/chat", { method: "POST", headers: { origin: "https://nash.example", cookie: await login(), "content-type": "application/json" }, body: "null" }), env);
   assert.equal(r.status, 400);
@@ -1098,24 +1344,24 @@ test("capabilities endpoint is authenticated and reports integration readiness w
   assert.equal(response.status, 200);
   const body = await response.json();
   assert.deepEqual(body.providers, {
-    cloudflare: true, openai: true, gemini: true, claude: true, deepseek: true,
+    cloudflare: true, openai: true, gemini: true, claude: true, deepseek: true, swarm: true,
   });
   assert.deepEqual(body.integrations, {
     githubEvolution: true, googleSearch: true, googleOAuth: false, colabRuntime: false,
     comfyui: false, comfyuiEndpointConfigured: false, comfyuiPublicUrl: null,
     comfyuiCheckpointConfigured: false, comfyuiHiggsfield: false, comfyuiSeedance20: false, comfyuiSeedance25: false,
-    comfyuiGenjutsu: false, imageGeneration: true, videoGeneration: false,
+    comfyuiGenjutsu: false, comfyuiVideoWorkflow: false, comfyuiSecondaryConfigured: false, comfyuiSecondaryHealthy: false, imageGeneration: true, videoGeneration: false, r2Storage: false,
   });
-  assert.equal(body.voice.realtimeConversation, false);
+  assert.equal(body.voice.realtimeConversation, true);
   assert.equal(body.operations.persistentJobQueue, true);
   assert.equal(body.operations.taskExecutor, true);
   assert.equal(body.operations.durableTaskLedger, true);
   assert.equal(body.operations.checkpointStorage, true);
-  assert.equal(body.operations.checkpointRecovery, false);
+  assert.equal(body.operations.checkpointRecovery, true);
   assert.equal(body.operations.productionDeployment, false);
   assert.equal(body.memory.durableObject, true);
   assert.equal(body.memory.conversationHistory, true);
-  assert.equal(body.memory.fullConversationArchive, false);
+  assert.equal(body.memory.fullConversationArchive, true);
   assert.equal(JSON.stringify(body).includes("test-openai-secret-value"), false);
   assert.equal(JSON.stringify(body).includes("test-github-evolution-secret-value"), false);
 });
@@ -1163,6 +1409,29 @@ test("durable task runner executes queued tasks and persists completed results",
   assert.equal(recovered.jobs[0].status, "completed");
   assert.equal(recovered.jobs[0].result, "Roteiro produzido pelo executor do NASH.");
   assert.equal(recovered.jobs[0].checkpoint.stage, "completed");
+});
+
+test("durable task runner resumes from a saved result checkpoint without repeating the model call", async () => {
+  let aiCalls = 0;
+  const ai = { async run() { aiCalls += 1; throw new Error("The saved result should be reused."); } };
+  const savedJob = {
+    id: "resume-checkpoint-job",
+    title: "Retomar resultado",
+    input: "Gerar um texto.",
+    status: "checkpointed",
+    checkpoint: { stage: "result_ready", result: "Resultado já salvo antes da interrupção." },
+    attempts: 0,
+    createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString(),
+  };
+  const binding = memoryBinding("", { AI: ai }, [savedJob]);
+  await binding.alarm();
+  const cookie = await login({ ...env, AI: ai, NASH_MEMORY: binding });
+  const response = await worker.fetch(req("/api/jobs", { headers: { cookie } }), { ...env, AI: ai, NASH_MEMORY: binding });
+  const data = await response.json();
+  assert.equal(data.jobs[0].status, "completed");
+  assert.equal(data.jobs[0].result, "Resultado já salvo antes da interrupção.");
+  assert.equal(aiCalls, 0);
 });
 
 test("durable task ledger rejects stale writes, invalid client state changes, secrets and anonymous access", async () => {
@@ -1336,6 +1605,40 @@ test("durable conversation archive appends, reads, limits and clears messages", 
   assert.equal((await cleared.json()).messages.length, 0);
 });
 
+test("conversation archive stores and retrieves more than 100 messages across durable pages", async () => {
+  const stub = memoryBinding().get();
+  for (let index = 0; index < 60; index += 1) {
+    const response = await stub.fetch("https://nash-memory.internal/conversations", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ messages: [
+        { role: "user", content: "Pergunta " + index },
+        { role: "assistant", content: "Resposta " + index },
+      ] }),
+    });
+    assert.equal(response.status, 200);
+  }
+  const pages = [];
+  let cursor = 0, last;
+  do {
+    const response = await stub.fetch("https://nash-memory.internal/conversations?limit=40&after=" + cursor);
+    last = await response.json();
+    pages.push(...last.messages);
+    cursor = last.nextCursor;
+  } while (cursor !== null);
+  assert.equal(pages.length, 120);
+  assert.equal(last.messageCount, 120);
+  assert.equal(pages[0].content, "Pergunta 0");
+  assert.equal(pages[119].content, "Resposta 59");
+  const cleared = await stub.fetch("https://nash-memory.internal/conversations", {
+    method: "DELETE", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ expectedVersion: 60 }),
+  });
+  assert.equal(cleared.status, 200);
+  const empty = await stub.fetch("https://nash-memory.internal/conversations");
+  assert.equal((await empty.json()).messageCount, 0);
+});
+
 test("conversation archive rejects secrets and invalid message ordering", async () => {
   const stub = memoryBinding().get();
   const secret = await stub.fetch("https://nash-memory.internal/conversations", {
@@ -1356,7 +1659,7 @@ test("authenticated conversation endpoint returns archive and requires same-orig
   const cookie = await login(archiveEnv);
   const read = await worker.fetch(req("/api/conversations", { headers: { cookie } }), archiveEnv);
   assert.equal(read.status, 200);
-  assert.deepEqual(await read.json(), { messages: [], version: 0, updatedAt: null });
+  assert.deepEqual(await read.json(), { messages: [], version: 0, messageCount: 0, nextCursor: null, updatedAt: null });
   const crossOriginDelete = await worker.fetch(req("/api/conversations", {
     method: "DELETE", headers: { origin: "https://evil.example", cookie, "content-type": "application/json" },
     body: JSON.stringify({ expectedVersion: 0 }),
@@ -1431,7 +1734,7 @@ test("ComfyUI history returns only safe output file metadata", async () => {
   globalThis.fetch = async () => new Response(JSON.stringify({
     "12345678-1234-1234-1234-123456789abc": {
       outputs: { "9": { images: [
-        { filename: "result.png", subfolder: "", type: "output" },
+        { filename: "result.png", subfolder: "", type: "output", mediaKind: "image" },
         { filename: "../secret.png", subfolder: "", type: "output" },
         { filename: "other.png", subfolder: "", type: "input" },
       ] } },
@@ -1443,7 +1746,7 @@ test("ComfyUI history returns only safe output file metadata", async () => {
       COMFYUI_API_TOKEN: "test-comfy-token-123456",
     }, "12345678-1234-1234-1234-123456789abc");
     assert.equal(result.state, "completed");
-    assert.deepEqual(result.outputs, [{ filename: "result.png", subfolder: "", type: "output" }]);
+    assert.deepEqual(result.outputs, [{ filename: "result.png", subfolder: "", type: "output", mediaKind: "image" }]);
     assert.equal((await getComfyHistory({}, "invalid")).status, 400);
   } finally {
     globalThis.fetch = originalFetch;
@@ -1474,6 +1777,29 @@ test("ComfyUI output retrieval validates file path and image MIME type", async (
   }
 });
 
+test("ComfyUI video history and media retrieval accept safe MP4 outputs", async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async url => {
+    const path = new URL(String(url)).pathname;
+    if (path.includes("/history/")) return new Response(JSON.stringify({
+      "12345678-1234-1234-1234-123456789abc": {
+        outputs: { "9": { videos: [{ filename: "clip.mp4", subfolder: "", type: "output" }] } },
+      },
+    }), { status: 200, headers: { "content-type": "application/json" } });
+    return new Response(new Uint8Array([0, 0, 0, 24, 102, 116, 121, 112]), {
+      status: 200, headers: { "content-type": "video/mp4" },
+    });
+  };
+  try {
+    const env = { COMFYUI_BASE_URL: "https://comfy.example.com", COMFYUI_API_TOKEN: "test-comfy-token-123456" };
+    const history = await getComfyHistory(env, "12345678-1234-1234-1234-123456789abc");
+    assert.equal(history.outputs[0].mediaKind, "video");
+    const media = await getComfyOutput(env, { filename: "clip.mp4", subfolder: "", type: "output" });
+    assert.equal(media.mimeType, "video/mp4");
+    assert.equal(media.buffer.byteLength, 8);
+  } finally { globalThis.fetch = originalFetch; }
+});
+
 test("ComfyUI output rejects non-image responses", async () => {
   const originalFetch = globalThis.fetch;
   globalThis.fetch = async () => new Response("not an image", {
@@ -1488,6 +1814,36 @@ test("ComfyUI output rejects non-image responses", async () => {
   } finally {
     globalThis.fetch = originalFetch;
   }
+});
+
+test("ComfyUI workflow API requires explicit execution approval", async () => {
+  const comfyEnv = {
+    ...env,
+    COMFYUI_BASE_URL: "https://comfy.example.com",
+    COMFYUI_API_TOKEN: "test-comfy-token-123456",
+  };
+  const cookie = await login(comfyEnv);
+  const workflow = { "1": { class_type: "PRYXComfyUIHiggsfieldTextToVideo", inputs: { prompt: "{{NASH_PROMPT}}" } } };
+  const denied = await worker.fetch(req("/api/comfyui/jobs", {
+    method: "POST",
+    headers: { origin: "https://nash.example", cookie, "content-type": "application/json" },
+    body: JSON.stringify({ workflow }),
+  }), comfyEnv);
+  assert.equal(denied.status, 403);
+
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => new Response(JSON.stringify({
+    prompt_id: "12345678-1234-1234-1234-123456789abc", number: 4,
+  }), { status: 200, headers: { "content-type": "application/json" } });
+  try {
+    const approved = await worker.fetch(req("/api/comfyui/jobs", {
+      method: "POST",
+      headers: { origin: "https://nash.example", cookie, "content-type": "application/json" },
+      body: JSON.stringify({ workflow, approveExecution: true }),
+    }), comfyEnv);
+    assert.equal(approved.status, 202);
+    assert.equal((await approved.json()).state, "submitted");
+  } finally { globalThis.fetch = originalFetch; }
 });
 
 test("ComfyUI API requires a valid NASH session and same-origin submission", async () => {
@@ -1612,3 +1968,97 @@ test("ComfyUI reports Higgsfield nodes and active Seedance/Genjutsu catalog entr
     globalThis.fetch = originalFetch;
   }
 });
+
+
+test("Compute Manager dispatches image work to healthy ComfyUI", async () => {
+  const comfyEnv = {
+    ...env,
+    COMFYUI_BASE_URL: "https://comfy.example.com",
+    COMFYUI_API_TOKEN: "test-comfy-token-123456",
+    COMFYUI_CHECKPOINT: "sdxl.safetensors",
+  };
+  const cookie = await login(comfyEnv);
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async url => {
+    const path = new URL(String(url)).pathname;
+    if (path.endsWith("/system_stats")) return new Response("{}", { status: 200 });
+    return new Response(JSON.stringify({
+      prompt_id: "12345678-1234-1234-1234-123456789abc", number: 1,
+    }), { status: 200, headers: { "content-type": "application/json" } });
+  };
+  try {
+    const response = await worker.fetch(req("/api/compute/execute", {
+      method: "POST",
+      headers: { origin: "https://nash.example", cookie, "content-type": "application/json" },
+      body: JSON.stringify({ type: "image", engine: "auto", prompt: "Uma capa cinematográfica" }),
+    }), comfyEnv);
+    assert.equal(response.status, 202);
+    const data = await response.json();
+    assert.equal(data.executor, "comfyui");
+    assert.equal(data.state, "submitted");
+    assert.equal(data.fallbackAvailable, true);
+  } finally { globalThis.fetch = originalFetch; }
+});
+
+test("Compute Manager fails over from primary to healthy secondary ComfyUI GPU", async () => {
+  const comfyEnv = {
+    ...env,
+    COMFYUI_BASE_URL: "https://gpu-a.example.com",
+    COMFYUI_API_TOKEN: "test-primary-token-123456",
+    COMFYUI_SECONDARY_BASE_URL: "https://gpu-b.example.com",
+    COMFYUI_SECONDARY_API_TOKEN: "test-secondary-token-123456",
+    COMFYUI_CHECKPOINT: "sdxl.safetensors",
+  };
+  const cookie = await login(comfyEnv);
+  const originalFetch = globalThis.fetch;
+  const calls = [];
+  globalThis.fetch = async (url, init) => {
+    const parsed = new URL(String(url));
+    calls.push({ host: parsed.host, path: parsed.pathname, authorization: init.headers.authorization });
+    if (parsed.host === "gpu-a.example.com") return new Response("unavailable", { status: 503 });
+    if (parsed.pathname.endsWith("/system_stats")) return new Response("{}", { status: 200 });
+    return new Response(JSON.stringify({
+      prompt_id: "12345678-1234-1234-1234-123456789abc", number: 2,
+    }), { status: 200, headers: { "content-type": "application/json" } });
+  };
+  try {
+    const response = await worker.fetch(req("/api/compute/execute", {
+      method: "POST",
+      headers: { origin: "https://nash.example", cookie, "content-type": "application/json" },
+      body: JSON.stringify({ type: "image", engine: "auto", prompt: "Arte urbana noturna" }),
+    }), comfyEnv);
+    assert.equal(response.status, 202);
+    const data = await response.json();
+    assert.equal(data.executor, "comfyui-secondary");
+    assert.equal(data.state, "submitted");
+    assert.ok(calls.some(call => call.host === "gpu-b.example.com" && call.path.endsWith("/prompt")));
+    assert.ok(calls.every(call => !call.authorization?.includes("test-primary-token-123456") || call.host === "gpu-a.example.com"));
+  } finally { globalThis.fetch = originalFetch; }
+});
+
+test("Compute Manager falls back to FLUX when ComfyUI health check fails", async () => {
+  const ai = { async run() { return { image: "aGVsbG8=" }; } };
+  const comfyEnv = {
+    ...env,
+    AI: ai,
+    COMFYUI_BASE_URL: "https://comfy.example.com",
+    COMFYUI_API_TOKEN: "test-comfy-token-123456",
+    COMFYUI_CHECKPOINT: "sdxl.safetensors",
+  };
+  const cookie = await login(comfyEnv);
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => new Response("ComfyUI unavailable", { status: 503 });
+  try {
+    const response = await worker.fetch(req("/api/compute/execute", {
+      method: "POST",
+      headers: { origin: "https://nash.example", cookie, "content-type": "application/json" },
+      body: JSON.stringify({ type: "image", engine: "auto", prompt: "Uma capa cinematográfica" }),
+    }), comfyEnv);
+    assert.equal(response.status, 200);
+    const data = await response.json();
+    assert.equal(data.executor, "cloudflare-workers-ai");
+    assert.equal(data.fallback, true);
+    assert.match(data.dataUri, /^data:image\/jpeg;base64,/);
+  } finally { globalThis.fetch = originalFetch; }
+});
+

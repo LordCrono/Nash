@@ -88,6 +88,34 @@
           <span>🔎 Pesquisar na Web com Google (Gemini)</span>
         </label>
         <p class="research-hint">Ative somente quando quiser respostas pesquisadas e com fontes. A pesquisa pode gerar cobrança na API Gemini.</p>
+        <label id="swarm-paid-agents-wrap" class="research-toggle" for="swarm-paid-agents" hidden>
+          <input id="swarm-paid-agents" type="checkbox">
+          <span>Incluir GPT, Claude, Gemini e DeepSeek conectados no SWARM. <strong>Isso pode gerar custos nas APIs externas.</strong></span>
+        </label>
+
+        <section class="evolver-panel google-workspace-panel" aria-labelledby="google-workspace-title">
+          <div class="evolver-heading">
+            <div><p class="eyebrow">NASH CONNECT · GOOGLE</p><h2 id="google-workspace-title">Gmail e Drive</h2></div>
+            <span class="evolver-status">LEITURA</span>
+          </div>
+          <p class="evolver-description">Conecte sua conta Google por OAuth. Esta primeira versão solicita somente permissões de leitura do Gmail e Drive; o NASH não envia e-mails nem altera arquivos.</p>
+          <div class="memory-actions">
+            <button id="google-connect" class="evolver-button" type="button">Conectar conta Google</button>
+            <button id="google-disconnect" class="evolver-button" type="button" hidden>Desconectar</button>
+          </div>
+          <p id="google-status" class="evolver-description" role="status" aria-live="polite">Verificando conexão Google...</p>
+          <div class="task-form">
+            <label class="provider-label" for="gmail-query">Pesquisar Gmail</label>
+            <input id="gmail-query" type="text" maxlength="300" placeholder="Ex.: from:contato@example.com orçamento">
+            <button id="gmail-search" class="evolver-button" type="button">Pesquisar mensagens</button>
+            <div id="gmail-results" class="task-list"></div>
+            <label class="provider-label" for="drive-query">Pesquisar Drive</label>
+            <input id="drive-query" type="text" maxlength="300" placeholder="Nome do arquivo ou documento">
+            <button id="drive-search" class="evolver-button" type="button">Pesquisar arquivos</button>
+            <div id="drive-results" class="task-list"></div>
+          </div>
+        </section>
+
       <section class="evolver-panel task-panel" aria-labelledby="task-title">
           <div class="evolver-heading">
             <div>
@@ -158,8 +186,10 @@
         <div class="voice-controls" aria-label="Controles de voz do NASH">
           <button id="voice-input" class="voice-button" type="button" aria-label="Enviar comando de voz">🎙️ Falar com NASH</button>
           <button id="voice-toggle" class="voice-button voice-secondary" type="button" aria-pressed="false">🔊 Ouvir respostas</button>
+          <button id="realtime-start" class="voice-button" type="button">🎧 Conversa ao vivo</button>
+          <button id="realtime-stop" class="voice-button voice-secondary" type="button" hidden>Encerrar voz ao vivo</button>
         </div>
-        <p id="voice-status" class="voice-status" role="status" aria-live="polite">Toque em “Falar com NASH” para falar. Para ouvir as respostas, ative o botão de áudio. No iPhone, se o microfone não abrir, use o microfone do teclado.</p>
+        <p id="voice-status" class="voice-status" role="status" aria-live="polite">Toque em “Falar com NASH” para falar. Para ouvir as respostas, ative o botão de áudio. A conversa ao vivo usa a API Realtime e pode gerar cobrança; requer OPENAI_API_KEY no servidor.</p>
         <form id="chat-form" class="input-area">
           <input id="user-input" type="text" placeholder="Escreva aqui ou dite sua mensagem..." autocomplete="off" aria-label="Digite sua mensagem" required>
           <button type="submit" aria-label="Enviar">↑</button>
@@ -176,6 +206,7 @@
           <form id="image-form" class="task-form">
             <label class="provider-label" for="image-engine">Motor de geração</label>
             <select id="image-engine" aria-label="Motor de geração">
+              <option value="auto">Automático · NASH Compute Manager</option>
               <option value="flux">FLUX.1 schnell · Cloudflare</option>
               <option value="comfyui">ComfyUI · checkpoint instalado</option>
             </select>
@@ -193,6 +224,41 @@
             <img id="generated-image" alt="Imagem gerada pelo NASH" loading="lazy">
             <figcaption><a id="image-download" class="evolver-button" download="nash-image.jpg">Baixar imagem</a> <button id="image-share" class="evolver-button" type="button">Compartilhar / Salvar no iPhone</button></figcaption>
           </figure>
+        </section>
+        <section class="evolver-panel video-studio-panel" aria-labelledby="video-studio-title">
+          <div class="evolver-heading">
+            <div><p class="eyebrow">NASH STUDIO · VÍDEO</p><h2 id="video-studio-title">Estúdio de vídeos</h2></div>
+            <span class="evolver-status">COMFYUI / HIGGSFIELD</span>
+          </div>
+          <p class="evolver-description">Importe um workflow ComfyUI no formato API contendo um nó de vídeo (por exemplo, PRYX Higgsfield). No prompt, use o marcador <code>{{NASH_PROMPT}}</code> no campo de texto que deseja preencher. Configure referências e modelos no workflow antes de exportar. O workflow deve estar no formato API, não no formato visual padrão.</p>
+          <form id="video-workflow-form" class="task-form">
+            <label class="provider-label" for="video-workflow-file">Workflow API (.json)</label>
+            <input id="video-workflow-file" type="file" accept="application/json,.json" required>
+            <label class="provider-label" for="video-prompt">Prompt do vídeo</label>
+            <textarea id="video-prompt" rows="3" maxlength="4000" placeholder="Descreva o vídeo que deseja gerar..." required></textarea>
+            <label class="research-toggle" for="video-approve">
+              <input id="video-approve" type="checkbox" required>
+              <span>Autorizo executar este workflow. Ele pode gerar custos conforme os nós e modelos selecionados.</span>
+            </label>
+            <button id="video-run" class="evolver-button" type="submit">🎬 Executar workflow de vídeo</button>
+          </form>
+          <p id="video-status" class="evolver-description" role="status" aria-live="polite">Aguardando workflow ComfyUI no formato API.</p>
+          <div id="video-result" class="task-list"></div>
+        </section>
+        <section class="evolver-panel asset-library-panel" aria-labelledby="asset-library-title">
+          <div class="evolver-heading">
+            <div><p class="eyebrow">NASH CORE · ARQUIVOS</p><h2 id="asset-library-title">Biblioteca permanente</h2></div>
+            <button id="asset-refresh" class="evolver-button" type="button">Atualizar</button>
+          </div>
+          <p class="evolver-description">Guarde imagens, vídeos, áudios e documentos no armazenamento privado do NASH. O recurso exige um bucket Cloudflare R2 ligado ao Worker como binding NASH_R2.</p>
+          <form id="asset-upload-form" class="task-form">
+            <label class="provider-label" for="asset-file">Arquivo (até 25 MB)</label>
+            <input id="asset-file" type="file" accept="image/jpeg,image/png,image/webp,video/mp4,video/webm,audio/mpeg,audio/mp4,audio/wav,audio/webm,application/pdf">
+            <button id="asset-upload" class="evolver-button" type="submit">Salvar na biblioteca</button>
+          </form>
+          <p id="asset-status" class="evolver-description" role="status" aria-live="polite">Verificando armazenamento permanente...</p>
+          <div id="asset-list" class="task-list"></div>
+          <button id="asset-more" class="evolver-button" type="button" hidden>Carregar mais arquivos</button>
         </section>
         <p class="notice" role="status" aria-live="polite">Conectando ao NASH...</p>
       </section>

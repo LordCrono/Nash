@@ -34,8 +34,20 @@ export function buildComputePlan(env = {}) {
     persistence: "depends_on_host",
     endpointHost: comfyBase ? new URL(comfyBase).host : null,
     notes: comfyBase
-      ? "Endpoint HTTPS reconhecido; o adaptador de execução ainda precisa ser implementado e validado."
+      ? "Endpoint HTTPS reconhecido; o health check autenticado determina se pode receber workflows."
       : "Precisa de um endpoint ComfyUI HTTPS autorizado. O notebook Colab manual não conta como endpoint.",
+  });
+
+  const secondaryBase = normalizePublicHttpsBase(env.COMFYUI_SECONDARY_BASE_URL);
+  executors.push({
+    id: "comfyui-secondary",
+    label: "ComfyUI GPU secundária",
+    kind: "image-generation",
+    status: secondaryBase ? "configured_not_connected" : "not_configured",
+    canExecuteNow: false,
+    persistence: "depends_on_host",
+    endpointHost: secondaryBase ? new URL(secondaryBase).host : null,
+    notes: secondaryBase ? "Segundo executor ComfyUI; requer token e health check autenticado." : "Configure COMFYUI_SECONDARY_BASE_URL e COMFYUI_SECONDARY_API_TOKEN para failover entre GPUs.",
   });
 
   executors.push({
@@ -68,4 +80,64 @@ export function buildComputePlan(env = {}) {
     ],
     generatedAt: new Date().toISOString(),
   };
+}
+
+
+export async function probeComputePlan(env = {}) {
+  const plan = buildComputePlan(env);
+  const configs = [
+    {
+      id: "comfyui",
+      base: normalizePublicHttpsBase(env.COMFYUI_BASE_URL),
+      token: env.COMFYUI_API_TOKEN,
+    },
+    {
+      id: "comfyui-secondary",
+      base: normalizePublicHttpsBase(env.COMFYUI_SECONDARY_BASE_URL),
+      token: env.COMFYUI_SECONDARY_API_TOKEN,
+    },
+  ];
+  await Promise.all(configs.map(async config => {
+    const executor = plan.executors.find(item => item.id === config.id);
+    if (!config.base || typeof config.token !== "string" || config.token.length < 16) return;
+    try {
+      const healthUrl = new URL("system_stats", config.base.endsWith("/") ? config.base : config.base + "/");
+      const response = await fetch(healthUrl, {
+        method: "GET",
+        redirect: "manual",
+        headers: { authorization: "Bearer " + config.token },
+        signal: AbortSignal.timeout(5000),
+      });
+      if (response.ok) {
+        executor.status = "available";
+        executor.canExecuteNow = true;
+        executor.notes = "ComfyUI respondeu ao health check autenticado e pode receber workflows.";
+      } else {
+        executor.status = "unavailable";
+        executor.notes = "O endpoint respondeu, mas o health check autenticado falhou.";
+      }
+    } catch {
+      executor.status = "unavailable";
+      executor.notes = "O endpoint HTTPS está configurado, mas não respondeu ao health check.";
+    }
+  }));
+  const cloudflare = plan.executors.find(item => item.id === "cloudflare-workers-ai");
+  const primary = plan.executors.find(item => item.id === "comfyui");
+  const secondary = plan.executors.find(item => item.id === "comfyui-secondary");
+  const available = plan.executors.filter(item => item.canExecuteNow);
+  plan.mode = available.length ? "dispatch_enabled" : "planning_only";
+  plan.selectedExecutor = cloudflare?.canExecuteNow ? cloudflare.id : available[0]?.id || null;
+  plan.imageFallbackReady = Boolean(cloudflare?.canExecuteNow && (primary?.canExecuteNow || secondary?.canExecuteNow));
+  plan.gpuFailoverReady = Boolean(primary?.canExecuteNow && secondary?.canExecuteNow);
+  plan.failoverReady = plan.gpuFailoverReady;
+  plan.failoverCapabilities = plan.gpuFailoverReady ? ["image", "video_workflow"] : [];
+  plan.limitations = [
+    "Workers AI executa texto e FLUX; os dois endpoints ComfyUI executam workflows de imagem/vídeo quando passam no health check.",
+    "Failover entre GPUs só fica pronto quando os dois endpoints ComfyUI independentes estão conectados e saudáveis.",
+    "FLUX é fallback de inferência gerenciada, não uma segunda GPU do usuário.",
+    "Colab continua sendo sessão manual temporária e não participa de despacho automático.",
+    "A retomada de tarefas preserva checkpoints persistidos; workflows externos precisam suportar reenvio idempotente.",
+  ];
+  plan.generatedAt = new Date().toISOString();
+  return plan;
 }
