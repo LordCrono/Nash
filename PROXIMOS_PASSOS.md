@@ -100,3 +100,13 @@ Próximas prioridades:
 Próximo passo obrigatório: obter uma execução válida de CI/Preview para o commit atual; então verificar se o executor recusa capacidade ocupada rapidamente e se o backup passa por exportação, rejeição de checksum e restauração segura.
 
 Última revisão: 05/11/2026.
+
+
+## Auditoria de persistência — 05/11/2026
+
+- Confirmado: o Durable Object de memória usa o identificador estável `nash-owner-memory`; a identidade do objeto não muda entre reinicializações do Worker.
+- Confirmado: `wrangler.jsonc` declara o binding `NASH_MEMORY` e armazenamento SQLite para `NashMemory`; isso sustenta persistência no Cloudflare, mas ainda exige validação no Preview real.
+- Defeito identificado na restauração: o validador do backup aceita registros de histórico integral, páginas de conversa, índice de chats, conversas individuais e execuções de ferramentas sem validar sua estrutura. Um backup com checksum válido, porém com esses dados malformados, pode ser gravado.
+- Defeito de resiliência no cliente: `readChatSessions()` e `persistChatSessions()` são funções vazias; a lista de chats depende exclusivamente da sincronização remota. O envio de cada chat é disparado sem aguardar confirmação, então fechar/recarregar a página durante uma gravação pode perder a última alteração.
+- Próxima implementação: validar estruturas de conversa/chat/tool-run antes de qualquer escrita de restauração; depois tornar a sincronização de chats resiliente a encerramento de página e mostrar confirmação de sincronização.
+- Validação pendente: suíte automatizada, CI e smoke test autenticado em Preview. Nenhum dado de produção foi alterado.

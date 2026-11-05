@@ -2911,3 +2911,33 @@ test("recurring schedules require authentication and reject unsafe intervals or 
   }), scheduleEnv);
   assert.equal(stale.status, 409);
 });
+
+
+test("backup restore rejects malformed conversation, chat index, chat record and tool-run data", async () => {
+  const binding = memoryBinding("must remain intact");
+  const stub = binding.get("invalid-chat-backup-test");
+  const internal = (path, options = {}) => stub.fetch("https://nash-memory.internal" + path, options);
+  const exported = await internal("/backup");
+  const original = await exported.json();
+  const chatId = "12345678-1234-1234-1234-123456789abc";
+  const invalidRecords = [
+    { key: "nash:conversation-archive:v1", value: { messages: [{ role: "system", content: "invalid" }], version: 1 } },
+    { key: "nash:conversation-archive:v1:page:0", value: [{ role: "user", content: "" }] },
+    { key: "nash:chats:index:v1", value: { chats: [{ id: "bad-id", title: "Chat", updatedAt: new Date().toISOString(), messageCount: 1 }] } },
+    { key: "nash:chat:v1:" + chatId, value: { id: "different-id", title: "Chat", updatedAt: new Date().toISOString(), messages: [] } },
+    { key: "nash:tool-runs:v1", value: { runs: [{ runId: "bad-id", toolId: "browser", status: "mystery" }], version: 1 } },
+  ];
+  for (const invalid of invalidRecords) {
+    const backup = structuredClone(original);
+    backup.records.push(invalid);
+    const canonical = JSON.stringify([...backup.records].sort((a, b) => a.key.localeCompare(b.key)));
+    const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(canonical));
+    backup.checksum = [...new Uint8Array(digest)].map(byte => byte.toString(16).padStart(2, "0")).join("");
+    const rejected = await internal("/backup", {
+      method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(backup),
+    });
+    assert.equal(rejected.status, 400, "malformed record should be rejected: " + invalid.key);
+  }
+  const memory = await (await internal("/memory")).json();
+  assert.equal(memory.content, "must remain intact");
+});
