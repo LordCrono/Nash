@@ -13,6 +13,7 @@ on:
       - feat/nash-33-capability-arsenal
       - feat/nash-authorized-network-layer
       - feat/nash-authorized-network-layer-v2
+      - feat/nash-agent-tool-loop
       - feat/nash-partial-capabilities-repair
   workflow_dispatch:
 
@@ -82,7 +83,7 @@ jobs:
           DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
           OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
-          NASH_NETWORK_ALLOWED_HOSTS: api.github.com
+          NASH_NETWORK_ALLOWED_HOSTS: www.cloudflare.com
           NASH_ALLOW_GEMINI_FALLBACK: ${{ vars.NASH_ALLOW_GEMINI_FALLBACK }}
           NASH_ALLOW_GROQ_FALLBACK: ${{ vars.NASH_ALLOW_GROQ_FALLBACK }}
           NASH_ALLOW_PAID_FALLBACK: ${{ vars.NASH_ALLOW_PAID_FALLBACK }}
@@ -214,21 +215,31 @@ jobs:
             throw new Error("Network configuration returned an invalid safety contract.");
           }
           const toolsResponse = await fetch(base + "/api/tools", { headers: { cookie } });
-          if (!toolsResponse.ok || !(await toolsResponse.json()).tools.some(tool => tool.id === "network.fetch")) {
-            throw new Error("Authorized network fetch is missing from the tool registry.");
+          if (!toolsResponse.ok) throw new Error("Tool registry endpoint failed: " + toolsResponse.status);
+          const toolRegistry = await toolsResponse.json();
+          for (const requiredTool of ["network.fetch", "library.writetext", "library.readtext", "library.converttext", "delta.plan", "delta.audit"]) {
+            if (!toolRegistry.tools.some(tool => tool.id === requiredTool)) {
+              throw new Error("Required NASH execution tool is missing: " + requiredTool);
+            }
           }
 
           const networkRunResponse = await fetch(base + "/api/tools/execute", {
             method: "POST",
             headers: { "content-type": "application/json", origin: base, cookie },
-            body: JSON.stringify({ toolId: "network.fetch", input: { url: "https://api.github.com/rate_limit" } })
+            body: JSON.stringify({ toolId: "network.fetch", input: { url: "https://www.cloudflare.com/robots.txt" } })
           });
           const networkRun = await networkRunResponse.json().catch(() => ({}));
-          let fetchedNetworkStatus = null;
-          try { fetchedNetworkStatus = JSON.parse(networkRun.output?.body || "null"); } catch {}
           if (!networkRunResponse.ok || networkRun.status !== "completed" ||
-              networkRun.output?.scope !== "public" || !Number.isSafeInteger(fetchedNetworkStatus?.resources?.core?.limit)) {
+              networkRun.output?.scope !== "public" || typeof networkRun.output?.body !== "string" || networkRun.output.body.length < 20) {
             throw new Error("Real allowlisted network fetch failed: " + networkRunResponse.status + " " + JSON.stringify(networkRun.error || networkRun.output));
+          }
+
+          const catalogResponse = await fetch(base + "/api/catalog", { headers: { cookie } });
+          if (!catalogResponse.ok) throw new Error("Capability catalog endpoint failed: " + catalogResponse.status);
+          const catalog = await catalogResponse.json();
+          if (catalog.total !== 79 || catalog.capabilities?.length !== 79 ||
+              !catalog.capabilities.some(item => item.name === "Motor Força Delta")) {
+            throw new Error("NASH official 79-capability catalog is incomplete.");
           }
 
           const capabilitiesResponse = await fetch(base + "/api/capabilities", { headers: { cookie } });
