@@ -1,3 +1,5 @@
+import { buildComfyTxt2ImgWorkflow, submitComfyWorkflow } from "./comfyui.js";
+
 const MAX_COMMAND_CHARS = 4000;
 
 export const TOOL_CONTRACT_VERSION = 1;
@@ -18,6 +20,16 @@ export function validateToolRequest(value) {
     }
   } else if (value.toolId === "compute.inspect") {
     if (Object.keys(input).length) return { valid: false, error: "compute.inspect não aceita parâmetros." };
+  } else if (value.toolId === "image.generate" || value.toolId === "comfyui.generate") {
+    if (typeof input.prompt !== "string" || !input.prompt.trim() || input.prompt.length > 2048) {
+      return { valid: false, error: "A ferramenta criativa exige prompt com até 2.048 caracteres." };
+    }
+    if (value.toolId === "comfyui.generate" && input.confirmed !== true) {
+      return { valid: false, error: "A execução ComfyUI exige confirmação explícita do usuário." };
+    }
+    if (value.toolId === "image.generate" && input.engine !== undefined && input.engine !== "auto" && input.engine !== "flux") {
+      return { valid: false, error: "Motor de imagem não reconhecido." };
+    }
   } else {
     return { valid: false, unsupported: true, error: "Esta ferramenta ainda não possui executor conectado ao despacho central." };
   }
@@ -53,6 +65,25 @@ export async function dispatchTool(request, { env, buildNashPlan, probeComputePl
     let output;
     if (validation.toolId === "core.plan") output = buildNashPlan(validation.input.command, env);
     else if (validation.toolId === "compute.inspect") output = await probeComputePlan(env);
+    else if (validation.toolId === "image.generate") {
+      if (env.AI && typeof env.AI.run === "function") {
+        const generated = await env.AI.run("@cf/black-forest-labs/flux-1-schnell", { prompt: validation.input.prompt.trim(), steps: 4 });
+        if (typeof generated?.image !== "string" || !generated.image || generated.image.length > 12000000 || !/^[A-Za-z0-9+/]+={0,2}$/.test(generated.image)) {
+          throw new Error("Image executor returned an invalid result");
+        }
+        output = { executor: "cloudflare-workers-ai", model: "@cf/black-forest-labs/flux-1-schnell", mimeType: "image/jpeg", dataUri: "data:image/jpeg;base64," + generated.image };
+      } else {
+        const workflow = buildComfyTxt2ImgWorkflow(validation.input.prompt, env.COMFYUI_CHECKPOINT);
+        const submitted = await submitComfyWorkflow(env, workflow);
+        if (submitted.error) throw new Error("ComfyUI submission failed");
+        output = { executor: "comfyui", ...submitted };
+      }
+    } else if (validation.toolId === "comfyui.generate") {
+      const workflow = buildComfyTxt2ImgWorkflow(validation.input.prompt, env.COMFYUI_CHECKPOINT);
+      const submitted = await submitComfyWorkflow(env, workflow);
+      if (submitted.error) throw new Error("ComfyUI submission failed");
+      output = { executor: "comfyui", ...submitted };
+    }
     return normalizeToolResult({
       runId, toolId: validation.toolId, status: "completed", output,
       startedAt, completedAt: new Date().toISOString(),
