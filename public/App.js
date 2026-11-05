@@ -419,7 +419,7 @@ document.addEventListener("DOMContentLoaded", () => {
           ["FLUX.1 schnell", "Geração de imagens já exposta no Estúdio do NASH.", data.integrations?.imageGeneration],
           ["PRYX ComfyUI Higgsfield", "Pacote de nós instalado e detectado no ComfyUI; a chave API Higgsfield ainda precisa estar configurada.", data.integrations?.comfyuiHiggsfield],
           ["Seedance 2.5", "Modelo detectado no catálogo PRYX do ComfyUI; requer chave API e acesso habilitado na conta.", data.integrations?.comfyuiSeedance25],
-          ["Seedance 2 Fast", "Modelo a verificar no catálogo ativo da conta; não presumir disponibilidade apenas pelo nome.", false],
+          ["Seedance 2.0", "Alternativa mais antiga presente no catálogo PRYX; não há um ID separado chamado Seedance 2 Fast nesta revisão.", data.integrations?.comfyuiSeedance20],
           ["Genjutsu Motion Transfer", "Modelo detectado no nó de edição PRYX do ComfyUI; requer chave API e acesso habilitado na conta.", data.integrations?.comfyuiGenjutsu],
           ["Geração de vídeos no NASH", "Envio, acompanhamento e entrega de vídeos no próprio app.", data.integrations?.videoGeneration],
         ]],
