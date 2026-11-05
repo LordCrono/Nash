@@ -873,6 +873,74 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 
 
+  async function loadNashArsenal() {
+    const status = byId("arsenal-status");
+    const grid = byId("arsenal-grid");
+    const count = byId("arsenal-count");
+    if (!status || !grid) return;
+    status.textContent = "Consultando o estado real das 33 capacidades...";
+    try {
+      const response = await fetch("/api/arsenal", { credentials: "same-origin" });
+      const data = await response.json();
+      if (response.status === 401) { showLogin("Sua sessão expirou. Entre novamente."); return; }
+      if (!response.ok) throw new Error(data.error || "Não foi possível consultar o arsenal.");
+      const labels = {
+        available: "Disponível",
+        configured_unverified: "Configurado · testar",
+        browser_dependent: "Depende do aparelho",
+        manual_session_only: "Sessão manual",
+        partial: "Parcial",
+        blocked: "Bloqueado",
+        not_implemented: "Em desenvolvimento",
+      };
+      const colors = {
+        available: "ready",
+        configured_unverified: "unknown",
+        browser_dependent: "limited",
+        manual_session_only: "limited",
+        partial: "limited",
+        blocked: "missing",
+        not_implemented: "missing",
+      };
+      const fragment = document.createDocumentFragment();
+      for (const item of data.capabilities || []) {
+        const card = document.createElement("article");
+        card.className = "capability-card";
+        const heading = document.createElement("div");
+        heading.className = "capability-card-heading";
+        const name = document.createElement("strong");
+        name.textContent = item.number + " · " + item.name;
+        const state = document.createElement("span");
+        state.className = "capability-state";
+        state.dataset.state = colors[item.status] || "unknown";
+        state.textContent = labels[item.status] || "Não verificado";
+        heading.append(name, state);
+        const description = document.createElement("p");
+        description.textContent = item.description;
+        const executor = document.createElement("p");
+        executor.className = "evolver-description";
+        executor.textContent = "Executor: " + item.executor + " · " + item.id;
+        const reason = document.createElement("p");
+        reason.className = "evolver-description";
+        reason.textContent = item.reason;
+        card.append(heading, description, executor, reason);
+        fragment.append(card);
+      }
+      grid.replaceChildren(fragment);
+      const counts = data.counts || {};
+      if (count) count.textContent = data.total + " habilidades";
+      status.textContent =
+        (counts.available || 0) + " disponíveis · " +
+        (counts.configured_unverified || 0) + " configuradas para teste · " +
+        (counts.partial || 0) + " parciais · " +
+        (counts.blocked || 0) + " bloqueadas · " +
+        (counts.not_implemented || 0) + " ainda em desenvolvimento. " +
+        "A lista não confunde uma chave cadastrada com uma integração testada.";
+    } catch (error) {
+      status.textContent = error.message || "Falha ao consultar o arsenal.";
+    }
+  }
+
   async function loadToolRegistry() {
     const status = byId("tool-registry-status");
     const grid = byId("tool-registry-grid");
@@ -1074,6 +1142,7 @@ document.addEventListener("DOMContentLoaded", () => {
     loadMemory();
     loadStudyJournal();
     loadCapabilities();
+    loadNashArsenal();
     loadToolRegistry();
     loadToolRuns();
     loadTasks();
