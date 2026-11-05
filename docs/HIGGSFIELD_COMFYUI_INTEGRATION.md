@@ -27,6 +27,22 @@ Para Windows, o repositório inclui `scripts/setup-nash-comfyui.ps1`. Execute o 
 
 A chave da API Higgsfield é independente da conexão Higgsfield usada dentro do ChatGPT. Nunca a coloque no workflow, no navegador, no GitHub ou no chat.
 
+## Conectar o NASH ao computador
+
+1. Baixe o repositório NASH como ZIP pelo GitHub (Code → Download ZIP) e extraia no Windows.
+2. Instale Python 3.11, 3.12 ou 3.13 e Git for Windows.
+3. Abra PowerShell na pasta extraída do repositório e execute:
+   ```powershell
+   Set-ExecutionPolicy -Scope Process Bypass
+   .\scripts\setup-nash-comfyui.ps1
+   ```
+4. O script inicia ComfyUI, o gateway autenticado e um Cloudflare Quick Tunnel. Copie a URL e credenciais do arquivo `%USERPROFILE%\NASH-ComfyUI\private-credentials.txt`.
+5. No painel Cloudflare, abra **Workers e Pages → nash → Configurações → Variáveis e segredos**. Adicione `COMFYUI_BASE_URL` e `COMFYUI_PUBLIC_URL` como variáveis de texto e `COMFYUI_API_TOKEN` como Secret. Salve e publique a nova configuração do Worker.
+6. Entre no NASH pelo iPhone e abra a Central de capacidades. O link **Abrir ComfyUI · Higgsfield** aparece quando o endpoint está configurado; o navegador pedirá usuário e senha Basic Auth do arquivo local.
+7. No ComfyUI, abra **Settings → PRYX ComfyUI Higgsfield → Credentials**, salve a chave API Higgsfield e valide a estimativa. Os nós Seedance e Genjutsu passam a aparecer no catálogo quando liberados pela conta.
+
+O Quick Tunnel é temporário: se ele for reiniciado, a URL pode mudar e as duas variáveis de URL do Worker precisam ser atualizadas. Para uso contínuo, configure um Cloudflare Tunnel nomeado no seu próprio domínio.
+
 ## Segurança de custos
 
 - Os nós de geração começam em `estimate_only`.
