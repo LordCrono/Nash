@@ -589,6 +589,7 @@ export default {
         const startedAt = new Date().toISOString();
         const initialRecord = {
           contractVersion: 1, runId, toolId: parsedValue?.toolId || "unknown",
+          input: parsedValue?.input || {},
           status: "running", output: null, error: null,
           timestamps: { startedAt, completedAt: null },
         };
@@ -599,6 +600,7 @@ export default {
         });
         if (!startedRecord.ok) return json({ error: "Não foi possível criar o checkpoint da execução. A ferramenta não foi iniciada." }, 502);
         let checkpointSequence = 0;
+        const checkpoints = [];
         const persistCheckpoint = async checkpoint => {
           checkpointSequence += 1;
           const safeCheckpoint = { ...checkpoint };
@@ -614,6 +616,7 @@ export default {
             body: JSON.stringify({ run: record }),
           });
           if (!saved.ok) throw new Error("Mission checkpoint could not be persisted");
+          checkpoints.push({ ...safeCheckpoint, sequence: checkpointSequence });
         };
         let primaryDispatchIdUsed = false;
         const result = await dispatchTool(parsedValue, {
@@ -638,7 +641,7 @@ export default {
           }
           return next;
         };
-        const runForStorage = { ...result, output: compact(result.output) };
+        const runForStorage = { ...result, input: parsedValue?.input || {}, checkpoints: checkpoints.slice(-8), output: compact(result.output) };
         const stored = await stub.fetch("https://nash-memory.internal/tool-runs", {
           method: "POST",
           headers: { "content-type": "application/json" },
