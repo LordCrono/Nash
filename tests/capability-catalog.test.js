@@ -26,7 +26,7 @@ test("catalog audit separates code-and-test evidence from live runtime verificat
   const catalog = getNashCapabilityCatalog();
   assert.equal(catalog.auditSummary.implementedAwaitingRuntime, 45);
   assert.equal(catalog.auditSummary.inDevelopment, 30);
-  assert.equal(catalog.auditSummary.notImplemented, 5);
+  assert.equal(catalog.auditSummary.notImplemented, 4);
   assert.equal(catalog.auditSummary.needsAudit, 0);
   assert.equal(catalog.auditSummary.liveRuntimeVerified, 0);
   const chat = catalog.capabilities.find(item => item.id === "intelligence.01");
