@@ -169,7 +169,13 @@ export class NashMemory {
               createdAt: new Date().toISOString(),
               updatedAt: new Date().toISOString(),
             });
-            jobs = jobs.slice(-MAX_JOBS);
+            if (jobs.length > MAX_JOBS) {
+              const overflow = jobs.length - MAX_JOBS;
+              const terminal = jobs.filter(item => ["completed", "failed", "cancelled"].includes(item.status));
+              const remove = new Set(terminal.slice(0, overflow).map(item => item.id));
+              jobs = jobs.filter(item => !remove.has(item.id));
+              if (jobs.length > MAX_JOBS) return { capacity: true };
+            }
           } else {
             const id = typeof body.id === "string" ? body.id : "";
             const index = jobs.findIndex(job => job.id === id);
@@ -200,6 +206,7 @@ export class NashMemory {
           return { record: next };
         });
         if (outcome.conflict) return json({ error: "A fila foi atualizada em outra solicitação. Recarregue antes de salvar.", version: outcome.version }, 409);
+        if (outcome.capacity) return json({ error: "A fila atingiu o limite de 50 tarefas ativas ou pendentes. Conclua ou cancele tarefas antes de adicionar outra." }, 429);
         if (outcome.missing) return json({ error: "Tarefa não encontrada." }, 404);
         if (outcome.invalidTransition) return json({ error: "Transição de estado não permitida." }, 409);
         if (outcome.invalid) return json({ error: "Tarefa ou checkpoint inválido, muito longo ou com possível credencial." }, 400);
