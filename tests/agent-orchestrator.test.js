@@ -4,6 +4,7 @@ import {
   parseAgentDecision, validateAgentToolDecision, runAgentToolLoop,
   AUTONOMOUS_TOOL_ALLOWLIST, MAX_AGENT_TOOL_STEPS
 } from "../src/agent-orchestrator.js";
+import { createVerifiedWorkRecord } from "../src/work-ledger.js";
 
 test("parses strict final and tool decisions, including fenced JSON", () => {
   assert.deepEqual(parseAgentDecision('{"action":"final","answer":"Pronto"}'), { action: "final", answer: "Pronto" });
@@ -159,7 +160,8 @@ test("agent loop does not advertise or execute the sandbox when the runtime bind
   assert.doesNotMatch(prompts[0], /code\.sandbox/);
 });
 
-\ntest("agent loop skips identical work already verified in the same revision", async () => {
+
+test("agent loop skips identical work already verified in the same revision", async () => {
   let executions = 0;
   const work = createVerifiedWorkRecord({
     toolId: "delta.audit",
