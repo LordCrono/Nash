@@ -339,7 +339,7 @@ export default {
         voice: {
           browserSpeechRecognition: "browser_dependent",
           browserSpeechSynthesis: "browser_dependent",
-          realtimeConversation: false,
+          realtimeConversation: Boolean(env.OPENAI_API_KEY),
         },
         operations: {
           persistentJobQueue: Boolean(env.NASH_MEMORY && env.AI),
@@ -1084,6 +1084,45 @@ export default {
       const result = await dispatchPreviewDeployment(env);
       if (result.error) return json({ error: result.error }, result.status);
       return json(result, 202);
+    }
+
+
+    if (url.pathname === "/api/voice/realtime-token") {
+      if (request.method !== "POST") return json({ error: "Método não permitido." }, 405);
+      if (!configured(env)) return json({ error: "Autenticação ainda não está configurada neste ambiente." }, 503);
+      if (!(await validSession(request, env.NASH_SESSION_SECRET))) return json({ error: "Sessão expirada. Entre novamente." }, 401);
+      if (!sameOrigin(request, url)) return json({ error: "Origem não autorizada." }, 403);
+      if (typeof env.OPENAI_API_KEY !== "string" || !env.OPENAI_API_KEY.trim()) {
+        return json({ error: "Configure OPENAI_API_KEY no Worker para habilitar voz em tempo real." }, 503);
+      }
+      if (!env.LOGIN_RATE_LIMITER) return json({ error: "O controle de frequência não está configurado." }, 503);
+      const clientIp = request.headers.get("CF-Connecting-IP") || "unknown";
+      const limit = await env.LOGIN_RATE_LIMITER.limit({ key: "nash-realtime-voice:" + clientIp });
+      if (!limit.success) return json({ error: "Muitas tentativas de iniciar voz ao vivo. Aguarde um minuto." }, 429);
+      try {
+        const response = await fetch("https://api.openai.com/v1/realtime/client_secrets", {
+          method: "POST",
+          headers: { authorization: "Bearer " + env.OPENAI_API_KEY, "content-type": "application/json" },
+          body: JSON.stringify({
+            expires_after: { anchor: "created_at", seconds: 60 },
+            session: {
+              type: "realtime",
+              model: "gpt-realtime",
+              instructions: "Você é NASH, assistente pessoal do usuário. Fale em português brasileiro, seja claro, objetivo e honesto sobre o que consegue executar. Não afirme que realizou ações externas sem confirmação.",
+              audio: { input: { turn_detection: { type: "server_vad" } }, output: { voice: "alloy" } },
+            },
+          }),
+          signal: AbortSignal.timeout(10000),
+        });
+        if (!response.ok) return json({ error: "A API Realtime não autorizou a criação da sessão. Verifique a chave e o acesso à API." }, response.status === 429 ? 429 : 502);
+        const data = await response.json();
+        if (typeof data?.value !== "string" || !data.value.startsWith("ek_") || !Number.isFinite(data.expires_at)) {
+          return json({ error: "A API Realtime retornou uma credencial temporária inválida." }, 502);
+        }
+        return json({ clientSecret: data.value, expiresAt: data.expires_at, model: "gpt-realtime" });
+      } catch {
+        return json({ error: "Não foi possível iniciar uma sessão de voz em tempo real." }, 502);
+      }
     }
 
     if (url.pathname !== "/api/chat") return json({ error: "Rota não encontrada." }, 404);
