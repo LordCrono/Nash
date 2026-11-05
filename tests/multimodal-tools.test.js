@@ -8,7 +8,7 @@ const baseDeps = { buildNashPlan: command => ({ intent: "plan", command }), prob
 test("multimodal contracts validate audio, video, library, Google and mission inputs", () => {
   assert.equal(validateToolRequest({ toolId: "audio.transcribe", input: { assetId: promptId } }).valid, true);
   assert.equal(validateToolRequest({ toolId: "audio.synthesize", input: { text: "Olá" } }).valid, true);
-  assert.equal(validateToolRequest({ toolId: "video.submit", input: { workflow: { "1": { class_type: "LoadImage", inputs: {} } } }).valid, false);
+  assert.equal(validateToolRequest({ toolId: "video.submit", input: { workflow: { "1": { class_type: "LoadImage", inputs: {} } } } }).valid, false);
   assert.equal(validateToolRequest({ toolId: "video.submit", input: { workflow: { "1": { class_type: "LoadImage", inputs: {} } }, confirmed: true } }).valid, true);
   assert.equal(validateToolRequest({ toolId: "video.status", input: { promptId } }).valid, true);
   assert.equal(validateToolRequest({ toolId: "library.delete", input: { assetId: promptId } }).valid, false);
