@@ -128,6 +128,91 @@ export async function readAssetText(bucket, id) {
   }
 }
 
+function parseCsvRows(source) {
+  const rows = [];
+  let row = [], field = "", quoted = false;
+  for (let index = 0; index < source.length; index++) {
+    const char = source[index];
+    if (quoted) {
+      if (char === '"' && source[index + 1] === '"') { field += '"'; index++; }
+      else if (char === '"') quoted = false;
+      else field += char;
+    } else if (char === '"' && field.length === 0) quoted = true;
+    else if (char === ",") { row.push(field); field = ""; }
+    else if (char === "\n") {
+      row.push(field); field = "";
+      if (row.some(value => value.length)) rows.push(row);
+      row = [];
+    } else if (char !== "\r") field += char;
+  }
+  if (quoted) throw new Error("CSV contém aspas sem fechamento.");
+  if (field.length || row.length) { row.push(field); if (row.some(value => value.length)) rows.push(row); }
+  return rows;
+}
+
+function csvToJson(source) {
+  const rows = parseCsvRows(source);
+  if (!rows.length) throw new Error("CSV vazio.");
+  const headers = rows[0].map((value, index) => value.trim() || "column_" + (index + 1));
+  const unique = headers.map((header, index) => {
+    let name = header, suffix = 2;
+    while (headers.slice(0, index).includes(name)) name = header + "_" + suffix++;
+    return name;
+  });
+  const records = rows.slice(1).map(row => Object.fromEntries(unique.map((header, index) => [header, row[index] ?? ""])));
+  return JSON.stringify(records, null, 2);
+}
+
+function jsonToCsv(source) {
+  const data = JSON.parse(source);
+  if (!Array.isArray(data) || !data.length || data.length > 200 || data.some(item => !item || typeof item !== "object" || Array.isArray(item))) {
+    throw new Error("JSON para CSV exige uma lista de até 200 objetos.");
+  }
+  const headers = [...new Set(data.flatMap(item => Object.keys(item)))];
+  if (!headers.length) throw new Error("Os objetos JSON não possuem colunas.");
+  const cell = value => {
+    const text = value === null || value === undefined ? "" : typeof value === "object" ? JSON.stringify(value) : String(value);
+    return /[",\r\n]/.test(text) ? '"' + text.replace(/"/g, '""') + '"' : text;
+  };
+  return [headers.map(cell).join(","), ...data.map(item => headers.map(key => cell(item[key])).join(","))].join("\n");
+}
+
+function markdownToPlain(source) {
+  return source
+    .replace(/!\[([^\]]*)\]\([^)]*\)/g, "$1")
+    .replace(/\[([^\]]+)\]\(([^)]+)\)/g, "$1 ($2)")
+    .replace(/^\s{0,3}#{1,6}\s+/gm, "")
+    .replace(/^\s{0,3}>\s?/gm, "")
+    .replace(/^\s*[-*+]\s+/gm, "• ")
+    .replace(/^\s*\d+\.\s+/gm, "• ")
+    .replace(/\x60{3}[\s\S]*?\x60{3}/g, match => match.replace(/^\x60{3}[^\n]*\n?|\x60{3}$/g, ""))
+    .replace(/\*\*|__|~~|\*|_|\x60/g, "")
+    .trim();
+}
+
+export async function convertTextAsset(bucket, id, targetMimeType) {
+  const source = await readAssetText(bucket, id);
+  if (source.error) return source;
+  const target = typeof targetMimeType === "string" ? targetMimeType.split(";")[0].trim().toLowerCase() : "";
+  if (!TEXT_ASSET_TYPES.has(target)) return { error: "Formato de destino não permitido.", status: 400 };
+  let converted;
+  try {
+    if (source.mimeType === target) converted = source.content;
+    else if (source.mimeType === "text/csv" && target === "application/json") converted = csvToJson(source.content);
+    else if (source.mimeType === "application/json" && target === "text/csv") converted = jsonToCsv(source.content);
+    else if (source.mimeType === "text/markdown" && target === "text/plain") converted = markdownToPlain(source.content);
+    else if (source.mimeType === "text/plain" && target === "text/markdown") converted = source.content;
+    else return { error: "Conversão entre esses formatos ainda não é suportada.", status: 415 };
+  } catch (error) {
+    return { error: error instanceof Error ? error.message : "Não foi possível converter o documento.", status: 400 };
+  }
+  const extension = { "text/plain": ".txt", "text/markdown": ".md", "text/csv": ".csv", "application/json": ".json" }[target];
+  const baseName = source.name.replace(/\.[^.]+$/, "");
+  const saved = await putTextAsset(bucket, converted, { name: baseName + extension, mimeType: target });
+  if (saved.error) return saved;
+  return { sourceId: id, ...saved, conversion: source.mimeType + " -> " + target };
+}
+
 export async function removeAsset(bucket, id) {
   const key = objectKey(id);
   if (!key) return { error: "Identificador de arquivo inválido.", status: 400 };
