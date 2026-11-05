@@ -239,11 +239,7 @@ test("image.generate.gemini requires consent and returns the provider image enve
   assert.equal(denied.status, "invalid");
 
   const originalFetch = globalThis.fetch;
-  const image = Buffer.from([
-    0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a,
-    0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44, 0x52,
-  0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01,
-  ]).toString("base64");
+  const image = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/iZk9HQAAAABJRU5ErkJggg==";
   globalThis.fetch = async () => new Response(JSON.stringify({
     candidates: [{ content: { parts: [{ inlineData: { mimeType: "image/png", data: image } }] } }],
   }), { status: 200, headers: { "content-type": "application/json" } });
