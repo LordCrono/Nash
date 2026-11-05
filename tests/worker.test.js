@@ -2849,6 +2849,34 @@ test("backup restore requires the configured rate limiter and enforces its limit
   assert.equal(limited.status, 429);
 });
 
+test("durable executor rejects busy Workers AI requests and records a quota block", async () => {
+  let receivedOptions = null;
+  const binding = memoryBinding("", {
+    AI: { async run(model, input, options) {
+      receivedOptions = options;
+      assert.equal(model, "@cf/meta/llama-3.2-3b-instruct");
+      assert.equal(input.messages[1].role, "user");
+      throw new Error("Capacity temporarily exceeded");
+    } },
+  });
+  const stub = binding.get("busy-ai-test");
+  const created = await stub.fetch("https://nash-memory.internal/jobs", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ expectedVersion: 0, task: { title: "Teste de capacidade", input: "Retorne um texto curto." } }),
+  });
+  assert.equal(created.status, 200);
+  await binding.alarm();
+  assert.deepEqual(receivedOptions, { rejectIfBusy: true });
+
+  const queue = await (await stub.fetch("https://nash-memory.internal/jobs")).json();
+  assert.equal(queue.jobs[0].status, "failed");
+  assert.match(queue.jobs[0].error, /Bloqueado por cota do provedor/);
+  assert.equal(queue.jobs[0].attempts, 1);
+  const notifications = await (await stub.fetch("https://nash-memory.internal/notifications")).json();
+  assert.equal(notifications.items[0].type, "task_failed");
+});
+
 test("recurring schedules require authentication and reject unsafe intervals or stale writes", async () => {
   const binding = memoryBinding();
   const scheduleEnv = { ...env, NASH_MEMORY: binding };
