@@ -21,3 +21,11 @@ test("tool registry rejects unsafe or incomplete ComfyUI configuration", () => {
   assert.equal(registry.tools.find(tool => tool.id === "comfyui.generate").availability, "blocked");
   assert.equal(registry.tools.find(tool => tool.id === "image.generate").availability, "blocked");
 });
+
+test("tool registry distinguishes central dispatch from endpoint availability", () => {
+  const registry = buildToolRegistry({ AI: { run: async () => ({ response: "ok" }) } });
+  assert.equal(registry.tools.find(tool => tool.id === "core.plan").dispatch, "connected");
+  assert.equal(registry.tools.find(tool => tool.id === "compute.inspect").dispatch, "connected");
+  assert.equal(registry.tools.find(tool => tool.id === "image.generate").dispatch, "not_connected");
+  assert.equal(registry.tools.find(tool => tool.id === "comfyui.generate").dispatch, "not_connected");
+});
