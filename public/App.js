@@ -220,6 +220,7 @@ document.addEventListener("DOMContentLoaded", () => {
   if (imageForm) imageForm.addEventListener("submit", async event => {
     event.preventDefault();
     const prompt = byId("image-prompt").value.trim();
+    const engine = byId("image-engine")?.value || "flux";
     const button = byId("image-generate");
     const status = byId("image-status");
     const result = byId("image-result");
@@ -227,31 +228,73 @@ document.addEventListener("DOMContentLoaded", () => {
     const download = byId("image-download");
     if (!prompt) return;
     button.disabled = true;
-    status.textContent = "O NASH está criando sua imagem com FLUX.1 schnell. Isso pode levar alguns segundos...";
+    let imageBlob;
+    let modelLabel;
     try {
-      const response = await fetch("/api/images/generate", {
-        method: "POST", credentials: "same-origin",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ prompt }),
-      });
-      const data = await response.json();
-      if (response.status === 401) { showLogin("Sua sessão expirou. Entre novamente."); return; }
-      if (!response.ok) throw new Error(data.error || "Não foi possível gerar a imagem.");
-      if (typeof data.dataUri !== "string" || !data.dataUri.startsWith("data:image/jpeg;base64,")) {
-        throw new Error("O servidor não retornou uma imagem válida.");
+      if (engine === "comfyui") {
+        status.textContent = "Enviando workflow ao ComfyUI…";
+        const submitted = await fetch("/api/comfyui/generate", {
+          method: "POST", credentials: "same-origin",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ prompt }),
+        });
+        const job = await submitted.json();
+        if (submitted.status === 401) { showLogin("Sua sessão expirou. Entre novamente."); return; }
+        if (!submitted.ok) throw new Error(job.error || "Não foi possível iniciar o ComfyUI.");
+        let output = null;
+        for (let attempt = 0; attempt < 90; attempt += 1) {
+          await new Promise(resolve => window.setTimeout(resolve, 2000));
+          status.textContent = "ComfyUI processando a imagem… (" + (attempt + 1) + "/90)";
+          const poll = await fetch("/api/comfyui/jobs/" + encodeURIComponent(job.promptId), { credentials: "same-origin" });
+          const state = await poll.json();
+          if (poll.status === 401) { showLogin("Sua sessão expirou. Entre novamente."); return; }
+          if (!poll.ok) throw new Error(state.error || "Não foi possível consultar o ComfyUI.");
+          if (state.state === "completed") {
+            output = (state.outputs || []).find(file => file.type === "output" && /\.(png|jpe?g|webp|gif)$/i.test(file.filename));
+            if (!output) throw new Error("O ComfyUI terminou, mas não retornou uma imagem de saída.");
+            break;
+          }
+        }
+        if (!output) throw new Error("O ComfyUI ainda está processando. Consulte novamente em instantes.");
+        status.textContent = "Baixando o resultado do ComfyUI…";
+        const params = new URLSearchParams({ filename: output.filename, subfolder: output.subfolder || "", type: output.type });
+        const outputResponse = await fetch("/api/comfyui/output?" + params.toString(), { credentials: "same-origin" });
+        if (!outputResponse.ok) {
+          const failure = await outputResponse.json().catch(() => ({}));
+          throw new Error(failure.error || "Não foi possível recuperar a imagem do ComfyUI.");
+        }
+        imageBlob = await outputResponse.blob();
+        modelLabel = "ComfyUI";
+      } else {
+        status.textContent = "O NASH está criando sua imagem com FLUX.1 schnell…";
+        const response = await fetch("/api/images/generate", {
+          method: "POST", credentials: "same-origin",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ prompt }),
+        });
+        const data = await response.json();
+        if (response.status === 401) { showLogin("Sua sessão expirou. Entre novamente."); return; }
+        if (!response.ok) throw new Error(data.error || "Não foi possível gerar a imagem.");
+        if (typeof data.dataUri !== "string" || !data.dataUri.startsWith("data:image/jpeg;base64,")) {
+          throw new Error("O servidor não retornou uma imagem válida.");
+        }
+        const imageResponse = await fetch(data.dataUri);
+        if (!imageResponse.ok) throw new Error("Não foi possível preparar o arquivo da imagem.");
+        imageBlob = await imageResponse.blob();
+        modelLabel = data.model || "FLUX.1 schnell";
       }
-      const imageResponse = await fetch(data.dataUri);
-      if (!imageResponse.ok) throw new Error("Não foi possível preparar o arquivo da imagem.");
-      const imageBlob = await imageResponse.blob();
-      if (!imageBlob.type.startsWith("image/") || !imageBlob.size) throw new Error("O arquivo recebido não é uma imagem válida.");
+      if (!imageBlob || !imageBlob.type.startsWith("image/") || !imageBlob.size) {
+        throw new Error("O arquivo recebido não é uma imagem válida.");
+      }
       if (imageObjectUrl) URL.revokeObjectURL(imageObjectUrl);
       generatedImageBlob = imageBlob;
       imageObjectUrl = URL.createObjectURL(imageBlob);
       image.src = imageObjectUrl;
       download.href = imageObjectUrl;
-      download.download = "nash-image.jpg";
+      const extension = ({ "image/png": "png", "image/webp": "webp", "image/gif": "gif" })[imageBlob.type] || "jpg";
+      download.download = "nash-image." + extension;
       result.hidden = false;
-      status.textContent = "Imagem criada com sucesso pelo " + data.model + ". Ela está nesta sessão; baixe para guardar uma cópia.";
+      status.textContent = "Imagem criada com sucesso pelo " + modelLabel + ". Ela está nesta sessão; baixe para guardar uma cópia.";
     } catch (error) {
       status.textContent = error.message || "Falha ao gerar a imagem. Tente novamente.";
     } finally {
