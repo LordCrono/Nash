@@ -39,12 +39,20 @@ export function validateNetworkTarget(rawUrl, env = {}) {
   const publicHosts = hostList(env.NASH_NETWORK_ALLOWED_HOSTS);
   const privateHosts = hostList(env.NASH_PRIVATE_NETWORK_ALLOWED_HOSTS);
   const privateName = host.endsWith(".internal") || host.endsWith(".corp") || host.endsWith(".lan") || host.endsWith(".home");
-  if (url.protocol === "https:" && publicHosts.has(host) && !isIPv4(host) && !privateName) {
+  if (url.protocol === "https:" && (!url.port || url.port === "443") &&
+      publicHosts.has(host) && !isIPv4(host) && !privateName) {
     return { valid: true, scope: "public", url };
   }
   if (privateHosts.has(host) && (isPrivateIPv4(host) || !isIPv4(host)) &&
-      ((env.NASH_PRIVATE_SERVICE && typeof env.NASH_PRIVATE_SERVICE.fetch === "function") || (env.NASH_PRIVATE_NETWORK && typeof env.NASH_PRIVATE_NETWORK.fetch === "function"))) {
+      env.NASH_PRIVATE_SERVICE && typeof env.NASH_PRIVATE_SERVICE.fetch === "function") {
     return { valid: true, scope: "private", url };
+  }
+  if (privateHosts.has(host) && (isPrivateIPv4(host) || !isIPv4(host)) &&
+      env.NASH_PRIVATE_NETWORK && typeof env.NASH_PRIVATE_NETWORK.fetch === "function") {
+    const allowedPorts = new Set((typeof env.NASH_PRIVATE_NETWORK_ALLOWED_PORTS === "string" ? env.NASH_PRIVATE_NETWORK_ALLOWED_PORTS : "")
+      .split(",").map(value => Number(value.trim())).filter(value => Number.isInteger(value) && value > 0 && value <= 65535));
+    const port = Number(url.port || (url.protocol === "https:" ? 443 : 80));
+    if (allowedPorts.has(port)) return { valid: true, scope: "private", url };
   }
   return { valid: false, error: "Destino não autorizado. Cadastre o host exato na allowlist correspondente." };
 }
