@@ -2465,6 +2465,28 @@ test("tool registry exposes executable route contracts and honest availability",
   assert.equal(body.tools.find(tool => tool.id === "comfyui.generate").availability, "blocked");
 });
 
+test("33-capability arsenal endpoint is authenticated and reports real executor states", async () => {
+  const anonymous = await worker.fetch(req("/api/arsenal"), env);
+  assert.equal(anonymous.status, 401);
+
+  const arsenalEnv = {
+    ...env,
+    AI: { async run() { return { response: "ok" }; } },
+    NASH_MEMORY: memoryBinding(),
+    OPENROUTER_API_KEY: "test-provider-secret-value",
+  };
+  const cookie = await login(arsenalEnv);
+  const response = await worker.fetch(req("/api/arsenal", { headers: { cookie } }), arsenalEnv);
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.equal(body.total, 33);
+  assert.equal(body.capabilities.length, 33);
+  assert.equal(body.capabilities[2].id, "ai.cloudflare");
+  assert.equal(body.capabilities.find(item => item.id === "browser.system.control").status, "not_implemented");
+  assert.equal(body.capabilities.find(item => item.id === "compute.colab").status, "manual_session_only");
+  assert.equal(JSON.stringify(body).includes("test-provider-secret-value"), false);
+});
+
 test("tool registry rejects unauthenticated access and non-GET methods", async () => {
   const denied = await worker.fetch(req("/api/tools"), env);
   assert.equal(denied.status, 401);
