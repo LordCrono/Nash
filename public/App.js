@@ -820,30 +820,54 @@ document.addEventListener("DOMContentLoaded", () => {
   async function executeRegisteredTool() {
     const toolId = byId("tool-execute-select")?.value;
     const command = byId("tool-execute-command")?.value || "";
+    const confirmed = byId("tool-execute-confirm")?.checked === true;
     const status = byId("tool-execute-status");
     const output = byId("tool-execute-result");
     const button = byId("tool-execute-button");
     if (!toolId || !status || !output || !button) return;
-    if (toolId === "core.plan" && !command.trim()) {
-      status.textContent = "Escreva um comando para planejar.";
+    if (["core.plan", "image.generate", "comfyui.generate"].includes(toolId) && !command.trim()) {
+      status.textContent = "Escreva um comando ou prompt para executar.";
+      return;
+    }
+    if (toolId === "comfyui.generate" && !confirmed) {
+      status.textContent = "Confirme o uso do endpoint ComfyUI antes de enviar o workflow.";
       return;
     }
     button.disabled = true;
     status.textContent = "Executando pelo despachante central...";
-    output.textContent = "";
+    output.replaceChildren();
+    const input = toolId === "core.plan"
+      ? { command: command.trim() }
+      : toolId === "image.generate"
+        ? { prompt: command.trim(), engine: "auto" }
+        : toolId === "comfyui.generate"
+          ? { prompt: command.trim(), confirmed: true }
+          : {};
     try {
       const response = await fetch("/api/tools/execute", {
         method: "POST",
         credentials: "same-origin",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ toolId, input: toolId === "core.plan" ? { command: command.trim() } : {} }),
+        body: JSON.stringify({ toolId, input }),
       });
       const result = await response.json();
       if (response.status === 401) { showLogin("Sua sessão expirou. Entre novamente."); return; }
-      output.textContent = JSON.stringify(result, null, 2);
-      if (!response.ok) throw new Error(result.error || result.error?.message || "A execução não foi concluída.");
+      const printable = { ...result };
+      if (printable.output && typeof printable.output === "object" && typeof printable.output.dataUri === "string") {
+        const image = document.createElement("img");
+        image.src = printable.output.dataUri;
+        image.alt = "Imagem gerada pelo NASH";
+        image.loading = "lazy";
+        image.className = "tool-generated-image";
+        output.append(image);
+        delete printable.output.dataUri;
+      }
+      const details = document.createElement("pre");
+      details.textContent = JSON.stringify(printable, null, 2);
+      output.append(details);
+      if (!response.ok) throw new Error(typeof result.error === "string" ? result.error : result.error?.message || "A execução não foi concluída.");
       status.textContent = result.status === "completed"
-        ? "Execução concluída e registrada no histórico."
+        ? "Execução concluída. O histórico registra o resultado e metadados."
         : "Execução não concluída: " + (result.error?.message || result.status);
       await loadToolRuns();
     } catch (error) {
