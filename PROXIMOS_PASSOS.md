@@ -4,9 +4,11 @@
 
 - Repositório: `LordCrono/Nash`.
 - Branch de integração: `feat/nash-agent-tool-loop`.
-- Branch da missão atual: `feat/nash-recurring-scheduler-v2`.
+- Branch da missão anterior: `feat/nash-recurring-scheduler-v2`.
+- Branch da missão atual: `feat/nash-persistent-notifications-v1`.
 - Pull Request: [#48 — Agent Tool Loop](https://github.com/LordCrono/Nash/pull/48), aberto como Draft, base `feat/nash-capability-catalog-delta`/camada anterior de rede autorizada.
 - PR #53 — [Agendamento recorrente durável](https://github.com/LordCrono/Nash/pull/53), Draft, base `feat/nash-agent-tool-loop`.
+- PR #54 — Notificações persistentes (em preparação; manter Draft), base `feat/nash-recurring-scheduler-v2`.
 - Nenhum merge em produção foi realizado.
 - Preview isolado Cloudflare publicado e validado por smoke test: https://f974300b-nash.craftg131.workers.dev
 - Workflow Preview: [run 42104586663](https://github.com/LordCrono/Nash/actions/runs/42104586663), `completed / success`.
@@ -30,15 +32,14 @@
 
 ## Auditoria honesta das 79 capacidades
 
-- **45/79** com código e testes automatizados associados: `implemented_awaiting_runtime_validation`.
+- **46/79** com código e testes automatizados associados: `implemented_awaiting_runtime_validation`.
 - **28/79** com implementação parcial: `in_development`.
-- **6/79** auditadas e ainda não implementadas: `not_implemented`.
+- **5/79** auditadas e ainda não implementadas: `not_implemented`.
 - **0/79** sem auditoria pendente: `needs_audit`.
 - **0/79** marcadas como runtime totalmente validado no catálogo. O smoke test do Preview valida apenas os fluxos que executa explicitamente.
 
 Lacunas específicas confirmadas na auditoria (as 28 parciais continuam exigindo conclusão):
 
-- `memory-autonomy.12` — notificações e alertas persistentes (**não implementada**).
 - `development.11` — execução sandbox (**não implementada**).
 - `compute.08` — backup e restauração (**não implementada**).
 - `network-integrations.04` — execução de tarefas em sites (**não implementada**).
@@ -56,7 +57,7 @@ Lacunas específicas confirmadas na auditoria (as 28 parciais continuam exigindo
 4. Quando houver provedor autorizado e cota disponível, testar o ciclo completo de agente em runtime, não apenas os mocks.
 5. Validar a interface no navegador e em iPhone/Android.
 6. Atualizar este arquivo e `REGISTRO_SESSOES.md` após cada etapa.
-7. Manter os PRs #48 e #53 em Draft enquanto houver falhas de runtime ou capacidades críticas pendentes. Não mesclar nem publicar em produção sem autorização específica.
+7. Manter os PRs #48, #53 e #54 em Draft enquanto houver falhas de runtime ou capacidades críticas pendentes. Não mesclar nem publicar em produção sem autorização específica.
 
 ## Limites operacionais
 
@@ -88,3 +89,17 @@ A auditoria mais recente classificou todos os 79 itens: 45 com código/testes as
 - Preview isolado: smoke test validou criação, listagem e desativação de agendamentos e registro da ferramenta `schedules.manage`.
 - O alarme real após o intervalo mínimo ainda não foi aguardado; permanece pendente a validação temporal.
 - FLUX, SWARM e execução de tarefas foram bloqueados por cota diária no Preview; nenhuma cota foi contornada.
+
+
+## Atualização de 05/11/2026 — Notificações persistentes
+
+- Branch: `feat/nash-persistent-notifications-v1`, derivada do PR #53 (agendamento recorrente).
+- A capacidade `memory-autonomy.12` passou de não implementada para `implemented_awaiting_runtime_validation`.
+- O Durable Object mantém até 100 notificações, com versão, data de criação e leitura.
+- O executor registra automaticamente notificações de tarefa concluída ou falha terminal, na mesma transação que atualiza a fila, evitando duplicação por reexecução.
+- API autenticada `/api/notifications`: consulta e marca individualmente/todas como lidas; proteção de sessão, origem, rate limit e controle de versão.
+- Ferramenta `notifications.manage` integrada ao registro, validador, dispatcher e allowlist do agente.
+- Interface inclui Central de notificações, contador de não lidas, ações de leitura e permissão explícita para avisos nativos do navegador.
+- A interface consulta alertas a cada 30 segundos enquanto a sessão está aberta. Avisos nativos dependem de suporte/permissão do navegador.
+- **Limite importante:** Web Push com o aplicativo totalmente fechado ainda não está implementado; requer VAPID, subscriptions e validação específica. Não declarar push offline.
+- Testes automatizados cobrem conclusão, falha, persistência, leitura, autenticação, origem, contrato do agente e interface. A validação em Preview ainda está pendente.
