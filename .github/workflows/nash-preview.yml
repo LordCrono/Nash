@@ -6,6 +6,7 @@ on:
       - feat/nash-chatgpt-mcp
       - feat/deepseek-provider
       - feat/nash-multi-model-council
+      - feat/nash-force-delta-autonomy
   workflow_dispatch:
 
 permissions:
