@@ -269,7 +269,7 @@ export default {
           autonomousPullRequest: "not_verified",
           productionDeployment: false,
           forceDeltaMethodVersion: "1.0.0",
-          forceDeltaCycleConfigured: Boolean(env.GITHUB_READ_TOKEN && env.GITHUB_EVOLUTION_TOKEN && (env.AI || env.OPENAI_API_KEY || env.ANTHROPIC_API_KEY || env.GEMINI_API_KEY || env.DEEPSEEK_API_KEY)),
+          forceDeltaCycleConfigured: Boolean(env.NASH_MEMORY && env.GITHUB_READ_TOKEN && env.GITHUB_EVOLUTION_TOKEN && (env.AI || (env.NASH_FORCE_DELTA_EXTERNAL_COUNCIL === "true" && (env.OPENAI_API_KEY || env.ANTHROPIC_API_KEY || env.GEMINI_API_KEY || env.DEEPSEEK_API_KEY)))),
           forceDeltaExternalCouncil: env.NASH_FORCE_DELTA_EXTERNAL_COUNCIL === "true",
         },
         memory: {
@@ -545,6 +545,7 @@ export default {
         const active = (current.jobs || []).find(job =>
           job.kind === "force_delta" && ["queued", "running", "retrying", "checkpointed"].includes(job.status));
         if (active) return json({ error: "Já existe uma missão FORÇA DELTA ativa.", jobId: active.id, status: active.status }, 409);
+        const beforeIds = new Set((current.jobs || []).map(item => item.id));
         const queuedResponse = await stub.fetch("https://nash-memory.internal/jobs", {
           method: "POST",
           headers: { "content-type": "application/json" },
@@ -555,7 +556,7 @@ export default {
         });
         const queued = await queuedResponse.json();
         if (!queuedResponse.ok) return json(queued, queuedResponse.status);
-        const job = (queued.jobs || []).find(item => item.kind === "force_delta" && item.status === "queued" && item.input === goal);
+        const job = (queued.jobs || []).find(item => !beforeIds.has(item.id) && item.kind === "force_delta" && item.input === goal);
         return json({ accepted: true, backgroundExecution: true, job, version: queued.version }, 202);
       } catch (error) {
         console.error("NASH Force Delta queue failed:", error);
