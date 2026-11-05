@@ -132,6 +132,8 @@ document.addEventListener("DOMContentLoaded", () => {
   const history = [];
   function showLogin(message = "") {
     loginPanel.hidden = false; appContent.hidden = true; loginError.textContent = message;
+    advancedLoaded = false;
+    if (advancedTools) advancedTools.open = false;
     password.value = ""; password.focus();
   }
   async function loadTasks() {
