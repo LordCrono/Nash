@@ -79,3 +79,66 @@ test("image.generate invokes FLUX and returns a real image payload envelope", as
   assert.equal(result.output.executor, "cloudflare-workers-ai");
   assert.equal(result.output.dataUri, "data:image/jpeg;base64,aGVsbG8=");
 });
+
+test("image.generate falls back from FLUX to a configured ComfyUI executor", async () => {
+  const originalFetch = globalThis.fetch;
+  let submitted = false;
+  globalThis.fetch = async (url, options) => {
+    submitted = String(url).endsWith("/prompt") && options.method === "POST";
+    return new Response(JSON.stringify({ prompt_id: "12345678-1234-1234-1234-123456789012", number: 7 }), {
+      status: 200, headers: { "content-type": "application/json" },
+    });
+  };
+  try {
+    const result = await dispatchTool(
+      { toolId: "image.generate", input: { prompt: "dark skate cover", engine: "auto" } },
+      {
+        env: {
+          AI: { run: async () => { throw new Error("quota exhausted"); } },
+          COMFYUI_BASE_URL: "https://comfy.example.com",
+          COMFYUI_API_TOKEN: "0123456789abcdef",
+          COMFYUI_CHECKPOINT: "checkpoint.safetensors",
+        },
+        buildNashPlan: () => ({}),
+        probeComputePlan: async () => ({}),
+      },
+    );
+    assert.equal(submitted, true);
+    assert.equal(result.status, "completed");
+    assert.equal(result.output.executor, "comfyui");
+    assert.equal(result.output.fallbackFrom, "cloudflare-workers-ai");
+    assert.equal(result.output.promptId, "12345678-1234-1234-1234-123456789012");
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("comfyui.generate submits only after explicit confirmation", async () => {
+  const originalFetch = globalThis.fetch;
+  let submitted = false;
+  globalThis.fetch = async () => {
+    submitted = true;
+    return new Response(JSON.stringify({ prompt_id: "12345678-1234-1234-1234-123456789012" }), {
+      status: 200, headers: { "content-type": "application/json" },
+    });
+  };
+  try {
+    const result = await dispatchTool(
+      { toolId: "comfyui.generate", input: { prompt: "motion poster", confirmed: true } },
+      {
+        env: {
+          COMFYUI_BASE_URL: "https://comfy.example.com",
+          COMFYUI_API_TOKEN: "0123456789abcdef",
+          COMFYUI_CHECKPOINT: "checkpoint.safetensors",
+        },
+        buildNashPlan: () => ({}),
+        probeComputePlan: async () => ({}),
+      },
+    );
+    assert.equal(submitted, true);
+    assert.equal(result.status, "completed");
+    assert.equal(result.output.executor, "comfyui");
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
