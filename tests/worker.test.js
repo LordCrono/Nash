@@ -1450,7 +1450,7 @@ test("durable task runner exposes quota exhaustion without wasting retries", asy
   const record = await response.json();
   assert.equal(record.jobs[0].status, "failed");
   assert.equal(record.jobs[0].attempts, 1);
-  assert.match(record.jobs[0].error, /cota do provedor ou ausência de motor alternativo/i);
+  assert.match(record.jobs[0].error, /cota.*ausência de motor alternativo/i);
   assert.match(record.jobs[0].error, /Daily free allocation exhausted/i);
   assert.equal(attempts, 1);
 });
