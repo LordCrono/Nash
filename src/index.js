@@ -24,7 +24,7 @@ async function callExternalProvider(provider, messages, env, systemPrompt = SYST
   if (!config || typeof env[config.key] !== "string" || !env[config.key]) {
     return { error: "Esse provedor ainda não está configurado no servidor.", status: 503 };
   }
-  const model = env[config.modelKey] || config.model;
+  const model = provider === "openrouter" ? "openrouter/free" : (env[config.modelKey] || config.model);
   const transcript = messages.map(item => (item.role === "assistant" ? "NASH" : "Usuário") + ": " + item.content).join("\n\n");
   let endpoint, headers = { "content-type": "application/json" }, body;
 
@@ -44,7 +44,6 @@ async function callExternalProvider(provider, messages, env, systemPrompt = SYST
   } else if (provider === "openrouter") {
     endpoint = "https://openrouter.ai/api/v1/chat/completions";
     headers.authorization = "Bearer " + env[config.key];
-    headers["http-referer"] = "https://nash.craftg131.workers.dev";
     headers["x-title"] = "NASH Personal AI";
     body = { model, messages: [{ role: "system", content: systemPrompt }, ...messages], max_tokens: 700, stream: false };
   } else {
@@ -1541,7 +1540,7 @@ export default {
       if (!messages) messages = [{ role: "user", content: classified.command }];
     }
     if (parsed.value?.agents !== undefined &&
-        (!Array.isArray(parsed.value.agents) || !parsed.value.agents.length || parsed.value.agents.length > 5 ||
+        (!Array.isArray(parsed.value.agents) || !parsed.value.agents.length || parsed.value.agents.length > 6 ||
          parsed.value.agents.some(agent => !["cloudflare", "openai", "claude", "gemini", "deepseek", "openrouter"].includes(agent)))) {
       return json({ error: "Lista de agentes do SWARM inválida." }, 400);
     }
@@ -1577,10 +1576,29 @@ export default {
         const conversationArchive = await archiveConversationTurn(env, messages.at(-1).content, result.answer);
         return json({ reply: result.answer, model: result.model, provider, memory: memoryContext.status, conversationArchive, ...(result.sources ? { sources: result.sources } : {}), ...(commandMode ? { intent: commandIntent, status: "completed" } : {}) });
       }
-      const result = await env.AI.run(MODEL, {
-        messages: [{ role: "system", content: systemPrompt }, ...messages],
-        max_tokens: 700,
-      });
+      let result;
+      try {
+        result = await env.AI.run(MODEL, {
+          messages: [{ role: "system", content: systemPrompt }, ...messages],
+          max_tokens: 700,
+        });
+      } catch (providerError) {
+        const isDailyQuota = /daily free allocation|neurons.*allocation|quota.*exceeded/i.test(String(providerError?.message || ""));
+        if (isDailyQuota && env.OPENROUTER_API_KEY) {
+          const fallback = await callExternalProvider("openrouter", messages, env, systemPrompt);
+          if (!fallback.error) {
+            const conversationArchive = await archiveConversationTurn(env, messages.at(-1).content, fallback.answer);
+            return json({
+              reply: fallback.answer, model: fallback.model, provider: "openrouter",
+              fallback: { from: "cloudflare-workers-ai", reason: "daily_quota", pricing: "free_model_route" },
+              memory: memoryContext.status, conversationArchive,
+              ...(commandMode ? { intent: commandIntent, status: "completed" } : {}),
+            });
+          }
+          console.warn("NASH free fallback unavailable:", fallback.status || "provider_error");
+        }
+        throw providerError;
+      }
       const answer = typeof result?.response === "string" ? result.response.trim() : "";
       if (!answer) return json({ error: "O modelo não retornou uma resposta válida. Tente novamente." }, 502);
       const conversationArchive = await archiveConversationTurn(env, messages.at(-1).content, answer);
