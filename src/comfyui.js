@@ -126,11 +126,11 @@ export async function getComfyHistory(env, promptId) {
   const item = data?.[promptId];
   if (!item || typeof item !== "object") return { promptId, state: "pending", outputs: [] };
   const outputs = Object.values(item.outputs || {}).flatMap(output =>
-    [...(output.images || []), ...(output.gifs || []), ...(output.videos || [])]
+    [...(output.images || []), ...(output.gifs || []), ...(output.videos || []), ...(output.audio || [])]
       .filter(file => file && typeof file.filename === "string" &&
         file.filename.length <= 240 && !file.filename.includes("/") && !file.filename.includes("\\") &&
         typeof file.type === "string" && ["output", "temp"].includes(file.type))
-      .map(file => ({ filename: file.filename, subfolder: typeof file.subfolder === "string" ? file.subfolder.slice(0, 240) : "", type: file.type }))
+      .map(file => ({ filename: file.filename, subfolder: typeof file.subfolder === "string" ? file.subfolder.slice(0, 240) : "", type: file.type, mediaKind: /\\.(mp4|webm|mov)$/i.test(file.filename) ? "video" : /\\.(mp3|wav|ogg|m4a)$/i.test(file.filename) ? "audio" : "image" }))
   ).slice(0, 30);
   return { promptId, state: "completed", outputs };
 }
@@ -160,12 +160,12 @@ export async function getComfyOutput(env, file) {
     if (response.status >= 300 && response.status < 400) return { error: "Redirecionamento ComfyUI bloqueado.", status: 502 };
     if (!response.ok) return { error: "ComfyUI não conseguiu recuperar o arquivo solicitado.", status: 502 };
     const mimeType = (response.headers.get("content-type") || "").split(";")[0].trim().toLowerCase();
-    if (!["image/png", "image/jpeg", "image/webp", "image/gif"].includes(mimeType)) {
+    if (!["image/png", "image/jpeg", "image/webp", "image/gif", "video/mp4", "video/webm", "video/quicktime", "audio/mpeg", "audio/wav", "audio/ogg", "audio/mp4"].includes(mimeType)) {
       return { error: "ComfyUI retornou um formato de imagem não permitido.", status: 502 };
     }
     const declaredLength = Number(response.headers.get("content-length"));
-    if (Number.isFinite(declaredLength) && declaredLength > 12000000) {
-      return { error: "Imagem acima do limite de 12 MB.", status: 502 };
+    if (Number.isFinite(declaredLength) && declaredLength > 60000000) {
+      return { error: "Mídia acima do limite de 60 MB.", status: 502 };
     }
     const reader = response.body?.getReader();
     if (!reader) return { error: "ComfyUI não retornou um fluxo de imagem válido.", status: 502 };
@@ -175,7 +175,7 @@ export async function getComfyOutput(env, file) {
       const { done, value } = await reader.read();
       if (done) break;
       total += value.byteLength;
-      if (total > 12000000) {
+      if (total > 60000000) {
         await reader.cancel();
         return { error: "Imagem acima do limite de 12 MB.", status: 502 };
       }
@@ -187,7 +187,7 @@ export async function getComfyOutput(env, file) {
     for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength; }
     return { buffer: bytes.buffer, mimeType };
   } catch {
-    return { error: "Não foi possível recuperar a imagem do ComfyUI.", status: 502 };
+    return { error: "Não foi possível recuperar a mídia do ComfyUI.", status: 502 };
   }
 }
 
