@@ -456,7 +456,7 @@ document.addEventListener("DOMContentLoaded", () => {
       if (status) status.textContent = chatSessions.length + " conversa(s) sincronizada(s) com sua conta.";
     } catch {
       const status = byId("conversation-history-status");
-      if (status) status.textContent = "Sincronização indisponível agora · seus chats locais continuam preservados.";
+      if (status) status.textContent = "Sincronização indisponível · não foi possível confirmar a recuperação remota.";
     }
   }
   function saveActiveChat() {
