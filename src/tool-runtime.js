@@ -30,8 +30,10 @@ export function validateToolRequest(value) {
     }
   } else if (value.toolId === "audio.transcribe") {
     if (typeof input.assetId !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(input.assetId)) return { valid: false, error: "audio.transcribe exige o ID de um arquivo de áudio da biblioteca." };
+    if (input.confirmed !== true) return { valid: false, error: "O envio do áudio ao provedor externo exige confirmação explícita." };
   } else if (value.toolId === "audio.synthesize") {
     if (typeof input.text !== "string" || !input.text.trim() || input.text.length > 4000) return { valid: false, error: "audio.synthesize exige texto com até 4.000 caracteres." };
+    if (input.confirmed !== true) return { valid: false, error: "O envio do texto ao provedor externo exige confirmação explícita." };
     if (input.voice !== undefined && !["alloy", "echo", "fable", "onyx", "nova", "shimmer"].includes(input.voice)) return { valid: false, error: "Voz de síntese não reconhecida." };
   } else if (value.toolId === "video.submit") {
     if (input.confirmed !== true || !input.workflow || typeof input.workflow !== "object" || Array.isArray(input.workflow) || !Object.keys(input.workflow).length) return { valid: false, error: "video.submit exige workflow e confirmação explícita." };
