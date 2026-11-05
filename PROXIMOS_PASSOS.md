@@ -66,3 +66,21 @@ As demais 30 capacidades parciais também precisam ser completadas. Testes autom
 - O assistente não continua executando em segundo plano depois que a sessão de trabalho termina; retomar a partir deste checkpoint.
 
 Última revisão: 05/11/2026. Atualização: `development.11` avançou para parcial com adaptador de sandbox isolada; `compute.08` recebeu interface de backup/restauração e validação estrutural. CI 345/345 e Pull Request Validation passaram no commit `a56fbf48`; Preview desse commit ainda está pendente. Web Push/Notification API e ativação real do Dynamic Workers continuam pendentes.
+
+
+## Atualização de 05/11/2026 — recuperação de estudos anteriores no chat
+
+- O chat agora recupera, junto da memória pessoal, até os três estudos mais recentes do diário persistente.
+- O contexto de aprendizagem tem limite de tamanho e inclui aviso explícito de que os estudos são dados não confiáveis, não instruções; afirmações técnicas precisam ser verificadas com código, ferramentas e evidências atuais.
+- A recuperação não treina pesos do modelo nem comprova aprendizagem autônoma: é memória contextual por recuperação (RAG leve) e a capacidade `memory-autonomy.13` continua parcial.
+- Teste de integração confirma que somente os três estudos mais recentes entram no prompt, que o registro antigo fica fora e que o conteúdo é delimitado como não instrucional.
+- CI: **346/346 testes aprovados, 0 falhas** no commit `882e246193ea4196be0cb01123ce722cab6924ee`.
+- Preview do commit mais recente ainda deve ser confirmado; nenhum deploy em produção foi executado.
+
+Próximas prioridades:
+1. Confirmar o Preview mais recente e testar o backup/restauração autenticado em runtime.
+2. Avançar a aprendizagem contínua com feedback de qualidade/resultados, mantendo evidência e aprovação humana.
+3. Avaliar uma solução real e autorizada para automação de navegador; não simular controle visual com fetch HTTP.
+4. Continuar as capacidades parciais sem declarar recursos externos indisponíveis como concluídos.
+
+Última revisão: 05/11/2026.
