@@ -85,14 +85,14 @@ async function callExternalProvider(provider, messages, env, systemPrompt = SYST
   return answer ? { answer, model, ...(sources.length ? { sources } : {}) } : { error: "O provedor não retornou uma resposta de texto válida.", status: 502 };
 }
 
-async function runNashSwarm(messages, env, systemPrompt) {
+async function runNashSwarm(messages, env, systemPrompt, optionsGoogleSearch = false) {
   const participants = Object.entries(PROVIDER_CONFIG)
     .filter(([, config]) => typeof env[config.key] === "string" && env[config.key].length > 0)
     .map(([provider]) => provider);
   if (env.AI) participants.unshift("cloudflare");
   if (!participants.length) return { error: "Nenhum motor está conectado ao NASH SWARM. Configure pelo menos um provedor ou Workers AI.", status: 503 };
 
-  const taskPrompt = systemPrompt + "\\n\\nVocê é um agente especialista trabalhando em paralelo no NASH SWARM. Produza uma análise independente, objetiva e útil para o pedido do usuário. Não finja ter executado ações externas. Identifique incertezas e dependências.";
+  const taskPrompt = systemPrompt + "\n\nVocê é um agente especialista trabalhando em paralelo no NASH SWARM. Produza uma análise independente, objetiva e útil para o pedido do usuário. Não finja ter executado ações externas. Identifique incertezas e dependências.";
   const settled = await Promise.allSettled(participants.map(async provider => {
     if (provider === "cloudflare") {
       const result = await env.AI.run(MODEL, {
@@ -103,7 +103,7 @@ async function runNashSwarm(messages, env, systemPrompt) {
       if (!answer) throw new Error("Workers AI não retornou texto.");
       return { provider, model: MODEL, answer };
     }
-    const result = await callExternalProvider(provider, messages, env, taskPrompt);
+    const result = await callExternalProvider(provider, messages, env, taskPrompt, { googleSearch: provider === "gemini" && optionsGoogleSearch });
     if (result.error) throw new Error(result.error);
     return { provider, model: result.model, answer: result.answer };
   }));
@@ -117,15 +117,15 @@ async function runNashSwarm(messages, env, systemPrompt) {
     const synthesis = await env.AI.run(MODEL, {
       messages: [
         { role: "system", content: "Você é o coordenador do NASH SWARM. Consolide as respostas independentes em uma única entrega em português brasileiro. Elimine repetições, destaque divergências, não invente consenso e diferencie recomendações de ações realmente executadas." },
-        { role: "user", content: "PEDIDO ORIGINAL:\\n" + messages.at(-1).content + "\\n\\nANÁLISES DOS AGENTES:\\n" + completed.map(agent => "[" + agent.provider + "]\\n" + agent.answer).join("\\n\\n") },
+        { role: "user", content: "PEDIDO ORIGINAL:\n" + messages.at(-1).content + "\n\nANÁLISES DOS AGENTES:\n" + completed.map(agent => "[" + agent.provider + "]\n" + agent.answer).join("\n\n") },
       ],
       max_tokens: 1200,
     });
     answer = typeof synthesis?.response === "string" ? synthesis.response.trim() : "";
   }
   if (!answer) {
-    answer = completed.map(agent => "### " + agent.provider + "\\n" + agent.answer).join("\\n\\n");
-    if (completed.length > 1) answer = "O coordenador de síntese não está disponível; seguem as respostas independentes dos agentes.\\n\\n" + answer;
+    answer = completed.map(agent => "### " + agent.provider + "\n" + agent.answer).join("\n\n");
+    if (completed.length > 1) answer = "O coordenador de síntese não está disponível; seguem as respostas independentes dos agentes.\n\n" + answer;
   }
   return { answer, model: "NASH SWARM", agents, partial: completed.length !== participants.length };
 }
@@ -315,6 +315,7 @@ export default {
           gemini: Boolean(env.GEMINI_API_KEY),
           claude: Boolean(env.ANTHROPIC_API_KEY),
           deepseek: Boolean(env.DEEPSEEK_API_KEY),
+          swarm: Boolean(env.AI || env.OPENAI_API_KEY || env.ANTHROPIC_API_KEY || env.GEMINI_API_KEY || env.DEEPSEEK_API_KEY),
         },
         integrations: {
           githubEvolution: Boolean(env.GITHUB_EVOLUTION_TOKEN),
@@ -1023,7 +1024,7 @@ export default {
     if (parsed.value?.googleSearch !== undefined && typeof parsed.value.googleSearch !== "boolean") {
       return json({ error: "A opção de pesquisa Google deve ser verdadeira ou falsa." }, 400);
     }
-    if (googleSearch && provider !== "gemini") {
+    if (googleSearch && provider !== "gemini" && provider !== "swarm") {
       return json({ error: "A Pesquisa Google está disponível nesta versão quando o motor Gemini está selecionado." }, 400);
     }
     if (provider !== "swarm" && provider !== "cloudflare" && !PROVIDER_CONFIG[provider]) return json({ error: "Provedor inválido." }, 400);
@@ -1032,7 +1033,7 @@ export default {
       const memoryContext = await buildSystemPrompt(env);
       const systemPrompt = memoryContext.prompt;
       if (provider === "swarm") {
-        const result = await runNashSwarm(messages, env, systemPrompt);
+        const result = await runNashSwarm(messages, env, systemPrompt, googleSearch);
         if (result.error) return json({ error: result.error, ...(result.agents ? { agents: result.agents } : {}) }, result.status || 502);
         const conversationArchive = await archiveConversationTurn(env, messages.at(-1).content, result.answer);
         return json({ reply: result.answer, model: result.model, provider, agents: result.agents, partial: result.partial, memory: memoryContext.status, conversationArchive });
