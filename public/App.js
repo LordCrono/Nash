@@ -193,7 +193,7 @@ document.addEventListener("DOMContentLoaded", () => {
         let payload;
         try { payload = JSON.parse(event.data); } catch { return; }
         if (payload.type === "conversation.item.input_audio_transcription.completed" && payload.transcript) {
-          history.push({ role: "user", content: payload.transcript });
+          history.push({ role: "user", content: payload.transcript }); saveActiveChat();
           addMessage(payload.transcript, "user");
           liveAssistantNode = null;
           liveAssistantText = "";
@@ -388,6 +388,66 @@ document.addEventListener("DOMContentLoaded", () => {
     console.error("NASH: elementos essenciais da interface não encontrados."); return;
   }
   const history = [];
+  const CHAT_STORAGE_KEY = "nash:chat-sessions:v1";
+  let chatSessions = [];
+  let activeChatId = null;
+  function readChatSessions() {
+    try {
+      const parsed = JSON.parse(localStorage.getItem(CHAT_STORAGE_KEY) || "[]");
+      return Array.isArray(parsed) ? parsed.filter(chat => chat && typeof chat.id === "string" && Array.isArray(chat.messages)) : [];
+    } catch { return []; }
+  }
+  function persistChatSessions() {
+    try { localStorage.setItem(CHAT_STORAGE_KEY, JSON.stringify(chatSessions.slice(-60))); }
+    catch { if (byId("conversation-history-status")) byId("conversation-history-status").textContent = "Armazenamento local cheio. Exporte ou apague conversas antigas."; }
+  }
+  function saveActiveChat() {
+    if (!activeChatId) return;
+    const existing = chatSessions.find(chat => chat.id === activeChatId);
+    const firstUser = history.find(item => item.role === "user")?.content || "Nova conversa";
+    const chat = { id: activeChatId, title: firstUser.slice(0, 48), updatedAt: new Date().toISOString(), messages: history.slice(-200) };
+    if (existing) Object.assign(existing, chat); else chatSessions.push(chat);
+    persistChatSessions();
+    renderChatSessions();
+  }
+  function renderChatSessions() {
+    const list = byId("chat-session-list");
+    if (!list) return;
+    list.replaceChildren();
+    for (const chat of [...chatSessions].sort((a,b) => String(b.updatedAt).localeCompare(String(a.updatedAt)))) {
+      const button = document.createElement("button");
+      button.type = "button"; button.className = "chat-session-item";
+      button.dataset.active = String(chat.id === activeChatId);
+      const title = document.createElement("strong"); title.textContent = chat.title || "Conversa";
+      const date = document.createElement("small"); date.textContent = chat.updatedAt ? new Date(chat.updatedAt).toLocaleDateString("pt-BR") : "";
+      button.append(title, date);
+      button.addEventListener("click", () => openChatSession(chat.id));
+      list.append(button);
+    }
+  }
+  function openChatSession(id) {
+    const chat = chatSessions.find(item => item.id === id);
+    if (!chat) return;
+    activeChatId = id; history.splice(0, history.length, ...chat.messages);
+    messages.replaceChildren();
+    for (const item of history) addMessage(item.content, item.role);
+    renderChatSessions();
+    if (byId("conversation-history-status")) byId("conversation-history-status").textContent = "Conversa recuperada neste aparelho · " + history.length + " mensagens.";
+  }
+  function createNewChat() {
+    saveActiveChat();
+    activeChatId = crypto.randomUUID();
+    history.length = 0; messages.replaceChildren();
+    addMessage("Nova conversa iniciada. Qual é a missão?", "assistant");
+    renderChatSessions();
+    if (byId("conversation-history-status")) byId("conversation-history-status").textContent = "Chat novo · conversas anteriores continuam salvas.";
+    input.focus();
+  }
+  const newChatButton = byId("new-chat-button");
+  if (newChatButton) newChatButton.addEventListener("click", createNewChat);
+  chatSessions = readChatSessions();
+  activeChatId = chatSessions[0]?.id || crypto.randomUUID();
+  renderChatSessions();
   function showLogin(message = "") {
     loginPanel.hidden = false; appContent.hidden = true; loginError.textContent = message;
     advancedLoaded = false;
@@ -988,6 +1048,8 @@ document.addEventListener("DOMContentLoaded", () => {
 
   function showApp() {
     loginPanel.hidden = true; appContent.hidden = false; loginError.textContent = ""; input.focus();
+    chatSessions = readChatSessions();
+    renderChatSessions();
     loadConversationHistory();
     loadAssetLibrary();
     loadGoogleStatus();
@@ -1066,6 +1128,7 @@ document.addEventListener("DOMContentLoaded", () => {
         cursor = Number.isSafeInteger(data.nextCursor) ? data.nextCursor : null;
       } while (cursor !== null);
       const saved = pages.flat();
+      if (chatSessions.length) { openChatSession(chatSessions[0].id); status.textContent = "Conversas locais recuperadas · " + chatSessions.length + " chat(s)."; return; }
       if (saved.length) {
         messages.replaceChildren();
         history.length = 0;
@@ -1074,6 +1137,7 @@ document.addEventListener("DOMContentLoaded", () => {
           history.push({ role: item.role, content: item.content });
           addMessage(item.content, item.role);
         }
+        saveActiveChat();
       }
       status.textContent = saved.length
         ? saved.length + " mensagens recuperadas do histórico integral."
@@ -1323,7 +1387,7 @@ document.addEventListener("DOMContentLoaded", () => {
   });
   form.addEventListener("submit", async event => {
     event.preventDefault(); const message = input.value.trim(); if (!message) return input.focus();
-    history.push({ role: "user", content: message }); addMessage(message, "user"); input.value = "";
+    history.push({ role: "user", content: message }); addMessage(message, "user"); saveActiveChat(); input.value = "";
     input.disabled = true; const button = form.querySelector("button[type='submit']"); button.disabled = true;
     if (notice) notice.textContent = "NASH está pensando...";
     try {
@@ -1348,6 +1412,7 @@ document.addEventListener("DOMContentLoaded", () => {
       if (data.promptId) void monitorComfyJob(data.promptId);
       if (data.reply) {
         history.push({ role: "assistant", content: data.reply });
+        saveActiveChat();
         const assistantNode = addMessage(data.reply, "assistant");
         appendResearchSources(assistantNode, data.sources);
       }
@@ -1370,6 +1435,7 @@ document.addEventListener("DOMContentLoaded", () => {
       }
     } catch (error) {
       addMessage(error.message || "Falha de conexão. Tente novamente.", "assistant");
+      history.push({ role: "assistant", content: error.message || "Falha de conexão. Tente novamente." }); saveActiveChat();
       if (notice) notice.textContent = "Não foi possível conectar à IA.";
     } finally { input.disabled = false; button.disabled = false; input.focus(); }
   });
