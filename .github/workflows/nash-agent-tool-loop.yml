@@ -8,6 +8,7 @@ on:
   pull_request:
     branches:
       - feat/nash-79-capability-catalog-delta
+      - feat/nash-agent-tool-loop
       - feat/nash-authorized-network-layer-v2
       - main
 
