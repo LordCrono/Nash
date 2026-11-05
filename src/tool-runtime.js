@@ -226,10 +226,13 @@ export async function dispatchTool(request, { env, buildNashPlan, probeComputePl
       const submitted = await submitComfyWorkflow(env, validation.input.workflow);
       if (submitted.error) throw new Error(submitted.error);
       output = { executor: "comfyui-video-workflow", ...submitted };
+      if (submitted.state === "failed") dispatchStatus = "failed";
+      else if (submitted.state !== "completed") dispatchStatus = "pending";
     } else if (validation.toolId === "video.status") {
       const history = await getComfyHistory(env, validation.input.promptId);
-      if (history.error) throw new Error(history.error);
-      output = { executor: "comfyui-video-workflow", ...history };
+      output = { executor: "comfyui-video-workflow", promptId: validation.input.promptId, ...history };
+      if (history.error || history.state === "failed") dispatchStatus = "failed";
+      else if (history.state !== "completed") dispatchStatus = "pending";
     } else if (validation.toolId === "video.retrieve") {
       const history = await getComfyHistory(env, validation.input.promptId);
       if (history.error) throw new Error(history.error);
@@ -325,7 +328,8 @@ export async function dispatchTool(request, { env, buildNashPlan, probeComputePl
         const resolvedInput = resolveMissionReferences(step.input || {}, results);
         const stepResult = await dispatchTool({ toolId: step.toolId, input: resolvedInput }, { env, buildNashPlan, probeComputePlan, createId });
         results.push({ stepIndex: index, ...stepResult });
-        if (typeof onCheckpoint === "function") await onCheckpoint({ stage: "step_finished", stepIndex: index, totalSteps: validation.input.steps.length, toolId: step.toolId, status: stepResult.status, runId: stepResult.runId, result: ["completed", "pending"].includes(stepResult.status) ? stepResult.output : null, error: stepResult.error });
+        const keepStatusOutput = ["comfyui.status", "video.status"].includes(step.toolId);
+        if (typeof onCheckpoint === "function") await onCheckpoint({ stage: "step_finished", stepIndex: index, totalSteps: validation.input.steps.length, toolId: step.toolId, status: stepResult.status, runId: stepResult.runId, result: ["completed", "pending"].includes(stepResult.status) || keepStatusOutput ? stepResult.output : null, error: stepResult.error });
         if (stepResult.status === "pending") {
           dispatchStatus = "pending";
           output = { completed: false, pending: true, stoppedAt: index, steps: results, reason: "Uma etapa ainda está em execução. A missão pode ser retomada sem reenviar a operação." };
@@ -395,7 +399,33 @@ export async function dispatchTool(request, { env, buildNashPlan, probeComputePl
             restoredResults[item.stepIndex] = { stepIndex: item.stepIndex, runId: item.runId || null, status: "completed", output: item.result ?? null, error: null };
           }
         }
+        const resumeSteps = originalSteps.map(step => ({ ...step, input: { ...(step.input || {}) } }));
+        const pendingCheckpoint = latestCheckpointByStep.get(nextIndex);
+        const pendingToolId = resumeSteps[nextIndex]?.toolId;
+        const generationTools = new Set(["image.generate", "comfyui.generate", "video.submit"]);
+        const nonIdempotentTools = new Set(["audio.transcribe", "audio.synthesize", "voice.realtime", "library.writetext", "library.edittext", "library.converttext"]);
+        if (generationTools.has(pendingToolId)) {
+          const promptId = pendingCheckpoint?.result?.promptId;
+          if (pendingCheckpoint?.status !== "pending" || typeof promptId !== "string" || !/^[a-f0-9-]{16,80}$/i.test(promptId)) {
+            throw new Error("A geração anterior não possui promptId confirmado. O NASH não reenviará a geração automaticamente para evitar cobrança ou duplicação; verifique o executor antes de iniciar uma nova missão.");
+          }
+          resumeSteps[nextIndex] = {
+            toolId: pendingToolId === "video.submit" ? "video.status" : "comfyui.status",
+            input: { promptId },
+          };
+        } else if (nonIdempotentTools.has(pendingToolId)) {
+          throw new Error("A etapa pode gerar cobrança ou alterar estado externo e não possui chave de idempotência. A retomada automática foi bloqueada para evitar repetição.");
+        } else if (pendingCheckpoint?.status === "pending" && !["comfyui.status", "video.status"].includes(pendingToolId)) {
+          throw new Error("A etapa pendente não possui uma consulta idempotente. A retomada automática foi bloqueada.");
+        }
         const persistResumedCheckpoint = async checkpoint => {
+          const resumedStep = resumeSteps[checkpoint.stepIndex];
+          const promptId = ["comfyui.status", "video.status"].includes(resumedStep?.toolId)
+            ? resumedStep.input?.promptId
+            : null;
+          const checkpointToPersist = checkpoint.stage === "step_started" && promptId
+            ? { ...checkpoint, result: { promptId } }
+            : checkpoint;
           const renewed = await memoryStub.fetch("https://nash-memory.internal/tool-runs/lease", {
             method: "POST",
             headers: { "content-type": "application/json" },
@@ -404,10 +434,10 @@ export async function dispatchTool(request, { env, buildNashPlan, probeComputePl
           const renewal = await renewed.json().catch(() => ({}));
           if (!renewed.ok || renewal.claimed !== true) throw new Error("A proteção contra retomada concorrente expirou; a missão foi interrompida com segurança.");
           if (typeof onCheckpoint === "function") {
-            await onCheckpoint({ ...checkpoint, stepIndex: checkpoint.stepIndex, totalSteps: originalSteps.length });
+            await onCheckpoint({ ...checkpointToPersist, stepIndex: checkpoint.stepIndex, totalSteps: originalSteps.length });
           }
         };
-        const resumed = await dispatchTool({ toolId: "mission.run", input: { steps: originalSteps } }, {
+        const resumed = await dispatchTool({ toolId: "mission.run", input: { steps: resumeSteps } }, {
           env, buildNashPlan, probeComputePlan, createId, resumeState: { results: restoredResults },
           onCheckpoint: persistResumedCheckpoint,
         });
@@ -437,18 +467,21 @@ export async function dispatchTool(request, { env, buildNashPlan, probeComputePl
         const submitted = await submitComfyWorkflow(env, workflow);
         if (submitted.error) throw new Error("FLUX failed and ComfyUI fallback could not accept the workflow");
         output = { executor: "comfyui", fallbackFrom: "cloudflare-workers-ai", ...submitted };
+        if (submitted.state === "failed") dispatchStatus = "failed";
+        else if (submitted.state !== "completed") dispatchStatus = "pending";
       }
     } else if (validation.toolId === "comfyui.status") {
       const history = await getComfyHistory(env, validation.input.promptId);
-      if (history.error) throw new Error("ComfyUI status check failed");
-      output = { executor: "comfyui", ...history };
-      if (history.state === "failed") dispatchStatus = "failed";
+      output = { executor: "comfyui", promptId: validation.input.promptId, ...history };
+      if (history.error || history.state === "failed") dispatchStatus = "failed";
       else if (history.state !== "completed") dispatchStatus = "pending";
     } else if (validation.toolId === "comfyui.generate") {
       const workflow = buildComfyTxt2ImgWorkflow(validation.input.prompt, env.COMFYUI_CHECKPOINT);
       const submitted = await submitComfyWorkflow(env, workflow);
       if (submitted.error) throw new Error("ComfyUI submission failed");
       output = { executor: "comfyui", ...submitted };
+      if (submitted.state === "failed") dispatchStatus = "failed";
+      else if (submitted.state !== "completed") dispatchStatus = "pending";
     }
     if (missionResumeLease) {
       try {
