@@ -1021,3 +1021,10 @@ button:not(:disabled):hover{border-color:rgba(133,164,255,.65)}
 .tool-execution-item strong { color:var(--text); font-weight:650; overflow-wrap:anywhere; }
 .tool-execution-state { padding:1px 6px; border:1px solid var(--border); border-radius:999px; font-size:10px; }
 .tool-execution-item small { flex-basis:100%; color:var(--muted); font-size:10px; overflow-wrap:anywhere; }
+
+
+/* Secure manual backup and restore controls */
+.backup-panel{display:grid;gap:12px;margin-top:18px;padding:16px;border:1px solid var(--border);border-radius:14px;background:rgba(11,17,31,.62)}
+.backup-panel h3{margin:0 0 6px;font-size:15px}
+.backup-panel .provider-label{margin-top:4px}
+.backup-panel input[type=file]{max-width:100%;color:var(--muted);font-size:12px}
