@@ -1,9 +1,12 @@
 import { redactSecrets } from "./evolver.js";
+import { callExternalProvider } from "./inference.js";
 const MEMORY_KEY = "nash:owner-memory:v1";
 const STUDY_KEY = "nash:study-journal:v1";
 const JOBS_KEY = "nash:durable-jobs:v1";
 const CONVERSATION_KEY = "nash:conversation-archive:v1";
 const GOOGLE_TOKEN_KEY = "nash:google-refresh-token:v1";
+const TOOL_RUNS_KEY = "nash:tool-runs:v1";
+const MAX_TOOL_RUNS = 100;
 const CONVERSATION_PAGE_SIZE = 20;
 const conversationPageKey = index => CONVERSATION_KEY + ":page:" + index;
 const MAX_JOBS = 50;
@@ -72,13 +75,54 @@ export class NashMemory {
       let result = started.checkpoint?.stage === "result_ready" && typeof started.checkpoint.result === "string"
         ? started.checkpoint.result : "";
       if (!result) {
-        if (!this.env.AI || typeof this.env.AI.run !== "function") throw new Error("Workers AI binding unavailable");
-        const response = await this.env.AI.run("@cf/meta/llama-3.2-3b-instruct", {
-          messages: [
-            { role: "system", content: "Você é NASH, um executor de tarefas. Execute a solicitação de forma objetiva, em português brasileiro. Se a tarefa exigir acesso externo, credenciais, ações irreversíveis ou ferramentas não disponíveis, explique a limitação e não finja que executou. Retorne o resultado produzido." },
-            { role: "user", content: started.input },
-          ],
-        });
+        const taskMessages = [
+          { role: "system", content: "Você é NASH, um executor de tarefas. Execute a solicitação de forma objetiva, em português brasileiro. Se a tarefa exigir acesso externo, credenciais, ações irreversíveis ou ferramentas não disponíveis, explique a limitação e não finja que executou. Retorne o resultado produzido." },
+          { role: "user", content: started.input },
+        ];
+        let response;
+        let primaryError = null;
+        if (this.env.AI && typeof this.env.AI.run === "function") {
+          try {
+            response = await this.env.AI.run("@cf/meta/llama-3.2-3b-instruct", { messages: taskMessages });
+          } catch (error) { primaryError = error; }
+        } else {
+          primaryError = new Error("Workers AI binding unavailable");
+        }
+        if (response && (typeof response.response !== "string" || !response.response.trim())) {
+          primaryError = new Error("Workers AI returned no text");
+          response = null;
+        }
+        if (!response) {
+          const failureText = String(primaryError?.message || "Workers AI returned no result");
+          const canFailover = !this.env.AI || /daily free allocation|neurons.*allocation|quota.*exceeded|429|rate.?limit|temporarily unavailable|timeout|overloaded|5\d\d/i.test(failureText);
+          if (!canFailover) throw primaryError || new Error(failureText);
+          const fallbacks = [
+            { name: "openrouter", enabled: true },
+            { name: "gemini", enabled: this.env.NASH_ALLOW_GEMINI_FALLBACK === "true" },
+            { name: "groq", enabled: this.env.NASH_ALLOW_GROQ_FALLBACK === "true" },
+          ];
+          const failures = [];
+          for (const fallback of fallbacks) {
+            if (!fallback.enabled) continue;
+            const fallbackResult = await callExternalProvider(
+              fallback.name,
+              [{ role: "user", content: started.input }],
+              this.env,
+              taskMessages[0].content,
+            );
+            if (fallbackResult.error) {
+              failures.push(fallback.name + " HTTP " + (fallbackResult.status || "error"));
+              continue;
+            }
+            response = {
+              response: fallbackResult.answer,
+              provider: fallback.name,
+              model: fallbackResult.model,
+            };
+            break;
+          }
+          if (!response) throw new Error("No authorized inference fallback is available. Primary: " + failureText + (failures.length ? "; fallback attempts: " + failures.join("; ") : ""));
+        }
         const generated = typeof response?.response === "string" ? response.response.trim() : "";
         if (!generated) throw new Error("Workers AI returned no text result");
         result = redactSecrets(generated).slice(0, 6000);
@@ -117,7 +161,7 @@ export class NashMemory {
         if (!currentJob || currentJob.status !== "running") return null;
         const attempts = (currentJob.attempts || 0) + 1;
         const safeError = redactSecrets(String(error?.message || error || "Falha desconhecida no executor.")).slice(0, 320);
-        const quotaBlocked = /daily free allocation|neurons.*allocation|quota.*exceeded|cota diária/i.test(safeError);
+        const quotaBlocked = /daily free allocation|neurons.*allocation|quota.*exceeded|cota diária|no authorized inference fallback|429|rate.?limit/i.test(safeError);
         const retry = !quotaBlocked && attempts < 3;
         const jobs = record.jobs.map(item => item.id === job.id ? {
           ...item,
@@ -125,7 +169,7 @@ export class NashMemory {
           attempts,
           leaseUntil: null,
           error: quotaBlocked
-            ? "Bloqueado por cota do provedor: " + safeError
+            ? "Bloqueado por cota do provedor ou ausência de motor alternativo: " + safeError
             : retry
               ? "Falha temporária no executor: " + safeError
               : "Executor indisponível após três tentativas: " + safeError,
@@ -155,11 +199,13 @@ export class NashMemory {
     const isJobs = url.pathname === "/jobs";
     const isConversation = url.pathname === "/conversations";
     const isGoogleToken = url.pathname === "/google-token";
-    if (url.pathname !== "/memory" && !isStudy && !isJobs && !isConversation && !isGoogleToken) return json({ error: "Rota interna não encontrada." }, 404);
+    const isToolRuns = url.pathname === "/tool-runs";
+    if (url.pathname !== "/memory" && !isStudy && !isJobs && !isConversation && !isGoogleToken && !isToolRuns) return json({ error: "Rota interna não encontrada." }, 404);
     if (isStudy && !["GET", "POST", "DELETE"].includes(request.method)) return json({ error: "Método não permitido." }, 405);
     if (isJobs && !["GET", "POST", "PATCH"].includes(request.method)) return json({ error: "Método não permitido." }, 405);
+    if (isToolRuns && !["GET", "POST"].includes(request.method)) return json({ error: "Método não permitido." }, 405);
     if ((isConversation || isGoogleToken) && !["GET", "POST", "DELETE"].includes(request.method)) return json({ error: "Método não permitido." }, 405);
-    if (!isStudy && !isJobs && !isConversation && !isGoogleToken && !["GET", "PUT", "DELETE"].includes(request.method)) {
+    if (!isStudy && !isJobs && !isConversation && !isGoogleToken && !isToolRuns && !["GET", "PUT", "DELETE"].includes(request.method)) {
       return json({ error: "Método não permitido." }, 405);
     }
 
@@ -283,6 +329,49 @@ export class NashMemory {
           return { record: { messages: appended, ...next } };
         });
         if (outcome.conflict) return json({ error: "O histórico foi atualizado em outra solicitação. Atualize antes de apagar.", version: outcome.version }, 409);
+        return json(outcome.record);
+      }
+      if (isToolRuns) {
+        if (request.method === "GET") {
+          const record = await this.ctx.storage.get(TOOL_RUNS_KEY) || { runs: [], version: 0, updatedAt: null };
+          return json(record);
+        }
+        const length = Number(request.headers.get("content-length") || 0);
+        if (!Number.isSafeInteger(length) || length > 10000) return json({ error: "Registro de execução acima do limite." }, 413);
+        const raw = await request.text();
+        if (new TextEncoder().encode(raw).byteLength > 10000) return json({ error: "Registro de execução acima do limite." }, 413);
+        let body;
+        try { body = JSON.parse(raw); } catch { return json({ error: "JSON inválido." }, 400); }
+        const run = body?.run;
+        if (!run || typeof run !== "object" || Array.isArray(run) ||
+            typeof run.runId !== "string" || !/^[a-f0-9-]{16,64}$/i.test(run.runId) ||
+            typeof run.toolId !== "string" || typeof run.status !== "string" ||
+            !["running", "completed", "failed", "invalid", "unsupported"].includes(run.status) ||
+            JSON.stringify(run).length > 8000 || redactSecrets(JSON.stringify(run)) !== JSON.stringify(run)) {
+          return json({ error: "Registro de execução inválido ou contendo possível credencial." }, 400);
+        }
+        const outcome = await this.ctx.storage.transaction(async transaction => {
+          const current = await transaction.get(TOOL_RUNS_KEY) || { runs: [], version: 0, updatedAt: null };
+          const existingIndex = current.runs.findIndex(item => item.runId === run.runId);
+          let runs;
+          if (existingIndex >= 0) {
+            const existing = current.runs[existingIndex];
+            if (existing.status !== "running") return { duplicate: true, record: current };
+            if (run.status === "running") {
+              const previousSequence = Number(existing.output?.checkpoint?.sequence || 0);
+              const nextSequence = Number(run.output?.checkpoint?.sequence || 0);
+              if (!Number.isSafeInteger(nextSequence) || nextSequence <= previousSequence) return { duplicate: true, record: current };
+            }
+            runs = [...current.runs];
+            runs[existingIndex] = run;
+          } else {
+            runs = [...current.runs, run].slice(-MAX_TOOL_RUNS);
+          }
+          const record = { runs, version: current.version + 1, updatedAt: new Date().toISOString() };
+          await transaction.put(TOOL_RUNS_KEY, record);
+          return { record };
+        });
+        if (outcome.duplicate) return json({ error: "Esta execução já foi registrada." }, 409);
         return json(outcome.record);
       }
       if (isJobs) {

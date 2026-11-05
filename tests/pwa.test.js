@@ -49,7 +49,7 @@ test("service worker never caches API, MCP, or OAuth traffic", async () => {
 test("PWA shell cache is versioned so a fresh install receives the updated app shell", async () => {
   const sw = await read("../public/sw.js");
   const html = await read("../public/index.html");
-  assert.match(sw, /nash-shell-v18/);
+  assert.match(sw, /nash-shell-v28/);
   assert.ok(html.includes("Olá! Eu sou o <span>NASH.</span>"));
   assert.match(html, /Mais opções e ferramentas/);
   assert.match(html, /data-chat-prompt/);
@@ -94,4 +94,44 @@ test("every visible action control is wired to a real handler", async () => {
     assert.ok(html.includes('id="' + id + '"'), "missing expected control: " + id);
   }
   assert.match(app, /task-cancel[\s\S]{0,400}addEventListener\("click"/, "dynamic task cancellation must be actionable");
+});
+
+test("central tool runner and history controls are wired to authenticated execution routes", async () => {
+  const html = await read("../public/index.html");
+  const app = await read("../public/App.js");
+  for (const id of ["tool-execute-select", "tool-execute-command", "tool-execute-button", "tool-execute-status", "tool-execute-result", "tool-runs-refresh", "tool-runs-status", "tool-runs-list", "tool-execute-confirm"]) {
+    assert.ok(html.includes('id="' + id + '"'), "missing tool runtime UI: " + id);
+  }
+  assert.match(app, /toolExecuteButton\.addEventListener\("click", executeRegisteredTool\)/);
+  assert.match(app, /toolRunsRefresh\.addEventListener\("click", loadToolRuns\)/);
+  assert.match(app, /fetch\("\/api\/tools\/execute"/);
+  assert.match(app, /fetch\("\/api\/tools\/runs"/);
+  assert.match(app, /tool\.dispatch === "connected"/);
+});
+
+test("creative tool dispatch requires explicit ComfyUI confirmation and supports FLUX", async () => {
+  const html = await read("../public/index.html");
+  const app = await read("../public/App.js");
+  assert.match(html, /value="image\.generate"/);
+  assert.match(html, /value="comfyui\.generate"/);
+  assert.match(html, /value="comfyui\.status"/);
+  assert.match(html, /tool-execute-confirm/);
+  assert.match(app, /\["comfyui\.generate","audio\.transcribe","audio\.synthesize","video\.submit","library\.delete"\]\.includes\(toolId\) && !confirmed/);
+  assert.match(app, /toolId === "comfyui\.status"/);
+  assert.match(app, /prompt: command\.trim\(\), confirmed: true/);
+});
+
+test("central runner exposes audio video library Google and multi-step mission tools", async () => {
+  const html = await read("../public/index.html");
+  const app = await read("../public/App.js");
+  for (const id of ["voice.realtime", "audio.transcribe", "audio.synthesize", "video.submit", "video.status", "video.retrieve", "library.upload", "library.list", "library.read", "library.delete", "google.status", "google.gmail.search", "google.drive.search", "mission.run"]) {
+    assert.ok(html.includes('value="' + id + '"'), "missing tool option: " + id);
+  }
+  assert.match(app, /toolId === "video.submit"/);
+  assert.match(app, /toolId === "mission.run"/);
+  assert.match(app, /toolId: "voice.realtime"/);
+  assert.match(app, /fetch\("\/api\/tools\/execute"/);
+  assert.match(app, /new FormData\(\)/);
+  assert.match(app, /tool-execute-file/);
+  assert.match(app, /data:audio\//);
 });

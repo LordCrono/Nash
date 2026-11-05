@@ -1,3 +1,5 @@
+import { buildToolRegistry } from "./tool-registry.js";
+import { dispatchTool } from "./tool-runtime.js";
 import { ASSET_LIMIT_BYTES, listAssets, normalizeAssetMime, readAssetBytes, normalizeAssetName, putAsset, readAsset, removeAsset } from "./assets.js";
 import { buildComfyTxt2ImgWorkflow, getComfyHistory, getComfyHiggsfieldStatus, getComfyOutput, normalizeComfyBase, submitComfyWorkflow } from "./comfyui.js";
 import { inspectRepository, proposeRepositoryChange, proposeFromSnapshot, applyRepositoryProposal, redactSecrets, evaluateStudyReport } from "./evolver.js";
@@ -9,83 +11,10 @@ import { handleMcp } from "./mcp.js";
 import { mcpResourceMetadata } from "./mcp-auth.js";
 import { probeComputePlan } from "./compute.js";
 import { classifyCommand, getCommandCapability } from "./command-router.js";
+import { buildNashPlan } from "./core.js";
 const MODEL = "@cf/meta/llama-3.2-3b-instruct";
 const SYSTEM_PROMPT = "Você é NASH, uma inteligência artificial pessoal em desenvolvimento. Responda em português brasileiro por padrão. Use linguagem simples e acolhedora, frases curtas e exemplos do cotidiano. Explique palavras difíceis sem presumir conhecimento técnico, organize instruções em passos pequenos e claros e não infantilize a pessoa. Quando o pedido parecer destinado a uma criança, mantenha a explicação apropriada à idade e recomende ajuda de um adulto para situações que envolvam risco. Seja útil, honesto e claro. Não afirme possuir ferramentas ou capacidades que não estejam conectadas. A memória persistente pode ser consultada quando o sistema informar que ela foi carregada. IMPORTANTE: durante uma conversa, você NÃO possui ferramenta para gravar, alterar ou apagar a memória. Nunca diga que salvou, armazenou, atualizou ou apagou algo, nem confirme uma gravação, a menos que o servidor retorne explicitamente sucesso de uma operação de memória. Para registrar informações, oriente o usuário a usar a seção Memória do NASH, colar o conteúdo e tocar em Salvar memória. Se a memória estiver vazia ou indisponível, informe exatamente esse estado; nunca invente lembranças. Se não souber algo, diga isso. REGRA OPERACIONAL PRIORITÁRIA DO NASH: uma missão de desenvolvimento solicitada não está concluída quando apenas o código foi escrito ou o deploy iniciou. Continue implementando, integrando, testando, corrigindo e repetindo os testes até que todos os critérios de aceitação aplicáveis tenham evidência verificável. Diferencie código implementado, teste automatizado, Preview validado, serviço externo conectado e teste físico no dispositivo. Se houver bloqueio externo (conta, autorização, credencial, hardware ou ação do proprietário), conclua todo o trabalho seguro possível, registre checkpoint e solicite somente a ação indispensável; nunca finja sucesso nem contorne permissões. Não afirme execução contínua em segundo plano se o runtime não a oferece. A persistência da missão nunca autoriza alterar senhas, PINs, tokens, segredos, produção ou realizar ações irreversíveis sem aprovação explícita.";
-const PROVIDER_CONFIG = {
-  openai: { key: "OPENAI_API_KEY", modelKey: "NASH_OPENAI_MODEL", model: "gpt-6-astra" },
-  claude: { key: "ANTHROPIC_API_KEY", modelKey: "NASH_CLAUDE_MODEL", model: "claude-opus-5-5" },
-  gemini: { key: "GEMINI_API_KEY", modelKey: "NASH_GEMINI_MODEL", model: "gemini-3.8-flash" },
-  deepseek: { key: "DEEPSEEK_API_KEY", modelKey: "NASH_DEEPSEEK_MODEL", model: "deepseek-flash" },
-};
-
-async function callExternalProvider(provider, messages, env, systemPrompt = SYSTEM_PROMPT, options = {}) {
-  const config = PROVIDER_CONFIG[provider];
-  if (!config || typeof env[config.key] !== "string" || !env[config.key]) {
-    return { error: "Esse provedor ainda não está configurado no servidor.", status: 503 };
-  }
-  const model = env[config.modelKey] || config.model;
-  const transcript = messages.map(item => (item.role === "assistant" ? "NASH" : "Usuário") + ": " + item.content).join("\n\n");
-  let endpoint, headers = { "content-type": "application/json" }, body;
-
-  if (provider === "openai") {
-    endpoint = "https://api.openai.com/v1/responses";
-    headers.authorization = "Bearer " + env[config.key];
-    body = { model, instructions: systemPrompt, input: messages, max_output_tokens: 700, store: false };
-  } else if (provider === "claude") {
-    endpoint = "https://api.anthropic.com/v1/messages";
-    headers.authorization = "Bearer " + env[config.key];
-    headers["anthropic-version"] = "2026-10-21";
-    body = { model, system: systemPrompt, messages, max_tokens: 700 };
-  } else if (provider === "deepseek") {
-    endpoint = "https://api.deepseek.com/chat/completions";
-    headers.authorization = "Bearer " + env[config.key];
-    body = { model, messages: [{ role: "system", content: systemPrompt }, ...messages], max_tokens: 700, stream: false };
-  } else {
-    endpoint = "https://generativelanguage.googleapis.com/v1beta/interactions";
-    headers["x-goog-api-key"] = env[config.key];
-    body = {
-      model, system_instruction: systemPrompt, input: transcript, store: false,
-      generation_config: { max_output_tokens: 700 },
-      ...(options.googleSearch ? { tools: [{ type: "google_search" }] } : {}),
-    };
-  }
-
-  const response = await fetch(endpoint, {
-    method: "POST",
-    headers,
-    body: JSON.stringify(body),
-    signal: AbortSignal.timeout(45000),
-  });
-  if (!response.ok) {
-    console.error("NASH provider request failed:", provider, response.status);
-    return { error: "O provedor selecionado não conseguiu responder. Verifique a chave, o modelo e os limites da API.", status: response.status === 429 ? 429 : 502 };
-  }
-  const data = await response.json();
-  let answer = "";
-  let sources = [];
-  if (provider === "openai") {
-    answer = (data.output || []).flatMap(item => item.content || [])
-      .filter(item => item.type === "output_text").map(item => item.text || "").join("\n").trim();
-  } else if (provider === "claude") {
-    answer = (data.content || []).filter(item => item.type === "text").map(item => item.text || "").join("\n").trim();
-  } else if (provider === "deepseek") {
-    answer = typeof data.choices?.[0]?.message?.content === "string" ? data.choices[0].message.content.trim() : "";
-  } else {
-    const outputBlocks = (data.steps || []).filter(step => step.type === "model_output")
-      .flatMap(step => step.content || []).filter(item => item.type === "text");
-    answer = outputBlocks.map(item => item.text || "").join("\n").trim();
-    sources = outputBlocks.flatMap(item => Array.isArray(item.annotations) ? item.annotations : [])
-      .filter(item => item.type === "url_citation" && typeof item.url === "string" && typeof item.title === "string")
-      .map(item => ({ url: item.url, title: item.title }))
-      .filter(item => {
-        try { return new URL(item.url).protocol === "https:"; } catch { return false; }
-      })
-      .filter((item, index, all) => all.findIndex(other => other.url === item.url) === index)
-      .slice(0, 8);
-  }
-  return answer ? { answer, model, ...(sources.length ? { sources } : {}) } : { error: "O provedor não retornou uma resposta de texto válida.", status: 502 };
-}
-
+import { PROVIDER_CONFIG, callExternalProvider } from "./inference.js";
 async function runNashSwarm(messages, env, systemPrompt, optionsGoogleSearch = false, selectedAgents = null) {
   let participants = Object.entries(PROVIDER_CONFIG)
     .filter(([, config]) => typeof env[config.key] === "string" && env[config.key].length > 0)
@@ -118,7 +47,7 @@ async function runNashSwarm(messages, env, systemPrompt, optionsGoogleSearch = f
       .filter(item => item.status === "rejected")
       .map(item => redactSecrets(String(item.reason?.message || item.reason || "")))
       .join(" ");
-    const quotaExhausted = /daily free allocation|neurons.*allocation|quota.*exceeded/i.test(failureDetails);
+    const quotaExhausted = /daily free allocation|neurons.*allocation|quota.*exceeded|rate limit|429|daily limit/i.test(failureDetails);
     return {
       error: quotaExhausted
         ? "A cota diária gratuita do Cloudflare Workers AI foi atingida. Aguarde a renovação da cota ou conecte outro provedor autorizado."
@@ -128,7 +57,8 @@ async function runNashSwarm(messages, env, systemPrompt, optionsGoogleSearch = f
     };
   }
   let answer;
-  if (env.AI) {
+  const cloudflareFailed = agents.some(agent => agent.provider === "cloudflare" && agent.status === "failed");
+  if (env.AI && !cloudflareFailed) {
     const synthesis = await env.AI.run(MODEL, {
       messages: [
         { role: "system", content: "Você é o coordenador do NASH SWARM. Consolide as respostas independentes em uma única entrega em português brasileiro. Elimine repetições, destaque divergências, não invente consenso e diferencie recomendações de ações realmente executadas." },
@@ -408,6 +338,125 @@ export default {
       ? json({ status: "online", aiConfigured: Boolean(env.AI), authConfigured: configured(env), memoryConfigured: Boolean(env.NASH_MEMORY) })
       : json({ error: "Método não permitido." }, 405);
 
+    if (url.pathname === "/api/tools") {
+      if (request.method !== "GET") return json({ error: "Método não permitido." }, 405);
+      if (!configured(env)) return json({ error: "Autenticação ainda não está configurada neste ambiente." }, 503);
+      if (!(await validSession(request, env.NASH_SESSION_SECRET))) return json({ error: "Sessão expirada. Entre novamente." }, 401);
+      return json(buildToolRegistry(env));
+    }
+
+    if (url.pathname === "/api/tools/execute" || url.pathname === "/api/tools/runs") {
+      const isExecute = url.pathname === "/api/tools/execute";
+      if (request.method !== (isExecute ? "POST" : "GET")) return json({ error: "Método não permitido." }, 405);
+      if (!configured(env)) return json({ error: "Autenticação ainda não está configurada neste ambiente." }, 503);
+      if (!(await validSession(request, env.NASH_SESSION_SECRET))) return json({ error: "Sessão expirada. Entre novamente." }, 401);
+      if (isExecute && !sameOrigin(request, url)) return json({ error: "Origem não autorizada." }, 403);
+      if (!env.NASH_MEMORY) return json({ error: "O armazenamento persistente de execuções não está configurado; nenhuma ferramenta foi executada." }, 503);
+      try {
+        const stub = await getMemoryStub(env);
+        if (!isExecute) {
+          const response = await stub.fetch("https://nash-memory.internal/tool-runs");
+          const record = await response.json();
+          return json(record, response.status);
+        }
+        if (!env.LOGIN_RATE_LIMITER) return json({ error: "O controle de frequência não está configurado." }, 503);
+        const clientIp = request.headers.get("CF-Connecting-IP") || "unknown";
+        const limit = await env.LOGIN_RATE_LIMITER.limit({ key: "nash-tool-dispatch:" + clientIp });
+        if (!limit.success) return json({ error: "Muitas execuções de ferramentas. Aguarde um minuto." }, 429);
+        let parsedValue;
+        let assetBytes = null;
+        const requestType = request.headers.get("content-type") || "";
+        if (requestType.toLowerCase().startsWith("multipart/form-data")) {
+          const declaredLength = Number(request.headers.get("content-length") || 0);
+          if (declaredLength > ASSET_LIMIT_BYTES + 65536) return json({ error: "Arquivo acima do limite de 25 MB." }, 413);
+          const form = await request.formData();
+          const file = form.get("file");
+          if (!file || typeof file.arrayBuffer !== "function" || !Number.isFinite(file.size) || file.size < 1 || file.size > ASSET_LIMIT_BYTES) {
+            return json({ error: "Selecione um arquivo válido de até 25 MB." }, 413);
+          }
+          const name = normalizeAssetName(String(form.get("name") || file.name || ""));
+          const mimeType = normalizeAssetMime(String(form.get("mimeType") || file.type || ""));
+          if (!name || !mimeType) return json({ error: "Nome ou tipo de arquivo não permitido." }, 400);
+          assetBytes = new Uint8Array(await file.arrayBuffer());
+          parsedValue = { toolId: "library.upload", input: { name, mimeType } };
+        } else {
+          const parsed = await readJson(request, 60000);
+          if (parsed.response) return parsed.response;
+          parsedValue = parsed.value;
+        }
+        const registry = buildToolRegistry(env);
+        const tool = registry.tools.find(item => item.id === parsedValue?.toolId);
+        if (!tool) return json({ error: "Ferramenta não encontrada no registro." }, 404);
+        if (tool.availability === "blocked") return json({ error: "A ferramenta está bloqueada pela configuração atual.", toolId: tool.id, availability: tool.availability }, 503);
+        const runId = crypto.randomUUID();
+        const startedAt = new Date().toISOString();
+        const initialRecord = {
+          contractVersion: 1, runId, toolId: parsedValue?.toolId || "unknown",
+          status: "running", output: null, error: null,
+          timestamps: { startedAt, completedAt: null },
+        };
+        const startedRecord = await stub.fetch("https://nash-memory.internal/tool-runs", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ run: initialRecord }),
+        });
+        if (!startedRecord.ok) return json({ error: "Não foi possível criar o checkpoint da execução. A ferramenta não foi iniciada." }, 502);
+        let checkpointSequence = 0;
+        const persistCheckpoint = async checkpoint => {
+          checkpointSequence += 1;
+          const safeCheckpoint = { ...checkpoint };
+          if (typeof safeCheckpoint.result === "string" && safeCheckpoint.result.length > 1000) safeCheckpoint.result = safeCheckpoint.result.slice(0, 1000) + "…";
+          if (safeCheckpoint.result && typeof safeCheckpoint.result === "object") {
+            safeCheckpoint.result = { ...safeCheckpoint.result };
+            delete safeCheckpoint.result.dataUri;
+            delete safeCheckpoint.result.clientSecret;
+          }
+          const record = { ...initialRecord, output: { checkpoint: { ...safeCheckpoint, sequence: checkpointSequence } } };
+          const saved = await stub.fetch("https://nash-memory.internal/tool-runs", {
+            method: "POST", headers: { "content-type": "application/json" },
+            body: JSON.stringify({ run: record }),
+          });
+          if (!saved.ok) throw new Error("Mission checkpoint could not be persisted");
+        };
+        let primaryDispatchIdUsed = false;
+        const result = await dispatchTool(parsedValue, {
+          env, buildNashPlan, probeComputePlan,
+          createId: () => {
+            if (!primaryDispatchIdUsed) { primaryDispatchIdUsed = true; return runId; }
+            return crypto.randomUUID();
+          },
+          onCheckpoint: persistCheckpoint, assetBytes,
+        });
+        const compact = value => {
+          if (typeof value === "string") return value.length > 1200 ? value.slice(0, 1200) + "…" : value;
+          if (Array.isArray(value)) return value.slice(0, 8).map(compact);
+          if (!value || typeof value !== "object") return value;
+          const next = {};
+          for (const [key, item] of Object.entries(value)) {
+            if (["dataUri", "clientSecret", "audioBytes", "binary"].includes(key)) {
+              next.artifactOmitted = true;
+              continue;
+            }
+            next[key] = compact(item);
+          }
+          return next;
+        };
+        const runForStorage = { ...result, output: compact(result.output) };
+        const stored = await stub.fetch("https://nash-memory.internal/tool-runs", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ run: runForStorage }),
+        });
+        if (!stored.ok) {
+          return json({ ...result, persistence: { saved: false, error: "O resultado não foi confirmado no histórico. O checkpoint permanece como execução em andamento; não repita automaticamente." } }, 502);
+        }
+        return json({ ...result, persistence: { saved: true } }, result.status === "failed" ? 502 : result.status === "invalid" ? 400 : 200);
+      } catch (error) {
+        console.error("NASH tool dispatch failed:", error);
+        return json({ error: "Não foi possível concluir o despacho ou registrar seu resultado." }, 502);
+      }
+    }
+
     if (url.pathname === "/api/capabilities") {
       if (request.method !== "GET") return json({ error: "Método não permitido." }, 405);
       if (!configured(env)) return json({ error: "Autenticação ainda não está configurada neste ambiente." }, 503);
@@ -417,11 +466,13 @@ export default {
       return json({
         providers: {
           cloudflare: Boolean(env.AI),
+          groq: Boolean(env.GROQ_API_KEY),
+          openrouter: Boolean(env.OPENROUTER_API_KEY),
           openai: Boolean(env.OPENAI_API_KEY),
           gemini: Boolean(env.GEMINI_API_KEY),
           claude: Boolean(env.ANTHROPIC_API_KEY),
           deepseek: Boolean(env.DEEPSEEK_API_KEY),
-          swarm: Boolean(env.AI || env.OPENAI_API_KEY || env.ANTHROPIC_API_KEY || env.GEMINI_API_KEY || env.DEEPSEEK_API_KEY),
+          swarm: Boolean(env.AI || env.GROQ_API_KEY || env.OPENAI_API_KEY || env.ANTHROPIC_API_KEY || env.GEMINI_API_KEY || env.DEEPSEEK_API_KEY || env.OPENROUTER_API_KEY),
         },
         integrations: {
           githubEvolution: Boolean(env.GITHUB_EVOLUTION_TOKEN),
@@ -449,8 +500,14 @@ export default {
           realtimeConversation: Boolean(env.OPENAI_API_KEY),
         },
         operations: {
-          persistentJobQueue: Boolean(env.NASH_MEMORY && env.AI),
-          taskExecutor: Boolean(env.AI),
+          persistentJobQueue: Boolean(env.NASH_MEMORY && (env.AI || env.OPENROUTER_API_KEY || (env.GEMINI_API_KEY && env.NASH_ALLOW_GEMINI_FALLBACK === "true") || (env.GROQ_API_KEY && env.NASH_ALLOW_GROQ_FALLBACK === "true"))),
+          taskExecutor: Boolean(env.AI || env.OPENROUTER_API_KEY || (env.GEMINI_API_KEY && env.NASH_ALLOW_GEMINI_FALLBACK === "true") || (env.GROQ_API_KEY && env.NASH_ALLOW_GROQ_FALLBACK === "true")),
+          inferenceFailover: {
+            openrouterFree: Boolean(env.OPENROUTER_API_KEY),
+            geminiOptIn: Boolean(env.GEMINI_API_KEY && env.NASH_ALLOW_GEMINI_FALLBACK === "true"),
+            groqOptIn: Boolean(env.GROQ_API_KEY && env.NASH_ALLOW_GROQ_FALLBACK === "true"),
+            paidProvidersOptIn: env.NASH_ALLOW_PAID_FALLBACK === "true",
+          },
           durableTaskLedger: Boolean(env.NASH_MEMORY),
           checkpointStorage: Boolean(env.NASH_MEMORY),
           checkpointRecovery: Boolean(env.NASH_MEMORY),
@@ -1388,8 +1445,9 @@ export default {
       }
     }
 
+    const corePlanMode = url.pathname === "/api/core/plan";
     const commandMode = url.pathname === "/api/command";
-    if (!commandMode && url.pathname !== "/api/chat") return json({ error: "Rota não encontrada." }, 404);
+    if (!corePlanMode && !commandMode && url.pathname !== "/api/chat") return json({ error: "Rota não encontrada." }, 404);
     if (request.method !== "POST") return json({ error: "Método não permitido." }, 405);
     if (!sameOrigin(request, url)) return json({ error: "Origem não autorizada." }, 403);
     if (!configured(env)) return json({ error: "Autenticação ainda não configurada no servidor." }, 503);
@@ -1399,6 +1457,10 @@ export default {
     const limit = await env.LOGIN_RATE_LIMITER.limit({ key: "nash-chat:" + clientIp });
     if (!limit.success) return json({ error: "Muitas mensagens em sequência. Aguarde um minuto." }, 429);
     const parsed = await readJson(request, MAX_BODY_BYTES); if (parsed.response) return parsed.response;
+    if (corePlanMode) {
+      const plan = buildNashPlan(parsed.value?.command, env);
+      return json(plan, plan.status === "invalid" ? 400 : 200);
+    }
     let provider = parsed.value?.provider || "cloudflare";
     let googleSearch = parsed.value?.googleSearch === true;
     let messages = validateMessages(parsed.value?.messages);
@@ -1533,8 +1595,8 @@ export default {
       if (!messages) messages = [{ role: "user", content: classified.command }];
     }
     if (parsed.value?.agents !== undefined &&
-        (!Array.isArray(parsed.value.agents) || !parsed.value.agents.length || parsed.value.agents.length > 5 ||
-         parsed.value.agents.some(agent => !["cloudflare", "openai", "claude", "gemini", "deepseek"].includes(agent)))) {
+        (!Array.isArray(parsed.value.agents) || !parsed.value.agents.length || parsed.value.agents.length > 7 ||
+         parsed.value.agents.some(agent => !["cloudflare", "openai", "claude", "gemini", "deepseek", "groq", "openrouter"].includes(agent)))) {
       return json({ error: "Lista de agentes do SWARM inválida." }, 400);
     }
     const selectedSwarmAgents = parsed.value?.agents || ["cloudflare"];
@@ -1553,7 +1615,6 @@ export default {
       return json({ error: "A Pesquisa Google está disponível nesta versão quando o motor Gemini está selecionado." }, 400);
     }
     if (provider !== "swarm" && provider !== "cloudflare" && !PROVIDER_CONFIG[provider]) return json({ error: "Provedor inválido." }, 400);
-    if (provider === "cloudflare" && !env.AI) return json({ error: "A conexão com Workers AI ainda não está configurada." }, 503);
     try {
       const memoryContext = await buildSystemPrompt(env);
       const systemPrompt = memoryContext.prompt;
@@ -1569,14 +1630,54 @@ export default {
         const conversationArchive = await archiveConversationTurn(env, messages.at(-1).content, result.answer);
         return json({ reply: result.answer, model: result.model, provider, memory: memoryContext.status, conversationArchive, ...(result.sources ? { sources: result.sources } : {}), ...(commandMode ? { intent: commandIntent, status: "completed" } : {}) });
       }
-      const result = await env.AI.run(MODEL, {
-        messages: [{ role: "system", content: systemPrompt }, ...messages],
-        max_tokens: 700,
-      });
+      let result = null;
+      let primaryFailure = null;
+      if (env.AI && typeof env.AI.run === "function") {
+        try {
+          result = await env.AI.run(MODEL, {
+            messages: [{ role: "system", content: systemPrompt }, ...messages],
+            max_tokens: 700,
+          });
+        } catch (error) { primaryFailure = error; }
+      } else {
+        primaryFailure = new Error("Workers AI binding unavailable");
+      }
       const answer = typeof result?.response === "string" ? result.response.trim() : "";
-      if (!answer) return json({ error: "O modelo não retornou uma resposta válida. Tente novamente." }, 502);
-      const conversationArchive = await archiveConversationTurn(env, messages.at(-1).content, answer);
-      return json({ reply: answer, model: MODEL, provider, memory: memoryContext.status, conversationArchive, ...(commandMode ? { intent: commandIntent, status: "completed" } : {}) });
+      if (answer) {
+        const conversationArchive = await archiveConversationTurn(env, messages.at(-1).content, answer);
+        return json({ reply: answer, model: MODEL, provider, memory: memoryContext.status, conversationArchive, ...(commandMode ? { intent: commandIntent, status: "completed" } : {}) });
+      }
+      const failureText = String(primaryFailure?.message || "Workers AI returned no text");
+      const dailyQuota = /daily free allocation|neurons.*allocation|quota.*exceeded|daily limit/i.test(failureText);
+      const transientFailure = !env.AI || dailyQuota || !answer || /429|rate.?limit|temporarily unavailable|timeout|overloaded|5\d\d|no text|empty/i.test(failureText);
+      if (transientFailure) {
+        const fallbackOrder = ["openrouter", "gemini", "groq", "deepseek", "openai", "claude"];
+        for (const fallbackProvider of fallbackOrder) {
+          const config = PROVIDER_CONFIG[fallbackProvider];
+          if (!config || typeof env[config.key] !== "string" || !env[config.key].trim()) continue;
+          if (fallbackProvider === "gemini" && env.NASH_ALLOW_GEMINI_FALLBACK !== "true") continue;
+          if (fallbackProvider === "groq" && env.NASH_ALLOW_GROQ_FALLBACK !== "true") continue;
+          if (["deepseek", "openai", "claude"].includes(fallbackProvider) && env.NASH_ALLOW_PAID_FALLBACK !== "true") continue;
+          const fallback = await callExternalProvider(fallbackProvider, messages, env, systemPrompt);
+          if (fallback.error) {
+            console.warn("NASH inference fallback unavailable:", fallbackProvider, fallback.status || "provider_error");
+            continue;
+          }
+          const conversationArchive = await archiveConversationTurn(env, messages.at(-1).content, fallback.answer);
+          return json({
+            reply: fallback.answer, model: fallback.model, provider: fallbackProvider,
+            fallback: { from: "cloudflare-workers-ai", reason: dailyQuota ? "daily_quota" : "provider_unavailable" },
+            memory: memoryContext.status, conversationArchive,
+            ...(fallback.sources ? { sources: fallback.sources } : {}),
+            ...(commandMode ? { intent: commandIntent, status: "completed" } : {}),
+          });
+        }
+      }
+      const diagnostic = redactSecrets(failureText).slice(0, 240);
+      console.error("NASH AI primary and fallback routes unavailable:", diagnostic);
+      return json({ error: dailyQuota
+        ? "A cota diária gratuita do Workers AI foi atingida e nenhum provedor alternativo autorizado está disponível. Configure OpenRouter ou habilite um fallback externo." 
+        : "Nenhum motor de IA disponível conseguiu responder. Verifique os provedores conectados e seus limites." }, 503);
     } catch (error) {
       const diagnostic = redactSecrets(String(error?.message || "Falha desconhecida no provedor de IA")).slice(0, 300);
       console.error("NASH AI request failed:", provider, diagnostic);

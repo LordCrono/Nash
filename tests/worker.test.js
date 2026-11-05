@@ -2,6 +2,7 @@ import { buildComfyTxt2ImgWorkflow, getComfyHiggsfieldStatus, getComfyHistory, g
 import test from "node:test";
 import assert from "node:assert/strict";
 import worker from "../src/index.js";
+import { buildNashPlan } from "../src/core.js";
 import { applyRepositoryProposal, redactSecrets, validateEvolutionProposal, evaluateStudyReport } from "../src/evolver.js";
 import { NashMemory } from "../src/memory.js";
 
@@ -664,12 +665,12 @@ test("logout rejects cross-origin request", async () => {
   const r = await worker.fetch(req("/api/logout", { method: "POST", headers: { origin: "https://evil.example" } }), env);
   assert.equal(r.status, 403);
 });
-test("chat hides upstream AI exception details", async () => {
+test("chat hides upstream AI exception details when all inference routes are unavailable", async () => {
   const failingEnv = { ...env, AI: { async run() { throw new Error("private upstream detail"); } } };
   const r = await worker.fetch(req("/api/chat", { method: "POST", headers: { origin: "https://nash.example", cookie: await login(), "content-type": "application/json" }, body: JSON.stringify({ messages }) }), failingEnv);
-  assert.equal(r.status, 502);
+  assert.equal(r.status, 503);
   const body = await r.json();
-  assert.equal(body.error, "Não foi possível obter uma resposta da IA agora. Verifique a configuração e tente novamente.");
+  assert.equal(body.error, "Nenhum motor de IA disponível conseguiu responder. Verifique os provedores conectados e seus limites.");
   assert.equal(JSON.stringify(body).includes("private upstream detail"), false);
 });
 test("API responses include no-store and basic security headers", async () => {
@@ -1361,7 +1362,7 @@ test("capabilities endpoint is authenticated and reports integration readiness w
   assert.equal(response.status, 200);
   const body = await response.json();
   assert.deepEqual(body.providers, {
-    cloudflare: true, openai: true, gemini: true, claude: true, deepseek: true, swarm: true,
+    cloudflare: true, groq: false, openrouter: false, openai: true, gemini: true, claude: true, deepseek: true, swarm: true,
   });
   assert.deepEqual(body.integrations, {
     githubEvolution: true, googleSearch: true, googleOAuth: false, colabRuntime: false,
@@ -1449,7 +1450,7 @@ test("durable task runner exposes quota exhaustion without wasting retries", asy
   const record = await response.json();
   assert.equal(record.jobs[0].status, "failed");
   assert.equal(record.jobs[0].attempts, 1);
-  assert.match(record.jobs[0].error, /cota do provedor/i);
+  assert.match(record.jobs[0].error, /cota.*ausência de motor alternativo/i);
   assert.match(record.jobs[0].error, /Daily free allocation exhausted/i);
   assert.equal(attempts, 1);
 });
@@ -2189,8 +2190,215 @@ test("universal command explains exhausted free Workers AI allocation", async ()
     headers: { origin: "https://nash.example", cookie, "content-type": "application/json" },
     body: JSON.stringify({ command: "Olá, NASH!" }),
   }), quotaEnv);
-  assert.equal(response.status, 502);
+  assert.equal(response.status, 503);
   const data = await response.json();
   assert.match(data.error, /cota diária gratuita/i);
 });
 
+
+
+test("chat automatically falls back to the free OpenRouter route when Workers AI daily quota is exhausted", async () => {
+  const fallbackEnv = {
+    ...env,
+    OPENROUTER_API_KEY: "test-openrouter-key",
+    AI: { async run() {
+      throw new Error("4006: you have used up your daily free allocation of 10,000 neurons");
+    } },
+  };
+  const cookie = await login(fallbackEnv);
+  const originalFetch = globalThis.fetch;
+  let requestDetails;
+  globalThis.fetch = async (url, init) => {
+    requestDetails = { url: String(url), headers: init.headers, body: JSON.parse(init.body) };
+    return new Response(JSON.stringify({
+      choices: [{ message: { content: "Resposta entregue pelo motor alternativo gratuito." } }],
+    }), { status: 200, headers: { "content-type": "application/json" } });
+  };
+  try {
+    const response = await worker.fetch(req("/api/chat", {
+      method: "POST",
+      headers: { origin: "https://nash.example", cookie, "content-type": "application/json" },
+      body: JSON.stringify({ messages, provider: "cloudflare" }),
+    }), fallbackEnv);
+    assert.equal(response.status, 200);
+    const data = await response.json();
+    assert.equal(data.provider, "openrouter");
+    assert.equal(data.model, "openrouter/free");
+    assert.equal(data.fallback.reason, "daily_quota");
+    assert.equal(data.reply, "Resposta entregue pelo motor alternativo gratuito.");
+    assert.equal(requestDetails.url, "https://openrouter.ai/api/v1/chat/completions");
+    assert.equal(requestDetails.body.model, "openrouter/free");
+    assert.equal(requestDetails.headers.authorization, "Bearer test-openrouter-key");
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+
+test("chat uses opt-in Groq failover after Workers AI quota exhaustion when OpenRouter is unavailable", async () => {
+  const fallbackEnv = {
+    ...env,
+    GROQ_API_KEY: "test-groq-key",
+    NASH_ALLOW_GROQ_FALLBACK: "true",
+    AI: { async run() {
+      throw new Error("4006: you have used up your daily free allocation of 10,000 neurons");
+    } },
+  };
+  const cookie = await login(fallbackEnv);
+  const originalFetch = globalThis.fetch;
+  let requestDetails;
+  globalThis.fetch = async (url, init) => {
+    requestDetails = { url: String(url), headers: init.headers, body: JSON.parse(init.body) };
+    return new Response(JSON.stringify({
+      choices: [{ message: { content: "Resposta entregue pelo fallback Groq autorizado." } }],
+    }), { status: 200, headers: { "content-type": "application/json" } });
+  };
+  try {
+    const response = await worker.fetch(req("/api/chat", {
+      method: "POST",
+      headers: { origin: "https://nash.example", cookie, "content-type": "application/json" },
+      body: JSON.stringify({ messages, provider: "cloudflare" }),
+    }), fallbackEnv);
+    assert.equal(response.status, 200);
+    const data = await response.json();
+    assert.equal(data.provider, "groq");
+    assert.equal(data.model, "openai/gpt-oss-20b");
+    assert.equal(data.fallback.reason, "daily_quota");
+    assert.equal(data.reply, "Resposta entregue pelo fallback Groq autorizado.");
+    assert.equal(requestDetails.url, "https://api.groq.com/openai/v1/chat/completions");
+    assert.equal(requestDetails.body.model, "openai/gpt-oss-20b");
+    assert.equal(requestDetails.headers.authorization, "Bearer test-groq-key");
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+
+
+test("durable task runner falls back to the free OpenRouter route after Workers AI daily quota exhaustion", async () => {
+  const ai = { async run() {
+    throw new Error("4006: you have used up your daily free allocation of 10,000 neurons");
+  } };
+  const binding = memoryBinding("", { AI: ai, OPENROUTER_API_KEY: "test-openrouter-key" });
+  const taskEnv = { ...env, AI: ai, OPENROUTER_API_KEY: "test-openrouter-key", NASH_MEMORY: binding };
+  const originalFetch = globalThis.fetch;
+  let call;
+  globalThis.fetch = async (url, init) => {
+    call = { url: String(url), headers: init.headers, body: JSON.parse(init.body) };
+    return new Response(JSON.stringify({
+      choices: [{ message: { content: "Plano executado pelo motor alternativo do NASH." } }],
+    }), { status: 200, headers: { "content-type": "application/json" } });
+  };
+  try {
+    const cookie = await login(taskEnv);
+    const created = await worker.fetch(req("/api/jobs", {
+      method: "POST",
+      headers: { origin: "https://nash.example", cookie, "content-type": "application/json" },
+      body: JSON.stringify({ expectedVersion: 0, task: { title: "Fallback test", input: "Prepare a safe task plan." } }),
+    }), taskEnv);
+    assert.equal(created.status, 200);
+    await binding.alarm();
+    const response = await worker.fetch(req("/api/jobs", { headers: { cookie } }), taskEnv);
+    const data = await response.json();
+    assert.equal(data.jobs[0].status, "completed");
+    assert.equal(data.jobs[0].result, "Plano executado pelo motor alternativo do NASH.");
+    assert.equal(call.url, "https://openrouter.ai/api/v1/chat/completions");
+    assert.equal(call.body.model, "openrouter/free");
+    assert.equal(call.headers.authorization, "Bearer test-openrouter-key");
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+
+test("NASH Core creates a truthful plan for a chat request without claiming execution", () => {
+  const plan = buildNashPlan("Olá, NASH!", { AI: { run() {} } });
+  assert.equal(plan.status, "ready");
+  assert.equal(plan.intent, "conversation");
+  assert.equal(plan.route, "/api/chat");
+  assert.equal(plan.steps.at(-1).state, "pending");
+});
+
+test("NASH Core blocks browser control and explains missing capability", () => {
+  const plan = buildNashPlan("Acesse o site e clique em entrar", { AI: { run() {} } });
+  assert.equal(plan.status, "blocked");
+  assert.equal(plan.intent, "browser_control");
+  assert.equal(plan.available, false);
+  assert.equal(plan.steps.find(step => step.id === "execute").state, "blocked");
+});
+
+test("NASH Core requires confirmation for sensitive actions", () => {
+  const plan = buildNashPlan("Apague os arquivos antigos do Drive", {
+    GOOGLE_CLIENT_ID: "configured-client",
+    GOOGLE_CLIENT_SECRET: "configured-secret",
+  });
+  assert.equal(plan.status, "requires_confirmation");
+  assert.equal(plan.requiresConfirmation, true);
+  assert.equal(plan.risk, "review");
+  assert.equal(plan.steps.find(step => step.id === "confirm").state, "requires_confirmation");
+});
+
+test("NASH Core enables durable task execution through configured OpenRouter when Workers AI is absent", () => {
+  const fallbackOnly = buildNashPlan("Crie uma tarefa para revisar o NASH", {
+    NASH_MEMORY: {},
+    OPENROUTER_API_KEY: "configured-key",
+  });
+  assert.equal(fallbackOnly.status, "ready");
+  assert.equal(fallbackOnly.available, true);
+  assert.equal(fallbackOnly.providerFallbackConfigured, true);
+  const available = buildNashPlan("Crie uma tarefa para revisar o NASH", {
+    NASH_MEMORY: {},
+    AI: { run() {} },
+    OPENROUTER_API_KEY: "configured-key",
+  });
+  assert.equal(available.status, "ready");
+  assert.equal(available.execution, "durable_queue");
+});
+
+test("authenticated NASH Core plan endpoint returns a plan without running the command", async () => {
+  const cookie = await login();
+  const response = await worker.fetch(req("/api/core/plan", {
+    method: "POST",
+    headers: { origin: "https://nash.example", cookie, "content-type": "application/json" },
+    body: JSON.stringify({ command: "Acesse o site e clique em entrar" }),
+  }), env);
+  assert.equal(response.status, 200);
+  const plan = await response.json();
+  assert.equal(plan.intent, "browser_control");
+  assert.equal(plan.status, "blocked");
+  assert.equal(plan.available, false);
+});
+
+
+test("NASH Core does not mistake Google API credentials for user OAuth consent", () => {
+  const plan = buildNashPlan("Procure meus e-mails sobre orçamento", {
+    GOOGLE_CLIENT_ID: "configured-client",
+    GOOGLE_CLIENT_SECRET: "configured-secret",
+  });
+  assert.equal(plan.status, "blocked");
+  assert.equal(plan.available, false);
+  assert.equal(plan.requiresAuthorization, true);
+  assert.equal(plan.execution, "user_authorization_required");
+});
+
+test("tool registry exposes executable route contracts and honest availability", async () => {
+  const response = await worker.fetch(req("/api/tools", { headers: { cookie: await login() } }), {
+    ...env,
+    NASH_MEMORY: memoryBinding(),
+  });
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.equal(body.contract, "nash-tool-registry");
+  assert.ok(body.tools.some(tool => tool.id === "image.generate" && tool.endpoint === "/api/compute/execute"));
+  assert.ok(body.tools.some(tool => tool.id === "tasks.manage" && tool.endpoint === "/api/jobs"));
+  assert.ok(body.tools.some(tool => tool.id === "comfyui.generate"));
+  assert.equal(body.counts.total, body.tools.length);
+  assert.equal(body.tools.find(tool => tool.id === "comfyui.generate").availability, "blocked");
+});
+
+test("tool registry rejects unauthenticated access and non-GET methods", async () => {
+  const denied = await worker.fetch(req("/api/tools"), env);
+  assert.equal(denied.status, 401);
+  const wrongMethod = await worker.fetch(req("/api/tools", { method: "POST", headers: { cookie: await login(), origin: "https://nash.example" } }), env);
+  assert.equal(wrongMethod.status, 405);
+});

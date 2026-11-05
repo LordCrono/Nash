@@ -139,12 +139,15 @@ document.addEventListener("DOMContentLoaded", () => {
     realtimeStart.disabled = true;
     if (voiceStatus) voiceStatus.textContent = "Solicitando uma sessão segura de voz ao NASH...";
     try {
-      const tokenResponse = await fetch("/api/voice/realtime-token", {
+      const tokenResponse = await fetch("/api/tools/execute", {
         method: "POST", credentials: "same-origin",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ toolId: "voice.realtime", input: {} }),
       });
-      const tokenData = await tokenResponse.json();
+      const dispatchData = await tokenResponse.json();
       if (tokenResponse.status === 401) { showLogin("Sua sessão expirou. Entre novamente."); return; }
-      if (!tokenResponse.ok) throw new Error(tokenData.error || "Não foi possível preparar a sessão Realtime.");
+      if (!tokenResponse.ok || dispatchData.status !== "completed") throw new Error(dispatchData.error?.message || "Não foi possível preparar a sessão Realtime.");
+      const tokenData = dispatchData.output || {};
       realtimeStream = await navigator.mediaDevices.getUserMedia({ audio: true });
       realtimePeer = new RTCPeerConnection();
       realtimeAudio = document.createElement("audio");
@@ -643,6 +646,8 @@ document.addEventListener("DOMContentLoaded", () => {
       const groups = [
         ["IA e modelos", [
           ["Workers AI / Cloudflare", "Motor principal de conversa e tarefas do NASH.", data.providers?.cloudflare],
+          ["Groq", "Motor externo de inferência; depende de chave e limites da conta.", data.providers?.groq],
+          ["OpenRouter", "Rota gratuita de modelos; sujeita a limite diário.", data.providers?.openrouter],
           ["GPT / OpenAI", "Modelo externo; requer chave de API própria.", data.providers?.openai],
           ["Gemini", "Modelo externo e base para Pesquisa Google.", data.providers?.gemini],
           ["Claude / Anthropic", "Modelo externo; requer chave de API própria.", data.providers?.claude],
@@ -736,6 +741,153 @@ document.addEventListener("DOMContentLoaded", () => {
     }
   }
 
+
+  async function loadToolRegistry() {
+    const status = byId("tool-registry-status");
+    const grid = byId("tool-registry-grid");
+    const count = byId("tool-registry-count");
+    if (!status || !grid) return;
+    status.textContent = "Consultando o registro autenticado de ferramentas...";
+    try {
+      const response = await fetch("/api/tools", { credentials: "same-origin" });
+      const data = await response.json();
+      if (response.status === 401) { showLogin("Sua sessão expirou. Entre novamente."); return; }
+      if (!response.ok) throw new Error(data.error || "Não foi possível consultar as ferramentas.");
+      const table = document.createElement("table");
+      table.className = "capability-table";
+      const head = document.createElement("thead");
+      const headRow = document.createElement("tr");
+      for (const label of ["Ferramenta", "Executor / rota", "Disponibilidade", "Despacho central"]) {
+        const th = document.createElement("th"); th.textContent = label; headRow.append(th);
+      }
+      head.append(headRow); table.append(head);
+      const body = document.createElement("tbody");
+      const labels = {
+        available: "Disponível pela rota",
+        configured_unverified: "Configurada · não verificada",
+        blocked: "Bloqueada / sem dependência",
+      };
+      for (const tool of data.tools || []) {
+        const row = document.createElement("tr");
+        const name = document.createElement("td"); name.textContent = tool.name + " · " + tool.id;
+        const route = document.createElement("td"); route.textContent = tool.executor + " · " + tool.method + " " + tool.endpoint;
+        const stateCell = document.createElement("td");
+        const state = document.createElement("span"); state.className = "capability-state";
+        state.dataset.state = tool.availability === "available" ? "ready" : tool.availability === "blocked" ? "missing" : "unknown";
+        state.textContent = labels[tool.availability] || "Não verificada";
+        stateCell.append(state);
+        const dispatch = document.createElement("td");
+        dispatch.textContent = tool.dispatch === "connected" ? "Conectado · contrato v" + tool.contractVersion : "Ainda não conectado";
+        row.append(name, route, stateCell, dispatch); body.append(row);
+      }
+      table.append(body); grid.replaceChildren(table);
+      const counts = data.counts || {};
+      if (count) count.textContent = (counts.total || 0) + " ferramentas";
+      status.textContent = (counts.available || 0) + " disponíveis pela rota · " +
+        (counts.configuredUnverified || 0) + " configuradas sem validação · " +
+        (counts.blocked || 0) + " bloqueadas. A coluna de despacho mostra quais já usam o executor central.";
+    } catch (error) {
+      status.textContent = error.message || "Falha ao consultar o registro.";
+    }
+  }
+
+  async function loadToolRuns() {
+    const status = byId("tool-runs-status");
+    const list = byId("tool-runs-list");
+    if (!status || !list) return;
+    status.textContent = "Consultando histórico persistente...";
+    try {
+      const response = await fetch("/api/tools/runs", { credentials: "same-origin" });
+      const data = await response.json();
+      if (response.status === 401) { showLogin("Sua sessão expirou. Entre novamente."); return; }
+      if (!response.ok) throw new Error(data.error || "Não foi possível consultar o histórico.");
+      list.replaceChildren();
+      const runs = Array.isArray(data.runs) ? data.runs.slice().reverse() : [];
+      status.textContent = runs.length + " execução(ões) registradas · versão " + (data.version || 0) + ".";
+      for (const run of runs.slice(0, 10)) {
+        const item = document.createElement("article");
+        item.className = "capability-card";
+        const heading = document.createElement("h4");
+        heading.textContent = run.toolId + " · " + (run.status === "running" ? "checkpoint pendente / resultado incerto" : run.status);
+        const time = document.createElement("p");
+        time.textContent = run.timestamps?.completedAt || run.timestamps?.startedAt || "Horário indisponível";
+        const detail = document.createElement("p");
+        detail.textContent = run.status === "running" ? "A execução foi iniciada, mas não há confirmação de término. O NASH não a repetirá automaticamente para evitar duplicar operações." : run.error?.message || (run.output ? JSON.stringify(run.output).slice(0, 500) : "Sem saída.");
+        item.append(heading, time, detail); list.append(item);
+      }
+    } catch (error) {
+      status.textContent = error.message || "Falha ao consultar o histórico.";
+    }
+  }
+
+  async function executeRegisteredTool() {
+    const toolId = byId("tool-execute-select")?.value;
+    const command = byId("tool-execute-command")?.value || "";
+    const uploadFile = byId("tool-execute-file")?.files?.[0] || null;
+    const confirmed = byId("tool-execute-confirm")?.checked === true;
+    const status = byId("tool-execute-status");
+    const output = byId("tool-execute-result");
+    const button = byId("tool-execute-button");
+    if (!toolId || !status || !output || !button) return;
+    const needsText = ["core.plan","image.generate","comfyui.generate","comfyui.status","audio.transcribe","audio.synthesize","video.submit","video.status","video.retrieve","library.read","library.delete","google.gmail.search","google.drive.search","mission.run"].includes(toolId);
+    if (needsText && !command.trim()) { status.textContent = "Preencha os dados necessários para esta ferramenta."; return; }
+    if (["comfyui.generate","audio.transcribe","audio.synthesize","video.submit","library.delete"].includes(toolId) && !confirmed) { status.textContent = "Confirme a operação antes de continuar."; return; }
+    let input = {};
+    if (toolId === "library.upload" && !uploadFile) { status.textContent = "Selecione um arquivo para armazenar na biblioteca."; return; }
+    try {
+      if (toolId === "core.plan") input = { command: command.trim() };
+      else if (toolId === "image.generate") input = { prompt: command.trim(), engine: "auto" };
+      else if (toolId === "comfyui.generate") input = { prompt: command.trim(), confirmed: true };
+      else if (toolId === "comfyui.status" || toolId === "video.status") input = { promptId: command.trim() };
+      else if (toolId === "audio.transcribe") input = { assetId: command.trim(), confirmed: true };
+      else if (toolId === "audio.synthesize") input = { text: command.trim(), voice: "alloy", confirmed: true };
+      else if (toolId === "library.read") input = { assetId: command.trim() };
+      else if (toolId === "library.delete") input = { assetId: command.trim(), confirmed: true };
+      else if (toolId === "google.gmail.search" || toolId === "google.drive.search") input = { query: command.trim() };
+      else if (toolId === "video.submit") input = { workflow: JSON.parse(command), confirmed: true };
+      else if (toolId === "video.retrieve" || toolId === "mission.run") input = JSON.parse(command);
+    } catch { status.textContent = "JSON inválido. Confira a estrutura do workflow, da saída ou da missão."; return; }
+    button.disabled = true;
+    status.textContent = "Executando pelo despachante central...";
+    output.replaceChildren();
+    try {
+      let body;
+      const headers = {};
+      if (toolId === "library.upload") {
+        body = new FormData();
+        body.append("file", uploadFile);
+        body.append("name", uploadFile.name);
+        body.append("mimeType", uploadFile.type);
+        body.append("toolId", toolId);
+      } else {
+        headers["content-type"] = "application/json";
+        body = JSON.stringify({ toolId, input });
+      }
+      const response = await fetch("/api/tools/execute", { method: "POST", credentials: "same-origin", headers, body });
+      const result = await response.json();
+      if (response.status === 401) { showLogin("Sua sessão expirou. Entre novamente."); return; }
+      const printable = { ...result, output: result.output && typeof result.output === "object" ? { ...result.output } : result.output };
+      if (printable.output && typeof printable.output === "object" && typeof printable.output.dataUri === "string") {
+        const uri = printable.output.dataUri;
+        if (uri.startsWith("data:audio/")) { const audio = document.createElement("audio"); audio.controls = true; audio.preload = "none"; audio.src = uri; output.append(audio); }
+        else if (uri.startsWith("data:image/")) { const image = document.createElement("img"); image.src = uri; image.alt = "Mídia gerada pelo NASH"; image.loading = "lazy"; image.className = "tool-generated-image"; output.append(image); }
+        delete printable.output.dataUri; printable.output.artifactDeliveredInResponse = true;
+      }
+      if (printable.output && typeof printable.output === "object" && typeof printable.output.downloadPath === "string") { const link = document.createElement("a"); link.href = printable.output.downloadPath; link.textContent = "Abrir / recuperar arquivo"; link.target = "_blank"; link.rel = "noopener"; output.append(link); }
+      if (printable.output && typeof printable.output === "object" && typeof printable.output.clientSecret === "string") { delete printable.output.clientSecret; printable.output.sessionCredential = "emitida para uso imediato; não exibida nem armazenada no histórico"; }
+      const details = document.createElement("pre"); details.textContent = JSON.stringify(printable, null, 2); output.append(details);
+      if (!response.ok) throw new Error(typeof result.error === "string" ? result.error : result.error?.message || "A execução não foi concluída.");
+      status.textContent = result.status === "completed" ? "Execução concluída. O histórico registra o resultado e metadados." : "Execução não concluída: " + (result.error?.message || result.status);
+      await loadToolRuns();
+    } catch (error) { status.textContent = error.message || "Falha ao executar ferramenta."; }
+    finally { button.disabled = false; }
+  }
+
+  const toolExecuteButton = byId("tool-execute-button");
+  if (toolExecuteButton) toolExecuteButton.addEventListener("click", executeRegisteredTool);
+  const toolRunsRefresh = byId("tool-runs-refresh");
+  if (toolRunsRefresh) toolRunsRefresh.addEventListener("click", loadToolRuns);
+
   const refreshCapabilities = byId("capability-refresh");
   if (refreshCapabilities) refreshCapabilities.addEventListener("click", loadCapabilities);
 
@@ -791,6 +943,8 @@ document.addEventListener("DOMContentLoaded", () => {
     loadMemory();
     loadStudyJournal();
     loadCapabilities();
+    loadToolRegistry();
+    loadToolRuns();
     loadTasks();
   });
 
@@ -1159,7 +1313,7 @@ document.addEventListener("DOMContentLoaded", () => {
           googleSearch: Boolean(googleSearchToggle?.checked),
           ...(providerSelect?.value === "swarm" ? {
             agents: byId("swarm-paid-agents")?.checked
-              ? ["cloudflare", "openai", "claude", "gemini", "deepseek"] : ["cloudflare"],
+              ? ["cloudflare", "openai", "claude", "gemini", "deepseek", "groq", "openrouter"] : ["cloudflare"],
             approveExternalAgents: Boolean(byId("swarm-paid-agents")?.checked),
           } : {}),
         }),
