@@ -825,58 +825,45 @@ document.addEventListener("DOMContentLoaded", () => {
     const output = byId("tool-execute-result");
     const button = byId("tool-execute-button");
     if (!toolId || !status || !output || !button) return;
-    if (["core.plan", "image.generate", "comfyui.generate", "comfyui.status"].includes(toolId) && !command.trim()) {
-      status.textContent = "Escreva um comando ou prompt para executar.";
-      return;
-    }
-    if (toolId === "comfyui.generate" && !confirmed) {
-      status.textContent = "Confirme o uso do endpoint ComfyUI antes de enviar o workflow.";
-      return;
-    }
+    const needsText = ["core.plan","image.generate","comfyui.generate","comfyui.status","audio.transcribe","audio.synthesize","video.submit","video.status","video.retrieve","library.read","library.delete","google.gmail.search","google.drive.search","mission.run"].includes(toolId);
+    if (needsText && !command.trim()) { status.textContent = "Preencha os dados necessários para esta ferramenta."; return; }
+    if (["comfyui.generate","video.submit","library.delete"].includes(toolId) && !confirmed) { status.textContent = "Confirme a operação antes de continuar."; return; }
+    let input = {};
+    try {
+      if (toolId === "core.plan") input = { command: command.trim() };
+      else if (toolId === "image.generate") input = { prompt: command.trim(), engine: "auto" };
+      else if (toolId === "comfyui.generate") input = { prompt: command.trim(), confirmed: true };
+      else if (toolId === "comfyui.status" || toolId === "video.status") input = { promptId: command.trim() };
+      else if (toolId === "audio.transcribe") input = { assetId: command.trim() };
+      else if (toolId === "audio.synthesize") input = { text: command.trim(), voice: "alloy" };
+      else if (toolId === "library.read") input = { assetId: command.trim() };
+      else if (toolId === "library.delete") input = { assetId: command.trim(), confirmed: true };
+      else if (toolId === "google.gmail.search" || toolId === "google.drive.search") input = { query: command.trim() };
+      else if (toolId === "video.submit") input = { workflow: JSON.parse(command), confirmed: true };
+      else if (toolId === "video.retrieve" || toolId === "mission.run") input = JSON.parse(command);
+    } catch { status.textContent = "JSON inválido. Confira a estrutura do workflow, da saída ou da missão."; return; }
     button.disabled = true;
     status.textContent = "Executando pelo despachante central...";
     output.replaceChildren();
-    const input = toolId === "core.plan"
-      ? { command: command.trim() }
-      : toolId === "image.generate"
-        ? { prompt: command.trim(), engine: "auto" }
-        : toolId === "comfyui.generate"
-          ? { prompt: command.trim(), confirmed: true }
-          : toolId === "comfyui.status"
-            ? { promptId: command.trim() }
-            : {};
     try {
-      const response = await fetch("/api/tools/execute", {
-        method: "POST",
-        credentials: "same-origin",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ toolId, input }),
-      });
+      const response = await fetch("/api/tools/execute", { method: "POST", credentials: "same-origin", headers: { "content-type": "application/json" }, body: JSON.stringify({ toolId, input }) });
       const result = await response.json();
       if (response.status === 401) { showLogin("Sua sessão expirou. Entre novamente."); return; }
-      const printable = { ...result };
+      const printable = { ...result, output: result.output && typeof result.output === "object" ? { ...result.output } : result.output };
       if (printable.output && typeof printable.output === "object" && typeof printable.output.dataUri === "string") {
-        const image = document.createElement("img");
-        image.src = printable.output.dataUri;
-        image.alt = "Imagem gerada pelo NASH";
-        image.loading = "lazy";
-        image.className = "tool-generated-image";
-        output.append(image);
-        delete printable.output.dataUri;
+        const uri = printable.output.dataUri;
+        if (uri.startsWith("data:audio/")) { const audio = document.createElement("audio"); audio.controls = true; audio.preload = "none"; audio.src = uri; output.append(audio); }
+        else if (uri.startsWith("data:image/")) { const image = document.createElement("img"); image.src = uri; image.alt = "Mídia gerada pelo NASH"; image.loading = "lazy"; image.className = "tool-generated-image"; output.append(image); }
+        delete printable.output.dataUri; printable.output.artifactDeliveredInResponse = true;
       }
-      const details = document.createElement("pre");
-      details.textContent = JSON.stringify(printable, null, 2);
-      output.append(details);
+      if (printable.output && typeof printable.output === "object" && typeof printable.output.downloadPath === "string") { const link = document.createElement("a"); link.href = printable.output.downloadPath; link.textContent = "Abrir / recuperar arquivo"; link.target = "_blank"; link.rel = "noopener"; output.append(link); }
+      if (printable.output && typeof printable.output === "object" && typeof printable.output.clientSecret === "string") { delete printable.output.clientSecret; printable.output.sessionCredential = "emitida para uso imediato; não exibida nem armazenada no histórico"; }
+      const details = document.createElement("pre"); details.textContent = JSON.stringify(printable, null, 2); output.append(details);
       if (!response.ok) throw new Error(typeof result.error === "string" ? result.error : result.error?.message || "A execução não foi concluída.");
-      status.textContent = result.status === "completed"
-        ? "Execução concluída. O histórico registra o resultado e metadados."
-        : "Execução não concluída: " + (result.error?.message || result.status);
+      status.textContent = result.status === "completed" ? "Execução concluída. O histórico registra o resultado e metadados." : "Execução não concluída: " + (result.error?.message || result.status);
       await loadToolRuns();
-    } catch (error) {
-      status.textContent = error.message || "Falha ao executar ferramenta.";
-    } finally {
-      button.disabled = false;
-    }
+    } catch (error) { status.textContent = error.message || "Falha ao executar ferramenta."; }
+    finally { button.disabled = false; }
   }
 
   const toolExecuteButton = byId("tool-execute-button");
