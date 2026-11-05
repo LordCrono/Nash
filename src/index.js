@@ -1,4 +1,5 @@
 import { buildToolRegistry } from "./tool-registry.js";
+import { dispatchTool } from "./tool-runtime.js";
 import { ASSET_LIMIT_BYTES, listAssets, normalizeAssetMime, readAssetBytes, normalizeAssetName, putAsset, readAsset, removeAsset } from "./assets.js";
 import { buildComfyTxt2ImgWorkflow, getComfyHistory, getComfyHiggsfieldStatus, getComfyOutput, normalizeComfyBase, submitComfyWorkflow } from "./comfyui.js";
 import { inspectRepository, proposeRepositoryChange, proposeFromSnapshot, applyRepositoryProposal, redactSecrets, evaluateStudyReport } from "./evolver.js";
@@ -342,6 +343,46 @@ export default {
       if (!configured(env)) return json({ error: "Autenticação ainda não está configurada neste ambiente." }, 503);
       if (!(await validSession(request, env.NASH_SESSION_SECRET))) return json({ error: "Sessão expirada. Entre novamente." }, 401);
       return json(buildToolRegistry(env));
+    }
+
+    if (url.pathname === "/api/tools/execute" || url.pathname === "/api/tools/runs") {
+      const isExecute = url.pathname === "/api/tools/execute";
+      if (request.method !== (isExecute ? "POST" : "GET")) return json({ error: "Método não permitido." }, 405);
+      if (!configured(env)) return json({ error: "Autenticação ainda não está configurada neste ambiente." }, 503);
+      if (!(await validSession(request, env.NASH_SESSION_SECRET))) return json({ error: "Sessão expirada. Entre novamente." }, 401);
+      if (isExecute && !sameOrigin(request, url)) return json({ error: "Origem não autorizada." }, 403);
+      if (!env.NASH_MEMORY) return json({ error: "O armazenamento persistente de execuções não está configurado; nenhuma ferramenta foi executada." }, 503);
+      try {
+        const stub = await getMemoryStub(env);
+        if (!isExecute) {
+          const response = await stub.fetch("https://nash-memory.internal/tool-runs");
+          const record = await response.json();
+          return json(record, response.status);
+        }
+        if (!env.LOGIN_RATE_LIMITER) return json({ error: "O controle de frequência não está configurado." }, 503);
+        const clientIp = request.headers.get("CF-Connecting-IP") || "unknown";
+        const limit = await env.LOGIN_RATE_LIMITER.limit({ key: "nash-tool-dispatch:" + clientIp });
+        if (!limit.success) return json({ error: "Muitas execuções de ferramentas. Aguarde um minuto." }, 429);
+        const parsed = await readJson(request, 8000);
+        if (parsed.response) return parsed.response;
+        const registry = buildToolRegistry(env);
+        const tool = registry.tools.find(item => item.id === parsed.value?.toolId);
+        if (!tool) return json({ error: "Ferramenta não encontrada no registro." }, 404);
+        if (tool.availability === "blocked") return json({ error: "A ferramenta está bloqueada pela configuração atual.", toolId: tool.id, availability: tool.availability }, 503);
+        const result = await dispatchTool(parsed.value, { env, buildNashPlan, probeComputePlan });
+        const stored = await stub.fetch("https://nash-memory.internal/tool-runs", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ run: result }),
+        });
+        if (!stored.ok) {
+          return json({ ...result, persistence: { saved: false, error: "A execução ocorreu, mas o histórico não confirmou a gravação. Não repita automaticamente." } }, 502);
+        }
+        return json({ ...result, persistence: { saved: true } }, result.status === "failed" ? 502 : result.status === "invalid" ? 400 : 200);
+      } catch (error) {
+        console.error("NASH tool dispatch failed:", error);
+        return json({ error: "Não foi possível concluir o despacho ou registrar seu resultado." }, 502);
+      }
     }
 
     if (url.pathname === "/api/capabilities") {
