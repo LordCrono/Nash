@@ -155,9 +155,22 @@ jobs:
             throw new Error("Capability readiness response is incomplete.");
           }
           if (capabilities.integrations.colabRuntime !== false || capabilities.integrations.comfyui !== false ||
-              capabilities.integrations.imageGeneration !== false || capabilities.integrations.videoGeneration !== false) {
+              capabilities.integrations.imageGeneration !== true || capabilities.integrations.videoGeneration !== false) {
             throw new Error("NASH reported an unimplemented media/runtime integration as available.");
           }
+          const imageGenerationResponse = await fetch(base + "/api/images/generate", {
+            method: "POST",
+            headers: { "content-type": "application/json", origin: base, cookie },
+            body: JSON.stringify({ prompt: "A simple monochrome five-point star icon on a plain background." })
+          });
+          if (!imageGenerationResponse.ok) throw new Error("Real FLUX image generation failed: " + imageGenerationResponse.status);
+          const generatedImage = await imageGenerationResponse.json();
+          if (generatedImage.model !== "@cf/black-forest-labs/flux-1-schnell" ||
+              typeof generatedImage.dataUri !== "string" ||
+              !generatedImage.dataUri.startsWith("data:image/jpeg;base64,")) {
+            throw new Error("FLUX image generation returned an invalid image result.");
+          }
+
           const appResponse = await fetch(base + "/");
           if (!appResponse.ok || !(await appResponse.text()).includes("Central de capacidades")) {
             throw new Error("NASH capability dashboard is not present in the deployed interface.");
@@ -235,5 +248,5 @@ jobs:
           const freshMemory = await freshMemoryResponse.json();
           if (!freshMemory.content.includes(marker)) throw new Error("Memory was not recovered in a separate authenticated session.");
 
-          console.log("NASH Preview smoke test passed: health, AI/auth/memory bindings, PWA shell, login, memory write, and fresh-session recovery.");
+          console.log("NASH Preview smoke test passed: health, AI/auth/memory bindings, PWA shell, login, memory write/recovery, durable task execution, and real FLUX image generation.");
           NODE
