@@ -621,7 +621,11 @@ export class NashMemory {
       if (chatId !== null && !/^[a-f0-9-]{16,64}$/i.test(chatId)) return json({ error: "Identificador de conversa inválido." }, 400);
       if (request.method === "GET" && chatId === null) {
         const index = await this.ctx.storage.get(CHAT_INDEX_KEY) || { chats: [], updatedAt: null };
-        return json({ chats: index.chats || [], updatedAt: index.updatedAt || null });
+        const chats = Array.isArray(index.chats) ? index.chats.filter(item =>
+          isPlainRecord(item) && typeof item.id === "string" && /^[a-f0-9-]{16,64}$/i.test(item.id) &&
+          typeof item.title === "string" && typeof item.updatedAt === "string" &&
+          Number.isSafeInteger(item.messageCount) && item.messageCount >= 0) : [];
+        return json({ chats, updatedAt: index.updatedAt || null });
       }
       if (chatId === null) return json({ error: "Informe o identificador da conversa." }, 400);
       const key = chatRecordKey(chatId);
@@ -630,11 +634,16 @@ export class NashMemory {
         return chat ? json(chat) : json({ error: "Conversa não encontrada." }, 404);
       }
       if (request.method === "DELETE") {
-        await this.ctx.storage.delete(key);
-        const index = await this.ctx.storage.get(CHAT_INDEX_KEY) || { chats: [] };
-        const next = { chats: (index.chats || []).filter(item => item.id !== chatId), updatedAt: new Date().toISOString() };
-        await this.ctx.storage.put(CHAT_INDEX_KEY, next);
-        return json({ deleted: true, chats: next.chats });
+        const outcome = await this.ctx.storage.transaction(async transaction => {
+          const index = await transaction.get(CHAT_INDEX_KEY) || { chats: [] };
+          const currentChats = Array.isArray(index.chats) ? index.chats : [];
+          await transaction.delete(key);
+          const chats = currentChats.filter(item => item?.id !== chatId);
+          const updatedAt = new Date().toISOString();
+          await transaction.put(CHAT_INDEX_KEY, { chats, updatedAt });
+          return chats;
+        });
+        return json({ deleted: true, chats: outcome });
       }
       const length = Number(request.headers.get("content-length") || 0);
       if (!Number.isSafeInteger(length) || length > 900000) return json({ error: "A conversa excede o limite permitido." }, 413);
@@ -657,14 +666,20 @@ export class NashMemory {
         messages.push({ role: item.role, content: item.content.trim() });
       }
       const record = { id: chatId, title: body.title.trim(), messages, updatedAt: new Date().toISOString() };
-      await this.ctx.storage.put(key, record);
-      const index = await this.ctx.storage.get(CHAT_INDEX_KEY) || { chats: [] };
       const metadata = { id: chatId, title: record.title, updatedAt: record.updatedAt, messageCount: messages.length };
-      const chats = [metadata, ...(index.chats || []).filter(item => item.id !== chatId)]
-        .sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt))).slice(0, 60);
-      const retained = new Set(chats.map(item => item.id));
-      await this.ctx.storage.put(CHAT_INDEX_KEY, { chats, updatedAt: record.updatedAt });
-      for (const old of index.chats || []) if (!retained.has(old.id)) await this.ctx.storage.delete(chatRecordKey(old.id));
+      const chats = await this.ctx.storage.transaction(async transaction => {
+        const index = await transaction.get(CHAT_INDEX_KEY) || { chats: [] };
+        const currentChats = Array.isArray(index.chats) ? index.chats : [];
+        const nextChats = [metadata, ...currentChats.filter(item => item?.id !== chatId)]
+          .sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt))).slice(0, 60);
+        const retained = new Set(nextChats.map(item => item.id));
+        await transaction.put(key, record);
+        await transaction.put(CHAT_INDEX_KEY, { chats: nextChats, updatedAt: record.updatedAt });
+        for (const old of currentChats) {
+          if (typeof old?.id === "string" && !retained.has(old.id)) await transaction.delete(chatRecordKey(old.id));
+        }
+        return nextChats;
+      });
       return json(record);
     }
 
