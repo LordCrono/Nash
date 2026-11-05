@@ -388,19 +388,10 @@ document.addEventListener("DOMContentLoaded", () => {
     console.error("NASH: elementos essenciais da interface não encontrados."); return;
   }
   const history = [];
-  const CHAT_STORAGE_KEY = "nash:chat-sessions:v1";
   let chatSessions = [];
   let activeChatId = null;
-  function readChatSessions() {
-    try {
-      const parsed = JSON.parse(localStorage.getItem(CHAT_STORAGE_KEY) || "[]");
-      return Array.isArray(parsed) ? parsed.filter(chat => chat && typeof chat.id === "string" && Array.isArray(chat.messages)) : [];
-    } catch { return []; }
-  }
-  function persistChatSessions() {
-    try { localStorage.setItem(CHAT_STORAGE_KEY, JSON.stringify(chatSessions.slice(-60))); }
-    catch { if (byId("conversation-history-status")) byId("conversation-history-status").textContent = "Armazenamento local cheio. Exporte ou apague conversas antigas."; }
-  }
+  function readChatSessions() { return []; }
+  function persistChatSessions() {}
   async function syncChatToServer(chat) {
     if (!chat) return;
     try {
