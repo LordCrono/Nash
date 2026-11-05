@@ -3,11 +3,15 @@ const TIMEOUT_MS = 8000;
 
 function hostList(value) {
   return new Set((typeof value === "string" ? value : "")
-    .split(",").map(item => item.trim().toLowerCase().replace(/^\*\./, ""))
+    .split(",").map(item => item.trim().toLowerCase())
     .filter(item => item && /^[a-z0-9.-]+$/.test(item)));
 }
 
-function isIPv4(host) { return /^\\d{1,3}(?:\\.\\d{1,3}){3}$/.test(host); }\n\nfunction isPrivateIPv4(host) {
+function isIPv4(host) {
+  return /^\d{1,3}(?:\.\d{1,3}){3}$/.test(host);
+}
+
+function isPrivateIPv4(host) {
   const parts = host.split(".");
   if (parts.length !== 4 || !parts.every(part => /^\d{1,3}$/.test(part) && Number(part) <= 255)) return false;
   const [a, b] = parts.map(Number);
@@ -34,13 +38,12 @@ export function validateNetworkTarget(rawUrl, env = {}) {
 
   const publicHosts = hostList(env.NASH_NETWORK_ALLOWED_HOSTS);
   const privateHosts = hostList(env.NASH_PRIVATE_NETWORK_ALLOWED_HOSTS);
-  if (url.protocol === "https:" && publicHosts.has(host) && !isIPv4(host) && !host.endsWith(".internal") && !host.endsWith(".corp") && !host.endsWith(".lan") && !host.endsWith(".home")) {
+  const privateName = host.endsWith(".internal") || host.endsWith(".corp") || host.endsWith(".lan") || host.endsWith(".home");
+  if (url.protocol === "https:" && publicHosts.has(host) && !isIPv4(host) && !privateName) {
     return { valid: true, scope: "public", url };
   }
-  if (privateHosts.has(host) && isPrivateIPv4(host) && env.NASH_PRIVATE_NETWORK && typeof env.NASH_PRIVATE_NETWORK.fetch === "function") {
-    return { valid: true, scope: "private", url };
-  }
-  if (privateHosts.has(host) && !isPrivateIPv4(host) && env.NASH_PRIVATE_NETWORK && typeof env.NASH_PRIVATE_NETWORK.fetch === "function") {
+  if (privateHosts.has(host) && (isPrivateIPv4(host) || !isIPv4(host)) &&
+      env.NASH_PRIVATE_NETWORK && typeof env.NASH_PRIVATE_NETWORK.fetch === "function") {
     return { valid: true, scope: "private", url };
   }
   return { valid: false, error: "Destino não autorizado. Cadastre o host exato na allowlist correspondente." };
@@ -48,7 +51,7 @@ export function validateNetworkTarget(rawUrl, env = {}) {
 
 async function readBoundedText(response) {
   const type = (response.headers.get("content-type") || "").split(";")[0].trim().toLowerCase();
-  if (!/^(application\/(json|problem\+json|xml)|text\/)/.test(type)) {
+  if (!/^(?:application\/(?:json|problem\+json|xml)|text\/[a-z0-9.+-]+)$/.test(type)) {
     if (response.body) await response.body.cancel();
     throw new Error("CONTENT_TYPE_BLOCKED");
   }
