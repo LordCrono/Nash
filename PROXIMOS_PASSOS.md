@@ -8,7 +8,7 @@
 - Branch da missão atual: `feat/nash-persistent-notifications-v1`.
 - Pull Request: [#48 — Agent Tool Loop](https://github.com/LordCrono/Nash/pull/48), aberto como Draft, base `feat/nash-capability-catalog-delta`/camada anterior de rede autorizada.
 - PR #53 — [Agendamento recorrente durável](https://github.com/LordCrono/Nash/pull/53), Draft, base `feat/nash-agent-tool-loop`.
-- PR #54 — Notificações persistentes (em preparação; manter Draft), base `feat/nash-recurring-scheduler-v2`.
+- PR #56 — [Notificações persistentes](https://github.com/LordCrono/Nash/pull/56), Draft, base `feat/nash-recurring-scheduler-v2`.
 - Nenhum merge em produção foi realizado.
 - Preview isolado Cloudflare publicado e validado por smoke test: https://f974300b-nash.craftg131.workers.dev
 - Workflow Preview: [run 42104586663](https://github.com/LordCrono/Nash/actions/runs/42104586663), `completed / success`.
@@ -57,7 +57,7 @@ Lacunas específicas confirmadas na auditoria (as 28 parciais continuam exigindo
 4. Quando houver provedor autorizado e cota disponível, testar o ciclo completo de agente em runtime, não apenas os mocks.
 5. Validar a interface no navegador e em iPhone/Android.
 6. Atualizar este arquivo e `REGISTRO_SESSOES.md` após cada etapa.
-7. Manter os PRs #48, #53 e #54 em Draft enquanto houver falhas de runtime ou capacidades críticas pendentes. Não mesclar nem publicar em produção sem autorização específica.
+7. Manter os PRs #48, #53 e #56 em Draft enquanto houver falhas de runtime ou capacidades críticas pendentes. Não mesclar nem publicar em produção sem autorização específica.
 
 ## Limites operacionais
 
