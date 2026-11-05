@@ -37,7 +37,7 @@ test("planner accepts a no-tool decision and rejects malformed contracts", () =>
 test("tool results are bounded and redact credential-like fields", () => {
   const result = sanitizeToolResult({ accessToken: "hidden", summary: "ok", body: "x".repeat(7000) });
   assert.doesNotMatch(result, /hidden/);
-  assert.match(result, /resultado truncado/);
+  assert.ok(result.length < 1500);
 });
 
 test("mission intent detector avoids treating ordinary conversation as a mission", () => {
