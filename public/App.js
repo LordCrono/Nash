@@ -607,6 +607,92 @@ document.addEventListener("DOMContentLoaded", () => {
   const historyLoadButton = byId("conversation-history-load");
   if (historyLoadButton) historyLoadButton.addEventListener("click", loadConversationHistory);
 
+  function injectVideoPrompt(value, prompt) {
+    if (typeof value === "string") return value.replaceAll("{{NASH_PROMPT}}", prompt);
+    if (Array.isArray(value)) return value.map(item => injectVideoPrompt(item, prompt));
+    if (value && typeof value === "object") {
+      const result = {};
+      for (const [key, item] of Object.entries(value)) result[key] = injectVideoPrompt(item, prompt);
+      return result;
+    }
+    return value;
+  }
+  const videoWorkflowForm = byId("video-workflow-form");
+  if (videoWorkflowForm) videoWorkflowForm.addEventListener("submit", async event => {
+    event.preventDefault();
+    const file = byId("video-workflow-file")?.files?.[0];
+    const prompt = byId("video-prompt")?.value?.trim() || "";
+    const status = byId("video-status"), resultPanel = byId("video-result"), button = byId("video-run");
+    if (!file || !prompt || !byId("video-approve")?.checked) return;
+    if (file.size > 48000) { status.textContent = "Workflow acima do limite de 48 KB."; return; }
+    button.disabled = true;
+    resultPanel.replaceChildren();
+    status.textContent = "Validando workflow e enviando ao ComfyUI...";
+    try {
+      const parsed = JSON.parse(await file.text());
+      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error("O arquivo não contém um workflow API válido.");
+      const workflow = injectVideoPrompt(parsed, prompt);
+      const submitted = await fetch("/api/comfyui/jobs", {
+        method: "POST", credentials: "same-origin",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ workflow, approveExecution: true }),
+      });
+      const job = await submitted.json();
+      if (submitted.status === 401) { showLogin("Sua sessão expirou. Entre novamente."); return; }
+      if (!submitted.ok) throw new Error(job.error || "Não foi possível enviar o workflow.");
+      status.textContent = "Workflow enviado. Aguardando geração... ID: " + job.promptId;
+      let completed = null;
+      for (let attempt = 0; attempt < 300; attempt += 1) {
+        await new Promise(resolve => setTimeout(resolve, 2000));
+        const poll = await fetch("/api/comfyui/jobs/" + encodeURIComponent(job.promptId), { credentials: "same-origin" });
+        const state = await poll.json();
+        if (!poll.ok) throw new Error(state.error || "Falha ao consultar o workflow.");
+        if (state.state === "failed") throw new Error("O ComfyUI informou falha na geração.");
+        if (Array.isArray(state.outputs) && state.outputs.length) { completed = state; break; }
+        status.textContent = "ComfyUI processando... tentativa " + (attempt + 1) + "/300.";
+      }
+      if (!completed) throw new Error("A geração não terminou dentro de 10 minutos. O job pode continuar no ComfyUI.");
+      let rendered = 0;
+      for (const output of completed.outputs) {
+        const params = new URLSearchParams({ filename: output.filename, subfolder: output.subfolder || "", type: output.type || "output" });
+        const mediaUrl = "/api/comfyui/output?" + params.toString();
+        const mediaResponse = await fetch(mediaUrl, { credentials: "same-origin" });
+        if (!mediaResponse.ok) continue;
+        const blob = await mediaResponse.blob();
+        const objectUrl = URL.createObjectURL(blob);
+        const wrapper = document.createElement("div");
+        wrapper.className = "task-item";
+        let media;
+        if (output.mediaKind === "video" || blob.type.startsWith("video/")) {
+          media = document.createElement("video");
+          media.controls = true;
+          media.playsInline = true;
+        } else if (output.mediaKind === "audio" || blob.type.startsWith("audio/")) {
+          media = document.createElement("audio");
+          media.controls = true;
+        } else {
+          media = document.createElement("img");
+          media.alt = "Resultado gerado pelo workflow NASH";
+          media.loading = "lazy";
+        }
+        media.src = objectUrl;
+        media.style.maxWidth = "100%";
+        media.style.borderRadius = "12px";
+        const download = document.createElement("a");
+        download.href = objectUrl;
+        download.download = output.filename;
+        download.textContent = "Baixar " + output.filename;
+        wrapper.append(media, download);
+        resultPanel.append(wrapper);
+        rendered += 1;
+      }
+      if (!rendered) throw new Error("O workflow terminou, mas não retornou mídias compatíveis para exibição.");
+      status.textContent = "Concluído: " + rendered + " arquivo(s) recuperado(s).";
+    } catch (error) {
+      status.textContent = error.message || "Falha ao executar o workflow de vídeo.";
+    } finally { button.disabled = false; }
+  });
+
   async function loadAssetLibrary(cursor = null, append = false) {
     const status = byId("asset-status"), list = byId("asset-list");
     if (!status || !list) return;
