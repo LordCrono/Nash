@@ -22,12 +22,14 @@ const MAX_TOOL_RUNS = 100;
 const CONVERSATION_PAGE_SIZE = 20;
 const conversationPageKey = index => CONVERSATION_KEY + ":page:" + index;
 const MAX_JOBS = 50;
-const JOB_STATUSES = new Set(["queued", "running", "checkpointed", "retrying", "completed", "failed", "cancelled"]);
+const JOB_STATUSES = new Set(["queued", "running", "checkpointed", "retrying", "blocked", "completed", "failed", "cancelled"]);
+const BLOCKED_RETRY_INTERVAL_MS = 60 * 60 * 1000;
 const JOB_TRANSITIONS = {
   queued: new Set(["running", "cancelled", "failed"]),
-  running: new Set(["checkpointed", "retrying", "completed", "failed", "cancelled"]),
+  running: new Set(["checkpointed", "retrying", "blocked", "completed", "failed", "cancelled"]),
   checkpointed: new Set(["running", "retrying", "cancelled", "failed"]),
-  retrying: new Set(["running", "failed", "cancelled"]),
+  retrying: new Set(["running", "blocked", "failed", "cancelled"]),
+  blocked: new Set(["running", "retrying", "cancelled"]),
   failed: new Set(["retrying", "cancelled"]),
   completed: new Set(),
   cancelled: new Set(),
@@ -158,6 +160,7 @@ export class NashMemory {
     const candidates = [];
     for (const job of jobs.jobs) {
       if (["queued", "retrying", "checkpointed"].includes(job.status)) candidates.push(now + 1000);
+      else if (job.status === "blocked" && Number.isFinite(Date.parse(job.nextAttemptAt))) candidates.push(Date.parse(job.nextAttemptAt));
       else if (job.status === "running" && Number.isFinite(job.leaseUntil)) candidates.push(job.leaseUntil);
     }
     for (const item of schedules.schedules) if (item.enabled && Number.isFinite(Date.parse(item.nextRunAt))) candidates.push(Date.parse(item.nextRunAt));
@@ -170,6 +173,7 @@ export class NashMemory {
     const current = await this.ctx.storage.get(JOBS_KEY) || { jobs: [], version: 0, updatedAt: null };
     const now = Date.now();
     const index = current.jobs.findIndex(job => ["queued", "retrying", "checkpointed"].includes(job.status) ||
+      (job.status === "blocked" && Number.isFinite(Date.parse(job.nextAttemptAt)) && Date.parse(job.nextAttemptAt) <= now) ||
       (job.status === "running" && Number.isFinite(job.leaseUntil) && job.leaseUntil <= now));
     if (index < 0) {
       const active = current.jobs.find(job => job.status === "running" && Number.isFinite(job.leaseUntil));
@@ -186,7 +190,8 @@ export class NashMemory {
       const record = await transaction.get(JOBS_KEY) || { jobs: [], version: 0, updatedAt: null };
       const currentJob = record.jobs.find(item => item.id === job.id);
       const expiredLease = currentJob?.status === "running" && Number.isFinite(currentJob.leaseUntil) && currentJob.leaseUntil <= Date.now();
-      if (!currentJob || (!["queued", "retrying", "checkpointed"].includes(currentJob.status) && !expiredLease)) return null;
+      const dueBlocked = currentJob?.status === "blocked" && Number.isFinite(Date.parse(currentJob.nextAttemptAt)) && Date.parse(currentJob.nextAttemptAt) <= Date.now();
+      if (!currentJob || (!["queued", "retrying", "checkpointed"].includes(currentJob.status) && !expiredLease && !dueBlocked)) return null;
       const jobs = record.jobs.map(item => item.id === job.id ? {
         ...item,
         status: "running",
@@ -299,19 +304,21 @@ export class NashMemory {
         if (!currentJob || currentJob.status !== "running") return null;
         const attempts = (currentJob.attempts || 0) + 1;
         const safeError = redactSecrets(String(error?.message || error || "Falha desconhecida no executor.")).slice(0, 320);
-        const quotaBlocked = /daily free allocation|neurons.*allocation|quota.*exceeded|capacity.*exceeded|reject.*busy|cota diária|no authorized inference fallback|429|rate.?limit/i.test(safeError);
+        const quotaBlocked = /daily free allocation|neurons.*allocation|quota.*exceeded|capacity.*exceeded|reject.*busy|cota diária|no authorized inference fallback|429|rate.?limit|credential|unauthorized|forbidden|401|403|binding unavailable|not configured|não configurad/i.test(safeError);
         const retry = !quotaBlocked && attempts < 3;
+        const nextStatus = quotaBlocked ? "blocked" : retry ? "retrying" : "failed";
         const jobs = record.jobs.map(item => item.id === job.id ? {
           ...item,
-          status: retry ? "retrying" : "failed",
+          status: nextStatus,
           attempts,
           leaseUntil: null,
+          nextAttemptAt: quotaBlocked ? new Date(Date.now() + BLOCKED_RETRY_INTERVAL_MS).toISOString() : null,
           error: quotaBlocked
-            ? "Bloqueado por cota do provedor ou ausência de motor alternativo: " + safeError
+            ? "Bloqueio recuperável; checkpoint preservado e nova verificação agendada: " + safeError
             : retry
               ? "Falha temporária no executor: " + safeError
               : "Executor indisponível após três tentativas: " + safeError,
-          checkpoint: currentJob.checkpoint?.stage === "result_ready" ? currentJob.checkpoint : { stage: retry ? "retry_scheduled" : "failed", attempts, failedAt: new Date().toISOString() },
+          checkpoint: currentJob.checkpoint?.stage === "result_ready" ? currentJob.checkpoint : { stage: quotaBlocked ? "blocked_waiting_dependency" : retry ? "retry_scheduled" : "failed", attempts, failedAt: new Date().toISOString() },
           updatedAt: new Date().toISOString(),
         } : item);
         const updatedAt = new Date().toISOString();
@@ -325,12 +332,16 @@ export class NashMemory {
           const items = [notification, ...(notificationRecord.items || []).filter(item => item.jobId !== job.id)].slice(0, 100);
           await transaction.put(NOTIFICATIONS_KEY, { items, version: notificationRecord.version + 1, updatedAt });
         }
-        return { retry, attempts };
+        return { retry, blocked: quotaBlocked, attempts };
       });
       console.error("NASH durable task execution failed:", error);
       if (outcome?.retry) {
         const delays = [5000, 30000, 120000];
         await this.ctx.storage.setAlarm(Date.now() + delays[Math.min(outcome.attempts - 1, delays.length - 1)]);
+      } else if (outcome?.blocked) {
+        await this.ctx.storage.setAlarm(Date.now() + BLOCKED_RETRY_INTERVAL_MS);
+      } else {
+        await this.scheduleNextAlarm();
       }
       return;
     }
