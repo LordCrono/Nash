@@ -71,7 +71,7 @@ test("image.generate invokes FLUX and returns a real image payload envelope", as
   const result = await dispatchTool(
     { toolId: "image.generate", input: { prompt: "abstract cover art", engine: "auto" } },
     {
-      env: { AI: { run: async (name, input) => { model = name; assert.equal(input.prompt, "abstract cover art"); return { image: "aGVsbG8=" }; } } },
+      env: { AI: { run: async (name, input) => { model = name; assert.equal(input.prompt, "abstract cover art"); return { image: "/9j/4AAQSkZJRgABAQAAAQABAAD/2Q==" }; } } },
       buildNashPlan: () => ({}),
       probeComputePlan: async () => ({}),
     },
@@ -79,7 +79,41 @@ test("image.generate invokes FLUX and returns a real image payload envelope", as
   assert.equal(result.status, "completed");
   assert.equal(model, "@cf/black-forest-labs/flux-1-schnell");
   assert.equal(result.output.executor, "cloudflare-workers-ai");
-  assert.equal(result.output.dataUri, "data:image/jpeg;base64,aGVsbG8=");
+  assert.equal(result.output.dataUri, "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2Q==");
+});
+
+test("image.generate rejects non-image base64 payloads instead of reporting false success", async () => {
+  const result = await dispatchTool(
+    { toolId: "image.generate", input: { prompt: "abstract cover art", engine: "auto" } },
+    {
+      env: { AI: { run: async () => ({ image: "aGVsbG8=" }) } },
+      buildNashPlan: () => ({}),
+      probeComputePlan: async () => ({}),
+    },
+  );
+  assert.equal(result.status, "failed");
+  assert.equal(result.output, null);
+  assert.equal(result.error.code, "EXECUTOR_FAILED");
+});
+
+test("image.generate detects PNG and WebP signatures instead of forcing JPEG MIME", async () => {
+  const fixtures = [
+    ["image/png", Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0]).toString("base64")],
+    ["image/webp", Buffer.from([0x52, 0x49, 0x46, 0x46, 0, 0, 0, 0, 0x57, 0x45, 0x42, 0x50]).toString("base64")],
+  ];
+  for (const [mimeType, image] of fixtures) {
+    const result = await dispatchTool(
+      { toolId: "image.generate", input: { prompt: "abstract cover art", engine: "auto" } },
+      {
+        env: { AI: { run: async () => ({ image }) } },
+        buildNashPlan: () => ({}),
+        probeComputePlan: async () => ({}),
+      },
+    );
+    assert.equal(result.status, "completed");
+    assert.equal(result.output.mimeType, mimeType);
+    assert.ok(result.output.dataUri.startsWith("data:" + mimeType + ";base64,"));
+  }
 });
 
 test("image.generate falls back from FLUX to a configured ComfyUI executor", async () => {
