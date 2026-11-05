@@ -2138,3 +2138,18 @@ test("universal Gmail command reports missing Google authorization instead of fa
   assert.equal(data.status, "blocked_external");
 });
 
+test("universal command explains exhausted free Workers AI allocation", async () => {
+  const quotaEnv = { ...env, AI: { async run() {
+    throw new Error("4006: you have used up your daily free allocation of 10,000 neurons");
+  } } };
+  const cookie = await login(quotaEnv);
+  const response = await worker.fetch(req("/api/command", {
+    method: "POST",
+    headers: { origin: "https://nash.example", cookie, "content-type": "application/json" },
+    body: JSON.stringify({ command: "Olá, NASH!" }),
+  }), quotaEnv);
+  assert.equal(response.status, 502);
+  const data = await response.json();
+  assert.match(data.error, /cota diária gratuita/i);
+});
+
