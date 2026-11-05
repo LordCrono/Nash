@@ -16,7 +16,7 @@ test("ComfyUI endpoint accepts only public HTTPS origins without embedded creden
   assert.equal(normalizePublicHttpsBase("https://gpu.example.com/comfy/"), "https://gpu.example.com/comfy");
   for (const value of [
     "http://gpu.example.com", "https://localhost:8188", "https://127.0.0.1",
-    "https://10.0.0.2", "https://gpu.local", "https://user:pass@gpu.example.com",
+    "https://10.0.0.2", "https://192.168.1.10", "https://172.16.0.1", "https://gpu.local", "https://user:pass@gpu.example.com",
     "https://gpu.example.com?token=secret", "not a url",
   ]) assert.equal(normalizePublicHttpsBase(value), null);
 });
