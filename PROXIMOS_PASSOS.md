@@ -100,3 +100,23 @@ Próximas prioridades:
 Próximo passo obrigatório: obter uma execução válida de CI/Preview para o commit atual; então verificar se o executor recusa capacidade ocupada rapidamente e se o backup passa por exportação, rejeição de checksum e restauração segura.
 
 Última revisão: 05/11/2026.
+
+
+## Consistência transacional do índice de chats — 05/11/2026
+
+- Gravação do registro individual e atualização do índice agora ocorrem na mesma transação do Durable Object.
+- Exclusão do registro e remoção do índice também ocorrem na mesma transação.
+- A retenção de até 60 conversas remove os registros excedentes dentro da mesma transação que atualiza o índice.
+- A leitura do índice filtra entradas malformadas para não expor metadados inválidos ao cliente.
+- Teste de concorrência adicionado: grava 61 conversas simultaneamente, verifica o limite de 60, confere que cada item listado existe e que cada item removido não existe, e valida consistência após exclusão.
+- Ainda pendente executar a suíte completa e validar no Preview; CI permanece bloqueado por falha de provisionamento de runner, sem etapas executadas.
+
+
+### Recuperação de chats órfãos
+
+- A listagem de conversas reconstrói o índice a partir dos registros individuais persistidos no Durable Object.
+- Registros válidos que ficaram órfãos por interrupções ocorridas antes da correção transacional podem voltar a aparecer na lista.
+- Metadados ausentes, inconsistentes ou malformados são ignorados; os registros individuais não são apagados durante a reconstrução.
+- A reconstrução e a atualização do índice ocorrem em transação, com atualização do timestamp quando o índice muda.
+- Teste adicionado simulando um índice obsoleto e uma conversa órfã; verifica que o chat reaparece e continua legível.
+- Isso melhora a recuperação de dados antigos, mas não substitui o teste de persistência real no Preview nem garante recuperação de dados que nunca chegaram a ser gravados.

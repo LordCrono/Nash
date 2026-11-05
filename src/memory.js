@@ -620,8 +620,39 @@ export class NashMemory {
       const chatId = url.pathname === "/chats" ? null : decodeURIComponent(url.pathname.slice("/chats/".length));
       if (chatId !== null && !/^[a-f0-9-]{16,64}$/i.test(chatId)) return json({ error: "Identificador de conversa inválido." }, 400);
       if (request.method === "GET" && chatId === null) {
-        const index = await this.ctx.storage.get(CHAT_INDEX_KEY) || { chats: [], updatedAt: null };
-        return json({ chats: index.chats || [], updatedAt: index.updatedAt || null });
+        const reconciled = await this.ctx.storage.transaction(async transaction => {
+          const records = await transaction.list({ prefix: "nash:chat:v1:" });
+          const chats = [];
+          for (const [key, record] of records) {
+            const id = key.slice("nash:chat:v1:".length);
+            if (!/^[a-f0-9-]{16,64}$/i.test(id) || !isPlainRecord(record) || record.id !== id ||
+                typeof record.title !== "string" || !record.title.trim() || record.title.length > 48 ||
+                !Array.isArray(record.messages) || record.messages.length > 200 ||
+                !record.messages.every(item => isPlainRecord(item) && ["user", "assistant"].includes(item.role) &&
+                  typeof item.content === "string" && item.content.trim().length > 0 && item.content.length <= 4000) ||
+                typeof record.updatedAt !== "string" || !Number.isFinite(Date.parse(record.updatedAt))) continue;
+            chats.push({
+              id, title: record.title, updatedAt: record.updatedAt, messageCount: record.messages.length,
+            });
+          }
+          chats.sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt));
+          const nextChats = chats.slice(0, 60);
+          const retained = new Set(nextChats.map(chat => chat.id));
+          // Apply the same 60-chat retention rule during index repair. Only valid,
+          // indexed records are eligible for pruning; malformed records are preserved.
+          for (const chat of chats) {
+            if (!retained.has(chat.id)) await transaction.delete(chatRecordKey(chat.id));
+          }
+          const current = await transaction.get(CHAT_INDEX_KEY);
+          const previous = Array.isArray(current?.chats) ? current.chats : [];
+          let updatedAt = current?.updatedAt || null;
+          if (JSON.stringify(previous) !== JSON.stringify(nextChats)) {
+            updatedAt = new Date().toISOString();
+            await transaction.put(CHAT_INDEX_KEY, { chats: nextChats, updatedAt });
+          }
+          return { chats: nextChats, updatedAt };
+        });
+        return json(reconciled);
       }
       if (chatId === null) return json({ error: "Informe o identificador da conversa." }, 400);
       const key = chatRecordKey(chatId);
@@ -630,11 +661,16 @@ export class NashMemory {
         return chat ? json(chat) : json({ error: "Conversa não encontrada." }, 404);
       }
       if (request.method === "DELETE") {
-        await this.ctx.storage.delete(key);
-        const index = await this.ctx.storage.get(CHAT_INDEX_KEY) || { chats: [] };
-        const next = { chats: (index.chats || []).filter(item => item.id !== chatId), updatedAt: new Date().toISOString() };
-        await this.ctx.storage.put(CHAT_INDEX_KEY, next);
-        return json({ deleted: true, chats: next.chats });
+        const outcome = await this.ctx.storage.transaction(async transaction => {
+          const index = await transaction.get(CHAT_INDEX_KEY) || { chats: [] };
+          const currentChats = Array.isArray(index.chats) ? index.chats : [];
+          await transaction.delete(key);
+          const chats = currentChats.filter(item => item?.id !== chatId);
+          const updatedAt = new Date().toISOString();
+          await transaction.put(CHAT_INDEX_KEY, { chats, updatedAt });
+          return chats;
+        });
+        return json({ deleted: true, chats: outcome });
       }
       const length = Number(request.headers.get("content-length") || 0);
       if (!Number.isSafeInteger(length) || length > 900000) return json({ error: "A conversa excede o limite permitido." }, 413);
@@ -657,14 +693,20 @@ export class NashMemory {
         messages.push({ role: item.role, content: item.content.trim() });
       }
       const record = { id: chatId, title: body.title.trim(), messages, updatedAt: new Date().toISOString() };
-      await this.ctx.storage.put(key, record);
-      const index = await this.ctx.storage.get(CHAT_INDEX_KEY) || { chats: [] };
       const metadata = { id: chatId, title: record.title, updatedAt: record.updatedAt, messageCount: messages.length };
-      const chats = [metadata, ...(index.chats || []).filter(item => item.id !== chatId)]
-        .sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt))).slice(0, 60);
-      const retained = new Set(chats.map(item => item.id));
-      await this.ctx.storage.put(CHAT_INDEX_KEY, { chats, updatedAt: record.updatedAt });
-      for (const old of index.chats || []) if (!retained.has(old.id)) await this.ctx.storage.delete(chatRecordKey(old.id));
+      await this.ctx.storage.transaction(async transaction => {
+        const index = await transaction.get(CHAT_INDEX_KEY) || { chats: [] };
+        const currentChats = Array.isArray(index.chats) ? index.chats : [];
+        const nextChats = [metadata, ...currentChats.filter(item => item?.id !== chatId)]
+          .sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt))).slice(0, 60);
+        const retained = new Set(nextChats.map(item => item.id));
+        await transaction.put(key, record);
+        await transaction.put(CHAT_INDEX_KEY, { chats: nextChats, updatedAt: record.updatedAt });
+        for (const old of currentChats) {
+          if (typeof old?.id === "string" && !retained.has(old.id)) await transaction.delete(chatRecordKey(old.id));
+        }
+        return nextChats;
+      });
       return json(record);
     }
 
