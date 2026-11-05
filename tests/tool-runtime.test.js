@@ -382,7 +382,7 @@ test("mission.resume rechecks a pending status step without replaying completed 
   try {
     const result = await dispatchTool(
       { toolId: "mission.resume", input: { runId } },
-      { env, buildNashPlan: () => { buildCalls += 1; return {}; }, probeComputePlan: async () => ({}) },
+      { env, buildNashPlan: () => { buildCalls += 1; return {}; }, probeComputePlan: async () => ({}), createId: () => activeResumeRunId },
     );
     assert.equal(result.status, "pending");
     assert.equal(result.output.resumedFromStep, 1);
@@ -440,6 +440,7 @@ test("mission.resume follows continuation records and preserves progress across 
   const rootRunId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
   const continuationRunId = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
   const secondContinuationRunId = "dddddddd-dddd-4ddd-8ddd-dddddddddddd";
+  const activeResumeRunId = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee";
   const firstPromptId = "12345678-1234-1234-1234-123456789012";
   const secondPromptId = "22345678-1234-1234-1234-123456789012";
   const thirdPromptId = "32345678-1234-1234-1234-123456789012";
@@ -488,6 +489,14 @@ test("mission.resume follows continuation records and preserves progress across 
       { stage: "step_finished", stepIndex: 3, toolId: "comfyui.status", status: "pending" },
     ],
   };
+  const activeResumeRun = {
+    runId: activeResumeRunId,
+    toolId: "mission.resume",
+    status: "running",
+    input: { runId: continuationRunId },
+    timestamps: { startedAt: new Date().toISOString() },
+    checkpoints: [],
+  };
   const env = {
     COMFYUI_BASE_URL: "https://comfy.example.com",
     COMFYUI_API_TOKEN: "0123456789abcdef",
@@ -498,7 +507,7 @@ test("mission.resume follows continuation records and preserves progress across 
           const path = new URL(input).pathname;
           if (path === "/tool-runs/lease" && init.method === "POST") return new Response(JSON.stringify({ claimed: true }), { status: 200, headers: { "content-type": "application/json" } });
           if (path === "/tool-runs/lease" && init.method === "DELETE") return new Response(JSON.stringify({ released: true }), { status: 200, headers: { "content-type": "application/json" } });
-          if (path === "/tool-runs" && !init.method) return new Response(JSON.stringify({ runs: [root, continuation, secondContinuation] }), { status: 200, headers: { "content-type": "application/json" } });
+          if (path === "/tool-runs" && !init.method) return new Response(JSON.stringify({ runs: [root, continuation, secondContinuation, activeResumeRun] }), { status: 200, headers: { "content-type": "application/json" } });
           return new Response("{}", { status: 404 });
         },
       }),
