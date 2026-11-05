@@ -665,12 +665,12 @@ test("logout rejects cross-origin request", async () => {
   const r = await worker.fetch(req("/api/logout", { method: "POST", headers: { origin: "https://evil.example" } }), env);
   assert.equal(r.status, 403);
 });
-test("chat hides upstream AI exception details", async () => {
+test("chat hides upstream AI exception details when all inference routes are unavailable", async () => {
   const failingEnv = { ...env, AI: { async run() { throw new Error("private upstream detail"); } } };
   const r = await worker.fetch(req("/api/chat", { method: "POST", headers: { origin: "https://nash.example", cookie: await login(), "content-type": "application/json" }, body: JSON.stringify({ messages }) }), failingEnv);
-  assert.equal(r.status, 502);
+  assert.equal(r.status, 503);
   const body = await r.json();
-  assert.equal(body.error, "Não foi possível obter uma resposta da IA agora. Verifique a configuração e tente novamente.");
+  assert.equal(body.error, "Nenhum motor de IA disponível conseguiu responder. Verifique os provedores conectados e seus limites.");
   assert.equal(JSON.stringify(body).includes("private upstream detail"), false);
 });
 test("API responses include no-store and basic security headers", async () => {
@@ -1450,7 +1450,7 @@ test("durable task runner exposes quota exhaustion without wasting retries", asy
   const record = await response.json();
   assert.equal(record.jobs[0].status, "failed");
   assert.equal(record.jobs[0].attempts, 1);
-  assert.match(record.jobs[0].error, /cota do provedor/i);
+  assert.match(record.jobs[0].error, /cota do provedor ou ausência de motor alternativo/i);
   assert.match(record.jobs[0].error, /Daily free allocation exhausted/i);
   assert.equal(attempts, 1);
 });
@@ -2190,7 +2190,7 @@ test("universal command explains exhausted free Workers AI allocation", async ()
     headers: { origin: "https://nash.example", cookie, "content-type": "application/json" },
     body: JSON.stringify({ command: "Olá, NASH!" }),
   }), quotaEnv);
-  assert.equal(response.status, 502);
+  assert.equal(response.status, 503);
   const data = await response.json();
   assert.match(data.error, /cota diária gratuita/i);
 });
@@ -2338,13 +2338,13 @@ test("NASH Core requires confirmation for sensitive actions", () => {
   assert.equal(plan.steps.find(step => step.id === "confirm").state, "requires_confirmation");
 });
 
-test("NASH Core does not claim durable task execution when Workers AI is absent, even if OpenRouter is configured", () => {
+test("NASH Core enables durable task execution through configured OpenRouter when Workers AI is absent", () => {
   const fallbackOnly = buildNashPlan("Crie uma tarefa para revisar o NASH", {
     NASH_MEMORY: {},
     OPENROUTER_API_KEY: "configured-key",
   });
-  assert.equal(fallbackOnly.status, "blocked");
-  assert.equal(fallbackOnly.available, false);
+  assert.equal(fallbackOnly.status, "ready");
+  assert.equal(fallbackOnly.available, true);
   assert.equal(fallbackOnly.providerFallbackConfigured, true);
   const available = buildNashPlan("Crie uma tarefa para revisar o NASH", {
     NASH_MEMORY: {},
