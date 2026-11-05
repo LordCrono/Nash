@@ -84,9 +84,13 @@ export function validateToolRequest(value) {
   } else if (value.toolId === "google.gmail.search" || value.toolId === "google.drive.search") {
     if (typeof input.query !== "string" || !input.query.trim() || input.query.length > 300) return { valid: false, error: "A pesquisa Google exige query com até 300 caracteres." };
   } else if (value.toolId === "mission.run") {
-    if (!Array.isArray(input.steps) || input.steps.length < 1 || input.steps.length > 8 || input.steps.some(step => !isRecord(step) || typeof step.toolId !== "string" || !isRecord(step.input || {}))) return { valid: false, error: "mission.run exige de 1 a 8 etapas válidas." };
+    if (Object.keys(input).some(key => key !== "steps") || !Array.isArray(input.steps) || input.steps.length < 1 || input.steps.length > 8 || input.steps.some(step => !isRecord(step) || typeof step.toolId !== "string" || !isRecord(step.input || {}))) return { valid: false, error: "mission.run exige de 1 a 8 etapas válidas." };
     const allowed = new Set(["network.fetch", "core.plan", "delta.plan", "delta.audit", "compute.inspect", "image.generate", "comfyui.generate", "comfyui.status", "voice.realtime", "audio.transcribe", "audio.synthesize", "video.submit", "video.status", "video.retrieve", "library.list", "library.read", "google.status", "google.gmail.search", "google.drive.search"]);
     if (input.steps.some(step => !allowed.has(step.toolId))) return { valid: false, error: "A missão contém uma ferramenta não permitida ou ainda não conectada." };
+  } else if (value.toolId === "mission.resume") {
+    if (Object.keys(input).some(key => key !== "runId") || typeof input.runId !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(input.runId)) {
+      return { valid: false, error: "mission.resume exige o ID válido de uma missão anterior." };
+    }
   } else if (value.toolId === "image.generate" || value.toolId === "comfyui.generate") {
     if (typeof input.prompt !== "string" || !input.prompt.trim() || input.prompt.length > 2048) {
       return { valid: false, error: "A ferramenta criativa exige prompt com até 2.048 caracteres." };
@@ -211,6 +215,33 @@ export async function dispatchTool(request, { env, buildNashPlan, probeComputePl
         }
       }
       if (!output) output = { completed: true, steps: results };
+    } else if (validation.toolId === "mission.resume") {
+      if (!env.NASH_MEMORY || typeof env.NASH_MEMORY.get !== "function") throw new Error("Memória persistente indisponível; retomada bloqueada.");
+      const memoryStub = env.NASH_MEMORY.get(env.NASH_MEMORY.idFromName("nash-owner-memory"));
+      const historyResponse = await memoryStub.fetch("https://nash-memory.internal/tool-runs");
+      if (!historyResponse.ok) throw new Error("Não foi possível consultar o histórico de missões.");
+      const history = await historyResponse.json();
+      const previous = history.runs?.find(item => item.runId === validation.input.runId);
+      if (!previous || previous.toolId !== "mission.run") throw new Error("A missão original não foi encontrada.");
+      const staleRunning = previous.status === "running" && Date.now() - Date.parse(previous.timestamps?.startedAt || "") > 120000;
+      if (previous.status !== "failed" && !staleRunning) throw new Error("Só é possível retomar uma missão falha ou interrompida há mais de 2 minutos.");
+      const originalSteps = previous.input?.steps;
+      if (!Array.isArray(originalSteps) || !originalSteps.length || originalSteps.length > 3) throw new Error("O registro original não contém uma missão recuperável.");
+      const completed = new Set((previous.checkpoints || [])
+        .filter(item => item.stage === "step_finished" && item.status === "completed")
+        .map(item => item.stepIndex));
+      const nextIndex = originalSteps.findIndex((step, index) => !completed.has(index));
+      if (nextIndex < 0) {
+        output = { completed: true, parentRunId: previous.runId, resumedFromStep: originalSteps.length, message: "Todas as etapas já estavam concluídas." };
+      } else {
+        const remainingSteps = originalSteps.slice(nextIndex);
+        const resumed = await dispatchTool({ toolId: "mission.run", input: { steps: remainingSteps } }, {
+          env, buildNashPlan, probeComputePlan, createId,
+          onCheckpoint: typeof onCheckpoint === "function" ? checkpoint => onCheckpoint({ ...checkpoint, stepIndex: checkpoint.stepIndex + nextIndex, totalSteps: originalSteps.length }) : null,
+        });
+        if (resumed.status !== "completed") dispatchStatus = "failed";
+        output = { parentRunId: previous.runId, resumedFromStep: nextIndex, totalSteps: originalSteps.length, ...resumed };
+      }
     }
     else if (validation.toolId === "image.generate") {
       let fluxImage = null;
