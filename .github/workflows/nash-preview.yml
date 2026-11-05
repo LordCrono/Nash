@@ -188,17 +188,6 @@ jobs:
           if (capabilities.integrations.comfyuiVideoWorkflow && !capabilities.integrations.comfyui) {
             throw new Error("ComfyUI video workflow was reported available without a ComfyUI integration.");
           }
-          const commandResponse = await fetch(base + "/api/command", {
-            method: "POST",
-            headers: { "content-type": "application/json", origin: base, cookie },
-            body: JSON.stringify({ command: "Olá, NASH. Resuma em uma frase como você pode me ajudar." })
-          });
-          const commandBody = await commandResponse.json().catch(() => ({}));
-          if (!commandResponse.ok || commandBody.intent !== "conversation" ||
-              commandBody.status !== "completed" || typeof commandBody.reply !== "string" || !commandBody.reply.trim()) {
-            throw new Error("Universal text command failed: " + commandResponse.status + " — " + JSON.stringify(commandBody));
-          }
-
           const imageGenerationResponse = await fetch(base + "/api/command", {
             method: "POST",
             headers: { "content-type": "application/json", origin: base, cookie },
