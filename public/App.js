@@ -250,16 +250,25 @@ document.addEventListener("DOMContentLoaded", () => {
     let imageBlob;
     let modelLabel;
     try {
-      if (engine === "comfyui") {
-        status.textContent = "Enviando workflow ao ComfyUI…";
-        const submitted = await fetch("/api/comfyui/generate", {
+      if (engine === "comfyui" || engine === "auto") {
+        status.textContent = engine === "auto" ? "NASH Compute Manager selecionando o melhor executor…" : "Enviando workflow ao ComfyUI…";
+        const endpoint = engine === "auto" ? "/api/compute/execute" : "/api/comfyui/generate";
+        const payload = engine === "auto" ? { type: "image", engine: "auto", prompt } : { prompt };
+        const submitted = await fetch(endpoint, {
           method: "POST", credentials: "same-origin",
           headers: { "content-type": "application/json" },
-          body: JSON.stringify({ prompt }),
+          body: JSON.stringify(payload),
         });
         const job = await submitted.json();
         if (submitted.status === 401) { showLogin("Sua sessão expirou. Entre novamente."); return; }
-        if (!submitted.ok) throw new Error(job.error || "Não foi possível iniciar o ComfyUI.");
+        if (!submitted.ok) throw new Error(job.error || "Não foi possível iniciar o executor de imagem.");
+        if (typeof job.dataUri === "string" && job.dataUri.startsWith("data:image/jpeg;base64,")) {
+          const imageResponse = await fetch(job.dataUri);
+          if (!imageResponse.ok) throw new Error("Não foi possível preparar a imagem do executor automático.");
+          imageBlob = await imageResponse.blob();
+          modelLabel = job.executor === "cloudflare-workers-ai" ? "FLUX.1 schnell (NASH Compute Manager)" : "NASH Compute Manager";
+          if (job.fallback) modelLabel += " · fallback automático";
+        } else {
         let output = null;
         for (let attempt = 0; attempt < 90; attempt += 1) {
           await new Promise(resolve => window.setTimeout(resolve, 2000));
@@ -283,7 +292,8 @@ document.addEventListener("DOMContentLoaded", () => {
           throw new Error(failure.error || "Não foi possível recuperar a imagem do ComfyUI.");
         }
         imageBlob = await outputResponse.blob();
-        modelLabel = "ComfyUI";
+        modelLabel = engine === "auto" ? "ComfyUI (NASH Compute Manager)" : "ComfyUI";
+        }
       } else {
         status.textContent = "O NASH está criando sua imagem com FLUX.1 schnell…";
         const response = await fetch("/api/images/generate", {
