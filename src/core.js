@@ -22,7 +22,7 @@ export function buildNashPlan(command, env = {}) {
   const intent = classified.intent;
   const capability = getCommandCapability(intent, env);
   const hasOpenRouter = configured(env, "OPENROUTER_API_KEY");
-  const hasExternalChat = ["OPENAI_API_KEY", "ANTHROPIC_API_KEY", "GEMINI_API_KEY", "DEEPSEEK_API_KEY", "OPENROUTER_API_KEY"]
+  const hasExternalChat = ["OPENAI_API_KEY", "ANTHROPIC_API_KEY", "GEMINI_API_KEY", "DEEPSEEK_API_KEY", "GROQ_API_KEY", "OPENROUTER_API_KEY"]
     .some(key => configured(env, key));
   let available = capability.available;
   let route = capability.route;
@@ -33,7 +33,7 @@ export function buildNashPlan(command, env = {}) {
     route = "/api/chat";
     execution = available ? "chat" : "blocked";
   } else if (intent === "task_management") {
-    available = Boolean(env.NASH_MEMORY && env.AI);
+    available = Boolean(env.NASH_MEMORY && (env.AI || hasExternalChat));
     route = "/api/jobs";
     execution = available ? "durable_queue" : "blocked";
   } else if (intent === "image_generation") {
