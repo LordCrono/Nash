@@ -160,3 +160,33 @@ Este documento mantém o histórico cronológico do desenvolvimento do NASH. Reg
 4. Testar interface e fluxo real em dispositivos.
 5. Manter produção protegida até revisão final.
 
+
+
+---
+
+## Sessão 007 — Agendamento recorrente com fila durável
+
+**Data:** 05/11/2026
+
+**Objetivo:** implementar a capacidade de agendar tarefas recorrentes sem criar execução ilimitada ou contornar cotas dos provedores.
+
+**Implementações**
+- Criado endpoint autenticado `/api/schedules` para listar, criar e desativar agendamentos.
+- Persistidos os agendamentos no Durable Object `NASH_MEMORY`.
+- Integrado o disparo por Durable Object Alarm à fila de tarefas já existente.
+- Criada a ferramenta de agente `schedules.manage`, com ações `list`, `create` e `disable`.
+- Limitados intervalos a 15 minutos–30 dias, 25 agendas ativas e fila existente de 50 tarefas.
+- Adicionado controle de versão otimista, validação de conteúdo e bloqueio de credenciais.
+- Definido comportamento de pular ocorrências perdidas, evitando rajadas de execução após indisponibilidade.
+- Adicionados testes de API, autenticação, intervalos, execução do agendamento e validação do agente.
+- Atualizado o catálogo para registrar evidência da capacidade `memory-autonomy.11`, sem declará-la validada em runtime.
+
+**Limitações**
+- A execução depende de provedor de IA configurado e cota disponível.
+- Notificações persistentes são uma capacidade separada e continuam pendentes.
+- CI: 332/332 testes aprovados. Preview isolado publicado e smoke test passou, validando catálogo, registro da ferramenta e criação/listagem/desativação de agendamento. O disparo real do alarme após 15 minutos ainda não foi aguardado/testado. URL: https://f974300b-nash.craftg131.workers.dev. Workflow Preview 42104586663 concluído com sucesso.
+
+**Situação ao final**
+- Implementação e testes adicionados na branch `feat/nash-recurring-scheduler-v2`, baseada na linha de desenvolvimento do PR #48.
+- Nenhum merge em produção ou deploy de produção realizado.
+- Capacidade 11 passa para `implemented_awaiting_runtime_validation` somente após CI confirmar os testes; runtime ainda pendente.

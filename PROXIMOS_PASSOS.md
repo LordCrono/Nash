@@ -3,12 +3,14 @@
 ## Estado confirmado em 05/11/2026
 
 - Repositório: `LordCrono/Nash`.
-- Branch atual de trabalho: `feat/nash-agent-tool-loop`.
+- Branch de integração: `feat/nash-agent-tool-loop`.
+- Branch da missão atual: `feat/nash-recurring-scheduler-v2`.
 - Pull Request: [#48 — Agent Tool Loop](https://github.com/LordCrono/Nash/pull/48), aberto como Draft, base `feat/nash-capability-catalog-delta`/camada anterior de rede autorizada.
+- PR #53 — [Agendamento recorrente durável](https://github.com/LordCrono/Nash/pull/53), Draft, base `feat/nash-agent-tool-loop`.
 - Nenhum merge em produção foi realizado.
-- Preview isolado Cloudflare publicado e validado por smoke test: https://7f5e7e9c-nash.craftg131.workers.dev
-- Workflow Preview: [run 42100836608](https://github.com/LordCrono/Nash/actions/runs/42100836608), `completed / success`.
-- Suíte automatizada: **322 testes, 322 aprovados, 0 falhas** no commit `c0dbf946c271f4a488992a8a72b3a7306fe5a7d7`.
+- Preview isolado Cloudflare publicado e validado por smoke test: https://f974300b-nash.craftg131.workers.dev
+- Workflow Preview: [run 42104586663](https://github.com/LordCrono/Nash/actions/runs/42104586663), `completed / success`.
+- Suíte automatizada: **332 testes, 332 aprovados, 0 falhas** no commit `c0dbf946c271f4a488992a8a72b3a7306fe5a7d7`.
 - Workflows `NASH Agent Tool Loop Tests` e `NASH Pull Request Validation`: sucesso.
 - O Preview validou health, autenticação, PWA, memória persistente entre sessões, catálogo com 79 capacidades, registro de ferramentas, rede HTTPS pública autorizada, Compute Manager, fila durável e R2 quando configurado.
 - A validação real de FLUX, SWARM e execução de tarefas foi bloqueada por cotas/ausência de provedores externos configurados. Não contornar cotas.
@@ -28,32 +30,33 @@
 
 ## Auditoria honesta das 79 capacidades
 
-- **44/79** com código e testes automatizados associados: `implemented_awaiting_runtime_validation`.
-- **25/79** com implementação parcial: `in_development`.
-- **10/79** ainda sem evidência suficiente: `needs_audit`.
+- **45/79** com código e testes automatizados associados: `implemented_awaiting_runtime_validation`.
+- **28/79** com implementação parcial: `in_development`.
+- **6/79** auditadas e ainda não implementadas: `not_implemented`.
+- **0/79** sem auditoria pendente: `needs_audit`.
 - **0/79** marcadas como runtime totalmente validado no catálogo. O smoke test do Preview valida apenas os fluxos que executa explicitamente.
 
-Os 10 IDs que ainda exigem auditoria/implementação são:
-- `memory-autonomy.11` — agendamento recorrente.
-- `memory-autonomy.12` — notificações e alertas persistentes.
-- `development.11` — execução sandbox.
-- `compute.03` — integração operacional com Google Colab.
-- `compute.08` — backup e restauração.
-- `network-integrations.04` — execução de tarefas em sites.
-- `files-productivity.05` — análise de PDFs.
-- `files-productivity.07` — análise de imagens/projetos.
-- `control-automation.01` — controle de navegador.
-- `control-automation.02` — controle autorizado de sistema/aplicativos.
+Lacunas específicas confirmadas na auditoria (as 28 parciais continuam exigindo conclusão):
+
+- `memory-autonomy.12` — notificações e alertas persistentes (**não implementada**).
+- `development.11` — execução sandbox (**não implementada**).
+- `compute.08` — backup e restauração (**não implementada**).
+- `network-integrations.04` — execução de tarefas em sites (**não implementada**).
+- `control-automation.01` — controle de navegador (**não implementada**).
+- `control-automation.02` — controle autorizado de sistema/aplicativos (**não implementada**).
+- `compute.03` — integração operacional com Google Colab (**parcial**).
+- `files-productivity.05` — análise de PDFs (**parcial**).
+- `files-productivity.07` — análise de imagens/projetos (**parcial**).
 
 ## Próximos passos técnicos
 
-1. Auditar cada uma das 10 capacidades acima no código e nos bindings existentes; implementar somente quando houver caminho real, seguro e testável.
-2. Completar as 25 capacidades parciais com ferramentas executáveis, tratamento de erros e testes.
-3. Revalidar as 44 capacidades com evidência de runtime no Preview, separando indisponibilidade por quota de defeito de implementação.
+1. Implementar as 6 capacidades auditadas como ausentes, começando pelas que têm caminho seguro e viável; concluir as 28 capacidades parciais.
+2. Completar as 28 capacidades parciais com ferramentas executáveis, tratamento de erros e testes.
+3. Revalidar as 45 capacidades com evidência de runtime no Preview, separando indisponibilidade por quota de defeito de implementação.
 4. Quando houver provedor autorizado e cota disponível, testar o ciclo completo de agente em runtime, não apenas os mocks.
 5. Validar a interface no navegador e em iPhone/Android.
 6. Atualizar este arquivo e `REGISTRO_SESSOES.md` após cada etapa.
-7. Manter o PR #48 Draft enquanto houver falhas de runtime ou capacidades críticas pendentes. Não mesclar nem publicar em produção sem autorização específica.
+7. Manter os PRs #48 e #53 em Draft enquanto houver falhas de runtime ou capacidades críticas pendentes. Não mesclar nem publicar em produção sem autorização específica.
 
 ## Limites operacionais
 
@@ -61,6 +64,27 @@ Os 10 IDs que ainda exigem auditoria/implementação são:
 - Não presumir acesso ao Colab, navegador ou sistema operacional sem integração e permissões reais.
 - Não marcar capacidade como concluída apenas por existir no catálogo, prompt ou interface.
 - Não declarar NASH finalizado enquanto o ciclo missão -> escolha de ferramenta -> execução -> verificação -> entrega não estiver validado em ambiente real e as capacidades prometidas não tiverem estado honesto.
-- O assistente não continua executando em segundo plano depois que a sessão de trabalho termina; retomar a partir deste checkpoint.
+- A fila durável e os agendamentos podem disparar tarefas após o fechamento da sessão, via Durable Object Alarm. Isso não é execução contínua ilimitada: depende do ambiente Cloudflare, da configuração e de um provedor autorizado; o disparo temporal recorrente ainda aguarda validação.
 
 Última revisão: 05/11/2026.
+
+
+## Atualização de 05/11/2026 — Agendamento recorrente
+
+- Implementação adicionada na branch `feat/nash-recurring-scheduler-v2`, derivada da linha do PR #48.
+- Endpoint autenticado `/api/schedules` e ferramenta de agente `schedules.manage`.
+- Agendamentos persistidos no Durable Object; alarmes inserem ocorrências na fila durável existente.
+- Limites: 15 minutos–30 dias por intervalo, 25 agendas ativas, 50 tarefas na fila.
+- A capacidade `memory-autonomy.11` tem código e testes associados; Preview validou criação/listagem/desativação da agenda. O disparo real do alarme e a execução recorrente após o intervalo ainda aguardam validação.
+- Notificações persistentes continuam pendentes e não fazem parte desta entrega.
+- O PR desta implementação permanece Draft até revisão e validação temporal do alarme.
+
+
+## Reconciliação do catálogo v2 — 05/11/2026
+
+A auditoria mais recente classificou todos os 79 itens: 45 com código/testes associados, 28 parciais, 6 explicitamente não implementados e 0 sem auditoria. A nova implementação de agendamentos recorrentes eleva `memory-autonomy.11` de parcial para implementada com testes associados. Isso não equivale a validação completa em runtime.
+
+- CI da implementação recorrente: 332/332 testes aprovados.
+- Preview isolado: smoke test validou criação, listagem e desativação de agendamentos e registro da ferramenta `schedules.manage`.
+- O alarme real após o intervalo mínimo ainda não foi aguardado; permanece pendente a validação temporal.
+- FLUX, SWARM e execução de tarefas foram bloqueados por cota diária no Preview; nenhuma cota foi contornada.
