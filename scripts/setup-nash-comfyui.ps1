@@ -12,7 +12,7 @@ if (-not $GitCmd) { throw "Git não encontrado. Instale Git for Windows e execut
 $Python = $PythonCmd.Source
 $Git = $GitCmd.Source
 $PythonVersion = & $Python -c "import sys; print(f'{sys.version_info.major}.{sys.version_info.minor}')"
-if ($PythonVersion -notmatch '^3\.(11|12|13)
+if ($PythonVersion -notmatch '^3\.(11|12|13)$') { throw "Use Python 3.11, 3.12 ou 3.13. Versão detectada: $PythonVersion" }
 
 if (-not (Test-Path $Comfy)) {
   & $Git clone https://github.com/comfyanonymous/ComfyUI.git $Comfy
