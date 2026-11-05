@@ -6,11 +6,13 @@ on:
       - feat/nash-agent-tool-loop
       - feat/nash-partial-capabilities-repair
       - feat/nash-audit-catalog-79
+      - feat/nash-persistent-notifications-v1
   pull_request:
     branches:
       - feat/nash-79-capability-catalog-delta
       - feat/nash-agent-tool-loop
       - feat/nash-authorized-network-layer-v2
+      - feat/nash-recurring-scheduler-v2
       - main
 
 permissions:
