@@ -528,7 +528,7 @@ export async function proposeFromSnapshot(env, goal, inputFiles) {
     if (checked.proposal.files.some(file => !allowed.has(file.path))) {
       return { error: "A proposta tentou alterar um arquivo fora da allowlist segura.", status: 422 };
     }
-    return { proposal: checked.proposal, model: result.model, provider: result.provider, reviewers: result.reviewers || [], requiresHumanReview: true };
+    return { proposal: checked.proposal, model: result.model, provider: result.provider, reviewers: result.reviewers || [], reviewRoles: result.reviewRoles || [], method: "FORÇA DELTA", methodVersion: FORCE_DELTA_VERSION, requiresHumanReview: true };
   } catch (error) {
     console.error("NASH OIDC evolution generation failed:", error);
     return { error: "Não foi possível gerar a proposta com Workers AI.", status: 502 };
