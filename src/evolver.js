@@ -2,7 +2,7 @@ const REPOSITORY = "LordCrono/Nash";
 const DEFAULT_REF = "feat/nash-multi-model-council";
 const MODEL = "@cf/meta/llama-3.2-3b-instruct";
 const FILES = [
-  "src/index.js", "src/mcp.js", "src/mcp-auth.js", "src/evolver.js", "src/memory.js", "src/control-plane.js",
+  "NASH_MEMORY.md", "docs/33_CAPABILITIES_LIVE_AUDIT.md", "src/index.js", "src/mcp.js", "src/mcp-auth.js", "src/evolver.js", "src/memory.js", "src/control-plane.js",
   "public/App.js", "public/index.html", "public/style.css", "public/manifest.webmanifest", "public/sw.js",
   "wrangler.jsonc", "package.json", "tests/worker.test.js", "tests/mcp.test.js", "tests/pwa.test.js",
   ".github/workflows/nash-preview.yml",
