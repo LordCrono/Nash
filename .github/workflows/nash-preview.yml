@@ -212,8 +212,12 @@ jobs:
             throw new Error("Network configuration returned an invalid safety contract.");
           }
           const toolsResponse = await fetch(base + "/api/tools", { headers: { cookie } });
-          if (!toolsResponse.ok || !(await toolsResponse.json()).tools.some(tool => tool.id === "network.fetch")) {
-            throw new Error("Authorized network fetch is missing from the tool registry.");
+          if (!toolsResponse.ok) throw new Error("Tool registry endpoint failed: " + toolsResponse.status);
+          const toolRegistry = await toolsResponse.json();
+          for (const requiredTool of ["network.fetch", "library.writetext", "library.readtext", "library.converttext", "delta.plan", "delta.audit"]) {
+            if (!toolRegistry.tools.some(tool => tool.id === requiredTool)) {
+              throw new Error("Required NASH execution tool is missing: " + requiredTool);
+            }
           }
 
           const networkRunResponse = await fetch(base + "/api/tools/execute", {
@@ -227,6 +231,14 @@ jobs:
           if (!networkRunResponse.ok || networkRun.status !== "completed" ||
               networkRun.output?.scope !== "public" || fetchedRepo?.full_name !== "LordCrono/Nash") {
             throw new Error("Real allowlisted network fetch failed: " + networkRunResponse.status + " " + JSON.stringify(networkRun.error || networkRun.output));
+          }
+
+          const catalogResponse = await fetch(base + "/api/catalog", { headers: { cookie } });
+          if (!catalogResponse.ok) throw new Error("Capability catalog endpoint failed: " + catalogResponse.status);
+          const catalog = await catalogResponse.json();
+          if (catalog.total !== 79 || catalog.capabilities?.length !== 79 ||
+              !catalog.capabilities.some(item => item.name === "Motor Força Delta")) {
+            throw new Error("NASH official 79-capability catalog is incomplete.");
           }
 
           const capabilitiesResponse = await fetch(base + "/api/capabilities", { headers: { cookie } });
