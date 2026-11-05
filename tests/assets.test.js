@@ -90,3 +90,16 @@ test("ComfyUI image studio is connected to authenticated submit, status and outp
   assert.match(comfySource, /class_type: "SaveImage"/);
   assert.doesNotThrow(() => new Script(app));
 });
+
+
+test("chat synchronization serializes writes and restores remote chats before archive fallback", async () => {
+  const app = await readFile(resolve(root, "public/App.js"), "utf8");
+  assert.doesNotThrow(() => new Script(app));
+  assert.match(app, /const chatSyncQueue = new Map\(\)/);
+  assert.match(app, /previous\.catch\(\(\) => false\)\.then/);
+  assert.match(app, /chatRestorePromise = loadSyncedChats\(\)/);
+  assert.match(app, /await chatRestorePromise/);
+  assert.match(app, /Conversa salva e sincronizada com sua conta/);
+  assert.match(app, /não foi possível confirmar a recuperação remota/);
+  assert.doesNotMatch(app, /seus dados locais foram preservados|seus chats locais continuam preservados/);
+});
