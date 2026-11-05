@@ -81,9 +81,11 @@
           <pre id="evolver-output" class="evolver-output" hidden aria-live="polite"></pre>
         </section>
         <form id="chat-form" class="input-area">
-          <input id="user-input" type="text" placeholder="Escreva sua mensagem..." autocomplete="off" aria-label="Digite sua mensagem" required>
-          <button type="submit" aria-label="Enviar">↑</button>
+          <input id="user-input" type="text" placeholder="Peça qualquer coisa ao NASH..." autocomplete="off" aria-label="Comando geral do NASH" required>
+          <button id="voice-command" type="button" aria-label="Falar com o NASH" title="Comando por voz">🎙</button>
+          <button type="submit" aria-label="Enviar comando">↑</button>
         </form>
+        <p id="voice-status" class="voice-status" aria-live="polite">Comando geral · texto ou voz</p>
         <p class="notice">Conectando ao NASH CORE...</p>
       </section>
       <button id="logout-button" class="logout-button" type="button">Encerrar sessão</button>
