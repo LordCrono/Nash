@@ -634,9 +634,10 @@ document.addEventListener("DOMContentLoaded", () => {
           if (job.fallback) modelLabel += " · fallback automático";
         } else {
         let output = null;
-        for (let attempt = 0; attempt < 90; attempt += 1) {
-          await new Promise(resolve => window.setTimeout(resolve, 2000));
-          status.textContent = "ComfyUI processando a imagem… (" + (attempt + 1) + "/90)";
+        for (let attempt = 0; attempt < 36; attempt += 1) {
+          const waitMs = Math.min(2000 + attempt * 200, 6000);
+          await new Promise(resolve => window.setTimeout(resolve, waitMs));
+          status.textContent = "ComfyUI processando a imagem… (" + (attempt + 1) + "/36)";
           const executorQuery = job.executor === "comfyui-secondary" ? "?executor=secondary" : "";
           const poll = await fetch("/api/comfyui/jobs/" + encodeURIComponent(job.promptId) + executorQuery, { credentials: "same-origin" });
           const state = await poll.json();
@@ -1204,8 +1205,9 @@ document.addEventListener("DOMContentLoaded", () => {
   async function monitorComfyJob(promptId) {
     if (typeof promptId !== "string" || !/^[a-f0-9-]{16,80}$/i.test(promptId)) return;
     if (notice) notice.textContent = "ComfyUI recebeu o workflow. Acompanhando sem bloquear novos comandos…";
-    for (let attempt = 0; attempt < 18; attempt += 1) {
-      await new Promise(resolve => setTimeout(resolve, 2500));
+    for (let attempt = 0; attempt < 12; attempt += 1) {
+      const waitMs = Math.min(2500 + attempt * 500, 8000);
+      await new Promise(resolve => setTimeout(resolve, waitMs));
       try {
         const response = await fetch("/api/comfyui/jobs/" + encodeURIComponent(promptId), {
           credentials: "same-origin", signal: AbortSignal.timeout(8000),
@@ -1302,8 +1304,9 @@ document.addEventListener("DOMContentLoaded", () => {
       if (!submitted.ok) throw new Error(job.error || "Não foi possível enviar o workflow.");
       status.textContent = "Workflow enviado. Aguardando geração... ID: " + job.promptId;
       let completed = null;
-      for (let attempt = 0; attempt < 300; attempt += 1) {
-        await new Promise(resolve => setTimeout(resolve, 2000));
+      for (let attempt = 0; attempt < 90; attempt += 1) {
+        const waitMs = Math.min(2000 + attempt * 120, 8000);
+        await new Promise(resolve => setTimeout(resolve, waitMs));
         const poll = await fetch("/api/comfyui/jobs/" + encodeURIComponent(job.promptId), { credentials: "same-origin" });
         const state = await poll.json();
         if (!poll.ok) throw new Error(state.error || "Falha ao consultar o workflow.");
