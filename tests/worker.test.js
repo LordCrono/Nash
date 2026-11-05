@@ -1350,3 +1350,75 @@ test("Force Delta endpoint rejects invalid methods and oversized or secret-beari
   }), env);
   assert.equal(secret.status, 400);
 });
+
+
+test("Force Delta runs one bounded autonomous cycle and opens a draft PR without merging", async t => {
+  const requests = [];
+  t.mock.method(globalThis, "fetch", async (url, options = {}) => {
+    const parsed = new URL(url);
+    requests.push({ url: parsed.href, method: options.method || "GET" });
+    if (parsed.pathname.includes("/contents/") && (options.method || "GET") === "PUT") {
+      return Response.json({ commit: { sha: "force-delta-commit-123" } });
+    }
+    if (parsed.pathname.includes("/contents/")) {
+      return Response.json({
+        type: "file",
+        encoding: "base64",
+        content: Buffer.from("existing safe repository source").toString("base64"),
+        sha: "force-delta-file-sha",
+      });
+    }
+    if (parsed.pathname.includes("/git/ref/heads/")) {
+      return Response.json({ object: { sha: "force-delta-base-sha" } });
+    }
+    if (parsed.pathname.endsWith("/git/refs") && options.method === "POST") {
+      return Response.json({ ref: "refs/heads/nash/evolution-force-delta" }, { status: 201 });
+    }
+    if (parsed.pathname.endsWith("/pulls") && options.method === "POST") {
+      return Response.json({ number: 88, html_url: "https://github.com/LordCrono/Nash/pull/88" }, { status: 201 });
+    }
+    throw new Error("Unexpected Force Delta request: " + (options.method || "GET") + " " + parsed.href);
+  });
+
+  const proposal = {
+    title: "Documentar próxima etapa",
+    summary: "Proposta pequena gerada pelo método Força Delta.",
+    files: [{
+      path: "docs/FORCA_DELTA.md",
+      reason: "Registrar a próxima melhoria verificável.",
+      content: "# FORÇA DELTA\\n\\nPróxima melhoria documentada.\\n",
+    }],
+  };
+  const forceEnv = {
+    ...env,
+    GITHUB_READ_TOKEN: "test-read-token",
+    GITHUB_EVOLUTION_TOKEN: "test-write-token-with-enough-length",
+    NASH_EVOLVER_REF: "feat/nash-multi-model-council",
+    AI: { async run(model, input) {
+      assert.equal(model, "@cf/meta/llama-3.3-70b-instruct-fp8-fast");
+      assert.deepEqual(input.response_format, { type: "json_object" });
+      assert.match(input.messages[0].content, /FORÇA DELTA/);
+      return { response: JSON.stringify(proposal) };
+    } },
+  };
+  const cookie = await login(forceEnv);
+  const response = await worker.fetch(req("/api/evolution/force-delta", {
+    method: "POST",
+    headers: { origin: "https://nash.example", cookie, "content-type": "application/json" },
+    body: JSON.stringify({ goal: "Avançar na próxima capacidade do NASH" }),
+  }), forceEnv);
+
+  assert.equal(response.status, 200);
+  const result = await response.json();
+  assert.equal(result.method, "FORÇA DELTA");
+  assert.equal(result.methodVersion, "1.0.0");
+  assert.equal(result.status, "draft_pr_created");
+  assert.equal(result.pullRequest.url, "https://github.com/LordCrono/Nash/pull/88");
+  assert.equal(result.commit, "force-delta-commit-123");
+  assert.equal(result.mergePerformed, false);
+  assert.equal(result.productionTouched, false);
+  assert.equal(result.requiresHumanReview, true);
+  assert.equal(result.journal.saved, false);
+  assert.ok(requests.some(item => item.method === "POST" && item.url.endsWith("/pulls")));
+  assert.ok(requests.some(item => item.method === "PUT" && item.url.includes("/contents/docs/FORCA_DELTA.md")));
+});
