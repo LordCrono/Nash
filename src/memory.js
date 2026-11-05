@@ -620,8 +620,31 @@ export class NashMemory {
       const chatId = url.pathname === "/chats" ? null : decodeURIComponent(url.pathname.slice("/chats/".length));
       if (chatId !== null && !/^[a-f0-9-]{16,64}$/i.test(chatId)) return json({ error: "Identificador de conversa inválido." }, 400);
       if (request.method === "GET" && chatId === null) {
-        const index = await this.ctx.storage.get(CHAT_INDEX_KEY) || { chats: [], updatedAt: null };
-        return json({ chats: index.chats || [], updatedAt: index.updatedAt || null });
+        const reconciled = await this.ctx.storage.transaction(async transaction => {
+          const records = await transaction.list({ prefix: "nash:chat:v1:" });
+          const chats = [];
+          for (const [key, record] of records) {
+            const id = key.slice("nash:chat:v1:".length);
+            if (!/^[a-f0-9-]{16,64}$/i.test(id) || !isPlainRecord(record) || record.id !== id ||
+                typeof record.title !== "string" || !record.title.trim() || record.title.length > 48 ||
+                !Array.isArray(record.messages) || record.messages.length > 200 ||
+                !record.messages.every(item => isPlainRecord(item) && ["user", "assistant"].includes(item.role) &&
+                  typeof item.content === "string" && item.content.trim().length > 0 && item.content.length <= 4000) ||
+                typeof record.updatedAt !== "string" || !Number.isFinite(Date.parse(record.updatedAt))) continue;
+            chats.push({
+              id, title: record.title, updatedAt: record.updatedAt, messageCount: record.messages.length,
+            });
+          }
+          chats.sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt));
+          const nextChats = chats.slice(0, 60);
+          const current = await transaction.get(CHAT_INDEX_KEY);
+          const previous = Array.isArray(current?.chats) ? current.chats : [];
+          if (JSON.stringify(previous) !== JSON.stringify(nextChats)) {
+            await transaction.put(CHAT_INDEX_KEY, { chats: nextChats, updatedAt: new Date().toISOString() });
+          }
+          return { chats: nextChats, updatedAt: current?.updatedAt || null };
+        });
+        return json(reconciled);
       }
       if (chatId === null) return json({ error: "Informe o identificador da conversa." }, 400);
       const key = chatRecordKey(chatId);
