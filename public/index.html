@@ -65,6 +65,7 @@
         <label class="provider-label" for="ai-provider">Modelo de inteligência artificial</label>
         <select id="ai-provider" class="provider-select" aria-label="Escolher motor de IA">
           <option value="cloudflare">NASH · Workers AI</option>
+          <option value="swarm">NASH SWARM · Todos os agentes conectados</option>
           <option value="openai">GPT · OpenAI API</option>
           <option value="claude">Claude · Anthropic API</option>
           <option value="gemini">Gemini · Google API</option>
@@ -80,7 +81,7 @@
           </div>
           <p id="capability-status" class="evolver-description" role="status" aria-live="polite">Verificando conexões reais do servidor...</p>
           <div id="capability-grid" class="capability-grid"></div>
-          <p class="evolver-description">Visão geral das funções do NASH. A tabela separa configuração detectada, dependência do navegador e recursos ainda não conectados. Uma chave presente não significa que todo o fluxo externo foi testado.</p><div class="capability-links"><a href="https://higgsfield.ai/" target="_blank" rel="noopener">Abrir Higgsfield ↗</a><span>Higgsfield está disponível externamente; ainda não está conectado à API do NASH.</span></div>
+          <p class="evolver-description">Visão geral das funções do NASH. A tabela separa configuração detectada, dependência do navegador e recursos ainda não conectados. Uma chave presente não significa que todo o fluxo externo foi testado.</p><div class="capability-links"><a id="comfyui-open" href="#" target="_blank" rel="noopener" hidden>Abrir ComfyUI · Higgsfield ↗</a><a href="https://open.higgsfield.ai/" target="_blank" rel="noopener">Abrir API Higgsfield ↗</a><span>O link do ComfyUI aparece quando o endpoint autenticado estiver configurado.</span></div>
         </section>
         <label class="research-toggle" for="google-search">
           <input id="google-search" type="checkbox" disabled>
@@ -173,6 +174,11 @@
           </div>
           <p class="evolver-description">Escreva o que você quer ver ou escolha uma ideia abaixo. O NASH cria a imagem e você pode salvar no seu aparelho. A geração usa a cota de IA da Cloudflare.</p>
           <form id="image-form" class="task-form">
+            <label class="provider-label" for="image-engine">Motor de geração</label>
+            <select id="image-engine" aria-label="Motor de geração">
+              <option value="flux">FLUX.1 schnell · Cloudflare</option>
+              <option value="comfyui">ComfyUI · checkpoint instalado</option>
+            </select>
             <label class="provider-label" for="image-prompt">O que você gostaria de ver?</label>
             <textarea id="image-prompt" rows="4" maxlength="2048" placeholder="Ex.: capa de álbum trap gótico, skatista em rua molhada à noite, estética cinematográfica..." required></textarea>
             <div class="image-examples" aria-label="Ideias para imagens">
@@ -180,7 +186,7 @@
               <button type="button" data-image-prompt="Um castelo mágico em uma floresta iluminada, ilustração de livro infantil.">🏰 Castelo mágico</button>
               <button type="button" data-image-prompt="Um skatista fazendo uma manobra em uma pista futurista, arte cinematográfica.">🛹 Skate futurista</button>
             </div>
-            <div class="image-examples"><button id="image-copy-prompt" type="button">📋 Copiar prompt para ComfyUI</button> <a href="https://github.com/LordCrono/Nash/blob/feat/nash-multi-model-council/colab/NASH_ComfyUI_Colab.ipynb" target="_blank" rel="noopener">Abrir notebook ComfyUI no GitHub</a></div><button id="image-generate" class="evolver-button" type="submit">🎨 Criar imagem</button>
+            <div class="image-examples"><button id="image-copy-prompt" type="button">📋 Copiar prompt para ComfyUI</button> <a href="https://github.com/LordCrono/Nash/blob/integration/nash-iphone-test-v1/colab/NASH_ComfyUI_Colab.ipynb" target="_blank" rel="noopener">Testar Higgsfield no Colab</a> <a href="https://github.com/LordCrono/Nash/blob/integration/nash-iphone-test-v1/docs/HIGGSFIELD_COMFYUI_INTEGRATION.md" target="_blank" rel="noopener">Guia ComfyUI + Higgsfield</a></div><button id="image-generate" class="evolver-button" type="submit">🎨 Criar imagem</button>
           </form>
           <p id="image-status" class="evolver-description" role="status" aria-live="polite">Pronto para criar.</p>
           <figure id="image-result" class="image-result" hidden>

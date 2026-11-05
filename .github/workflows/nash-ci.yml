@@ -9,6 +9,8 @@ on:
       - feat/nash-oidc-evolution
       - feat/nash-multi-model-council
       - feat/nash-interface-capability-table-v1
+      - feat/nash-comfyui-higgsfield-bridge-v1
+      - feat/nash-comfyui-higgsfield-final-v1
       - integration/nash-iphone-test-v1
       - "nash/evolution/**"
   pull_request:
@@ -42,6 +44,12 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 22
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Validate ComfyUI gateway syntax
+        run: python -m py_compile scripts/nash_comfyui_gateway.py
 
       - name: Install dependencies
         run: npm install --no-audit --no-fund
