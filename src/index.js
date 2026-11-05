@@ -1406,8 +1406,10 @@ export default {
           if (typeof generated?.image !== "string" || !generated.image || generated.image.length > 12000000 ||
               !/^[A-Za-z0-9+/]+={0,2}$/.test(generated.image)) return json({ error: "O gerador não retornou uma imagem válida." }, 502);
           return json({ intent: commandIntent, status: "completed", reply: "Imagem gerada com FLUX. Você pode abrir, salvar ou compartilhar o resultado.", model: "@cf/black-forest-labs/flux-1-schnell", mimeType: "image/jpeg", dataUri: "data:image/jpeg;base64," + generated.image });
-        } catch {
-          return json({ error: "A geração FLUX falhou. Tente novamente mais tarde." }, 502);
+        } catch (error) {
+          const diagnostic = redactSecrets(String(error?.message || "Falha desconhecida no modelo de imagem")).slice(0, 300);
+          console.error("NASH universal image command failed:", diagnostic);
+          return json({ error: "A geração FLUX falhou. Tente novamente mais tarde.", diagnostic }, 502);
         }
       }
       if (commandIntent === "task_management") {
