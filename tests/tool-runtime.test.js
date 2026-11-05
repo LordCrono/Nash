@@ -424,3 +424,71 @@ test("mission.resume follows continuation records and preserves progress across 
     globalThis.fetch = originalFetch;
   }
 });
+
+
+test("mission.resume leases prevent two workers from replaying the same pending step", async () => {
+  const originalFetch = globalThis.fetch;
+  const rootRunId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+  const promptId = "12345678-1234-1234-1234-123456789012";
+  const root = {
+    runId: rootRunId,
+    toolId: "mission.run",
+    status: "pending",
+    input: { steps: [{ toolId: "comfyui.status", input: { promptId } }] },
+    timestamps: { startedAt: new Date().toISOString() },
+    checkpoints: [{ stage: "step_finished", stepIndex: 0, toolId: "comfyui.status", status: "pending" }],
+  };
+  let leaseOwner = null;
+  let releases = 0;
+  let signalStarted;
+  const stepStarted = new Promise(resolve => { signalStarted = resolve; });
+  const memoryStub = {
+    async fetch(input, init = {}) {
+      const url = new URL(input);
+      if (url.pathname === "/tool-runs" && !init.method) {
+        return new Response(JSON.stringify({ runs: [root] }), { status: 200, headers: { "content-type": "application/json" } });
+      }
+      if (url.pathname === "/tool-runs/lease" && init.method === "POST") {
+        const body = JSON.parse(init.body);
+        if (leaseOwner) return new Response(JSON.stringify({ claimed: false }), { status: 409, headers: { "content-type": "application/json" } });
+        leaseOwner = body.leaseId;
+        return new Response(JSON.stringify({ claimed: true }), { status: 200, headers: { "content-type": "application/json" } });
+      }
+      if (url.pathname === "/tool-runs/lease" && init.method === "DELETE") {
+        const body = JSON.parse(init.body);
+        if (leaseOwner === body.leaseId) { leaseOwner = null; releases++; return new Response(JSON.stringify({ released: true }), { status: 200 }); }
+        return new Response(JSON.stringify({ released: false }), { status: 200 });
+      }
+      return new Response("{}", { status: 404 });
+    },
+  };
+  const env = {
+    COMFYUI_BASE_URL: "https://comfy.example.com",
+    COMFYUI_API_TOKEN: "0123456789abcdef",
+    NASH_MEMORY: { idFromName: () => "nash-owner-memory", get: () => memoryStub },
+  };
+  globalThis.fetch = async () => {
+    signalStarted();
+    await new Promise(resolve => setTimeout(resolve, 60));
+    return new Response("{}", { status: 200, headers: { "content-type": "application/json" } });
+  };
+  try {
+    const firstPromise = dispatchTool(
+      { toolId: "mission.resume", input: { runId: rootRunId } },
+      { env, buildNashPlan: () => ({}), probeComputePlan: async () => ({}) },
+    );
+    await stepStarted;
+    const second = await dispatchTool(
+      { toolId: "mission.resume", input: { runId: rootRunId } },
+      { env, buildNashPlan: () => ({}), probeComputePlan: async () => ({}) },
+    );
+    assert.equal(second.status, "failed");
+    assert.equal(leaseOwner !== null, true);
+    const first = await firstPromise;
+    assert.equal(first.status, "pending");
+    assert.equal(leaseOwner, null);
+    assert.equal(releases, 1);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
