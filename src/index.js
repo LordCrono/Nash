@@ -508,6 +508,59 @@ export default {
     }
 
 
+    if (url.pathname === "/api/evolution/force-delta/queue") {
+      if (request.method !== "POST") return json({ error: "Método não permitido." }, 405);
+      if (!sameOrigin(request, url)) return json({ error: "Origem não autorizada." }, 403);
+      if (!configured(env)) return json({ error: "Autenticação ainda não está configurada neste ambiente." }, 503);
+      if (!(await validSession(request, env.NASH_SESSION_SECRET))) return json({ error: "Sessão expirada. Entre novamente." }, 401);
+      if (!env.NASH_MEMORY) return json({ error: "A fila persistente do NASH não está configurada neste ambiente." }, 503);
+      if (typeof env.GITHUB_READ_TOKEN !== "string" || env.GITHUB_READ_TOKEN.length < 20 ||
+          typeof env.GITHUB_EVOLUTION_TOKEN !== "string" || env.GITHUB_EVOLUTION_TOKEN.length < 20) {
+        return json({ error: "Configure os tokens server-side GITHUB_READ_TOKEN e GITHUB_EVOLUTION_TOKEN no Preview." }, 503);
+      }
+      const externalAvailable = env.NASH_FORCE_DELTA_EXTERNAL_COUNCIL === "true" &&
+        [env.OPENAI_API_KEY, env.ANTHROPIC_API_KEY, env.GEMINI_API_KEY, env.DEEPSEEK_API_KEY]
+          .some(value => typeof value === "string" && value.length > 10);
+      if ((!env.AI || typeof env.AI.run !== "function") && !externalAvailable) {
+        return json({ error: "Configure Workers AI ou habilite um provedor externo autorizado para o conselho Força Delta." }, 503);
+      }
+      if (!env.LOGIN_RATE_LIMITER) return json({ error: "O controle de frequência não está configurado." }, 503);
+      const parsed = await readJson(request, 2048);
+      if (parsed.response) return parsed.response;
+      const goal = typeof parsed.value?.goal === "string" && parsed.value.goal.trim()
+        ? parsed.value.goal.trim()
+        : "Continue avançando na conclusão das 33 capacidades do NASH. Priorize o bloqueio mais importante que possa ser resolvido com uma mudança pequena, verificável e reversível.";
+      if (goal.length > 500 || redactSecrets(goal) !== goal) {
+        return json({ error: "Missão inválida, muito longa ou com possível credencial." }, 400);
+      }
+      const clientIp = request.headers.get("CF-Connecting-IP") || "unknown";
+      const limit = await env.LOGIN_RATE_LIMITER.limit({ key: "nash-force-delta:" + clientIp });
+      if (!limit.success) return json({ error: "Uma missão Força Delta foi iniciada recentemente. Aguarde um minuto." }, 429);
+      try {
+        const stub = await getMemoryStub(env);
+        const currentResponse = await stub.fetch("https://nash-memory.internal/jobs");
+        const current = await currentResponse.json();
+        const active = (current.jobs || []).find(job =>
+          job.kind === "force_delta" && ["queued", "running", "retrying", "checkpointed"].includes(job.status));
+        if (active) return json({ error: "Já existe uma missão FORÇA DELTA ativa.", jobId: active.id, status: active.status }, 409);
+        const queuedResponse = await stub.fetch("https://nash-memory.internal/jobs", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            expectedVersion: current.version,
+            task: { title: "FORÇA DELTA · " + goal.slice(0, 90), input: goal, kind: "force_delta" },
+          }),
+        });
+        const queued = await queuedResponse.json();
+        if (!queuedResponse.ok) return json(queued, queuedResponse.status);
+        const job = (queued.jobs || []).find(item => item.kind === "force_delta" && item.status === "queued" && item.input === goal);
+        return json({ accepted: true, backgroundExecution: true, job, version: queued.version }, 202);
+      } catch (error) {
+        console.error("NASH Force Delta queue failed:", error);
+        return json({ error: "Não foi possível iniciar a missão persistente FORÇA DELTA." }, 502);
+      }
+    }
+
     if (url.pathname === "/api/evolution/force-delta") {
       if (request.method !== "POST") return json({ error: "Método não permitido." }, 405);
       if (!sameOrigin(request, url)) return json({ error: "Origem não autorizada." }, 403);
