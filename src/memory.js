@@ -14,6 +14,8 @@ const CHAT_INDEX_KEY = "nash:chats:index:v1";
 const chatRecordKey = id => "nash:chat:v1:" + id;
 const GOOGLE_TOKEN_KEY = "nash:google-refresh-token:v1";
 const TOOL_RUNS_KEY = "nash:tool-runs:v1";
+const TOOL_RUN_LEASES_KEY = "nash:tool-run-leases:v1";
+const MAX_TOOL_RUN_LEASE_MS = 5 * 60 * 1000;
 const AUTONOMY_KEY = "nash:background-evolution:v1";
 const AUTONOMY_INTERVAL_MS = 24 * 60 * 60 * 1000;
 const emptyAutonomy = () => ({ enabled: false, intervalMs: AUTONOMY_INTERVAL_MS, version: 0, status: "disabled", nextRunAt: null, lastStartedAt: null, lastCompletedAt: null, lastError: null, lastEvaluation: null });
@@ -418,11 +420,13 @@ export class NashMemory {
     const isChats = url.pathname === "/chats" || url.pathname.startsWith("/chats/");
     const isGoogleToken = url.pathname === "/google-token";
     const isToolRuns = url.pathname === "/tool-runs";
+    const isToolRunLease = url.pathname === "/tool-runs/lease";
     const isAutonomy = url.pathname === "/autonomy";
-    if (url.pathname !== "/memory" && !isBackup && !isStudy && !isJobs && !isSchedules && !isNotifications && !isConversation && !isChats && !isGoogleToken && !isToolRuns && !isAutonomy) return json({ error: "Rota interna não encontrada." }, 404);
+    if (url.pathname !== "/memory" && !isBackup && !isStudy && !isJobs && !isSchedules && !isNotifications && !isConversation && !isChats && !isGoogleToken && !isToolRuns && !isToolRunLease && !isAutonomy) return json({ error: "Rota interna não encontrada." }, 404);
     if (isBackup && !["GET", "POST"].includes(request.method)) return json({ error: "Método não permitido." }, 405);
     if (isStudy && !["GET", "POST", "DELETE"].includes(request.method)) return json({ error: "Método não permitido." }, 405);
     if (isJobs && !["GET", "POST", "PATCH"].includes(request.method)) return json({ error: "Método não permitido." }, 405);
+    if (isToolRunLease && !["POST", "DELETE"].includes(request.method)) return json({ error: "Método não permitido." }, 405);
     if (isSchedules && !["GET", "POST", "PATCH"].includes(request.method)) return json({ error: "Método não permitido." }, 405);
     if (isNotifications && !["GET", "PATCH"].includes(request.method)) return json({ error: "Método não permitido." }, 405);
     if (isToolRuns && !["GET", "POST"].includes(request.method)) return json({ error: "Método não permitido." }, 405);
@@ -768,6 +772,60 @@ export class NashMemory {
         });
         if (outcome.conflict) return json({ error: "O histórico foi atualizado em outra solicitação. Atualize antes de apagar.", version: outcome.version }, 409);
         return json(outcome.record);
+      }
+      if (isToolRunLease) {
+        const length = Number(request.headers.get("content-length") || 0);
+        if (!Number.isSafeInteger(length) || length > 2000) return json({ error: "Solicitação de lease acima do limite." }, 413);
+        const raw = await request.text();
+        if (new TextEncoder().encode(raw).byteLength > 2000) return json({ error: "Solicitação de lease acima do limite." }, 413);
+        let body;
+        try { body = JSON.parse(raw); } catch { return json({ error: "JSON inválido." }, 400); }
+        const allowedKeys = request.method === "POST"
+          ? new Set(["rootRunId", "leaseId", "ttlMs"])
+          : new Set(["rootRunId", "leaseId"]);
+        if (!body || typeof body !== "object" || Array.isArray(body) ||
+            Object.keys(body).some(key => !allowedKeys.has(key)) ||
+            typeof body.rootRunId !== "string" || !/^[a-f0-9-]{16,64}$/i.test(body.rootRunId) ||
+            typeof body.leaseId !== "string" || !/^[a-f0-9-]{16,64}$/i.test(body.leaseId)) {
+          return json({ error: "Identificadores da lease inválidos." }, 400);
+        }
+        if (request.method === "POST") {
+          const ttlMs = body.ttlMs === undefined ? 120000 : body.ttlMs;
+          if (!Number.isSafeInteger(ttlMs) || ttlMs < 30000 || ttlMs > MAX_TOOL_RUN_LEASE_MS) {
+            return json({ error: "Duração da lease fora do intervalo permitido." }, 400);
+          }
+          const now = Date.now();
+          const outcome = await this.ctx.storage.transaction(async transaction => {
+            const current = await transaction.get(TOOL_RUN_LEASES_KEY) || { leases: {}, updatedAt: null };
+            const leases = { ...(current.leases || {}) };
+            for (const [rootRunId, lease] of Object.entries(leases)) {
+              if (!lease || !Number.isFinite(lease.expiresAt) || lease.expiresAt <= now) delete leases[rootRunId];
+            }
+            const existing = leases[body.rootRunId];
+            if (existing && existing.leaseId !== body.leaseId) {
+              return { claimed: false, expiresAt: existing.expiresAt };
+            }
+            const lease = {
+              leaseId: body.leaseId,
+              expiresAt: now + ttlMs,
+              updatedAt: new Date(now).toISOString(),
+            };
+            leases[body.rootRunId] = lease;
+            await transaction.put(TOOL_RUN_LEASES_KEY, { leases, updatedAt: lease.updatedAt });
+            return { claimed: true, lease };
+          });
+          return json(outcome, outcome.claimed ? 200 : 409);
+        }
+        const outcome = await this.ctx.storage.transaction(async transaction => {
+          const current = await transaction.get(TOOL_RUN_LEASES_KEY) || { leases: {}, updatedAt: null };
+          const leases = { ...(current.leases || {}) };
+          const existing = leases[body.rootRunId];
+          if (!existing || existing.leaseId !== body.leaseId) return { released: false };
+          delete leases[body.rootRunId];
+          await transaction.put(TOOL_RUN_LEASES_KEY, { leases, updatedAt: new Date().toISOString() });
+          return { released: true };
+        });
+        return json(outcome);
       }
       if (isToolRuns) {
         if (request.method === "GET") {
