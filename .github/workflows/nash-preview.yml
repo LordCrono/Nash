@@ -204,6 +204,7 @@ jobs:
             headers: { "content-type": "application/json", origin: base, cookie },
             body: JSON.stringify({
               provider: "swarm",
+              agents: ["cloudflare"],
               messages: [{ role: "user", content: "Responda exatamente com este identificador, sem aspas nem explicações: " + swarmMarker }],
             }),
           });
