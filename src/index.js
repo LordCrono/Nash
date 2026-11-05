@@ -238,7 +238,7 @@ async function archiveConversationTurn(env, userMessage, assistantMessage) {
     });
     if (!response.ok) return { state: "unavailable" };
     const record = await response.json();
-    return { state: "saved", version: record.version, messageCount: record.messages.length };
+    return { state: "saved", version: record.version, messageCount: record.messageCount };
   } catch (error) {
     console.error("NASH conversation archive failed:", error);
     return { state: "unavailable" };
