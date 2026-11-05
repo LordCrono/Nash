@@ -17,6 +17,7 @@ on:
       - feat/nash-audit-catalog-79
       - feat/nash-partial-capabilities-repair
       - feat/nash-recurring-scheduler-v2
+      - feat/nash-persistent-notifications-v1
   workflow_dispatch:
 
 permissions:
@@ -219,7 +220,7 @@ jobs:
           const toolsResponse = await fetch(base + "/api/tools", { headers: { cookie } });
           if (!toolsResponse.ok) throw new Error("Tool registry endpoint failed: " + toolsResponse.status);
           const toolRegistry = await toolsResponse.json();
-          for (const requiredTool of ["network.fetch", "library.writetext", "library.readtext", "library.converttext", "delta.plan", "delta.audit", "schedules.manage"]) {
+          for (const requiredTool of ["network.fetch", "library.writetext", "library.readtext", "library.converttext", "delta.plan", "delta.audit", "schedules.manage", "notifications.manage"]) {
             if (!toolRegistry.tools.some(tool => tool.id === requiredTool)) {
               throw new Error("Required NASH execution tool is missing: " + requiredTool);
             }
@@ -236,12 +237,28 @@ jobs:
             throw new Error("Real allowlisted network fetch failed: " + networkRunResponse.status + " " + JSON.stringify(networkRun.error || networkRun.output));
           }
 
+          const notificationList = await fetch(base + "/api/notifications", { headers: { cookie } });
+          if (!notificationList.ok) throw new Error("Persistent notification API failed: " + notificationList.status);
+          const notificationRecord = await notificationList.json();
+          if (!Array.isArray(notificationRecord.notifications) || !Number.isSafeInteger(notificationRecord.unreadCount)) {
+            throw new Error("Persistent notification API returned an invalid record.");
+          }
+          const markNotificationsRead = await fetch(base + "/api/notifications", {
+            method: "PATCH",
+            headers: { "content-type": "application/json", origin: base, cookie },
+            body: JSON.stringify({ expectedVersion: notificationRecord.version, all: true })
+          });
+          if (!markNotificationsRead.ok) throw new Error("Persistent notification read operation failed: " + markNotificationsRead.status);
+          const notificationUpdated = await markNotificationsRead.json();
+          if (notificationUpdated.unreadCount !== 0) throw new Error("Persistent notification read state was not saved.");
+
           const catalogResponse = await fetch(base + "/api/catalog", { headers: { cookie } });
           if (!catalogResponse.ok) throw new Error("Capability catalog endpoint failed: " + catalogResponse.status);
           const catalog = await catalogResponse.json();
           if (catalog.total !== 79 || catalog.capabilities?.length !== 79 ||
               !catalog.capabilities.some(item => item.name === "Motor Força Delta") ||
-              catalog.capabilities.find(item => item.id === "memory-autonomy.11")?.status !== "implemented_awaiting_runtime_validation") {
+              catalog.capabilities.find(item => item.id === "memory-autonomy.11")?.status !== "implemented_awaiting_runtime_validation" ||
+              catalog.capabilities.find(item => item.id === "memory-autonomy.12")?.status !== "implemented_awaiting_runtime_validation") {
             throw new Error("NASH official 79-capability catalog is incomplete.");
           }
 
