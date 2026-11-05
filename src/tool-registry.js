@@ -1,3 +1,5 @@
+import { normalizePublicHttpsBase } from "./compute.js";
+
 const has = (env, key) => typeof env?.[key] === "string" && env[key].trim().length > 0;
 const callable = (value, methods) => Boolean(value && methods.every(method => typeof value[method] === "function"));
 
@@ -5,13 +7,13 @@ export function buildToolRegistry(env = {}) {
   const ai = Boolean(env.AI && typeof env.AI.run === "function");
   const memory = Boolean(env.NASH_MEMORY && typeof env.NASH_MEMORY.get === "function");
   const r2 = callable(env.NASH_R2, ["put", "get", "list", "delete"]);
-  const comfy = has(env, "COMFYUI_BASE_URL") && has(env, "COMFYUI_API_TOKEN") && has(env, "COMFYUI_CHECKPOINT");
+  const comfy = Boolean(normalizePublicHttpsBase(env.COMFYUI_BASE_URL) && typeof env.COMFYUI_API_TOKEN === "string" && env.COMFYUI_API_TOKEN.length >= 16 && has(env, "COMFYUI_CHECKPOINT"));
   const chat = ai || ["OPENROUTER_API_KEY", "GROQ_API_KEY", "GEMINI_API_KEY", "OPENAI_API_KEY", "ANTHROPIC_API_KEY", "DEEPSEEK_API_KEY"].some(key => has(env, key));
   const tools = [
     { id: "chat.reply", name: "Conversa com IA", category: "intelligence", method: "POST", endpoint: "/api/chat", availability: chat ? "available" : "blocked", executor: "inference-router", input: ["messages"], output: ["reply", "provider", "model"] },
     { id: "core.plan", name: "Planejamento de comandos", category: "intelligence", method: "POST", endpoint: "/api/core/plan", availability: true ? "available" : "blocked", executor: "nash-core", input: ["command"], output: ["intent", "steps", "risk"] },
     { id: "tasks.manage", name: "Fila persistente de tarefas", category: "autonomy", method: "GET|POST|PATCH", endpoint: "/api/jobs", availability: memory ? "available" : "blocked", executor: "durable-object", input: ["expectedVersion", "task"], output: ["jobs", "version"] },
-    { id: "image.generate", name: "Geração de imagens", category: "creative", method: "POST", endpoint: "/api/compute/execute", availability: ai || comfy ? "available" : "blocked", executor: "compute-dispatch", input: ["type=image", "engine", "prompt"], output: ["executor", "promptId|dataUri"] },
+    { id: "image.generate", name: "Geração de imagens", category: "creative", method: "POST", endpoint: "/api/compute/execute", availability: ai ? "available" : comfy ? "configured_unverified" : "blocked", executor: "compute-dispatch", input: ["type=image", "engine", "prompt"], output: ["executor", "promptId|dataUri"] },
     { id: "comfyui.generate", name: "Workflow ComfyUI", category: "creative", method: "POST", endpoint: "/api/comfyui/generate", availability: comfy ? "configured_unverified" : "blocked", executor: "comfyui", input: ["prompt"], output: ["promptId", "state"] },
     { id: "compute.inspect", name: "Diagnóstico de executores", category: "operations", method: "GET", endpoint: "/api/compute/plan", availability: "available", executor: "compute-manager", input: [], output: ["executors", "selectedExecutor", "failoverReady"] },
     { id: "assets.manage", name: "Biblioteca de arquivos", category: "storage", method: "GET|POST|DELETE", endpoint: "/api/assets", availability: r2 ? "available" : "blocked", executor: "r2-storage", input: ["name", "file"], output: ["assets", "metadata"] },
