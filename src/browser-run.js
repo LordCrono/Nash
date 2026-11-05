@@ -47,7 +47,7 @@ async function readBoundedText(response) {
     if (response.body) await response.body.cancel();
     throw new Error("BROWSER_RESPONSE_TOO_LARGE");
   }
-  if (!response.body) return "";
+  if (!response.body) return { text: "", contentType };
   const reader = response.body.getReader();
   const decoder = new TextDecoder();
   let total = 0;
@@ -63,7 +63,7 @@ async function readBoundedText(response) {
       }
       text += decoder.decode(value, { stream: true });
     }
-    return text + decoder.decode();
+    return { text: text + decoder.decode(), contentType };
   } finally {
     reader.releaseLock();
   }
@@ -81,13 +81,27 @@ export async function inspectBrowserPage(input, env = {}) {
 
   try {
     const response = await env.BROWSER.quickAction("markdown", {
-      url: target.url.toString(),
+      url: target.url.toString()
     });
     if (!response || !response.ok) {
       if (response?.body) await response.body.cancel();
       return { error: "Browser Run não conseguiu renderizar a página autorizada.", status: response?.status || 502 };
     }
-    const payload = await readBoundedText(response);\n    let markdown = payload.text;\n    if (payload.contentType === "application/json") {\n      try {\n        const parsed = JSON.parse(payload.text);\n        markdown = typeof parsed?.result === "string" ? parsed.result : "";\n      } catch { markdown = ""; }\n    }\n    if (typeof markdown !== "string" || !markdown.trim()) return { error: "A página não retornou conteúdo Markdown válido.", status: 502 };
+
+    const payload = await readBoundedText(response);
+    let markdown = payload.text;
+    if (payload.contentType === "application/json") {
+      try {
+        const parsed = JSON.parse(payload.text);
+        markdown = typeof parsed?.result === "string" ? parsed.result : "";
+      } catch {
+        markdown = "";
+      }
+    }
+    if (typeof markdown !== "string" || !markdown.trim()) {
+      return { error: "A página não retornou conteúdo Markdown válido.", status: 502 };
+    }
+
     const browserMsUsed = Number(response.headers.get("X-Browser-Ms-Used"));
     return {
       url: target.url.toString(),
