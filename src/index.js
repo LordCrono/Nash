@@ -343,8 +343,10 @@ async function runNashAgent(messages, env, systemPrompt, provider, options = {})
     const sources = observedSources.filter((item, index, all) => all.findIndex(other => other.url === item.url) === index).slice(0, 8);
     return { ...loopResult, ...(sources.length ? { sources } : {}) };
   } catch (error) {
-    const message = redactSecrets(String(error?.message || "Falha no ciclo de ferramentas")).slice(0, 180);
-    return { error: "O ciclo autônomo não conseguiu concluir esta solicitação.", diagnostic: message, status: /daily free allocation|neurons.*allocation|quota|rate.?limit|429/i.test(message) ? 429 : 502 };
+    const rawMessage = String(error?.message || "Falha no ciclo de ferramentas");
+    const quotaFailure = /daily free allocation|neurons.*allocation|quota|rate.?limit|429/i.test(rawMessage);
+    const message = (quotaFailure ? rawMessage : redactSecrets(rawMessage)).slice(0, 180);
+    return { error: "O ciclo autônomo não conseguiu concluir esta solicitação.", diagnostic: message, status: quotaFailure ? 429 : 502 };
   }
 }
 
