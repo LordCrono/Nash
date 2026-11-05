@@ -150,6 +150,7 @@ test("central runner exposes audio video library Google and multi-step mission t
 
 test("network fetch tool is wired to the central execution panel", async () => {
   const app = await read("../public/App.js");
-  assert.match(app, /"network\\.fetch"/);
-  assert.match(app, /toolId === "network\\.fetch"\\) input = \\{ url: command\\.trim\\(\\) \\}/);
+  assert.ok(app.includes('"network.fetch"'));
+  assert.ok(app.includes('toolId === "network.fetch"'));
+  assert.ok(app.includes('input = { url: command.trim() }'));
 });
