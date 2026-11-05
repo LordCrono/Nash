@@ -1356,3 +1356,22 @@ test("authenticated conversation endpoint returns archive and requires same-orig
   }), archiveEnv);
   assert.equal(crossOriginDelete.status, 403);
 });
+
+test("successful chat writes user and assistant turns to durable conversation history", async () => {
+  const archiveEnv = { ...env, NASH_MEMORY: memoryBinding() };
+  const cookie = await login(archiveEnv);
+  const response = await worker.fetch(req("/api/chat", {
+    method: "POST",
+    headers: { origin: "https://nash.example", cookie, "content-type": "application/json" },
+    body: JSON.stringify({ messages: [{ role: "user", content: "Guarde este turno no histórico." }] }),
+  }), archiveEnv);
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.deepEqual(body.conversationArchive, { state: "saved", version: 1, messageCount: 2 });
+  const historyResponse = await worker.fetch(req("/api/conversations", { headers: { cookie } }), archiveEnv);
+  assert.equal(historyResponse.status, 200);
+  const historyRecord = await historyResponse.json();
+  assert.deepEqual(historyRecord.messages.map(item => item.role), ["user", "assistant"]);
+  assert.equal(historyRecord.messages[0].content, "Guarde este turno no histórico.");
+  assert.equal(historyRecord.messages[1].content, "Olá! Estou funcionando.");
+});
