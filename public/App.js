@@ -1128,7 +1128,7 @@ document.addEventListener("DOMContentLoaded", () => {
         cursor = Number.isSafeInteger(data.nextCursor) ? data.nextCursor : null;
       } while (cursor !== null);
       const saved = pages.flat();
-      if (chatSessions.length) { openChatSession(chatSessions[0].id); status.textContent = "Conversas locais recuperadas · " + chatSessions.length + " chat(s)."; return; }
+      if (chatSessions.length) { openChatSession(activeChatId); status.textContent = "Conversas locais recuperadas · " + chatSessions.length + " chat(s)."; return; }
       if (saved.length) {
         messages.replaceChildren();
         history.length = 0;
@@ -1431,7 +1431,7 @@ document.addEventListener("DOMContentLoaded", () => {
           : memory?.state === "empty"
             ? "MEMÓRIA VAZIA"
             : "MEMÓRIA INDISPONÍVEL";
-        notice.textContent = "Conectado ao NASH CORE · " + (data.provider || "cloudflare").toUpperCase() + " · " + data.model + " · " + memoryLabel;
+        notice.textContent = "Conectado ao NASH CORE · " + (data.provider || "cloudflare").toUpperCase() + " · " + data.model + (data.fallback ? " · FAILOVER AUTOMÁTICO" : "") + " · " + memoryLabel;
       }
     } catch (error) {
       addMessage(error.message || "Falha de conexão. Tente novamente.", "assistant");
