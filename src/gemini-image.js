@@ -60,12 +60,10 @@ export async function generateGeminiImage(input, env = {}, fetchImpl = globalThi
       body: JSON.stringify({
         contents: [{ parts: [{ text: validation.prompt }] }],
         generationConfig: {
-          responseModalities: ["IMAGE"],
-          responseFormat: {
-            image: {
+          responseModalities: ["TEXT", "IMAGE"],
+          imageConfig: {
               aspectRatio: validation.aspectRatio,
               imageSize: validation.imageSize,
-            },
           },
         },
       }),
