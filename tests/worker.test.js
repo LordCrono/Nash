@@ -2299,17 +2299,21 @@ test("NASH Core requires confirmation for sensitive actions", () => {
   assert.equal(plan.steps.find(step => step.id === "confirm").state, "requires_confirmation");
 });
 
-test("NASH Core uses OpenRouter configuration as a task-executor fallback only when durable memory exists", () => {
+test("NASH Core does not claim durable task execution when Workers AI is absent, even if OpenRouter is configured", () => {
+  const fallbackOnly = buildNashPlan("Crie uma tarefa para revisar o NASH", {
+    NASH_MEMORY: {},
+    OPENROUTER_API_KEY: "configured-key",
+  });
+  assert.equal(fallbackOnly.status, "blocked");
+  assert.equal(fallbackOnly.available, false);
+  assert.equal(fallbackOnly.providerFallbackConfigured, true);
   const available = buildNashPlan("Crie uma tarefa para revisar o NASH", {
     NASH_MEMORY: {},
+    AI: { run() {} },
     OPENROUTER_API_KEY: "configured-key",
   });
   assert.equal(available.status, "ready");
   assert.equal(available.execution, "durable_queue");
-  const unavailable = buildNashPlan("Crie uma tarefa para revisar o NASH", {
-    OPENROUTER_API_KEY: "configured-key",
-  });
-  assert.equal(unavailable.status, "blocked");
 });
 
 test("authenticated NASH Core plan endpoint returns a plan without running the command", async () => {
