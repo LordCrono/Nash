@@ -1,5 +1,4 @@
 import { normalizePublicHttpsBase } from "./compute.js";
-import { validateBrowserTarget } from "./browser-run.js";
 
 const has = (env, key) => typeof env?.[key] === "string" && env[key].trim().length > 0;
 const callable = (value, methods) => Boolean(value && methods.every(method => typeof value[method] === "function"));
