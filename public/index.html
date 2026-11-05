@@ -73,6 +73,25 @@
           <span>🔎 Pesquisar na Web com Google (Gemini)</span>
         </label>
         <p class="research-hint">Ative somente quando quiser respostas pesquisadas e com fontes. A pesquisa pode gerar cobrança na API Gemini.</p>
+      <section class="evolver-panel task-panel" aria-labelledby="task-title">
+          <div class="evolver-heading">
+            <div>
+              <p class="eyebrow">NASH AGENT · EXECUÇÃO DURÁVEL</p>
+              <h2 id="task-title">Central de tarefas</h2>
+            </div>
+            <button id="task-refresh" class="evolver-button study-refresh" type="button">Atualizar</button>
+          </div>
+          <p class="evolver-description">Envie uma tarefa para a fila persistente. O executor desta versão usa Cloudflare Workers AI. O NASH registra o resultado no servidor; a execução pode continuar mesmo se você fechar esta tela.</p>
+          <form id="task-form" class="task-form">
+            <label class="provider-label" for="task-title-input">Nome da tarefa</label>
+            <input id="task-title-input" type="text" maxlength="120" placeholder="Ex.: Criar um roteiro de vídeo" required>
+            <label class="provider-label" for="task-input">O que o NASH deve fazer?</label>
+            <textarea id="task-input" rows="3" maxlength="2000" placeholder="Descreva o resultado desejado..." required></textarea>
+            <button id="task-submit" class="evolver-button" type="submit">Enviar para execução</button>
+          </form>
+          <p id="task-status" class="evolver-description" role="status" aria-live="polite">Carregando tarefas...</p>
+          <div id="task-list" class="task-list"></div>
+        </section>
       <section class="evolver-panel" aria-labelledby="memory-title">
           <div class="evolver-heading">
             <div>
