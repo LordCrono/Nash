@@ -328,21 +328,39 @@ export async function dispatchTool(request, { env, buildNashPlan, probeComputePl
       const historyResponse = await memoryStub.fetch("https://nash-memory.internal/tool-runs");
       if (!historyResponse.ok) throw new Error("Não foi possível consultar o histórico de missões.");
       const history = await historyResponse.json();
-      const previous = history.runs?.find(item => item.runId === validation.input.runId);
-      if (!previous || previous.toolId !== "mission.run") throw new Error("A missão original não foi encontrada.");
-      const staleRunning = previous.status === "running" && Date.now() - Date.parse(previous.timestamps?.startedAt || "") > 120000;
-      if (!["failed", "pending"].includes(previous.status) && !staleRunning) throw new Error("Só é possível retomar uma missão pendente, falha ou interrompida há mais de 2 minutos.");
-      const originalSteps = previous.input?.steps;
+      const requestedRun = history.runs?.find(item => item.runId === validation.input.runId);
+      if (!requestedRun) throw new Error("A missão original não foi encontrada.");
+      const rootRun = requestedRun.toolId === "mission.run"
+        ? requestedRun
+        : requestedRun.toolId === "mission.resume"
+          ? history.runs.find(item => item.runId === requestedRun.input?.runId && item.toolId === "mission.run")
+          : null;
+      if (!rootRun) throw new Error("O registro não pertence a uma missão recuperável.");
+      const targetIndex = history.runs.findIndex(item => item.runId === requestedRun.runId);
+      const continuationRuns = (history.runs || []).filter((item, index) =>
+        item.toolId === "mission.resume" && item.input?.runId === rootRun.runId &&
+        (requestedRun.runId === rootRun.runId || index <= targetIndex));
+      const latestContinuation = continuationRuns.at(-1);
+      const stateRecord = requestedRun.runId === rootRun.runId && latestContinuation ? latestContinuation : requestedRun;
+      const staleRunning = stateRecord.status === "running" && Date.now() - Date.parse(stateRecord.timestamps?.startedAt || "") > 120000;
+      if (!["failed", "pending"].includes(stateRecord.status) && !staleRunning) throw new Error("Só é possível retomar uma missão pendente, falha ou interrompida há mais de 2 minutos.");
+      const originalSteps = rootRun.input?.steps;
       if (!Array.isArray(originalSteps) || !originalSteps.length || originalSteps.length > 8) throw new Error("O registro original não contém uma missão recuperável.");
-      const completed = new Set((previous.checkpoints || [])
+      const latestCheckpointByStep = new Map();
+      for (const record of [rootRun, ...continuationRuns]) {
+        for (const checkpoint of record.checkpoints || []) {
+          if (Number.isInteger(checkpoint.stepIndex)) latestCheckpointByStep.set(checkpoint.stepIndex, checkpoint);
+        }
+      }
+      const completed = new Set(Array.from(latestCheckpointByStep.values())
         .filter(item => item.stage === "step_finished" && item.status === "completed")
         .map(item => item.stepIndex));
       const nextIndex = originalSteps.findIndex((step, index) => !completed.has(index));
       if (nextIndex < 0) {
-        output = { completed: true, parentRunId: previous.runId, resumedFromStep: originalSteps.length, message: "Todas as etapas já estavam concluídas." };
+        output = { completed: true, parentRunId: rootRun.runId, resumedFromStep: originalSteps.length, message: "Todas as etapas já estavam concluídas." };
       } else {
         const restoredResults = [];
-        for (const item of previous.checkpoints || []) {
+        for (const item of latestCheckpointByStep.values()) {
           if (item.stage === "step_finished" && item.status === "completed" && Number.isInteger(item.stepIndex)) {
             restoredResults[item.stepIndex] = { stepIndex: item.stepIndex, runId: item.runId || null, status: "completed", output: item.result ?? null, error: null };
           }
@@ -353,7 +371,7 @@ export async function dispatchTool(request, { env, buildNashPlan, probeComputePl
         });
         if (resumed.status === "pending") dispatchStatus = "pending";
         else if (resumed.status !== "completed") dispatchStatus = "failed";
-        output = { parentRunId: previous.runId, resumedFromStep: nextIndex, totalSteps: originalSteps.length, ...resumed };
+        output = { parentRunId: rootRun.runId, resumedFromStep: nextIndex, totalSteps: originalSteps.length, ...resumed };
       }
     }
     else if (validation.toolId === "image.generate") {
