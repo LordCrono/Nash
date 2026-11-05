@@ -1606,7 +1606,7 @@ test("durable task ledger rejects stale writes, invalid client state changes, se
     headers: { origin: "https://nash.example", cookie, "content-type": "application/json" },
     body: JSON.stringify({ expectedVersion: 1, id, status: "completed" }),
   }), taskEnv);
-  assert.equal(invalid.status, 400);
+  assert.equal(invalid.status, 409);
 
   const forgedRunning = await worker.fetch(req("/api/jobs", {
     method: "PATCH",
