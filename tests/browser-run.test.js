@@ -8,9 +8,9 @@ const env = {
     quickAction: async (action, options) => {
       assert.equal(action, "markdown");
       assert.equal(options.url, "https://docs.example.com/guide");
-      return new Response("# Documentação\nConteúdo renderizado.", {
+      return new Response(JSON.stringify({ success: true, result: "# Documentação\nConteúdo renderizado." }), {
         status: 200,
-        headers: { "content-type": "text/markdown; charset=utf-8", "X-Browser-Ms-Used": "825" }
+        headers: { "content-type": "application/json", "X-Browser-Ms-Used": "825" }
       });
     }
   }
