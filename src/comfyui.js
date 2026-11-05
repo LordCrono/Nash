@@ -87,6 +87,28 @@ export async function submitComfyWorkflow(env, workflow) {
   return { promptId: data.prompt_id, number: Number.isSafeInteger(data.number) ? data.number : null, state: "submitted" };
 }
 
+export async function getComfyHiggsfieldStatus(env) {
+  if (!configured(env)) return { installed: false, seedance25: false, genjutsu: false };
+  const [textResult, editResult] = await Promise.all([
+    comfyRequest(env, "object_info/PRYXComfyUIHiggsfieldTextToVideo", { method: "GET" }),
+    comfyRequest(env, "object_info/PRYXComfyUIHiggsfieldVideoEdit", { method: "GET" }),
+  ]);
+  if (textResult.error || editResult.error) return { installed: false, seedance25: false, genjutsu: false };
+  try {
+    const textInfo = await textResult.response.json();
+    const editInfo = await editResult.response.json();
+    const textSchema = JSON.stringify(textInfo);
+    const editSchema = JSON.stringify(editInfo);
+    return {
+      installed: Boolean(textInfo?.PRYXComfyUIHiggsfieldTextToVideo && editInfo?.PRYXComfyUIHiggsfieldVideoEdit),
+      seedance25: textSchema.includes("seedance-2-5-text-to-video"),
+      genjutsu: editSchema.includes("higgsfield-genjutsu-motion-transfer-v1-0"),
+    };
+  } catch {
+    return { installed: false, seedance25: false, genjutsu: false };
+  }
+}
+
 export async function getComfyHistory(env, promptId) {
   if (typeof promptId !== "string" || !PROMPT_ID.test(promptId)) {
     return { error: "Identificador de tarefa ComfyUI inválido.", status: 400 };
