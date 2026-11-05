@@ -820,6 +820,7 @@ document.addEventListener("DOMContentLoaded", () => {
   async function executeRegisteredTool() {
     const toolId = byId("tool-execute-select")?.value;
     const command = byId("tool-execute-command")?.value || "";
+    const uploadFile = byId("tool-execute-file")?.files?.[0] || null;
     const confirmed = byId("tool-execute-confirm")?.checked === true;
     const status = byId("tool-execute-status");
     const output = byId("tool-execute-result");
@@ -829,6 +830,7 @@ document.addEventListener("DOMContentLoaded", () => {
     if (needsText && !command.trim()) { status.textContent = "Preencha os dados necessários para esta ferramenta."; return; }
     if (["comfyui.generate","audio.transcribe","audio.synthesize","video.submit","library.delete"].includes(toolId) && !confirmed) { status.textContent = "Confirme a operação antes de continuar."; return; }
     let input = {};
+    if (toolId === "library.upload" && !uploadFile) { status.textContent = "Selecione um arquivo para armazenar na biblioteca."; return; }
     try {
       if (toolId === "core.plan") input = { command: command.trim() };
       else if (toolId === "image.generate") input = { prompt: command.trim(), engine: "auto" };
@@ -846,7 +848,19 @@ document.addEventListener("DOMContentLoaded", () => {
     status.textContent = "Executando pelo despachante central...";
     output.replaceChildren();
     try {
-      const response = await fetch("/api/tools/execute", { method: "POST", credentials: "same-origin", headers: { "content-type": "application/json" }, body: JSON.stringify({ toolId, input }) });
+      let body;
+      const headers = {};
+      if (toolId === "library.upload") {
+        body = new FormData();
+        body.append("file", uploadFile);
+        body.append("name", uploadFile.name);
+        body.append("mimeType", uploadFile.type);
+        body.append("toolId", toolId);
+      } else {
+        headers["content-type"] = "application/json";
+        body = JSON.stringify({ toolId, input });
+      }
+      const response = await fetch("/api/tools/execute", { method: "POST", credentials: "same-origin", headers, body });
       const result = await response.json();
       if (response.status === 401) { showLogin("Sua sessão expirou. Entre novamente."); return; }
       const printable = { ...result, output: result.output && typeof result.output === "object" ? { ...result.output } : result.output };
