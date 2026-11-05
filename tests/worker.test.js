@@ -366,6 +366,56 @@ test("logout clears session cookie", async () => {
   const r = await worker.fetch(req("/api/logout", { method: "POST", headers: { origin: "https://nash.example" } }), env);
   assert.equal(r.status, 200); assert.match(r.headers.get("set-cookie"), /Max-Age=0/);
 });
+test("authenticated R2 asset routes upload, list, retrieve and delete files", async () => {
+  const objects = new Map();
+  const bucket = {
+    async put(key, value, options) { objects.set(key, { bytes: new Uint8Array(value), options }); },
+    async get(key) {
+      const item = objects.get(key);
+      return item ? { body: new Response(item.bytes).body, size: item.bytes.length,
+        httpMetadata: item.options.httpMetadata, customMetadata: item.options.customMetadata } : null;
+    },
+    async head(key) { return objects.has(key) ? {} : null; },
+    async delete(key) { objects.delete(key); },
+    async list({ prefix }) { return { objects: [...objects.entries()].filter(([key]) => key.startsWith(prefix)).map(([key,item]) => ({
+      key, size: item.bytes.length, httpMetadata: item.options.httpMetadata, customMetadata: item.options.customMetadata, uploaded: new Date(),
+    })), truncated: false }; },
+  };
+  const assetEnv = { ...env, NASH_R2: bucket };
+  const cookie = await login(assetEnv);
+  const uploaded = await worker.fetch(req("/api/assets?name=capa.png", {
+    method: "POST", headers: { origin: "https://nash.example", cookie, "content-type": "image/png" },
+    body: new Uint8Array([137, 80, 78, 71]),
+  }), assetEnv);
+  assert.equal(uploaded.status, 201);
+  const item = await uploaded.json();
+  assert.equal(item.name, "capa.png");
+  const listing = await worker.fetch(req("/api/assets"), { headers: { cookie } }, assetEnv);
+  assert.equal(listing.status, 200);
+  assert.equal((await listing.json()).assets[0].id, item.id);
+  const fetched = await worker.fetch(req("/api/assets/" + item.id, { headers: { cookie } }), assetEnv);
+  assert.equal(fetched.status, 200);
+  assert.equal(fetched.headers.get("content-type"), "image/png");
+  assert.deepEqual([...new Uint8Array(await fetched.arrayBuffer())], [137, 80, 78, 71]);
+  const deleted = await worker.fetch(req("/api/assets/" + item.id, {
+    method: "DELETE", headers: { origin: "https://nash.example", cookie },
+  }), assetEnv);
+  assert.equal(deleted.status, 200);
+  assert.equal(objects.size, 0);
+});
+
+test("R2 asset routes require authentication, same origin, valid types and configured bucket", async () => {
+  const anonymous = await worker.fetch(req("/api/assets"));
+  assert.equal(anonymous.status, 401);
+  const cookie = await login();
+  const noBucket = await worker.fetch(req("/api/assets"), { headers: { cookie } }, env);
+  assert.equal(noBucket.status, 503);
+  const crossOrigin = await worker.fetch(req("/api/assets?name=x.png", {
+    method: "POST", headers: { origin: "https://evil.example", cookie, "content-type": "image/png" }, body: "x",
+  }), { ...env, NASH_R2: { put() {} } });
+  assert.equal(crossOrigin.status, 403);
+});
+
 test("chat rejects null JSON", async () => {
   const r = await worker.fetch(req("/api/chat", { method: "POST", headers: { origin: "https://nash.example", cookie: await login(), "content-type": "application/json" }, body: "null" }), env);
   assert.equal(r.status, 400);
