@@ -41,6 +41,7 @@ function memoryBinding(initialContent = "", doEnv = {}, initialJobs = []) {
           return await callback({
             get: async key => data.get(key),
             put: async (key, value) => data.set(key, structuredClone(value)),
+            delete: async key => data.delete(key),
           });
         } finally { release(); }
       },
