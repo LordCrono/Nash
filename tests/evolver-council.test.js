@@ -160,3 +160,47 @@ test("evolution council retries malformed provider output with Workers AI JSON m
     globalThis.fetch = originalFetch;
   }
 });
+
+
+test("Force Delta adds Cloudflare Workers AI as an independent verification reviewer", async t => {
+  const originalFetch = globalThis.fetch;
+  const proposal = {
+    title: "Adicionar critério de teste",
+    summary: "Proposta mínima com revisão de verificação.",
+    files: [{
+      path: "public/style.css",
+      reason: "Ajustar estado visual verificável.",
+      content: ":focus-visible { outline: 2px solid currentColor; }",
+    }],
+  };
+  const providerCalls = [];
+  let cloudflareReview = null;
+  t.mock.method(globalThis, "fetch", async (url, options) => {
+    providerCalls.push(String(url));
+    if (String(url).includes("api.deepseek.com")) {
+      return new Response(JSON.stringify({
+        choices: [{ message: { content: JSON.stringify(proposal) } }],
+      }), { status: 200, headers: { "content-type": "application/json" } });
+    }
+    throw new Error("Unexpected provider URL");
+  });
+  try {
+    const result = await proposeFromSnapshot({
+      DEEPSEEK_API_KEY: "test-deepseek-key",
+      AI: { async run(model, input) {
+        cloudflareReview = { model, input };
+        return { response: "VERIFICAÇÃO: incluir teste de foco visível e validar no Preview." };
+      } },
+    }, "Adicionar critério de teste", [
+      { path: "public/style.css", content: "body { color: #111; }" },
+    ]);
+    assert.equal(result.error, undefined);
+    assert.equal(result.reviewers.includes("cloudflare"), true);
+    assert.equal(result.reviewRoles.includes("verification"), true);
+    assert.equal(cloudflareReview.model, "@cf/meta/llama-3.3-70b-instruct-fp8-fast");
+    assert.match(cloudflareReview.input.messages[0].content, /ENGENHARIA DE VERIFICAÇÃO/);
+    assert.equal(providerCalls.length, 2);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
