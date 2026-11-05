@@ -354,7 +354,7 @@ export default {
         memory: {
           durableObject: Boolean(env.NASH_MEMORY),
           conversationHistory: Boolean(env.NASH_MEMORY),
-          fullConversationArchive: false,
+          fullConversationArchive: Boolean(env.NASH_MEMORY),
         },
         generatedAt: new Date().toISOString(),
       });
@@ -552,7 +552,13 @@ export default {
       }
       try {
         const stub = await getMemoryStub(env);
-        const response = await stub.fetch("https://nash-memory.internal/conversations", {
+        const conversationUrl = new URL("https://nash-memory.internal/conversations");
+        if (request.method === "GET") {
+          for (const key of ["limit", "after"]) {
+            if (url.searchParams.has(key)) conversationUrl.searchParams.set(key, url.searchParams.get(key));
+          }
+        }
+        const response = await stub.fetch(conversationUrl.toString(), {
           method: request.method,
           headers: request.method === "DELETE" ? { "content-type": "application/json" } : undefined,
           body: request.method === "DELETE" ? JSON.stringify(body) : undefined,
