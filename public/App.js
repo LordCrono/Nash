@@ -762,8 +762,93 @@ document.addEventListener("DOMContentLoaded", () => {
       submit.disabled = false;
     }
   });
+  async function loadNotifications() {
+    const status = byId("notification-status");
+    const list = byId("notification-list");
+    if (!status || !list) return null;
+    try {
+      const response = await fetch("/api/notifications", { credentials: "same-origin" });
+      const data = await response.json();
+      if (response.status === 401) { showLogin("Sua sessão expirou. Entre novamente."); return null; }
+      if (!response.ok) throw new Error(data.error || "Não foi possível carregar os notificações.");
+      list.replaceChildren();
+      const items = Array.isArray(data.items) ? data.items : [];
+      for (const item of items) {
+        const card = document.createElement("article");
+        card.className = "task-card";
+        const heading = document.createElement("div");
+        heading.className = "task-card-heading";
+        const title = document.createElement("strong");
+        title.textContent = item.title || "Aviso do NASH";
+        const state = document.createElement("span");
+        state.className = "task-state";
+        state.dataset.state = item.read ? "completed" : "queued";
+        state.textContent = item.read ? "Lida" : "Nova";
+        heading.append(title, state);
+        const time = document.createElement("small");
+        time.textContent = item.createdAt ? new Date(item.createdAt).toLocaleString("pt-BR") : "";
+        card.append(heading, time);
+        if (item.message) {
+          const message = document.createElement("p");
+          message.textContent = item.message;
+          card.append(message);
+        }
+        if (!item.read) {
+          const markRead = document.createElement("button");
+          markRead.type = "button";
+          markRead.className = "evolver-button task-cancel";
+          markRead.textContent = "Marcar como lida";
+          markRead.addEventListener("click", async () => {
+            markRead.disabled = true;
+            try {
+              const updated = await fetch("/api/notifications", {
+                method: "PATCH", credentials: "same-origin",
+                headers: { "content-type": "application/json" },
+                body: JSON.stringify({ expectedVersion: data.version, id: item.id, read: true }),
+              });
+              const result = await updated.json();
+              if (!updated.ok) throw new Error(result.error || "Não foi possível atualizar o aviso.");
+              await loadNotifications();
+            } catch (error) {
+              status.textContent = error.message || "Falha ao atualizar o aviso.";
+              markRead.disabled = false;
+            }
+          });
+          card.append(markRead);
+        }
+        list.append(card);
+      }
+      const unread = items.filter(item => !item.read).length;
+      status.textContent = items.length + " aviso(s) salvo(s) · " + unread + " não lido(s).";
+      return data;
+    } catch (error) {
+      status.textContent = error.message || "Falha ao carregar avisos.";
+      return null;
+    }
+  }
+  const notificationReadAll = byId("notification-read-all");
+  if (notificationReadAll) notificationReadAll.addEventListener("click", async () => {
+    notificationReadAll.disabled = true;
+    try {
+      const current = await loadNotifications();
+      if (!current || !current.items.some(item => !item.read)) return;
+      const response = await fetch("/api/notifications", {
+        method: "PATCH", credentials: "same-origin",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ expectedVersion: current.version, readAll: true }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Não foi possível marcar os avisos.");
+      await loadNotifications();
+    } catch (error) {
+      const status = byId("notification-status");
+      if (status) status.textContent = error.message || "Falha ao atualizar avisos.";
+    } finally {
+      notificationReadAll.disabled = false;
+    }
+  });
   const taskRefresh = byId("task-refresh");
-  if (taskRefresh) taskRefresh.addEventListener("click", loadTasks);
+  if (taskRefresh) taskRefresh.addEventListener("click", async () => { await loadTasks(); await loadNotifications(); });
 
   async function loadCapabilities() {
     const status = byId("capability-status");
@@ -1173,6 +1258,10 @@ document.addEventListener("DOMContentLoaded", () => {
     loadConversationHistory();
     loadAssetLibrary();
     loadGoogleStatus();
+    void loadNotifications();
+    if (!window.nashNotificationPoll) window.nashNotificationPoll = window.setInterval(() => {
+      if (!appContent.hidden) void loadNotifications();
+    }, 45000);
   }
   function addMessage(content, role, toolExecutions = []) {
     const node = document.createElement("div");
