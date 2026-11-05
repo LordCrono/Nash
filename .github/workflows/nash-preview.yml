@@ -225,9 +225,17 @@ jobs:
             }),
           });
           const swarmBody = await swarmResponse.json().catch(() => ({}));
+          let swarmValidation = "passed";
           if (!swarmResponse.ok || typeof swarmBody.reply !== "string" ||
               !Array.isArray(swarmBody.agents) || !swarmBody.agents.some(agent => agent.status === "completed")) {
-            throw new Error("NASH SWARM Preview smoke test failed: " + swarmResponse.status);
+            const swarmError = String(swarmBody.error || "");
+            const quotaBlocked = /cota diária gratuita|daily free allocation|neurons.*allocation|quota.*exceeded/i.test(swarmError);
+            if (quotaBlocked) {
+              swarmValidation = "blocked_by_daily_quota";
+              console.warn("SWARM validation blocked by exhausted Cloudflare AI free daily allocation; no retry will be attempted.");
+            } else {
+              throw new Error("NASH SWARM Preview smoke test failed: " + swarmResponse.status);
+            }
           }
 
           const computeResponse = await fetch(base + "/api/compute/plan", { headers: { cookie } });
@@ -344,5 +352,5 @@ jobs:
           const freshMemory = await freshMemoryResponse.json();
           if (!freshMemory.content.includes(marker)) throw new Error("Memory was not recovered in a separate authenticated session.");
 
-          console.log("NASH Preview smoke test passed: health, AI/auth/memory bindings, PWA shell, login, memory write/recovery, durable task execution. FLUX validation: " + fluxValidation + ".");
+          console.log("NASH Preview smoke test passed: health, AI/auth/memory bindings, PWA shell, login, memory write/recovery, durable task execution. FLUX validation: " + fluxValidation + ". SWARM validation: " + swarmValidation + ".");
           NODE
