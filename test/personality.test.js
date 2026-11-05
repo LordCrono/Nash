@@ -17,5 +17,5 @@ test("NASH personality preserves honesty, safety and non-caricatured language", 
 test("Realtime voice prompt carries the same personality", () => {
   assert.ok(NASH_VOICE_PROMPT.includes("MODO DE VOZ"));
   assert.ok(NASH_VOICE_PROMPT.includes("pronúncia clara"));
-  assert.ok(NASH_VOICE_PROMPT.includes("NASH_PERSONALITY"));
+  assert.ok(NASH_VOICE_PROMPT.includes("Você é NASH"));
 });
