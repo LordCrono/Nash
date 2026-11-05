@@ -2525,6 +2525,36 @@ test("tool dispatch rejects oversized and secret-bearing inputs before creating 
   assert.deepEqual((await history.json()).runs, []);
 });
 
+test("tool dispatch preserves structured results in durable mission checkpoints", async () => {
+  const binding = memoryBinding();
+  const dispatchEnv = {
+    ...env,
+    NASH_MEMORY: binding,
+    LOGIN_RATE_LIMITER: { async limit() { return { success: true }; } },
+  };
+  const cookie = await login(dispatchEnv);
+  const response = await worker.fetch(req("/api/tools/execute", {
+    method: "POST",
+    headers: { origin: "https://nash.example", cookie, "content-type": "application/json" },
+    body: JSON.stringify({
+      toolId: "mission.run",
+      input: { steps: [{ toolId: "delta.plan", input: { mode: "direct", objective: "validar persistência do checkpoint" } }] },
+    }),
+  }), dispatchEnv);
+  assert.equal(response.status, 200);
+  const result = await response.json();
+  assert.equal(result.status, "completed");
+  const historyResponse = await worker.fetch(req("/api/tools/runs", { headers: { cookie } }), dispatchEnv);
+  assert.equal(historyResponse.status, 200);
+  const history = await historyResponse.json();
+  const saved = history.runs.find(item => item.runId === result.runId);
+  assert.ok(saved);
+  assert.equal(saved.checkpoints.length, 1);
+  assert.equal(saved.checkpoints[0].stage, "step_finished");
+  assert.equal(saved.checkpoints[0].status, "completed");
+  assert.equal(saved.checkpoints[0].result.engine, "NASH Force Delta");
+});
+
 test("tool registry exposes executable route contracts and honest availability", async () => {
   const response = await worker.fetch(req("/api/tools", { headers: { cookie: await login() } }), {
     ...env,
