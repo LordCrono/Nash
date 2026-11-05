@@ -22,7 +22,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: nash-preview-multichat
+  group: nash-preview-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -468,5 +468,5 @@ jobs:
           const freshMemory = await freshMemoryResponse.json();
           if (!freshMemory.content.includes(marker)) throw new Error("Memory was not recovered in a separate authenticated session.");
 
-          console.log("NASH Preview smoke test passed for available services: health, AI/auth/memory bindings, PWA shell, login, memory write/recovery. FLUX validation: " + fluxValidation + ". SWARM validation: " + swarmValidation + ". Durable task validation: " + taskValidation + ".");
+          console.log("NASH Preview smoke test passed for available services: health, AI/auth/memory bindings, PWA shell, login, memory write/recovery, recurring schedule create/list/disable. FLUX validation: " + fluxValidation + ". SWARM validation: " + swarmValidation + ". Durable task validation: " + taskValidation + ".");
           NODE
