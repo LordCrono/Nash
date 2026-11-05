@@ -1854,10 +1854,18 @@ export default {
       const memoryContext = await buildSystemPrompt(env);
       const systemPrompt = memoryContext.prompt + "\n\n" + buildNashCapabilityPrompt();
       if (provider === "swarm") {
-        const result = await runNashSwarm(messages, env, systemPrompt, googleSearch, selectedSwarmAgents);
+        const result = env.AI && typeof env.AI.run === "function"
+          ? await runNashAgent(messages, env, systemPrompt, "swarm", { googleSearch, selectedAgents: selectedSwarmAgents, maxSteps: 2 })
+          : await runNashSwarm(messages, env, systemPrompt, googleSearch, selectedSwarmAgents);
         if (result.error) return json({ error: result.error, ...(result.agents ? { agents: result.agents } : {}) }, result.status || 502);
         const conversationArchive = await archiveConversationTurn(env, messages.at(-1).content, result.answer);
-        return json({ reply: result.answer, model: result.model, provider, agents: result.agents, partial: result.partial, memory: memoryContext.status, conversationArchive, ...(commandMode ? { intent: commandIntent, status: "completed" } : {}) });
+        return json({
+          reply: result.answer, model: result.model, provider, ...(result.agents ? { agents: result.agents } : {}),
+          memory: memoryContext.status, conversationArchive,
+          ...(result.sources ? { sources: result.sources } : {}),
+          ...(result.steps?.length ? { toolExecutions: result.steps } : {}),
+          ...(commandMode ? { intent: commandIntent, status: "completed" } : {}),
+        });
       }
       if (provider !== "cloudflare") {
         let result = await runNashAgent(messages, env, systemPrompt, provider, { googleSearch });
