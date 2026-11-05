@@ -1,3 +1,4 @@
+import { buildToolRegistry } from "./tool-registry.js";
 import { ASSET_LIMIT_BYTES, listAssets, normalizeAssetMime, readAssetBytes, normalizeAssetName, putAsset, readAsset, removeAsset } from "./assets.js";
 import { buildComfyTxt2ImgWorkflow, getComfyHistory, getComfyHiggsfieldStatus, getComfyOutput, normalizeComfyBase, submitComfyWorkflow } from "./comfyui.js";
 import { inspectRepository, proposeRepositoryChange, proposeFromSnapshot, applyRepositoryProposal, redactSecrets, evaluateStudyReport } from "./evolver.js";
@@ -335,6 +336,13 @@ export default {
     if (url.pathname === "/api/health") return request.method === "GET"
       ? json({ status: "online", aiConfigured: Boolean(env.AI), authConfigured: configured(env), memoryConfigured: Boolean(env.NASH_MEMORY) })
       : json({ error: "Método não permitido." }, 405);
+
+    if (url.pathname === "/api/tools") {
+      if (request.method !== "GET") return json({ error: "Método não permitido." }, 405);
+      if (!configured(env)) return json({ error: "Autenticação ainda não está configurada neste ambiente." }, 503);
+      if (!(await validSession(request, env.NASH_SESSION_SECRET))) return json({ error: "Sessão expirada. Entre novamente." }, 401);
+      return json(buildToolRegistry(env));
+    }
 
     if (url.pathname === "/api/capabilities") {
       if (request.method !== "GET") return json({ error: "Método não permitido." }, 405);
