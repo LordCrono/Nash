@@ -71,8 +71,9 @@ async function readBoundedText(response) {
 
 function blockedExternalRequestPattern(env = {}) {
   const allowed = [...configuredHosts(env.NASH_BROWSER_ALLOWED_HOSTS)]
-    .map(host => host.replace(/[.*+?^${}()|[\\]\\\\]/g, "\\\\export async function inspectBrowserPage(input, env = {}) {"));
-  return ["/^https?:\\/\\/(?!(" + allowed.join("|") + ")(?::\\d+)?(?:\\/|$)).*/i"];
+    .map(host => host.replace(/\./g, "\\."))
+    .join("|");
+  return ["/^https?:\\/\\/(?!(" + allowed + ")(?::\\d+)?(?:\\/|$)).*/i"];
 }
 
 export async function inspectBrowserPage(input, env = {}) {
@@ -87,7 +88,8 @@ export async function inspectBrowserPage(input, env = {}) {
 
   try {
     const response = await env.BROWSER.quickAction("markdown", {
-      url: target.url.toString()
+      url: target.url.toString(),
+      rejectRequestPattern: blockedExternalRequestPattern(env)
     });
     if (!response || !response.ok) {
       if (response?.body) await response.body.cancel();
@@ -99,7 +101,7 @@ export async function inspectBrowserPage(input, env = {}) {
     if (payload.contentType === "application/json") {
       try {
         const parsed = JSON.parse(payload.text);
-        markdown = typeof parsed?.result === "string" ? parsed.result : "";
+        markdown = parsed?.success === true && typeof parsed.result === "string" ? parsed.result : "";
       } catch {
         markdown = "";
       }
@@ -115,7 +117,8 @@ export async function inspectBrowserPage(input, env = {}) {
       bytes: new TextEncoder().encode(markdown).byteLength,
       browserMsUsed: Number.isFinite(browserMsUsed) && browserMsUsed >= 0 ? browserMsUsed : null,
       provider: "cloudflare-browser-run",
-      readOnly: true
+      readOnly: true,
+      contentTrust: "untrusted_external_page"
     };
   } catch (error) {
     const reason = error?.message;
