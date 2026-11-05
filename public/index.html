@@ -12,7 +12,7 @@
   <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png">
   <meta name="description" content="NASH — inteligência pessoal, criatividade e tecnologia em evolução.">
   <title>NASH — Sua inteligência, sua evolução</title>
-  <link rel="stylesheet" href="./style.css?v=nash-poll-backoff-1">
+  <link rel="stylesheet" href="./style.css?v=nash-notifications-1">
 </head>
 <body>
   <main class="app">
@@ -42,6 +42,7 @@
         <a href="#messages" data-nash-target="messages" aria-current="page"><span aria-hidden="true">⌂</span><small>Início</small></a>
         <a href="#image-studio-title" data-nash-target="image-studio-title"><span aria-hidden="true">✧</span><small>Criativo</small></a>
         <a href="#task-title" data-nash-target="task-title"><span aria-hidden="true">✓</span><small>Tarefas</small></a>
+        <a href="#notifications-title" data-nash-target="notifications-title"><span aria-hidden="true">♧</span><small>Alertas</small><span id="notification-badge" class="notification-badge" hidden>0</span></a>
         <a href="#asset-library-title" data-nash-target="asset-library-title"><span aria-hidden="true">▤</span><small>Biblioteca</small></a>
         <a href="#advanced-tools" data-nash-target="advanced-tools"><span aria-hidden="true">⋯</span><small>Sistema</small></a>
       </nav>
@@ -222,6 +223,25 @@
           </div>
         </section>
 
+      <section class="evolver-panel notification-panel" aria-labelledby="notifications-title">
+          <div class="evolver-heading">
+            <div>
+              <p class="eyebrow">NASH CORE · ALERTAS PERSISTENTES</p>
+              <h2 id="notifications-title">Central de notificações</h2>
+            </div>
+            <span id="notification-unread-count" class="evolver-status">0 não lidas</span>
+          </div>
+          <p class="evolver-description">O NASH registra aqui quando uma tarefa termina ou precisa de atenção. Os alertas ficam salvos mesmo quando você fecha o aplicativo.</p>
+          <div class="notification-actions">
+            <button id="notification-refresh" class="evolver-button study-refresh" type="button">Atualizar</button>
+            <button id="notification-read-all" class="evolver-button" type="button">Marcar todas como lidas</button>
+            <button id="notification-permission" class="evolver-button" type="button">Ativar avisos do navegador</button>
+          </div>
+          <p id="notification-status" class="evolver-description" role="status" aria-live="polite">Carregando notificações...</p>
+          <div id="notification-list" class="notification-list" aria-live="polite"></div>
+          <p class="evolver-description">Avisos nativos aparecem enquanto o NASH está aberto, se o navegador permitir. Avisos push com o app totalmente fechado exigem configuração adicional de Web Push e continuam pendentes.</p>
+        </section>
+
       <section class="evolver-panel task-panel" aria-labelledby="task-title">
           <div class="evolver-heading">
             <div>
@@ -382,6 +402,6 @@
     </div>
     <footer>NASH · SIMPLES DE USAR, PRONTO PARA AJUDAR</footer>
   </main>
-  <script src="./App.js?v=nash-network-1" defer></script>
+  <script src="./App.js?v=nash-notifications-1" defer></script>
 </body>
 </html>

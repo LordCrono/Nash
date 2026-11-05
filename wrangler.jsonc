@@ -31,7 +31,8 @@
   "previews": {
     "vars": {
       "NASH_NETWORK_ALLOWED_HOSTS": "api.github.com,raw.githubusercontent.com,docs.github.com,developers.cloudflare.com,www.cloudflare.com,www.googleapis.com",
-      "NASH_CONTROL_ENABLED": "true"
+      "NASH_CONTROL_ENABLED": "true",
+      "NASH_DEBUG": "true"
     },
     "ai": {
       "binding": "AI"

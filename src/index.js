@@ -1110,6 +1110,44 @@ export default {
       }
     }
 
+    if (url.pathname === "/api/notifications") {
+      if (!["GET", "PATCH"].includes(request.method)) return json({ error: "Método não permitido." }, 405);
+      if (!configured(env)) return json({ error: "Autenticação ainda não está configurada neste ambiente." }, 503);
+      if (!(await validSession(request, env.NASH_SESSION_SECRET))) return json({ error: "Sessão expirada. Entre novamente." }, 401);
+      if (request.method !== "GET" && !sameOrigin(request, url)) return json({ error: "Origem não autorizada." }, 403);
+      if (!env.NASH_MEMORY) return json({ error: "O armazenamento persistente de notificações não está configurado." }, 503);
+      if (request.method !== "GET") {
+        if (!env.LOGIN_RATE_LIMITER) return json({ error: "O controle de frequência não está configurado." }, 503);
+        const clientIp = request.headers.get("CF-Connecting-IP") || "unknown";
+        const limit = await env.LOGIN_RATE_LIMITER.limit({ key: "nash-notifications:" + clientIp });
+        if (!limit.success) return json({ error: "Muitas alterações nas notificações. Aguarde um minuto." }, 429);
+      }
+      let body;
+      if (request.method === "PATCH") {
+        const parsed = await readJson(request, 2048);
+        if (parsed.response) return parsed.response;
+        body = parsed.value;
+        if (!body || typeof body !== "object" || Array.isArray(body) ||
+            !Number.isSafeInteger(body.expectedVersion) || body.expectedVersion < 0 ||
+            !((typeof body.id === "string" && /^[a-f0-9-]{16,64}$/i.test(body.id)) || body.all === true)) {
+          return json({ error: "Informe expectedVersion e um ID válido ou all=true." }, 400);
+        }
+      }
+      try {
+        const stub = await getMemoryStub(env);
+        const response = await stub.fetch("https://nash-memory.internal/notifications", {
+          method: request.method,
+          headers: request.method === "GET" ? undefined : { "content-type": "application/json" },
+          body: request.method === "GET" ? undefined : JSON.stringify(body),
+        });
+        const result = await response.json();
+        return json(result, response.status);
+      } catch (error) {
+        console.error("NASH notifications route failed:", error);
+        return json({ error: "Não foi possível acessar as notificações persistentes." }, 502);
+      }
+    }
+
     if (url.pathname === "/api/login") {
       if (request.method !== "POST") return json({ error: "Método não permitido." }, 405);
       if (!sameOrigin(request, url)) return json({ error: "Origem não autorizada." }, 403);

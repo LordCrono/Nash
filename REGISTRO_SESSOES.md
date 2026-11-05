@@ -190,3 +190,17 @@ Este documento mantém o histórico cronológico do desenvolvimento do NASH. Reg
 - Implementação e testes adicionados na branch `feat/nash-recurring-scheduler-v2`, baseada na linha de desenvolvimento do PR #48.
 - Nenhum merge em produção ou deploy de produção realizado.
 - Capacidade 11 passa para `implemented_awaiting_runtime_validation` somente após CI confirmar os testes; runtime ainda pendente.
+
+
+## 05/11/2026 — Missão: notificações persistentes
+
+Implementação em `feat/nash-persistent-notifications-v1`, derivada do estado do PR #53.
+
+- Ledger persistente no Durable Object, limitado aos 100 alertas mais recentes.
+- Eventos automáticos para tarefas concluídas e falhas terminais, gravados na mesma transação do estado da fila e protegidos contra duplicação por eventKey.
+- API autenticada `/api/notifications` com consulta, marcação individual e marcação em lote.
+- Ferramenta `notifications.manage` conectada ao tool registry, dispatcher e allowlist do agente.
+- Central visual na PWA com contador, atualização, leitura de alertas e permissão explícita para Notification API.
+- Polling de 30 segundos enquanto o app está aberto. Web Push com o app fechado permanece pendente e não foi simulado.
+- Catálogo atualizado: 46 implementadas aguardando validação em runtime, 28 parciais, 5 não implementadas, 0 sem auditoria.
+- CI: 337/337 testes aprovados, 0 falhas. Preview isolado: smoke test passou, incluindo leitura e marcação de notificações como lidas. Run: https://github.com/LordCrono/Nash/actions/runs/42107397758. URL: https://10f1a931-nash-notifications.craftg131.workers.dev.

@@ -142,6 +142,17 @@ export function validateToolRequest(value) {
         return { valid: false, error: "schedules.manage disable exige o ID válido do agendamento." };
       }
     } else return { valid: false, error: "Ação schedules.manage inválida. Use list, create ou disable." };
+  } else if (value.toolId === "notifications.manage") {
+    const action = input.action;
+    const keys = Object.keys(input);
+    if (action === "list" || action === "mark_all_read") {
+      if (keys.some(key => key !== "action")) return { valid: false, error: "notifications.manage aceita somente action para esta operação." };
+    } else if (action === "mark_read") {
+      if (keys.some(key => !["action", "id"].includes(key)) || typeof input.id !== "string" ||
+          !/^[a-f0-9-]{16,64}$/i.test(input.id)) {
+        return { valid: false, error: "notifications.manage mark_read exige o ID válido da notificação." };
+      }
+    } else return { valid: false, error: "Ação notifications.manage inválida. Use list, mark_read ou mark_all_read." };
   } else if (value.toolId === "mission.run") {
     if (Object.keys(input).some(key => key !== "steps") || !Array.isArray(input.steps) || input.steps.length < 1 || input.steps.length > 8 || input.steps.some(step => !isRecord(step) || typeof step.toolId !== "string" || !isRecord(step.input || {}))) return { valid: false, error: "mission.run exige de 1 a 8 etapas válidas." };
     const allowed = new Set(["network.fetch", "core.plan", "delta.plan", "delta.audit", "compute.inspect", "image.generate", "comfyui.generate", "comfyui.status", "voice.realtime", "audio.transcribe", "audio.synthesize", "video.submit", "video.status", "video.retrieve", "library.list", "library.read", "library.writetext", "library.readtext", "library.edittext", "library.converttext", "google.status", "google.gmail.search", "google.drive.search"]);
@@ -303,6 +314,29 @@ export async function dispatchTool(request, { env, buildNashPlan, probeComputePl
         const updated = await response.json();
         if (!response.ok) throw new Error(updated.error || "Não foi possível desativar o agendamento.");
         output = { disabled: true, schedule: updated.schedules.find(item => item.id === schedule.id), version: updated.version };
+      }
+    } else if (validation.toolId === "notifications.manage") {
+      if (!env.NASH_MEMORY || typeof env.NASH_MEMORY.get !== "function") throw new Error("Memória persistente indisponível; notificações bloqueadas.");
+      const notificationStub = env.NASH_MEMORY.get(env.NASH_MEMORY.idFromName("nash-owner-memory"));
+      const readNotifications = async () => {
+        const response = await notificationStub.fetch("https://nash-memory.internal/notifications");
+        if (!response.ok) throw new Error("Não foi possível consultar as notificações.");
+        return response.json();
+      };
+      const notifications = await readNotifications();
+      if (validation.input.action === "list") {
+        output = { notifications: (notifications.notifications || []).slice(-20).reverse(), unreadCount: notifications.unreadCount, version: notifications.version };
+      } else {
+        const body = {
+          expectedVersion: notifications.version,
+          ...(validation.input.action === "mark_all_read" ? { all: true } : { id: validation.input.id }),
+        };
+        const response = await notificationStub.fetch("https://nash-memory.internal/notifications", {
+          method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify(body),
+        });
+        const updated = await response.json();
+        if (!response.ok) throw new Error(updated.error || "Não foi possível atualizar a notificação.");
+        output = { updated: true, unreadCount: updated.unreadCount, version: updated.version };
       }
     } else if (validation.toolId === "tasks.manage") {
       if (!env.NASH_MEMORY || typeof env.NASH_MEMORY.get !== "function") throw new Error("Memória persistente indisponível; gerenciador de tarefas bloqueado.");

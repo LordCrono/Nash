@@ -49,7 +49,7 @@ test("service worker never caches API, MCP, or OAuth traffic", async () => {
 test("PWA shell cache is versioned so a fresh install receives the updated app shell", async () => {
   const sw = await read("../public/sw.js");
   const html = await read("../public/index.html");
-  assert.match(sw, /nash-shell-v33/);
+  assert.match(sw, /nash-shell-v34/);
   assert.ok(html.includes("Olá! Eu sou o <span>NASH.</span>"));
   assert.match(html, /Mais opções e ferramentas/);
   assert.match(html, /data-chat-prompt/);
@@ -94,6 +94,20 @@ test("every visible action control is wired to a real handler", async () => {
     assert.ok(html.includes('id="' + id + '"'), "missing expected control: " + id);
   }
   assert.match(app, /task-cancel[\s\S]{0,400}addEventListener\("click"/, "dynamic task cancellation must be actionable");
+});
+
+test("persistent notification center is wired to authenticated storage and browser alerts", async () => {
+  const html = await read("../public/index.html");
+  const app = await read("../public/App.js");
+  for (const id of ["notifications-title", "notification-badge", "notification-unread-count", "notification-refresh", "notification-read-all", "notification-permission", "notification-status", "notification-list"]) {
+    assert.ok(html.includes('id="' + id + '"'), "missing notification UI element: " + id);
+  }
+  assert.match(html, /data-nash-target="notifications-title"/);
+  assert.match(app, /fetch\("\/api\/notifications"/);
+  assert.match(app, /Notification\.requestPermission\(\)/);
+  assert.match(app, /new Notification\(/);
+  assert.match(app, /loadNotifications\(\{ notifyNew: true \}\)/);
+  assert.match(app, /setInterval\([\s\S]{0,180}30000\)/);
 });
 
 test("33-capability arsenal is present in the UI and loaded from the authenticated API", async () => {

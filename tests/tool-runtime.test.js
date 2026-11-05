@@ -50,6 +50,26 @@ test("recurring schedule tool validates intervals and creates durable schedules"
   assert.equal(result.output.schedule.id, "00000000-0000-4000-8000-000000000001");
 });
 
+test("notification tool validates list/read actions and dispatches persistent operations", async () => {
+  assert.equal(validateToolRequest({ toolId: "notifications.manage", input: { action: "list" } }).valid, true);
+  assert.equal(validateToolRequest({ toolId: "notifications.manage", input: { action: "mark_read", id: "00000000-0000-4000-8000-000000000001" } }).valid, true);
+  assert.equal(validateToolRequest({ toolId: "notifications.manage", input: { action: "mark_read", id: "bad" } }).valid, false);
+  let record = { notifications: [{ id: "00000000-0000-4000-8000-000000000001", title: "Concluída", readAt: null }], unreadCount: 1, version: 1 };
+  const stub = { async fetch(_url, init = {}) {
+    if (!init.method || init.method === "GET") return Response.json(record);
+    const body = JSON.parse(init.body);
+    record = { ...record, notifications: record.notifications.map(item => item.id === body.id || body.all ? { ...item, readAt: "2026-01-01T00:00:00.000Z" } : item), unreadCount: 0, version: record.version + 1 };
+    return Response.json(record);
+  } };
+  const result = await dispatchTool(
+    { toolId: "notifications.manage", input: { action: "mark_all_read" } },
+    { env: { NASH_MEMORY: { idFromName: () => "owner", get: () => stub } }, buildNashPlan: () => ({}), probeComputePlan: async () => ({}) },
+  );
+  assert.equal(result.status, "completed");
+  assert.equal(result.output.updated, true);
+  assert.equal(result.output.unreadCount, 0);
+});
+
 test("central dispatcher executes compute inspection and reports executor failures honestly", async () => {
   const inspected = await dispatchTool(
     { toolId: "compute.inspect", input: {} },

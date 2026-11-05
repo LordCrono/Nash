@@ -502,6 +502,91 @@ document.addEventListener("DOMContentLoaded", () => {
     if (advancedTools) advancedTools.open = false;
     password.value = ""; password.focus();
   }
+  let notificationVersion = 0;
+  let knownNotificationIds = null;
+  async function loadNotifications({ notifyNew = false } = {}) {
+    const status = byId("notification-status");
+    const list = byId("notification-list");
+    if (!status || !list) return null;
+    try {
+      const response = await fetch("/api/notifications", { credentials: "same-origin" });
+      const data = await response.json();
+      if (response.status === 401) { showLogin("Sua sessão expirou. Entre novamente."); return null; }
+      if (!response.ok) throw new Error(data.error || "Não foi possível carregar as notificações.");
+      const items = Array.isArray(data.notifications) ? data.notifications : [];
+      const newItems = knownNotificationIds === null ? [] : items.filter(item => !knownNotificationIds.has(item.id));
+      if (notifyNew && "Notification" in window && Notification.permission === "granted") {
+        for (const item of newItems.slice(-3)) {
+          const notice = new Notification(item.title || "NASH", {
+            body: item.message || "Você tem uma nova notificação.",
+            tag: item.eventKey || item.id,
+          });
+          notice.onclick = () => { window.focus(); byId("notifications-title")?.scrollIntoView({ behavior: "smooth", block: "start" }); };
+        }
+      }
+      knownNotificationIds = new Set(items.map(item => item.id));
+      notificationVersion = data.version || 0;
+      const unread = Number(data.unreadCount || 0);
+      const badge = byId("notification-badge");
+      const count = byId("notification-unread-count");
+      if (badge) { badge.textContent = unread > 99 ? "99+" : String(unread); badge.hidden = unread === 0; }
+      if (count) count.textContent = unread + " não lida(s)";
+      list.replaceChildren();
+      for (const item of items) {
+        const card = document.createElement("article");
+        card.className = "notification-card";
+        card.dataset.read = String(Boolean(item.readAt));
+        const heading = document.createElement("div");
+        heading.className = "notification-card-heading";
+        const title = document.createElement("strong");
+        title.textContent = item.title || "Notificação do NASH";
+        const state = document.createElement("span");
+        state.textContent = item.readAt ? "Lida" : "Nova";
+        state.className = "notification-state";
+        heading.append(title, state);
+        const message = document.createElement("p");
+        message.textContent = item.message || "";
+        const time = document.createElement("small");
+        time.textContent = item.createdAt ? new Date(item.createdAt).toLocaleString("pt-BR") : "";
+        card.append(heading, message, time);
+        if (!item.readAt) {
+          const mark = document.createElement("button");
+          mark.type = "button";
+          mark.className = "evolver-button notification-read";
+          mark.textContent = "Marcar como lida";
+          mark.addEventListener("click", async () => {
+            mark.disabled = true;
+            try {
+              const updated = await fetch("/api/notifications", {
+                method: "PATCH", credentials: "same-origin",
+                headers: { "content-type": "application/json" },
+                body: JSON.stringify({ expectedVersion: notificationVersion, id: item.id }),
+              });
+              const result = await updated.json();
+              if (!updated.ok) throw new Error(result.error || "Não foi possível atualizar o alerta.");
+              await loadNotifications();
+            } catch (error) {
+              status.textContent = error.message || "Falha ao marcar notificação.";
+              mark.disabled = false;
+            }
+          });
+          card.append(mark);
+        }
+        list.append(card);
+      }
+      if (!items.length) {
+        const empty = document.createElement("p");
+        empty.className = "notification-empty";
+        empty.textContent = "Nenhum alerta por enquanto. Quando uma tarefa terminar ou falhar, o NASH avisará aqui.";
+        list.append(empty);
+      }
+      status.textContent = items.length + " alerta(s) armazenado(s). Atualizado " + new Date(data.updatedAt || Date.now()).toLocaleString("pt-BR") + ".";
+      return data;
+    } catch (error) {
+      status.textContent = error.message || "Falha ao consultar notificações.";
+      return null;
+    }
+  }
   async function loadTasks() {
     const status = byId("task-status");
     const list = byId("task-list");
@@ -764,6 +849,53 @@ document.addEventListener("DOMContentLoaded", () => {
   });
   const taskRefresh = byId("task-refresh");
   if (taskRefresh) taskRefresh.addEventListener("click", loadTasks);
+  const notificationRefresh = byId("notification-refresh");
+  if (notificationRefresh) notificationRefresh.addEventListener("click", () => loadNotifications());
+  const notificationReadAll = byId("notification-read-all");
+  if (notificationReadAll) notificationReadAll.addEventListener("click", async () => {
+    notificationReadAll.disabled = true;
+    try {
+      const response = await fetch("/api/notifications", {
+        method: "PATCH", credentials: "same-origin",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ expectedVersion: notificationVersion, all: true }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Não foi possível atualizar os alertas.");
+      await loadNotifications();
+    } catch (error) {
+      const status = byId("notification-status");
+      if (status) status.textContent = error.message || "Falha ao marcar alertas.";
+    } finally { notificationReadAll.disabled = false; }
+  });
+  const notificationPermission = byId("notification-permission");
+  const updateNotificationPermissionLabel = () => {
+    if (!notificationPermission) return;
+    if (!("Notification" in window)) {
+      notificationPermission.textContent = "Avisos nativos indisponíveis";
+      notificationPermission.disabled = true;
+    } else if (Notification.permission === "granted") {
+      notificationPermission.textContent = "Avisos do navegador ativados";
+      notificationPermission.disabled = true;
+    } else if (Notification.permission === "denied") {
+      notificationPermission.textContent = "Avisos bloqueados nas configurações";
+      notificationPermission.disabled = true;
+    }
+  };
+  updateNotificationPermissionLabel();
+  if (notificationPermission && "Notification" in window && Notification.permission === "default") {
+    notificationPermission.addEventListener("click", async () => {
+      const permission = await Notification.requestPermission();
+      updateNotificationPermissionLabel();
+      const status = byId("notification-status");
+      if (status) status.textContent = permission === "granted"
+        ? "Permissão concedida. O NASH poderá mostrar avisos enquanto esta página estiver aberta."
+        : "Permissão não concedida. Os alertas continuarão salvos na Central de notificações.";
+    });
+  }
+  window.setInterval(() => {
+    if (!appContent.hidden) loadNotifications({ notifyNew: true });
+  }, 30000);
 
   async function loadCapabilities() {
     const status = byId("capability-status");
@@ -1173,6 +1305,7 @@ document.addEventListener("DOMContentLoaded", () => {
     loadConversationHistory();
     loadAssetLibrary();
     loadGoogleStatus();
+    loadNotifications();
   }
   function addMessage(content, role, toolExecutions = []) {
     const node = document.createElement("div");

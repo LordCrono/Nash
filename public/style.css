@@ -1021,3 +1021,24 @@ button:not(:disabled):hover{border-color:rgba(133,164,255,.65)}
 .tool-execution-item strong { color:var(--text); font-weight:650; overflow-wrap:anywhere; }
 .tool-execution-state { padding:1px 6px; border:1px solid var(--border); border-radius:999px; font-size:10px; }
 .tool-execution-item small { flex-basis:100%; color:var(--muted); font-size:10px; overflow-wrap:anywhere; }
+
+
+/* Persistent notification center */
+.notification-panel { margin-top: 14px; }
+.notification-actions { display:flex; flex-wrap:wrap; gap:8px; margin:10px 0; }
+.notification-list { display:grid; gap:9px; margin-top:10px; }
+.notification-card { min-width:0; padding:12px; border:1px solid var(--border); border-radius:11px; background:rgba(9,9,16,.72); }
+.notification-card[data-read="false"] { border-color:rgba(167,139,250,.55); background:rgba(45,35,70,.24); }
+.notification-card-heading { display:flex; align-items:flex-start; justify-content:space-between; gap:10px; }
+.notification-card-heading strong { min-width:0; color:var(--text); font-size:12px; overflow-wrap:anywhere; }
+.notification-card p { margin-top:7px; color:var(--text); font-size:12px; line-height:1.5; overflow-wrap:anywhere; }
+.notification-card small { display:block; margin-top:7px; color:var(--muted); font-size:10px; }
+.notification-state { flex-shrink:0; padding:2px 7px; border:1px solid var(--border); border-radius:999px; color:var(--muted); font-size:10px; }
+.notification-card[data-read="false"] .notification-state { color:var(--accent-light); border-color:rgba(167,139,250,.5); }
+.notification-read { margin-top:9px; padding:7px 10px; font-size:11px; }
+.notification-empty { padding:18px 12px; border:1px dashed var(--border); border-radius:10px; color:var(--muted); font-size:12px; line-height:1.5; text-align:center; }
+.notification-badge { display:inline-grid; place-items:center; min-width:17px; height:17px; padding:0 4px; border-radius:999px; background:#8b5cf6; color:white; font-size:9px; font-weight:700; }
+@media(max-width:600px) {
+  .notification-actions { display:grid; grid-template-columns:1fr; }
+  .notification-card-heading { flex-wrap:wrap; }
+}

@@ -1504,6 +1504,57 @@ test("recurring schedule API requires an authenticated same-origin session", asy
   assert.equal(crossOrigin.status, 403);
 });
 
+test("completed durable tasks create persistent notifications that can be marked read", async () => {
+  const ai = { async run() { return { response: "Tarefa entregue." }; } };
+  const binding = memoryBinding("", { AI: ai });
+  const taskEnv = { ...env, AI: ai, NASH_MEMORY: binding };
+  const cookie = await login(taskEnv);
+  const created = await worker.fetch(req("/api/jobs", {
+    method: "POST",
+    headers: { origin: "https://nash.example", cookie, "content-type": "application/json" },
+    body: JSON.stringify({ expectedVersion: 0, task: { title: "Resumo do projeto", input: "Preparar resumo." } }),
+  }), taskEnv);
+  assert.equal(created.status, 200);
+  await binding.alarm();
+
+  const listed = await worker.fetch(req("/api/notifications", { headers: { cookie } }), taskEnv);
+  assert.equal(listed.status, 200);
+  const record = await listed.json();
+  assert.equal(record.unreadCount, 1);
+  assert.equal(record.notifications.length, 1);
+  assert.equal(record.notifications[0].type, "task.completed");
+  assert.match(record.notifications[0].message, /Resumo do projeto/);
+
+  const read = await worker.fetch(req("/api/notifications", {
+    method: "PATCH",
+    headers: { origin: "https://nash.example", cookie, "content-type": "application/json" },
+    body: JSON.stringify({ expectedVersion: record.version, id: record.notifications[0].id }),
+  }), taskEnv);
+  assert.equal(read.status, 200);
+  const updated = await read.json();
+  assert.equal(updated.unreadCount, 0);
+  assert.ok(updated.notifications[0].readAt);
+
+  const stale = await worker.fetch(req("/api/notifications", {
+    method: "PATCH",
+    headers: { origin: "https://nash.example", cookie, "content-type": "application/json" },
+    body: JSON.stringify({ expectedVersion: record.version, all: true }),
+  }), taskEnv);
+  assert.equal(stale.status, 409);
+});
+
+test("notifications API requires authentication and same-origin writes", async () => {
+  const taskEnv = { ...env, NASH_MEMORY: memoryBinding() };
+  assert.equal((await worker.fetch(req("/api/notifications"), taskEnv)).status, 401);
+  const cookie = await login(taskEnv);
+  const crossOrigin = await worker.fetch(req("/api/notifications", {
+    method: "PATCH",
+    headers: { cookie, origin: "https://evil.example", "content-type": "application/json" },
+    body: JSON.stringify({ expectedVersion: 0, all: true }),
+  }), taskEnv);
+  assert.equal(crossOrigin.status, 403);
+});
+
 test("durable task runner exposes quota exhaustion without wasting retries", async () => {
   let attempts = 0;
   const ai = { async run() {
@@ -1528,6 +1579,10 @@ test("durable task runner exposes quota exhaustion without wasting retries", asy
   assert.match(record.jobs[0].error, /cota.*ausência de motor alternativo/i);
   assert.match(record.jobs[0].error, /Daily free allocation exhausted/i);
   assert.equal(attempts, 1);
+  const notifications = await worker.fetch(req("/api/notifications", { headers: { cookie } }), taskEnv);
+  const notificationRecord = await notifications.json();
+  assert.equal(notificationRecord.unreadCount, 1);
+  assert.equal(notificationRecord.notifications[0].type, "task.failed");
 });
 
 test("durable task runner resumes from a saved result checkpoint without repeating the model call", async () => {
