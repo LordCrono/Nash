@@ -77,13 +77,15 @@ export function buildNashPlan(command, env = {}) {
 
   return {
     version: 1,
-    status: !available ? "blocked" : requiresConfirmation ? "requires_confirmation" : "ready",
+    status: requiresConfirmation ? "requires_confirmation" : !available ? "blocked" : "ready",
     intent,
-    summary: !available
-      ? "O NASH identificou o pedido, mas falta uma integração ou autorização para executá-lo."
+    summary: requiresConfirmation && !available
+      ? "A ação sensível exige confirmação, mas também está bloqueada até que a integração e a autorização necessárias estejam disponíveis."
       : requiresConfirmation
         ? "O plano está pronto, mas exige confirmação antes da ação sensível."
-        : "O pedido pode seguir pela capacidade identificada; a conclusão só será declarada após verificação.",
+        : !available
+          ? "O NASH identificou o pedido, mas falta uma integração ou autorização para executá-lo."
+          : "O pedido pode seguir pela capacidade identificada; a conclusão só será declarada após verificação.",
     available,
     route,
     execution,
