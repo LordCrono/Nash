@@ -103,5 +103,10 @@ test("chat synchronization serializes writes and restores remote chats before ar
   assert.match(app, /não foi possível confirmar a recuperação remota/);
   assert.match(app, /Recuperação parcial · uma ou mais conversas ainda não foram confirmadas pelo servidor/);
   assert.match(app, /synchronizationConfirmed/);
+  assert.match(app, /Não foi possível listar as conversas · HTTP/);
+  assert.match(app, /índice de conversas inválido/);
+  assert.match(app, /validRemoteChats\.length === payload\.chats\.length/);
+  assert.match(app, /remote\.id !== meta\.id/);
+  assert.match(app, /Number\.isFinite\(Date\.parse\(remote\.updatedAt\)\)/);
   assert.doesNotMatch(app, /seus dados locais foram preservados|seus chats locais continuam preservados/);
 });
