@@ -393,7 +393,7 @@ async function runNashAgent(messages, env, systemPrompt, provider, options = {})
     const rawMessage = String(error?.message || "Falha no ciclo de ferramentas");
     const quotaFailure = /daily free allocation|neurons.*allocation|quota|cota diária gratuita|rate.?limit|429/i.test(rawMessage);
     const message = (quotaFailure ? rawMessage : redactSecrets(rawMessage)).slice(0, 180);
-    return { error: "O ciclo autônomo não conseguiu concluir esta solicitação.", diagnostic: message, status: quotaFailure ? 429 : error?.status === 503 ? 503 : 502 };
+    return { error: "O ciclo autônomo não conseguiu concluir esta solicitação.", diagnostic: message, status: error?.status === 503 ? 503 : quotaFailure ? 429 : 502 };
   }
 }
 
