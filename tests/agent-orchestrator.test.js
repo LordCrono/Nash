@@ -19,6 +19,14 @@ test("allows only explicitly safe autonomous tools and validates their contracts
   assert.ok(AUTONOMOUS_TOOL_ALLOWLIST.has("mission.run"));
   assert.ok(AUTONOMOUS_TOOL_ALLOWLIST.has("mission.resume"));
   assert.ok(AUTONOMOUS_TOOL_ALLOWLIST.has("tasks.manage"));
+  assert.ok(AUTONOMOUS_TOOL_ALLOWLIST.has("library.list"));
+  assert.ok(AUTONOMOUS_TOOL_ALLOWLIST.has("library.read"));
+  assert.ok(AUTONOMOUS_TOOL_ALLOWLIST.has("google.gmail.search"));
+  assert.ok(AUTONOMOUS_TOOL_ALLOWLIST.has("google.drive.search"));
+  assert.equal(validateAgentToolDecision({ action: "tool", toolId: "library.list", input: {} }).valid, true);
+  assert.equal(validateAgentToolDecision({ action: "tool", toolId: "library.read", input: { assetId: "00000000-0000-4000-8000-000000000000" } }).valid, true);
+  assert.equal(validateAgentToolDecision({ action: "tool", toolId: "google.gmail.search", input: { query: "from:example subject:invoice" } }).valid, true);
+  assert.equal(validateAgentToolDecision({ action: "tool", toolId: "google.drive.search", input: { query: "budget spreadsheet" } }).valid, true);
   assert.equal(validateAgentToolDecision({ action: "tool", toolId: "tasks.manage", input: { action: "create", title: "Auditoria", task: "Auditar os módulos do NASH" } }).valid, true);
   assert.equal(validateAgentToolDecision({ action: "tool", toolId: "tasks.manage", input: { action: "list" } }).valid, true);
   assert.equal(validateAgentToolDecision({ action: "tool", toolId: "tasks.manage", input: { action: "cancel", id: "00000000-0000-4000-8000-000000000000" } }).valid, true);
