@@ -333,7 +333,8 @@ async function runNashAgent(messages, env, systemPrompt, provider, options = {})
     const compactCheckpointValue = (value, depth = 0) => {
       if (typeof value === "string") return value.length > 60 ? value.slice(0, 60) + "…" : value;
       if (Array.isArray(value)) return value.slice(0, 3).map(item => compactCheckpointValue(item, depth + 1));
-      if (!value || typeof value !== "object" || depth > 3) return value;
+      if (!value || typeof value !== "object") return value;
+      if (depth > 3) return null;
       const compacted = {};
       for (const [key, item] of Object.entries(value).slice(0, 6)) {
         if (["dataUri", "clientSecret", "audioBytes", "binary", "accessToken", "refreshToken"].includes(key)) continue;
