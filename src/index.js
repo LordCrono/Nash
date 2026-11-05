@@ -1,4 +1,4 @@
-import { buildComfyTxt2ImgWorkflow, getComfyHistory, getComfyOutput, normalizeComfyBase, submitComfyWorkflow } from "./comfyui.js";
+import { buildComfyTxt2ImgWorkflow, getComfyHistory, getComfyHiggsfieldStatus, getComfyOutput, normalizeComfyBase, submitComfyWorkflow } from "./comfyui.js";
 import { inspectRepository, proposeRepositoryChange, proposeFromSnapshot, applyRepositoryProposal, redactSecrets, evaluateStudyReport } from "./evolver.js";
 import { verifyGitHubActionsToken } from "./github-oidc.js";
 import { dispatchPreviewDeployment } from "./control-plane.js";
@@ -260,6 +260,7 @@ export default {
       if (request.method !== "GET") return json({ error: "Método não permitido." }, 405);
       if (!configured(env)) return json({ error: "Autenticação ainda não está configurada neste ambiente." }, 503);
       if (!(await validSession(request, env.NASH_SESSION_SECRET))) return json({ error: "Sessão expirada. Entre novamente." }, 401);
+      const comfyHiggsfield = await getComfyHiggsfieldStatus(env);
       return json({
         providers: {
           cloudflare: Boolean(env.AI),
@@ -276,6 +277,10 @@ export default {
           comfyui: Boolean(normalizeComfyBase(env.COMFYUI_BASE_URL) && typeof env.COMFYUI_API_TOKEN === "string" && env.COMFYUI_API_TOKEN.length >= 16),
           comfyuiEndpointConfigured: Boolean(normalizeComfyBase(env.COMFYUI_BASE_URL) && typeof env.COMFYUI_API_TOKEN === "string" && env.COMFYUI_API_TOKEN.length >= 16),
           comfyuiPublicUrl: normalizeComfyBase(env.COMFYUI_PUBLIC_URL || env.COMFYUI_BASE_URL),
+          comfyuiCheckpointConfigured: typeof env.COMFYUI_CHECKPOINT === "string" && Boolean(env.COMFYUI_CHECKPOINT.trim()),
+          comfyuiHiggsfield: comfyHiggsfield.installed,
+          comfyuiSeedance25: comfyHiggsfield.seedance25,
+          comfyuiGenjutsu: comfyHiggsfield.genjutsu,
           imageGeneration: Boolean(env.AI),
           videoGeneration: false,
         },
