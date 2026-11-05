@@ -1097,7 +1097,7 @@ test("capabilities endpoint is authenticated and reports integration readiness w
   });
   assert.deepEqual(body.integrations, {
     githubEvolution: true, googleSearch: true, googleOAuth: false, colabRuntime: false,
-    comfyui: false, imageGeneration: false, videoGeneration: false,
+    comfyui: false, imageGeneration: true, videoGeneration: false,
   });
   assert.equal(body.voice.realtimeConversation, false);
   assert.equal(body.operations.persistentJobQueue, true);
@@ -1231,4 +1231,75 @@ test("durable task runner records a retry and completes on the next attempt", as
   assert.equal(completed.jobs[0].status, "completed");
   assert.equal(completed.jobs[0].result, "Resultado após retomada.");
   assert.equal(completed.jobs[0].attempts, 1);
+});
+
+
+test("image generation uses FLUX through Workers AI and returns a JPEG data URI", async () => {
+  let called = false;
+  const imageEnv = {
+    ...env,
+    AI: { async run(model, input) {
+      called = true;
+      assert.equal(model, "@cf/black-forest-labs/flux-1-schnell");
+      assert.equal(input.prompt, "Uma capa de álbum trap gótico.");
+      assert.equal(input.steps, 4);
+      return { image: "aW1hZ2U=" };
+    } },
+  };
+  const cookie = await login(imageEnv);
+  const response = await worker.fetch(req("/api/images/generate", {
+    method: "POST",
+    headers: { origin: "https://nash.example", cookie, "content-type": "application/json" },
+    body: JSON.stringify({ prompt: "Uma capa de álbum trap gótico." }),
+  }), imageEnv);
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.equal(called, true);
+  assert.equal(body.model, "@cf/black-forest-labs/flux-1-schnell");
+  assert.equal(body.mimeType, "image/jpeg");
+  assert.equal(body.dataUri, "data:image/jpeg;base64,aW1hZ2U=");
+});
+
+test("image generation rejects anonymous, cross-origin, invalid and credential-bearing requests", async () => {
+  const imageEnv = { ...env, AI: { async run() { return { image: "aW1hZ2U=" }; } } };
+  const anonymous = await worker.fetch(req("/api/images/generate", {
+    method: "POST",
+    headers: { origin: "https://nash.example", "content-type": "application/json" },
+    body: JSON.stringify({ prompt: "A test image." }),
+  }), imageEnv);
+  assert.equal(anonymous.status, 401);
+
+  const cookie = await login(imageEnv);
+  const crossOrigin = await worker.fetch(req("/api/images/generate", {
+    method: "POST",
+    headers: { origin: "https://evil.example", cookie, "content-type": "application/json" },
+    body: JSON.stringify({ prompt: "A test image." }),
+  }), imageEnv);
+  assert.equal(crossOrigin.status, 403);
+
+  const invalid = await worker.fetch(req("/api/images/generate", {
+    method: "POST",
+    headers: { origin: "https://nash.example", cookie, "content-type": "application/json" },
+    body: JSON.stringify({ prompt: "   " }),
+  }), imageEnv);
+  assert.equal(invalid.status, 400);
+
+  const secret = await worker.fetch(req("/api/images/generate", {
+    method: "POST",
+    headers: { origin: "https://nash.example", cookie, "content-type": "application/json" },
+    body: JSON.stringify({ prompt: "github_pat_123456789012345678901234567890" }),
+  }), imageEnv);
+  assert.equal(secret.status, 400);
+});
+
+test("image generation reports provider errors without leaking provider details", async () => {
+  const imageEnv = { ...env, AI: { async run() { throw new Error("upstream internal failure"); } } };
+  const cookie = await login(imageEnv);
+  const response = await worker.fetch(req("/api/images/generate", {
+    method: "POST",
+    headers: { origin: "https://nash.example", cookie, "content-type": "application/json" },
+    body: JSON.stringify({ prompt: "Uma paisagem urbana noturna." }),
+  }), imageEnv);
+  assert.equal(response.status, 502);
+  assert.match((await response.json()).error, /não foi possível gerar/i);
 });
