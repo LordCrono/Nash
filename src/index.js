@@ -308,6 +308,13 @@ async function runNashAgent(messages, env, systemPrompt, provider, options = {})
   };
 
   const execute = async request => {
+    const serializedInput = JSON.stringify(request?.input || {});
+    if (new TextEncoder().encode(serializedInput).byteLength > 5000) {
+      return { status: "blocked", error: "Entrada acima do limite seguro de 5 KB para persistência e retomada." };
+    }
+    if (redactSecrets(serializedInput) !== serializedInput) {
+      return { status: "blocked", error: "A entrada parece conter credenciais; remova tokens e senhas antes da execução." };
+    }
     const registry = buildToolRegistry(env);
     const tool = registry.tools.find(item => item.id === request.toolId);
     if (!tool || tool.dispatch !== "connected" || tool.availability === "blocked") {
@@ -331,12 +338,12 @@ async function runNashAgent(messages, env, systemPrompt, provider, options = {})
     let checkpointSequence = 0;
     const checkpointsByStep = new Map();
     const compactCheckpointValue = (value, depth = 0) => {
-      if (typeof value === "string") return value.length > 60 ? value.slice(0, 60) + "…" : value;
-      if (Array.isArray(value)) return value.slice(0, 3).map(item => compactCheckpointValue(item, depth + 1));
+      if (typeof value === "string") return value.length > 40 ? value.slice(0, 40) + "…" : value;
+      if (Array.isArray(value)) return value.slice(0, 2).map(item => compactCheckpointValue(item, depth + 1));
       if (!value || typeof value !== "object") return value;
       if (depth > 3) return null;
       const compacted = {};
-      for (const [key, item] of Object.entries(value).slice(0, 6)) {
+      for (const [key, item] of Object.entries(value).slice(0, 4)) {
         if (["dataUri", "clientSecret", "audioBytes", "binary", "accessToken", "refreshToken"].includes(key)) continue;
         compacted[key] = compactCheckpointValue(item, depth + 1);
       }
