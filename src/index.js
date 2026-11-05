@@ -294,7 +294,8 @@ export default {
         },
         memory: {
           durableObject: Boolean(env.NASH_MEMORY),
-          fullConversationArchive: Boolean(env.NASH_MEMORY),
+          conversationHistory: Boolean(env.NASH_MEMORY),
+          fullConversationArchive: false,
         },
         generatedAt: new Date().toISOString(),
       });
