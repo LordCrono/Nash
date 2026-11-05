@@ -346,14 +346,22 @@ export class NashMemory {
         if (!run || typeof run !== "object" || Array.isArray(run) ||
             typeof run.runId !== "string" || !/^[a-f0-9-]{16,64}$/i.test(run.runId) ||
             typeof run.toolId !== "string" || typeof run.status !== "string" ||
-            !["completed", "failed", "invalid", "unsupported"].includes(run.status) ||
+            !["running", "completed", "failed", "invalid", "unsupported"].includes(run.status) ||
             JSON.stringify(run).length > 8000 || redactSecrets(JSON.stringify(run)) !== JSON.stringify(run)) {
           return json({ error: "Registro de execução inválido ou contendo possível credencial." }, 400);
         }
         const outcome = await this.ctx.storage.transaction(async transaction => {
           const current = await transaction.get(TOOL_RUNS_KEY) || { runs: [], version: 0, updatedAt: null };
-          if (current.runs.some(item => item.runId === run.runId)) return { duplicate: true, record: current };
-          const runs = [...current.runs, run].slice(-MAX_TOOL_RUNS);
+          const existingIndex = current.runs.findIndex(item => item.runId === run.runId);
+          let runs;
+          if (existingIndex >= 0) {
+            const existing = current.runs[existingIndex];
+            if (existing.status !== "running" || run.status === "running") return { duplicate: true, record: current };
+            runs = [...current.runs];
+            runs[existingIndex] = run;
+          } else {
+            runs = [...current.runs, run].slice(-MAX_TOOL_RUNS);
+          }
           const record = { runs, version: current.version + 1, updatedAt: new Date().toISOString() };
           await transaction.put(TOOL_RUNS_KEY, record);
           return { record };
