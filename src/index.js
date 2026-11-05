@@ -386,7 +386,8 @@ async function runNashAgent(messages, env, systemPrompt, provider, options = {})
   };
 
   try {
-    const loopResult = await runAgentToolLoop({ messages, systemPrompt: agentSystemPrompt, generate, execute, maxSteps: Number.isInteger(options.maxSteps) ? options.maxSteps : 3 });
+    const availableTools = new Set(buildToolRegistry(env).tools.filter(tool => tool.dispatch === "connected" && tool.availability !== "blocked").map(tool => tool.id));
+    const loopResult = await runAgentToolLoop({ messages, systemPrompt: agentSystemPrompt, generate, execute, availableTools, maxSteps: Number.isInteger(options.maxSteps) ? options.maxSteps : 3 });
     const sources = observedSources.filter((item, index, all) => all.findIndex(other => other.url === item.url) === index).slice(0, 8);
     return { ...loopResult, ...(sources.length ? { sources } : {}), ...(observedAgents.length ? { agents: observedAgents.slice(0, 21) } : {}) };
   } catch (error) {
