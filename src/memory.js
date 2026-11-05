@@ -2,6 +2,7 @@ import { redactSecrets } from "./evolver.js";
 const MEMORY_KEY = "nash:owner-memory:v1";
 const STUDY_KEY = "nash:study-journal:v1";
 const JOBS_KEY = "nash:durable-jobs:v1";
+const CONVERSATION_KEY = "nash:conversation-archive:v1";
 const MAX_JOBS = 50;
 const JOB_STATUSES = new Set(["queued", "running", "checkpointed", "retrying", "completed", "failed", "cancelled"]);
 const JOB_TRANSITIONS = {
@@ -126,14 +127,60 @@ export class NashMemory {
     const url = new URL(request.url);
     const isStudy = url.pathname === "/study";
     const isJobs = url.pathname === "/jobs";
-    if (url.pathname !== "/memory" && !isStudy && !isJobs) return json({ error: "Rota interna não encontrada." }, 404);
+    const isConversation = url.pathname === "/conversations";
+    if (url.pathname !== "/memory" && !isStudy && !isJobs && !isConversation) return json({ error: "Rota interna não encontrada." }, 404);
     if (isStudy && !["GET", "POST", "DELETE"].includes(request.method)) return json({ error: "Método não permitido." }, 405);
     if (isJobs && !["GET", "POST", "PATCH"].includes(request.method)) return json({ error: "Método não permitido." }, 405);
-    if (!isStudy && !isJobs && !["GET", "PUT", "DELETE"].includes(request.method)) {
+    if (isConversation && !["GET", "POST", "DELETE"].includes(request.method)) return json({ error: "Método não permitido." }, 405);
+    if (!isStudy && !isJobs && !isConversation && !["GET", "PUT", "DELETE"].includes(request.method)) {
       return json({ error: "Método não permitido." }, 405);
     }
 
     try {
+      if (isConversation) {
+        if (request.method === "GET") {
+          return json(await this.ctx.storage.get(CONVERSATION_KEY) || { messages: [], version: 0, updatedAt: null });
+        }
+        const length = Number(request.headers.get("content-length") || 0);
+        if (!Number.isSafeInteger(length) || length > 30000) return json({ error: "A solicitação excede o limite permitido." }, 413);
+        const raw = await request.text();
+        if (new TextEncoder().encode(raw).byteLength > 30000) return json({ error: "A solicitação excede o limite permitido." }, 413);
+        let body;
+        try { body = JSON.parse(raw); } catch { return json({ error: "JSON inválido." }, 400); }
+        if (request.method === "POST") {
+          if (!body || typeof body !== "object" || !Array.isArray(body.messages) || !body.messages.length || body.messages.length > 2) {
+            return json({ error: "Lote de mensagens inválido." }, 400);
+          }
+          let total = 0;
+          for (const item of body.messages) {
+            if (!item || !["user", "assistant"].includes(item.role) || typeof item.content !== "string" ||
+                !item.content.trim() || item.content.length > 4000 || redactSecrets(item.content) !== item.content) {
+              return json({ error: "Mensagem inválida, vazia, muito longa ou com possível credencial." }, 400);
+            }
+            total += item.content.length;
+          }
+          if (total > 8000 || body.messages[0].role !== "user" ||
+              (body.messages.length === 2 && body.messages[1].role !== "assistant")) {
+            return json({ error: "A sequência de mensagens não é válida." }, 400);
+          }
+        } else if (!body || typeof body !== "object" || Array.isArray(body) ||
+            !Number.isSafeInteger(body.expectedVersion) || body.expectedVersion < 0) {
+          return json({ error: "Versão esperada inválida." }, 400);
+        }
+        const outcome = await this.ctx.storage.transaction(async transaction => {
+          const current = await transaction.get(CONVERSATION_KEY) || { messages: [], version: 0, updatedAt: null };
+          if (request.method === "DELETE" && body.expectedVersion !== current.version) return { conflict: true, version: current.version };
+          const messages = request.method === "DELETE" ? [] : [
+            ...current.messages,
+            ...body.messages.map(item => ({ role: item.role, content: item.content.trim(), createdAt: new Date().toISOString() })),
+          ].slice(-100);
+          const next = { messages, version: current.version + 1, updatedAt: new Date().toISOString() };
+          await transaction.put(CONVERSATION_KEY, next);
+          return { record: next };
+        });
+        if (outcome.conflict) return json({ error: "O histórico foi atualizado em outra solicitação. Atualize antes de apagar.", version: outcome.version }, 409);
+        return json(outcome.record);
+      }
       if (isJobs) {
         if (request.method === "GET") {
           return json(await this.ctx.storage.get(JOBS_KEY) || { jobs: [], version: 0, updatedAt: null });

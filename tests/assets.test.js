@@ -47,7 +47,29 @@ test("Cloudflare serves only the dedicated public directory", async () => {
 test("NASH frontend recovery integration is syntactically valid and wired to the recovery API", async () => {
   const app = await readFile(resolve(root, "public/App.js"), "utf8");
   assert.doesNotThrow(() => new Script(app));
+  assert.match(app, /\/api\/conversations/);
+  assert.match(app, /conversation-history-load/);
+  assert.match(app, /conversation-history-clear/);
   assert.match(app, /\/api\/evolution\/recover/);
   assert.match(app, /requestEvolutionRecovery\("evolution_execute"/);
   assert.match(app, /requestEvolutionRecovery\("evolution_propose"/);
+});
+
+
+test("ComfyUI image studio is connected to authenticated submit, status and output routes", async () => {
+  const html = await readFile(resolve(root, "public/index.html"), "utf8");
+  const app = await readFile(resolve(root, "public/App.js"), "utf8");
+  const workerSource = await readFile(resolve(root, "src/index.js"), "utf8");
+  const comfySource = await readFile(resolve(root, "src/comfyui.js"), "utf8");
+  assert.match(html, /id="image-engine"/);
+  assert.match(html, /value="comfyui"/);
+  assert.match(app, /\/api\/comfyui\/generate/);
+  assert.match(app, /\/api\/comfyui\/jobs\//);
+  assert.match(app, /\/api\/comfyui\/output\?/);
+  assert.match(app, /ComfyUI processando a imagem/);
+  assert.match(workerSource, /COMFYUI_CHECKPOINT/);
+  assert.match(workerSource, /buildComfyTxt2ImgWorkflow/);
+  assert.match(comfySource, /class_type: "KSampler"/);
+  assert.match(comfySource, /class_type: "SaveImage"/);
+  assert.doesNotThrow(() => new Script(app));
 });

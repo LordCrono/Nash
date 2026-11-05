@@ -1,3 +1,4 @@
+import { buildComfyTxt2ImgWorkflow, getComfyHiggsfieldStatus, getComfyHistory, getComfyOutput, normalizeComfyBase, submitComfyWorkflow } from "../src/comfyui.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import worker from "../src/index.js";
@@ -123,7 +124,7 @@ test("chat rejects cross-origin request", async () => {
 });
 test("chat returns AI response for valid session", async () => {
   const r = await worker.fetch(req("/api/chat", { method: "POST", headers: { origin: "https://nash.example", cookie: await login(), "content-type": "application/json" }, body: JSON.stringify({ messages }) }), env);
-  assert.equal(r.status, 200); assert.deepEqual(await r.json(), { reply: "Olá! Estou funcionando.", model: "@cf/meta/llama-3.2-3b-instruct", provider: "cloudflare", memory: { state: "unavailable", reason: "binding_missing" } });
+  assert.equal(r.status, 200); assert.deepEqual(await r.json(), { reply: "Olá! Estou funcionando.", model: "@cf/meta/llama-3.2-3b-instruct", provider: "cloudflare", memory: { state: "unavailable", reason: "binding_missing" }, conversationArchive: { state: "unavailable" } });
 });
 
 test("chat loads persisted memory and forbids false save confirmations", async () => {
@@ -149,6 +150,8 @@ test("chat loads persisted memory and forbids false save confirmations", async (
   assert.match(systemPrompt, /NÃO possui ferramenta para gravar/);
   assert.match(systemPrompt, /Nunca diga que salvou/);
   assert.match(systemPrompt, /seção Memória do NASH/);
+  assert.match(systemPrompt, /Continue implementando, integrando, testando, corrigindo/);
+  assert.match(systemPrompt, /nunca autoriza alterar senhas, PINs, tokens/);
 });
 
 test("chat requires a configured rate limiter", async () => {
@@ -214,6 +217,7 @@ test("DeepSeek Chat Completions adapter uses bearer auth and parses the selected
     model: "deepseek-flash",
     provider: "deepseek",
     memory: { state: "unavailable", reason: "binding_missing" },
+    conversationArchive: { state: "unavailable" },
   });
   assert.equal(requestBody.model, "deepseek-flash");
   assert.match(requestBody.messages[0].content, /Você é NASH/);
@@ -243,6 +247,7 @@ test("Gemini Interactions adapter separates system instructions and parses model
     model: "gemini-3.8-flash",
     provider: "gemini",
     memory: { state: "unavailable", reason: "binding_missing" },
+    conversationArchive: { state: "unavailable" },
   });
   assert.match(requestBody.system_instruction, /Você é NASH/);
   assert.equal(requestBody.input, "Usuário: Olá, NASH!");
@@ -320,6 +325,7 @@ test("OpenAI Responses adapter uses instructions, stateless storage, and output_
     model: "gpt-6-astra",
     provider: "openai",
     memory: { state: "unavailable", reason: "binding_missing" },
+    conversationArchive: { state: "unavailable" },
   });
   assert.equal(requestBody.model, "gpt-6-astra");
   assert.match(requestBody.instructions, /Você é NASH/);
@@ -350,6 +356,7 @@ test("Anthropic Messages adapter uses the current API version and system prompt"
     model: "claude-opus-5-5",
     provider: "claude",
     memory: { state: "unavailable", reason: "binding_missing" },
+    conversationArchive: { state: "unavailable" },
   });
   assert.equal(requestBody.model, "claude-opus-5-5");
   assert.match(requestBody.system, /Você é NASH/);
@@ -1097,7 +1104,9 @@ test("capabilities endpoint is authenticated and reports integration readiness w
   });
   assert.deepEqual(body.integrations, {
     githubEvolution: true, googleSearch: true, googleOAuth: false, colabRuntime: false,
-    comfyui: false, imageGeneration: true, videoGeneration: false,
+    comfyui: false, comfyuiEndpointConfigured: false, comfyuiPublicUrl: null,
+    comfyuiCheckpointConfigured: false, comfyuiHiggsfield: false, comfyuiSeedance20: false, comfyuiSeedance25: false,
+    comfyuiGenjutsu: false, imageGeneration: true, videoGeneration: false,
   });
   assert.equal(body.voice.realtimeConversation, false);
   assert.equal(body.operations.persistentJobQueue, true);
@@ -1107,6 +1116,7 @@ test("capabilities endpoint is authenticated and reports integration readiness w
   assert.equal(body.operations.checkpointRecovery, false);
   assert.equal(body.operations.productionDeployment, false);
   assert.equal(body.memory.durableObject, true);
+  assert.equal(body.memory.conversationHistory, true);
   assert.equal(body.memory.fullConversationArchive, false);
   assert.equal(JSON.stringify(body).includes("test-openai-secret-value"), false);
   assert.equal(JSON.stringify(body).includes("test-github-evolution-secret-value"), false);
@@ -1302,4 +1312,305 @@ test("image generation reports provider errors without leaking provider details"
   }), imageEnv);
   assert.equal(response.status, 502);
   assert.match((await response.json()).error, /não foi possível gerar/i);
+});
+
+test("durable conversation archive appends, reads, limits and clears messages", async () => {
+  const binding = memoryBinding();
+  const stub = binding.get();
+  const first = await stub.fetch("https://nash-memory.internal/conversations", {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ messages: [
+      { role: "user", content: "Primeira pergunta" },
+      { role: "assistant", content: "Primeira resposta" },
+    ] }),
+  });
+  assert.equal(first.status, 200);
+  const record = await first.json();
+  assert.equal(record.version, 1);
+  assert.equal(record.messages.length, 2);
+  const read = await stub.fetch("https://nash-memory.internal/conversations");
+  assert.deepEqual((await read.json()).messages.map(item => item.content), ["Primeira pergunta", "Primeira resposta"]);
+  const cleared = await stub.fetch("https://nash-memory.internal/conversations", {
+    method: "DELETE", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ expectedVersion: 1 }),
+  });
+  assert.equal(cleared.status, 200);
+  assert.equal((await cleared.json()).messages.length, 0);
+});
+
+test("conversation archive rejects secrets and invalid message ordering", async () => {
+  const stub = memoryBinding().get();
+  const secret = await stub.fetch("https://nash-memory.internal/conversations", {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ messages: [{ role: "user", content: "token=ghp_123456789012345678901234567890123456" }] }),
+  });
+  assert.equal(secret.status, 400);
+  const ordering = await stub.fetch("https://nash-memory.internal/conversations", {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ messages: [{ role: "assistant", content: "Resposta sem pergunta" }] }),
+  });
+  assert.equal(ordering.status, 400);
+});
+
+test("authenticated conversation endpoint returns archive and requires same-origin for deletion", async () => {
+  const binding = memoryBinding();
+  const archiveEnv = { ...env, NASH_MEMORY: binding };
+  const cookie = await login(archiveEnv);
+  const read = await worker.fetch(req("/api/conversations", { headers: { cookie } }), archiveEnv);
+  assert.equal(read.status, 200);
+  assert.deepEqual(await read.json(), { messages: [], version: 0, updatedAt: null });
+  const crossOriginDelete = await worker.fetch(req("/api/conversations", {
+    method: "DELETE", headers: { origin: "https://evil.example", cookie, "content-type": "application/json" },
+    body: JSON.stringify({ expectedVersion: 0 }),
+  }), archiveEnv);
+  assert.equal(crossOriginDelete.status, 403);
+});
+
+test("successful chat writes user and assistant turns to durable conversation history", async () => {
+  const archiveEnv = { ...env, NASH_MEMORY: memoryBinding() };
+  const cookie = await login(archiveEnv);
+  const response = await worker.fetch(req("/api/chat", {
+    method: "POST",
+    headers: { origin: "https://nash.example", cookie, "content-type": "application/json" },
+    body: JSON.stringify({ messages: [{ role: "user", content: "Guarde este turno no histórico." }] }),
+  }), archiveEnv);
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.deepEqual(body.conversationArchive, { state: "saved", version: 1, messageCount: 2 });
+  const historyResponse = await worker.fetch(req("/api/conversations", { headers: { cookie } }), archiveEnv);
+  assert.equal(historyResponse.status, 200);
+  const historyRecord = await historyResponse.json();
+  assert.deepEqual(historyRecord.messages.map(item => item.role), ["user", "assistant"]);
+  assert.equal(historyRecord.messages[0].content, "Guarde este turno no histórico.");
+  assert.equal(historyRecord.messages[1].content, "Olá! Estou funcionando.");
+});
+
+
+test("ComfyUI endpoint accepts only public HTTPS origins", () => {
+  assert.equal(normalizeComfyBase("https://comfy.example.com/"), "https://comfy.example.com");
+  assert.equal(normalizeComfyBase("http://comfy.example.com"), null);
+  assert.equal(normalizeComfyBase("https://127.0.0.1"), null);
+  assert.equal(normalizeComfyBase("https://169.254.169.254"), null);
+  assert.equal(normalizeComfyBase("https://[::1]"), null);
+  assert.equal(normalizeComfyBase("https://comfy.local"), null);
+  assert.equal(normalizeComfyBase("https://user:pass@comfy.example.com"), null);
+});
+
+test("ComfyUI workflow submission uses bearer auth and validates prompt id", async () => {
+  const originalFetch = globalThis.fetch;
+  let requestUrl, requestInit;
+  globalThis.fetch = async (url, init) => {
+    requestUrl = String(url);
+    requestInit = init;
+    return new Response(JSON.stringify({ prompt_id: "12345678-1234-1234-1234-123456789abc", number: 7 }), {
+      status: 200, headers: { "content-type": "application/json" },
+    });
+  };
+  try {
+    const result = await submitComfyWorkflow({
+      COMFYUI_BASE_URL: "https://comfy.example.com",
+      COMFYUI_API_TOKEN: "test-comfy-token-123456",
+    }, { "1": { class_type: "CheckpointLoaderSimple", inputs: {} } });
+    assert.equal(result.state, "submitted");
+    assert.equal(result.number, 7);
+    assert.match(requestUrl, /\/prompt$/);
+    assert.equal(requestInit.headers.authorization, "Bearer test-comfy-token-123456");
+    assert.equal(JSON.parse(requestInit.body).prompt["1"].class_type, "CheckpointLoaderSimple");
+    assert.equal(requestInit.redirect, "manual");
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("ComfyUI workflow submission rejects oversized and malformed workflows", async () => {
+  const env = { COMFYUI_BASE_URL: "https://comfy.example.com", COMFYUI_API_TOKEN: "test-comfy-token-123456" };
+  assert.equal((await submitComfyWorkflow(env, [])).status, 400);
+  assert.equal((await submitComfyWorkflow(env, { data: "x".repeat(49000) })).status, 400);
+});
+
+test("ComfyUI history returns only safe output file metadata", async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => new Response(JSON.stringify({
+    "12345678-1234-1234-1234-123456789abc": {
+      outputs: { "9": { images: [
+        { filename: "result.png", subfolder: "", type: "output" },
+        { filename: "../secret.png", subfolder: "", type: "output" },
+        { filename: "other.png", subfolder: "", type: "input" },
+      ] } },
+    },
+  }), { status: 200, headers: { "content-type": "application/json" } });
+  try {
+    const result = await getComfyHistory({
+      COMFYUI_BASE_URL: "https://comfy.example.com",
+      COMFYUI_API_TOKEN: "test-comfy-token-123456",
+    }, "12345678-1234-1234-1234-123456789abc");
+    assert.equal(result.state, "completed");
+    assert.deepEqual(result.outputs, [{ filename: "result.png", subfolder: "", type: "output" }]);
+    assert.equal((await getComfyHistory({}, "invalid")).status, 400);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("ComfyUI output retrieval validates file path and image MIME type", async () => {
+  const originalFetch = globalThis.fetch;
+  let calledUrl, auth;
+  globalThis.fetch = async (url, init) => {
+    calledUrl = new URL(String(url));
+    auth = init.headers.authorization;
+    return new Response(new Uint8Array([137, 80, 78, 71]), {
+      status: 200, headers: { "content-type": "image/png" },
+    });
+  };
+  const env = { COMFYUI_BASE_URL: "https://comfy.example.com", COMFYUI_API_TOKEN: "test-comfy-token-123456" };
+  try {
+    const result = await getComfyOutput(env, { filename: "result.png", subfolder: "batch-1", type: "output" });
+    assert.equal(result.mimeType, "image/png");
+    assert.equal(result.buffer.byteLength, 4);
+    assert.equal(calledUrl.pathname, "/view");
+    assert.equal(calledUrl.searchParams.get("filename"), "result.png");
+    assert.equal(auth, "Bearer test-comfy-token-123456");
+    assert.equal((await getComfyOutput(env, { filename: "../secret.png", type: "output" })).status, 400);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("ComfyUI output rejects non-image responses", async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => new Response("not an image", {
+    status: 200, headers: { "content-type": "text/html" },
+  });
+  try {
+    const result = await getComfyOutput({
+      COMFYUI_BASE_URL: "https://comfy.example.com",
+      COMFYUI_API_TOKEN: "test-comfy-token-123456",
+    }, { filename: "result.png", type: "output" });
+    assert.equal(result.status, 502);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("ComfyUI API requires a valid NASH session and same-origin submission", async () => {
+  const anonymous = await worker.fetch(req("/api/comfyui/jobs", {
+    method: "POST", headers: { origin: "https://nash.example", "content-type": "application/json" },
+    body: JSON.stringify({ workflow: { "1": { class_type: "Test", inputs: {} } } }),
+  }), env);
+  assert.equal(anonymous.status, 401);
+  const cookie = await login();
+  const crossOrigin = await worker.fetch(req("/api/comfyui/jobs", {
+    method: "POST", headers: { origin: "https://evil.example", cookie, "content-type": "application/json" },
+    body: JSON.stringify({ workflow: { "1": { class_type: "Test", inputs: {} } } }),
+  }), env);
+  assert.equal(crossOrigin.status, 403);
+  const unconfigured = await worker.fetch(req("/api/comfyui/jobs", {
+    method: "POST", headers: { origin: "https://nash.example", cookie, "content-type": "application/json" },
+    body: JSON.stringify({ workflow: { "1": { class_type: "Test", inputs: {} } } }),
+  }), env);
+  assert.equal(unconfigured.status, 503);
+});
+
+
+test("ComfyUI text-to-image workflow validates prompt and checkpoint and wires all nodes", () => {
+  assert.equal(buildComfyTxt2ImgWorkflow("", "model.safetensors"), null);
+  assert.equal(buildComfyTxt2ImgWorkflow("A test", ""), null);
+  const workflow = buildComfyTxt2ImgWorkflow("Uma cidade cyberpunk", "sdxl.safetensors");
+  assert.equal(workflow["1"].inputs.ckpt_name, "sdxl.safetensors");
+  assert.equal(workflow["2"].inputs.text, "Uma cidade cyberpunk");
+  assert.deepEqual(workflow["2"].inputs.clip, ["1", 1]);
+  assert.deepEqual(workflow["5"].inputs.model, ["1", 0]);
+  assert.deepEqual(workflow["5"].inputs.positive, ["2", 0]);
+  assert.deepEqual(workflow["6"].inputs.samples, ["5", 0]);
+  assert.deepEqual(workflow["7"].inputs.images, ["6", 0]);
+});
+
+test("ComfyUI studio generation route requires session, same origin and configured checkpoint", async () => {
+  const missingCheckpointEnv = {
+    ...env, COMFYUI_BASE_URL: "https://comfy.example.com",
+    COMFYUI_API_TOKEN: "test-comfy-token-123456",
+  };
+  const cookieWithoutCheckpoint = await login(missingCheckpointEnv);
+  const missingCheckpoint = await worker.fetch(req("/api/comfyui/generate", {
+    method: "POST",
+    headers: { origin: "https://nash.example", cookie: cookieWithoutCheckpoint, "content-type": "application/json" },
+    body: JSON.stringify({ prompt: "A test image" }),
+  }), missingCheckpointEnv);
+  assert.equal(missingCheckpoint.status, 503);
+
+  const comfyEnv = {
+    ...missingCheckpointEnv,
+    COMFYUI_CHECKPOINT: "sdxl.safetensors",
+  };
+  const cookie = await login(comfyEnv);
+  const anonymous = await worker.fetch(req("/api/comfyui/generate", {
+    method: "POST",
+    headers: { origin: "https://nash.example", "content-type": "application/json" },
+    body: JSON.stringify({ prompt: "A test image" }),
+  }), comfyEnv);
+  assert.equal(anonymous.status, 401);
+
+  const crossOrigin = await worker.fetch(req("/api/comfyui/generate", {
+    method: "POST",
+    headers: { origin: "https://evil.example", cookie, "content-type": "application/json" },
+    body: JSON.stringify({ prompt: "A test image" }),
+  }), comfyEnv);
+  assert.equal(crossOrigin.status, 403);
+
+  const originalFetch = globalThis.fetch;
+  let submittedWorkflow;
+  globalThis.fetch = async (_url, init) => {
+    submittedWorkflow = JSON.parse(init.body).prompt;
+    return new Response(JSON.stringify({
+      prompt_id: "12345678-1234-1234-1234-123456789abc",
+      number: 8,
+    }), { status: 200, headers: { "content-type": "application/json" } });
+  };
+  try {
+    const response = await worker.fetch(req("/api/comfyui/generate", {
+      method: "POST",
+      headers: { origin: "https://nash.example", cookie, "content-type": "application/json" },
+      body: JSON.stringify({ prompt: "Uma capa de álbum trap" }),
+    }), comfyEnv);
+    assert.equal(response.status, 202);
+    const result = await response.json();
+    assert.equal(result.state, "submitted");
+    assert.equal(result.promptId, "12345678-1234-1234-1234-123456789abc");
+    assert.equal(submittedWorkflow["1"].inputs.ckpt_name, "sdxl.safetensors");
+    assert.equal(submittedWorkflow["2"].inputs.text, "Uma capa de álbum trap");
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+
+test("ComfyUI reports Higgsfield nodes and active Seedance/Genjutsu catalog entries", async () => {
+  const originalFetch = globalThis.fetch;
+  const calls = [];
+  globalThis.fetch = async url => {
+    const path = new URL(String(url)).pathname;
+    calls.push(path);
+    if (path.endsWith("PRYXComfyUIHiggsfieldTextToVideo")) {
+      return new Response(JSON.stringify({
+        PRYXComfyUIHiggsfieldTextToVideo: {
+          input: { required: { model: [["seedance-2-text-to-video", "seedance-2-5-text-to-video"]] } },
+        },
+      }), { status: 200, headers: { "content-type": "application/json" } });
+    }
+    return new Response(JSON.stringify({
+      PRYXComfyUIHiggsfieldVideoEdit: {
+        input: { required: { model: [["higgsfield-genjutsu-motion-transfer-v1-0"]] } },
+      },
+    }), { status: 200, headers: { "content-type": "application/json" } });
+  };
+  try {
+    const status = await getComfyHiggsfieldStatus({
+      COMFYUI_BASE_URL: "https://comfy.example.com",
+      COMFYUI_API_TOKEN: "test-comfy-token-123456",
+    });
+    assert.deepEqual(status, { installed: true, seedance20: true, seedance25: true, genjutsu: true });
+    assert.equal(calls.length, 2);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
 });

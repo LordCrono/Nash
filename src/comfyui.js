@@ -1,0 +1,211 @@
+const PROMPT_ID = /^[a-f0-9-]{16,80}$/i;
+function unsafeHost(hostname) {
+  const host = hostname.toLowerCase().replace(/^\[|\]$/g, "");
+  if (!host.includes(".") || host.includes(":") ||
+      ["localhost", "local", "internal", "test", "invalid"].some(suffix => host === suffix || host.endsWith("." + suffix))) return true;
+  const octets = host.split(".");
+  if (octets.length === 4 && octets.every(part => /^\d{1,3}$/.test(part) && Number(part) <= 255)) {
+    const [a, b] = octets.map(Number);
+    return a === 0 || a === 10 || a === 127 || a >= 224 ||
+      (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31) ||
+      (a === 192 && b === 168) || (a === 100 && b >= 64 && b <= 127) ||
+      (a === 198 && [18, 19].includes(b));
+  }
+  return false;
+}
+const MAX_WORKFLOW_BYTES = 48000;
+
+export function normalizeComfyBase(value) {
+  if (typeof value !== "string" || !value.trim()) return null;
+  try {
+    const url = new URL(value.trim());
+    if (url.protocol !== "https:" || url.username || url.password || url.search || url.hash ||
+        unsafeHost(url.hostname)) return null;
+    return url.origin + url.pathname.replace(/\/+$/, "");
+  } catch {
+    return null;
+  }
+}
+
+function configured(env) {
+  return normalizeComfyBase(env.COMFYUI_BASE_URL) && typeof env.COMFYUI_API_TOKEN === "string" &&
+    env.COMFYUI_API_TOKEN.length >= 16;
+}
+
+function apiUrl(base, path) {
+  return new URL(path.replace(/^\/+/, ""), base.endsWith("/") ? base : base + "/");
+}
+
+async function comfyRequest(env, path, options = {}) {
+  if (!configured(env)) return { error: "ComfyUI não está configurado com endpoint HTTPS e token válidos.", status: 503 };
+  const base = normalizeComfyBase(env.COMFYUI_BASE_URL);
+  const timeoutMs = Number.isFinite(options.timeoutMs) ? options.timeoutMs : 30000;
+  const requestOptions = { ...options };
+  delete requestOptions.timeoutMs;
+  try {
+    const response = await fetch(apiUrl(base, path), {
+      ...requestOptions,
+      redirect: "manual",
+      headers: {
+        authorization: "Bearer " + env.COMFYUI_API_TOKEN,
+        ...(options.body ? { "content-type": "application/json" } : {}),
+        ...(options.headers || {}),
+      },
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+    if (response.status >= 300 && response.status < 400) {
+      return { error: "ComfyUI tentou redirecionar a solicitação; redirecionamentos foram bloqueados.", status: 502 };
+    }
+    if (!response.ok) {
+      return { error: "ComfyUI recusou a solicitação ou está indisponível.", status: response.status === 429 ? 429 : 502 };
+    }
+    return { response };
+  } catch (error) {
+    return { error: "Não foi possível alcançar o endpoint ComfyUI configurado.", status: 502 };
+  }
+}
+
+export async function submitComfyWorkflow(env, workflow) {
+  if (!configured(env)) return { error: "ComfyUI não está configurado com endpoint HTTPS e token válidos.", status: 503 };
+  if (!workflow || typeof workflow !== "object" || Array.isArray(workflow)) {
+    return { error: "Workflow ComfyUI inválido.", status: 400 };
+  }
+  let serialized;
+  try { serialized = JSON.stringify(workflow); } catch {
+    return { error: "Workflow ComfyUI inválido.", status: 400 };
+  }
+  if (new TextEncoder().encode(serialized).byteLength > MAX_WORKFLOW_BYTES ||
+      Object.keys(workflow).length === 0 || Object.keys(workflow).length > 500) {
+    return { error: "Workflow vazio ou acima do limite de 48 KB.", status: 400 };
+  }
+  const result = await comfyRequest(env, "prompt", { method: "POST", body: JSON.stringify({ prompt: workflow }) });
+  if (result.error) return result;
+  let data;
+  try { data = await result.response.json(); } catch {
+    return { error: "ComfyUI retornou uma resposta inválida.", status: 502 };
+  }
+  if (typeof data.prompt_id !== "string" || !PROMPT_ID.test(data.prompt_id)) {
+    return { error: "ComfyUI não retornou um identificador de tarefa válido.", status: 502 };
+  }
+  return { promptId: data.prompt_id, number: Number.isSafeInteger(data.number) ? data.number : null, state: "submitted" };
+}
+
+export async function getComfyHiggsfieldStatus(env) {
+  if (!configured(env)) return { installed: false, seedance20: false, seedance25: false, genjutsu: false };
+  const [textResult, editResult] = await Promise.all([
+    comfyRequest(env, "object_info/PRYXComfyUIHiggsfieldTextToVideo", { method: "GET", timeoutMs: 5000 }),
+    comfyRequest(env, "object_info/PRYXComfyUIHiggsfieldVideoEdit", { method: "GET", timeoutMs: 5000 }),
+  ]);
+  if (textResult.error || editResult.error) return { installed: false, seedance20: false, seedance25: false, genjutsu: false };
+  try {
+    const textInfo = await textResult.response.json();
+    const editInfo = await editResult.response.json();
+    const textSchema = JSON.stringify(textInfo);
+    const editSchema = JSON.stringify(editInfo);
+    return {
+      installed: Boolean(textInfo?.PRYXComfyUIHiggsfieldTextToVideo && editInfo?.PRYXComfyUIHiggsfieldVideoEdit),
+      seedance20: textSchema.includes("seedance-2-text-to-video"),
+      seedance25: textSchema.includes("seedance-2-5-text-to-video"),
+      genjutsu: editSchema.includes("higgsfield-genjutsu-motion-transfer-v1-0"),
+    };
+  } catch {
+    return { installed: false, seedance20: false, seedance25: false, genjutsu: false };
+  }
+}
+
+export async function getComfyHistory(env, promptId) {
+  if (typeof promptId !== "string" || !PROMPT_ID.test(promptId)) {
+    return { error: "Identificador de tarefa ComfyUI inválido.", status: 400 };
+  }
+  const result = await comfyRequest(env, "history/" + encodeURIComponent(promptId), { method: "GET" });
+  if (result.error) return result;
+  let data;
+  try { data = await result.response.json(); } catch {
+    return { error: "ComfyUI retornou um histórico inválido.", status: 502 };
+  }
+  const item = data?.[promptId];
+  if (!item || typeof item !== "object") return { promptId, state: "pending", outputs: [] };
+  const outputs = Object.values(item.outputs || {}).flatMap(output =>
+    [...(output.images || []), ...(output.gifs || []), ...(output.videos || [])]
+      .filter(file => file && typeof file.filename === "string" &&
+        file.filename.length <= 240 && !file.filename.includes("/") && !file.filename.includes("\\") &&
+        typeof file.type === "string" && ["output", "temp"].includes(file.type))
+      .map(file => ({ filename: file.filename, subfolder: typeof file.subfolder === "string" ? file.subfolder.slice(0, 240) : "", type: file.type }))
+  ).slice(0, 30);
+  return { promptId, state: "completed", outputs };
+}
+
+export async function getComfyOutput(env, file) {
+  if (!file || typeof file !== "object" || Array.isArray(file) ||
+      typeof file.filename !== "string" || file.filename.length > 240 ||
+      !/^[A-Za-z0-9._-]+$/.test(file.filename) || file.filename === "." || file.filename === ".." ||
+      typeof file.type !== "string" || !["output", "temp"].includes(file.type)) {
+    return { error: "Arquivo de saída ComfyUI inválido.", status: 400 };
+  }
+  const subfolder = typeof file.subfolder === "string" ? file.subfolder : "";
+  if (subfolder.length > 240 || (subfolder && !subfolder.split("/").every(part =>
+    /^[A-Za-z0-9._-]{1,80}$/.test(part) && part !== "." && part !== ".."))) {
+    return { error: "Subpasta de saída ComfyUI inválida.", status: 400 };
+  }
+  if (!configured(env)) return { error: "ComfyUI não está configurado com endpoint HTTPS e token válidos.", status: 503 };
+  const base = normalizeComfyBase(env.COMFYUI_BASE_URL);
+  const url = apiUrl(base, "view");
+  url.search = new URLSearchParams({ filename: file.filename, subfolder, type: file.type }).toString();
+  try {
+    const response = await fetch(url, {
+      method: "GET", redirect: "manual",
+      headers: { authorization: "Bearer " + env.COMFYUI_API_TOKEN },
+      signal: AbortSignal.timeout(30000),
+    });
+    if (response.status >= 300 && response.status < 400) return { error: "Redirecionamento ComfyUI bloqueado.", status: 502 };
+    if (!response.ok) return { error: "ComfyUI não conseguiu recuperar o arquivo solicitado.", status: 502 };
+    const mimeType = (response.headers.get("content-type") || "").split(";")[0].trim().toLowerCase();
+    if (!["image/png", "image/jpeg", "image/webp", "image/gif"].includes(mimeType)) {
+      return { error: "ComfyUI retornou um formato de imagem não permitido.", status: 502 };
+    }
+    const declaredLength = Number(response.headers.get("content-length"));
+    if (Number.isFinite(declaredLength) && declaredLength > 12000000) {
+      return { error: "Imagem acima do limite de 12 MB.", status: 502 };
+    }
+    const reader = response.body?.getReader();
+    if (!reader) return { error: "ComfyUI não retornou um fluxo de imagem válido.", status: 502 };
+    const chunks = [];
+    let total = 0;
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > 12000000) {
+        await reader.cancel();
+        return { error: "Imagem acima do limite de 12 MB.", status: 502 };
+      }
+      chunks.push(value);
+    }
+    if (!total) return { error: "ComfyUI retornou uma imagem vazia.", status: 502 };
+    const bytes = new Uint8Array(total);
+    let offset = 0;
+    for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength; }
+    return { buffer: bytes.buffer, mimeType };
+  } catch {
+    return { error: "Não foi possível recuperar a imagem do ComfyUI.", status: 502 };
+  }
+}
+
+
+export function buildComfyTxt2ImgWorkflow(prompt, checkpoint) {
+  if (typeof prompt !== "string" || !prompt.trim() || prompt.length > 2048 ||
+      typeof checkpoint !== "string" || !checkpoint.trim() || checkpoint.length > 200) return null;
+  return {
+    "1": { class_type: "CheckpointLoaderSimple", inputs: { ckpt_name: checkpoint.trim() } },
+    "2": { class_type: "CLIPTextEncode", inputs: { text: prompt.trim(), clip: ["1", 1] } },
+    "3": { class_type: "CLIPTextEncode", inputs: { text: "low quality, blurry, malformed, watermark", clip: ["1", 1] } },
+    "4": { class_type: "EmptyLatentImage", inputs: { width: 1024, height: 1024, batch_size: 1 } },
+    "5": { class_type: "KSampler", inputs: {
+      seed: Date.now() % 4294967295, steps: 20, cfg: 7, sampler_name: "euler",
+      scheduler: "normal", denoise: 1, model: ["1", 0], positive: ["2", 0],
+      negative: ["3", 0], latent_image: ["4", 0]
+    } },
+    "6": { class_type: "VAEDecode", inputs: { samples: ["5", 0], vae: ["1", 2] } },
+    "7": { class_type: "SaveImage", inputs: { filename_prefix: "NASH", images: ["6", 0] } }
+  };
+}
