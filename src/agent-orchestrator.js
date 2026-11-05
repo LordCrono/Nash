@@ -1,4 +1,5 @@
 import { validateToolRequest } from "./tool-runtime.js";
+import { getWorkDisposition, createVerifiedWorkRecord, summarizeWorkLedger } from "./work-ledger.js";
 
 export const MAX_AGENT_TOOL_STEPS = 3;
 export const MAX_AGENT_TOOL_RESULT_CHARS = 5000;
@@ -112,7 +113,7 @@ function compactToolResult(value) {
   return value;
 }
 
-export async function runAgentToolLoop({ messages, systemPrompt, generate, execute, maxSteps = MAX_AGENT_TOOL_STEPS, availableTools = AUTONOMOUS_TOOL_ALLOWLIST }) {
+export async function runAgentToolLoop({ messages, systemPrompt, generate, execute, maxSteps = MAX_AGENT_TOOL_STEPS, availableTools = AUTONOMOUS_TOOL_ALLOWLIST, workLedger = null }) {
   if (!Array.isArray(messages) || !messages.length || typeof generate !== "function" || typeof execute !== "function") {
     throw new TypeError("Configuração inválida do ciclo de ferramentas.");
   }
@@ -122,12 +123,17 @@ export async function runAgentToolLoop({ messages, systemPrompt, generate, execu
     : AUTONOMOUS_TOOL_ALLOWLIST;
   const transcript = messages.map(item => ({ role: item.role, content: item.content }));
   const executed = [];
+  const ledgerRecords = Array.isArray(workLedger?.records) ? [...workLedger.records] : [];
+  const ledgerRevision = workLedger?.revision ?? null;
+  const ledgerSummary = summarizeWorkLedger(ledgerRecords);
   const toolInstructions = [
     "MODO AGENTE NASH: responda exclusivamente com um único objeto JSON, sem Markdown.",
     'Para concluir: {"action":"final","answer":"resposta final em português brasileiro"}.',
     'Para executar: {"action":"tool","toolId":"ID_EXATO","input":{}}.',
     "Ferramentas autônomas permitidas: " + [...allowedTools].join(", ") + ".",
     "Use somente ferramentas permitidas e apenas quando forem necessárias para cumprir o pedido.",
+    "REGRA ANTI-RETRABALHO: consulte o registro de trabalhos verificados abaixo. Não repita auditorias, revisões ou tarefas idênticas já verificadas na mesma revisão. Se a evidência for antiga, incompleta ou a revisão mudou, revalide apenas o necessário. Nunca marque trabalho como pronto só por texto do modelo.",
+    "REGISTRO DE TRABALHOS VERIFICADOS: " + JSON.stringify(ledgerSummary.completed).slice(0, 5000),
     "Para encadear tarefas, use mission.run com input {steps:[{toolId:\"core.plan\",input:{command:\"...\"}}]}; no máximo 3 etapas seguras e sem aninhar outra mission.run.",
     "Se uma missão anterior retornar status failed, use mission.resume com o runId retornado para retomar da primeira etapa ainda não concluída; nunca invente um runId.",
     "Use tasks.manage create apenas para trabalho longo que deva continuar em segundo plano; use list/cancel/retry quando isso for necessário para a missão. Respeite quotas: nunca repita falhas de quota.",
@@ -161,6 +167,14 @@ export async function runAgentToolLoop({ messages, systemPrompt, generate, execu
       executed.push({ toolId: decision.toolId, status: "blocked", reason: validation.error });
       continue;
     }
+    const disposition = getWorkDisposition({ toolId: validation.toolId, input: validation.input, ledger: ledgerRecords, revision: ledgerRevision });
+    if (disposition.action === "skip") {
+      const skipped = { toolId: validation.toolId, status: "skipped", reason: disposition.reason, completedAt: disposition.completedAt, evidence: disposition.evidence };
+      executed.push(skipped);
+      transcript.push({ role: "assistant", content: raw });
+      transcript.push({ role: "user", content: "TRABALHO JÁ VERIFICADO; NÃO REEXECUTADO: " + JSON.stringify(skipped) });
+      continue;
+    }
     if (forcedFinal) {
       executed.push({ toolId: decision.toolId, status: "blocked", reason: "Limite de execuções por mensagem atingido." });
       return {
@@ -176,6 +190,15 @@ export async function runAgentToolLoop({ messages, systemPrompt, generate, execu
     const safeResult = compactToolResult(result);
     const step = { toolId: validation.toolId, status: safeResult?.status || "unknown", result: safeResult };
     executed.push(step);
+    if (safeResult?.status === "completed" && safeResult?.verification) {
+      const record = createVerifiedWorkRecord({ toolId: validation.toolId, input: validation.input, revision: ledgerRevision, evidence: safeResult.verification });
+      if (!record.error) {
+        ledgerRecords.push(record);
+        if (typeof workLedger?.save === "function") {
+          try { await workLedger.save(record); } catch { /* Não sobrescrever o resultado da ferramenta. */ }
+        }
+      }
+    }
     transcript.push({ role: "assistant", content: raw });
     transcript.push({
       role: "user",
