@@ -1,3 +1,4 @@
+import { networkConfiguration } from "./network.js";
 import { buildToolRegistry } from "./tool-registry.js";
 import { buildNashArsenal } from "./arsenal.js";
 import { dispatchTool } from "./tool-runtime.js";
@@ -346,6 +347,13 @@ export default {
       if (!(await validSession(request, env.NASH_SESSION_SECRET))) return json({ error: "Sessão expirada. Entre novamente." }, 401);
       const computePlan = await probeComputePlan(env);
       return json(buildNashArsenal(env, computePlan));
+    }
+
+    if (url.pathname === "/api/network/status") {
+      if (request.method !== "GET") return json({ error: "Método não permitido." }, 405);
+      if (!configured(env)) return json({ error: "Autenticação ainda não está configurada neste ambiente." }, 503);
+      if (!(await validSession(request, env.NASH_SESSION_SECRET))) return json({ error: "Sessão expirada. Entre novamente." }, 401);
+      return json(networkConfiguration(env));
     }
 
     if (url.pathname === "/api/tools") {
