@@ -68,10 +68,15 @@ export class NashMemory {
       let resultText = "";
       let forceDeltaResult = null;
       if (started.kind === "force_delta") {
-        forceDeltaResult = await runForceDeltaCycle(this.env, started.input);
+        try {
+          forceDeltaResult = await runForceDeltaCycle(this.env, started.input);
+        } catch (error) {
+          error.nonRetryable = true;
+          throw error;
+        }
         if (forceDeltaResult.error) {
           const failure = new Error(forceDeltaResult.error);
-          failure.nonRetryable = [400, 401, 403, 422, 503].includes(forceDeltaResult.status);
+          failure.nonRetryable = true;
           throw failure;
         }
         resultText = JSON.stringify({
