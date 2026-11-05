@@ -1,0 +1,92 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import worker from "../src/index.js";
+import { NashMemory } from "../src/memory.js";
+
+const password = "nash-agent-integration-password";
+const secret = "nash-agent-integration-secret-at-least-32-chars";
+const request = (path, options = {}) => new Request("https://nash.example" + path, options);
+
+function createMemoryBinding() {
+  const data = new Map();
+  let queue = Promise.resolve();
+  const instance = new NashMemory({
+    storage: {
+      async get(key) { return data.get(key); },
+      async put(key, value) { data.set(key, structuredClone(value)); },
+      async delete(key) { data.delete(key); },
+      async setAlarm() {},
+      async transaction(callback) {
+        const previous = queue;
+        let release;
+        queue = new Promise(resolve => { release = resolve; });
+        await previous;
+        try {
+          return await callback({
+            get: async key => data.get(key),
+            put: async (key, value) => data.set(key, structuredClone(value)),
+            delete: async key => data.delete(key),
+          });
+        } finally { release(); }
+      },
+    },
+  }, {});
+  return {
+    idFromName(name) { return name; },
+    get() { return { fetch: (input, init) => instance.fetch(new Request(input, init)) }; },
+  };
+}
+
+async function login(env) {
+  const response = await worker.fetch(request("/api/login", {
+    method: "POST",
+    headers: { origin: "https://nash.example", "content-type": "application/json" },
+    body: JSON.stringify({ password }),
+  }), env);
+  assert.equal(response.status, 200);
+  return response.headers.get("set-cookie").split(";")[0];
+}
+
+test("chat autonomously plans, dispatches a safe tool, reads its result and completes the answer", async () => {
+  let calls = 0;
+  const env = {
+    NASH_LOGIN_PASSWORD: password,
+    NASH_SESSION_SECRET: secret,
+    LOGIN_RATE_LIMITER: { async limit() { return { success: true }; } },
+    NASH_MEMORY: createMemoryBinding(),
+    AI: {
+      async run(model, input) {
+        assert.equal(model, "@cf/meta/llama-3.2-3b-instruct");
+        calls++;
+        if (calls === 1) {
+          assert.match(input.messages[0].content, /core\.plan/);
+          return { response: JSON.stringify({ action: "tool", toolId: "core.plan", input: { command: "Planeje a verificação do NASH" } }) };
+        }
+        assert.ok(input.messages.some(item => item.content.includes("RESULTADO DA FERRAMENTA core.plan")));
+        return { response: JSON.stringify({ action: "final", answer: "Plano consultado e analisado." }) };
+      },
+    },
+  };
+  const cookie = await login(env);
+  const response = await worker.fetch(request("/api/chat", {
+    method: "POST",
+    headers: { origin: "https://nash.example", cookie, "content-type": "application/json" },
+    body: JSON.stringify({ messages: [{ role: "user", content: "Planeje a verificação do NASH" }] }),
+  }), env);
+
+  assert.equal(response.status, 200);
+  const result = await response.json();
+  assert.equal(calls, 2);
+  assert.equal(result.reply, "Plano consultado e analisado.");
+  assert.equal(result.toolExecutions.length, 1);
+  assert.equal(result.toolExecutions[0].toolId, "core.plan");
+  assert.equal(result.toolExecutions[0].status, "completed");
+  assert.equal(result.toolExecutions[0].result.persistence.saved, true);
+
+  const runsResponse = await worker.fetch(request("/api/tools/runs", { headers: { cookie } }), env);
+  assert.equal(runsResponse.status, 200);
+  const runs = await runsResponse.json();
+  assert.equal(runs.runs.length, 1);
+  assert.equal(runs.runs[0].toolId, "core.plan");
+  assert.equal(runs.runs[0].status, "completed");
+});
