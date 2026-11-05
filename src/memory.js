@@ -126,7 +126,7 @@ export class NashMemory {
     if (index < 0) {
       const active = current.jobs.find(job => job.status === "running" && Number.isFinite(job.leaseUntil));
       if (active) {
-        await this.ctx.storage.setAlarm(active.leaseUntil);
+        await this.armNextAlarm();
         return;
       }
       await this.runAutonomousEvolution();
@@ -267,6 +267,7 @@ export class NashMemory {
         const delays = [5000, 30000, 120000];
         await this.ctx.storage.setAlarm(Date.now() + delays[Math.min(outcome.attempts - 1, delays.length - 1)]);
       }
+      await this.armNextAlarm();
       return;
     }
 
@@ -369,7 +370,7 @@ export class NashMemory {
     if (isAutonomy && !["GET", "POST"].includes(request.method)) return json({ error: "Método não permitido." }, 405);
     if (isChats && !["GET", "PUT", "DELETE"].includes(request.method)) return json({ error: "Método não permitido." }, 405);
     if ((isConversation || isGoogleToken) && !["GET", "POST", "DELETE"].includes(request.method)) return json({ error: "Método não permitido." }, 405);
-    if (!isStudy && !isJobs && !isConversation && !isChats && !isGoogleToken && !isToolRuns && !isAutonomy && !["GET", "PUT", "DELETE"].includes(request.method)) {
+    if (!isStudy && !isJobs && !isSchedules && !isConversation && !isChats && !isGoogleToken && !isToolRuns && !isAutonomy && !["GET", "PUT", "DELETE"].includes(request.method)) {
       return json({ error: "Método não permitido." }, 405);
     }
 
