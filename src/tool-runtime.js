@@ -330,15 +330,20 @@ export async function dispatchTool(request, { env, buildNashPlan, probeComputePl
       const history = await historyResponse.json();
       const requestedRun = history.runs?.find(item => item.runId === validation.input.runId);
       if (!requestedRun) throw new Error("A missão original não foi encontrada.");
-      const rootRun = requestedRun.toolId === "mission.run"
-        ? requestedRun
-        : requestedRun.toolId === "mission.resume"
-          ? history.runs.find(item => item.runId === requestedRun.input?.runId && item.toolId === "mission.run")
-          : null;
+      const findRootMission = record => {
+        let current = record;
+        const visited = new Set();
+        while (current?.toolId === "mission.resume" && typeof current.input?.runId === "string" && !visited.has(current.runId)) {
+          visited.add(current.runId);
+          current = history.runs.find(item => item.runId === current.input.runId);
+        }
+        return current?.toolId === "mission.run" ? current : null;
+      };
+      const rootRun = findRootMission(requestedRun);
       if (!rootRun) throw new Error("O registro não pertence a uma missão recuperável.");
       const targetIndex = history.runs.findIndex(item => item.runId === requestedRun.runId);
       const continuationRuns = (history.runs || []).filter((item, index) =>
-        item.toolId === "mission.resume" && item.input?.runId === rootRun.runId &&
+        item.toolId === "mission.resume" && findRootMission(item)?.runId === rootRun.runId &&
         (requestedRun.runId === rootRun.runId || index <= targetIndex));
       const latestContinuation = continuationRuns.at(-1);
       const stateRecord = requestedRun.runId === rootRun.runId && latestContinuation ? latestContinuation : requestedRun;
