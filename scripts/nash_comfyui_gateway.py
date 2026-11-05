@@ -45,6 +45,7 @@ async def proxy(request: web.Request) -> web.StreamResponse:
 
     target = UPSTREAM + request.rel_url.path_qs
     headers = {key: value for key, value in request.headers.items() if key.lower() not in HOP_HEADERS}
+    headers["Origin"] = UPSTREAM  # The authenticated gateway is the browser-facing origin boundary.
 
     if request.headers.get("Upgrade", "").lower() == "websocket":
         client_ws = web.WebSocketResponse(heartbeat=30, autoping=True)
