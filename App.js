@@ -29,6 +29,51 @@ document.addEventListener("DOMContentLoaded", () => {
     media.append(image, download); messages.appendChild(media);
     messages.scrollTop = messages.scrollHeight;
   }
+  function addComfyMedia(file) {
+    if (!file || typeof file.filename !== "string") return;
+    const query = new URLSearchParams({
+      filename: file.filename, subfolder: file.subfolder || "", type: file.type || "output",
+    });
+    const url = "/api/comfyui/output?" + query.toString();
+    const media = document.createElement("div"); media.className = "generated-media";
+    let element;
+    if (file.mediaKind === "video") {
+      element = document.createElement("video"); element.controls = true; element.playsInline = true;
+    } else {
+      element = document.createElement("img"); element.alt = "Resultado gerado pelo ComfyUI"; element.loading = "lazy";
+    }
+    element.src = url; element.className = file.mediaKind === "video" ? "nash-generated-video" : "nash-generated-image";
+    const download = document.createElement("a"); download.href = url;
+    download.download = file.filename; download.textContent = "Abrir / salvar resultado";
+    download.className = "generated-download";
+    media.append(element, download); messages.appendChild(media); messages.scrollTop = messages.scrollHeight;
+  }
+  async function monitorComfyJob(promptId) {
+    if (typeof promptId !== "string" || !/^[a-f0-9-]{16,80}$/i.test(promptId)) return;
+    if (notice) notice.textContent = "ComfyUI recebeu o workflow. Acompanhando a execução sem bloquear novos comandos…";
+    for (let attempt = 0; attempt < 18; attempt += 1) {
+      await new Promise(resolve => setTimeout(resolve, 2500));
+      try {
+        const response = await fetch("/api/comfyui/jobs/" + encodeURIComponent(promptId), {
+          credentials: "same-origin", signal: AbortSignal.timeout(8000),
+        });
+        const data = await response.json();
+        if (response.status === 401) { showLogin("Sua sessão expirou. Entre novamente."); return; }
+        if (!response.ok) throw new Error(data.error || "Não foi possível consultar o workflow.");
+        if (data.state === "completed") {
+          if (Array.isArray(data.outputs) && data.outputs.length) {
+            data.outputs.forEach(addComfyMedia);
+            if (notice) notice.textContent = "COMFYUI · RESULTADO ENTREGUE · " + data.outputs.length + " arquivo(s)";
+          } else if (notice) notice.textContent = "COMFYUI · EXECUÇÃO CONCLUÍDA, MAS SEM ARQUIVOS DE SAÍDA.";
+          return;
+        }
+      } catch (error) {
+        if (notice) notice.textContent = "COMFYUI · A execução continua em segundo plano; a consulta falhou temporariamente.";
+      }
+    }
+    if (notice) notice.textContent = "COMFYUI · O workflow ainda pode estar executando. ID: " + promptId;
+    addMessage("O workflow continua em execução. ID para consulta: " + promptId, "assistant");
+  }
   function addMessage(content, role) {
     const node = document.createElement("div");
     node.className = "message " + (role === "user" ? "user-message" : "nash-message");
@@ -74,6 +119,7 @@ document.addEventListener("DOMContentLoaded", () => {
       if (response.status === 401) { showLogin("Sua sessão expirou. Entre novamente."); return; }
       if (!response.ok) throw new Error(data.error || "Não foi possível executar esse comando.");
       if (data.dataUri) addImage(data.dataUri);
+      if (data.promptId) void monitorComfyJob(data.promptId);
       if (data.reply) { history.push({ role: "assistant", content: data.reply }); addMessage(data.reply, "assistant"); }
       if (notice) {
         const memory = data.memory;
