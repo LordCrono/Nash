@@ -69,6 +69,12 @@ async function readBoundedText(response) {
   }
 }
 
+function blockedExternalRequestPattern(env = {}) {
+  const allowed = [...configuredHosts(env.NASH_BROWSER_ALLOWED_HOSTS)]
+    .map(host => host.replace(/[.*+?^${}()|[\\]\\\\]/g, "\\\\export async function inspectBrowserPage(input, env = {}) {"));
+  return ["/^https?:\\/\\/(?!(" + allowed.join("|") + ")(?::\\d+)?(?:\\/|$)).*/i"];
+}
+
 export async function inspectBrowserPage(input, env = {}) {
   const target = validateBrowserTarget(input?.url, env);
   if (!target.valid) return { error: target.error, status: 400 };
