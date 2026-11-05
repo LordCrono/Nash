@@ -162,6 +162,46 @@ const CAPABILITY_EVIDENCE = {
   "control-automation.05": { code: ["src/agent-orchestrator.js", "src/tool-runtime.js"], tests: ["tests/agent-integration.test.js"], note: "Orquestração multi-ferramenta com validação de subetapas." },
   "control-automation.06": { code: ["src/tool-runtime.js", "src/agent-orchestrator.js"], tests: ["tests/worker.test.js", "tests/agent-orchestrator.test.js"], note: "Allowlist e bloqueio de ações fora do escopo autônomo." },
   "delta.01": { code: ["src/force-delta.js", "src/tool-runtime.js", "src/evolver.js"], tests: ["tests/force-delta.test.js", "tests/agent-integration.test.js"], note: "Planejador direto/reverso/inverso e auditoria reversa somente leitura." },
+  "intelligence.05": { partial: true, code: ["src/inference.js", "src/index.js"], tests: ["tests/worker.test.js"], note: "Pesquisa pública disponível pelo grounding Google Search do Gemini; não é navegação geral do navegador." },
+  "intelligence.06": { partial: true, code: ["src/google-tools.js", "src/inference.js"], tests: ["tests/worker.test.js"], note: "Pesquisa contextual em fontes conectadas; cobertura e escopos dependem das integrações." },
+  "intelligence.09": { partial: true, code: ["src/index.js"], tests: ["tests/worker.test.js"], note: "Endpoint de inicialização de sessão de voz em tempo real; a sessão precisa ser validada no cliente/dispositivo." },
+  "intelligence.11": { code: ["public/manifest.webmanifest", "public/sw.js", "public/App.js"], tests: ["tests/pwa.test.js"], note: "Shell PWA, manifest, service worker e controles conectados testados." },
+  "intelligence.12": { code: ["src/index.js", "src/assets.js"], tests: ["tests/worker.test.js", "tests/pwa.test.js"], note: "Geração FLUX e fluxo ComfyUI conectados; disponibilidade depende do executor." },
+  "intelligence.13": { partial: true, code: ["src/assets.js", "src/index.js"], tests: ["tests/worker.test.js", "tests/assets.test.js"], note: "Entrega e armazenamento de imagens testados; compartilhamento nativo depende do dispositivo." },
+  "memory-autonomy.02": { code: ["src/memory.js", "src/index.js"], tests: ["tests/worker.test.js"], note: "Diário de estudo persistente com controle de versão e bloqueio de credenciais." },
+  "memory-autonomy.03": { code: ["src/memory.js", "src/index.js"], tests: ["tests/worker.test.js"], note: "Arquivo durável de conversas com paginação e validação." },
+  "memory-autonomy.04": { code: ["src/memory.js", "src/index.js"], tests: ["tests/worker.test.js"], note: "Chats independentes sincronizados entre sessões." },
+  "memory-autonomy.05": { code: ["src/memory.js", "src/index.js"], tests: ["tests/worker.test.js"], note: "Fila durável com ledger de tarefas e execução persistida." },
+  "memory-autonomy.07": { code: ["src/memory.js", "src/index.js"], tests: ["tests/worker.test.js"], note: "Retentativa limitada e retomada de tarefa a partir de checkpoint." },
+  "memory-autonomy.13": { partial: true, code: ["src/memory.js", "src/evolver.js"], tests: ["tests/worker.test.js"], note: "Diário e relatório de aprendizagem persistem resultados; o ciclo de aprendizagem contínua validada ainda está em evolução." },
+  "development.03": { code: ["src/evolver.js"], tests: ["tests/worker.test.js"], note: "Propostas de código com validação de caminhos, limites e revisão; não aplicam alterações automaticamente." },
+  "development.04": { code: ["src/evolver.js"], tests: ["tests/worker.test.js"], note: "Aplicação supervisionada em branch isolada e Pull Request; sem publicação direta." },
+  "development.05": { code: ["src/index.js", "src/inference.js"], tests: ["tests/worker.test.js", "tests/agent-integration.test.js"], note: "Conselho multi-modelo e síntese; provedores externos exigem aprovação por solicitação." },
+  "development.06": { code: ["src/control-plane.js", ".github/workflows/nash-preview.yml"], tests: ["tests/worker.test.js"], note: "Dispatch controlado do workflow Preview; produção permanece bloqueada." },
+  "development.07": { partial: true, code: ["src/evolver.js"], tests: ["tests/worker.test.js"], note: "Criação de PRs isolados testada; gerenciamento completo do ciclo de revisão ainda precisa de auditoria." },
+  "development.08": { partial: true, code: ["src/evolver.js", "src/force-delta.js"], tests: ["tests/worker.test.js", "tests/force-delta.test.js"], note: "Diagnóstico e proposta de reparo supervisionado; reparo autônomo amplo não está habilitado." },
+  "compute.01": { partial: true, code: ["src/compute.js", "src/index.js"], tests: ["tests/compute.test.js", "tests/worker.test.js"], note: "Planejamento, health checks e despacho de imagem implementados; orquestração geral de todos os jobs ainda é parcial." },
+  "compute.02": { code: ["src/index.js", "src/compute.js"], tests: ["tests/worker.test.js", "tests/assets.test.js"], note: "Submissão, status, histórico e recuperação de saídas ComfyUI testados." },
+  "compute.04": { partial: true, code: ["src/index.js", "src/tool-runtime.js"], tests: ["tests/worker.test.js"], note: "Status e recuperação de mídia de vídeo ComfyUI; geração de vídeo ponta a ponta depende de workflow e executor configurados." },
+  "compute.05": { code: ["src/assets.js", "src/index.js"], tests: ["tests/worker.test.js", "tests/assets.test.js"], note: "Armazenamento R2 com upload, listagem, leitura, exclusão e limites." },
+  "compute.06": { code: ["src/compute.js", "src/index.js"], tests: ["tests/compute.test.js", "tests/worker.test.js"], note: "Failover entre dois executores ComfyUI independentes e saudáveis testado." },
+  "compute.07": { code: ["src/compute.js", "src/index.js"], tests: ["tests/compute.test.js", "tests/worker.test.js"], note: "FLUX e ComfyUI compartilham fluxo de despacho e fallback." },
+  "compute.09": { partial: true, code: ["src/memory.js", "src/index.js", "src/control-plane.js"], tests: ["tests/worker.test.js"], note: "Ledger de tarefas, tool-runs e auditoria de dispatch; métricas e tracing completos ainda não." },
+  "compute.11": { code: ["src/memory.js", "src/index.js", "src/tool-runtime.js"], tests: ["tests/worker.test.js", "tests/agent-integration.test.js"], note: "Checkpoints duráveis em jobs e missões multi-etapas." },
+  "compute.12": { code: ["src/compute.js", "src/index.js"], tests: ["tests/compute.test.js"], note: "Falha de executor detectada e redirecionamento para executor saudável ou FLUX testado." },
+  "network-integrations.02": { partial: true, code: ["src/network.js"], tests: ["tests/network.test.js"], note: "Conector privado VPC e allowlist de portas implementados; depende de binding privado configurado." },
+  "network-integrations.03": { partial: true, code: ["src/network.js", "src/inference.js"], tests: ["tests/network.test.js", "tests/worker.test.js"], note: "Pesquisa e leitura HTTPS autorizadas; navegação visual geral ainda não." },
+  "network-integrations.05": { code: ["src/mcp.js", "src/mcp-auth.js"], tests: ["tests/mcp.test.js"], note: "Servidor MCP com autenticação, escopos e ferramentas de leitura/escrita controladas." },
+  "network-integrations.06": { partial: true, code: ["src/index.js", "src/google-tools.js"], tests: ["tests/worker.test.js", "tests/google-tools.test.js"], note: "OAuth Google com state assinado e refresh token criptografado; não é um gerenciador OAuth universal." },
+  "network-integrations.07": { code: ["src/google-tools.js", "src/index.js"], tests: ["tests/worker.test.js"], note: "Conexão Google por OAuth e renovação de sessão protegida." },
+  "network-integrations.08": { code: ["src/google-tools.js", "src/tool-runtime.js"], tests: ["tests/worker.test.js"], note: "Pesquisa Gmail em escopo de leitura; envio e exclusão não são autônomos." },
+  "network-integrations.09": { partial: true, code: ["src/google-tools.js", "src/tool-runtime.js"], tests: ["tests/worker.test.js"], note: "Pesquisa Google Drive disponível; gerenciamento amplo de arquivos ainda não." },
+  "network-integrations.10": { code: ["src/google-tools.js", "src/mcp-auth.js", "src/tool-runtime.js"], tests: ["tests/worker.test.js", "tests/mcp.test.js"], note: "Escopos OAuth, bearer tokens e confirmação para ferramentas sensíveis." },
+  "network-integrations.11": { code: ["src/google-tools.js", "src/mcp.js", "src/network.js", "src/tool-registry.js"], tests: ["tests/worker.test.js", "tests/mcp.test.js", "tests/network.test.js"], note: "Conectores Google, MCP e rede autorizada com contratos registrados." },
+  "network-integrations.12": { code: ["src/network.js", "src/compute.js"], tests: ["tests/network.test.js", "tests/compute.test.js"], note: "Allowlist de hosts/portas, validação HTTPS e política de destinos privados." },
+  "files-productivity.01": { code: ["src/assets.js", "src/index.js"], tests: ["tests/worker.test.js", "tests/assets.test.js"], note: "CRUD de arquivos R2 com tipos MIME e limites validados." },
+  "control-automation.03": { code: ["src/memory.js", "src/index.js", "src/tool-runtime.js"], tests: ["tests/worker.test.js", "tests/agent-integration.test.js"], note: "Workflows duráveis e missões encadeadas com checkpoints." },
+  "control-automation.07": { partial: true, code: ["src/tool-registry.js", "src/compute.js"], tests: ["tests/worker.test.js", "tests/compute.test.js"], note: "Registro central e seleção de executores de imagem; gestão completa de executores externos ainda é parcial." },
 };
 
 export function getNashCapabilityCatalog() {
@@ -169,9 +209,9 @@ export function getNashCapabilityCatalog() {
     const evidence = CAPABILITY_EVIDENCE[item.id];
     return evidence ? {
       ...item,
-      status: "implemented_awaiting_runtime_validation",
-      statusLabel: "Implementada; aguardando validação em runtime",
-      evidenceLevel: "code_and_automated_tests",
+      status: evidence.partial ? "in_development" : "implemented_awaiting_runtime_validation",
+      statusLabel: evidence.partial ? "Implementação parcial; validação pendente" : "Implementada; aguardando validação em runtime",
+      evidenceLevel: evidence.partial ? "partial_code_and_tests" : "code_and_automated_tests",
       proofRequired: true,
       evidence,
     } : {
@@ -183,12 +223,14 @@ export function getNashCapabilityCatalog() {
     };
   });
   const implementedAwaitingRuntime = capabilities.filter(item => item.status === "implemented_awaiting_runtime_validation").length;
+  const inDevelopment = capabilities.filter(item => item.status === "in_development").length;
   return {
     version: NASH_CAPABILITY_CATALOG_VERSION,
     total: capabilities.length,
     auditSummary: {
       implementedAwaitingRuntime,
-      needsAudit: capabilities.length - implementedAwaitingRuntime,
+      inDevelopment,
+      needsAudit: capabilities.length - implementedAwaitingRuntime - inDevelopment,
       liveRuntimeVerified: 0,
       note: "Nenhuma capacidade recebe status verde sem evidência de execução em ambiente real. Testes automatizados não substituem validação no deployment.",
     },
@@ -199,7 +241,7 @@ export function getNashCapabilityCatalog() {
     })),
     capabilities,
     policy: {
-      statusMeaning: "implemented_awaiting_runtime_validation significa que há código e testes automatizados associados, mas ainda falta validação no ambiente implantado. needs_audit significa que a evidência é insuficiente.",
+      statusMeaning: "implemented_awaiting_runtime_validation significa código e testes associados, mas falta validação no ambiente implantado; in_development significa cobertura parcial; needs_audit significa evidência insuficiente.",
       completionRequires: ["implementation", "execution", "integration", "failureHandling", "verifiedEvidence"],
       forceDelta: {
         centralMethod: true,
