@@ -55,3 +55,31 @@ Atualização: 2026-11-05. Este quadro separa implementação de integração re
 - Gmail/Drive: projeto Google Cloud, tela de consentimento, client ID/secret e autorização da conta.
 - GPU failover: pelo menos dois executores de GPU acessíveis e autorizados.
 - Voz em tempo real: credencial/modelo e transporte compatível com o dispositivo.
+
+
+## Snapshot real do Preview — 2026-11-05
+
+Execução de Preview: smoke test aprovado. O Worker retornou este estado de configuração (valores booleanos/estados, sem segredos):
+
+| Grupo | Estado observado |
+|---|---|
+| Workers AI / Cloudflare | conectado |
+| GPT / OpenAI | não conectado |
+| Gemini | não conectado |
+| Claude | não conectado |
+| DeepSeek | não conectado |
+| NASH SWARM | disponível com Workers AI; agentes externos ausentes |
+| Google Search | não conectado (Gemini ausente) |
+| GitHub Evolution | não conectado |
+| ComfyUI / Higgsfield | não conectado |
+| R2 | não conectado |
+| Google OAuth Gmail/Drive | não configurado |
+| Voz Realtime | não configurada; permanecem os recursos de voz do navegador |
+| GPU secundária | não configurada; failover GPU indisponível |
+| Fila durável / executor textual | disponíveis |
+| Checkpoint de resultado | disponível |
+| Histórico integral paginado | disponível |
+| Compute Manager | dispatcher de imagem disponível; atualmente sem ComfyUI, portanto o executor real de imagem é Workers AI/FLUX |
+| Deploy de produção | não executado |
+
+**Conclusão do snapshot:** o núcleo PWA, autenticação, Workers AI, FLUX, memória, fila textual, SWARM com um agente e Compute Manager foram validados no Preview. Os conectores externos acima continuam indisponíveis porque os respectivos endpoints, bindings ou credenciais não estão configurados neste ambiente. Este snapshot não certifica geração de vídeo real, R2, Gmail/Drive, voz Realtime, controle de navegador ou failover entre GPUs.
