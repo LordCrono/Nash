@@ -252,18 +252,11 @@ export class NashMemory {
         throw new Error(result.error || "O motor de estudo não retornou um relatório válido.");
       }
       const evaluation = evaluateStudyReport(result.report);
-      const report = result.report + "
-
-CICLO AUTÔNOMO
-Executado em: " + startedAt +
-        "
-Branch analisada: " + (result.branch || "não informada") +
-        "
-Arquivos analisados: " + (result.filesAnalyzed || 0) +
-        "
-Completude estrutural: " + evaluation.score + "% (não verifica veracidade)." +
-        "
-Limite: estudo e planejamento somente; nenhuma alteração de código, commit, PR ou deploy foi realizado.";
+      const report = result.report + "\n\nCICLO AUTÔNOMO\nExecutado em: " + startedAt +
+        "\nBranch analisada: " + (result.branch || "não informada") +
+        "\nArquivos analisados: " + (result.filesAnalyzed || 0) +
+        "\nCompletude estrutural: " + evaluation.score + "% (não verifica veracidade)." +
+        "\nLimite: estudo e planejamento somente; nenhuma alteração de código, commit, PR ou deploy foi realizado.";
       await finish({
         status: "completed",
         lastCompletedAt: new Date().toISOString(),
