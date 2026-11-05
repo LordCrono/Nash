@@ -24,8 +24,8 @@ test("catalog never represents planned capabilities as already completed", () =>
 
 test("catalog audit separates code-and-test evidence from live runtime verification", () => {
   const catalog = getNashCapabilityCatalog();
-  assert.equal(catalog.auditSummary.implementedAwaitingRuntime, 44);
-  assert.equal(catalog.auditSummary.inDevelopment, 29);
+  assert.equal(catalog.auditSummary.implementedAwaitingRuntime, 45);
+  assert.equal(catalog.auditSummary.inDevelopment, 28);
   assert.equal(catalog.auditSummary.notImplemented, 6);
   assert.equal(catalog.auditSummary.needsAudit, 0);
   assert.equal(catalog.auditSummary.liveRuntimeVerified, 0);
@@ -34,7 +34,9 @@ test("catalog audit separates code-and-test evidence from live runtime verificat
   assert.ok(chat.evidence.code.includes("src/agent-orchestrator.js"));
   assert.ok(chat.evidence.tests.includes("tests/agent-integration.test.js"));
   const recurring = catalog.capabilities.find(item => item.id === "memory-autonomy.11");
-  assert.equal(recurring.status, "in_development");
+  assert.equal(recurring.status, "implemented_awaiting_runtime_validation");
+  assert.ok(recurring.evidence.code.includes("src/memory.js"));
+  assert.ok(recurring.evidence.tests.includes("tests/worker.test.js"));
   const browser = catalog.capabilities.find(item => item.id === "control-automation.01");
   assert.equal(browser.status, "not_implemented");
   const colab = catalog.capabilities.find(item => item.id === "compute.03");
