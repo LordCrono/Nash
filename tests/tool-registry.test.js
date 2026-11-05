@@ -83,3 +83,11 @@ test("code sandbox becomes configured but unverified only when a Worker Loader e
   assert.equal(tool.availability, "configured_unverified");
   assert.equal(tool.dispatch, "connected");
 });
+
+test("image generation remains unverified until a real image request succeeds, even when Workers AI is bound", () => {
+  const registry = buildToolRegistry({ AI: { run: async () => ({ response: "text only" }) } });
+  const tool = registry.tools.find(item => item.id === "image.generate");
+  assert.equal(tool.availability, "configured_unverified");
+  assert.equal(tool.dispatch, "connected");
+});
+
