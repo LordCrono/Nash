@@ -7,7 +7,7 @@ export const PROVIDER_CONFIG = {
   openrouter: { key: "OPENROUTER_API_KEY", modelKey: "NASH_OPENROUTER_MODEL", model: "openrouter/free" },
 };
 
-export async function callExternalProvider(provider, messages, env, systemPrompt = SYSTEM_PROMPT, options = {}) {
+export async function callExternalProvider(provider, messages, env, systemPrompt = "", options = {}) {
   const config = PROVIDER_CONFIG[provider];
   if (!config || typeof env[config.key] !== "string" || !env[config.key]) {
     return { error: "Esse provedor ainda não está configurado no servidor.", status: 503 };
