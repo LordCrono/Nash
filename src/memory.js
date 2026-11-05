@@ -257,7 +257,8 @@ export class NashMemory {
         await this.ctx.storage.transaction(async transaction => {
           const record = await transaction.get(JOBS_KEY) || { jobs: [], version: 0, updatedAt: null };
           const currentJob = record.jobs.find(item => item.id === job.id);
-          if (!currentJob || currentJob.status !== "running" || currentJob.leaseToken !== started.leaseToken) return;
+          if (!currentJob || currentJob.status !== "running" || currentJob.leaseToken !== started.leaseToken ||
+              !Number.isFinite(currentJob.leaseUntil) || currentJob.leaseUntil <= Date.now()) return;
           const jobs = record.jobs.map(item => item.id === job.id ? {
             ...item,
             checkpoint: { stage: "result_ready", result, generatedAt: new Date().toISOString() },
@@ -269,7 +270,8 @@ export class NashMemory {
       await this.ctx.storage.transaction(async transaction => {
         const record = await transaction.get(JOBS_KEY) || { jobs: [], version: 0, updatedAt: null };
         const currentJob = record.jobs.find(item => item.id === job.id);
-        if (!currentJob || currentJob.status !== "running" || currentJob.leaseToken !== started.leaseToken) return;
+        if (!currentJob || currentJob.status !== "running" || currentJob.leaseToken !== started.leaseToken ||
+              !Number.isFinite(currentJob.leaseUntil) || currentJob.leaseUntil <= Date.now()) return;
         const jobs = record.jobs.map(item => item.id === job.id ? {
           ...item,
           status: "completed",
@@ -293,7 +295,8 @@ export class NashMemory {
       const outcome = await this.ctx.storage.transaction(async transaction => {
         const record = await transaction.get(JOBS_KEY) || { jobs: [], version: 0, updatedAt: null };
         const currentJob = record.jobs.find(item => item.id === job.id);
-        if (!currentJob || currentJob.status !== "running" || currentJob.leaseToken !== started.leaseToken) return null;
+        if (!currentJob || currentJob.status !== "running" || currentJob.leaseToken !== started.leaseToken ||
+            !Number.isFinite(currentJob.leaseUntil) || currentJob.leaseUntil <= Date.now()) return null;
         const attempts = (currentJob.attempts || 0) + 1;
         const safeError = redactSecrets(String(error?.message || error || "Falha desconhecida no executor.")).slice(0, 320);
         const quotaBlocked = /daily free allocation|neurons.*allocation|quota.*exceeded|capacity.*exceeded|reject.*busy|cota diária|no authorized inference fallback|429|rate.?limit/i.test(safeError);
