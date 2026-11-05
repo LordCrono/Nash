@@ -307,7 +307,7 @@ async function runNashAgent(messages, env, systemPrompt, provider, options = {})
     const runId = crypto.randomUUID();
     const startedAt = new Date().toISOString();
     const initial = {
-      contractVersion: 1, runId, toolId: request.toolId, status: "running",
+      contractVersion: 1, runId, toolId: request.toolId, status: "running", input: request.input,
       output: null, error: null, timestamps: { startedAt, completedAt: null },
     };
     const started = await stub.fetch("https://nash-memory.internal/tool-runs", {
@@ -353,7 +353,7 @@ async function runNashAgent(messages, env, systemPrompt, provider, options = {})
     };
     const stored = await stub.fetch("https://nash-memory.internal/tool-runs", {
       method: "POST", headers: { "content-type": "application/json" },
-      body: JSON.stringify({ run: { ...result, output: compact(result.output), ...(checkpoints.length ? { checkpoints: checkpoints.slice(-6) } : {}) } }),
+      body: JSON.stringify({ run: { ...result, input: request.input, output: compact(result.output), ...(checkpoints.length ? { checkpoints: checkpoints.slice(-6) } : {}) } }),
     });
     if (!stored.ok) return { status: "failed", error: "A execução terminou, mas o resultado não foi confirmado no histórico." };
     const latestCheckpoint = checkpoints.at(-1);
