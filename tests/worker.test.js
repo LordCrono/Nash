@@ -1434,3 +1434,97 @@ test("Force Delta runs one bounded autonomous cycle and opens a draft PR without
   assert.ok(requests.some(item => item.method === "POST" && item.url.endsWith("/pulls")));
   assert.ok(requests.some(item => item.method === "PUT" && item.url.includes("/contents/docs/FORCA_DELTA.md")));
 });
+
+
+test("Force Delta queue survives the request and executes from the Durable Object alarm", async t => {
+  t.mock.method(globalThis, "fetch", async (url, options = {}) => {
+    const parsed = new URL(url);
+    if (parsed.pathname.includes("/contents/") && options.method === "PUT") {
+      return Response.json({ commit: { sha: "queued-force-delta-commit" } });
+    }
+    if (parsed.pathname.includes("/contents/")) {
+      return Response.json({
+        type: "file", encoding: "base64",
+        content: Buffer.from("safe repository snapshot").toString("base64"),
+        sha: "queued-force-delta-file",
+      });
+    }
+    if (parsed.pathname.includes("/git/ref/heads/")) {
+      return Response.json({ object: { sha: "queued-force-delta-base" } });
+    }
+    if (parsed.pathname.endsWith("/git/refs") && options.method === "POST") {
+      return Response.json({ ref: "refs/heads/nash/evolution-queued-force-delta" }, { status: 201 });
+    }
+    if (parsed.pathname.endsWith("/pulls") && options.method === "POST") {
+      return Response.json({ number: 89, html_url: "https://github.com/LordCrono/Nash/pull/89" }, { status: 201 });
+    }
+    throw new Error("Unexpected queued Force Delta request: " + (options.method || "GET") + " " + parsed.href);
+  });
+
+  const proposal = {
+    title: "Evoluir o diário",
+    summary: "Proposta segura criada no executor persistente.",
+    files: [{
+      path: "docs/FORCA_DELTA.md",
+      reason: "Registrar uma melhoria do método.",
+      content: "# FORÇA DELTA\\n\\nDiário atualizado.\\n",
+    }],
+  };
+  const executorEnv = {
+    GITHUB_READ_TOKEN: "test-read-token",
+    GITHUB_EVOLUTION_TOKEN: "test-write-token-with-enough-length",
+    NASH_EVOLVER_REF: "feat/nash-multi-model-council",
+    AI: { async run(model, input) {
+      assert.equal(model, "@cf/meta/llama-3.3-70b-instruct-fp8-fast");
+      assert.deepEqual(input.response_format, { type: "json_object" });
+      return { response: JSON.stringify(proposal) };
+    } },
+  };
+  const durable = memoryBinding("", executorEnv);
+  const forceEnv = { ...env, ...executorEnv, NASH_MEMORY: durable };
+  const cookie = await login(forceEnv);
+  const queuedResponse = await worker.fetch(req("/api/evolution/force-delta/queue", {
+    method: "POST",
+    headers: { origin: "https://nash.example", cookie, "content-type": "application/json" },
+    body: JSON.stringify({ goal: "Continuar evolução autônoma do NASH" }),
+  }), forceEnv);
+  assert.equal(queuedResponse.status, 202);
+  const queued = await queuedResponse.json();
+  assert.equal(queued.accepted, true);
+  assert.equal(queued.backgroundExecution, true);
+  assert.equal(queued.job.kind, "force_delta");
+  assert.equal(queued.job.status, "queued");
+
+  await durable.alarm();
+
+  const jobsResponse = await worker.fetch(req("/api/jobs", { headers: { cookie } }), forceEnv);
+  const jobs = await jobsResponse.json();
+  const completed = jobs.jobs.find(job => job.id === queued.job.id);
+  assert.equal(completed.status, "completed");
+  const result = JSON.parse(completed.result);
+  assert.equal(result.method, "FORÇA DELTA");
+  assert.equal(result.status, "draft_pr_created");
+  assert.equal(result.pullRequest.url, "https://github.com/LordCrono/Nash/pull/89");
+  assert.equal(result.mergePerformed, false);
+
+  const journalResponse = await worker.fetch(req("/api/study", { headers: { cookie } }), forceEnv);
+  const journal = await journalResponse.json();
+  assert.equal(journal.entries.length, 1);
+  assert.match(journal.entries[0].title, /Força Delta/);
+});
+
+test("public text task queue cannot be used to enqueue Force Delta jobs directly", async () => {
+  const memoryEnv = { ...env, NASH_MEMORY: memoryBinding() };
+  const cookie = await login(memoryEnv);
+  const currentResponse = await worker.fetch(req("/api/jobs", { headers: { cookie } }), memoryEnv);
+  const current = await currentResponse.json();
+  const response = await worker.fetch(req("/api/jobs", {
+    method: "POST",
+    headers: { origin: "https://nash.example", cookie, "content-type": "application/json" },
+    body: JSON.stringify({
+      expectedVersion: current.version,
+      task: { title: "Force Delta", input: "Run autonomous engineering", kind: "force_delta" },
+    }),
+  }), memoryEnv);
+  assert.equal(response.status, 400);
+});
