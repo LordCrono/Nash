@@ -68,3 +68,28 @@ export async function synthesizeSpeech(env, text, voice = "alloy") {
   if (!bytes.length || bytes.length > 10 * 1024 * 1024) return { error: "Áudio gerado vazio ou acima de 10 MB.", status: 502 };
   return { executor: "openai-tts", model: "tts-1", mimeType: type, dataUri: "data:" + type + ";base64," + encodeBase64(bytes), size: bytes.length };
 }
+
+export async function createRealtimeVoiceSession(env) {
+  if (typeof env.OPENAI_API_KEY !== "string" || !env.OPENAI_API_KEY.trim()) return { error: "Configure OPENAI_API_KEY para usar voz em tempo real.", status: 503 };
+  try {
+    const response = await fetch("https://api.openai.com/v1/realtime/client_secrets", {
+      method: "POST",
+      headers: { authorization: "Bearer " + env.OPENAI_API_KEY, "content-type": "application/json" },
+      body: JSON.stringify({
+        expires_after: { anchor: "created_at", seconds: 60 },
+        session: {
+          type: "realtime", model: "gpt-realtime",
+          instructions: "Você é NASH, assistente pessoal do usuário. Fale em português brasileiro, seja claro, objetivo e honesto sobre o que consegue executar. Não afirme que realizou ações externas sem confirmação.",
+          audio: { input: { turn_detection: { type: "server_vad" } }, output: { voice: "alloy" } },
+        },
+      }),
+      signal: AbortSignal.timeout(10000),
+    });
+    if (!response.ok) return { error: "A API Realtime não autorizou a sessão de voz.", status: response.status === 429 ? 429 : 502 };
+    const data = await response.json();
+    if (typeof data?.value !== "string" || !data.value.startsWith("ek_") || !Number.isFinite(data.expires_at)) return { error: "A API Realtime retornou credencial temporária inválida.", status: 502 };
+    return { executor: "openai-realtime", clientSecret: data.value, expiresAt: data.expires_at, model: "gpt-realtime" };
+  } catch {
+    return { error: "Não foi possível iniciar a sessão de voz em tempo real.", status: 502 };
+  }
+}
