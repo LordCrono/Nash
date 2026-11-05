@@ -184,7 +184,7 @@ jobs:
           const imageGenerationResponse = await fetch(base + "/api/images/generate", {
             method: "POST",
             headers: { "content-type": "application/json", origin: base, cookie },
-            body: JSON.stringify({ prompt: "A simple monochrome five-point star icon on a plain background." })
+            body: JSON.stringify({ prompt: "A peaceful landscape with green rolling hills, a blue sky and soft white clouds, digital illustration." })
           });
           const imageGenerationBody = await imageGenerationResponse.json().catch(() => ({}));
           if (!imageGenerationResponse.ok) {
