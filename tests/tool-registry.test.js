@@ -68,3 +68,18 @@ test("network fetch is dispatchable but blocked until an owner allowlist exists"
   const configured = buildToolRegistry({ NASH_NETWORK_ALLOWED_HOSTS: "api.example.com" });
   assert.equal(configured.tools.find(item => item.id === "network.fetch").availability, "configured_unverified");
 });
+
+
+test("code sandbox stays blocked without the paid Dynamic Workers Loader binding", () => {
+  const registry = buildToolRegistry({});
+  const tool = registry.tools.find(item => item.id === "code.sandbox");
+  assert.equal(tool.availability, "blocked");
+  assert.equal(tool.dispatch, "connected");
+});
+
+test("code sandbox becomes configured but unverified only when a Worker Loader exists", () => {
+  const registry = buildToolRegistry({ LOADER: { load() {} } });
+  const tool = registry.tools.find(item => item.id === "code.sandbox");
+  assert.equal(tool.availability, "configured_unverified");
+  assert.equal(tool.dispatch, "connected");
+});

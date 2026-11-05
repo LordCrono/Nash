@@ -478,7 +478,7 @@ document.addEventListener("DOMContentLoaded", () => {
     if (!chat) return;
     activeChatId = id; history.splice(0, history.length, ...chat.messages);
     messages.replaceChildren();
-    for (const item of history) addMessage(item.content, item.role);
+    for (const item of history) addMessage(item.content, item.role, item.toolExecutions);
     renderChatSessions();
     if (byId("conversation-history-status")) byId("conversation-history-status").textContent = "Conversa recuperada neste aparelho · " + history.length + " mensagens.";
   }
@@ -762,8 +762,93 @@ document.addEventListener("DOMContentLoaded", () => {
       submit.disabled = false;
     }
   });
+  async function loadNotifications() {
+    const status = byId("notification-status");
+    const list = byId("notification-list");
+    if (!status || !list) return null;
+    try {
+      const response = await fetch("/api/notifications", { credentials: "same-origin" });
+      const data = await response.json();
+      if (response.status === 401) { showLogin("Sua sessão expirou. Entre novamente."); return null; }
+      if (!response.ok) throw new Error(data.error || "Não foi possível carregar os notificações.");
+      list.replaceChildren();
+      const items = Array.isArray(data.items) ? data.items : [];
+      for (const item of items) {
+        const card = document.createElement("article");
+        card.className = "task-card";
+        const heading = document.createElement("div");
+        heading.className = "task-card-heading";
+        const title = document.createElement("strong");
+        title.textContent = item.title || "Aviso do NASH";
+        const state = document.createElement("span");
+        state.className = "task-state";
+        state.dataset.state = item.read ? "completed" : "queued";
+        state.textContent = item.read ? "Lida" : "Nova";
+        heading.append(title, state);
+        const time = document.createElement("small");
+        time.textContent = item.createdAt ? new Date(item.createdAt).toLocaleString("pt-BR") : "";
+        card.append(heading, time);
+        if (item.message) {
+          const message = document.createElement("p");
+          message.textContent = item.message;
+          card.append(message);
+        }
+        if (!item.read) {
+          const markRead = document.createElement("button");
+          markRead.type = "button";
+          markRead.className = "evolver-button task-cancel";
+          markRead.textContent = "Marcar como lida";
+          markRead.addEventListener("click", async () => {
+            markRead.disabled = true;
+            try {
+              const updated = await fetch("/api/notifications", {
+                method: "PATCH", credentials: "same-origin",
+                headers: { "content-type": "application/json" },
+                body: JSON.stringify({ expectedVersion: data.version, id: item.id, read: true }),
+              });
+              const result = await updated.json();
+              if (!updated.ok) throw new Error(result.error || "Não foi possível atualizar o aviso.");
+              await loadNotifications();
+            } catch (error) {
+              status.textContent = error.message || "Falha ao atualizar o aviso.";
+              markRead.disabled = false;
+            }
+          });
+          card.append(markRead);
+        }
+        list.append(card);
+      }
+      const unread = items.filter(item => !item.read).length;
+      status.textContent = items.length + " aviso(s) salvo(s) · " + unread + " não lido(s).";
+      return data;
+    } catch (error) {
+      status.textContent = error.message || "Falha ao carregar avisos.";
+      return null;
+    }
+  }
+  const notificationReadAll = byId("notification-read-all");
+  if (notificationReadAll) notificationReadAll.addEventListener("click", async () => {
+    notificationReadAll.disabled = true;
+    try {
+      const current = await loadNotifications();
+      if (!current || !current.items.some(item => !item.read)) return;
+      const response = await fetch("/api/notifications", {
+        method: "PATCH", credentials: "same-origin",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ expectedVersion: current.version, readAll: true }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Não foi possível marcar os avisos.");
+      await loadNotifications();
+    } catch (error) {
+      const status = byId("notification-status");
+      if (status) status.textContent = error.message || "Falha ao atualizar avisos.";
+    } finally {
+      notificationReadAll.disabled = false;
+    }
+  });
   const taskRefresh = byId("task-refresh");
-  if (taskRefresh) taskRefresh.addEventListener("click", loadTasks);
+  if (taskRefresh) taskRefresh.addEventListener("click", async () => { await loadTasks(); await loadNotifications(); });
 
   async function loadCapabilities() {
     const status = byId("capability-status");
@@ -892,7 +977,7 @@ document.addEventListener("DOMContentLoaded", () => {
         manual_session_only: "Sessão manual",
         partial: "Parcial",
         blocked: "Bloqueado",
-        not_implemented: "Em desenvolvimento",
+        not_implemented: "Não implementada",
       };
       const colors = {
         available: "ready",
@@ -935,7 +1020,7 @@ document.addEventListener("DOMContentLoaded", () => {
         (counts.configured_unverified || 0) + " configuradas para teste · " +
         (counts.partial || 0) + " parciais · " +
         (counts.blocked || 0) + " bloqueadas · " +
-        (counts.not_implemented || 0) + " ainda em desenvolvimento. " +
+        (counts.not_implemented || 0) + " ainda não implementadas. " +
         "A lista não confunde uma chave cadastrada com uma integração testada.";
     } catch (error) {
       status.textContent = error.message || "Falha ao consultar o arsenal.";
@@ -1173,11 +1258,44 @@ document.addEventListener("DOMContentLoaded", () => {
     loadConversationHistory();
     loadAssetLibrary();
     loadGoogleStatus();
+    void loadNotifications();
+    if (!window.nashNotificationPoll) window.nashNotificationPoll = window.setInterval(() => {
+      if (!appContent.hidden) void loadNotifications();
+    }, 45000);
   }
-  function addMessage(content, role) {
+  function addMessage(content, role, toolExecutions = []) {
     const node = document.createElement("div");
     node.className = "message " + (role === "user" ? "user-message" : "nash-message");
-    node.textContent = content; messages.appendChild(node); messages.scrollTop = messages.scrollHeight;
+    node.textContent = content;
+    if (role !== "user" && Array.isArray(toolExecutions) && toolExecutions.length) {
+      const panel = document.createElement("div");
+      panel.className = "tool-execution-list";
+      panel.setAttribute("aria-label", "Ferramentas executadas pelo NASH");
+      for (const step of toolExecutions.slice(0, 6)) {
+        const item = document.createElement("div");
+        item.className = "tool-execution-item";
+        const name = document.createElement("strong");
+        name.textContent = String(step.toolId || "ferramenta");
+        const state = document.createElement("span");
+        state.className = "tool-execution-state";
+        state.textContent = step.status === "completed" ? "Concluída" : step.status === "failed" ? "Falhou" : "Bloqueada";
+        item.append(name, state);
+        const details = [];
+        if (step.output?.queued) details.push("enfileirada em segundo plano");
+        if (step.output?.job?.status) details.push("fila: " + step.output.job.status);
+        if (step.output?.job?.id) details.push("ID " + step.output.job.id);
+        if (Number.isInteger(step.checkpointCount) && step.checkpointCount > 0) details.push(step.checkpointCount + " checkpoints");
+        if (Number.isInteger(step.output?.resumedFromStep)) details.push("retomada da etapa " + (step.output.resumedFromStep + 1));
+        if (details.length) {
+          const detail = document.createElement("small");
+          detail.textContent = details.join(" · ");
+          item.append(detail);
+        }
+        panel.append(item);
+      }
+      node.append(panel);
+    }
+    messages.appendChild(node); messages.scrollTop = messages.scrollHeight;
     return node;
   }
   function addCommandImage(dataUri) {
@@ -1533,9 +1651,19 @@ document.addEventListener("DOMContentLoaded", () => {
       if (data.dataUri) addCommandImage(data.dataUri);
       if (data.promptId) void monitorComfyJob(data.promptId);
       if (data.reply) {
-        history.push({ role: "assistant", content: data.reply });
+        const toolExecutions = Array.isArray(data.toolExecutions) ? data.toolExecutions.slice(0, 6).map(step => ({
+          toolId: step.toolId,
+          status: step.status,
+          checkpointCount: step.result?.checkpointCount || 0,
+          output: {
+            queued: step.result?.output?.queued === true,
+            job: step.result?.output?.job ? { id: step.result.output.job.id, status: step.result.output.job.status } : null,
+            resumedFromStep: Number.isInteger(step.result?.output?.resumedFromStep) ? step.result.output.resumedFromStep : null,
+          },
+        })) : [];
+        history.push({ role: "assistant", content: data.reply, ...(toolExecutions.length ? { toolExecutions } : {}) });
         saveActiveChat();
-        const assistantNode = addMessage(data.reply, "assistant");
+        const assistantNode = addMessage(data.reply, "assistant", toolExecutions);
         appendResearchSources(assistantNode, data.sources);
       }
       if (providerSelect?.value === "swarm" && Array.isArray(data.agents)) {
@@ -1642,6 +1770,95 @@ document.addEventListener("DOMContentLoaded", () => {
     } finally {
       if (memoryClear) memoryClear.disabled = false;
     }
+  }
+
+
+  const backupExport = byId("backup-export");
+  const backupImportTrigger = byId("backup-import-trigger");
+  const backupFile = byId("backup-file");
+  const backupStatus = byId("backup-status");
+  const MAX_BACKUP_FILE_BYTES = 1500000;
+
+  async function exportBackup() {
+    if (!backupExport || !backupStatus) return;
+    backupExport.disabled = true;
+    backupStatus.textContent = "Preparando backup seguro...";
+    try {
+      const response = await fetch("/api/backup", { credentials: "same-origin", cache: "no-store" });
+      if (response.status === 401) { showLogin("Sua sessão expirou. Entre novamente."); return; }
+      const backup = await response.json();
+      if (!response.ok) throw new Error(backup.error || "Não foi possível exportar o backup.");
+      if (backup.format !== "nash-backup" || !Array.isArray(backup.records) || typeof backup.checksum !== "string") {
+        throw new Error("O servidor retornou um arquivo de backup inválido.");
+      }
+      const blob = new Blob([JSON.stringify(backup, null, 2)], { type: "application/json" });
+      const objectUrl = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = objectUrl;
+      link.download = "nash-backup-" + new Date().toISOString().slice(0, 10) + ".json";
+      link.hidden = true;
+      document.body.append(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1500);
+      backupStatus.textContent = "Backup exportado · " + backup.records.length + " registros · " + (blob.size / 1024).toFixed(1) + " KB. Guarde o arquivo em local seguro.";
+    } catch (error) {
+      backupStatus.textContent = error.message || "Falha ao exportar backup.";
+    } finally {
+      backupExport.disabled = false;
+    }
+  }
+
+  async function restoreBackupFile(file) {
+    if (!file || !backupStatus) return;
+    if (file.size < 1 || file.size > MAX_BACKUP_FILE_BYTES) {
+      backupStatus.textContent = "O arquivo deve ter entre 1 byte e 1,5 MB.";
+      return;
+    }
+    backupImportTrigger.disabled = true;
+    backupStatus.textContent = "Validando arquivo de backup...";
+    try {
+      const backup = JSON.parse(await file.text());
+      if (!backup || backup.format !== "nash-backup" || backup.version !== 1 ||
+          !Array.isArray(backup.records) || typeof backup.checksum !== "string") {
+        throw new Error("Este arquivo não é um backup NASH compatível.");
+      }
+      const accepted = window.confirm(
+        "ATENÇÃO: restaurar este backup substituirá os dados persistentes atuais do NASH. " +
+        "Tarefas pendentes serão canceladas e agendamentos ficarão pausados. " +
+        "Confirma restaurar " + backup.records.length + " registros?"
+      );
+      if (!accepted) {
+        backupStatus.textContent = "Restauração cancelada. Nenhum dado foi alterado.";
+        return;
+      }
+      backupStatus.textContent = "Enviando e verificando integridade do backup...";
+      const response = await fetch("/api/backup", {
+        method: "POST", credentials: "same-origin",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(backup),
+      });
+      const result = await response.json();
+      if (response.status === 401) { showLogin("Sua sessão expirou. Entre novamente."); return; }
+      if (!response.ok) throw new Error(result.error || "A restauração foi recusada. Os dados atuais foram preservados.");
+      await loadMemory();
+      if (typeof loadTasks === "function") await loadTasks();
+      if (typeof loadNotifications === "function") await loadNotifications();
+      backupStatus.textContent = "Backup restaurado · " + result.records + " registros verificados. Agendamentos pausados e autonomia desativada por segurança.";
+    } catch (error) {
+      backupStatus.textContent = error instanceof SyntaxError
+        ? "Arquivo JSON inválido. Nenhum dado foi alterado."
+        : error.message || "Falha ao restaurar backup.";
+    } finally {
+      backupImportTrigger.disabled = false;
+      if (backupFile) backupFile.value = "";
+    }
+  }
+
+  if (backupExport) backupExport.addEventListener("click", exportBackup);
+  if (backupImportTrigger && backupFile) {
+    backupImportTrigger.addEventListener("click", () => backupFile.click());
+    backupFile.addEventListener("change", () => restoreBackupFile(backupFile.files?.[0]));
   }
 
   if (memoryLoad) memoryLoad.addEventListener("click", loadMemory);

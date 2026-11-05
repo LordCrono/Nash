@@ -4,6 +4,11 @@ import { NASH_PERSONALITY_PROMPT } from "./personality.js";
 const MEMORY_KEY = "nash:owner-memory:v1";
 const STUDY_KEY = "nash:study-journal:v1";
 const JOBS_KEY = "nash:durable-jobs:v1";
+const SCHEDULES_KEY = "nash:recurring-schedules:v1";
+const NOTIFICATIONS_KEY = "nash:notifications:v1";
+const MAX_SCHEDULES = 30;
+const MIN_SCHEDULE_INTERVAL_MS = 15 * 60 * 1000;
+const MAX_SCHEDULE_INTERVAL_MS = 30 * 24 * 60 * 60 * 1000;
 const CONVERSATION_KEY = "nash:conversation-archive:v1";
 const CHAT_INDEX_KEY = "nash:chats:index:v1";
 const chatRecordKey = id => "nash:chat:v1:" + id;
@@ -30,6 +35,63 @@ const MAX_STUDY_ENTRIES = 30;
 const MAX_STUDY_ENTRY_CHARS = 6000;
 const MAX_MEMORY_CHARS = 8000;
 const MAX_BODY_BYTES = 34000;
+const MAX_BACKUP_BYTES = 1500000;
+const BACKUP_FORMAT = "nash-backup";
+const BACKUP_VERSION = 1;
+
+function isBackupStorageKey(key) {
+  return key === MEMORY_KEY || key === STUDY_KEY || key === JOBS_KEY || key === SCHEDULES_KEY ||
+    key === NOTIFICATIONS_KEY || key === CONVERSATION_KEY || key === CHAT_INDEX_KEY ||
+    key === TOOL_RUNS_KEY || key === AUTONOMY_KEY ||
+    /^nash:conversation-archive:v1:page:\d+$/.test(key) ||
+    /^nash:chat:v1:[a-f0-9-]{16,64}$/i.test(key);
+}
+
+function isPlainRecord(value) {
+  return Boolean(value && typeof value === "object" && !Array.isArray(value));
+}
+
+function validateBackupRecordValue(key, value) {
+  if (!isPlainRecord(value)) return false;
+  if (key === MEMORY_KEY) {
+    return typeof value.content === "string" && value.content.length <= MAX_MEMORY_CHARS &&
+      Number.isSafeInteger(value.version) && value.version >= 0;
+  }
+  if (key === JOBS_KEY) {
+    return Array.isArray(value.jobs) && value.jobs.length <= MAX_JOBS &&
+      Number.isSafeInteger(value.version) && value.version >= 0 &&
+      value.jobs.every(item => isPlainRecord(item) && typeof item.id === "string" && JOB_STATUSES.has(item.status));
+  }
+  if (key === SCHEDULES_KEY) {
+    return Array.isArray(value.schedules) && value.schedules.length <= MAX_SCHEDULES &&
+      Number.isSafeInteger(value.version) && value.version >= 0 &&
+      value.schedules.every(item => isPlainRecord(item) && typeof item.id === "string" &&
+        typeof item.title === "string" && typeof item.input === "string" &&
+        Number.isSafeInteger(item.intervalMs) && item.intervalMs >= MIN_SCHEDULE_INTERVAL_MS &&
+        item.intervalMs <= MAX_SCHEDULE_INTERVAL_MS && typeof item.enabled === "boolean");
+  }
+  if (key === AUTONOMY_KEY) {
+    return typeof value.enabled === "boolean" && Number.isSafeInteger(value.version) && value.version >= 0;
+  }
+  if (key === STUDY_KEY) {
+    return Array.isArray(value.entries) && value.entries.length <= MAX_STUDY_ENTRIES &&
+      Number.isSafeInteger(value.version) && value.version >= 0 &&
+      value.entries.every(item => isPlainRecord(item) && typeof item.title === "string" &&
+        typeof item.content === "string" && item.content.length <= MAX_STUDY_ENTRY_CHARS);
+  }
+  if (key === NOTIFICATIONS_KEY) {
+    return Array.isArray(value.items) && value.items.length <= 100 &&
+      Number.isSafeInteger(value.version) && value.version >= 0 &&
+      value.items.every(item => isPlainRecord(item) && typeof item.id === "string" && typeof item.read === "boolean");
+  }
+  return true;
+}
+
+async function backupChecksum(records) {
+  const canonical = JSON.stringify([...records].sort((a, b) => a.key.localeCompare(b.key)));
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(canonical));
+  return [...new Uint8Array(digest)].map(byte => byte.toString(16).padStart(2, "0")).join("");
+}
 
 function json(data, status = 200) {
   return new Response(JSON.stringify(data), {
@@ -46,7 +108,57 @@ export class NashMemory {
     this.env = env;
   }
 
+  async enqueueDueSchedules() {
+    const now = Date.now();
+    await this.ctx.storage.transaction(async transaction => {
+      const schedulesRecord = await transaction.get(SCHEDULES_KEY) || { schedules: [], version: 0, updatedAt: null };
+      const jobsRecord = await transaction.get(JOBS_KEY) || { jobs: [], version: 0, updatedAt: null };
+      let changed = false;
+      let jobs = [...jobsRecord.jobs];
+      const schedules = schedulesRecord.schedules.map(schedule => {
+        if (!schedule.enabled || Date.parse(schedule.nextRunAt) > now) return schedule;
+        if (jobs.length >= MAX_JOBS) {
+          const terminal = jobs.filter(item => ["completed", "failed", "cancelled"].includes(item.status));
+          const removeCount = Math.min(terminal.length, jobs.length - MAX_JOBS + 1);
+          const removeIds = new Set(terminal.slice(0, removeCount).map(item => item.id));
+          jobs = jobs.filter(item => !removeIds.has(item.id));
+        }
+        if (jobs.length >= MAX_JOBS) return { ...schedule, status: "capacity_blocked",
+          nextRunAt: new Date(now + schedule.intervalMs).toISOString(), updatedAt: new Date(now).toISOString() };
+        jobs.push({ id: crypto.randomUUID(), title: schedule.title, input: schedule.input,
+          scheduleId: schedule.id, status: "queued", checkpoint: null, attempts: 0,
+          createdAt: new Date(now).toISOString(), updatedAt: new Date(now).toISOString() });
+        changed = true;
+        return { ...schedule, status: "scheduled", runs: (schedule.runs || 0) + 1,
+          lastRunAt: new Date(now).toISOString(), nextRunAt: new Date(now + schedule.intervalMs).toISOString(),
+          updatedAt: new Date(now).toISOString() };
+      });
+      if (changed) {
+        await transaction.put(JOBS_KEY, { jobs, version: jobsRecord.version + 1, updatedAt: new Date(now).toISOString() });
+        await transaction.put(SCHEDULES_KEY, { schedules, version: schedulesRecord.version + 1, updatedAt: new Date(now).toISOString() });
+      } else if (schedules.some((item, i) => item.status !== schedulesRecord.schedules[i]?.status)) {
+        await transaction.put(SCHEDULES_KEY, { ...schedulesRecord, schedules, version: schedulesRecord.version + 1, updatedAt: new Date(now).toISOString() });
+      }
+    });
+  }
+
+  async scheduleNextAlarm() {
+    const now = Date.now();
+    const jobs = await this.ctx.storage.get(JOBS_KEY) || { jobs: [] };
+    const schedules = await this.ctx.storage.get(SCHEDULES_KEY) || { schedules: [] };
+    const autonomy = await this.ctx.storage.get(AUTONOMY_KEY) || emptyAutonomy();
+    const candidates = [];
+    for (const job of jobs.jobs) {
+      if (["queued", "retrying", "checkpointed"].includes(job.status)) candidates.push(now + 1000);
+      else if (job.status === "running" && Number.isFinite(job.leaseUntil)) candidates.push(job.leaseUntil);
+    }
+    for (const item of schedules.schedules) if (item.enabled && Number.isFinite(Date.parse(item.nextRunAt))) candidates.push(Date.parse(item.nextRunAt));
+    if (autonomy.enabled && Number.isFinite(Date.parse(autonomy.nextRunAt))) candidates.push(Date.parse(autonomy.nextRunAt));
+    if (candidates.length) await this.ctx.storage.setAlarm(Math.max(now + 250, Math.min(...candidates)));
+  }
+
   async alarm() {
+    await this.enqueueDueSchedules();
     const current = await this.ctx.storage.get(JOBS_KEY) || { jobs: [], version: 0, updatedAt: null };
     const now = Date.now();
     const index = current.jobs.findIndex(job => ["queued", "retrying", "checkpointed"].includes(job.status) ||
@@ -54,10 +166,11 @@ export class NashMemory {
     if (index < 0) {
       const active = current.jobs.find(job => job.status === "running" && Number.isFinite(job.leaseUntil));
       if (active) {
-        await this.ctx.storage.setAlarm(active.leaseUntil);
+        await this.scheduleNextAlarm();
         return;
       }
       await this.runAutonomousEvolution();
+      await this.scheduleNextAlarm();
       return;
     }
     const job = current.jobs[index];
@@ -78,7 +191,7 @@ export class NashMemory {
       await transaction.put(JOBS_KEY, next);
       return jobs.find(item => item.id === job.id);
     });
-    if (!started) return;
+    if (!started) { await this.scheduleNextAlarm(); return; }
     await this.ctx.storage.setAlarm(started.leaseUntil);
 
     try {
@@ -93,7 +206,7 @@ export class NashMemory {
         let primaryError = null;
         if (this.env.AI && typeof this.env.AI.run === "function") {
           try {
-            response = await this.env.AI.run("@cf/meta/llama-3.2-3b-instruct", { messages: taskMessages });
+            response = await this.env.AI.run("@cf/meta/llama-3.2-3b-instruct", { messages: taskMessages }, { rejectIfBusy: true });
           } catch (error) { primaryError = error; }
         } else {
           primaryError = new Error("Workers AI binding unavailable");
@@ -104,7 +217,7 @@ export class NashMemory {
         }
         if (!response) {
           const failureText = String(primaryError?.message || "Workers AI returned no result");
-          const canFailover = !this.env.AI || /daily free allocation|neurons.*allocation|quota.*exceeded|429|rate.?limit|temporarily unavailable|timeout|overloaded|5\d\d/i.test(failureText);
+          const canFailover = !this.env.AI || /daily free allocation|neurons.*allocation|quota.*exceeded|capacity.*exceeded|reject.*busy|429|rate.?limit|temporarily unavailable|timeout|overloaded|5\d\d/i.test(failureText);
           if (!canFailover) throw primaryError || new Error(failureText);
           const fallbacks = [
             { name: "openrouter", enabled: true },
@@ -162,7 +275,14 @@ export class NashMemory {
           checkpoint: { stage: "completed", completedAt: new Date().toISOString() },
           updatedAt: new Date().toISOString(),
         } : item);
-        await transaction.put(JOBS_KEY, { jobs, version: record.version + 1, updatedAt: new Date().toISOString() });
+        const updatedAt = new Date().toISOString();
+        await transaction.put(JOBS_KEY, { jobs, version: record.version + 1, updatedAt });
+        const notificationRecord = await transaction.get(NOTIFICATIONS_KEY) || { items: [], version: 0, updatedAt: null };
+        const notification = { id: crypto.randomUUID(), jobId: job.id, type: "task_completed",
+          title: "Tarefa concluída: " + currentJob.title, message: result.slice(0, 500),
+          read: false, createdAt: updatedAt };
+        const items = [notification, ...(notificationRecord.items || []).filter(item => item.jobId !== job.id)].slice(0, 100);
+        await transaction.put(NOTIFICATIONS_KEY, { items, version: notificationRecord.version + 1, updatedAt });
       });
     } catch (error) {
       const outcome = await this.ctx.storage.transaction(async transaction => {
@@ -171,7 +291,7 @@ export class NashMemory {
         if (!currentJob || currentJob.status !== "running") return null;
         const attempts = (currentJob.attempts || 0) + 1;
         const safeError = redactSecrets(String(error?.message || error || "Falha desconhecida no executor.")).slice(0, 320);
-        const quotaBlocked = /daily free allocation|neurons.*allocation|quota.*exceeded|cota diária|no authorized inference fallback|429|rate.?limit/i.test(safeError);
+        const quotaBlocked = /daily free allocation|neurons.*allocation|quota.*exceeded|capacity.*exceeded|reject.*busy|cota diária|no authorized inference fallback|429|rate.?limit/i.test(safeError);
         const retry = !quotaBlocked && attempts < 3;
         const jobs = record.jobs.map(item => item.id === job.id ? {
           ...item,
@@ -186,7 +306,17 @@ export class NashMemory {
           checkpoint: currentJob.checkpoint?.stage === "result_ready" ? currentJob.checkpoint : { stage: retry ? "retry_scheduled" : "failed", attempts, failedAt: new Date().toISOString() },
           updatedAt: new Date().toISOString(),
         } : item);
-        await transaction.put(JOBS_KEY, { jobs, version: record.version + 1, updatedAt: new Date().toISOString() });
+        const updatedAt = new Date().toISOString();
+        await transaction.put(JOBS_KEY, { jobs, version: record.version + 1, updatedAt });
+        if (!retry) {
+          const notificationRecord = await transaction.get(NOTIFICATIONS_KEY) || { items: [], version: 0, updatedAt: null };
+          const notification = { id: crypto.randomUUID(), jobId: job.id, type: "task_failed",
+            title: "Tarefa falhou: " + currentJob.title,
+            message: redactSecrets(String(error?.message || "Falha no executor.")).slice(0, 500),
+            read: false, createdAt: updatedAt };
+          const items = [notification, ...(notificationRecord.items || []).filter(item => item.jobId !== job.id)].slice(0, 100);
+          await transaction.put(NOTIFICATIONS_KEY, { items, version: notificationRecord.version + 1, updatedAt });
+        }
         return { retry, attempts };
       });
       console.error("NASH durable task execution failed:", error);
@@ -197,12 +327,12 @@ export class NashMemory {
       return;
     }
 
+    await this.enqueueDueSchedules();
     const latest = await this.ctx.storage.get(JOBS_KEY) || { jobs: [] };
-    if (latest.jobs.some(item => ["queued", "retrying", "checkpointed"].includes(item.status))) {
-      await this.ctx.storage.setAlarm(Date.now() + 1000);
-    } else {
+    if (!latest.jobs.some(item => ["queued", "retrying", "checkpointed"].includes(item.status))) {
       await this.runAutonomousEvolution();
     }
+    await this.scheduleNextAlarm();
   }
 
   async runAutonomousEvolution() {
@@ -279,25 +409,165 @@ export class NashMemory {
 
   async fetch(request) {
     const url = new URL(request.url);
+    const isBackup = url.pathname === "/backup";
     const isStudy = url.pathname === "/study";
     const isJobs = url.pathname === "/jobs";
+    const isSchedules = url.pathname === "/schedules";
+    const isNotifications = url.pathname === "/notifications";
     const isConversation = url.pathname === "/conversations";
     const isChats = url.pathname === "/chats" || url.pathname.startsWith("/chats/");
     const isGoogleToken = url.pathname === "/google-token";
     const isToolRuns = url.pathname === "/tool-runs";
     const isAutonomy = url.pathname === "/autonomy";
-    if (url.pathname !== "/memory" && !isStudy && !isJobs && !isConversation && !isChats && !isGoogleToken && !isToolRuns && !isAutonomy) return json({ error: "Rota interna não encontrada." }, 404);
+    if (url.pathname !== "/memory" && !isBackup && !isStudy && !isJobs && !isSchedules && !isNotifications && !isConversation && !isChats && !isGoogleToken && !isToolRuns && !isAutonomy) return json({ error: "Rota interna não encontrada." }, 404);
+    if (isBackup && !["GET", "POST"].includes(request.method)) return json({ error: "Método não permitido." }, 405);
     if (isStudy && !["GET", "POST", "DELETE"].includes(request.method)) return json({ error: "Método não permitido." }, 405);
     if (isJobs && !["GET", "POST", "PATCH"].includes(request.method)) return json({ error: "Método não permitido." }, 405);
+    if (isSchedules && !["GET", "POST", "PATCH"].includes(request.method)) return json({ error: "Método não permitido." }, 405);
+    if (isNotifications && !["GET", "PATCH"].includes(request.method)) return json({ error: "Método não permitido." }, 405);
     if (isToolRuns && !["GET", "POST"].includes(request.method)) return json({ error: "Método não permitido." }, 405);
     if (isAutonomy && !["GET", "POST"].includes(request.method)) return json({ error: "Método não permitido." }, 405);
     if (isChats && !["GET", "PUT", "DELETE"].includes(request.method)) return json({ error: "Método não permitido." }, 405);
     if ((isConversation || isGoogleToken) && !["GET", "POST", "DELETE"].includes(request.method)) return json({ error: "Método não permitido." }, 405);
-    if (!isStudy && !isJobs && !isConversation && !isChats && !isGoogleToken && !isToolRuns && !isAutonomy && !["GET", "PUT", "DELETE"].includes(request.method)) {
+    if (!isBackup && !isStudy && !isJobs && !isSchedules && !isNotifications && !isConversation && !isChats && !isGoogleToken && !isToolRuns && !isAutonomy && !["GET", "PUT", "DELETE"].includes(request.method)) {
       return json({ error: "Método não permitido." }, 405);
     }
 
     try {
+      if (isBackup) {
+        if (request.method === "GET") {
+          const stored = await this.ctx.storage.list();
+          const records = [...stored.entries()].filter(([key]) => isBackupStorageKey(key))
+            .map(([key, value]) => ({ key, value })).sort((a, b) => a.key.localeCompare(b.key));
+          const serialized = JSON.stringify(records);
+          if (new TextEncoder().encode(serialized).byteLength > MAX_BACKUP_BYTES) return json({ error: "O backup excede o limite de exportação. Reduza o histórico antes de exportar." }, 413);
+          if (redactSecrets(serialized) !== serialized) return json({ error: "O backup contém conteúdo que parece uma credencial. Remova esse conteúdo antes de exportar." }, 422);
+          return json({ format: BACKUP_FORMAT, version: BACKUP_VERSION, createdAt: new Date().toISOString(),
+            records, checksum: await backupChecksum(records) });
+        }
+        const length = Number(request.headers.get("content-length") || 0);
+        if (!Number.isSafeInteger(length) || length > MAX_BACKUP_BYTES) return json({ error: "O arquivo de backup excede o limite permitido." }, 413);
+        const raw = await request.text();
+        if (new TextEncoder().encode(raw).byteLength > MAX_BACKUP_BYTES) return json({ error: "O arquivo de backup excede o limite permitido." }, 413);
+        let body;
+        try { body = JSON.parse(raw); } catch { return json({ error: "Arquivo de backup JSON inválido." }, 400); }
+        if (!body || body.format !== BACKUP_FORMAT || body.version !== BACKUP_VERSION ||
+            !Array.isArray(body.records) || body.records.length > 1000 ||
+            typeof body.checksum !== "string" || !/^[a-f0-9]{64}$/.test(body.checksum)) return json({ error: "Formato de backup incompatível ou inválido." }, 400);
+        const seen = new Set();
+        for (const record of body.records) {
+          if (!record || typeof record !== "object" || Array.isArray(record) || typeof record.key !== "string" ||
+              !isBackupStorageKey(record.key) || seen.has(record.key) || record.value === undefined) return json({ error: "O backup contém uma chave duplicada ou não permitida." }, 400);
+          seen.add(record.key);
+        }
+        if (redactSecrets(JSON.stringify(body.records)) !== JSON.stringify(body.records)) return json({ error: "O backup contém conteúdo que parece uma credencial." }, 422);
+        if (await backupChecksum(body.records) !== body.checksum) return json({ error: "A integridade do backup não confere. Nenhum dado foi alterado." }, 422);
+        if (body.records.some(record => !validateBackupRecordValue(record.key, record.value))) {
+          return json({ error: "O backup contém dados persistentes com estrutura inválida. Nenhum dado foi alterado." }, 400);
+        }
+        const records = body.records.map(record => {
+          if (record.key === JOBS_KEY) {
+            const value = structuredClone(record.value);
+            if (!value || !Array.isArray(value.jobs)) throw new Error("Fila de tarefas inválida no backup.");
+            const jobs = value.jobs.map(item => ["queued", "running", "retrying", "checkpointed"].includes(item.status)
+              ? { ...item, status: "cancelled", leaseUntil: null, error: "Tarefa cancelada durante restauração segura do backup.",
+                  checkpoint: { stage: "cancelled_by_restore", restoredAt: new Date().toISOString() } } : item);
+            return { key: record.key, value: { ...value, jobs, updatedAt: new Date().toISOString() } };
+          }
+          if (record.key === SCHEDULES_KEY) {
+            const value = structuredClone(record.value);
+            if (!value || !Array.isArray(value.schedules)) throw new Error("Agenda inválida no backup.");
+            value.schedules = value.schedules.map(item => ({ ...item, enabled: false, status: "paused" }));
+            return { key: record.key, value };
+          }
+          if (record.key === AUTONOMY_KEY) {
+            const value = structuredClone(record.value);
+            return { key: record.key, value: { ...value, enabled: false, status: "disabled", nextRunAt: null } };
+          }
+          return record;
+        });
+        await this.ctx.storage.transaction(async transaction => {
+          const existing = await transaction.list();
+          for (const key of existing.keys()) if (isBackupStorageKey(key)) await transaction.delete(key);
+          for (const record of records) await transaction.put(record.key, record.value);
+        });
+        await this.scheduleNextAlarm();
+        return json({ restored: true, records: records.length, checksum: body.checksum,
+          safety: { schedulesPaused: true, autonomyDisabled: true, credentialsExcluded: true } });
+      }
+      if (isNotifications) {
+        if (request.method === "GET") return json(await this.ctx.storage.get(NOTIFICATIONS_KEY) || { items: [], version: 0, updatedAt: null });
+        const raw = await request.text();
+        if (new TextEncoder().encode(raw).byteLength > 2048) return json({ error: "Solicitação acima do limite." }, 413);
+        let body;
+        try { body = JSON.parse(raw); } catch { return json({ error: "JSON inválido." }, 400); }
+        if (!body || typeof body !== "object" || Array.isArray(body) ||
+            !Number.isSafeInteger(body.expectedVersion) || body.expectedVersion < 0 ||
+            (body.readAll !== true && (typeof body.id !== "string" || body.read !== true))) {
+          return json({ error: "Informe a versão e uma notificação válida para marcar como lida." }, 400);
+        }
+        const outcome = await this.ctx.storage.transaction(async transaction => {
+          const current = await transaction.get(NOTIFICATIONS_KEY) || { items: [], version: 0, updatedAt: null };
+          if (body.expectedVersion !== current.version) return { conflict: true, version: current.version };
+          if (!body.readAll && !current.items.some(item => item.id === body.id)) return { missing: true };
+          const updatedAt = new Date().toISOString();
+          const items = current.items.map(item => body.readAll || item.id === body.id
+            ? { ...item, read: true, readAt: item.readAt || updatedAt } : item);
+          const record = { items, version: current.version + 1, updatedAt };
+          await transaction.put(NOTIFICATIONS_KEY, record);
+          return { record };
+        });
+        if (outcome.conflict) return json({ error: "As notificações foram atualizadas. Recarregue a lista.", version: outcome.version }, 409);
+        if (outcome.missing) return json({ error: "Notificação não encontrada." }, 404);
+        return json(outcome.record);
+      }
+      if (isSchedules) {
+        if (request.method === "GET") return json(await this.ctx.storage.get(SCHEDULES_KEY) || { schedules: [], version: 0, updatedAt: null });
+        const raw = await request.text();
+        if (new TextEncoder().encode(raw).byteLength > 6000) return json({ error: "A solicitação excede o limite permitido." }, 413);
+        let body;
+        try { body = JSON.parse(raw); } catch { return json({ error: "JSON inválido." }, 400); }
+        if (!body || typeof body !== "object" || Array.isArray(body) ||
+            !Number.isSafeInteger(body.expectedVersion) || body.expectedVersion < 0) return json({ error: "Versão da agenda inválida." }, 400);
+        const outcome = await this.ctx.storage.transaction(async transaction => {
+          const current = await transaction.get(SCHEDULES_KEY) || { schedules: [], version: 0, updatedAt: null };
+          if (body.expectedVersion !== current.version) return { conflict: true, version: current.version };
+          let schedules = [...current.schedules];
+          if (request.method === "POST") {
+            const item = body.schedule;
+            const startAt = item?.startAt === undefined ? Date.now() + MIN_SCHEDULE_INTERVAL_MS : Date.parse(item.startAt);
+            if (!item || typeof item !== "object" || Array.isArray(item) ||
+                typeof item.title !== "string" || !item.title.trim() || item.title.trim().length > 120 ||
+                typeof item.input !== "string" || !item.input.trim() || item.input.trim().length > 2000 ||
+                redactSecrets(item.input) !== item.input ||
+                !Number.isSafeInteger(item.intervalMs) || item.intervalMs < MIN_SCHEDULE_INTERVAL_MS || item.intervalMs > MAX_SCHEDULE_INTERVAL_MS ||
+                !Number.isFinite(startAt) || startAt < Date.now() - 60000 || startAt > Date.now() + MAX_SCHEDULE_INTERVAL_MS) return { invalid: true };
+            if (schedules.length >= MAX_SCHEDULES) return { capacity: true };
+            schedules.push({ id: crypto.randomUUID(), title: item.title.trim(), input: item.input.trim(),
+              intervalMs: item.intervalMs, enabled: true, status: "scheduled", runs: 0,
+              nextRunAt: new Date(startAt).toISOString(), lastRunAt: null,
+              createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() });
+          } else {
+            const id = typeof body.id === "string" ? body.id : "";
+            const index = schedules.findIndex(item => item.id === id);
+            if (index < 0) return { missing: true };
+            if (typeof body.enabled !== "boolean") return { invalid: true };
+            schedules[index] = { ...schedules[index], enabled: body.enabled,
+              status: body.enabled ? "scheduled" : "paused",
+              nextRunAt: body.enabled ? new Date(Date.now() + schedules[index].intervalMs).toISOString() : schedules[index].nextRunAt,
+              updatedAt: new Date().toISOString() };
+          }
+          const record = { schedules, version: current.version + 1, updatedAt: new Date().toISOString() };
+          await transaction.put(SCHEDULES_KEY, record);
+          return { record };
+        });
+        if (outcome.conflict) return json({ error: "A agenda foi atualizada em outra solicitação. Recarregue antes de salvar.", version: outcome.version }, 409);
+        if (outcome.capacity) return json({ error: "Limite de 30 agendamentos atingido." }, 429);
+        if (outcome.missing) return json({ error: "Agendamento não encontrado." }, 404);
+        if (outcome.invalid) return json({ error: "Agendamento inválido. Intervalo permitido: 15 minutos a 30 dias." }, 400);
+        await this.scheduleNextAlarm();
+        return json(outcome.record);
+      }
       if (isAutonomy) {
         if (request.method === "GET") return json(await this.ctx.storage.get(AUTONOMY_KEY) || emptyAutonomy());
         const raw = await request.text();
@@ -619,7 +889,7 @@ export class NashMemory {
         if (outcome.missing) return json({ error: "Tarefa não encontrada." }, 404);
         if (outcome.invalidTransition) return json({ error: "Transição de estado não permitida." }, 409);
         if (outcome.invalid) return json({ error: "Tarefa ou checkpoint inválido, muito longo ou com possível credencial." }, 400);
-        if (request.method === "POST" && typeof this.ctx.storage.setAlarm === "function") {
+        if ((request.method === "POST" || (request.method === "PATCH" && body.status === "retrying")) && typeof this.ctx.storage.setAlarm === "function") {
           await this.ctx.storage.setAlarm(Date.now() + 1000);
         }
         return json(outcome.record);

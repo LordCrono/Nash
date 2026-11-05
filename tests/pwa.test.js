@@ -154,3 +154,28 @@ test("network fetch tool is wired to the central execution panel", async () => {
   assert.ok(app.includes('toolId === "network.fetch"'));
   assert.ok(app.includes('input = { url: command.trim() }'));
 });
+
+
+test("persistent notification inbox is visible and wired to authenticated notification API", async () => {
+  const html = await read("../public/index.html");
+  const app = await read("../public/App.js");
+  for (const id of ["notification-title", "notification-status", "notification-list", "notification-read-all"]) {
+    assert.ok(html.includes('id="' + id + '"'), "missing notification UI: " + id);
+  }
+  assert.match(app, /fetch\("\/api\/notifications"/);
+  assert.match(app, /notificationReadAll\.addEventListener\("click"/);
+  assert.match(app, /Marcar como lida/);
+});
+
+
+test("PWA memory panel exposes backup export and explicit restore controls", async () => {
+  const html = await readFile(new URL("../public/index.html", import.meta.url), "utf8");
+  const app = await readFile(new URL("../public/App.js", import.meta.url), "utf8");
+  assert.match(html, /id="backup-export"/);
+  assert.match(html, /id="backup-import-trigger"/);
+  assert.match(html, /id="backup-file"/);
+  assert.match(app, /fetch\("\/api\/backup"/);
+  assert.match(app, /method: "POST", credentials: "same-origin"/);
+  assert.match(app, /substituirá os dados persistentes atuais/);
+  assert.match(app, /nash-backup/);
+});

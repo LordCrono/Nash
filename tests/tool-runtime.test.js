@@ -198,3 +198,34 @@ test("central dispatcher refuses network destinations outside the owner allowlis
   assert.equal(result.status, "failed");
   assert.equal(result.error.code, "EXECUTOR_FAILED");
 });
+
+
+test("code.sandbox validates source code and refuses arbitrary extra inputs", () => {
+  assert.equal(validateToolRequest({ toolId: "code.sandbox", input: { code: "return 6 * 7;" } }).valid, true);
+  assert.equal(validateToolRequest({ toolId: "code.sandbox", input: { code: "" } }).valid, false);
+  assert.equal(validateToolRequest({ toolId: "code.sandbox", input: { code: "return 1;", env: true } }).valid, false);
+});
+
+test("central dispatcher routes code.sandbox to the isolated Worker Loader", async () => {
+  let options;
+  const result = await dispatchTool(
+    { toolId: "code.sandbox", input: { code: "return 6 * 7;" } },
+    {
+      env: {
+        LOADER: {
+          load(value) {
+            options = value;
+            return { getEntrypoint() { return { async run() { return { result: 42, logs: [] }; } }; } };
+          },
+        },
+      },
+      buildNashPlan: () => ({}),
+      probeComputePlan: async () => ({}),
+      createId: () => "12345678-1234-1234-1234-123456789012",
+    },
+  );
+  assert.equal(result.status, "completed");
+  assert.equal(result.output.result, 42);
+  assert.equal(options.globalOutbound, null);
+  assert.equal(options.limits.cpuMs, 50);
+});
