@@ -413,3 +413,56 @@ test("chat can search the connected personal library through a read-only tool", 
   assert.equal(result.toolExecutions[0].result.output.assets[0].name, "smoky-beat.wav");
   assert.equal(result.toolExecutions[0].result.output.assets[0].id, assetId);
 });
+
+test("chat can create a Markdown document in R2 and read it back through tools", async () => {
+  let calls = 0;
+  let savedContent = null;
+  const objects = new Map();
+  const env = {
+    NASH_LOGIN_PASSWORD: password,
+    NASH_SESSION_SECRET: secret,
+    LOGIN_RATE_LIMITER: { async limit() { return { success: true }; } },
+    NASH_MEMORY: createMemoryBinding(),
+    NASH_R2: {
+      async put(key, bytes, options) { objects.set(key, { bytes: new Uint8Array(bytes), httpMetadata: options.httpMetadata, customMetadata: options.customMetadata }); },
+      async get(key) {
+        const item = objects.get(key);
+        return item ? { body: new Response(item.bytes).body, size: item.bytes.byteLength, httpMetadata: item.httpMetadata, customMetadata: item.customMetadata } : null;
+      },
+      async list() { return { objects: [] }; },
+      async delete(key) { objects.delete(key); },
+    },
+    AI: {
+      async run(model, input) {
+        calls++;
+        if (calls === 1) return { response: JSON.stringify({
+          action: "tool", toolId: "library.writeText",
+          input: { name: "plano-smoky.md", mimeType: "text/markdown", content: "# Plano\n\n1. Orquestrador\n2. Memória persistente" },
+        }) };
+        if (calls === 2) {
+          const toolResult = input.messages.at(-1).content;
+          const assetId = toolResult.match(/"id":"([0-9a-f-]{36})"/)?.[1];
+          assert.ok(assetId);
+          return { response: JSON.stringify({ action: "tool", toolId: "library.readText", input: { assetId } }) };
+        }
+        const toolResult = input.messages.at(-1).content;
+        assert.match(toolResult, /# Plano/);
+        savedContent = toolResult;
+        return { response: JSON.stringify({ action: "final", answer: "Documento criado, salvo no R2 e lido de volta." }) };
+      },
+    },
+  };
+  const cookie = await login(env);
+  const response = await worker.fetch(request("/api/chat", {
+    method: "POST",
+    headers: { origin: "https://nash.example", cookie, "content-type": "application/json" },
+    body: JSON.stringify({ messages: [{ role: "user", content: "Crie e salve um documento Markdown com o plano do NASH e confira o conteúdo" }] }),
+  }), env);
+  assert.equal(response.status, 200);
+  const result = await response.json();
+  assert.equal(calls, 3);
+  assert.equal(result.reply, "Documento criado, salvo no R2 e lido de volta.");
+  assert.deepEqual(result.toolExecutions.map(item => item.toolId), ["library.writeText", "library.readText"]);
+  assert.ok(savedContent.includes("Orquestrador"));
+  assert.equal(objects.size, 1);
+});
