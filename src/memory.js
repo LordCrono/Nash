@@ -87,7 +87,7 @@ export class NashMemory {
         }
         if (!response) {
           const failureText = String(primaryError?.message || "Workers AI returned no result");
-          const canFailover = /daily free allocation|neurons.*allocation|quota.*exceeded|429|rate.?limit|temporarily unavailable|timeout|overloaded|5\d\d/i.test(failureText);
+          const canFailover = !this.env.AI || /daily free allocation|neurons.*allocation|quota.*exceeded|429|rate.?limit|temporarily unavailable|timeout|overloaded|5\d\d/i.test(failureText);
           if (!canFailover) throw primaryError || new Error(failureText);
           const fallbacks = [
             {
