@@ -238,3 +238,40 @@ test("chat resumes a failed mission from the first unfinished step", async t => 
   assert.equal(resumed.status, "completed");
   assert.equal(resumed.checkpoints[0].stepIndex, 1);
 });
+
+test("SWARM coordinator preserves structured tool decisions and executes a safe tool", async () => {
+  let calls = 0;
+  const toolDecision = JSON.stringify({ action: "tool", toolId: "core.plan", input: { command: "Planejar uma missão via SWARM" } });
+  const finalDecision = JSON.stringify({ action: "final", answer: "O SWARM executou o planejamento." });
+  const env = {
+    NASH_LOGIN_PASSWORD: password,
+    NASH_SESSION_SECRET: secret,
+    LOGIN_RATE_LIMITER: { async limit() { return { success: true }; } },
+    NASH_MEMORY: createMemoryBinding(),
+    AI: {
+      async run(model, input) {
+        calls++;
+        assert.equal(model, "@cf/meta/llama-3.2-3b-instruct");
+        return { response: calls <= 2 ? toolDecision : finalDecision };
+      },
+    },
+  };
+  const cookie = await login(env);
+  const response = await worker.fetch(request("/api/chat", {
+    method: "POST",
+    headers: { origin: "https://nash.example", cookie, "content-type": "application/json" },
+    body: JSON.stringify({
+      provider: "swarm",
+      agents: ["cloudflare"],
+      messages: [{ role: "user", content: "Planeje uma missão usando o conselho SWARM" }],
+    }),
+  }), env);
+  assert.equal(response.status, 200);
+  const result = await response.json();
+  assert.equal(calls, 4);
+  assert.equal(result.provider, "swarm");
+  assert.equal(result.reply, "O SWARM executou o planejamento.");
+  assert.equal(result.toolExecutions[0].toolId, "core.plan");
+  assert.equal(result.toolExecutions[0].status, "completed");
+  assert.equal(result.agents.length, 2);
+});
