@@ -145,6 +145,52 @@ test("comfyui.generate submits only after explicit confirmation", async () => {
   }
 });
 
+test("comfyui.status reports provider-side workflow failures instead of false completion", async () => {
+  const originalFetch = globalThis.fetch;
+  const promptId = "12345678-1234-1234-1234-123456789012";
+  globalThis.fetch = async () => new Response(JSON.stringify({
+    [promptId]: { status: { status_str: "error", completed: true }, outputs: {} },
+  }), { status: 200, headers: { "content-type": "application/json" } });
+  try {
+    const result = await dispatchTool(
+      { toolId: "comfyui.status", input: { promptId } },
+      {
+        env: { COMFYUI_BASE_URL: "https://comfy.example.com", COMFYUI_API_TOKEN: "0123456789abcdef" },
+        buildNashPlan: () => ({}),
+        probeComputePlan: async () => ({}),
+      },
+    );
+    assert.equal(result.status, "failed");
+    assert.equal(result.output.state, "failed");
+    assert.equal(result.output.error, "ComfyUI workflow failed.");
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("comfyui.status does not report completion when history has no output files", async () => {
+  const originalFetch = globalThis.fetch;
+  const promptId = "12345678-1234-1234-1234-123456789012";
+  globalThis.fetch = async () => new Response(JSON.stringify({
+    [promptId]: { status: { status_str: "running", completed: false }, outputs: {} },
+  }), { status: 200, headers: { "content-type": "application/json" } });
+  try {
+    const result = await dispatchTool(
+      { toolId: "comfyui.status", input: { promptId } },
+      {
+        env: { COMFYUI_BASE_URL: "https://comfy.example.com", COMFYUI_API_TOKEN: "0123456789abcdef" },
+        buildNashPlan: () => ({}),
+        probeComputePlan: async () => ({}),
+      },
+    );
+    assert.equal(result.status, "pending");
+    assert.equal(result.output.state, "unknown");
+    assert.deepEqual(result.output.outputs, []);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
 test("comfyui.status retrieves persisted workflow completion and output metadata", async () => {
   const originalFetch = globalThis.fetch;
   const promptId = "12345678-1234-1234-1234-123456789012";
