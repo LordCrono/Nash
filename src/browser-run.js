@@ -71,11 +71,13 @@ async function readBoundedText(response) {
 
 function blockedExternalRequestPattern(env = {}) {
   const allowed = [...configuredHosts(env.NASH_BROWSER_ALLOWED_HOSTS)]
-    .map(host => host.replace(/\./g, "\\\\."))
+    .map(host => host.replaceAll(".", "\\\\."))
     .join("|");
-  // Deny every non-HTTPS request and every HTTPS host outside the exact allowlist.
-  // This also blocks WebSocket/other schemes and redirects to unapproved hosts.
-  return ["/^(?!https:\\\\/\\\\/(?:" + allowed + ")(?::443)?(?:[/?#]|$)).*/i"];
+  // Deny non-HTTPS requests and HTTPS hosts outside the exact allowlist.
+  // This blocks WebSocket/other schemes and redirects to unapproved hosts.
+  return ["/^(?!https:\\\\/\\\\/(?:"
+    + allowed
+    + ")(?::443)?(?:\\\\/|[?#]|$)).*/i"];
 }
 
 export async function inspectBrowserPage(input, env = {}) {
