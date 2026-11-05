@@ -135,7 +135,7 @@
           <label class="provider-label" for="evolver-goal">Objetivo da próxima melhoria</label>
           <textarea id="evolver-goal" rows="3" maxlength="500" placeholder="Ex.: melhorar a memória do NASH sem comprometer a segurança."></textarea>
           <button id="force-delta-run" class="evolver-button" type="button">⚡ Executar ciclo FORÇA DELTA</button>
-          <p class="evolver-description">Um ciclo autônomo investiga, propõe, revisa e abre um PR em rascunho. Usa Workers AI por padrão; chamadas a provedores externos com possível cobrança só ocorrem se o modo de conselho externo for habilitado no ambiente. Não faz merge nem publica em produção.</p>
+          <p class="evolver-description">A missão entra na fila persistente do Durable Object e continua no servidor mesmo se você fechar o app. O NASH investiga, propõe, revisa e pode abrir um PR em rascunho. Usa Workers AI por padrão; provedores externos com possível cobrança só são chamados se o conselho externo for habilitado no ambiente. Não faz merge nem publica em produção.</p>
           <button id="evolver-execute" class="evolver-button" type="button">Autorizar NASH a executar a melhoria</button>
           <button id="evolver-propose" class="evolver-button" type="button">Apenas gerar proposta (modo manual)</button>
           <button id="evolver-apply" class="evolver-button" type="button" hidden>Aplicar proposta em branch isolada</button>
