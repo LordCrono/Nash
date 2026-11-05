@@ -526,7 +526,12 @@ export default {
       if (request.method !== "GET") return json({ error: "Método não permitido." }, 405);
       if (!configured(env)) return json({ error: "Autenticação ainda não está configurada neste ambiente." }, 503);
       if (!(await validSession(request, env.NASH_SESSION_SECRET))) return json({ error: "Sessão expirada. Entre novamente." }, 401);
-      const result = await getComfyOutput(env, {
+      const outputExecutorEnv = url.searchParams.get("executor") === "secondary" ? {
+        ...env,
+        COMFYUI_BASE_URL: env.COMFYUI_SECONDARY_BASE_URL,
+        COMFYUI_API_TOKEN: env.COMFYUI_SECONDARY_API_TOKEN,
+      } : env;
+      const result = await getComfyOutput(outputExecutorEnv, {
         filename: url.searchParams.get("filename"),
         subfolder: url.searchParams.get("subfolder") || "",
         type: url.searchParams.get("type") || "output",
@@ -548,8 +553,14 @@ export default {
       if (!configured(env)) return json({ error: "Autenticação ainda não está configurada neste ambiente." }, 503);
       if (!(await validSession(request, env.NASH_SESSION_SECRET))) return json({ error: "Sessão expirada. Entre novamente." }, 401);
       if (request.method === "POST" && !sameOrigin(request, url)) return json({ error: "Origem não autorizada." }, 403);
-      if (!normalizeComfyBase(env.COMFYUI_BASE_URL) || typeof env.COMFYUI_API_TOKEN !== "string" || env.COMFYUI_API_TOKEN.length < 16) {
-        return json({ error: "ComfyUI não está conectado. Configure endpoint HTTPS e token como secrets do Worker." }, 503);
+      const secondaryExecutor = request.method === "GET" && url.searchParams.get("executor") === "secondary";
+      const jobsExecutorEnv = secondaryExecutor ? {
+        ...env,
+        COMFYUI_BASE_URL: env.COMFYUI_SECONDARY_BASE_URL,
+        COMFYUI_API_TOKEN: env.COMFYUI_SECONDARY_API_TOKEN,
+      } : env;
+      if (!normalizeComfyBase(jobsExecutorEnv.COMFYUI_BASE_URL) || typeof jobsExecutorEnv.COMFYUI_API_TOKEN !== "string" || jobsExecutorEnv.COMFYUI_API_TOKEN.length < 16) {
+        return json({ error: "ComfyUI selecionado não está conectado. Configure endpoint HTTPS e token como secrets do Worker." }, 503);
       }
       if (request.method === "POST") {
         if (!env.LOGIN_RATE_LIMITER) return json({ error: "O controle de frequência não está configurado." }, 503);
@@ -565,7 +576,7 @@ export default {
       const promptId = url.pathname.startsWith("/api/comfyui/jobs/")
         ? url.pathname.slice("/api/comfyui/jobs/".length) : "";
       if (!promptId) return json({ error: "Informe o identificador da tarefa ComfyUI." }, 400);
-      const result = await getComfyHistory(env, promptId);
+      const result = await getComfyHistory(jobsExecutorEnv, promptId);
       return result.error ? json({ error: result.error }, result.status) : json(result);
     }
 
