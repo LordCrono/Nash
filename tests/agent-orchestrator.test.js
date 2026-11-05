@@ -1,0 +1,68 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {
+  parseAgentDecision, validateAgentToolDecision, runAgentToolLoop,
+  AUTONOMOUS_TOOL_ALLOWLIST, MAX_AGENT_TOOL_STEPS
+} from "../src/agent-orchestrator.js";
+
+test("parses strict final and tool decisions, including fenced JSON", () => {
+  assert.deepEqual(parseAgentDecision('{"action":"final","answer":"Pronto"}'), { action: "final", answer: "Pronto" });
+  assert.deepEqual(parseAgentDecision('```json\n{"action":"tool","toolId":"compute.inspect","input":{}}\n```'), { action: "tool", toolId: "compute.inspect", input: {} });
+  assert.equal(parseAgentDecision("texto livre"), null);
+  assert.equal(parseAgentDecision('{"action":"final","answer":""}'), null);
+});
+
+test("allows only explicitly safe autonomous tools and validates their contracts", () => {
+  assert.ok(AUTONOMOUS_TOOL_ALLOWLIST.has("network.fetch"));
+  assert.equal(validateAgentToolDecision({ action: "tool", toolId: "compute.inspect", input: {} }).valid, true);
+  assert.equal(validateAgentToolDecision({ action: "tool", toolId: "library.delete", input: { assetId: "00000000-0000-4000-8000-000000000000", confirmed: true } }).valid, false);
+  assert.equal(validateAgentToolDecision({ action: "tool", toolId: "mission.run", input: { steps: [] } }).valid, false);
+  assert.equal(validateAgentToolDecision({ action: "tool", toolId: "compute.inspect", input: { unexpected: true } }).valid, false);
+});
+
+test("returns final answer without executing tools", async () => {
+  let executions = 0;
+  const result = await runAgentToolLoop({
+    messages: [{ role: "user", content: "Oi" }],
+    systemPrompt: "system",
+    generate: async () => ({ answer: '{"action":"final","answer":"Olá"}', model: "test" }),
+    execute: async () => { executions++; }
+  });
+  assert.equal(result.answer, "Olá");
+  assert.equal(executions, 0);
+  assert.equal(result.steps.length, 0);
+});
+
+test("executes a valid tool, passes its result back, and then returns final answer", async () => {
+  let calls = 0;
+  let receivedToolResult = false;
+  const result = await runAgentToolLoop({
+    messages: [{ role: "user", content: "Verifique os executores" }],
+    systemPrompt: "system",
+    generate: async ({ messages }) => {
+      calls++;
+      if (calls === 1) return { answer: '{"action":"tool","toolId":"compute.inspect","input":{}}', model: "test" };
+      receivedToolResult = messages.some(item => item.content.includes("executor") && item.content.includes("healthy"));
+      return { answer: '{"action":"final","answer":"Há um executor saudável."}', model: "test" };
+    },
+    execute: async () => ({ status: "completed", output: { executor: "healthy" } })
+  });
+  assert.equal(calls, 2);
+  assert.equal(receivedToolResult, true);
+  assert.equal(result.answer, "Há um executor saudável.");
+  assert.equal(result.steps[0].status, "completed");
+});
+
+test("blocks unsafe tools and never exceeds the configured execution limit", async () => {
+  let executions = 0;
+  const result = await runAgentToolLoop({
+    messages: [{ role: "user", content: "Faça uma tarefa" }],
+    systemPrompt: "system",
+    maxSteps: 1,
+    generate: async () => ({ answer: '{"action":"tool","toolId":"library.delete","input":{"assetId":"00000000-0000-4000-8000-000000000000","confirmed":true}}' }),
+    execute: async () => { executions++; return { status: "completed" }; }
+  });
+  assert.equal(executions, 0);
+  assert.equal(result.steps[0].status, "blocked");
+  assert.ok(MAX_AGENT_TOOL_STEPS <= 3);
+});
