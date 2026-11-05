@@ -96,3 +96,39 @@ export async function getComfyHistory(env, promptId) {
   ).slice(0, 30);
   return { promptId, state: "completed", outputs };
 }
+
+export async function getComfyOutput(env, file) {
+  if (!file || typeof file !== "object" || Array.isArray(file) ||
+      typeof file.filename !== "string" || file.filename.length > 240 ||
+      !/^[A-Za-z0-9._-]+$/.test(file.filename) || file.filename === "." || file.filename === ".." ||
+      typeof file.type !== "string" || !["output", "temp"].includes(file.type)) {
+    return { error: "Arquivo de saída ComfyUI inválido.", status: 400 };
+  }
+  const subfolder = typeof file.subfolder === "string" ? file.subfolder : "";
+  if (subfolder.length > 240 || (subfolder && !subfolder.split("/").every(part =>
+    /^[A-Za-z0-9._-]{1,80}$/.test(part) && part !== "." && part !== ".."))) {
+    return { error: "Subpasta de saída ComfyUI inválida.", status: 400 };
+  }
+  if (!configured(env)) return { error: "ComfyUI não está configurado com endpoint HTTPS e token válidos.", status: 503 };
+  const base = normalizeComfyBase(env.COMFYUI_BASE_URL);
+  const url = apiUrl(base, "view");
+  url.search = new URLSearchParams({ filename: file.filename, subfolder, type: file.type }).toString();
+  try {
+    const response = await fetch(url, {
+      method: "GET", redirect: "manual",
+      headers: { authorization: "Bearer " + env.COMFYUI_API_TOKEN },
+      signal: AbortSignal.timeout(30000),
+    });
+    if (response.status >= 300 && response.status < 400) return { error: "Redirecionamento ComfyUI bloqueado.", status: 502 };
+    if (!response.ok) return { error: "ComfyUI não conseguiu recuperar o arquivo solicitado.", status: 502 };
+    const mimeType = (response.headers.get("content-type") || "").split(";")[0].trim().toLowerCase();
+    if (!["image/png", "image/jpeg", "image/webp", "image/gif"].includes(mimeType)) {
+      return { error: "ComfyUI retornou um formato de imagem não permitido.", status: 502 };
+    }
+    const buffer = await response.arrayBuffer();
+    if (!buffer.byteLength || buffer.byteLength > 12000000) return { error: "Imagem vazia ou acima do limite de 12 MB.", status: 502 };
+    return { buffer, mimeType };
+  } catch {
+    return { error: "Não foi possível recuperar a imagem do ComfyUI.", status: 502 };
+  }
+}
