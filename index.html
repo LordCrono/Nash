@@ -16,18 +16,19 @@
     </header>
     <section class="welcome">
       <div class="orb">N</div>
-      <p class="eyebrow">NASH CORE · VERSÃO 0.2</p>
+      <p class="eyebrow">NASH CORE · VERSÃO 0.3</p>
       <h1>Uma nova forma<br>de <span>evoluir.</span></h1>
       <p class="description">Conhecimento, criatividade e tecnologia trabalhando juntos. Este é o começo.</p>
     </section>
     <section class="chat">
       <div class="chat-heading">
-        <span>CONVERSA</span>
+        <span>CONVERSAS</span>
         <button id="new-chat" class="new-chat" type="button">+ Nova conversa</button>
       </div>
+      <nav id="conversation-list" class="conversation-list" aria-label="Conversas salvas"></nav>
       <div id="messages" class="messages" aria-live="polite" aria-relevant="additions"></div>
       <form id="chat-form" class="input-area">
-        <input id="user-input" type="text" placeholder="Escreva sua mensagem..." autocomplete="off" required>
+        <input id="user-input" type="text" placeholder="Escreva sua mensagem..." autocomplete="off" maxlength="12000" required>
         <button type="submit" aria-label="Enviar">↑</button>
       </form>
       <p class="notice">Preparando conexão com o motor de IA.</p>
