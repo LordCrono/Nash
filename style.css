@@ -1,4 +1,3 @@
-
 /* =================================
    NASH — IDENTIDADE VISUAL 0.1
    ================================= */
@@ -234,64 +233,3 @@ footer {
   }
 }
 
-
-.status-dot.is-online { background: #6ee7b7; box-shadow: 0 0 10px #6ee7b7; }
-.new-chat {
-  border: 1px solid var(--border);
-  background: var(--surface-light);
-  color: var(--accent-light);
-  border-radius: 8px;
-  padding: 7px 10px;
-  font-size: 11px;
-  cursor: pointer;
-}
-.new-chat:hover { border-color: var(--accent); }
-.input-area button:disabled, .input-area input:disabled { opacity: .55; cursor: wait; }
-.messages { overflow-y: auto; max-height: 48vh; }
-
-.conversation-list {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  max-height: 150px;
-  overflow-y: auto;
-  margin-top: 14px;
-}
-.conversation-item {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
-  border: 1px solid var(--border);
-  border-radius: 9px;
-  background: #0d0d16;
-}
-.conversation-item.active { border-color: var(--accent); background: #191526; }
-.conversation-open {
-  min-width: 0;
-  flex: 1;
-  padding: 9px 11px;
-  color: var(--muted);
-  text-align: left;
-  font-size: 12px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  border: 0;
-  background: transparent;
-  cursor: pointer;
-}
-.conversation-item.active .conversation-open { color: var(--accent-light); }
-.conversation-delete {
-  flex: 0 0 32px;
-  height: 30px;
-  margin-right: 4px;
-  border: 0;
-  border-radius: 6px;
-  background: transparent;
-  color: var(--muted);
-  font-size: 18px;
-  cursor: pointer;
-}
-.conversation-delete:hover { color: #fca5a5; background: #3a2028; }
-.conversation-open:disabled, .conversation-delete:disabled { opacity: .5; cursor: wait; }
