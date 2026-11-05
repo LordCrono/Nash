@@ -3,6 +3,7 @@ const MEMORY_KEY = "nash:owner-memory:v1";
 const STUDY_KEY = "nash:study-journal:v1";
 const JOBS_KEY = "nash:durable-jobs:v1";
 const CONVERSATION_KEY = "nash:conversation-archive:v1";
+const GOOGLE_TOKEN_KEY = "nash:google-refresh-token:v1";
 const CONVERSATION_PAGE_SIZE = 20;
 const conversationPageKey = index => CONVERSATION_KEY + ":page:" + index;
 const MAX_JOBS = 50;
@@ -147,16 +148,37 @@ export class NashMemory {
     const isStudy = url.pathname === "/study";
     const isJobs = url.pathname === "/jobs";
     const isConversation = url.pathname === "/conversations";
-    if (url.pathname !== "/memory" && !isStudy && !isJobs && !isConversation) return json({ error: "Rota interna não encontrada." }, 404);
+    const isGoogleToken = url.pathname === "/google-token";
+    if (url.pathname !== "/memory" && !isStudy && !isJobs && !isConversation && !isGoogleToken) return json({ error: "Rota interna não encontrada." }, 404);
     if (isStudy && !["GET", "POST", "DELETE"].includes(request.method)) return json({ error: "Método não permitido." }, 405);
     if (isJobs && !["GET", "POST", "PATCH"].includes(request.method)) return json({ error: "Método não permitido." }, 405);
-    if (isConversation && !["GET", "POST", "DELETE"].includes(request.method)) return json({ error: "Método não permitido." }, 405);
+    if ((isConversation || isGoogleToken) && !["GET", "POST", "DELETE"].includes(request.method)) return json({ error: "Método não permitido." }, 405);
     if (!isStudy && !isJobs && !isConversation && !["GET", "PUT", "DELETE"].includes(request.method)) {
       return json({ error: "Método não permitido." }, 405);
     }
 
     try {
-      if (isConversation) {
+      if (isGoogleToken) {
+      if (request.method === "GET") {
+        const encrypted = await this.ctx.storage.get(GOOGLE_TOKEN_KEY) || null;
+        return json({ encrypted, connected: Boolean(encrypted) });
+      }
+      if (request.method === "DELETE") {
+        await this.ctx.storage.delete(GOOGLE_TOKEN_KEY);
+        return json({ deleted: true, connected: false });
+      }
+      const raw = await request.text();
+      if (new TextEncoder().encode(raw).byteLength > 12000) return json({ error: "Credencial criptografada acima do limite." }, 413);
+      let body;
+      try { body = JSON.parse(raw); } catch { return json({ error: "JSON inválido." }, 400); }
+      if (typeof body?.encrypted !== "string" || !/^[A-Za-z0-9_-]{40,10000}$/.test(body.encrypted)) {
+        return json({ error: "Credencial criptografada inválida." }, 400);
+      }
+      await this.ctx.storage.put(GOOGLE_TOKEN_KEY, body.encrypted);
+      return json({ stored: true, connected: true });
+    }
+
+    if (isConversation) {
         if (request.method === "GET") {
           const current = await this.ctx.storage.get(CONVERSATION_KEY) || { messages: [], version: 0, updatedAt: null };
           const count = Number.isSafeInteger(current.messageCount) ? current.messageCount : (Array.isArray(current.messages) ? current.messages.length : 0);
