@@ -4,6 +4,7 @@ const ALLOWED_TYPES = new Set([
   "video/mp4", "video/webm",
   "audio/mpeg", "audio/mp4", "audio/wav", "audio/webm",
   "application/pdf",
+  "text/plain", "text/markdown", "text/csv", "application/json",
 ]);
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
@@ -98,6 +99,33 @@ export async function readAsset(bucket, id) {
     mimeType,
     size: object.size,
   };
+}
+
+const TEXT_ASSET_TYPES = new Set(["text/plain", "text/markdown", "text/csv", "application/json"]);
+const MAX_TEXT_ASSET_BYTES = 4000;
+
+export async function putTextAsset(bucket, content, { name, mimeType }) {
+  const safeMime = typeof mimeType === "string" ? mimeType.split(";")[0].trim().toLowerCase() : "";
+  if (!TEXT_ASSET_TYPES.has(safeMime)) return { error: "Formato de texto não permitido.", status: 400 };
+  if (typeof content !== "string" || !content.trim()) return { error: "O documento está vazio.", status: 400 };
+  const bytes = new TextEncoder().encode(content);
+  if (bytes.byteLength > MAX_TEXT_ASSET_BYTES) return { error: "Documento acima do limite de 4 KB nesta versão.", status: 413 };
+  return putAsset(bucket, bytes, { name, mimeType: safeMime });
+}
+
+export async function readAssetText(bucket, id) {
+  const asset = await readAsset(bucket, id);
+  if (asset.error) return asset;
+  if (!TEXT_ASSET_TYPES.has(asset.mimeType)) return { error: "Este arquivo não é um documento de texto compatível.", status: 415 };
+  const response = new Response(asset.body);
+  const bytes = new Uint8Array(await response.arrayBuffer());
+  if (bytes.byteLength > MAX_TEXT_ASSET_BYTES) return { error: "Documento acima do limite de leitura de 4 KB.", status: 413 };
+  try {
+    const content = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+    return { name: asset.name, mimeType: asset.mimeType, size: asset.size, content };
+  } catch {
+    return { error: "O documento não contém texto UTF-8 válido.", status: 415 };
+  }
 }
 
 export async function removeAsset(bucket, id) {
