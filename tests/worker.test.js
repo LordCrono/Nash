@@ -2662,6 +2662,22 @@ test("recurring schedules enqueue durable jobs, advance their interval and can b
   assert.equal(jobs.jobs[0].status, "completed");
   assert.equal(jobs.jobs[0].result, "Tarefa recorrente executada.");
 
+  const notificationResponse = await worker.fetch(req("/api/notifications", { headers: { cookie } }), scheduleEnv);
+  assert.equal(notificationResponse.status, 200);
+  const notifications = await notificationResponse.json();
+  assert.equal(notifications.items.length, 1);
+  assert.equal(notifications.items[0].type, "task_completed");
+  assert.match(notifications.items[0].title, /Resumo diário/);
+  assert.equal(notifications.items[0].read, false);
+
+  const markedRead = await worker.fetch(req("/api/notifications", {
+    method: "PATCH",
+    headers: { origin: "https://nash.example", cookie, "content-type": "application/json" },
+    body: JSON.stringify({ expectedVersion: notifications.version, id: notifications.items[0].id, read: true }),
+  }), scheduleEnv);
+  assert.equal(markedRead.status, 200);
+  assert.equal((await markedRead.json()).items[0].read, true);
+
   const paused = await worker.fetch(req("/api/schedules", {
     method: "PATCH",
     headers: { origin: "https://nash.example", cookie, "content-type": "application/json" },
