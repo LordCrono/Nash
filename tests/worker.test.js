@@ -1471,7 +1471,7 @@ test("Force Delta queue survives the request and executes from the Durable Objec
     }],
   };
   const executorEnv = {
-    GITHUB_READ_TOKEN: "test-read-token",
+    GITHUB_READ_TOKEN: "test-read-token-with-enough-length",
     GITHUB_EVOLUTION_TOKEN: "test-write-token-with-enough-length",
     NASH_EVOLVER_REF: "feat/nash-multi-model-council",
     AI: { async run(model, input) {
