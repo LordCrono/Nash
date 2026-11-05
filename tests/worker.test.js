@@ -1103,7 +1103,7 @@ test("capabilities endpoint is authenticated and reports integration readiness w
   assert.deepEqual(body.integrations, {
     githubEvolution: true, googleSearch: true, googleOAuth: false, colabRuntime: false,
     comfyui: false, comfyuiEndpointConfigured: false, comfyuiPublicUrl: null,
-    comfyuiCheckpointConfigured: false, comfyuiHiggsfield: false, comfyuiSeedance25: false,
+    comfyuiCheckpointConfigured: false, comfyuiHiggsfield: false, comfyuiSeedance20: false, comfyuiSeedance25: false,
     comfyuiGenjutsu: false, imageGeneration: true, videoGeneration: false,
   });
   assert.equal(body.voice.realtimeConversation, false);
