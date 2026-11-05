@@ -1,4 +1,5 @@
 import { redactSecrets, inspectRepository, evaluateStudyReport } from "./evolver.js";
+import { getJobFailureDisposition, BLOCKED_RETRY_INTERVAL_MS } from "./job-recovery.js";
 import { callExternalProvider } from "./inference.js";
 import { NASH_PERSONALITY_PROMPT } from "./personality.js";
 const MEMORY_KEY = "nash:owner-memory:v1";
@@ -23,7 +24,6 @@ const CONVERSATION_PAGE_SIZE = 20;
 const conversationPageKey = index => CONVERSATION_KEY + ":page:" + index;
 const MAX_JOBS = 50;
 const JOB_STATUSES = new Set(["queued", "running", "checkpointed", "retrying", "blocked", "completed", "failed", "cancelled"]);
-const BLOCKED_RETRY_INTERVAL_MS = 60 * 60 * 1000;
 const JOB_TRANSITIONS = {
   queued: new Set(["running", "cancelled", "failed"]),
   running: new Set(["checkpointed", "retrying", "blocked", "completed", "failed", "cancelled"]),
@@ -195,7 +195,7 @@ export class NashMemory {
       const jobs = record.jobs.map(item => item.id === job.id ? {
         ...item,
         status: "running",
-        checkpoint: item.checkpoint?.stage === "result_ready" ? item.checkpoint : { stage: "started", resumed: Boolean(item.checkpoint), startedAt: new Date().toISOString() },
+        checkpoint: item.checkpoint?.stage === "result_ready" ? item.checkpoint : { ...(item.checkpoint || {}), previousStage: item.checkpoint?.stage || null, stage: "started", resumed: Boolean(item.checkpoint), startedAt: new Date().toISOString() },
         leaseUntil: Date.now() + 120000,
         error: null,
         updatedAt: new Date().toISOString(),
@@ -304,15 +304,16 @@ export class NashMemory {
         if (!currentJob || currentJob.status !== "running") return null;
         const attempts = (currentJob.attempts || 0) + 1;
         const safeError = redactSecrets(String(error?.message || error || "Falha desconhecida no executor.")).slice(0, 320);
-        const quotaBlocked = /daily free allocation|neurons.*allocation|quota.*exceeded|capacity.*exceeded|reject.*busy|cota diária|no authorized inference fallback|429|rate.?limit|credential|unauthorized|forbidden|401|403|binding unavailable|not configured|não configurad/i.test(safeError);
-        const retry = !quotaBlocked && attempts < 3;
-        const nextStatus = quotaBlocked ? "blocked" : retry ? "retrying" : "failed";
+        const disposition = getJobFailureDisposition(safeError, attempts);
+        const quotaBlocked = disposition.status === "blocked";
+        const retry = disposition.status === "retrying";
+        const nextStatus = disposition.status;
         const jobs = record.jobs.map(item => item.id === job.id ? {
           ...item,
           status: nextStatus,
           attempts,
           leaseUntil: null,
-          nextAttemptAt: quotaBlocked ? new Date(Date.now() + BLOCKED_RETRY_INTERVAL_MS).toISOString() : null,
+          nextAttemptAt: disposition.nextAttemptAt,
           error: quotaBlocked
             ? "Bloqueio recuperável; checkpoint preservado e nova verificação agendada: " + safeError
             : retry
