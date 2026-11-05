@@ -31,6 +31,25 @@ test("central dispatcher executes the safe Core planning contract and normalizes
   assert.ok(result.timestamps.completedAt);
 });
 
+test("recurring schedule tool validates intervals and creates durable schedules", async () => {
+  assert.equal(validateToolRequest({ toolId: "schedules.manage", input: { action: "create", title: "Diário", task: "Resumir progresso", intervalMs: 86400000 } }).valid, true);
+  assert.equal(validateToolRequest({ toolId: "schedules.manage", input: { action: "create", title: "Diário", task: "Resumir", intervalMs: 1000 } }).valid, false);
+  let record = { schedules: [], version: 0 };
+  const stub = { async fetch(_url, init = {}) {
+    if (!init.method || init.method === "GET") return new Response(JSON.stringify(record));
+    const body = JSON.parse(init.body);
+    record = { schedules: [...record.schedules, { id: "00000000-0000-4000-8000-000000000001", ...body.schedule, enabled: true }], version: record.version + 1 };
+    return new Response(JSON.stringify(record));
+  } };
+  const result = await dispatchTool(
+    { toolId: "schedules.manage", input: { action: "create", title: "Diário", task: "Resumir progresso", intervalMs: 86400000 } },
+    { env: { NASH_MEMORY: { idFromName: () => "owner", get: () => stub } }, buildNashPlan: () => ({}), probeComputePlan: async () => ({}) },
+  );
+  assert.equal(result.status, "completed");
+  assert.equal(result.output.created, true);
+  assert.equal(result.output.schedule.id, "00000000-0000-4000-8000-000000000001");
+});
+
 test("central dispatcher executes compute inspection and reports executor failures honestly", async () => {
   const inspected = await dispatchTool(
     { toolId: "compute.inspect", input: {} },
