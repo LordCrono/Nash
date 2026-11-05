@@ -1540,7 +1540,7 @@ test("ComfyUI history returns only safe output file metadata", async () => {
   globalThis.fetch = async () => new Response(JSON.stringify({
     "12345678-1234-1234-1234-123456789abc": {
       outputs: { "9": { images: [
-        { filename: "result.png", subfolder: "", type: "output" },
+        { filename: "result.png", subfolder: "", type: "output", mediaKind: "image" },
         { filename: "../secret.png", subfolder: "", type: "output" },
         { filename: "other.png", subfolder: "", type: "input" },
       ] } },
@@ -1581,6 +1581,29 @@ test("ComfyUI output retrieval validates file path and image MIME type", async (
   } finally {
     globalThis.fetch = originalFetch;
   }
+});
+
+test("ComfyUI video history and media retrieval accept safe MP4 outputs", async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async url => {
+    const path = new URL(String(url)).pathname;
+    if (path.includes("/history/")) return new Response(JSON.stringify({
+      "12345678-1234-1234-1234-123456789abc": {
+        outputs: { "9": { videos: [{ filename: "clip.mp4", subfolder: "", type: "output" }] } },
+      },
+    }), { status: 200, headers: { "content-type": "application/json" } });
+    return new Response(new Uint8Array([0, 0, 0, 24, 102, 116, 121, 112]), {
+      status: 200, headers: { "content-type": "video/mp4" },
+    });
+  };
+  try {
+    const env = { COMFYUI_BASE_URL: "https://comfy.example.com", COMFYUI_API_TOKEN: "test-comfy-token-123456" };
+    const history = await getComfyHistory(env, "12345678-1234-1234-1234-123456789abc");
+    assert.equal(history.outputs[0].mediaKind, "video");
+    const media = await getComfyOutput(env, { filename: "clip.mp4", subfolder: "", type: "output" });
+    assert.equal(media.mimeType, "video/mp4");
+    assert.equal(media.buffer.byteLength, 8);
+  } finally { globalThis.fetch = originalFetch; }
 });
 
 test("ComfyUI output rejects non-image responses", async () => {
