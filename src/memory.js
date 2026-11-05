@@ -35,6 +35,23 @@ const MAX_STUDY_ENTRIES = 30;
 const MAX_STUDY_ENTRY_CHARS = 6000;
 const MAX_MEMORY_CHARS = 8000;
 const MAX_BODY_BYTES = 34000;
+const MAX_BACKUP_BYTES = 1500000;
+const BACKUP_FORMAT = "nash-backup";
+const BACKUP_VERSION = 1;
+
+function isBackupStorageKey(key) {
+  return key === MEMORY_KEY || key === STUDY_KEY || key === JOBS_KEY || key === SCHEDULES_KEY ||
+    key === NOTIFICATIONS_KEY || key === CONVERSATION_KEY || key === CHAT_INDEX_KEY ||
+    key === TOOL_RUNS_KEY || key === AUTONOMY_KEY ||
+    /^nash:conversation-archive:v1:page:\d+$/.test(key) ||
+    /^nash:chat:v1:[a-f0-9-]{16,64}$/i.test(key);
+}
+
+async function backupChecksum(records) {
+  const canonical = JSON.stringify([...records].sort((a, b) => a.key.localeCompare(b.key)));
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(canonical));
+  return [...new Uint8Array(digest)].map(byte => byte.toString(16).padStart(2, "0")).join("");
+}
 
 function json(data, status = 200) {
   return new Response(JSON.stringify(data), {
@@ -352,6 +369,7 @@ export class NashMemory {
 
   async fetch(request) {
     const url = new URL(request.url);
+    const isBackup = url.pathname === "/backup";
     const isStudy = url.pathname === "/study";
     const isJobs = url.pathname === "/jobs";
     const isSchedules = url.pathname === "/schedules";
@@ -361,7 +379,8 @@ export class NashMemory {
     const isGoogleToken = url.pathname === "/google-token";
     const isToolRuns = url.pathname === "/tool-runs";
     const isAutonomy = url.pathname === "/autonomy";
-    if (url.pathname !== "/memory" && !isStudy && !isJobs && !isSchedules && !isNotifications && !isConversation && !isChats && !isGoogleToken && !isToolRuns && !isAutonomy) return json({ error: "Rota interna não encontrada." }, 404);
+    if (url.pathname !== "/memory" && !isBackup && !isStudy && !isJobs && !isSchedules && !isNotifications && !isConversation && !isChats && !isGoogleToken && !isToolRuns && !isAutonomy) return json({ error: "Rota interna não encontrada." }, 404);
+    if (isBackup && !["GET", "POST"].includes(request.method)) return json({ error: "Método não permitido." }, 405);
     if (isStudy && !["GET", "POST", "DELETE"].includes(request.method)) return json({ error: "Método não permitido." }, 405);
     if (isJobs && !["GET", "POST", "PATCH"].includes(request.method)) return json({ error: "Método não permitido." }, 405);
     if (isSchedules && !["GET", "POST", "PATCH"].includes(request.method)) return json({ error: "Método não permitido." }, 405);
@@ -370,11 +389,69 @@ export class NashMemory {
     if (isAutonomy && !["GET", "POST"].includes(request.method)) return json({ error: "Método não permitido." }, 405);
     if (isChats && !["GET", "PUT", "DELETE"].includes(request.method)) return json({ error: "Método não permitido." }, 405);
     if ((isConversation || isGoogleToken) && !["GET", "POST", "DELETE"].includes(request.method)) return json({ error: "Método não permitido." }, 405);
-    if (!isStudy && !isJobs && !isSchedules && !isNotifications && !isConversation && !isChats && !isGoogleToken && !isToolRuns && !isAutonomy && !["GET", "PUT", "DELETE"].includes(request.method)) {
+    if (!isBackup && !isStudy && !isJobs && !isSchedules && !isNotifications && !isConversation && !isChats && !isGoogleToken && !isToolRuns && !isAutonomy && !["GET", "PUT", "DELETE"].includes(request.method)) {
       return json({ error: "Método não permitido." }, 405);
     }
 
     try {
+      if (isBackup) {
+        if (request.method === "GET") {
+          const stored = await this.ctx.storage.list();
+          const records = [...stored.entries()].filter(([key]) => isBackupStorageKey(key))
+            .map(([key, value]) => ({ key, value })).sort((a, b) => a.key.localeCompare(b.key));
+          const serialized = JSON.stringify(records);
+          if (new TextEncoder().encode(serialized).byteLength > MAX_BACKUP_BYTES) return json({ error: "O backup excede o limite de exportação. Reduza o histórico antes de exportar." }, 413);
+          if (redactSecrets(serialized) !== serialized) return json({ error: "O backup contém conteúdo que parece uma credencial. Remova esse conteúdo antes de exportar." }, 422);
+          return json({ format: BACKUP_FORMAT, version: BACKUP_VERSION, createdAt: new Date().toISOString(),
+            records, checksum: await backupChecksum(records) });
+        }
+        const length = Number(request.headers.get("content-length") || 0);
+        if (!Number.isSafeInteger(length) || length > MAX_BACKUP_BYTES) return json({ error: "O arquivo de backup excede o limite permitido." }, 413);
+        const raw = await request.text();
+        if (new TextEncoder().encode(raw).byteLength > MAX_BACKUP_BYTES) return json({ error: "O arquivo de backup excede o limite permitido." }, 413);
+        let body;
+        try { body = JSON.parse(raw); } catch { return json({ error: "Arquivo de backup JSON inválido." }, 400); }
+        if (!body || body.format !== BACKUP_FORMAT || body.version !== BACKUP_VERSION ||
+            !Array.isArray(body.records) || body.records.length > 1000 ||
+            typeof body.checksum !== "string" || !/^[a-f0-9]{64}$/.test(body.checksum)) return json({ error: "Formato de backup incompatível ou inválido." }, 400);
+        const seen = new Set();
+        for (const record of body.records) {
+          if (!record || typeof record !== "object" || Array.isArray(record) || typeof record.key !== "string" ||
+              !isBackupStorageKey(record.key) || seen.has(record.key) || record.value === undefined) return json({ error: "O backup contém uma chave duplicada ou não permitida." }, 400);
+          seen.add(record.key);
+        }
+        if (redactSecrets(JSON.stringify(body.records)) !== JSON.stringify(body.records)) return json({ error: "O backup contém conteúdo que parece uma credencial." }, 422);
+        if (await backupChecksum(body.records) !== body.checksum) return json({ error: "A integridade do backup não confere. Nenhum dado foi alterado." }, 422);
+        const records = body.records.map(record => {
+          if (record.key === JOBS_KEY) {
+            const value = structuredClone(record.value);
+            if (!value || !Array.isArray(value.jobs)) throw new Error("Fila de tarefas inválida no backup.");
+            const jobs = value.jobs.map(item => ["queued", "running", "retrying", "checkpointed"].includes(item.status)
+              ? { ...item, status: "cancelled", leaseUntil: null, error: "Tarefa cancelada durante restauração segura do backup.",
+                  checkpoint: { stage: "cancelled_by_restore", restoredAt: new Date().toISOString() } } : item);
+            return { key: record.key, value: { ...value, jobs, updatedAt: new Date().toISOString() } };
+          }
+          if (record.key === SCHEDULES_KEY) {
+            const value = structuredClone(record.value);
+            if (!value || !Array.isArray(value.schedules)) throw new Error("Agenda inválida no backup.");
+            value.schedules = value.schedules.map(item => ({ ...item, enabled: false, status: "paused" }));
+            return { key: record.key, value };
+          }
+          if (record.key === AUTONOMY_KEY) {
+            const value = structuredClone(record.value);
+            return { key: record.key, value: { ...value, enabled: false, status: "disabled", nextRunAt: null } };
+          }
+          return record;
+        });
+        await this.ctx.storage.transaction(async transaction => {
+          const existing = await transaction.list();
+          for (const key of existing.keys()) if (isBackupStorageKey(key)) await transaction.delete(key);
+          for (const record of records) await transaction.put(record.key, record.value);
+        });
+        await this.scheduleNextAlarm();
+        return json({ restored: true, records: records.length, checksum: body.checksum,
+          safety: { schedulesPaused: true, autonomyDisabled: true, credentialsExcluded: true } });
+      }
       if (isNotifications) {
         if (request.method === "GET") return json(await this.ctx.storage.get(NOTIFICATIONS_KEY) || { items: [], version: 0, updatedAt: null });
         const raw = await request.text();
