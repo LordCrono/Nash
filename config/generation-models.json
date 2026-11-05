@@ -1,0 +1,1020 @@
+{
+  "schemaVersion": 1,
+  "updatedAt": "2026-11-04",
+  "note": "Catalog entries describe documented model routes; they do not imply credentials, billing, or live generation are configured in NASH.",
+  "statuses": {
+    "connected_in_nash": "A route already used by the current NASH application.",
+    "backend_in_progress": "A separate implementation exists in an unmerged pull request.",
+    "catalog_only": "Known API route; adapter and credentials are not yet configured in NASH.",
+    "investigate": "Listed by a provider catalog; exact API contract or commercial access needs validation."
+  },
+  "providers": [
+    {
+      "id": "cloudflare_workers_ai",
+      "name": "Cloudflare Workers AI",
+      "credential": "Cloudflare binding AI",
+      "docs": "https://developers.cloudflare.com/workers-ai/"
+    },
+    {
+      "id": "runway_dev",
+      "name": "Runway Dev unified API",
+      "credential": "RUNWAYML_API_SECRET",
+      "docs": "https://docs.dev.runwayml.com/"
+    },
+    {
+      "id": "higgsfield_api",
+      "name": "Higgsfield API",
+      "credential": "HIGGSFIELD credentials",
+      "docs": "https://open.higgsfield.ai/explore"
+    },
+    {
+      "id": "pika_api",
+      "name": "Pika API",
+      "credential": "PIKA_API_KEY",
+      "docs": "https://dev.pika.art/"
+    },
+    {
+      "id": "google_gemini",
+      "name": "Google Gemini API",
+      "credential": "GEMINI_API_KEY",
+      "docs": "https://ai.google.dev/gemini-api/docs"
+    },
+    {
+      "id": "comfyui",
+      "name": "ComfyUI self-hosted / authorized remote",
+      "credential": "COMFYUI_BASE_URL + COMFYUI_API_TOKEN",
+      "docs": "https://docs.comfy.org/"
+    }
+  ],
+  "models": [
+    {
+      "id": "flux-1-schnell-cloudflare",
+      "name": "FLUX.1 schnell",
+      "family": "FLUX",
+      "modality": "image",
+      "provider": "cloudflare_workers_ai",
+      "modelId": "@cf/black-forest-labs/flux-1-schnell",
+      "inputs": [
+        "text"
+      ],
+      "outputs": [
+        "image"
+      ],
+      "capabilities": [
+        "text-to-image"
+      ],
+      "nashStatus": "connected_in_nash"
+    },
+    {
+      "id": "nano-banana-2",
+      "name": "Nano Banana 2",
+      "family": "Gemini Image",
+      "modality": "image",
+      "provider": "runway_dev",
+      "modelId": "nano_banana_2.1",
+      "inputs": [
+        "text",
+        "image"
+      ],
+      "outputs": [
+        "image"
+      ],
+      "capabilities": [
+        "text-to-image",
+        "image-editing",
+        "reference-images"
+      ],
+      "nashStatus": "catalog_only",
+      "source": "https://docs.dev.runwayml.com/guides/models/"
+    },
+    {
+      "id": "nano-banana-2-pro",
+      "name": "Nano Banana Pro",
+      "family": "Gemini Image",
+      "modality": "image",
+      "provider": "runway_dev",
+      "modelId": "gemini_image3_pro",
+      "inputs": [
+        "text",
+        "image"
+      ],
+      "outputs": [
+        "image"
+      ],
+      "capabilities": [
+        "text-to-image",
+        "image-editing",
+        "reference-images"
+      ],
+      "nashStatus": "catalog_only",
+      "source": "https://docs.dev.runwayml.com/guides/models/"
+    },
+    {
+      "id": "nano-banana-2-lite",
+      "name": "Nano Banana 2 Lite",
+      "family": "Gemini Image",
+      "modality": "image",
+      "provider": "runway_dev",
+      "modelId": "gemini_image3.1_flash_lite",
+      "inputs": [
+        "text",
+        "image"
+      ],
+      "outputs": [
+        "image"
+      ],
+      "capabilities": [
+        "text-to-image",
+        "image-editing"
+      ],
+      "nashStatus": "catalog_only",
+      "source": "https://deepmind.google/models/gemini-image/"
+    },
+    {
+      "id": "nano-banana-2-direct",
+      "name": "Nano Banana 2.1",
+      "family": "Gemini Image",
+      "modality": "image",
+      "provider": "google_gemini",
+      "modelId": "google/nano-banana-2.1",
+      "inputs": [
+        "text",
+        "image"
+      ],
+      "outputs": [
+        "image"
+      ],
+      "capabilities": [
+        "text-to-image",
+        "image-editing"
+      ],
+      "nashStatus": "catalog_only",
+      "source": "https://developers.cloudflare.com/ai/models/google/nano-banana-2.1/"
+    },
+    {
+      "id": "gpt-image-2",
+      "name": "GPT Image 2",
+      "family": "GPT Image",
+      "modality": "image",
+      "provider": "runway_dev",
+      "modelId": "gpt_image_2",
+      "inputs": [
+        "text",
+        "image"
+      ],
+      "outputs": [
+        "image"
+      ],
+      "capabilities": [
+        "text-to-image",
+        "image-editing",
+        "reference-images"
+      ],
+      "nashStatus": "catalog_only",
+      "source": "https://docs.dev.runwayml.com/guides/models/"
+    },
+    {
+      "id": "gpt-image-2-5-sunburst",
+      "name": "GPT Image 2.5 Sunburst",
+      "family": "GPT Image",
+      "modality": "image",
+      "provider": "runway_dev",
+      "modelId": "gpt_image_2_5_sunburst",
+      "inputs": [
+        "text",
+        "image"
+      ],
+      "outputs": [
+        "image"
+      ],
+      "capabilities": [
+        "text-to-image",
+        "image-editing",
+        "reference-images"
+      ],
+      "nashStatus": "catalog_only",
+      "source": "https://docs.dev.runwayml.com/guides/models/"
+    },
+    {
+      "id": "gpt-image-2-5-flare",
+      "name": "GPT Image 2.5 Flare",
+      "family": "GPT Image",
+      "modality": "image",
+      "provider": "runway_dev",
+      "modelId": "gpt_image_2_5_flare",
+      "inputs": [
+        "text",
+        "image"
+      ],
+      "outputs": [
+        "image"
+      ],
+      "capabilities": [
+        "text-to-image",
+        "image-editing"
+      ],
+      "nashStatus": "catalog_only",
+      "source": "https://docs.dev.runwayml.com/guides/models/"
+    },
+    {
+      "id": "seedream-5-pro",
+      "name": "Seedream 5.0 Pro",
+      "family": "Seedream",
+      "modality": "image",
+      "provider": "runway_dev",
+      "modelId": "seedream5_pro",
+      "inputs": [
+        "text",
+        "image"
+      ],
+      "outputs": [
+        "image"
+      ],
+      "capabilities": [
+        "text-to-image",
+        "multi-reference",
+        "image-editing"
+      ],
+      "nashStatus": "catalog_only",
+      "source": "https://docs.dev.runwayml.com/guides/models/"
+    },
+    {
+      "id": "seedream-5-lite",
+      "name": "Seedream 5.0 Lite",
+      "family": "Seedream",
+      "modality": "image",
+      "provider": "runway_dev",
+      "modelId": "seedream5_lite",
+      "inputs": [
+        "text",
+        "image"
+      ],
+      "outputs": [
+        "image"
+      ],
+      "capabilities": [
+        "text-to-image",
+        "multi-reference",
+        "image-editing"
+      ],
+      "nashStatus": "catalog_only",
+      "source": "https://docs.dev.runwayml.com/guides/models/"
+    },
+    {
+      "id": "seedream-5-flash",
+      "name": "Seedream 5.0 Flash",
+      "family": "Seedream",
+      "modality": "image",
+      "provider": "runway_dev",
+      "modelId": "seedream5_flash",
+      "inputs": [
+        "text",
+        "image"
+      ],
+      "outputs": [
+        "image"
+      ],
+      "capabilities": [
+        "text-to-image",
+        "image-editing"
+      ],
+      "nashStatus": "catalog_only",
+      "source": "https://docs.dev.runwayml.com/guides/models/"
+    },
+    {
+      "id": "ideogram-4-5",
+      "name": "Ideogram 4.5",
+      "family": "Ideogram",
+      "modality": "image",
+      "provider": "runway_dev",
+      "modelId": "ideogram_4_5",
+      "inputs": [
+        "text",
+        "image"
+      ],
+      "outputs": [
+        "image"
+      ],
+      "capabilities": [
+        "text-to-image",
+        "typography",
+        "masked-editing",
+        "reference-images"
+      ],
+      "nashStatus": "catalog_only",
+      "source": "https://docs.dev.runwayml.com/guides/models/"
+    },
+    {
+      "id": "ideogram-4",
+      "name": "Ideogram 4.0",
+      "family": "Ideogram",
+      "modality": "image",
+      "provider": "runway_dev",
+      "modelId": "ideogram_4_0",
+      "inputs": [
+        "text",
+        "image"
+      ],
+      "outputs": [
+        "image"
+      ],
+      "capabilities": [
+        "text-to-image",
+        "typography",
+        "reference-images"
+      ],
+      "nashStatus": "catalog_only",
+      "source": "https://docs.dev.runwayml.com/guides/models/"
+    },
+    {
+      "id": "grok-imagine-image-2",
+      "name": "Grok Imagine Image 2",
+      "family": "Grok Imagine",
+      "modality": "image",
+      "provider": "runway_dev",
+      "modelId": "grok_imagine_image_2",
+      "inputs": [
+        "text",
+        "image"
+      ],
+      "outputs": [
+        "image"
+      ],
+      "capabilities": [
+        "text-to-image",
+        "image-editing",
+        "reference-images"
+      ],
+      "nashStatus": "catalog_only",
+      "source": "https://docs.dev.runwayml.com/guides/models/"
+    },
+    {
+      "id": "recraft-4-1",
+      "name": "Recraft 4.1",
+      "family": "Recraft",
+      "modality": "image",
+      "provider": "pika_api",
+      "modelId": "recraft-4.1",
+      "inputs": [
+        "text",
+        "image"
+      ],
+      "outputs": [
+        "image"
+      ],
+      "capabilities": [
+        "text-to-image",
+        "vector-style",
+        "design"
+      ],
+      "nashStatus": "investigate",
+      "source": "https://dev.pika.art/"
+    },
+    {
+      "id": "runway-gen4-image",
+      "name": "Gen-4 Image",
+      "family": "Runway Gen",
+      "modality": "image",
+      "provider": "runway_dev",
+      "modelId": "gen4_image",
+      "inputs": [
+        "text",
+        "image"
+      ],
+      "outputs": [
+        "image"
+      ],
+      "capabilities": [
+        "text-to-image",
+        "reference-images"
+      ],
+      "nashStatus": "catalog_only",
+      "source": "https://docs.dev.runwayml.com/guides/models/"
+    },
+    {
+      "id": "runway-gen4-image-turbo",
+      "name": "Gen-4 Image Turbo",
+      "family": "Runway Gen",
+      "modality": "image",
+      "provider": "runway_dev",
+      "modelId": "gen4_image_turbo",
+      "inputs": [
+        "text",
+        "image"
+      ],
+      "outputs": [
+        "image"
+      ],
+      "capabilities": [
+        "text-to-image",
+        "fast-generation"
+      ],
+      "nashStatus": "catalog_only",
+      "source": "https://docs.dev.runwayml.com/guides/models/"
+    },
+    {
+      "id": "seedance-2-5-runway",
+      "name": "Seedance 2.5",
+      "family": "Seedance",
+      "modality": "video",
+      "provider": "runway_dev",
+      "modelId": "seedance2_5",
+      "inputs": [
+        "text",
+        "image",
+        "video",
+        "audio"
+      ],
+      "outputs": [
+        "video",
+        "audio"
+      ],
+      "capabilities": [
+        "text-to-video",
+        "image-to-video",
+        "reference-video",
+        "reference-audio",
+        "video-editing",
+        "video-extension"
+      ],
+      "nashStatus": "catalog_only",
+      "source": "https://docs.dev.runwayml.com/api/"
+    },
+    {
+      "id": "seedance-2-fast",
+      "name": "Seedance 2 Fast",
+      "family": "Seedance",
+      "modality": "video",
+      "provider": "runway_dev",
+      "modelId": "seedance2_fast",
+      "inputs": [
+        "text",
+        "image"
+      ],
+      "outputs": [
+        "video"
+      ],
+      "capabilities": [
+        "text-to-video",
+        "image-to-video",
+        "fast-generation"
+      ],
+      "nashStatus": "catalog_only",
+      "source": "https://docs.dev.runwayml.com/api/"
+    },
+    {
+      "id": "seedance-2-5-higgsfield",
+      "name": "Seedance 2.5 (Higgsfield route)",
+      "family": "Seedance",
+      "modality": "video",
+      "provider": "higgsfield_api",
+      "modelId": "bytedance/seedance-2.5/image-to-video",
+      "inputs": [
+        "image"
+      ],
+      "outputs": [
+        "video"
+      ],
+      "capabilities": [
+        "image-to-video",
+        "end-frame",
+        "audio"
+      ],
+      "nashStatus": "catalog_only",
+      "source": "https://open.higgsfield.ai/models/bytedance/seedance-2.5/image-to-video/api-reference"
+    },
+    {
+      "id": "kling-4",
+      "name": "Kling 4.0",
+      "family": "Kling",
+      "modality": "video",
+      "provider": "runway_dev",
+      "modelId": "kling_4",
+      "inputs": [
+        "text",
+        "image",
+        "video"
+      ],
+      "outputs": [
+        "video"
+      ],
+      "capabilities": [
+        "text-to-video",
+        "image-to-video",
+        "video-editing",
+        "reference-video"
+      ],
+      "nashStatus": "catalog_only",
+      "source": "https://docs.dev.runwayml.com/api/"
+    },
+    {
+      "id": "kling-3-pro",
+      "name": "Kling 3.0 Pro",
+      "family": "Kling",
+      "modality": "video",
+      "provider": "runway_dev",
+      "modelId": "kling3.0_pro",
+      "inputs": [
+        "text",
+        "image"
+      ],
+      "outputs": [
+        "video"
+      ],
+      "capabilities": [
+        "text-to-video",
+        "image-to-video",
+        "multi-shot"
+      ],
+      "nashStatus": "catalog_only",
+      "source": "https://docs.dev.runwayml.com/guides/models/"
+    },
+    {
+      "id": "kling-o3-pro",
+      "name": "Kling O3 Pro",
+      "family": "Kling",
+      "modality": "video",
+      "provider": "runway_dev",
+      "modelId": "klingO3_pro",
+      "inputs": [
+        "text",
+        "image",
+        "video"
+      ],
+      "outputs": [
+        "video"
+      ],
+      "capabilities": [
+        "text-to-video",
+        "image-to-video",
+        "video-to-video",
+        "reference-video"
+      ],
+      "nashStatus": "catalog_only",
+      "source": "https://docs.dev.runwayml.com/api/"
+    },
+    {
+      "id": "veo-3-1",
+      "name": "Veo 3.1",
+      "family": "Google Veo",
+      "modality": "video",
+      "provider": "runway_dev",
+      "modelId": "veo3.1",
+      "inputs": [
+        "text",
+        "image"
+      ],
+      "outputs": [
+        "video",
+        "audio"
+      ],
+      "capabilities": [
+        "text-to-video",
+        "image-to-video",
+        "native-audio",
+        "first-last-frame"
+      ],
+      "nashStatus": "catalog_only",
+      "source": "https://docs.dev.runwayml.com/api/"
+    },
+    {
+      "id": "veo-3-1-fast",
+      "name": "Veo 3.1 Fast",
+      "family": "Google Veo",
+      "modality": "video",
+      "provider": "runway_dev",
+      "modelId": "veo3.1_fast",
+      "inputs": [
+        "text",
+        "image"
+      ],
+      "outputs": [
+        "video",
+        "audio"
+      ],
+      "capabilities": [
+        "text-to-video",
+        "image-to-video",
+        "native-audio",
+        "fast-generation"
+      ],
+      "nashStatus": "catalog_only",
+      "source": "https://docs.dev.runwayml.com/api/"
+    },
+    {
+      "id": "runway-gen4-5",
+      "name": "Runway Gen-4.5",
+      "family": "Runway Gen",
+      "modality": "video",
+      "provider": "runway_dev",
+      "modelId": "gen4.5",
+      "inputs": [
+        "text",
+        "image"
+      ],
+      "outputs": [
+        "video"
+      ],
+      "capabilities": [
+        "text-to-video",
+        "image-to-video",
+        "cinematic"
+      ],
+      "nashStatus": "catalog_only",
+      "source": "https://docs.dev.runwayml.com/guides/models/"
+    },
+    {
+      "id": "runway-gen4-turbo",
+      "name": "Runway Gen-4 Turbo",
+      "family": "Runway Gen",
+      "modality": "video",
+      "provider": "runway_dev",
+      "modelId": "gen4_turbo",
+      "inputs": [
+        "image"
+      ],
+      "outputs": [
+        "video"
+      ],
+      "capabilities": [
+        "image-to-video",
+        "fast-generation"
+      ],
+      "nashStatus": "catalog_only",
+      "source": "https://docs.dev.runwayml.com/api/"
+    },
+    {
+      "id": "hailuo-3",
+      "name": "MiniMax Hailuo 3",
+      "family": "MiniMax",
+      "modality": "video",
+      "provider": "runway_dev",
+      "modelId": "hailuo3",
+      "inputs": [
+        "text",
+        "image",
+        "video",
+        "audio"
+      ],
+      "outputs": [
+        "video"
+      ],
+      "capabilities": [
+        "text-to-video",
+        "image-to-video",
+        "multimodal-reference"
+      ],
+      "nashStatus": "catalog_only",
+      "source": "https://docs.dev.runwayml.com/guides/models/"
+    },
+    {
+      "id": "h3-max",
+      "name": "MiniMax H3 Max",
+      "family": "MiniMax",
+      "modality": "video",
+      "provider": "runway_dev",
+      "modelId": "h3_max",
+      "inputs": [
+        "text",
+        "image"
+      ],
+      "outputs": [
+        "video",
+        "audio"
+      ],
+      "capabilities": [
+        "text-to-video",
+        "image-to-video",
+        "native-audio"
+      ],
+      "nashStatus": "catalog_only",
+      "source": "https://docs.dev.runwayml.com/guides/models/"
+    },
+    {
+      "id": "gemini-omni-flash-1-1",
+      "name": "Gemini Omni Flash 1.1",
+      "family": "Gemini Omni",
+      "modality": "video",
+      "provider": "runway_dev",
+      "modelId": "gemini_omni_flash_1.1",
+      "inputs": [
+        "text",
+        "image",
+        "video",
+        "audio"
+      ],
+      "outputs": [
+        "video",
+        "audio"
+      ],
+      "capabilities": [
+        "multimodal-video",
+        "native-audio",
+        "video-editing"
+      ],
+      "nashStatus": "catalog_only",
+      "source": "https://docs.dev.runwayml.com/api/"
+    },
+    {
+      "id": "wan-3",
+      "name": "WAN 3.0",
+      "family": "WAN",
+      "modality": "video",
+      "provider": "runway_dev",
+      "modelId": "wan3",
+      "inputs": [
+        "text",
+        "image"
+      ],
+      "outputs": [
+        "video"
+      ],
+      "capabilities": [
+        "text-to-video",
+        "image-to-video"
+      ],
+      "nashStatus": "catalog_only",
+      "source": "https://docs.dev.runwayml.com/api/"
+    },
+    {
+      "id": "wan-3-prime",
+      "name": "WAN 3.0 Prime",
+      "family": "WAN",
+      "modality": "video",
+      "provider": "runway_dev",
+      "modelId": "wan3_prime",
+      "inputs": [
+        "text",
+        "image"
+      ],
+      "outputs": [
+        "video"
+      ],
+      "capabilities": [
+        "text-to-video",
+        "image-to-video",
+        "high-quality"
+      ],
+      "nashStatus": "catalog_only",
+      "source": "https://docs.dev.runwayml.com/api/"
+    },
+    {
+      "id": "happyhorse-1",
+      "name": "HappyHorse 1.0",
+      "family": "HappyHorse",
+      "modality": "video",
+      "provider": "runway_dev",
+      "modelId": "happyhorse_1_0",
+      "inputs": [
+        "text",
+        "image"
+      ],
+      "outputs": [
+        "video"
+      ],
+      "capabilities": [
+        "text-to-video",
+        "image-to-video"
+      ],
+      "nashStatus": "catalog_only",
+      "source": "https://docs.dev.runwayml.com/api/"
+    },
+    {
+      "id": "grok-imagine-video-1-5",
+      "name": "Grok Imagine Video 1.5",
+      "family": "Grok Imagine",
+      "modality": "video",
+      "provider": "runway_dev",
+      "modelId": "grok_imagine_1_5",
+      "inputs": [
+        "text",
+        "image",
+        "video"
+      ],
+      "outputs": [
+        "video",
+        "audio"
+      ],
+      "capabilities": [
+        "text-to-video",
+        "image-to-video",
+        "video-editing",
+        "audio"
+      ],
+      "nashStatus": "catalog_only",
+      "source": "https://docs.dev.runwayml.com/api/"
+    },
+    {
+      "id": "pika-2-5",
+      "name": "Pika 2.5",
+      "family": "Pika",
+      "modality": "video",
+      "provider": "pika_api",
+      "modelId": "pika-2.5",
+      "inputs": [
+        "text",
+        "image",
+        "video"
+      ],
+      "outputs": [
+        "video"
+      ],
+      "capabilities": [
+        "text-to-video",
+        "image-to-video",
+        "video-effects"
+      ],
+      "nashStatus": "catalog_only",
+      "source": "https://dev.pika.art/"
+    },
+    {
+      "id": "higgsfield-genjutsu",
+      "name": "Genjutsu",
+      "family": "Higgsfield",
+      "modality": "video",
+      "provider": "higgsfield_api",
+      "modelId": "higgsfield/genjutsu",
+      "inputs": [
+        "image",
+        "video"
+      ],
+      "outputs": [
+        "video"
+      ],
+      "capabilities": [
+        "motion-transfer",
+        "character-replacement",
+        "video-reference"
+      ],
+      "nashStatus": "catalog_only",
+      "source": "https://open.higgsfield.ai/explore"
+    },
+    {
+      "id": "higgsfield-genjutsu-light",
+      "name": "Genjutsu Light",
+      "family": "Higgsfield",
+      "modality": "video",
+      "provider": "higgsfield_api",
+      "modelId": "higgsfield/genjutsu-light",
+      "inputs": [
+        "image",
+        "video"
+      ],
+      "outputs": [
+        "video"
+      ],
+      "capabilities": [
+        "motion-transfer",
+        "character-reference"
+      ],
+      "nashStatus": "catalog_only",
+      "source": "https://open.higgsfield.ai/explore"
+    },
+    {
+      "id": "higgsfield-cinema-studio-3",
+      "name": "Cinema Studio Video 3.0",
+      "family": "Higgsfield",
+      "modality": "video",
+      "provider": "higgsfield_api",
+      "modelId": "cinematic_studio_3_0",
+      "inputs": [
+        "text",
+        "image"
+      ],
+      "outputs": [
+        "video"
+      ],
+      "capabilities": [
+        "cinematic",
+        "image-to-video",
+        "genre-control"
+      ],
+      "nashStatus": "catalog_only",
+      "source": "https://open.higgsfield.ai/explore"
+    },
+    {
+      "id": "runway-act-two",
+      "name": "Runway Act-Two",
+      "family": "Runway",
+      "modality": "video",
+      "provider": "runway_dev",
+      "modelId": "act_two",
+      "inputs": [
+        "image",
+        "video"
+      ],
+      "outputs": [
+        "video"
+      ],
+      "capabilities": [
+        "motion-capture",
+        "performance-transfer",
+        "character-animation"
+      ],
+      "nashStatus": "catalog_only",
+      "source": "https://docs.dev.runwayml.com/guides/models/"
+    },
+    {
+      "id": "eleven-v4",
+      "name": "ElevenLabs v4",
+      "family": "ElevenLabs",
+      "modality": "audio",
+      "provider": "runway_dev",
+      "modelId": "eleven_v4",
+      "inputs": [
+        "text"
+      ],
+      "outputs": [
+        "audio"
+      ],
+      "capabilities": [
+        "text-to-speech",
+        "voice-design"
+      ],
+      "nashStatus": "catalog_only",
+      "source": "https://docs.dev.runwayml.com/guides/models/"
+    },
+    {
+      "id": "eleven-sound-effects",
+      "name": "ElevenLabs Sound Effects",
+      "family": "ElevenLabs",
+      "modality": "audio",
+      "provider": "runway_dev",
+      "modelId": "eleven_text_to_sound_v2",
+      "inputs": [
+        "text"
+      ],
+      "outputs": [
+        "audio"
+      ],
+      "capabilities": [
+        "sound-effects"
+      ],
+      "nashStatus": "catalog_only",
+      "source": "https://docs.dev.runwayml.com/guides/models/"
+    },
+    {
+      "id": "sam3-image-to-3d",
+      "name": "SAM 3 Image to 3D",
+      "family": "Meta SAM",
+      "modality": "3d",
+      "provider": "higgsfield_api",
+      "modelId": "sam_3_3d",
+      "inputs": [
+        "image"
+      ],
+      "outputs": [
+        "3d"
+      ],
+      "capabilities": [
+        "image-to-3d",
+        "mesh"
+      ],
+      "nashStatus": "catalog_only",
+      "source": "https://open.higgsfield.ai/explore"
+    },
+    {
+      "id": "meshy-image-to-3d",
+      "name": "Meshy Image to 3D",
+      "family": "Meshy",
+      "modality": "3d",
+      "provider": "higgsfield_api",
+      "modelId": "image_to_3d",
+      "inputs": [
+        "image"
+      ],
+      "outputs": [
+        "3d"
+      ],
+      "capabilities": [
+        "image-to-3d",
+        "texturing",
+        "rigging"
+      ],
+      "nashStatus": "catalog_only",
+      "source": "https://open.higgsfield.ai/explore"
+    },
+    {
+      "id": "comfyui-workflows",
+      "name": "ComfyUI Workflows",
+      "family": "ComfyUI",
+      "modality": "image",
+      "provider": "comfyui",
+      "modelId": "workflow",
+      "inputs": [
+        "text",
+        "image"
+      ],
+      "outputs": [
+        "image"
+      ],
+      "capabilities": [
+        "custom-workflows",
+        "local-models",
+        "image-editing"
+      ],
+      "nashStatus": "backend_in_progress",
+      "source": "https://docs.comfy.org/"
+    }
+  ]
+}
