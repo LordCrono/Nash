@@ -135,7 +135,7 @@ async function runNashSwarm(messages, env, systemPrompt, optionsGoogleSearch = f
   }
   let answer;
   const cloudflareFailed = agents.some(agent => agent.provider === "cloudflare" && agent.status === "failed");
-  if (env.AI && !cloudflareFailed && completed.length > 1) {
+  if (env.AI && !cloudflareFailed) {
     const synthesis = await env.AI.run(MODEL, {
       messages: [
         { role: "system", content: "Você é o coordenador do NASH SWARM. Consolide as respostas independentes em uma única entrega em português brasileiro. Elimine repetições, destaque divergências, não invente consenso e diferencie recomendações de ações realmente executadas." },
