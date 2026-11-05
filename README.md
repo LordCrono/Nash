@@ -109,4 +109,4 @@ Para rede privada, crie primeiro um VPC Service no Cloudflare conectado a um Tun
 NASH_PRIVATE_NETWORK_ALLOWED_HOSTS=10.20.0.8,service.corp.internal
 ```
 
-Se você optar por VPC Network em vez de VPC Service, use o binding `NASH_PRIVATE_NETWORK` e configure-o para um Tunnel/Mesh autorizado. VPC Services é a opção recomendada porque limita o alcance a um serviço. A disponibilidade depende das permissões de conectividade da conta; Workers VPC está em beta. Não configure hosts que não controla ou para os quais não possui autorização.
+Se você optar por VPC Network em vez de VPC Service, use o binding `NASH_PRIVATE_NETWORK`, configure-o para um Tunnel/Mesh autorizado e defina `NASH_PRIVATE_NETWORK_ALLOWED_PORTS` (por exemplo, `443,8080`). O código bloqueia portas não listadas. VPC Services é a opção recomendada porque limita o alcance a um serviço e usa a porta configurada no próprio serviço. A disponibilidade depende das permissões de conectividade da conta; Workers VPC está em beta. Não configure hosts que não controla ou para os quais não possui autorização.
