@@ -136,7 +136,7 @@ export function networkConfiguration(env = {}) {
   return {
     public: { configured: publicHosts.length > 0, allowedHosts: publicHosts },
     private: { configured: privateReady, binding: privateReady ? privateBinding : null, allowedHosts: privateReady ? privateHosts : [] },
-    limits: { methods: ["GET"], timeoutMs: TIMEOUT_MS, maxResponseBytes: MAX_RESPONSE_BYTES, redirects: "blocked" },
+    limits: { methods: ["GET"], timeoutMs: TIMEOUT_MS, maxResponseBytes: MAX_RESPONSE_BYTES, redirects: "blocked", publicPort: 443, privateNetworkPorts: (typeof env.NASH_PRIVATE_NETWORK_ALLOWED_PORTS === "string" ? env.NASH_PRIVATE_NETWORK_ALLOWED_PORTS : "").split(",").map(value => Number(value.trim())).filter(value => Number.isInteger(value) && value > 0 && value <= 65535) },
     security: { exactHostAllowlist: true, credentialsInUrl: false, arbitraryPrivateAccess: false },
   };
 }
