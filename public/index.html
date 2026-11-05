@@ -92,6 +92,26 @@
           <p id="task-status" class="evolver-description" role="status" aria-live="polite">Carregando tarefas...</p>
           <div id="task-list" class="task-list"></div>
         </section>
+      <section class="evolver-panel image-studio-panel" aria-labelledby="image-studio-title">
+          <div class="evolver-heading">
+            <div>
+              <p class="eyebrow">NASH STUDIO · GERAÇÃO VISUAL</p>
+              <h2 id="image-studio-title">Estúdio de imagens</h2>
+            </div>
+            <span class="evolver-status">FLUX.1 SCHNELL</span>
+          </div>
+          <p class="evolver-description">Descreva a imagem e o NASH vai gerá-la no Cloudflare Workers AI. Esta primeira versão cria uma imagem por solicitação e não depende do ComfyUI ou do Colab. O uso consome a cota de IA da sua conta Cloudflare; limites e possíveis cobranças dependem do plano.</p>
+          <form id="image-form" class="task-form">
+            <label class="provider-label" for="image-prompt">Descreva a imagem que deseja criar</label>
+            <textarea id="image-prompt" rows="4" maxlength="2048" placeholder="Ex.: capa de álbum trap gótico, skatista em rua molhada à noite, estética cinematográfica..." required></textarea>
+            <button id="image-generate" class="evolver-button" type="submit">✨ Gerar imagem</button>
+          </form>
+          <p id="image-status" class="evolver-description" role="status" aria-live="polite">Pronto para criar.</p>
+          <figure id="image-result" class="image-result" hidden>
+            <img id="generated-image" alt="Imagem gerada pelo NASH" loading="lazy">
+            <figcaption><a id="image-download" class="evolver-button" download="nash-image.jpg">Baixar imagem</a></figcaption>
+          </figure>
+        </section>
       <section class="evolver-panel" aria-labelledby="memory-title">
           <div class="evolver-heading">
             <div>
