@@ -36,6 +36,28 @@ export class NashMemory {
   async alarm() {
     const current = await this.ctx.storage.get(JOBS_KEY) || { jobs: [], version: 0, updatedAt: null };
     const now = Date.now();
+    const expiredForceDelta = current.jobs.find(job =>
+      job.kind === "force_delta" && job.status === "running" &&
+      Number.isFinite(job.leaseUntil) && job.leaseUntil <= now);
+    if (expiredForceDelta) {
+      await this.ctx.storage.transaction(async transaction => {
+        const record = await transaction.get(JOBS_KEY) || { jobs: [], version: 0, updatedAt: null };
+        const jobs = record.jobs.map(item => item.id === expiredForceDelta.id && item.status === "running" ? {
+          ...item,
+          status: "failed",
+          leaseUntil: null,
+          error: "A execução Força Delta perdeu o lease e pode ter criado uma branch ou PR antes da interrupção. Verifique o GitHub antes de reenviar a missão.",
+          checkpoint: { stage: "expired_lease_uncertain_result", failedAt: new Date().toISOString() },
+          updatedAt: new Date().toISOString(),
+        } : item);
+        await transaction.put(JOBS_KEY, { jobs, version: record.version + 1, updatedAt: new Date().toISOString() });
+      });
+      const latestAfterExpiry = await this.ctx.storage.get(JOBS_KEY) || { jobs: [] };
+      if (latestAfterExpiry.jobs.some(item => ["queued", "retrying", "checkpointed"].includes(item.status))) {
+        await this.ctx.storage.setAlarm(Date.now() + 1000);
+      }
+      return;
+    }
     const index = current.jobs.findIndex(job => ["queued", "retrying", "checkpointed"].includes(job.status) ||
       (job.status === "running" && Number.isFinite(job.leaseUntil) && job.leaseUntil <= now));
     if (index < 0) {
