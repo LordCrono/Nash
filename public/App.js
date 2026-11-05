@@ -655,7 +655,7 @@ document.addEventListener("DOMContentLoaded", () => {
         const data = await response.json();
         if (response.status === 401) { showLogin("Sua sessão expirou. Entre novamente."); return; }
         if (!response.ok || data.status !== "completed" || typeof data.output?.dataUri !== "string") {
-          throw new Error(data.error?.message || "Nano Banana não concluiu a geração.");
+          throw new Error(typeof data.error === "string" ? data.error : data.error?.message || "Nano Banana não concluiu a geração.");
         }
         const imageResponse = await fetch(data.output.dataUri);
         if (!imageResponse.ok) throw new Error("Não foi possível preparar a imagem do Nano Banana.");
