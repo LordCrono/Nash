@@ -1114,13 +1114,13 @@ document.addEventListener("DOMContentLoaded", () => {
     const output = byId("tool-execute-result");
     const button = byId("tool-execute-button");
     if (!toolId || !status || !output || !button) return;
-    const needsText = ["core.plan","image.generate","comfyui.generate","comfyui.status","audio.transcribe","audio.synthesize","video.submit","video.status","video.retrieve","library.read","library.delete","google.gmail.search","google.drive.search","network.fetch","mission.run"].includes(toolId);
+    const needsText = ["core.plan","browser.inspect","image.generate","comfyui.generate","comfyui.status","audio.transcribe","audio.synthesize","video.submit","video.status","video.retrieve","library.read","library.delete","google.gmail.search","google.drive.search","network.fetch","mission.run"].includes(toolId);
     if (needsText && !command.trim()) { status.textContent = "Preencha os dados necessários para esta ferramenta."; return; }
-    if (["comfyui.generate","audio.transcribe","audio.synthesize","video.submit","library.delete"].includes(toolId) && !confirmed) { status.textContent = "Confirme a operação antes de continuar."; return; }
+    if (["browser.inspect","comfyui.generate","audio.transcribe","audio.synthesize","video.submit","library.delete"].includes(toolId) && !confirmed) { status.textContent = "Confirme a operação antes de continuar."; return; }
     let input = {};
     if (toolId === "library.upload" && !uploadFile) { status.textContent = "Selecione um arquivo para armazenar na biblioteca."; return; }
     try {
-      if (toolId === "core.plan") input = { command: command.trim() };
+      if (toolId === "core.plan") input = { command: command.trim() };\n      else if (toolId === "browser.inspect") input = { url: command.trim(), confirmed: true };
       else if (toolId === "network.fetch") input = { url: command.trim() };
       else if (toolId === "image.generate") input = { prompt: command.trim(), engine: "auto" };
       else if (toolId === "comfyui.generate") input = { prompt: command.trim(), confirmed: true };
