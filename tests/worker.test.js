@@ -574,6 +574,19 @@ test("NASH SWARM runs configured agents in parallel and synthesizes their result
   assert.equal(calls, 2);
 });
 
+test("NASH SWARM requires Gemini participation before enabling Google Search", async () => {
+  const swarmEnv = { ...env, AI: { async run() { return { response: "unused" }; } } };
+  const cookie = await login(swarmEnv);
+  const response = await worker.fetch(req("/api/chat", {
+    method: "POST",
+    headers: { origin: "https://nash.example", cookie, "content-type": "application/json" },
+    body: JSON.stringify({
+      provider: "swarm", agents: ["cloudflare"], googleSearch: true, messages,
+    }),
+  }), swarmEnv);
+  assert.equal(response.status, 400);
+});
+
 test("NASH SWARM blocks paid external agents without per-request approval", async () => {
   const paidEnv = { ...env, OPENAI_API_KEY: "test-openai-api-key" };
   const cookie = await login(paidEnv);
