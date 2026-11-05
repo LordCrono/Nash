@@ -1410,3 +1410,22 @@ test("ComfyUI output rejects non-image responses", async () => {
     globalThis.fetch = originalFetch;
   }
 });
+
+test("ComfyUI API requires a valid NASH session and same-origin submission", async () => {
+  const anonymous = await worker.fetch(req("/api/comfyui/jobs", {
+    method: "POST", headers: { origin: "https://nash.example", "content-type": "application/json" },
+    body: JSON.stringify({ workflow: { "1": { class_type: "Test", inputs: {} } } }),
+  }), env);
+  assert.equal(anonymous.status, 401);
+  const cookie = await login();
+  const crossOrigin = await worker.fetch(req("/api/comfyui/jobs", {
+    method: "POST", headers: { origin: "https://evil.example", cookie, "content-type": "application/json" },
+    body: JSON.stringify({ workflow: { "1": { class_type: "Test", inputs: {} } } }),
+  }), env);
+  assert.equal(crossOrigin.status, 403);
+  const unconfigured = await worker.fetch(req("/api/comfyui/jobs", {
+    method: "POST", headers: { origin: "https://nash.example", cookie, "content-type": "application/json" },
+    body: JSON.stringify({ workflow: { "1": { class_type: "Test", inputs: {} } } }),
+  }), env);
+  assert.equal(unconfigured.status, 503);
+});
