@@ -178,7 +178,7 @@ Este documento mantém o histórico cronológico do desenvolvimento do NASH. Reg
 **Testes e resultados**
 - CI no commit `a89d672b21715fc434af875fff20b4a82405b30c`: **331 testes aprovados, 0 falhas**.
 - Workflow de validação da PR: sucesso.
-- Preview deste commit ainda está aguardando execução; não declarar runtime validado nesta etapa.
+- Preview do commit `e3165602` publicado e smoke test concluído com sucesso: https://nash-preview-mcp-nash.craftg131.workers.dev. O smoke test validou health, autenticação, bindings, PWA, memória e recuperação. A caixa de notificações foi validada por testes de integração automatizados; o smoke test geral ainda não simula uma tarefa real que gere aviso.
 
 **Limitações**
 - A caixa de avisos é persistente e consultável no app; ainda não envia Web Push quando o app/navegador está fechado nem usa Notification API nativa.
