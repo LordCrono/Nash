@@ -365,7 +365,7 @@ export default {
       if (!configured(env)) return json({ error: "Autenticação ainda não está configurada neste ambiente." }, 503);
       if (!(await validSession(request, env.NASH_SESSION_SECRET))) return json({ error: "Sessão expirada. Entre novamente." }, 401);
       if (request.method !== "GET" && !sameOrigin(request, url)) return json({ error: "Origem não autorizada." }, 403);
-      if (!env.NASH_R2) return json({ error: "O bucket R2 ainda não está conectado. Configure o binding NASH_R2 no Worker." }, 503);
+      if (!env.NASH_R2 || !["put", "get", "list", "delete"].every(method => typeof env.NASH_R2[method] === "function")) return json({ error: "O bucket R2 ainda não está conectado. Configure o binding NASH_R2 no Worker." }, 503);
       if (request.method !== "GET") {
         if (!env.LOGIN_RATE_LIMITER) return json({ error: "O controle de frequência não está configurado." }, 503);
         const clientIp = request.headers.get("CF-Connecting-IP") || "unknown";
