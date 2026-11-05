@@ -17,6 +17,7 @@ const PROVIDER_CONFIG = {
   claude: { key: "ANTHROPIC_API_KEY", modelKey: "NASH_CLAUDE_MODEL", model: "claude-opus-5-5" },
   gemini: { key: "GEMINI_API_KEY", modelKey: "NASH_GEMINI_MODEL", model: "gemini-3.8-flash" },
   deepseek: { key: "DEEPSEEK_API_KEY", modelKey: "NASH_DEEPSEEK_MODEL", model: "deepseek-flash" },
+  groq: { key: "GROQ_API_KEY", modelKey: "NASH_GROQ_MODEL", model: "openai/gpt-oss-20b" },
   openrouter: { key: "OPENROUTER_API_KEY", modelKey: "NASH_OPENROUTER_MODEL", model: "openrouter/free" },
 };
 
@@ -42,6 +43,10 @@ async function callExternalProvider(provider, messages, env, systemPrompt = SYST
     endpoint = "https://api.deepseek.com/chat/completions";
     headers.authorization = "Bearer " + env[config.key];
     body = { model, messages: [{ role: "system", content: systemPrompt }, ...messages], max_tokens: 700, stream: false };
+  } else if (provider === "groq") {
+    endpoint = "https://api.groq.com/openai/v1/chat/completions";
+    headers.authorization = "Bearer " + env[config.key];
+    body = { model, messages: [{ role: "system", content: systemPrompt }, ...messages], max_completion_tokens: 900, stream: false };
   } else if (provider === "openrouter") {
     endpoint = "https://openrouter.ai/api/v1/chat/completions";
     headers.authorization = "Bearer " + env[config.key];
@@ -75,7 +80,7 @@ async function callExternalProvider(provider, messages, env, systemPrompt = SYST
       .filter(item => item.type === "output_text").map(item => item.text || "").join("\n").trim();
   } else if (provider === "claude") {
     answer = (data.content || []).filter(item => item.type === "text").map(item => item.text || "").join("\n").trim();
-  } else if (provider === "deepseek" || provider === "openrouter") {
+  } else if (provider === "deepseek" || provider === "openrouter" || provider === "groq") {
     answer = typeof data.choices?.[0]?.message?.content === "string" ? data.choices[0].message.content.trim() : "";
   } else {
     const outputBlocks = (data.steps || []).filter(step => step.type === "model_output")
@@ -425,11 +430,12 @@ export default {
       return json({
         providers: {
           cloudflare: Boolean(env.AI),
+          groq: Boolean(env.GROQ_API_KEY),
           openai: Boolean(env.OPENAI_API_KEY),
           gemini: Boolean(env.GEMINI_API_KEY),
           claude: Boolean(env.ANTHROPIC_API_KEY),
           deepseek: Boolean(env.DEEPSEEK_API_KEY),
-          swarm: Boolean(env.AI || env.OPENAI_API_KEY || env.ANTHROPIC_API_KEY || env.GEMINI_API_KEY || env.DEEPSEEK_API_KEY),
+          swarm: Boolean(env.AI || env.GROQ_API_KEY || env.OPENAI_API_KEY || env.ANTHROPIC_API_KEY || env.GEMINI_API_KEY || env.DEEPSEEK_API_KEY || env.OPENROUTER_API_KEY),
         },
         integrations: {
           githubEvolution: Boolean(env.GITHUB_EVOLUTION_TOKEN),
@@ -1546,8 +1552,8 @@ export default {
       if (!messages) messages = [{ role: "user", content: classified.command }];
     }
     if (parsed.value?.agents !== undefined &&
-        (!Array.isArray(parsed.value.agents) || !parsed.value.agents.length || parsed.value.agents.length > 6 ||
-         parsed.value.agents.some(agent => !["cloudflare", "openai", "claude", "gemini", "deepseek", "openrouter"].includes(agent)))) {
+        (!Array.isArray(parsed.value.agents) || !parsed.value.agents.length || parsed.value.agents.length > 7 ||
+         parsed.value.agents.some(agent => !["cloudflare", "openai", "claude", "gemini", "deepseek", "groq", "openrouter"].includes(agent)))) {
       return json({ error: "Lista de agentes do SWARM inválida." }, 400);
     }
     const selectedSwarmAgents = parsed.value?.agents || ["cloudflare"];
@@ -1566,7 +1572,6 @@ export default {
       return json({ error: "A Pesquisa Google está disponível nesta versão quando o motor Gemini está selecionado." }, 400);
     }
     if (provider !== "swarm" && provider !== "cloudflare" && !PROVIDER_CONFIG[provider]) return json({ error: "Provedor inválido." }, 400);
-    if (provider === "cloudflare" && !env.AI) return json({ error: "A conexão com Workers AI ainda não está configurada." }, 503);
     try {
       const memoryContext = await buildSystemPrompt(env);
       const systemPrompt = memoryContext.prompt;
@@ -1582,33 +1587,54 @@ export default {
         const conversationArchive = await archiveConversationTurn(env, messages.at(-1).content, result.answer);
         return json({ reply: result.answer, model: result.model, provider, memory: memoryContext.status, conversationArchive, ...(result.sources ? { sources: result.sources } : {}), ...(commandMode ? { intent: commandIntent, status: "completed" } : {}) });
       }
-      let result;
-      try {
-        result = await env.AI.run(MODEL, {
-          messages: [{ role: "system", content: systemPrompt }, ...messages],
-          max_tokens: 700,
-        });
-      } catch (providerError) {
-        const isDailyQuota = /daily free allocation|neurons.*allocation|quota.*exceeded/i.test(String(providerError?.message || ""));
-        if (isDailyQuota && env.OPENROUTER_API_KEY) {
-          const fallback = await callExternalProvider("openrouter", messages, env, systemPrompt);
-          if (!fallback.error) {
-            const conversationArchive = await archiveConversationTurn(env, messages.at(-1).content, fallback.answer);
-            return json({
-              reply: fallback.answer, model: fallback.model, provider: "openrouter",
-              fallback: { from: "cloudflare-workers-ai", reason: "daily_quota", pricing: "free_model_route" },
-              memory: memoryContext.status, conversationArchive,
-              ...(commandMode ? { intent: commandIntent, status: "completed" } : {}),
-            });
-          }
-          console.warn("NASH free fallback unavailable:", fallback.status || "provider_error");
-        }
-        throw providerError;
+      let result = null;
+      let primaryFailure = null;
+      if (env.AI && typeof env.AI.run === "function") {
+        try {
+          result = await env.AI.run(MODEL, {
+            messages: [{ role: "system", content: systemPrompt }, ...messages],
+            max_tokens: 700,
+          });
+        } catch (error) { primaryFailure = error; }
+      } else {
+        primaryFailure = new Error("Workers AI binding unavailable");
       }
       const answer = typeof result?.response === "string" ? result.response.trim() : "";
-      if (!answer) return json({ error: "O modelo não retornou uma resposta válida. Tente novamente." }, 502);
-      const conversationArchive = await archiveConversationTurn(env, messages.at(-1).content, answer);
-      return json({ reply: answer, model: MODEL, provider, memory: memoryContext.status, conversationArchive, ...(commandMode ? { intent: commandIntent, status: "completed" } : {}) });
+      if (answer) {
+        const conversationArchive = await archiveConversationTurn(env, messages.at(-1).content, answer);
+        return json({ reply: answer, model: MODEL, provider, memory: memoryContext.status, conversationArchive, ...(commandMode ? { intent: commandIntent, status: "completed" } : {}) });
+      }
+      const failureText = String(primaryFailure?.message || "Workers AI returned no text");
+      const dailyQuota = /daily free allocation|neurons.*allocation|quota.*exceeded|daily limit/i.test(failureText);
+      const transientFailure = dailyQuota || /429|rate.?limit|temporarily unavailable|timeout|overloaded|5\d\d/i.test(failureText);
+      if (transientFailure) {
+        const fallbackOrder = ["openrouter", "gemini", "groq", "deepseek", "openai", "claude"];
+        for (const fallbackProvider of fallbackOrder) {
+          const config = PROVIDER_CONFIG[fallbackProvider];
+          if (!config || typeof env[config.key] !== "string" || !env[config.key].trim()) continue;
+          if (fallbackProvider === "gemini" && env.NASH_ALLOW_GEMINI_FALLBACK !== "true") continue;
+          if (fallbackProvider === "groq" && env.NASH_ALLOW_GROQ_FALLBACK !== "true") continue;
+          if (["deepseek", "openai", "claude"].includes(fallbackProvider) && env.NASH_ALLOW_PAID_FALLBACK !== "true") continue;
+          const fallback = await callExternalProvider(fallbackProvider, messages, env, systemPrompt);
+          if (fallback.error) {
+            console.warn("NASH inference fallback unavailable:", fallbackProvider, fallback.status || "provider_error");
+            continue;
+          }
+          const conversationArchive = await archiveConversationTurn(env, messages.at(-1).content, fallback.answer);
+          return json({
+            reply: fallback.answer, model: fallback.model, provider: fallbackProvider,
+            fallback: { from: "cloudflare-workers-ai", reason: dailyQuota ? "daily_quota" : "provider_unavailable" },
+            memory: memoryContext.status, conversationArchive,
+            ...(fallback.sources ? { sources: fallback.sources } : {}),
+            ...(commandMode ? { intent: commandIntent, status: "completed" } : {}),
+          });
+        }
+      }
+      const diagnostic = redactSecrets(failureText).slice(0, 240);
+      console.error("NASH AI primary and fallback routes unavailable:", diagnostic);
+      return json({ error: dailyQuota
+        ? "A cota do Workers AI foi atingida e nenhum provedor alternativo autorizado está disponível. Configure OpenRouter ou habilite um fallback externo." 
+        : "Nenhum motor de IA disponível conseguiu responder. Verifique os provedores conectados e seus limites." }, 503);
     } catch (error) {
       const diagnostic = redactSecrets(String(error?.message || "Falha desconhecida no provedor de IA")).slice(0, 300);
       console.error("NASH AI request failed:", provider, diagnostic);
