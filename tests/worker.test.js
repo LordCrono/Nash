@@ -366,6 +366,32 @@ test("logout clears session cookie", async () => {
   const r = await worker.fetch(req("/api/logout", { method: "POST", headers: { origin: "https://nash.example" } }), env);
   assert.equal(r.status, 200); assert.match(r.headers.get("set-cookie"), /Max-Age=0/);
 });
+test("NASH SWARM runs connected agents and returns a consolidated response", async () => {
+  let calls = 0;
+  const swarmEnv = {
+    ...env,
+    AI: { async run(model, input) {
+      calls += 1;
+      assert.equal(model, "@cf/meta/llama-3.2-3b-instruct");
+      return { response: calls === 1 ? "Análise independente do agente." : "Entrega consolidada pelo coordenador." };
+    } },
+  };
+  const response = await worker.fetch(req("/api/chat", {
+    method: "POST",
+    headers: { origin: "https://nash.example", cookie: await login(swarmEnv), "content-type": "application/json" },
+    body: JSON.stringify({ provider: "swarm", messages }),
+  }), swarmEnv);
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.equal(body.provider, "swarm");
+  assert.equal(body.model, "NASH SWARM");
+  assert.equal(body.reply, "Entrega consolidada pelo coordenador.");
+  assert.equal(body.agents.length, 1);
+  assert.equal(body.agents[0].provider, "cloudflare");
+  assert.equal(body.agents[0].status, "completed");
+  assert.equal(calls, 2);
+});
+
 test("chat rejects null JSON", async () => {
   const r = await worker.fetch(req("/api/chat", { method: "POST", headers: { origin: "https://nash.example", cookie: await login(), "content-type": "application/json" }, body: "null" }), env);
   assert.equal(r.status, 400);
