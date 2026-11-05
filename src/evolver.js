@@ -653,7 +653,7 @@ export async function runForceDeltaCycle(env, goal) {
   const mission = buildForceDeltaMission(goal);
   if (!mission) return { error: "Missão Força Delta inválida. Use até 500 caracteres.", status: 400 };
   if (typeof env.GITHUB_EVOLUTION_TOKEN !== "string" || env.GITHUB_EVOLUTION_TOKEN.length < 20) {
-    return { error: "O token de escrita do GitHub não está configurado no Preview. Nenhuma alteração foi realizada.", status: 503 };
+    return { error: "GITHUB_EVOLUTION_TOKEN não está configurado no Preview. Nenhuma alteração foi realizada.", status: 503 };
   }
   const proposalResult = await proposeRepositoryChange(env, mission, {
     useExternalProviders: env.NASH_FORCE_DELTA_EXTERNAL_COUNCIL === "true",
