@@ -423,6 +423,7 @@ document.addEventListener("DOMContentLoaded", () => {
           ["Seedance 2.5", "Modelo detectado no catálogo PRYX do ComfyUI; requer chave API e acesso habilitado na conta.", data.integrations?.comfyuiSeedance25],
           ["Seedance 2.0", "Alternativa mais antiga presente no catálogo PRYX; não há um ID separado chamado Seedance 2 Fast nesta revisão.", data.integrations?.comfyuiSeedance20],
           ["Genjutsu Motion Transfer", "Modelo detectado no nó de edição PRYX do ComfyUI; requer chave API e acesso habilitado na conta.", data.integrations?.comfyuiGenjutsu],
+          ["Workflow de vídeo ComfyUI", "Executa workflows API importados e recupera vídeos; requer ComfyUI e nós Higgsfield detectados.", data.integrations?.comfyuiVideoWorkflow],
           ["Geração de vídeos no NASH", "Envio, acompanhamento e entrega de vídeos no próprio app.", data.integrations?.videoGeneration],
         ]],
         ["Voz, memória e conversas", [
