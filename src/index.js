@@ -269,7 +269,7 @@ export default {
           autonomousPullRequest: "not_verified",
           productionDeployment: false,
           forceDeltaMethodVersion: "1.0.0",
-          forceDeltaCycleConfigured: Boolean(env.AI && env.GITHUB_READ_TOKEN && env.GITHUB_EVOLUTION_TOKEN),
+          forceDeltaCycleConfigured: Boolean(env.GITHUB_READ_TOKEN && env.GITHUB_EVOLUTION_TOKEN && (env.AI || env.OPENAI_API_KEY || env.ANTHROPIC_API_KEY || env.GEMINI_API_KEY || env.DEEPSEEK_API_KEY)),
           forceDeltaExternalCouncil: env.NASH_FORCE_DELTA_EXTERNAL_COUNCIL === "true",
         },
         memory: {
