@@ -1,4 +1,4 @@
-import { getComfyHistory, normalizeComfyBase, submitComfyWorkflow } from "../src/comfyui.js";
+import { getComfyHistory, getComfyOutput, normalizeComfyBase, submitComfyWorkflow } from "../src/comfyui.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import worker from "../src/index.js";
@@ -1364,6 +1364,46 @@ test("ComfyUI history returns only safe output file metadata", async () => {
     assert.equal(result.state, "completed");
     assert.deepEqual(result.outputs, [{ filename: "result.png", subfolder: "", type: "output" }]);
     assert.equal((await getComfyHistory({}, "invalid")).status, 400);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("ComfyUI output retrieval validates file path and image MIME type", async () => {
+  const originalFetch = globalThis.fetch;
+  let calledUrl, auth;
+  globalThis.fetch = async (url, init) => {
+    calledUrl = new URL(String(url));
+    auth = init.headers.authorization;
+    return new Response(new Uint8Array([137, 80, 78, 71]), {
+      status: 200, headers: { "content-type": "image/png" },
+    });
+  };
+  const env = { COMFYUI_BASE_URL: "https://comfy.example.com", COMFYUI_API_TOKEN: "test-comfy-token-123456" };
+  try {
+    const result = await getComfyOutput(env, { filename: "result.png", subfolder: "batch-1", type: "output" });
+    assert.equal(result.mimeType, "image/png");
+    assert.equal(result.buffer.byteLength, 4);
+    assert.equal(calledUrl.pathname, "/view");
+    assert.equal(calledUrl.searchParams.get("filename"), "result.png");
+    assert.equal(auth, "Bearer test-comfy-token-123456");
+    assert.equal((await getComfyOutput(env, { filename: "../secret.png", type: "output" })).status, 400);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("ComfyUI output rejects non-image responses", async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => new Response("not an image", {
+    status: 200, headers: { "content-type": "text/html" },
+  });
+  try {
+    const result = await getComfyOutput({
+      COMFYUI_BASE_URL: "https://comfy.example.com",
+      COMFYUI_API_TOKEN: "test-comfy-token-123456",
+    }, { filename: "result.png", type: "output" });
+    assert.equal(result.status, 502);
   } finally {
     globalThis.fetch = originalFetch;
   }
