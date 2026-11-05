@@ -7,6 +7,7 @@ on:
       - feat/deepseek-provider
       - feat/nash-multi-model-council
       - feat/nash-33-capabilities-runtime-v2
+      - feat/nash-clean-ui-and-provider-audit
   workflow_dispatch:
 
 permissions:
@@ -74,6 +75,7 @@ jobs:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
           GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
           GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
           GOOGLE_REDIRECT_URI: ${{ secrets.GOOGLE_REDIRECT_URI }}
@@ -112,6 +114,7 @@ jobs:
           if [ -n "$ANTHROPIC_API_KEY" ]; then put_preview_secret ANTHROPIC_API_KEY "$ANTHROPIC_API_KEY"; fi
           if [ -n "$GEMINI_API_KEY" ]; then put_preview_secret GEMINI_API_KEY "$GEMINI_API_KEY"; fi
           if [ -n "$DEEPSEEK_API_KEY" ]; then put_preview_secret DEEPSEEK_API_KEY "$DEEPSEEK_API_KEY"; fi
+          if [ -n "$OPENROUTER_API_KEY" ]; then put_preview_secret OPENROUTER_API_KEY "$OPENROUTER_API_KEY"; fi
           if [ -n "$GOOGLE_CLIENT_ID" ]; then put_preview_secret GOOGLE_CLIENT_ID "$GOOGLE_CLIENT_ID"; fi
           if [ -n "$GOOGLE_CLIENT_SECRET" ]; then put_preview_secret GOOGLE_CLIENT_SECRET "$GOOGLE_CLIENT_SECRET"; fi
           if [ -n "$GOOGLE_REDIRECT_URI" ]; then put_preview_secret GOOGLE_REDIRECT_URI "$GOOGLE_REDIRECT_URI"; fi
