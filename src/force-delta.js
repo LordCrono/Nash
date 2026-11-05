@@ -53,7 +53,7 @@ export function buildForceDeltaPlan({ mode, objective }) {
     executionStarted: false,
     stages,
     guardrails: GUARDRAILS,
-    completionRule: "Só concluir quando implementação, testes, integração, tratamento de falhas e evidência de runtime estiverem verificados.",
+    completionRule: "Só concluir quando implementação, testes, integração, tratamento de falhas e evidência verificável de runtime estiverem verificados.",
     limitation: "Este resultado é um plano executável de engenharia; não declara que as etapas foram executadas.",
   };
 }
