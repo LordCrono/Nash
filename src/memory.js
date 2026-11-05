@@ -932,7 +932,10 @@ export class NashMemory {
       return json(outcome.record);
     } catch (error) {
       console.error("NASH memory storage failed:", error);
-      return json({ error: "Não foi possível acessar a memória persistente." }, 500);
+      const diagnostic = this.env.NASH_DEBUG === "true"
+        ? { diagnostic: String(error?.message || error || "unknown").slice(0, 240) }
+        : {};
+      return json({ error: "Não foi possível acessar a memória persistente.", ...diagnostic }, 500);
     }
   }
 }
