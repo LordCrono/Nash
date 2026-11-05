@@ -158,3 +158,51 @@ test("agent loop does not advertise or execute the sandbox when the runtime bind
   assert.equal(result.steps[0].status, "blocked");
   assert.doesNotMatch(prompts[0], /code\.sandbox/);
 });
+
+\ntest("agent loop skips identical work already verified in the same revision", async () => {
+  let executions = 0;
+  const work = createVerifiedWorkRecord({
+    toolId: "delta.audit",
+    input: { focus: "Auditar fila persistente" },
+    revision: "commit-123",
+    evidence: { verified: true, references: [{ type: "test", reference: "run:456", verified: true }] },
+  });
+  const prompts = [];
+  const responses = [
+    { answer: JSON.stringify({ action: "tool", toolId: "delta.audit", input: { focus: "Auditar fila persistente" } }) },
+    { answer: JSON.stringify({ action: "final", answer: "Essa auditoria já está comprovada; não repeti." }) },
+  ];
+  const result = await runAgentToolLoop({
+    messages: [{ role: "user", content: "Revise a fila persistente." }],
+    systemPrompt: "NASH",
+    generate: async ({ systemPrompt }) => { prompts.push(systemPrompt); return responses.shift(); },
+    execute: async () => { executions++; return { status: "completed" }; },
+    workLedger: { revision: "commit-123", records: [work] },
+  });
+  assert.equal(executions, 0);
+  assert.equal(result.steps[0].status, "skipped");
+  assert.match(prompts[0], /REGISTRO DE TRABALHOS VERIFICADOS/);
+});
+
+test("agent loop reopens previously verified work when the revision changes", async () => {
+  let executions = 0;
+  const work = createVerifiedWorkRecord({
+    toolId: "compute.inspect",
+    input: {},
+    revision: "commit-old",
+    evidence: { verified: true, references: [{ type: "test", reference: "run:old", verified: true }] },
+  });
+  const responses = [
+    { answer: JSON.stringify({ action: "tool", toolId: "compute.inspect", input: {} }) },
+    { answer: JSON.stringify({ action: "final", answer: "Revalidação executada." }) },
+  ];
+  const result = await runAgentToolLoop({
+    messages: [{ role: "user", content: "Verifique o executor." }],
+    systemPrompt: "NASH",
+    generate: async () => responses.shift(),
+    execute: async () => { executions++; return { status: "completed", output: { healthy: true } }; },
+    workLedger: { revision: "commit-new", records: [work] },
+  });
+  assert.equal(executions, 1);
+  assert.equal(result.steps[0].status, "completed");
+});
