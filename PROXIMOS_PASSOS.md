@@ -72,6 +72,6 @@ Os 10 IDs que ainda exigem auditoria/implementação são:
 - Endpoint autenticado `/api/schedules` e ferramenta de agente `schedules.manage`.
 - Agendamentos persistidos no Durable Object; alarmes inserem ocorrências na fila durável existente.
 - Limites: 15 minutos–30 dias por intervalo, 25 agendas ativas, 50 tarefas na fila.
-- A capacidade `memory-autonomy.11` tem código e testes associados; runtime Preview ainda não foi validado.
+- A capacidade `memory-autonomy.11` tem código e testes associados; Preview validou criação/listagem/desativação da agenda. O disparo real do alarme e a execução recorrente após o intervalo ainda aguardam validação.
 - Notificações persistentes continuam pendentes e não fazem parte desta entrega.
 - O PR desta implementação deverá permanecer Draft até CI e Preview confirmarem os fluxos.
