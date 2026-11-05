@@ -226,3 +226,42 @@ test("agent loop does not execute the same completed tool request twice in one t
   assert.equal(executions, 1);
   assert.equal(result.steps[1].status, "skipped");
 });
+
+
+test("agent loop persists only completed work with structured verification evidence", async () => {
+  const saved = [];
+  const responses = [
+    { answer: JSON.stringify({ action: "tool", toolId: "compute.inspect", input: {} }) },
+    { answer: JSON.stringify({ action: "final", answer: "Diagnóstico concluído com evidência." }) },
+  ];
+  await runAgentToolLoop({
+    messages: [{ role: "user", content: "Inspecione os executores." }],
+    systemPrompt: "NASH",
+    generate: async () => responses.shift(),
+    execute: async () => ({
+      status: "completed",
+      output: { healthy: true },
+      verification: { verified: true, references: [{ type: "test", reference: "run:verified-1", verified: true }] },
+    }),
+    workLedger: { revision: "deploy-1", records: [], save: async record => saved.push(record) },
+  });
+  assert.equal(saved.length, 1);
+  assert.equal(saved[0].status, "verified");
+  assert.equal(saved[0].revision, "deploy-1");
+});
+
+test("agent loop never persists plain completed output as verified work", async () => {
+  let saves = 0;
+  const responses = [
+    { answer: JSON.stringify({ action: "tool", toolId: "compute.inspect", input: {} }) },
+    { answer: JSON.stringify({ action: "final", answer: "Diagnóstico executado." }) },
+  ];
+  await runAgentToolLoop({
+    messages: [{ role: "user", content: "Inspecione os executores." }],
+    systemPrompt: "NASH",
+    generate: async () => responses.shift(),
+    execute: async () => ({ status: "completed", output: { healthy: true } }),
+    workLedger: { revision: "deploy-1", records: [], save: async () => { saves++; } },
+  });
+  assert.equal(saves, 0);
+});
