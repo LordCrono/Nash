@@ -59,7 +59,14 @@ export class NashMemory {
       let jobs = [...jobsRecord.jobs];
       const schedules = schedulesRecord.schedules.map(schedule => {
         if (!schedule.enabled || Date.parse(schedule.nextRunAt) > now) return schedule;
-        if (jobs.length >= MAX_JOBS) return { ...schedule, status: "capacity_blocked" };
+        if (jobs.length >= MAX_JOBS) {
+          const terminal = jobs.filter(item => ["completed", "failed", "cancelled"].includes(item.status));
+          const removeCount = Math.min(terminal.length, jobs.length - MAX_JOBS + 1);
+          const removeIds = new Set(terminal.slice(0, removeCount).map(item => item.id));
+          jobs = jobs.filter(item => !removeIds.has(item.id));
+        }
+        if (jobs.length >= MAX_JOBS) return { ...schedule, status: "capacity_blocked",
+          nextRunAt: new Date(now + schedule.intervalMs).toISOString(), updatedAt: new Date(now).toISOString() };
         jobs.push({ id: crypto.randomUUID(), title: schedule.title, input: schedule.input,
           scheduleId: schedule.id, status: "queued", checkpoint: null, attempts: 0,
           createdAt: new Date(now).toISOString(), updatedAt: new Date(now).toISOString() });
