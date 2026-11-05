@@ -61,10 +61,10 @@ test("public fetch rejects redirects and binary payloads", async () => {
   const originalFetch = globalThis.fetch;
   try {
     globalThis.fetch = async () => new Response(null, { status: 302, headers: { location: "https://other.example.com/" } });
-    const redirect = await fetchAuthorizedNetwork("https://api.example.com/status", { NASH_NETWORK_ALLOWED_HOSTS: "api.example.com" });
+    const redirect = await fetchAuthorizedNetwork("https://redirect-test.example.com/status", { NASH_NETWORK_ALLOWED_HOSTS: "redirect-test.example.com" });
     assert.match(redirect.error, /Redirecionamento/);
     globalThis.fetch = async () => new Response(new Uint8Array([1, 2]), { status: 200, headers: { "content-type": "application/octet-stream" } });
-    const binary = await fetchAuthorizedNetwork("https://api.example.com/file", { NASH_NETWORK_ALLOWED_HOSTS: "api.example.com" });
+    const binary = await fetchAuthorizedNetwork("https://binary-test.example.com/file", { NASH_NETWORK_ALLOWED_HOSTS: "binary-test.example.com" });
     assert.match(binary.error, /Tipo de conteúdo/);
   } finally { globalThis.fetch = originalFetch; }
 });
