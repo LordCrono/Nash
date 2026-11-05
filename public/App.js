@@ -122,7 +122,7 @@ document.addEventListener("DOMContentLoaded", () => {
   const googleSearchToggle = byId("google-search");
   function syncGoogleSearchAvailability() {
     if (!googleSearchToggle) return;
-    const available = providerSelect?.value === "gemini";
+    const available = providerSelect?.value === "gemini" || providerSelect?.value === "swarm";
     googleSearchToggle.disabled = !available;
     if (!available) googleSearchToggle.checked = false;
   }
