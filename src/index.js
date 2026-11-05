@@ -1,4 +1,4 @@
-import { ASSET_LIMIT_BYTES, listAssets, normalizeAssetMime, normalizeAssetName, putAsset, readAsset, removeAsset } from "./assets.js";
+import { ASSET_LIMIT_BYTES, listAssets, normalizeAssetMime, readAssetBytes, normalizeAssetName, putAsset, readAsset, removeAsset } from "./assets.js";
 import { buildComfyTxt2ImgWorkflow, getComfyHistory, getComfyHiggsfieldStatus, getComfyOutput, normalizeComfyBase, submitComfyWorkflow } from "./comfyui.js";
 import { inspectRepository, proposeRepositoryChange, proposeFromSnapshot, applyRepositoryProposal, redactSecrets, evaluateStudyReport } from "./evolver.js";
 import { verifyGitHubActionsToken } from "./github-oidc.js";
@@ -386,8 +386,9 @@ export default {
           if (lengthHeader !== null && (!/^\\d+$/.test(lengthHeader) || Number(lengthHeader) > ASSET_LIMIT_BYTES)) {
             return json({ error: "Arquivo acima do limite de 25 MB ou tamanho inválido." }, 413);
           }
-          const bytes = new Uint8Array(await request.arrayBuffer());
-          const result = await putAsset(env.NASH_R2, bytes, { name, mimeType });
+          const body = await readAssetBytes(request);
+          if (body.error) return json({ error: body.error }, body.status);
+          const result = await putAsset(env.NASH_R2, body.bytes, { name, mimeType });
           return result.error ? json({ error: result.error }, result.status) : json(result, 201);
         }
         const assetId = url.pathname.slice("/api/assets/".length);
