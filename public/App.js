@@ -390,24 +390,35 @@ document.addEventListener("DOMContentLoaded", () => {
   const history = [];
   let chatSessions = [];
   let activeChatId = null;
+  let chatRestorePromise = Promise.resolve();
+  const chatSyncQueue = new Map();
   function readChatSessions() { return []; }
   function persistChatSessions() {}
   async function syncChatToServer(chat) {
-    if (!chat) return;
-    try {
+    if (!chat) return false;
+    const snapshot = JSON.stringify(chat);
+    const previous = chatSyncQueue.get(chat.id) || Promise.resolve(true);
+    const current = previous.catch(() => false).then(async () => {
       const response = await fetch("/api/chats/" + encodeURIComponent(chat.id), {
         method: "PUT", credentials: "same-origin",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify(chat),
+        body: snapshot,
       });
-      if (!response.ok && response.status !== 401) {
-        const status = byId("conversation-history-status");
-        if (status) status.textContent = "Sincronização pendente · seus dados locais foram preservados.";
-      }
-    } catch {
+      if (!response.ok) throw new Error("HTTP " + response.status);
+      return true;
+    }).catch(() => {
       const status = byId("conversation-history-status");
-      if (status) status.textContent = "Sem conexão com o servidor · conversa preservada neste aparelho.";
+      if (status) status.textContent = "Sincronização não confirmada · mantenha esta aba aberta e tente novamente.";
+      return false;
+    });
+    chatSyncQueue.set(chat.id, current);
+    const saved = await current;
+    if (chatSyncQueue.get(chat.id) === current) chatSyncQueue.delete(chat.id);
+    if (saved) {
+      const status = byId("conversation-history-status");
+      if (status) status.textContent = "Conversa salva e sincronizada com sua conta.";
     }
+    return saved;
   }
   async function loadSyncedChats() {
     try {
@@ -418,7 +429,7 @@ document.addEventListener("DOMContentLoaded", () => {
       for (const meta of remoteChats) {
         const local = chatSessions.find(item => item.id === meta.id);
         if (local && String(local.updatedAt) >= String(meta.updatedAt)) {
-          void syncChatToServer(local);
+          await syncChatToServer(local);
           continue;
         }
         const detail = await fetch("/api/chats/" + encodeURIComponent(meta.id), { credentials: "same-origin", cache: "no-store" });
@@ -430,7 +441,7 @@ document.addEventListener("DOMContentLoaded", () => {
       }
       for (const local of chatSessions) {
         const remoteMeta = remoteChats.find(item => item.id === local.id);
-        if (!remoteMeta || String(local.updatedAt) > String(remoteMeta.updatedAt)) void syncChatToServer(local);
+        if (!remoteMeta || String(local.updatedAt) > String(remoteMeta.updatedAt)) await syncChatToServer(local);
       }
       chatSessions = chatSessions.sort((a,b) => String(b.updatedAt).localeCompare(String(a.updatedAt))).slice(0,60);
       if (chatSessions.length) {
@@ -455,8 +466,9 @@ document.addEventListener("DOMContentLoaded", () => {
     const chat = { id: activeChatId, title: firstUser.slice(0, 48), updatedAt: new Date().toISOString(), messages: history.slice(-200) };
     if (existing) Object.assign(existing, chat); else chatSessions.push(chat);
     persistChatSessions();
-    void syncChatToServer(chat);
+    const sync = syncChatToServer(chat);
     renderChatSessions();
+    return sync;
   }
   function renderChatSessions() {
     const list = byId("chat-session-list");
@@ -480,7 +492,7 @@ document.addEventListener("DOMContentLoaded", () => {
     messages.replaceChildren();
     for (const item of history) addMessage(item.content, item.role, item.toolExecutions);
     renderChatSessions();
-    if (byId("conversation-history-status")) byId("conversation-history-status").textContent = "Conversa recuperada neste aparelho · " + history.length + " mensagens.";
+    if (byId("conversation-history-status")) byId("conversation-history-status").textContent = "Conversa recuperada da sua conta · " + history.length + " mensagens.";
   }
   function createNewChat() {
     saveActiveChat();
@@ -1254,8 +1266,8 @@ document.addEventListener("DOMContentLoaded", () => {
     loginPanel.hidden = true; appContent.hidden = false; loginError.textContent = ""; input.focus();
     chatSessions = readChatSessions();
     renderChatSessions();
-    void loadSyncedChats();
-    loadConversationHistory();
+    chatRestorePromise = loadSyncedChats();
+    void loadConversationHistory();
     loadAssetLibrary();
     loadGoogleStatus();
     void loadNotifications();
@@ -1354,6 +1366,7 @@ document.addEventListener("DOMContentLoaded", () => {
     const status = byId("conversation-history-status");
     if (!status) return;
     status.textContent = "Recuperando o histórico integral...";
+    await chatRestorePromise;
     try {
       const pages = [];
       let cursor = 0, data = null;
