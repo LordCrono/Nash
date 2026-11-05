@@ -76,7 +76,7 @@ jobs:
             delete config.r2_buckets;
             if (config.previews) delete config.previews.r2_buckets;
             fs.writeFileSync("wrangler.preview.jsonc", JSON.stringify(config, null, 2) + "\n");
-            NODE
+          NODE
             echo "NASH_WRANGLER_CONFIG=wrangler.preview.jsonc" >> "$GITHUB_ENV"
           fi
 
