@@ -373,7 +373,9 @@ export async function dispatchTool(request, { env, buildNashPlan, probeComputePl
       }
       missionResumeLease = { memoryStub, rootRunId: rootRun.runId, leaseId };
       const continuationRuns = (history.runs || []).filter(item =>
-        item.toolId === "mission.resume" && findRootMission(item)?.runId === rootRun.runId);
+        item.runId !== runId &&
+        item.toolId === "mission.resume" &&
+        findRootMission(item)?.runId === rootRun.runId);
       const latestContinuation = continuationRuns.at(-1);
       const stateRecord = latestContinuation || requestedRun;
       const originalSteps = rootRun.input?.steps;
