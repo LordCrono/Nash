@@ -275,6 +275,7 @@ export default {
           colabRuntime: false,
           comfyui: Boolean(normalizeComfyBase(env.COMFYUI_BASE_URL) && typeof env.COMFYUI_API_TOKEN === "string" && env.COMFYUI_API_TOKEN.length >= 16),
           comfyuiEndpointConfigured: Boolean(normalizeComfyBase(env.COMFYUI_BASE_URL) && typeof env.COMFYUI_API_TOKEN === "string" && env.COMFYUI_API_TOKEN.length >= 16),
+          comfyuiPublicUrl: normalizeComfyBase(env.COMFYUI_PUBLIC_URL || env.COMFYUI_BASE_URL),
           imageGeneration: Boolean(env.AI),
           videoGeneration: false,
         },
