@@ -386,7 +386,28 @@ async function runNashAgent(messages, env, systemPrompt, provider, options = {})
   };
 
   try {
-    const loopResult = await runAgentToolLoop({ messages, systemPrompt: agentSystemPrompt, generate, execute, maxSteps: Number.isInteger(options.maxSteps) ? options.maxSteps : 3 });
+    let workLedger = null;
+    if (env.NASH_MEMORY) {
+      const ledgerStub = await getMemoryStub(env);
+      const ledgerResponse = await ledgerStub.fetch("https://nash-memory.internal/work-ledger");
+      if (ledgerResponse.ok) {
+        const storedLedger = await ledgerResponse.json();
+        const revision = typeof env.NASH_WORK_REVISION === "string" && env.NASH_WORK_REVISION.trim()
+          ? env.NASH_WORK_REVISION.trim()
+          : typeof env.CF_VERSION_METADATA?.id === "string" ? env.CF_VERSION_METADATA.id : null;
+        workLedger = {
+          records: Array.isArray(storedLedger.records) ? storedLedger.records : [],
+          revision,
+          save: async record => {
+            const saved = await ledgerStub.fetch("https://nash-memory.internal/work-ledger", {
+              method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ record }),
+            });
+            if (!saved.ok) throw new Error("Não foi possível persistir a evidência de trabalho.");
+          },
+        };
+      }
+    }
+    const loopResult = await runAgentToolLoop({ messages, systemPrompt: agentSystemPrompt, generate, execute, maxSteps: Number.isInteger(options.maxSteps) ? options.maxSteps : 3, workLedger });
     const sources = observedSources.filter((item, index, all) => all.findIndex(other => other.url === item.url) === index).slice(0, 8);
     return { ...loopResult, ...(sources.length ? { sources } : {}), ...(observedAgents.length ? { agents: observedAgents.slice(0, 21) } : {}) };
   } catch (error) {
