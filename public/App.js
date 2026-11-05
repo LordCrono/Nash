@@ -423,7 +423,8 @@ document.addEventListener("DOMContentLoaded", () => {
       const response = await fetch("/api/chats", { credentials: "same-origin", cache: "no-store" });
       if (!response.ok) return;
       const payload = await response.json();
-      for (const meta of (Array.isArray(payload.chats) ? payload.chats : [])) {
+      const remoteChats = Array.isArray(payload.chats) ? payload.chats : [];
+      for (const meta of remoteChats) {
         const local = chatSessions.find(item => item.id === meta.id);
         if (local && String(local.updatedAt) >= String(meta.updatedAt)) {
           void syncChatToServer(local);
@@ -435,6 +436,10 @@ document.addEventListener("DOMContentLoaded", () => {
         if (!remote || !Array.isArray(remote.messages)) continue;
         const position = chatSessions.findIndex(item => item.id === remote.id);
         if (position >= 0) chatSessions[position] = remote; else chatSessions.push(remote);
+      }
+      for (const local of chatSessions) {
+        const remoteMeta = remoteChats.find(item => item.id === local.id);
+        if (!remoteMeta || String(local.updatedAt) > String(remoteMeta.updatedAt)) void syncChatToServer(local);
       }
       chatSessions = chatSessions.sort((a,b) => String(b.updatedAt).localeCompare(String(a.updatedAt))).slice(0,60);
       if (chatSessions.length) {
