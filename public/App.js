@@ -790,6 +790,54 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 
 
+  const forceDeltaButton = byId("force-delta-run");
+  if (forceDeltaButton && goalInput && evolverOutput) {
+    forceDeltaButton.addEventListener("click", async () => {
+      const goal = goalInput.value.trim();
+      forceDeltaButton.disabled = true;
+      if (proposeButton) proposeButton.disabled = true;
+      if (executeButton) executeButton.disabled = true;
+      if (applyButton) applyButton.hidden = true;
+      evolverOutput.hidden = false;
+      evolverOutput.textContent = "⚡ FORÇA DELTA ativada. NASH está investigando o objetivo por engenharia direta, reversa e inversa, consultando os revisores disponíveis, construindo uma proposta segura e preparando um PR em rascunho...";
+      try {
+        const response = await fetch("/api/evolution/force-delta", {
+          method: "POST", credentials: "same-origin",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify(goal ? { goal } : {}),
+        });
+        const data = await response.json();
+        if (response.status === 401) { showLogin("Sua sessão expirou. Entre novamente."); return; }
+        if (!response.ok) throw new Error(data.error || "O ciclo Força Delta não pôde ser concluído.");
+        evolverOutput.textContent = [
+          "⚡ FORÇA DELTA v" + data.methodVersion,
+          "Status: " + data.status,
+          "Objetivo: " + (data.objective || goal || "Priorizar as 33 capacidades"),
+          data.proposal?.title || "",
+          data.proposal?.summary || data.reason || "",
+          "Motor principal: " + (data.provider || "Workers AI"),
+          "Revisores: " + ((data.reviewers || []).join(", ") || "Nenhum revisor externo disponível/configurado"),
+          "Perspectivas: " + ((data.reviewRoles || []).join(", ") || "Revisão multi-IA não disponível nesta execução"),
+          "Branch: " + (data.branch || "não criada"),
+          "Commit: " + (data.commit || "não criado"),
+          "Pull request: " + (data.pullRequest?.url || data.compareUrl || "não criado"),
+          "Diário de aprendizagem: " + (data.journal?.saved ? "registro salvo" : "não confirmado"),
+          "CI e runtime: ainda precisam ser verificados",
+          "Merge realizado: NÃO",
+          "Produção alterada: NÃO",
+        ].filter(Boolean).join("\n");
+        if (data.pullRequest?.url) evolverOutput.textContent += "\nAcompanhe o PR: " + data.pullRequest.url;
+        loadStudyJournal();
+      } catch (error) {
+        evolverOutput.textContent = error.message || "Falha no ciclo Força Delta.";
+      } finally {
+        forceDeltaButton.disabled = false;
+        if (proposeButton) proposeButton.disabled = false;
+        if (executeButton) executeButton.disabled = false;
+      }
+    });
+  }
+
   const executeButton = byId("evolver-execute");
   if (executeButton && goalInput && evolverOutput) {
     executeButton.addEventListener("click", async () => {
