@@ -16,6 +16,20 @@ test("allows only explicitly safe autonomous tools and validates their contracts
   assert.ok(AUTONOMOUS_TOOL_ALLOWLIST.has("network.fetch"));
   assert.ok(AUTONOMOUS_TOOL_ALLOWLIST.has("delta.plan"));
   assert.ok(AUTONOMOUS_TOOL_ALLOWLIST.has("delta.audit"));
+  assert.ok(AUTONOMOUS_TOOL_ALLOWLIST.has("mission.run"));
+  assert.equal(validateAgentToolDecision({ action: "tool", toolId: "mission.run", input: { steps: [
+    { toolId: "delta.plan", input: { mode: "direct", objective: "Construir o executor" } },
+    { toolId: "core.plan", input: { command: "Validar o executor" } }
+  ] } }).valid, true);
+  assert.equal(validateAgentToolDecision({ action: "tool", toolId: "mission.run", input: { steps: [
+    { toolId: "library.delete", input: { assetId: "00000000-0000-4000-8000-000000000000", confirmed: true } }
+  ] } }).valid, false);
+  assert.equal(validateAgentToolDecision({ action: "tool", toolId: "mission.run", input: { steps: [
+    { toolId: "core.plan", input: { command: "1" } },
+    { toolId: "core.plan", input: { command: "2" } },
+    { toolId: "core.plan", input: { command: "3" } },
+    { toolId: "core.plan", input: { command: "4" } }
+  ] } }).valid, false);
   assert.equal(validateAgentToolDecision({ action: "tool", toolId: "delta.plan", input: { mode: "inverse", objective: "Planejar o NASH" } }).valid, true);
   assert.equal(validateAgentToolDecision({ action: "tool", toolId: "delta.audit", input: { focus: "Auditar o fluxo de ferramentas" } }).valid, true);
   assert.equal(validateAgentToolDecision({ action: "tool", toolId: "compute.inspect", input: {} }).valid, true);
