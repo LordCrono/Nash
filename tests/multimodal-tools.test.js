@@ -117,6 +117,33 @@ test("mission.run persists a checkpoint before and after each sequential step", 
   assert.equal(checkpoints[3].stepIndex, 1);
 });
 
+test("mission.run passes a prior ComfyUI prompt ID into the next step through a safe reference", async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async url => {
+    if (String(url).endsWith("/prompt")) return new Response(JSON.stringify({ prompt_id: promptId }), { status: 200, headers: { "content-type": "application/json" } });
+    return new Response(JSON.stringify({ [promptId]: { outputs: {} } }), { status: 200, headers: { "content-type": "application/json" } });
+  };
+  try {
+    const result = await dispatchTool({
+      toolId: "mission.run",
+      input: { steps: [
+        { toolId: "video.submit", input: { workflow: { "1": { class_type: "EmptyLatentVideo", inputs: {} } }, confirmed: true } },
+        { toolId: "video.status", input: { promptId: { $ref: "steps.0.output.promptId" } } },
+      ] },
+    }, { env: { COMFYUI_BASE_URL: "https://comfy.example.com", COMFYUI_API_TOKEN: "0123456789abcdef" }, ...baseDeps });
+    assert.equal(result.status, "completed");
+    assert.equal(result.output.steps[1].output.promptId, promptId);
+  } finally { globalThis.fetch = originalFetch; }
+});
+
+test("mission.run rejects references to future steps without executing them", async () => {
+  const result = await dispatchTool({
+    toolId: "mission.run",
+    input: { steps: [{ toolId: "video.status", input: { promptId: { $ref: "steps.1.output.promptId" } } }] },
+  }, { env: {}, ...baseDeps });
+  assert.equal(result.status, "failed");
+});
+
 test("mission.run stops after a failed step instead of reporting false completion", async () => {
   const result = await dispatchTool({
     toolId: "mission.run",
