@@ -152,6 +152,8 @@ test("chat loads persisted memory and forbids false save confirmations", async (
   assert.match(systemPrompt, /NÃO possui ferramenta para gravar/);
   assert.match(systemPrompt, /Nunca diga que salvou/);
   assert.match(systemPrompt, /seção Memória do NASH/);
+  assert.match(systemPrompt, /Continue implementando, integrando, testando, corrigindo/);
+  assert.match(systemPrompt, /nunca autoriza alterar senhas, PINs, tokens/);
 });
 
 test("chat requires a configured rate limiter", async () => {
