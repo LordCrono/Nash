@@ -163,8 +163,12 @@ jobs:
             headers: { "content-type": "application/json", origin: base, cookie },
             body: JSON.stringify({ prompt: "A simple monochrome five-point star icon on a plain background." })
           });
-          if (!imageGenerationResponse.ok) throw new Error("Real FLUX image generation failed: " + imageGenerationResponse.status);
-          const generatedImage = await imageGenerationResponse.json();
+          const imageGenerationBody = await imageGenerationResponse.json().catch(() => ({}));
+          if (!imageGenerationResponse.ok) {
+            throw new Error("Real FLUX image generation failed: " + imageGenerationResponse.status + " — " +
+              JSON.stringify(imageGenerationBody));
+          }
+          const generatedImage = imageGenerationBody;
           if (generatedImage.model !== "@cf/black-forest-labs/flux-1-schnell" ||
               typeof generatedImage.dataUri !== "string" ||
               !generatedImage.dataUri.startsWith("data:image/jpeg;base64,")) {
