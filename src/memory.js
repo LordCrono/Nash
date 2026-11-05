@@ -1,4 +1,5 @@
 import { redactSecrets } from "./evolver.js";
+import { callExternalProvider } from "./inference.js";
 const MEMORY_KEY = "nash:owner-memory:v1";
 const STUDY_KEY = "nash:study-journal:v1";
 const JOBS_KEY = "nash:durable-jobs:v1";
@@ -94,62 +95,29 @@ export class NashMemory {
           const canFailover = !this.env.AI || /daily free allocation|neurons.*allocation|quota.*exceeded|429|rate.?limit|temporarily unavailable|timeout|overloaded|5\d\d/i.test(failureText);
           if (!canFailover) throw primaryError || new Error(failureText);
           const fallbacks = [
-            {
-              name: "openrouter",
-              key: "OPENROUTER_API_KEY",
-              enabled: true,
-              endpoint: "https://openrouter.ai/api/v1/chat/completions",
-              model: "openrouter/free",
-              headers: key => ({ authorization: "Bearer " + key, "x-title": "NASH Personal AI" }),
-              parse: data => data?.choices?.[0]?.message?.content,
-            },
-            {
-              name: "gemini",
-              key: "GEMINI_API_KEY",
-              enabled: this.env.NASH_ALLOW_GEMINI_FALLBACK === "true",
-              endpoint: "https://generativelanguage.googleapis.com/v1beta/interactions",
-              model: this.env.NASH_GEMINI_MODEL || "gemini-3.8-flash",
-              headers: key => ({ "x-goog-api-key": key }),
-              parse: data => (data.steps || []).filter(step => step.type === "model_output")
-                .flatMap(step => step.content || []).filter(item => item.type === "text").map(item => item.text || "").join("\n"),
-            },
-            {
-              name: "groq",
-              key: "GROQ_API_KEY",
-              enabled: this.env.NASH_ALLOW_GROQ_FALLBACK === "true",
-              endpoint: "https://api.groq.com/openai/v1/chat/completions",
-              model: this.env.NASH_GROQ_MODEL || "openai/gpt-oss-20b",
-              headers: key => ({ authorization: "Bearer " + key }),
-              parse: data => data?.choices?.[0]?.message?.content,
-            },
+            { name: "openrouter", enabled: true },
+            { name: "gemini", enabled: this.env.NASH_ALLOW_GEMINI_FALLBACK === "true" },
+            { name: "groq", enabled: this.env.NASH_ALLOW_GROQ_FALLBACK === "true" },
           ];
           const failures = [];
           for (const fallback of fallbacks) {
-            const key = this.env[fallback.key];
-            if (!fallback.enabled || typeof key !== "string" || !key.trim()) continue;
-            try {
-              const headers = { "content-type": "application/json", ...fallback.headers(key) };
-              const body = fallback.name === "gemini"
-                ? { model: fallback.model, system_instruction: taskMessages[0].content, input: taskMessages[1].content, store: false, generation_config: { max_output_tokens: 900 } }
-                : { model: fallback.model, messages: taskMessages, ...(fallback.name === "groq" ? { max_completion_tokens: 900 } : { max_tokens: 900 }), stream: false };
-              const fallbackResponse = await fetch(fallback.endpoint, {
-                method: "POST", headers, body: JSON.stringify(body), signal: AbortSignal.timeout(45000),
-              });
-              if (!fallbackResponse.ok) {
-                failures.push(fallback.name + " HTTP " + fallbackResponse.status);
-                continue;
-              }
-              const fallbackData = await fallbackResponse.json();
-              const fallbackText = fallback.parse(fallbackData);
-              if (typeof fallbackText !== "string" || !fallbackText.trim()) {
-                failures.push(fallback.name + " returned no text");
-                continue;
-              }
-              response = { response: fallbackText.trim(), provider: fallback.name, model: fallback.model };
-              break;
-            } catch (fallbackError) {
-              failures.push(fallback.name + " " + String(fallbackError?.message || fallbackError).slice(0, 120));
+            if (!fallback.enabled) continue;
+            const fallbackResult = await callExternalProvider(
+              fallback.name,
+              [{ role: "user", content: started.input }],
+              this.env,
+              taskMessages[0].content,
+            );
+            if (fallbackResult.error) {
+              failures.push(fallback.name + " HTTP " + (fallbackResult.status || "error"));
+              continue;
             }
+            response = {
+              response: fallbackResult.answer,
+              provider: fallback.name,
+              model: fallbackResult.model,
+            };
+            break;
           }
           if (!response) throw new Error("No authorized inference fallback is available. Primary: " + failureText + (failures.length ? "; fallback attempts: " + failures.join("; ") : ""));
         }
