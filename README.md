@@ -18,6 +18,8 @@ NASH é um assistente pessoal em desenvolvimento, executado como PWA e Cloudflar
 - Estúdio de imagens integrado ao FLUX.1 schnell via Workers AI, com prévia e download no navegador.
 - Memória do proprietário e Diário de Aprendizagem em Durable Object SQLite, com controle otimista de versão.
 - Evolver para inspecionar o repositório e propor mudanças limitadas por allowlist.
+- Método FORÇA DELTA v1.0.0: engenharia direta, reversa e inversa; revisões com papéis distintos; criação de branch e PR em rascunho por ciclo autenticado, sem merge nem publicação.
+- Conselho externo pago do ciclo FORÇA DELTA fica desativado por padrão; requer `NASH_FORCE_DELTA_EXTERNAL_COUNCIL=true`. O padrão usa Workers AI para evitar chamadas externas inesperadas.
 - Conselho multi-modelo no fluxo de propostas do Evolver: um provedor gera a proposta, outros provedores configurados revisam e o provedor principal pode sintetizar. Isso não é consenso automático no chat.
 - Diagnóstico e recuperação supervisionada de falhas.
 - Fila persistente de tarefas textuais, executor Workers AI, tentativas limitadas, lease e cancelamento.
@@ -32,7 +34,8 @@ NASH é um assistente pessoal em desenvolvimento, executado como PWA e Cloudflar
 - Conversa de voz em tempo real/full-duplex: não implementada.
 - Histórico integral de conversas: não implementado.
 - Retomada de checkpoints de trabalho parcial: não comprovada; o executor atual retenta a tarefa textual inteira após falhas transitórias.
-- Criação autônoma de PR pelo NASH: existe um workflow de evolução supervisionada, mas o ciclo autônomo completo ainda não foi validado de ponta a ponta.
+- Execução contínua em segundo plano: ainda não implementada. O ciclo FORÇA DELTA é acionado pela interface ou endpoint autenticado; não é um agente 24/7.
+- Criação autônoma de PR pelo NASH: o ciclo FORÇA DELTA pode gerar branch e PR em rascunho, mas precisa de `GITHUB_READ_TOKEN`, `GITHUB_EVOLUTION_TOKEN`, Workers AI e validação de CI/Preview. O ciclo ponta a ponta ainda não foi validado.
 - Integrações OpenAI, Anthropic, Gemini e DeepSeek: só podem ser consideradas conectadas após configurar secrets válidos e testar chamadas reais.
 
 ## Estrutura
@@ -78,3 +81,4 @@ O workflow `NASH CI` executa a suíte automatizada. O workflow `NASH Preview` pu
 - [Plano de evolução](docs/PLANO_DE_EVOLUCAO.md)
 - [Guia de validação do Preview](docs/GUIA_DE_TESTE_PREVIEW.md)
 - [Research Lab](docs/RESEARCH_LAB.md)
+- [Método FORÇA DELTA](docs/FORCA_DELTA.md)
