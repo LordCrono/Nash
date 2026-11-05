@@ -356,7 +356,12 @@ export class NashMemory {
           let runs;
           if (existingIndex >= 0) {
             const existing = current.runs[existingIndex];
-            if (existing.status !== "running" || run.status === "running") return { duplicate: true, record: current };
+            if (existing.status !== "running") return { duplicate: true, record: current };
+            if (run.status === "running") {
+              const previousSequence = Number(existing.output?.checkpoint?.sequence || 0);
+              const nextSequence = Number(run.output?.checkpoint?.sequence || 0);
+              if (!Number.isSafeInteger(nextSequence) || nextSequence <= previousSequence) return { duplicate: true, record: current };
+            }
             runs = [...current.runs];
             runs[existingIndex] = run;
           } else {
