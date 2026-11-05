@@ -75,6 +75,10 @@ jobs:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
           OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          NASH_ALLOW_GEMINI_FALLBACK: ${{ vars.NASH_ALLOW_GEMINI_FALLBACK }}
+          NASH_ALLOW_GROQ_FALLBACK: ${{ vars.NASH_ALLOW_GROQ_FALLBACK }}
+          NASH_ALLOW_PAID_FALLBACK: ${{ vars.NASH_ALLOW_PAID_FALLBACK }}
           GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
           GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
           GOOGLE_REDIRECT_URI: ${{ secrets.GOOGLE_REDIRECT_URI }}
@@ -114,6 +118,10 @@ jobs:
           if [ -n "$GEMINI_API_KEY" ]; then put_preview_secret GEMINI_API_KEY "$GEMINI_API_KEY"; fi
           if [ -n "$DEEPSEEK_API_KEY" ]; then put_preview_secret DEEPSEEK_API_KEY "$DEEPSEEK_API_KEY"; fi
           if [ -n "$OPENROUTER_API_KEY" ]; then put_preview_secret OPENROUTER_API_KEY "$OPENROUTER_API_KEY"; fi
+          if [ -n "$GROQ_API_KEY" ]; then put_preview_secret GROQ_API_KEY "$GROQ_API_KEY"; fi
+          if [ -n "$NASH_ALLOW_GEMINI_FALLBACK" ]; then put_preview_secret NASH_ALLOW_GEMINI_FALLBACK "$NASH_ALLOW_GEMINI_FALLBACK"; fi
+          if [ -n "$NASH_ALLOW_GROQ_FALLBACK" ]; then put_preview_secret NASH_ALLOW_GROQ_FALLBACK "$NASH_ALLOW_GROQ_FALLBACK"; fi
+          if [ -n "$NASH_ALLOW_PAID_FALLBACK" ]; then put_preview_secret NASH_ALLOW_PAID_FALLBACK "$NASH_ALLOW_PAID_FALLBACK"; fi
           if [ -n "$GOOGLE_CLIENT_ID" ]; then put_preview_secret GOOGLE_CLIENT_ID "$GOOGLE_CLIENT_ID"; fi
           if [ -n "$GOOGLE_CLIENT_SECRET" ]; then put_preview_secret GOOGLE_CLIENT_SECRET "$GOOGLE_CLIENT_SECRET"; fi
           if [ -n "$GOOGLE_REDIRECT_URI" ]; then put_preview_secret GOOGLE_REDIRECT_URI "$GOOGLE_REDIRECT_URI"; fi
