@@ -66,17 +66,23 @@ export async function dispatchTool(request, { env, buildNashPlan, probeComputePl
     if (validation.toolId === "core.plan") output = buildNashPlan(validation.input.command, env);
     else if (validation.toolId === "compute.inspect") output = await probeComputePlan(env);
     else if (validation.toolId === "image.generate") {
+      let fluxImage = null;
       if (env.AI && typeof env.AI.run === "function") {
-        const generated = await env.AI.run("@cf/black-forest-labs/flux-1-schnell", { prompt: validation.input.prompt.trim(), steps: 4 });
-        if (typeof generated?.image !== "string" || !generated.image || generated.image.length > 12000000 || !/^[A-Za-z0-9+/]+={0,2}$/.test(generated.image)) {
-          throw new Error("Image executor returned an invalid result");
-        }
-        output = { executor: "cloudflare-workers-ai", model: "@cf/black-forest-labs/flux-1-schnell", mimeType: "image/jpeg", dataUri: "data:image/jpeg;base64," + generated.image };
+        try {
+          const generated = await env.AI.run("@cf/black-forest-labs/flux-1-schnell", { prompt: validation.input.prompt.trim(), steps: 4 });
+          if (typeof generated?.image === "string" && generated.image && generated.image.length <= 12000000 && /^[A-Za-z0-9+/]+={0,2}$/.test(generated.image)) {
+            fluxImage = generated.image;
+          }
+        } catch {}
+      }
+      if (fluxImage) {
+        output = { executor: "cloudflare-workers-ai", model: "@cf/black-forest-labs/flux-1-schnell", mimeType: "image/jpeg", dataUri: "data:image/jpeg;base64," + fluxImage };
       } else {
         const workflow = buildComfyTxt2ImgWorkflow(validation.input.prompt, env.COMFYUI_CHECKPOINT);
+        if (!workflow) throw new Error("No configured image executor is available");
         const submitted = await submitComfyWorkflow(env, workflow);
-        if (submitted.error) throw new Error("ComfyUI submission failed");
-        output = { executor: "comfyui", ...submitted };
+        if (submitted.error) throw new Error("FLUX failed and ComfyUI fallback could not accept the workflow");
+        output = { executor: "comfyui", fallbackFrom: "cloudflare-workers-ai", ...submitted };
       }
     } else if (validation.toolId === "comfyui.generate") {
       const workflow = buildComfyTxt2ImgWorkflow(validation.input.prompt, env.COMFYUI_CHECKPOINT);
