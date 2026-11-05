@@ -329,25 +329,39 @@ async function runNashAgent(messages, env, systemPrompt, provider, options = {})
     if (!started.ok) return { status: "blocked", error: "Não foi possível criar o registro de auditoria; ferramenta não iniciada." };
 
     let checkpointSequence = 0;
-    const checkpoints = [];
+    const checkpointsByStep = new Map();
+    const compactCheckpointValue = (value, depth = 0) => {
+      if (typeof value === "string") return value.length > 60 ? value.slice(0, 60) + "…" : value;
+      if (Array.isArray(value)) return value.slice(0, 3).map(item => compactCheckpointValue(item, depth + 1));
+      if (!value || typeof value !== "object" || depth > 3) return value;
+      const compacted = {};
+      for (const [key, item] of Object.entries(value).slice(0, 6)) {
+        if (["dataUri", "clientSecret", "audioBytes", "binary", "accessToken", "refreshToken"].includes(key)) continue;
+        compacted[key] = compactCheckpointValue(item, depth + 1);
+      }
+      return compacted;
+    };
     const onCheckpoint = async checkpoint => {
-      const checkpointRecord = {
+      const checkpointRecord = compactCheckpointValue({
         sequence: ++checkpointSequence,
         stage: checkpoint.stage,
         stepIndex: checkpoint.stepIndex,
         totalSteps: checkpoint.totalSteps,
         toolId: checkpoint.toolId,
         status: checkpoint.status,
-        result: checkpoint.result === undefined ? null : JSON.stringify(checkpoint.result).slice(0, 300),
-        error: typeof checkpoint.error === "string" ? checkpoint.error.slice(0, 240) : null,
+        result: checkpoint.result === undefined ? null : checkpoint.result,
+        error: typeof checkpoint.error === "string" ? checkpoint.error.slice(0, 180) : null,
         savedAt: new Date().toISOString(),
-      };
+      });
+      if (Number.isInteger(checkpointRecord.stepIndex)) checkpointsByStep.set(checkpointRecord.stepIndex, checkpointRecord);
+      const checkpoints = Array.from(checkpointsByStep.values()).slice(-8);
       const savedCheckpoint = await stub.fetch("https://nash-memory.internal/tool-runs", {
         method: "POST", headers: { "content-type": "application/json" },
-        body: JSON.stringify({ run: { ...initial, output: { checkpoint: checkpointRecord } } }),
+        body: JSON.stringify({ run: { ...initial, checkpoints, output: { checkpoint: {
+          sequence: checkpointRecord.sequence, stage: checkpointRecord.stage, stepIndex: checkpointRecord.stepIndex,
+        } } } }),
       });
       if (!savedCheckpoint.ok) throw new Error("Não foi possível persistir o checkpoint da missão.");
-      checkpoints.push(checkpointRecord);
     };
     const result = await dispatchTool(request, {
       env, buildNashPlan, probeComputePlan, createId: () => runId, onCheckpoint,
@@ -368,9 +382,10 @@ async function runNashAgent(messages, env, systemPrompt, provider, options = {})
       const serialized = JSON.stringify(safe);
       return serialized.length > 2000 ? { truncated: true, excerpt: serialized.slice(0, 2000) } : safe;
     };
+    const checkpoints = Array.from(checkpointsByStep.values()).slice(-8);
     const stored = await stub.fetch("https://nash-memory.internal/tool-runs", {
       method: "POST", headers: { "content-type": "application/json" },
-      body: JSON.stringify({ run: { ...result, input: request.input, output: storedOutput(result.output), ...(checkpoints.length ? { checkpoints: checkpoints.slice(-6) } : {}) } }),
+      body: JSON.stringify({ run: { ...result, input: request.input, output: storedOutput(result.output), ...(checkpoints.length ? { checkpoints } : {}) } }),
     });
     if (!stored.ok) return { status: "failed", error: "A execução terminou, mas o resultado não foi confirmado no histórico." };
     const latestCheckpoint = checkpoints.at(-1);
