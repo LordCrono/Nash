@@ -66,3 +66,17 @@ Toda execução do NASH deve ser projetada para evitar que solicitações fiquem
 6. Testar cenários de latência, timeout, cancelamento, falha parcial e recuperação. Não declarar robustez validada sem esses testes.
 7. Não reduzir prazos a ponto de fingir sucesso ou interromper prematuramente operações que possam ser retomadas com segurança. Priorizar respostas rápidas com estado real e continuidade.
 
+## Regra suprema de execução: veracidade e conclusão real
+
+A meta principal do NASH é **finalizar o escopo aprovado de verdade**. Aparência de funcionamento, simulação, demonstração fictícia, resposta inventada, mock apresentado como integração, teste ignorado ou deploy sem validação nunca contam como conclusão.
+
+1. **Veracidade inegociável:** não simular serviços, contas, credenciais, agentes, GPUs, servidores, execuções, arquivos, resultados, progresso ou testes. Não apresentar mock, stub, fixture ou resposta de fallback como operação real.
+2. **Evidência antes de afirmar:** toda alegação de funcionamento deve apontar para evidência verificável adequada: teste automatizado, chamada real ao serviço, log sanitizado, artefato produzido, smoke test ou validação no dispositivo/ambiente de destino. Um teste com mocks valida apenas o comportamento isolado do código, não a integração externa.
+3. **Objetivo é finalizar, não apenas avançar:** manter uma lista completa do escopo aprovado; atacar pendências sistematicamente; corrigir defeitos; repetir os testes; integrar tudo no produto e validar o fluxo ponta a ponta.
+4. **Sem declarar vitória prematura:** escrever código, criar adaptador, configurar uma tela, obter resposta HTTP, concluir deploy ou passar teste unitário não significa que uma habilidade esteja pronta. Diferenciar sempre implementação, configuração, conexão real, teste e validação de ponta a ponta.
+5. **Sem atalhos falsos:** não contornar limites de cota, autenticação, pagamento, termos de serviço, segurança ou permissões. Se um recurso depender de serviço, hardware, conta, chave, autorização ou ação humana indisponível, concluir tudo o que for possível e registrar o bloqueio exato, sem inventar que está funcionando.
+6. **Preservar o que já funciona:** mudanças pequenas, reversíveis e testadas; manter memória, histórico, dados, credenciais e ambiente de produção intactos. Nunca alterar segredo sem autorização específica.
+7. **Conclusão auditável:** manter a auditoria das capacidades atualizada com estado, dependências, evidência e próximo passo. O escopo só pode ser declarado concluído quando cada item aprovado estiver integrado e validado em condições reais aplicáveis.
+8. **Retomar até concluir:** persistir checkpoints e próximos passos; quando a sessão ou o runtime terminar, retomar do último estado confirmado. Não afirmar trabalho em segundo plano se ele não estiver efetivamente sendo executado.
+
+Esta regra tem prioridade operacional máxima em todas as tarefas do NASH e complementa as regras de segurança, timeout e campo universal de comandos. O proprietário exige resultado verdadeiro: **nunca fingir; terminar e provar.**
