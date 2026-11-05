@@ -89,9 +89,12 @@ async function readBoundedText(response) {
   }
 }
 
-export async function fetchAuthorizedNetwork(rawUrl, env = {}) {
-  const target = validateNetworkTarget(rawUrl, env);
-  if (!target.valid) return { error: target.error, status: 403 };
+const publicResponseCache = new Map();
+const publicInFlight = new Map();
+const PUBLIC_CACHE_TTL_MS = 15000;
+const PUBLIC_CACHE_MAX_ENTRIES = 12;
+
+async function performNetworkFetch(target, env) {
   const headers = { accept: "application/json, text/plain, text/html;q=0.8, application/xml;q=0.7" };
   try {
     const privateBinding = env.NASH_PRIVATE_SERVICE || env.NASH_PRIVATE_NETWORK;
@@ -117,7 +120,7 @@ export async function fetchAuthorizedNetwork(rawUrl, env = {}) {
       status: response.status,
       contentType: (response.headers.get("content-type") || "").split(";")[0].trim().toLowerCase(),
       body,
-      truncated: false,
+      cached: false,
     };
   } catch (error) {
     const reason = error?.message;
@@ -125,6 +128,39 @@ export async function fetchAuthorizedNetwork(rawUrl, env = {}) {
       reason === "CONTENT_TYPE_BLOCKED" ? "Tipo de conteúdo não textual bloqueado." :
       "Não foi possível concluir a conexão autorizada.";
     return { error: message, status: 502 };
+  }
+}
+
+export async function fetchAuthorizedNetwork(rawUrl, env = {}) {
+  const target = validateNetworkTarget(rawUrl, env);
+  if (!target.valid) return { error: target.error, status: 403 };
+  if (target.scope !== "public") return performNetworkFetch(target, env);
+
+  const key = target.url.toString();
+  const cached = publicResponseCache.get(key);
+  if (cached && Date.now() - cached.at < PUBLIC_CACHE_TTL_MS) {
+    return { ...cached.value, cached: true };
+  }
+  if (publicInFlight.has(key)) {
+    const shared = await publicInFlight.get(key);
+    return shared.error ? shared : { ...shared, cached: true };
+  }
+
+  const request = performNetworkFetch(target, env).then(result => {
+    if (!result.error) {
+      if (publicResponseCache.size >= PUBLIC_CACHE_MAX_ENTRIES) {
+        const oldest = publicResponseCache.keys().next().value;
+        if (oldest) publicResponseCache.delete(oldest);
+      }
+      publicResponseCache.set(key, { at: Date.now(), value: result });
+    }
+    return result;
+  });
+  publicInFlight.set(key, request);
+  try {
+    return await request;
+  } finally {
+    if (publicInFlight.get(key) === request) publicInFlight.delete(key);
   }
 }
 
@@ -137,7 +173,7 @@ export function networkConfiguration(env = {}) {
   return {
     public: { configured: publicHosts.length > 0, allowedHosts: publicHosts },
     private: { configured: privateReady, binding: privateReady ? privateBinding : null, allowedHosts: privateReady ? privateHosts : [] },
-    limits: { methods: ["GET"], timeoutMs: TIMEOUT_MS, maxResponseBytes: MAX_RESPONSE_BYTES, redirects: "blocked", publicPort: 443, privateNetworkPorts },
+    limits: { methods: ["GET"], timeoutMs: TIMEOUT_MS, maxResponseBytes: MAX_RESPONSE_BYTES, redirects: "blocked", publicPort: 443, privateNetworkPorts, publicCacheTtlMs: PUBLIC_CACHE_TTL_MS, publicCacheEntries: PUBLIC_CACHE_MAX_ENTRIES },
     security: { exactHostAllowlist: true, credentialsInUrl: false, arbitraryPrivateAccess: false },
   };
 }
