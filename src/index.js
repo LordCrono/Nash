@@ -1448,11 +1448,11 @@ export default {
         if (access.error) return json({ intent: commandIntent, status: "blocked_external", error: access.error }, access.status || 503);
         const isGmail = commandIntent === "gmail_search";
         let query = classified.command
-          .replace(/^(?:por favor[, ]*)?(?:pesquise|pesquisar|procure|procurar|encontre|encontrar|busque|buscar)\\s+/i, "")
-          .replace(/\\b(?:meus?|minhas?)\\s+(?:e-?mails?|mensagens|arquivos|documentos)\\b/i, "")
-          .replace(/\\b(?:gmail|google drive|drive|e-?mails?)\\b/i, "")
+          .replace(/^(?:por favor[, ]*)?(?:pesquise|pesquisar|procure|procurar|encontre|encontrar|busque|buscar)\s+/i, "")
+          .replace(/\b(?:meus?|minhas?)\s+(?:e-?mails?|mensagens|arquivos|documentos)\b/i, "")
+          .replace(/\b(?:gmail|google drive|drive|e-?mails?)\b/i, "")
           .trim();
-        query = query.replace(/^(?:sobre|de|do|da|dos|das|com|contendo|chamado|chamada)\\s+/i, "").trim();
+        query = query.replace(/^(?:sobre|de|do|da|dos|das|com|contendo|chamado|chamada)\s+/i, "").trim();
         if (!query || query.length > 300 || redactSecrets(query) !== query) {
           return json({ intent: commandIntent, status: "needs_details", reply: isGmail
             ? "Diga o que devo procurar nos seus e-mails, por exemplo: ‘procure e-mails sobre orçamento’."
@@ -1481,7 +1481,7 @@ export default {
               : "Não encontrei e-mails para: " + query;
             return json({ intent: commandIntent, status: "completed", reply, count: searchData.resultSizeEstimate || 0 });
           }
-          const escapedQuery = query.replace(/\\\\/g, "\\\\\\\\").replace(/'/g, "\\\\'");
+          const escapedQuery = query.replace(/\\/g, "\\\\").replace(/'/g, "\\'");
           const driveUrl = new URL("https://www.googleapis.com/drive/v3/files");
           driveUrl.search = new URLSearchParams({
             q: "trashed = false and name contains '" + escapedQuery + "'",
