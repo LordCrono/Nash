@@ -331,7 +331,7 @@ export async function dispatchTool(request, { env, buildNashPlan, probeComputePl
       const staleRunning = previous.status === "running" && Date.now() - Date.parse(previous.timestamps?.startedAt || "") > 120000;
       if (!["failed", "pending"].includes(previous.status) && !staleRunning) throw new Error("Só é possível retomar uma missão pendente, falha ou interrompida há mais de 2 minutos.");
       const originalSteps = previous.input?.steps;
-      if (!Array.isArray(originalSteps) || !originalSteps.length || originalSteps.length > 3) throw new Error("O registro original não contém uma missão recuperável.");
+      if (!Array.isArray(originalSteps) || !originalSteps.length || originalSteps.length > 8) throw new Error("O registro original não contém uma missão recuperável.");
       const completed = new Set((previous.checkpoints || [])
         .filter(item => item.stage === "step_finished" && item.status === "completed")
         .map(item => item.stepIndex));
@@ -344,7 +344,8 @@ export async function dispatchTool(request, { env, buildNashPlan, probeComputePl
           env, buildNashPlan, probeComputePlan, createId,
           onCheckpoint: typeof onCheckpoint === "function" ? checkpoint => onCheckpoint({ ...checkpoint, stepIndex: checkpoint.stepIndex + nextIndex, totalSteps: originalSteps.length }) : null,
         });
-        if (resumed.status !== "completed") dispatchStatus = "failed";
+        if (resumed.status === "pending") dispatchStatus = "pending";
+        else if (resumed.status !== "completed") dispatchStatus = "failed";
         output = { parentRunId: previous.runId, resumedFromStep: nextIndex, totalSteps: originalSteps.length, ...resumed };
       }
     }
