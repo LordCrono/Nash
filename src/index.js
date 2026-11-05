@@ -278,7 +278,7 @@ async function runNashAgent(messages, env, systemPrompt, provider, options = {})
     JSON.stringify(availableAgentTools) +
     (availableAgentTools.length ? "" : "\nNenhuma ferramenta autônoma está disponível; responda sem solicitar execução.");
 
-  const generate = async ({ messages: transcript, systemPrompt: agentPrompt }) => {
+  const observedSources = [];\n  const generate = async ({ messages: transcript, systemPrompt: agentPrompt }) => {
     if (provider === "cloudflare") {
       const generated = await env.AI.run(MODEL, {
         messages: [{ role: "system", content: agentPrompt }, ...transcript],
@@ -337,10 +337,10 @@ async function runNashAgent(messages, env, systemPrompt, provider, options = {})
   };
 
   try {
-    return await runAgentToolLoop({ messages, systemPrompt: agentSystemPrompt, generate, execute, maxSteps: 3 });
+    const loopResult = await runAgentToolLoop({ messages, systemPrompt: agentSystemPrompt, generate, execute, maxSteps: 3 });\n    const sources = observedSources.filter((item, index, all) => all.findIndex(other => other.url === item.url) === index).slice(0, 8);\n    return { ...loopResult, ...(sources.length ? { sources } : {}) };
   } catch (error) {
     const message = redactSecrets(String(error?.message || "Falha no ciclo de ferramentas")).slice(0, 180);
-    return { error: "O ciclo autônomo não conseguiu concluir esta solicitação.", diagnostic: message, status: /429|quota|rate.?limit/i.test(message) ? 429 : 502 };
+    return { error: "O ciclo autônomo não conseguiu concluir esta solicitação.", diagnostic: message, status: /daily free allocation|neurons.*allocation|quota|rate.?limit|429/i.test(message) ? 429 : 502 };
   }
 }
 
@@ -1854,7 +1854,7 @@ export default {
         const conversationArchive = await archiveConversationTurn(env, messages.at(-1).content, answer);
         return json({ reply: answer, model: result.model || MODEL, provider, memory: memoryContext.status, conversationArchive, ...(result.steps?.length ? { toolExecutions: result.steps } : {}), ...(commandMode ? { intent: commandIntent, status: "completed" } : {}) });
       }
-      const failureText = String(result?.error || primaryFailure?.message || "Workers AI returned no text");
+      const failureText = String(result?.diagnostic || result?.error || primaryFailure?.message || "Workers AI returned no text");
       const dailyQuota = /daily free allocation|neurons.*allocation|quota.*exceeded|daily limit/i.test(failureText);
       const transientFailure = !env.AI || dailyQuota || !answer || /429|rate.?limit|temporarily unavailable|timeout|overloaded|5\d\d|no text|empty/i.test(failureText);
       if (transientFailure) {
