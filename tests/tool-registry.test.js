@@ -1,0 +1,23 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { buildToolRegistry } from "../src/tool-registry.js";
+
+test("tool registry does not mark an unverified ComfyUI endpoint as available", () => {
+  const registry = buildToolRegistry({
+    COMFYUI_BASE_URL: "https://comfy.example.com",
+    COMFYUI_API_TOKEN: "0123456789abcdef",
+    COMFYUI_CHECKPOINT: "model.safetensors",
+  });
+  assert.equal(registry.tools.find(tool => tool.id === "comfyui.generate").availability, "configured_unverified");
+  assert.equal(registry.tools.find(tool => tool.id === "image.generate").availability, "configured_unverified");
+});
+
+test("tool registry rejects unsafe or incomplete ComfyUI configuration", () => {
+  const registry = buildToolRegistry({
+    COMFYUI_BASE_URL: "http://localhost:8188",
+    COMFYUI_API_TOKEN: "short",
+    COMFYUI_CHECKPOINT: "model.safetensors",
+  });
+  assert.equal(registry.tools.find(tool => tool.id === "comfyui.generate").availability, "blocked");
+  assert.equal(registry.tools.find(tool => tool.id === "image.generate").availability, "blocked");
+});
