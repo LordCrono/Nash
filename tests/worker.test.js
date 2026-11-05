@@ -187,7 +187,7 @@ test("chat rejects an unknown AI provider", async () => {
   const r = await worker.fetch(req("/api/chat", { method: "POST", headers: { origin: "https://nash.example", cookie: await login(), "content-type": "application/json" }, body: JSON.stringify({ messages, provider: "unknown" }) }), env);
   assert.equal(r.status, 400);
 });
-test("chat reports DeepSeek as unconfigured without exposing secrets", async () => {
+test("chat falls back to Cloudflare when DeepSeek is not configured", async () => {
   const r = await worker.fetch(req("/api/chat", { method: "POST", headers: { origin: "https://nash.example", cookie: await login(), "content-type": "application/json" }, body: JSON.stringify({ messages, provider: "deepseek" }) }), env);
   assert.equal(r.status, 200);
   const body = await r.json();
@@ -195,7 +195,7 @@ test("chat reports DeepSeek as unconfigured without exposing secrets", async () 
   assert.equal(body.reply, "Olá! Estou funcionando.");
 });
 
-test("chat reports an external provider as unconfigured without exposing secrets", async () => {
+test("chat falls back to Cloudflare when a paid external provider is not configured", async () => {
   const r = await worker.fetch(req("/api/chat", { method: "POST", headers: { origin: "https://nash.example", cookie: await login(), "content-type": "application/json" }, body: JSON.stringify({ messages, provider: "claude" }) }), env);
   assert.equal(r.status, 200);
   const body = await r.json();
