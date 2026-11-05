@@ -1,5 +1,6 @@
 import { validateToolRequest } from "./tool-runtime.js";
 import { buildWorkFingerprint, getWorkDisposition, createVerifiedWorkRecord, summarizeWorkLedger } from "./work-ledger.js";
+import { NASH_CONTINUOUS_EXECUTION_POLICY } from "./mission-sequencer.js";
 
 export const MAX_AGENT_TOOL_STEPS = 3;
 export const MAX_AGENT_TOOL_RESULT_CHARS = 5000;
@@ -127,6 +128,7 @@ export async function runAgentToolLoop({ messages, systemPrompt, generate, execu
   const ledgerRevision = workLedger?.revision ?? null;
   const ledgerSummary = summarizeWorkLedger(ledgerRecords.filter(item => typeof ledgerRevision === "string" && ledgerRevision.trim() && item?.revision === ledgerRevision));
   const toolInstructions = [
+    NASH_CONTINUOUS_EXECUTION_POLICY,
     "MODO AGENTE NASH: responda exclusivamente com um único objeto JSON, sem Markdown.",
     'Para concluir: {"action":"final","answer":"resposta final em português brasileiro"}.',
     'Para executar: {"action":"tool","toolId":"ID_EXATO","input":{}}.',
