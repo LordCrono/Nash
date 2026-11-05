@@ -3,6 +3,8 @@ const MEMORY_KEY = "nash:owner-memory:v1";
 const STUDY_KEY = "nash:study-journal:v1";
 const JOBS_KEY = "nash:durable-jobs:v1";
 const CONVERSATION_KEY = "nash:conversation-archive:v1";
+const CONVERSATION_PAGE_SIZE = 20;
+const conversationPageKey = index => CONVERSATION_KEY + ":page:" + index;
 const MAX_JOBS = 50;
 const JOB_STATUSES = new Set(["queued", "running", "checkpointed", "retrying", "completed", "failed", "cancelled"]);
 const JOB_TRANSITIONS = {
@@ -156,7 +158,37 @@ export class NashMemory {
     try {
       if (isConversation) {
         if (request.method === "GET") {
-          return json(await this.ctx.storage.get(CONVERSATION_KEY) || { messages: [], version: 0, updatedAt: null });
+          const current = await this.ctx.storage.get(CONVERSATION_KEY) || { messages: [], version: 0, updatedAt: null };
+          const count = Number.isSafeInteger(current.messageCount) ? current.messageCount : (Array.isArray(current.messages) ? current.messages.length : 0);
+          const limitValue = Number(url.searchParams.get("limit") || 100);
+          const afterValue = Number(url.searchParams.get("after") || 0);
+          if (!Number.isSafeInteger(limitValue) || limitValue < 1 || limitValue > 100 ||
+              !Number.isSafeInteger(afterValue) || afterValue < 0 || afterValue > count) {
+            return json({ error: "Cursor ou limite do histórico inválido." }, 400);
+          }
+          const endIndex = Math.min(count, afterValue + limitValue);
+          let messages;
+          if (Array.isArray(current.messages)) {
+            messages = current.messages.slice(afterValue, endIndex);
+          } else {
+            messages = [];
+            const firstPage = Math.floor(afterValue / CONVERSATION_PAGE_SIZE);
+            const lastPage = endIndex > afterValue ? Math.floor((endIndex - 1) / CONVERSATION_PAGE_SIZE) : firstPage - 1;
+            for (let pageIndex = firstPage; pageIndex <= lastPage; pageIndex += 1) {
+              const page = await this.ctx.storage.get(conversationPageKey(pageIndex)) || [];
+              const pageStart = pageIndex * CONVERSATION_PAGE_SIZE;
+              const from = Math.max(0, afterValue - pageStart);
+              const to = Math.min(page.length, endIndex - pageStart);
+              messages.push(...page.slice(from, to));
+            }
+          }
+          return json({
+            messages,
+            version: current.version || 0,
+            messageCount: count,
+            nextCursor: endIndex < count ? endIndex : null,
+            updatedAt: current.updatedAt || null,
+          });
         }
         const length = Number(request.headers.get("content-length") || 0);
         if (!Number.isSafeInteger(length) || length > 30000) return json({ error: "A solicitação excede o limite permitido." }, 413);
@@ -186,14 +218,41 @@ export class NashMemory {
         }
         const outcome = await this.ctx.storage.transaction(async transaction => {
           const current = await transaction.get(CONVERSATION_KEY) || { messages: [], version: 0, updatedAt: null };
-          if (request.method === "DELETE" && body.expectedVersion !== current.version) return { conflict: true, version: current.version };
-          const messages = request.method === "DELETE" ? [] : [
-            ...current.messages,
-            ...body.messages.map(item => ({ role: item.role, content: item.content.trim(), createdAt: new Date().toISOString() })),
-          ].slice(-100);
-          const next = { messages, version: current.version + 1, updatedAt: new Date().toISOString() };
+          const legacyMessages = Array.isArray(current.messages) ? current.messages : null;
+          const messageCount = Number.isSafeInteger(current.messageCount) ? current.messageCount : (legacyMessages?.length || 0);
+          if (request.method === "DELETE" && body.expectedVersion !== (current.version || 0)) {
+            return { conflict: true, version: current.version || 0 };
+          }
+          if (request.method === "DELETE") {
+            const pageCount = Math.ceil(messageCount / CONVERSATION_PAGE_SIZE);
+            for (let pageIndex = 0; pageIndex < pageCount; pageIndex += 1) {
+              await transaction.delete(conversationPageKey(pageIndex));
+            }
+            const next = { messageCount: 0, version: (current.version || 0) + 1, updatedAt: new Date().toISOString() };
+            await transaction.put(CONVERSATION_KEY, next);
+            return { record: { messages: [], ...next } };
+          }
+          if (legacyMessages?.length) {
+            for (let offset = 0, pageIndex = 0; offset < legacyMessages.length; offset += CONVERSATION_PAGE_SIZE, pageIndex += 1) {
+              await transaction.put(conversationPageKey(pageIndex), legacyMessages.slice(offset, offset + CONVERSATION_PAGE_SIZE));
+            }
+          }
+          const appended = body.messages.map(item => ({
+            role: item.role,
+            content: item.content.trim(),
+            createdAt: new Date().toISOString(),
+          }));
+          let nextCount = messageCount;
+          for (const item of appended) {
+            const pageIndex = Math.floor(nextCount / CONVERSATION_PAGE_SIZE);
+            const page = await transaction.get(conversationPageKey(pageIndex)) || [];
+            page.push(item);
+            await transaction.put(conversationPageKey(pageIndex), page);
+            nextCount += 1;
+          }
+          const next = { messageCount: nextCount, version: (current.version || 0) + 1, updatedAt: new Date().toISOString() };
           await transaction.put(CONVERSATION_KEY, next);
-          return { record: next };
+          return { record: { messages: appended, ...next } };
         });
         if (outcome.conflict) return json({ error: "O histórico foi atualizado em outra solicitação. Atualize antes de apagar.", version: outcome.version }, 409);
         return json(outcome.record);
