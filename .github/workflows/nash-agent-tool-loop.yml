@@ -16,6 +16,7 @@ on:
 
 permissions:
   contents: read
+  issues: write
 
 jobs:
   test:
@@ -44,3 +45,30 @@ jobs:
           path: nash-test-output.log
           if-no-files-found: ignore
           retention-days: 3
+
+      - name: Publish test failure diagnostics to the pull request
+        if: failure() && github.event_name == 'pull_request'
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require("node:fs");
+            const marker = "<!-- NASH-CI-DIAGNOSTIC -->";
+            const raw = fs.existsSync("nash-test-output.log")
+              ? fs.readFileSync("nash-test-output.log", "utf8")
+              : "No npm test log was produced; the job failed before or during setup.";
+            const safe = raw
+              .replace(/Bearer\\s+[A-Za-z0-9._~+/=-]+/gi, "Bearer [REDACTED]")
+              .replace(/\\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9_]{20,}\\b/g, "[REDACTED_GITHUB_TOKEN]")
+              .replace(/\\bgithub_pat_[A-Za-z0-9_]{20,}\\b/g, "[REDACTED_GITHUB_TOKEN]")
+              .replace(/\\bsk-[A-Za-z0-9_-]{20,}\\b/g, "[REDACTED_API_KEY]")
+              .replace(/\\bAIza[0-9A-Za-z_-]{20,}\\b/g, "[REDACTED_GOOGLE_KEY]");
+            const tail = safe.split("\\n").slice(-160).join("\\n");
+            const body = marker + "\\n### NASH CI — diagnóstico automático\\n\\nCommit: \\x60" + context.sha.slice(0, 12) + "\\x60\\n\\n\\x60\\x60\\x60text\\n" + tail + "\\n\\x60\\x60\\x60";
+            const params = { owner: context.repo.owner, repo: context.repo.repo, issue_number: context.issue.number };
+            const comments = await github.rest.issues.listComments(params);
+            const existing = comments.data.find(item => item.body && item.body.includes(marker));
+            if (existing) {
+              await github.rest.issues.updateComment({ ...params, comment_id: existing.id, body });
+            } else {
+              await github.rest.issues.createComment({ ...params, body });
+            }
