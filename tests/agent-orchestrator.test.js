@@ -41,6 +41,10 @@ test("allows only explicitly safe autonomous tools and validates their contracts
   assert.equal(validateAgentToolDecision({ action: "tool", toolId: "tasks.manage", input: { action: "cancel", id: "00000000-0000-4000-8000-000000000000" } }).valid, true);
   assert.equal(validateAgentToolDecision({ action: "tool", toolId: "tasks.manage", input: { action: "create", title: "Auditoria", task: "Auditar", extra: true } }).valid, false);
   assert.ok(AUTONOMOUS_TOOL_ALLOWLIST.has("schedules.manage"));
+  assert.ok(AUTONOMOUS_TOOL_ALLOWLIST.has("notifications.manage"));
+  assert.equal(validateAgentToolDecision({ action: "tool", toolId: "notifications.manage", input: { action: "list" } }).valid, true);
+  assert.equal(validateAgentToolDecision({ action: "tool", toolId: "notifications.manage", input: { action: "mark_all_read" } }).valid, true);
+  assert.equal(validateAgentToolDecision({ action: "tool", toolId: "notifications.manage", input: { action: "mark_read", id: "00000000-0000-4000-8000-000000000000" } }).valid, true);
   assert.equal(validateAgentToolDecision({ action: "tool", toolId: "schedules.manage", input: { action: "create", title: "Revisão", task: "Revisar o progresso", intervalMs: 86400000 } }).valid, true);
   assert.equal(validateAgentToolDecision({ action: "tool", toolId: "schedules.manage", input: { action: "create", title: "Revisão", task: "Revisar", intervalMs: 1000 } }).valid, false);
   assert.equal(validateAgentToolDecision({ action: "tool", toolId: "schedules.manage", input: { action: "disable", id: "00000000-0000-4000-8000-000000000000" } }).valid, true);
