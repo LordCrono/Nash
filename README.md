@@ -25,11 +25,11 @@ A pasta `functions/api/chat.js` cria a rota `/api/chat`.
 
 ## Conectar o motor de IA
 
-No projeto Cloudflare Pages, abra **Settings → Functions → Bindings** (a nomenclatura pode variar conforme o painel) e adicione um binding **Workers AI** com o nome exato:
+No projeto Cloudflare Pages, abra **Settings → Bindings → Add → Workers AI** (a nomenclatura pode variar conforme o painel) e adicione um binding **Workers AI** com o nome exato:
 
 `AI`
 
-O endpoint usa por padrão o modelo `@cf/meta/llama-3.1-8b-instruct`. Opcionalmente, configure a variável `NASH_MODEL` para outro modelo disponível na sua conta.
+O endpoint usa por padrão o modelo ativo `@cf/meta/llama-3.1-8b-instruct-fast`. Modelos e preços podem mudar; confira o catálogo antes de aumentar o uso. Opcionalmente, configure a variável `NASH_MODEL` para outro modelo disponível na sua conta.
 
 Depois de adicionar ou alterar bindings, faça um novo deploy.
 
@@ -42,7 +42,7 @@ Depois de adicionar ou alterar bindings, faça um novo deploy.
 
 ## Limitações conhecidas
 
-- O binding Workers AI ainda precisa ser ativado no painel Cloudflare.
+- O binding Workers AI ainda precisa ser ativado no painel Cloudflare. As chamadas de inferência podem gerar cobrança conforme a tabela vigente; monitore o consumo e os limites antes de liberar o acesso.
 - Login próprio, múltiplas conversas persistentes em nuvem, memória de longo prazo, voz, automações e integrações externas ainda não estão implementados.
 - O histórico atual fica somente no navegador/dispositivo e pode ser apagado pelo usuário.
 - A publicação e o teste real dependem da configuração Cloudflare descrita acima.
