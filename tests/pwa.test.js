@@ -166,3 +166,16 @@ test("persistent notification inbox is visible and wired to authenticated notifi
   assert.match(app, /notificationReadAll\.addEventListener\("click"/);
   assert.match(app, /Marcar como lida/);
 });
+
+
+test("PWA memory panel exposes backup export and explicit restore controls", async () => {
+  const html = await readFile(new URL("../public/index.html", import.meta.url), "utf8");
+  const app = await readFile(new URL("../public/App.js", import.meta.url), "utf8");
+  assert.match(html, /id="backup-export"/);
+  assert.match(html, /id="backup-import-trigger"/);
+  assert.match(html, /id="backup-file"/);
+  assert.match(app, /fetch\("\/api\/backup"/);
+  assert.match(app, /method: "POST", credentials: "same-origin"/);
+  assert.match(app, /substituirá os dados persistentes atuais/);
+  assert.match(app, /nash-backup/);
+});
