@@ -417,6 +417,46 @@ test("R2 asset routes require authentication, same origin, valid types and confi
   assert.equal(crossOrigin.status, 403);
 });
 
+test("Realtime voice endpoint returns only a short-lived OpenAI client secret", async () => {
+  const voiceEnv = { ...env, OPENAI_API_KEY: "test-openai-api-key" };
+  const cookie = await login(voiceEnv);
+  const originalFetch = globalThis.fetch;
+  let requestBody, authorization;
+  globalThis.fetch = async (url, init) => {
+    assert.equal(String(url), "https://api.openai.com/v1/realtime/client_secrets");
+    requestBody = JSON.parse(init.body);
+    authorization = init.headers.authorization;
+    return new Response(JSON.stringify({ value: "ek_temporary_test_secret", expires_at: 1999999999 }), {
+      status: 200, headers: { "content-type": "application/json" },
+    });
+  };
+  try {
+    const response = await worker.fetch(req("/api/voice/realtime-token", {
+      method: "POST", headers: { origin: "https://nash.example", cookie },
+    }), voiceEnv);
+    assert.equal(response.status, 200);
+    const data = await response.json();
+    assert.equal(data.clientSecret, "ek_temporary_test_secret");
+    assert.equal(data.model, "gpt-realtime");
+    assert.equal(authorization, "Bearer test-openai-api-key");
+    assert.equal(requestBody.expires_after.seconds, 60);
+    assert.equal(requestBody.session.type, "realtime");
+  } finally { globalThis.fetch = originalFetch; }
+});
+
+test("Realtime voice endpoint refuses missing API key and cross-origin requests", async () => {
+  const cookie = await login();
+  const missing = await worker.fetch(req("/api/voice/realtime-token", {
+    method: "POST", headers: { origin: "https://nash.example", cookie },
+  }), env);
+  assert.equal(missing.status, 503);
+  const voiceEnv = { ...env, OPENAI_API_KEY: "test-openai-api-key" };
+  const crossOrigin = await worker.fetch(req("/api/voice/realtime-token", {
+    method: "POST", headers: { origin: "https://evil.example", cookie: await login(voiceEnv) },
+  }), voiceEnv);
+  assert.equal(crossOrigin.status, 403);
+});
+
 test("NASH SWARM runs configured agents in parallel and synthesizes their results", async () => {
   let calls = 0;
   const swarmEnv = {
@@ -1193,7 +1233,7 @@ test("capabilities endpoint is authenticated and reports integration readiness w
     comfyuiCheckpointConfigured: false, comfyuiHiggsfield: false, comfyuiSeedance20: false, comfyuiSeedance25: false,
     comfyuiGenjutsu: false, comfyuiVideoWorkflow: false, imageGeneration: true, videoGeneration: false, r2Storage: false,
   });
-  assert.equal(body.voice.realtimeConversation, false);
+  assert.equal(body.voice.realtimeConversation, true);
   assert.equal(body.operations.persistentJobQueue, true);
   assert.equal(body.operations.taskExecutor, true);
   assert.equal(body.operations.durableTaskLedger, true);
