@@ -446,7 +446,7 @@ document.addEventListener("DOMContentLoaded", () => {
   const newChatButton = byId("new-chat-button");
   if (newChatButton) newChatButton.addEventListener("click", createNewChat);
   chatSessions = readChatSessions();
-  activeChatId = chatSessions[0]?.id || crypto.randomUUID();
+  activeChatId = [...chatSessions].sort((a,b) => String(b.updatedAt).localeCompare(String(a.updatedAt)))[0]?.id || crypto.randomUUID();
   renderChatSessions();
   function showLogin(message = "") {
     loginPanel.hidden = false; appContent.hidden = true; loginError.textContent = message;
