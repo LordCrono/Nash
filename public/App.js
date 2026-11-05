@@ -805,11 +805,11 @@ document.addEventListener("DOMContentLoaded", () => {
         const item = document.createElement("article");
         item.className = "capability-card";
         const heading = document.createElement("h4");
-        heading.textContent = run.toolId + " · " + run.status;
+        heading.textContent = run.toolId + " · " + (run.status === "running" ? "checkpoint pendente / resultado incerto" : run.status);
         const time = document.createElement("p");
         time.textContent = run.timestamps?.completedAt || run.timestamps?.startedAt || "Horário indisponível";
         const detail = document.createElement("p");
-        detail.textContent = run.error?.message || (run.output ? JSON.stringify(run.output).slice(0, 500) : "Sem saída.");
+        detail.textContent = run.status === "running" ? "A execução foi iniciada, mas não há confirmação de término. O NASH não a repetirá automaticamente para evitar duplicar operações." : run.error?.message || (run.output ? JSON.stringify(run.output).slice(0, 500) : "Sem saída.");
         item.append(heading, time, detail); list.append(item);
       }
     } catch (error) {
