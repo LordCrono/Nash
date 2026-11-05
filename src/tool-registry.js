@@ -20,6 +20,11 @@ export function buildToolRegistry(env = {}) {
     { id: "voice.realtime", name: "Conversa por voz em tempo real", category: "audio", method: "POST", endpoint: "/api/voice/realtime-token", availability: has(env, "OPENAI_API_KEY") ? "configured_unverified" : "blocked", executor: "openai-realtime", input: [], output: ["clientSecret", "expiresAt"] },
     { id: "google.oauth", name: "Autorização Google", category: "integrations", method: "GET", endpoint: "/api/google/oauth/start", availability: has(env, "GOOGLE_CLIENT_ID") && has(env, "GOOGLE_CLIENT_SECRET") ? "configured_unverified" : "blocked", executor: "google-oauth", input: [], output: ["authorizationUrl"] },
   ];
+  const dispatchable = new Set(["core.plan", "compute.inspect"]);
+  for (const tool of tools) {
+    tool.contractVersion = 1;
+    tool.dispatch = dispatchable.has(tool.id) ? "connected" : "not_connected";
+  }
   return {
     version: 1,
     contract: "nash-tool-registry",
