@@ -1122,6 +1122,41 @@ export default {
     }
 
 
+    if (url.pathname === "/api/evolution/autonomy") {
+      if (!["GET", "POST"].includes(request.method)) return json({ error: "Método não permitido." }, 405);
+      if (!sameOrigin(request, url) && request.method !== "GET") return json({ error: "Origem não autorizada." }, 403);
+      if (!configured(env)) return json({ error: "Autenticação ainda não está configurada neste ambiente." }, 503);
+      if (!(await validSession(request, env.NASH_SESSION_SECRET))) return json({ error: "Sessão expirada. Entre novamente." }, 401);
+      if (!env.NASH_MEMORY) return json({ error: "O armazenamento persistente não está configurado." }, 503);
+      let body;
+      if (request.method === "POST") {
+        if (!env.LOGIN_RATE_LIMITER) return json({ error: "O controle de frequência não está configurado." }, 503);
+        const clientIp = request.headers.get("CF-Connecting-IP") || "unknown";
+        const limit = await env.LOGIN_RATE_LIMITER.limit({ key: "nash-background-evolution:" + clientIp });
+        if (!limit.success) return json({ error: "Muitas alterações de autonomia. Aguarde um minuto." }, 429);
+        const parsed = await readJson(request, 2048);
+        if (parsed.response) return parsed.response;
+        body = parsed.value;
+        if (!body || typeof body.enabled !== "boolean" || !Number.isSafeInteger(body.expectedVersion) || body.expectedVersion < 0) {
+          return json({ error: "Informe enabled e expectedVersion válidos." }, 400);
+        }
+      }
+      try {
+        const stub = await getMemoryStub(env);
+        const response = await stub.fetch("https://nash-memory.internal/autonomy", {
+          method: request.method,
+          headers: request.method === "GET" ? undefined : { "content-type": "application/json" },
+          body: request.method === "GET" ? undefined : JSON.stringify(body),
+        });
+        const result = await response.json();
+        return json(result, response.status);
+      } catch (error) {
+        console.error("NASH background evolution route failed:", error);
+        return json({ error: "Não foi possível acessar a configuração de evolução em segundo plano." }, 502);
+      }
+    }
+
+
     if (url.pathname === "/api/evolution/inspect") {
       if (request.method !== "POST") return json({ error: "Método não permitido." }, 405);
       if (!sameOrigin(request, url)) return json({ error: "Origem não autorizada." }, 403);
