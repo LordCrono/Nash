@@ -11,6 +11,7 @@ export const AUTONOMOUS_TOOL_ALLOWLIST = new Set([
   "mission.resume",
   "tasks.manage",
   "schedules.manage",
+  "notifications.manage",
   "library.list",
   "library.read",
   "library.writetext",
