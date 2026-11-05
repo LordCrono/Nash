@@ -359,12 +359,15 @@ export async function dispatchTool(request, { env, buildNashPlan, probeComputePl
       }
     }
     else if (validation.toolId === "image.generate") {
-      let fluxImage = null;\n      let fluxMimeType = null;
+      let fluxImage = null;
+      let fluxMimeType = null;
       if (env.AI && typeof env.AI.run === "function") {
         try {
           const generated = await env.AI.run("@cf/black-forest-labs/flux-1-schnell", { prompt: validation.input.prompt.trim(), steps: 4 });
-          if (isSupportedImageBase64(generated?.image)) {
+          const detectedMimeType = getSupportedImageMimeType(generated?.image);
+          if (detectedMimeType) {
             fluxImage = generated.image;
+            fluxMimeType = detectedMimeType;
           }
         } catch {}
       }
