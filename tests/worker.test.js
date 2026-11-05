@@ -1863,7 +1863,7 @@ test("Compute Manager falls back to FLUX when ComfyUI health check fails", async
     const data = await response.json();
     assert.equal(data.executor, "cloudflare-workers-ai");
     assert.equal(data.fallback, true);
-    assert.match(data.dataUri, /^data:image\\/jpeg;base64,/);
+    assert.match(data.dataUri, /^data:image\/jpeg;base64,/);
   } finally { globalThis.fetch = originalFetch; }
 });
 
