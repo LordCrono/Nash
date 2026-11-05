@@ -454,6 +454,7 @@ test("mission.resume leases prevent two workers from replaying the same pending 
     checkpoints: [{ stage: "step_finished", stepIndex: 0, toolId: "comfyui.status", status: "pending" }],
   };
   let leaseOwner = null;
+  let leaseRenewals = 0;
   let releases = 0;
   let signalStarted;
   const stepStarted = new Promise(resolve => { signalStarted = resolve; });
@@ -465,8 +466,9 @@ test("mission.resume leases prevent two workers from replaying the same pending 
       }
       if (url.pathname === "/tool-runs/lease" && init.method === "POST") {
         const body = JSON.parse(init.body);
-        if (leaseOwner) return new Response(JSON.stringify({ claimed: false }), { status: 409, headers: { "content-type": "application/json" } });
+        if (leaseOwner && leaseOwner !== body.leaseId) return new Response(JSON.stringify({ claimed: false }), { status: 409, headers: { "content-type": "application/json" } });
         leaseOwner = body.leaseId;
+        leaseRenewals += 1;
         return new Response(JSON.stringify({ claimed: true }), { status: 200, headers: { "content-type": "application/json" } });
       }
       if (url.pathname === "/tool-runs/lease" && init.method === "DELETE") {
@@ -502,6 +504,7 @@ test("mission.resume leases prevent two workers from replaying the same pending 
     const first = await firstPromise;
     assert.equal(first.status, "pending");
     assert.equal(leaseOwner, null);
+    assert.ok(leaseRenewals >= 2, "the active owner should renew its lease at mission checkpoints");
     assert.equal(releases, 1);
   } finally {
     globalThis.fetch = originalFetch;
