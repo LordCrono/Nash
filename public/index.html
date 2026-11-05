@@ -155,6 +155,7 @@
                <option value="core.plan">Planejar comando · NASH Core</option>
                <option value="compute.inspect">Inspecionar executores</option>
                <option value="image.generate">Gerar imagem · FLUX / fallback ComfyUI</option>
+               <option value="image.generate.gemini">Gerar imagem paga · Nano Banana 2 (Google)</option>
                <option value="comfyui.generate">Gerar imagem · ComfyUI direto</option>
                <option value="comfyui.status">Consultar workflow ComfyUI · recuperar estado</option>
                <option value="voice.realtime">Criar sessão de voz em tempo real</option>
@@ -176,7 +177,7 @@
              <textarea id="tool-execute-command" rows="3" maxlength="4000" placeholder="Texto, ID de arquivo, promptId ou JSON de workflow / missão..."></textarea>
              <label for="tool-execute-file">Arquivo para armazenar na biblioteca (até 25 MB)</label>
              <input id="tool-execute-file" type="file" accept="image/jpeg,image/png,image/webp,video/mp4,video/webm,audio/mpeg,audio/mp4,audio/wav,audio/webm,application/pdf">
-             <label class="research-toggle" for="tool-execute-confirm"><input id="tool-execute-confirm" type="checkbox"><span>Confirmo processamento externo de mídia, envio de workflows e exclusões. A ferramenta também valida suas próprias permissões.</span></label>
+             <label class="research-toggle" for="tool-execute-confirm"><input id="tool-execute-confirm" type="checkbox"><span>Confirmo processamento externo de mídia, geração paga de imagens, envio de workflows e exclusões. A ferramenta também valida suas próprias permissões.</span></label>
              <button id="tool-execute-button" class="evolver-button" type="button">Executar</button>
              <p id="tool-execute-status" class="evolver-description" role="status" aria-live="polite">As execuções ficam registradas no histórico persistente.</p>
              <div id="tool-execute-result" class="tool-execute-result" aria-live="polite"></div>
@@ -333,16 +334,36 @@
               <p class="eyebrow">NASH STUDIO · GERAÇÃO VISUAL</p>
               <h2 id="image-studio-title">Estúdio de imagens</h2>
             </div>
-            <span class="evolver-status">FLUX.1 SCHNELL</span>
+            <span class="evolver-status">FLUX · NANO BANANA 2</span>
           </div>
-          <p class="evolver-description">Escreva o que você quer ver ou escolha uma ideia abaixo. O NASH cria a imagem e você pode salvar no seu aparelho. A geração usa a cota de IA da Cloudflare.</p>
+          <p class="evolver-description">Escreva o que você quer ver ou escolha uma ideia abaixo. O NASH cria a imagem e você pode salvar no seu aparelho. FLUX usa a cota de IA da Cloudflare. Nano Banana 2 é cobrado pelo Google e exige confirmação explícita antes de cada geração.</p>
           <form id="image-form" class="task-form">
             <label class="provider-label" for="image-engine">Motor de geração</label>
             <select id="image-engine" aria-label="Motor de geração">
               <option value="auto">Automático · NASH Compute Manager</option>
               <option value="flux">FLUX.1 schnell · Cloudflare</option>
               <option value="comfyui">ComfyUI · checkpoint instalado</option>
+              <option value="gemini-image">Nano Banana 2 · Google Gemini (pago)</option>
             </select>
+            <div id="gemini-image-options" hidden>
+              <label class="provider-label" for="gemini-image-size">Resolução Nano Banana</label>
+              <select id="gemini-image-size">
+                <option value="1K">1K · US$ 0,067 por imagem</option>
+                <option value="2K">2K · US$ 0,101 por imagem</option>
+                <option value="4K">4K · US$ 0,151 por imagem</option>
+              </select>
+              <label class="provider-label" for="gemini-image-aspect">Proporção</label>
+              <select id="gemini-image-aspect">
+                <option value="1:1">1:1 · Quadrada</option>
+                <option value="16:9">16:9 · Paisagem</option>
+                <option value="9:16">9:16 · Vertical</option>
+                <option value="3:2">3:2 · Fotografia horizontal</option>
+                <option value="2:3">2:3 · Retrato</option>
+                <option value="4:5">4:5 · Social</option>
+              </select>
+              <label class="research-toggle" for="gemini-image-confirm"><input id="gemini-image-confirm" type="checkbox"><span>Autorizo uma geração paga pelo Google. A estimativa é o preço de saída da imagem; tokens de entrada, câmbio e tributos podem variar.</span></label>
+              <p id="gemini-image-cost" class="evolver-description">A geração só começa depois da confirmação explícita.</p>
+            </div>
             <label class="provider-label" for="image-prompt">O que você gostaria de ver?</label>
             <textarea id="image-prompt" rows="4" maxlength="2048" placeholder="Ex.: capa de álbum trap gótico, skatista em rua molhada à noite, estética cinematográfica..." required></textarea>
             <div class="image-examples" aria-label="Ideias para imagens">

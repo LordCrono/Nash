@@ -1269,6 +1269,32 @@
       ],
       "nashStatus": "catalog_only",
       "source": "https://open.higgsfield.ai/explore"
+    },
+    {
+      "id": "nano-banana-2-direct-google",
+      "name": "Nano Banana 2 · Google Gemini API",
+      "family": "Gemini Image",
+      "modality": "image",
+      "provider": "google_gemini",
+      "modelId": "gemini-3.1-flash-image",
+      "inputs": [
+        "text"
+      ],
+      "outputs": [
+        "image"
+      ],
+      "capabilities": [
+        "text-to-image"
+      ],
+      "nashStatus": "backend_in_progress",
+      "source": "https://ai.google.dev/gemini-api/docs/generate-content/image-generation",
+      "pricingSource": "https://ai.google.dev/gemini-api/docs/pricing",
+      "lastVerifiedAt": "2026-11-05",
+      "standardPriceUsdPerImage": {
+        "1K": 0.067,
+        "2K": 0.101,
+        "4K": 0.151
+      }
     }
   ]
 }

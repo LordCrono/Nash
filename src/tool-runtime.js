@@ -1,4 +1,5 @@
 import { fetchAuthorizedNetwork } from "./network.js";
+import { generateGeminiImage, validateGeminiImageInput } from "./gemini-image.js";
 import { buildComfyTxt2ImgWorkflow, getComfyHistory, submitComfyWorkflow } from "./comfyui.js";
 import { transcribeAsset, synthesizeSpeech, createRealtimeVoiceSession } from "./audio.js";
 import { listAssets, readAsset, readAssetText, convertTextAsset, removeAsset, putAsset, putTextAsset, updateTextAsset, normalizeAssetName, normalizeAssetMime } from "./assets.js";
@@ -137,6 +138,9 @@ export function validateToolRequest(value) {
     if (Object.keys(input).some(key => key !== "runId") || typeof input.runId !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(input.runId)) {
       return { valid: false, error: "mission.resume exige o ID válido de uma missão anterior." };
     }
+  } else if (value.toolId === "image.generate.gemini") {
+    const geminiValidation = validateGeminiImageInput(input);
+    if (!geminiValidation.valid) return { valid: false, error: geminiValidation.error };
   } else if (value.toolId === "image.generate" || value.toolId === "comfyui.generate") {
     if (typeof input.prompt !== "string" || !input.prompt.trim() || input.prompt.length > 2048) {
       return { valid: false, error: "A ferramenta criativa exige prompt com até 2.048 caracteres." };
@@ -342,6 +346,17 @@ export async function dispatchTool(request, { env, buildNashPlan, probeComputePl
         if (resumed.status !== "completed") dispatchStatus = "failed";
         output = { parentRunId: previous.runId, resumedFromStep: nextIndex, totalSteps: originalSteps.length, ...resumed };
       }
+    }
+    else if (validation.toolId === "image.generate.gemini") {
+      const generated = await generateGeminiImage(validation.input, env);
+      if (generated.error) {
+        return normalizeToolResult({
+          runId, toolId: validation.toolId, status: "failed",
+          error: { code: "PROVIDER_FAILED", message: generated.error },
+          startedAt, completedAt: new Date().toISOString(),
+        });
+      }
+      output = generated;
     }
     else if (validation.toolId === "image.generate") {
       let fluxImage = null;

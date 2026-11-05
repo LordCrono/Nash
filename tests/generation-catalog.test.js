@@ -24,4 +24,5 @@ test("catalog does not overstate unconfigured providers as connected", () => {
   assert.ok(catalog.models.some(model => model.id === "seedance-2-5-runway" && model.nashStatus === "catalog_only"));
   assert.ok(catalog.models.some(model => model.id === "higgsfield-genjutsu" && model.nashStatus === "catalog_only"));
   assert.ok(catalog.models.some(model => model.id === "comfyui-workflows" && model.nashStatus === "backend_in_progress"));
+  assert.ok(catalog.models.some(model => model.id === "nano-banana-2-direct-google" && model.modelId === "gemini-3.1-flash-image" && model.nashStatus === "backend_in_progress"));
 });

@@ -6,6 +6,7 @@ on:
       - feat/nash-agent-tool-loop
       - feat/nash-partial-capabilities-repair
       - feat/nash-audit-catalog-79
+      - feat/nash-nano-banana-direct-google
   pull_request:
     branches:
       - feat/nash-79-capability-catalog-delta
@@ -18,7 +19,7 @@ permissions:
 
 jobs:
   test:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
       - name: Checkout

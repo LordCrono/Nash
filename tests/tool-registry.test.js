@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { buildToolRegistry } from "../src/tool-registry.js";
+import { AUTONOMOUS_TOOL_ALLOWLIST } from "../src/agent-orchestrator.js";
 
 test("tool registry does not mark an unverified ComfyUI endpoint as available", () => {
   const registry = buildToolRegistry({
@@ -82,4 +83,18 @@ test("code sandbox becomes configured but unverified only when a Worker Loader e
   const tool = registry.tools.find(item => item.id === "code.sandbox");
   assert.equal(tool.availability, "configured_unverified");
   assert.equal(tool.dispatch, "connected");
+});
+
+
+test("Nano Banana is visible only as configured-unverified and is never an autonomous paid tool", () => {
+  const blocked = buildToolRegistry({});
+  const blockedTool = blocked.tools.find(tool => tool.id === "image.generate.gemini");
+  assert.equal(blockedTool.availability, "blocked");
+  assert.equal(blockedTool.dispatch, "connected");
+
+  const configured = buildToolRegistry({ GEMINI_API_KEY: "server-side-test-key-1234567890" });
+  const tool = configured.tools.find(item => item.id === "image.generate.gemini");
+  assert.equal(tool.availability, "configured_unverified");
+  assert.equal(tool.dispatch, "connected");
+  assert.equal(AUTONOMOUS_TOOL_ALLOWLIST.has("image.generate.gemini"), false);
 });

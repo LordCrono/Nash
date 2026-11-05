@@ -229,3 +229,37 @@ test("central dispatcher routes code.sandbox to the isolated Worker Loader", asy
   assert.equal(options.globalOutbound, null);
   assert.equal(options.limits.cpuMs, 50);
 });
+
+
+test("image.generate.gemini requires consent and returns the provider image envelope", async () => {
+  const denied = await dispatchTool(
+    { toolId: "image.generate.gemini", input: { prompt: "capa de álbum" } },
+    { env: { GEMINI_API_KEY: "server-side-test-key-1234567890" }, buildNashPlan: () => ({}), probeComputePlan: async () => ({}) },
+  );
+  assert.equal(denied.status, "invalid");
+
+  const originalFetch = globalThis.fetch;
+  const image = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/iZk9HQAAAABJRU5ErkJggg==";
+  globalThis.fetch = async () => new Response(JSON.stringify({
+    candidates: [{ content: { parts: [{ inlineData: { mimeType: "image/png", data: image } }] } }],
+  }), { status: 200, headers: { "content-type": "application/json" } });
+  try {
+    const result = await dispatchTool(
+      { toolId: "image.generate.gemini", input: { prompt: "capa de álbum", confirmed: true } },
+      {
+        env: { GEMINI_API_KEY: "server-side-test-key-1234567890" },
+        buildNashPlan: () => ({}),
+        probeComputePlan: async () => ({}),
+        createId: () => "12345678-1234-1234-1234-123456789012",
+      },
+    );
+    assert.equal(result.status, "completed");
+    assert.equal(result.output.provider, "google_gemini");
+    assert.equal(result.output.modelName, "Nano Banana 2");
+    assert.equal(result.output.estimatedCostUsd, 0.067);
+    assert.match(result.output.dataUri, /^data:image\/png;base64,/);
+    assert.doesNotMatch(JSON.stringify(result), /server-side-test-key/);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});

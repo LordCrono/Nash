@@ -599,6 +599,40 @@ document.addEventListener("DOMContentLoaded", () => {
       if (prompt) { prompt.value = button.dataset.imagePrompt || ""; prompt.focus(); }
     });
   });
+  const imageEngineSelect = byId("image-engine");
+  const geminiImageOptions = byId("gemini-image-options");
+  const geminiImageSize = byId("gemini-image-size");
+  const geminiImageConfirm = byId("gemini-image-confirm");
+  const geminiImageCost = byId("gemini-image-cost");
+  const geminiImagePrices = { "1K": "0.067", "2K": "0.101", "4K": "0.151" };
+  function updateGeminiImageOptions() {
+    const active = imageEngineSelect?.value === "gemini-image";
+    if (geminiImageOptions) geminiImageOptions.hidden = !active;
+    if (active && geminiImageCost) {
+      const size = geminiImageSize?.value || "1K";
+      geminiImageCost.textContent = "Estimativa de saída: US$ " + (geminiImagePrices[size] || geminiImagePrices["1K"]) +
+        " por imagem (" + size + "). Tokens de entrada, câmbio e tributos podem variar.";
+    }
+    if (!active && geminiImageConfirm) geminiImageConfirm.checked = false;
+  }
+  const geminiImageAspect = byId("gemini-image-aspect");
+  if (imageEngineSelect) imageEngineSelect.addEventListener("change", () => {
+    if (geminiImageConfirm) geminiImageConfirm.checked = false;
+    updateGeminiImageOptions();
+  });
+  if (geminiImageSize) geminiImageSize.addEventListener("change", () => {
+    if (geminiImageConfirm) geminiImageConfirm.checked = false;
+    updateGeminiImageOptions();
+  });
+  if (geminiImageAspect) geminiImageAspect.addEventListener("change", () => {
+    if (geminiImageConfirm) geminiImageConfirm.checked = false;
+  });
+  const geminiImagePrompt = byId("image-prompt");
+  if (geminiImagePrompt) geminiImagePrompt.addEventListener("input", () => {
+    if (imageEngineSelect?.value === "gemini-image" && geminiImageConfirm) geminiImageConfirm.checked = false;
+  });
+  updateGeminiImageOptions();
+
   const imageForm = byId("image-form");
   if (imageForm) imageForm.addEventListener("submit", async event => {
     event.preventDefault();
@@ -609,12 +643,40 @@ document.addEventListener("DOMContentLoaded", () => {
     const result = byId("image-result");
     const image = byId("generated-image");
     const download = byId("image-download");
+    const geminiConfirmed = geminiImageConfirm?.checked === true;
+    const geminiSize = geminiImageSize?.value || "1K";
+    const geminiAspect = byId("gemini-image-aspect")?.value || "1:1";
     if (!prompt) return;
+    if (engine === "gemini-image" && !geminiConfirmed) {
+      status.textContent = "Marque a confirmação de custo antes de usar o Nano Banana 2.";
+      return;
+    }
     button.disabled = true;
     let imageBlob;
     let modelLabel;
     try {
-      if (engine === "comfyui" || engine === "auto") {
+      if (engine === "gemini-image") {
+        const estimated = geminiImagePrices[geminiSize] || geminiImagePrices["1K"];
+        status.textContent = "Enviando ao Nano Banana 2 · estimativa de saída US$ " + estimated + "…";
+        const response = await fetch("/api/tools/execute", {
+          method: "POST", credentials: "same-origin",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            toolId: "image.generate.gemini",
+            input: { prompt, confirmed: true, aspectRatio: geminiAspect, imageSize: geminiSize },
+          }),
+        });
+        const data = await response.json();
+        if (response.status === 401) { showLogin("Sua sessão expirou. Entre novamente."); return; }
+        if (!response.ok || data.status !== "completed" || typeof data.output?.dataUri !== "string") {
+          throw new Error(typeof data.error === "string" ? data.error : data.error?.message || "Nano Banana não concluiu a geração.");
+        }
+        const imageResponse = await fetch(data.output.dataUri);
+        if (!imageResponse.ok) throw new Error("Não foi possível preparar a imagem do Nano Banana.");
+        imageBlob = await imageResponse.blob();
+        modelLabel = "Nano Banana 2 · Gemini 3.1 Flash Image " + geminiSize +
+          " · estimativa US$ " + (data.output.estimatedCostUsd || estimated);
+      } else if (engine === "comfyui" || engine === "auto") {
         status.textContent = engine === "auto" ? "NASH Compute Manager selecionando o melhor executor…" : "Enviando workflow ao ComfyUI…";
         const endpoint = engine === "auto" ? "/api/compute/execute" : "/api/comfyui/generate";
         const payload = engine === "auto" ? { type: "image", engine: "auto", prompt } : { prompt };
@@ -693,6 +755,7 @@ document.addEventListener("DOMContentLoaded", () => {
     } catch (error) {
       status.textContent = error.message || "Falha ao gerar a imagem. Tente novamente.";
     } finally {
+      if (engine === "gemini-image" && geminiImageConfirm) geminiImageConfirm.checked = false;
       button.disabled = false;
     }
   });
@@ -1114,15 +1177,16 @@ document.addEventListener("DOMContentLoaded", () => {
     const output = byId("tool-execute-result");
     const button = byId("tool-execute-button");
     if (!toolId || !status || !output || !button) return;
-    const needsText = ["core.plan","image.generate","comfyui.generate","comfyui.status","audio.transcribe","audio.synthesize","video.submit","video.status","video.retrieve","library.read","library.delete","google.gmail.search","google.drive.search","network.fetch","mission.run"].includes(toolId);
+    const needsText = ["core.plan","image.generate","image.generate.gemini","comfyui.generate","comfyui.status","audio.transcribe","audio.synthesize","video.submit","video.status","video.retrieve","library.read","library.delete","google.gmail.search","google.drive.search","network.fetch","mission.run"].includes(toolId);
     if (needsText && !command.trim()) { status.textContent = "Preencha os dados necessários para esta ferramenta."; return; }
-    if (["comfyui.generate","audio.transcribe","audio.synthesize","video.submit","library.delete"].includes(toolId) && !confirmed) { status.textContent = "Confirme a operação antes de continuar."; return; }
+    if (["image.generate.gemini","comfyui.generate","audio.transcribe","audio.synthesize","video.submit","library.delete"].includes(toolId) && !confirmed) { status.textContent = "Confirme a operação antes de continuar."; return; }
     let input = {};
     if (toolId === "library.upload" && !uploadFile) { status.textContent = "Selecione um arquivo para armazenar na biblioteca."; return; }
     try {
       if (toolId === "core.plan") input = { command: command.trim() };
       else if (toolId === "network.fetch") input = { url: command.trim() };
       else if (toolId === "image.generate") input = { prompt: command.trim(), engine: "auto" };
+      else if (toolId === "image.generate.gemini") input = { prompt: command.trim(), confirmed: true, aspectRatio: "1:1", imageSize: "1K" };
       else if (toolId === "comfyui.generate") input = { prompt: command.trim(), confirmed: true };
       else if (toolId === "comfyui.status" || toolId === "video.status") input = { promptId: command.trim() };
       else if (toolId === "audio.transcribe") input = { assetId: command.trim(), confirmed: true };
@@ -1166,7 +1230,10 @@ document.addEventListener("DOMContentLoaded", () => {
       status.textContent = result.status === "completed" ? "Execução concluída. O histórico registra o resultado e metadados." : "Execução não concluída: " + (result.error?.message || result.status);
       await loadToolRuns();
     } catch (error) { status.textContent = error.message || "Falha ao executar ferramenta."; }
-    finally { button.disabled = false; }
+    finally {
+      if (toolId === "image.generate.gemini" && byId("tool-execute-confirm")) byId("tool-execute-confirm").checked = false;
+      button.disabled = false;
+    }
   }
 
   const toolExecuteButton = byId("tool-execute-button");

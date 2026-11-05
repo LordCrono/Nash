@@ -2,11 +2,12 @@
 
 Updated: 2026-11-04
 
-This catalog currently inventories 55 model routes across image, video, audio, and 3D generation. It deliberately distinguishes a model being listed by a provider from being configured and callable in NASH.
+This catalog currently inventories 56 model routes across image, video, audio, and 3D generation. It deliberately distinguishes a model being listed by a provider from being configured and callable in NASH.
 
 ## Current state
 
 - Only FLUX.1 schnell through the existing Cloudflare Workers AI route is marked `connected_in_nash`.
+- Nano Banana 2 now has a direct Google Gemini API adapter in a separate feature branch. It remains `backend_in_progress` until Preview credentials and a real, user-confirmed generation are validated end to end.
 - The ComfyUI executor is being developed separately in draft PR #24; it is not yet a connected UI generation path.
 - Every other entry is `catalog_only` or `investigate`: do not display it as ready, do not attempt a paid call, and do not claim credentials are configured.
 - No provider key, secret, account cookie, or user token belongs in the browser or repository. Configure secrets server-side in Cloudflare.
