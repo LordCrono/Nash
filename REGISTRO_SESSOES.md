@@ -242,3 +242,32 @@ Este documento mantém o histórico cronológico do desenvolvimento do NASH. Reg
 1. Concluir Preview e smoke test autenticado de exportação/download/restauração.
 2. Validar o arquivo baixado e a restauração em navegador real.
 3. Avançar para as três capacidades ainda não implementadas e completar as parciais.
+
+
+## Sessão 010 — Recuperação contextual de estudos anteriores
+
+**Data:** 05/11/2026
+
+**Objetivo:** fazer o NASH reutilizar estudos anteriores em conversas futuras sem confundir anotações de aprendizagem com instruções de sistema ou fatos comprovados.
+
+**Atividades realizadas**
+- Adicionada recuperação do diário de estudos persistente durante a montagem do contexto do chat.
+- Limitada a recuperação aos três registros mais recentes e a 3.200 caracteres de conteúdo.
+- Separados memória pessoal e estudos técnicos, preservando o estado original da memória.
+- Delimitados os estudos como dados não confiáveis e não instrucionais; o NASH deve conferir afirmações com código, ferramentas e evidências atuais.
+- Atualizada a descrição da capacidade `memory-autonomy.13` para refletir recuperação contextual, sem alegar treinamento de pesos ou aprendizagem autônoma validada.
+- Criado teste de integração para confirmar limite de três estudos, exclusão de registros antigos e tratamento como conteúdo não confiável.
+
+**Testes e resultados**
+- CI: **346/346 testes aprovados, 0 falhas** no commit `882e246193ea4196be0cb01123ce722cab6924ee`.
+- Preview do commit mais recente ainda pendente de confirmação.
+- Nenhuma alteração em produção.
+
+**Situação ao final**
+- `memory-autonomy.13` continua parcial: existe diário persistente e recuperação limitada de estudos, mas ainda não existe aprendizagem autônoma validada nem treinamento de pesos.
+- Catálogo: 46 com código/testes, 30 parciais, 3 não implementadas, 0 sem auditoria e 0 com validação integral de runtime.
+
+**Próximos passos**
+1. Validar o Preview e o fluxo real de backup/restauração.
+2. Implementar feedback verificável de qualidade e resultados para evolução do diário.
+3. Avançar as capacidades de automação somente com runtime autorizado e controles de segurança.
