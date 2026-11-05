@@ -92,8 +92,12 @@ document.addEventListener("DOMContentLoaded", () => {
   if (voiceButton) {
     const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (!SpeechRecognition) {
-      voiceButton.title = "Ditado por voz não suportado neste navegador. Use o microfone do teclado do iPhone.";
-      if (voiceStatus) voiceStatus.textContent = "Se o botão de voz não funcionar, use o microfone do teclado do iPhone.";
+      voiceButton.title = "Abrir teclado para usar o ditado do iPhone.";
+      if (voiceStatus) voiceStatus.textContent = "Neste navegador, toque no microfone do teclado do iPhone para ditar seu comando.";
+      voiceButton.addEventListener("click", () => {
+        input.focus();
+        if (voiceStatus) voiceStatus.textContent = "Teclado aberto: toque no ícone de microfone do teclado para falar com o NASH.";
+      });
     } else {
       const recognition = new SpeechRecognition();
       recognition.lang = "pt-BR"; recognition.interimResults = false; recognition.maxAlternatives = 1;
