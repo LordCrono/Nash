@@ -1829,7 +1829,7 @@ export default {
           ? "O provedor atingiu sua cota ou limite de requisições. Nenhum fallback autorizado e disponível respondeu."
           : result.error, provider, status: result.status, fallbackAttempted: Boolean(fallbackReason) }, result.status);
         const conversationArchive = await archiveConversationTurn(env, messages.at(-1).content, result.answer);
-        return json({ reply: result.answer, model: result.model, provider: routedProvider, ...(routedProvider !== provider ? { fallback: { from: provider, reason: fallbackReason } } : {}), memory: memoryContext.status, conversationArchive, ...(result.sources ? { sources: result.sources } : {}), ...(commandMode ? { intent: commandIntent, status: "completed" } : {}) });
+        return json({ reply: result.answer, model: result.model, provider: routedProvider, ...(routedProvider !== provider ? { fallback: { from: provider, reason: fallbackReason } } : {}), memory: memoryContext.status, conversationArchive, ...(result.sources ? { sources: result.sources } : {}), ...(result.steps?.length ? { toolExecutions: result.steps } : {}), ...(commandMode ? { intent: commandIntent, status: "completed" } : {}) });
       }
       let result = null;
       let primaryFailure = null;
@@ -1843,9 +1843,9 @@ export default {
       const answer = typeof result?.response === "string" ? result.response.trim() : "";
       if (answer) {
         const conversationArchive = await archiveConversationTurn(env, messages.at(-1).content, answer);
-        return json({ reply: answer, model: MODEL, provider, memory: memoryContext.status, conversationArchive, ...(commandMode ? { intent: commandIntent, status: "completed" } : {}) });
+        return json({ reply: answer, model: result.model || MODEL, provider, memory: memoryContext.status, conversationArchive, ...(result.steps?.length ? { toolExecutions: result.steps } : {}), ...(commandMode ? { intent: commandIntent, status: "completed" } : {}) });
       }
-      const failureText = String(primaryFailure?.message || "Workers AI returned no text");
+      const failureText = String(result?.error || primaryFailure?.message || "Workers AI returned no text");
       const dailyQuota = /daily free allocation|neurons.*allocation|quota.*exceeded|daily limit/i.test(failureText);
       const transientFailure = !env.AI || dailyQuota || !answer || /429|rate.?limit|temporarily unavailable|timeout|overloaded|5\d\d|no text|empty/i.test(failureText);
       if (transientFailure) {
@@ -1867,6 +1867,7 @@ export default {
             fallback: { from: "cloudflare-workers-ai", reason: dailyQuota ? "daily_quota" : "provider_unavailable" },
             memory: memoryContext.status, conversationArchive,
             ...(fallback.sources ? { sources: fallback.sources } : {}),
+            ...(fallback.steps?.length ? { toolExecutions: fallback.steps } : {}),
             ...(commandMode ? { intent: commandIntent, status: "completed" } : {}),
           });
         }
