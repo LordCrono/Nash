@@ -53,36 +53,65 @@ function isPlainRecord(value) {
 
 function validateBackupRecordValue(key, value) {
   if (!isPlainRecord(value)) return false;
+  const validVersion = Number.isSafeInteger(value.version) && value.version >= 0;
   if (key === MEMORY_KEY) {
-    return typeof value.content === "string" && value.content.length <= MAX_MEMORY_CHARS &&
-      Number.isSafeInteger(value.version) && value.version >= 0;
+    return typeof value.content === "string" && value.content.length <= MAX_MEMORY_CHARS && validVersion;
   }
   if (key === JOBS_KEY) {
-    return Array.isArray(value.jobs) && value.jobs.length <= MAX_JOBS &&
-      Number.isSafeInteger(value.version) && value.version >= 0 &&
+    return Array.isArray(value.jobs) && value.jobs.length <= MAX_JOBS && validVersion &&
       value.jobs.every(item => isPlainRecord(item) && typeof item.id === "string" && JOB_STATUSES.has(item.status));
   }
   if (key === SCHEDULES_KEY) {
-    return Array.isArray(value.schedules) && value.schedules.length <= MAX_SCHEDULES &&
-      Number.isSafeInteger(value.version) && value.version >= 0 &&
+    return Array.isArray(value.schedules) && value.schedules.length <= MAX_SCHEDULES && validVersion &&
       value.schedules.every(item => isPlainRecord(item) && typeof item.id === "string" &&
         typeof item.title === "string" && typeof item.input === "string" &&
         Number.isSafeInteger(item.intervalMs) && item.intervalMs >= MIN_SCHEDULE_INTERVAL_MS &&
         item.intervalMs <= MAX_SCHEDULE_INTERVAL_MS && typeof item.enabled === "boolean");
   }
-  if (key === AUTONOMY_KEY) {
-    return typeof value.enabled === "boolean" && Number.isSafeInteger(value.version) && value.version >= 0;
-  }
+  if (key === AUTONOMY_KEY) return typeof value.enabled === "boolean" && validVersion;
   if (key === STUDY_KEY) {
-    return Array.isArray(value.entries) && value.entries.length <= MAX_STUDY_ENTRIES &&
-      Number.isSafeInteger(value.version) && value.version >= 0 &&
+    return Array.isArray(value.entries) && value.entries.length <= MAX_STUDY_ENTRIES && validVersion &&
       value.entries.every(item => isPlainRecord(item) && typeof item.title === "string" &&
         typeof item.content === "string" && item.content.length <= MAX_STUDY_ENTRY_CHARS);
   }
   if (key === NOTIFICATIONS_KEY) {
-    return Array.isArray(value.items) && value.items.length <= 100 &&
-      Number.isSafeInteger(value.version) && value.version >= 0 &&
+    return Array.isArray(value.items) && value.items.length <= 100 && validVersion &&
       value.items.every(item => isPlainRecord(item) && typeof item.id === "string" && typeof item.read === "boolean");
+  }
+  if (key === CONVERSATION_KEY) {
+    if (!validVersion) return false;
+    if (Array.isArray(value.messages)) return value.messages.length <= 100000 &&
+      value.messages.every(item => isPlainRecord(item) && ["user", "assistant"].includes(item.role) &&
+        typeof item.content === "string" && item.content.trim().length > 0 && item.content.length <= 4000);
+    return Number.isSafeInteger(value.messageCount) && value.messageCount >= 0;
+  }
+  if (key === CHAT_INDEX_KEY) {
+    return Array.isArray(value.chats) && value.chats.length <= 60 &&
+      value.chats.every(item => isPlainRecord(item) && typeof item.id === "string" &&
+        /^[a-f0-9-]{16,64}$/i.test(item.id) && typeof item.title === "string" &&
+        item.title.trim().length > 0 && item.title.length <= 48 &&
+        typeof item.updatedAt === "string" && Number.isFinite(Date.parse(item.updatedAt)) &&
+        Number.isSafeInteger(item.messageCount) && item.messageCount >= 0 && item.messageCount <= 200);
+  }
+  if (key.startsWith(CONVERSATION_KEY + ":page:")) {
+    return Array.isArray(value) && value.length <= CONVERSATION_PAGE_SIZE &&
+      value.every(item => isPlainRecord(item) && ["user", "assistant"].includes(item.role) &&
+        typeof item.content === "string" && item.content.trim().length > 0 && item.content.length <= 4000);
+  }
+  if (key.startsWith("nash:chat:v1:")) {
+    const id = key.slice("nash:chat:v1:".length);
+    return value.id === id && typeof value.title === "string" && value.title.trim().length > 0 &&
+      value.title.length <= 48 && Array.isArray(value.messages) && value.messages.length <= 200 &&
+      value.messages.every(item => isPlainRecord(item) && ["user", "assistant"].includes(item.role) &&
+        typeof item.content === "string" && item.content.trim().length > 0 && item.content.length <= 4000) &&
+      typeof value.updatedAt === "string" && Number.isFinite(Date.parse(value.updatedAt));
+  }
+  if (key === TOOL_RUNS_KEY) {
+    return Array.isArray(value.runs) && value.runs.length <= MAX_TOOL_RUNS && validVersion &&
+      value.runs.every(item => isPlainRecord(item) && typeof item.runId === "string" &&
+        /^[a-f0-9-]{16,64}$/i.test(item.runId) && typeof item.toolId === "string" &&
+        ["running", "completed", "failed", "invalid", "unsupported"].includes(item.status) &&
+        JSON.stringify(item).length <= 8000);
   }
   return true;
 }
