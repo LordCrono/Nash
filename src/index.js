@@ -344,7 +344,7 @@ export default {
           taskExecutor: Boolean(env.AI),
           durableTaskLedger: Boolean(env.NASH_MEMORY),
           checkpointStorage: Boolean(env.NASH_MEMORY),
-          checkpointRecovery: false,
+          checkpointRecovery: Boolean(env.NASH_MEMORY),
           computeManager: "planning_only",
           executorFailover: false,
           autonomousPullRequest: "not_verified",
