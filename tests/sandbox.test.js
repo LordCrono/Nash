@@ -49,7 +49,7 @@ test("sandbox creates a separate Dynamic Worker with outbound network disabled a
 
 test("sandbox rejects malformed loader responses and oversized outputs", async () => {
   const malformed = { LOADER: { load() { return {}; } } };
-  await assert.rejects(runIsolatedJavaScript(malformed, "return true;"), /ponto de entrada esperado/);
+  await assert.rejects(runIsolatedJavaScript(malformed, "return true;"), /Worker isolado válido/);
 
   const oversized = {
     LOADER: {
