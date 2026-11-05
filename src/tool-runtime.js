@@ -66,6 +66,13 @@ export function validateToolRequest(value, env = {}) {
     }
     const target = validateBrowserTarget(input.url, env);
     if (!target.valid) return { valid: false, error: target.error };
+  } else if (value.toolId === "browser.inspect") {
+    if (Object.keys(input).some(key => !["url", "confirmed"].includes(key)) ||
+        typeof input.url !== "string" || input.confirmed !== true) {
+      return { valid: false, error: "browser.inspect exige URL e confirmação explícita de uso do Browser Run." };
+    }
+    const target = validateBrowserTarget(input.url, env);
+    if (!target.valid) return { valid: false, error: target.error };
   } else if (value.toolId === "network.fetch") {
     if (typeof input.url !== "string" || !input.url.trim() || input.url.length > 2048) return { valid: false, error: "network.fetch exige uma URL HTTP(S) autorizada com até 2.048 caracteres." };
   } else if (value.toolId === "comfyui.status") {
