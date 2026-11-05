@@ -39,3 +39,22 @@ test("ComfyUI status lookup needs endpoint and token but not a generation checkp
   assert.equal(registry.tools.find(tool => tool.id === "comfyui.status").availability, "configured_unverified");
   assert.equal(registry.tools.find(tool => tool.id === "comfyui.generate").availability, "blocked");
 });
+
+test("multimodal and mission tools are connected to the shared dispatcher with honest configuration states", () => {
+  const registry = buildToolRegistry({
+    AI: { run: async () => ({ response: "ok" }) },
+    NASH_MEMORY: { get: () => ({}) },
+    NASH_R2: { put() {}, get() {}, list() {}, delete() {} },
+    OPENAI_API_KEY: "configured",
+    GOOGLE_CLIENT_ID: "client",
+    GOOGLE_CLIENT_SECRET: "secret",
+    GOOGLE_REDIRECT_URI: "https://nash.example.com/api/google/oauth/callback",
+    COMFYUI_BASE_URL: "https://comfy.example.com",
+    COMFYUI_API_TOKEN: "0123456789abcdef",
+  });
+  for (const id of ["voice.realtime", "audio.transcribe", "audio.synthesize", "video.submit", "video.status", "video.retrieve", "library.list", "library.read", "library.delete", "google.status", "google.gmail.search", "google.drive.search", "mission.run"]) {
+    assert.equal(registry.tools.find(tool => tool.id === id).dispatch, "connected", id);
+  }
+  assert.equal(registry.tools.find(tool => tool.id === "audio.transcribe").availability, "available");
+  assert.equal(registry.tools.find(tool => tool.id === "video.submit").availability, "configured_unverified");
+});
