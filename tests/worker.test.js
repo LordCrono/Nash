@@ -390,7 +390,7 @@ test("authenticated R2 asset routes upload, list, retrieve and delete files", as
   assert.equal(uploaded.status, 201);
   const item = await uploaded.json();
   assert.equal(item.name, "capa.png");
-  const listing = await worker.fetch(req("/api/assets"), { headers: { cookie } }, assetEnv);
+  const listing = await worker.fetch(req("/api/assets", { headers: { cookie } }), assetEnv);
   assert.equal(listing.status, 200);
   assert.equal((await listing.json()).assets[0].id, item.id);
   const fetched = await worker.fetch(req("/api/assets/" + item.id, { headers: { cookie } }), assetEnv);
@@ -408,7 +408,7 @@ test("R2 asset routes require authentication, same origin, valid types and confi
   const anonymous = await worker.fetch(req("/api/assets"));
   assert.equal(anonymous.status, 401);
   const cookie = await login();
-  const noBucket = await worker.fetch(req("/api/assets"), { headers: { cookie } }, env);
+  const noBucket = await worker.fetch(req("/api/assets", { headers: { cookie } }), env);
   assert.equal(noBucket.status, 503);
   const crossOrigin = await worker.fetch(req("/api/assets?name=x.png", {
     method: "POST", headers: { origin: "https://evil.example", cookie, "content-type": "image/png" }, body: "x",
