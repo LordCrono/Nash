@@ -14,6 +14,7 @@ const CHAT_INDEX_KEY = "nash:chats:index:v1";
 const chatRecordKey = id => "nash:chat:v1:" + id;
 const GOOGLE_TOKEN_KEY = "nash:google-refresh-token:v1";
 const TOOL_RUNS_KEY = "nash:tool-runs:v1";
+const WORK_LEDGER_KEY = "nash:verified-work-ledger:v1";
 const AUTONOMY_KEY = "nash:background-evolution:v1";
 const AUTONOMY_INTERVAL_MS = 24 * 60 * 60 * 1000;
 const emptyAutonomy = () => ({ enabled: false, intervalMs: AUTONOMY_INTERVAL_MS, version: 0, status: "disabled", nextRunAt: null, lastStartedAt: null, lastCompletedAt: null, lastError: null, lastEvaluation: null });
@@ -418,18 +419,20 @@ export class NashMemory {
     const isChats = url.pathname === "/chats" || url.pathname.startsWith("/chats/");
     const isGoogleToken = url.pathname === "/google-token";
     const isToolRuns = url.pathname === "/tool-runs";
+    const isWorkLedger = url.pathname === "/work-ledger";
     const isAutonomy = url.pathname === "/autonomy";
-    if (url.pathname !== "/memory" && !isBackup && !isStudy && !isJobs && !isSchedules && !isNotifications && !isConversation && !isChats && !isGoogleToken && !isToolRuns && !isAutonomy) return json({ error: "Rota interna não encontrada." }, 404);
+    if (url.pathname !== "/memory" && !isBackup && !isStudy && !isJobs && !isSchedules && !isNotifications && !isConversation && !isChats && !isGoogleToken && !isToolRuns && !isWorkLedger && !isAutonomy) return json({ error: "Rota interna não encontrada." }, 404);
     if (isBackup && !["GET", "POST"].includes(request.method)) return json({ error: "Método não permitido." }, 405);
     if (isStudy && !["GET", "POST", "DELETE"].includes(request.method)) return json({ error: "Método não permitido." }, 405);
     if (isJobs && !["GET", "POST", "PATCH"].includes(request.method)) return json({ error: "Método não permitido." }, 405);
     if (isSchedules && !["GET", "POST", "PATCH"].includes(request.method)) return json({ error: "Método não permitido." }, 405);
     if (isNotifications && !["GET", "PATCH"].includes(request.method)) return json({ error: "Método não permitido." }, 405);
     if (isToolRuns && !["GET", "POST"].includes(request.method)) return json({ error: "Método não permitido." }, 405);
+    if (isWorkLedger && !["GET", "POST"].includes(request.method)) return json({ error: "Método não permitido." }, 405);
     if (isAutonomy && !["GET", "POST"].includes(request.method)) return json({ error: "Método não permitido." }, 405);
     if (isChats && !["GET", "PUT", "DELETE"].includes(request.method)) return json({ error: "Método não permitido." }, 405);
     if ((isConversation || isGoogleToken) && !["GET", "POST", "DELETE"].includes(request.method)) return json({ error: "Método não permitido." }, 405);
-    if (!isBackup && !isStudy && !isJobs && !isSchedules && !isNotifications && !isConversation && !isChats && !isGoogleToken && !isToolRuns && !isAutonomy && !["GET", "PUT", "DELETE"].includes(request.method)) {
+    if (!isBackup && !isStudy && !isJobs && !isSchedules && !isNotifications && !isConversation && !isChats && !isGoogleToken && !isToolRuns && !isWorkLedger && !isAutonomy && !["GET", "PUT", "DELETE"].includes(request.method)) {
       return json({ error: "Método não permitido." }, 405);
     }
 
@@ -768,6 +771,34 @@ export class NashMemory {
         });
         if (outcome.conflict) return json({ error: "O histórico foi atualizado em outra solicitação. Atualize antes de apagar.", version: outcome.version }, 409);
         return json(outcome.record);
+      }
+      if (isWorkLedger) {
+        if (request.method === "GET") return json(await this.ctx.storage.get(WORK_LEDGER_KEY) || { records: [], version: 0, updatedAt: null });
+        const raw = await request.text();
+        if (new TextEncoder().encode(raw).byteLength > 12000) return json({ error: "Registro de trabalho acima do limite." }, 413);
+        let body;
+        try { body = JSON.parse(raw); } catch { return json({ error: "JSON inválido." }, 400); }
+        const record = body?.record;
+        if (!record || typeof record !== "object" || Array.isArray(record) ||
+            typeof record.fingerprint !== "string" || record.fingerprint.length > 7000 ||
+            typeof record.toolId !== "string" || !/^[a-z][a-z0-9]*(?:\.[a-z][a-z0-9]*){1,3}$/.test(record.toolId) ||
+            record.status !== "verified" || typeof record.revision !== "string" || !record.revision.trim() ||
+            !record.evidence || record.evidence.verified !== true || !Array.isArray(record.evidence.references) ||
+            !record.evidence.references.length || record.evidence.references.length > 8 ||
+            record.evidence.references.some(item => !item || item.verified !== true || typeof item.type !== "string" || typeof item.reference !== "string") ||
+            JSON.stringify(record).length > 9000 || redactSecrets(JSON.stringify(record)) !== JSON.stringify(record)) {
+          return json({ error: "Registro de trabalho não contém evidências válidas ou excede o limite." }, 400);
+        }
+        const outcome = await this.ctx.storage.transaction(async transaction => {
+          const current = await transaction.get(WORK_LEDGER_KEY) || { records: [], version: 0, updatedAt: null };
+          const records = [...current.records];
+          const index = records.findIndex(item => item.fingerprint === record.fingerprint);
+          if (index >= 0) records[index] = record; else records.push(record);
+          const next = { records: records.slice(-300), version: current.version + 1, updatedAt: new Date().toISOString() };
+          await transaction.put(WORK_LEDGER_KEY, next);
+          return next;
+        });
+        return json(outcome);
       }
       if (isToolRuns) {
         if (request.method === "GET") {
