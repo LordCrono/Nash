@@ -1,4 +1,4 @@
-const CACHE_NAME = "nash-shell-v28";
+const CACHE_NAME = "nash-shell-v29";
 const APP_SHELL = ["/", "/index.html", "/style.css?v=nash-tool-multimodal-8", "/App.js?v=nash-tool-multimodal-8", "/manifest.webmanifest", "/icons/nash.svg"];
 
 self.addEventListener("install", event => {
