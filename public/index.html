@@ -194,6 +194,20 @@
             <figcaption><a id="image-download" class="evolver-button" download="nash-image.jpg">Baixar imagem</a> <button id="image-share" class="evolver-button" type="button">Compartilhar / Salvar no iPhone</button></figcaption>
           </figure>
         </section>
+        <section class="evolver-panel asset-library-panel" aria-labelledby="asset-library-title">
+          <div class="evolver-heading">
+            <div><p class="eyebrow">NASH CORE · ARQUIVOS</p><h2 id="asset-library-title">Biblioteca permanente</h2></div>
+            <button id="asset-refresh" class="evolver-button" type="button">Atualizar</button>
+          </div>
+          <p class="evolver-description">Guarde imagens, vídeos, áudios e documentos no armazenamento privado do NASH. O recurso exige um bucket Cloudflare R2 ligado ao Worker como binding NASH_R2.</p>
+          <form id="asset-upload-form" class="task-form">
+            <label class="provider-label" for="asset-file">Arquivo (até 25 MB)</label>
+            <input id="asset-file" type="file" accept="image/jpeg,image/png,image/webp,video/mp4,video/webm,audio/mpeg,audio/mp4,audio/wav,audio/webm,application/pdf">
+            <button id="asset-upload" class="evolver-button" type="submit">Salvar na biblioteca</button>
+          </form>
+          <p id="asset-status" class="evolver-description" role="status" aria-live="polite">Verificando armazenamento permanente...</p>
+          <div id="asset-list" class="task-list"></div>
+        </section>
         <p class="notice" role="status" aria-live="polite">Conectando ao NASH...</p>
       </section>
       <button id="logout-button" class="logout-button" type="button">Encerrar sessão</button>
