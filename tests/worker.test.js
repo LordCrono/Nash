@@ -2728,6 +2728,26 @@ test("durable backup exports checksummed data and restores it without reactivati
   assert.equal(jobs.jobs[0].status, "cancelled");
 });
 
+test("backup restore rejects malformed durable records before changing storage", async () => {
+  const binding = memoryBinding("must remain intact");
+  const stub = binding.get("malformed-backup-test");
+  const internal = (path, options = {}) => stub.fetch("https://nash-memory.internal" + path, options);
+  const exported = await internal("/backup");
+  const backup = await exported.json();
+  const jobs = backup.records.find(record => record.key === "nash:durable-jobs:v1");
+  assert.ok(jobs);
+  jobs.value.jobs = [null];
+  const canonical = JSON.stringify([...backup.records].sort((a, b) => a.key.localeCompare(b.key)));
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(canonical));
+  backup.checksum = [...new Uint8Array(digest)].map(byte => byte.toString(16).padStart(2, "0")).join("");
+  const rejected = await internal("/backup", {
+    method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(backup),
+  });
+  assert.equal(rejected.status, 400);
+  const memory = await (await internal("/memory")).json();
+  assert.equal(memory.content, "must remain intact");
+});
+
 test("backup HTTP routes require a session, same-origin restore, and preserve current data on integrity failure", async () => {
   const binding = memoryBinding("route backup original");
   const routeEnv = { ...env, NASH_MEMORY: binding };
