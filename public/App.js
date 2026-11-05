@@ -220,14 +220,17 @@ document.addEventListener("DOMContentLoaded", () => {
   const googleSearchToggle = byId("google-search");
   function syncGoogleSearchAvailability() {
     if (!googleSearchToggle) return;
-    const available = providerSelect?.value === "gemini" || providerSelect?.value === "swarm";
+    const available = providerSelect?.value === "gemini" || (providerSelect?.value === "swarm" && Boolean(byId("swarm-paid-agents")?.checked));
     googleSearchToggle.disabled = !available;
     if (!available) googleSearchToggle.checked = false;
   }
   function syncSwarmOptions() {
     const wrapper = byId("swarm-paid-agents-wrap");
     if (wrapper) wrapper.hidden = providerSelect?.value !== "swarm";
+    syncGoogleSearchAvailability();
   }
+  const swarmPaidAgents = byId("swarm-paid-agents");
+  if (swarmPaidAgents) swarmPaidAgents.addEventListener("change", syncGoogleSearchAvailability);
   if (providerSelect) providerSelect.addEventListener("change", () => {
     syncGoogleSearchAvailability();
     syncSwarmOptions();
