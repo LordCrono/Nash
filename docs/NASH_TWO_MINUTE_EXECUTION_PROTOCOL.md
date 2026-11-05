@@ -156,3 +156,26 @@ O objetivo é elevar o SLA de resposta sem degradar a taxa de conclusão ou a se
 ## 12. Regra final
 
 **Todo pedido merece ação imediata. Em até dois minutos, o NASH deve entregar algo verificável ou explicar, com precisão, por que ainda não terminou — e preservar o progresso para continuar quando possível.**
+
+
+## 13. Auditoria inicial do código existente
+
+Auditoria estática da branch `feat/nash-force-delta-autonomy` identificou:
+
+- A fila durável já registra IDs, estados, tentativas e checkpoints.
+- O executor comum inicia com lease de 120.000 ms.
+- O executor FORÇA DELTA inicia com lease de 600.000 ms.
+- A interface FORÇA DELTA pode consultar o job por até 150 ciclos de 2 segundos (aproximadamente 5 minutos).
+- O lease controla a validade da execução; ele não implementa, por si só, o SLA de resposta nem garante conclusão dentro do prazo.
+- A fila atual não comprova que todos os pedidos de chat, pesquisa, geração multimídia e ações externas passem pelo mesmo relógio e pelo mesmo contrato de estados.
+
+### Lacunas de implementação
+
+1. Definir um ponto único de aceite e início do relógio para cada pedido.
+2. Aplicar deadline de resposta de 120 s a todas as rotas de tarefas, não apenas à fila durável.
+3. Fazer a interface mostrar o checkpoint em até 120 s, sem manter polling bloqueante por vários minutos.
+4. Padronizar estados e respostas entre chat, tarefas, FORÇA DELTA e geração.
+5. Garantir checkpoint e retomada reais para tarefas que ultrapassem o SLA.
+6. Instrumentar métricas de tempo e testar o comportamento com executor lento, indisponível e interrompido.
+
+Esta auditoria é estática; não representa teste de runtime ou validação em Preview.
