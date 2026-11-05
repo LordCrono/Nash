@@ -637,6 +637,12 @@ export class NashMemory {
           }
           chats.sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt));
           const nextChats = chats.slice(0, 60);
+          const retained = new Set(nextChats.map(chat => chat.id));
+          // Apply the same 60-chat retention rule during index repair. Only valid,
+          // indexed records are eligible for pruning; malformed records are preserved.
+          for (const chat of chats) {
+            if (!retained.has(chat.id)) await transaction.delete(chatRecordKey(chat.id));
+          }
           const current = await transaction.get(CHAT_INDEX_KEY);
           const previous = Array.isArray(current?.chats) ? current.chats : [];
           let updatedAt = current?.updatedAt || null;
