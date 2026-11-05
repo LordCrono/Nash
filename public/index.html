@@ -193,7 +193,7 @@
         <div class="voice-controls" aria-label="Controles de voz do NASH">
           <button id="voice-input" class="voice-button" type="button" aria-label="Enviar comando de voz">🎙️ Falar com NASH</button>
           <button id="voice-toggle" class="voice-button voice-secondary" type="button" aria-pressed="false">🔊 Ouvir respostas</button>
-          <button id="realtime-start" class="voice-button" type="button">🎧 Conversa ao vivo</button>
+          <button id="realtime-start" class="voice-button" type="button" hidden>🎧 Conversa ao vivo</button>
           <button id="realtime-stop" class="voice-button voice-secondary" type="button" hidden>Encerrar voz ao vivo</button>
         </div>
         <p id="voice-status" class="voice-status" role="status" aria-live="polite">Toque em “Falar com NASH” para falar. Para ouvir as respostas, ative o botão de áudio. A conversa ao vivo usa a API Realtime e pode gerar cobrança; requer OPENAI_API_KEY no servidor.</p>
@@ -201,7 +201,10 @@
           <input id="user-input" type="text" placeholder="Peça qualquer coisa ao NASH por texto ou voz..." autocomplete="off" aria-label="Comando geral do NASH" required>
           <button type="submit" aria-label="Enviar">↑</button>
         </form>
-      <section class="evolver-panel image-studio-panel" aria-labelledby="image-studio-title">
+      <details id="creative-tools" class="creative-tools">
+          <summary>✦ Estúdio criativo e biblioteca</summary>
+          <p class="creative-tools-intro">Ferramentas complementares ficam aqui para manter a conversa limpa. Abra somente quando precisar criar ou gerenciar arquivos.</p>
+          <section class="evolver-panel image-studio-panel" aria-labelledby="image-studio-title">
           <div class="evolver-heading">
             <div>
               <p class="eyebrow">NASH STUDIO · GERAÇÃO VISUAL</p>
@@ -267,6 +270,7 @@
           <div id="asset-list" class="task-list"></div>
           <button id="asset-more" class="evolver-button" type="button" hidden>Carregar mais arquivos</button>
         </section>
+        </details>
         <p class="notice" role="status" aria-live="polite">Conectando ao NASH...</p>
       </section>
       <button id="logout-button" class="logout-button" type="button">Encerrar sessão</button>
