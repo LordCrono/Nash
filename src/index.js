@@ -585,6 +585,10 @@ export default {
         const tool = registry.tools.find(item => item.id === parsedValue?.toolId);
         if (!tool) return json({ error: "Ferramenta não encontrada no registro." }, 404);
         if (tool.availability === "blocked") return json({ error: "A ferramenta está bloqueada pela configuração atual.", toolId: tool.id, availability: tool.availability }, 503);
+        const serializedInput = JSON.stringify(parsedValue?.input || {});
+        const inputBytes = new TextEncoder().encode(serializedInput).byteLength;
+        if (inputBytes > 5000) return json({ error: "Os dados desta execução excedem o limite seguro de recuperação de 5 KB. Reduza o conteúdo ou envie arquivos pela Biblioteca." }, 413);
+        if (redactSecrets(serializedInput) !== serializedInput) return json({ error: "A entrada parece conter uma credencial. Remova senhas e tokens antes de executar." }, 400);
         const runId = crypto.randomUUID();
         const startedAt = new Date().toISOString();
         const initialRecord = {
