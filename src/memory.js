@@ -206,7 +206,7 @@ export class NashMemory {
         let primaryError = null;
         if (this.env.AI && typeof this.env.AI.run === "function") {
           try {
-            response = await this.env.AI.run("@cf/meta/llama-3.2-3b-instruct", { messages: taskMessages });
+            response = await this.env.AI.run("@cf/meta/llama-3.2-3b-instruct", { messages: taskMessages }, { rejectIfBusy: true });
           } catch (error) { primaryError = error; }
         } else {
           primaryError = new Error("Workers AI binding unavailable");
@@ -291,7 +291,7 @@ export class NashMemory {
         if (!currentJob || currentJob.status !== "running") return null;
         const attempts = (currentJob.attempts || 0) + 1;
         const safeError = redactSecrets(String(error?.message || error || "Falha desconhecida no executor.")).slice(0, 320);
-        const quotaBlocked = /daily free allocation|neurons.*allocation|quota.*exceeded|cota diária|no authorized inference fallback|429|rate.?limit/i.test(safeError);
+        const quotaBlocked = /daily free allocation|neurons.*allocation|quota.*exceeded|capacity.*exceeded|reject.*busy|cota diária|no authorized inference fallback|429|rate.?limit/i.test(safeError);
         const retry = !quotaBlocked && attempts < 3;
         const jobs = record.jobs.map(item => item.id === job.id ? {
           ...item,
