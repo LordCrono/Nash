@@ -873,19 +873,10 @@ export class NashMemory {
             if (typeof status !== "string" || !JOB_STATUSES.has(status) ||
                 status === "running" || !["cancelled", "retrying"].includes(status) ||
                 !JOB_TRANSITIONS[currentJob.status]?.has(status)) return { invalidTransition: true };
-            let checkpoint = currentJob.checkpoint;
-            if (body.checkpoint !== undefined) {
-              if (body.checkpoint !== null && (typeof body.checkpoint !== "object" ||
-                  Array.isArray(body.checkpoint) || JSON.stringify(body.checkpoint).length > 3000 ||
-                  redactSecrets(JSON.stringify(body.checkpoint)) !== JSON.stringify(body.checkpoint))) {
-                return { invalid: true };
-              }
-              checkpoint = body.checkpoint;
-            }
+            if (body.checkpoint !== undefined) return { invalid: true };
             jobs[index] = {
               ...currentJob,
               status,
-              checkpoint,
               attempts: currentJob.attempts + (status === "retrying" ? 1 : 0),
               leaseUntil: status === "cancelled" ? null : currentJob.leaseUntil,
               leaseToken: status === "cancelled" ? null : currentJob.leaseToken,
