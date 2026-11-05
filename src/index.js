@@ -326,7 +326,7 @@ async function runNashAgent(messages, env, systemPrompt, provider, options = {})
         totalSteps: checkpoint.totalSteps,
         toolId: checkpoint.toolId,
         status: checkpoint.status,
-        result: checkpoint.result === undefined ? null : JSON.stringify(checkpoint.result).slice(0, 1200),
+        result: checkpoint.result === undefined ? null : JSON.stringify(checkpoint.result).slice(0, 300),
         error: typeof checkpoint.error === "string" ? checkpoint.error.slice(0, 240) : null,
         savedAt: new Date().toISOString(),
       };
@@ -351,9 +351,14 @@ async function runNashAgent(messages, env, systemPrompt, provider, options = {})
       }
       return next;
     };
+    const storedOutput = value => {
+      const safe = compact(value);
+      const serialized = JSON.stringify(safe);
+      return serialized.length > 2000 ? { truncated: true, excerpt: serialized.slice(0, 2000) } : safe;
+    };
     const stored = await stub.fetch("https://nash-memory.internal/tool-runs", {
       method: "POST", headers: { "content-type": "application/json" },
-      body: JSON.stringify({ run: { ...result, input: request.input, output: compact(result.output), ...(checkpoints.length ? { checkpoints: checkpoints.slice(-6) } : {}) } }),
+      body: JSON.stringify({ run: { ...result, input: request.input, output: storedOutput(result.output), ...(checkpoints.length ? { checkpoints: checkpoints.slice(-6) } : {}) } }),
     });
     if (!stored.ok) return { status: "failed", error: "A execução terminou, mas o resultado não foi confirmado no histórico." };
     const latestCheckpoint = checkpoints.at(-1);
