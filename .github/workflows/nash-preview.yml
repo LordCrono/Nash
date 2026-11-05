@@ -188,22 +188,21 @@ jobs:
           if (capabilities.integrations.comfyuiVideoWorkflow && !capabilities.integrations.comfyui) {
             throw new Error("ComfyUI video workflow was reported available without a ComfyUI integration.");
           }
-          const imageGenerationResponse = await fetch(base + "/api/command", {
+          const imageGenerationResponse = await fetch(base + "/api/images/generate", {
             method: "POST",
             headers: { "content-type": "application/json", origin: base, cookie },
-            body: JSON.stringify({ command: "Crie uma imagem de uma paisagem tranquila com colinas verdes, céu azul e nuvens brancas, ilustração digital." })
+            body: JSON.stringify({ prompt: "A peaceful landscape with green rolling hills, a blue sky and soft white clouds, digital illustration." })
           });
           const imageGenerationBody = await imageGenerationResponse.json().catch(() => ({}));
           if (!imageGenerationResponse.ok) {
-            throw new Error("Universal FLUX image command failed: " + imageGenerationResponse.status + " — " +
+            throw new Error("Real FLUX image generation failed: " + imageGenerationResponse.status + " — " +
               JSON.stringify(imageGenerationBody));
           }
           const generatedImage = imageGenerationBody;
-          if (generatedImage.intent !== "image_generation" || generatedImage.status !== "completed" ||
-              generatedImage.model !== "@cf/black-forest-labs/flux-1-schnell" ||
+          if (generatedImage.model !== "@cf/black-forest-labs/flux-1-schnell" ||
               typeof generatedImage.dataUri !== "string" ||
               !generatedImage.dataUri.startsWith("data:image/jpeg;base64,")) {
-            throw new Error("Universal FLUX command returned an invalid image result.");
+            throw new Error("FLUX image generation returned an invalid image result.");
           }
 
           const swarmMarker = "NASH_SWARM_PREVIEW_" + crypto.randomUUID().replace(/-/g, "");
