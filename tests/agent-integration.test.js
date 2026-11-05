@@ -436,14 +436,14 @@ test("chat can create a Markdown document in R2 and read it back through tools",
       async run(model, input) {
         calls++;
         if (calls === 1) return { response: JSON.stringify({
-          action: "tool", toolId: "library.writeText",
+          action: "tool", toolId: "library.writetext",
           input: { name: "plano-smoky.md", mimeType: "text/markdown", content: "# Plano\n\n1. Orquestrador\n2. Memória persistente" },
         }) };
         if (calls === 2) {
           const toolResult = input.messages.at(-1).content;
           const assetId = toolResult.match(/"id":"([0-9a-f-]{36})"/)?.[1];
           assert.ok(assetId, toolResult.slice(0, 1400));
-          return { response: JSON.stringify({ action: "tool", toolId: "library.readText", input: { assetId } }) };
+          return { response: JSON.stringify({ action: "tool", toolId: "library.readtext", input: { assetId } }) };
         }
         const toolResult = input.messages.at(-1).content;
         assert.match(toolResult, /# Plano/);
@@ -462,7 +462,7 @@ test("chat can create a Markdown document in R2 and read it back through tools",
   const result = await response.json();
   assert.equal(calls, 3);
   assert.equal(result.reply, "Documento criado, salvo no R2 e lido de volta.");
-  assert.deepEqual(result.toolExecutions.map(item => item.toolId), ["library.writeText", "library.readText"]);
+  assert.deepEqual(result.toolExecutions.map(item => item.toolId), ["library.writetext", "library.readtext"]);
   assert.ok(savedContent.includes("Orquestrador"));
   assert.equal(objects.size, 1);
 });
