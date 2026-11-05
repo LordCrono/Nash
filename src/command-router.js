@@ -1,10 +1,10 @@
 const RULES = [
   { intent: "image_generation", patterns: [/\b(crie|ger(e|ar)|faça|produza|desenhe)\b.*\b(imagem|foto|arte|ilustra[cç][aã]o)\b/i, /\b(imagem|foto|arte)\b.*\b(com|de|mostrando)\b/i] },
-  { intent: "web_search", patterns: [/\b(pesquise|pesquisar|procure|buscar|busque|pesquisa na internet|na web)\b/i] },
+  { intent: "gmail_search", patterns: [/\b(gmail|e-mails?|correios)\b/i] },
   { intent: "gmail_search", patterns: [/\b(gmail|e-mails?|correios)\b/i] },
   { intent: "drive_search", patterns: [/\b(google drive|drive|meus arquivos)\b/i] },
+  { intent: "web_search", patterns: [/\b(pesquise|pesquisar|procure|buscar|busque|pesquisa na internet|na web)\b/i] },
   { intent: "comfyui_generation", patterns: [/\b(comfyui|comfy ui)\b/i] },
-  { intent: "video_generation", patterns: [/\b(v[ií]deo|videoclipe|clipe)\b.*\b(crie|gere|produza|faça)\b/i, /\b(crie|gere|produza|faça)\b.*\b(v[ií]deo|videoclipe|clipe)\b/i] },
   { intent: "task_management", patterns: [/\b(tarefa|tarefas|lembrete|fila|agende)\b/i] },
   { intent: "browser_control", patterns: [/\b(ab(a|r)a|acesse|clique|navegue|preencha)\b.*\b(site|navegador|p[aá]gina|aplicativo|app)\b/i] },
 ];
