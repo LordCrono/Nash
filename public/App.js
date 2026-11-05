@@ -821,6 +821,56 @@ document.addEventListener("DOMContentLoaded", () => {
     node.textContent = content; messages.appendChild(node); messages.scrollTop = messages.scrollHeight;
     return node;
   }
+  function addCommandImage(dataUri) {
+    if (typeof dataUri !== "string" || !dataUri.startsWith("data:image/")) return;
+    const media = document.createElement("div"); media.className = "generated-media";
+    const image = document.createElement("img"); image.src = dataUri; image.alt = "Imagem gerada pelo NASH";
+    image.loading = "lazy"; image.className = "nash-generated-image";
+    const download = document.createElement("a"); download.href = dataUri;
+    download.download = "nash-image.jpg"; download.textContent = "Salvar imagem";
+    download.className = "generated-download";
+    media.append(image, download); messages.appendChild(media); messages.scrollTop = messages.scrollHeight;
+  }
+  function addComfyOutput(file) {
+    if (!file || typeof file.filename !== "string") return;
+    const query = new URLSearchParams({ filename: file.filename, subfolder: file.subfolder || "", type: file.type || "output" });
+    const url = "/api/comfyui/output?" + query.toString();
+    const media = document.createElement("div"); media.className = "generated-media";
+    const element = file.mediaKind === "video" ? document.createElement("video") : document.createElement("img");
+    if (file.mediaKind === "video") { element.controls = true; element.playsInline = true; }
+    else { element.alt = "Resultado gerado pelo ComfyUI"; element.loading = "lazy"; }
+    element.src = url; element.className = file.mediaKind === "video" ? "nash-generated-video" : "nash-generated-image";
+    const link = document.createElement("a"); link.href = url; link.download = file.filename;
+    link.textContent = "Abrir / salvar resultado"; link.className = "generated-download";
+    media.append(element, link); messages.appendChild(media); messages.scrollTop = messages.scrollHeight;
+  }
+  async function monitorComfyJob(promptId) {
+    if (typeof promptId !== "string" || !/^[a-f0-9-]{16,80}$/i.test(promptId)) return;
+    if (notice) notice.textContent = "ComfyUI recebeu o workflow. Acompanhando sem bloquear novos comandos…";
+    for (let attempt = 0; attempt < 18; attempt += 1) {
+      await new Promise(resolve => setTimeout(resolve, 2500));
+      try {
+        const response = await fetch("/api/comfyui/jobs/" + encodeURIComponent(promptId), {
+          credentials: "same-origin", signal: AbortSignal.timeout(8000),
+        });
+        const data = await response.json();
+        if (response.status === 401) { showLogin("Sua sessão expirou. Entre novamente."); return; }
+        if (!response.ok) throw new Error(data.error || "Consulta ComfyUI indisponível.");
+        if (data.state === "completed") {
+          (data.outputs || []).forEach(addComfyOutput);
+          if (notice) notice.textContent = data.outputs?.length
+            ? "COMFYUI · RESULTADO ENTREGUE · " + data.outputs.length + " arquivo(s)"
+            : "COMFYUI · CONCLUÍDO, SEM ARQUIVOS DE SAÍDA.";
+          return;
+        }
+      } catch {
+        if (notice) notice.textContent = "COMFYUI · execução mantida no servidor; consulta temporariamente indisponível.";
+      }
+    }
+    addMessage("O workflow continua podendo executar. ID para consulta: " + promptId, "assistant");
+    if (notice) notice.textContent = "COMFYUI · execução ainda não finalizada · ID " + promptId;
+  }
+
   let conversationVersion = 0;
   async function loadConversationHistory() {
     const status = byId("conversation-history-status");
@@ -1100,9 +1150,10 @@ document.addEventListener("DOMContentLoaded", () => {
     input.disabled = true; const button = form.querySelector("button[type='submit']"); button.disabled = true;
     if (notice) notice.textContent = "NASH está pensando...";
     try {
-      const response = await fetch("/api/chat", {
+      const response = await fetch("/api/command", {
         method: "POST", credentials: "same-origin", headers: { "content-type": "application/json" },
         body: JSON.stringify({
+          command: message,
           messages: history.slice(-10),
           provider: providerSelect ? providerSelect.value : "cloudflare",
           googleSearch: Boolean(googleSearchToggle?.checked),
@@ -1115,8 +1166,14 @@ document.addEventListener("DOMContentLoaded", () => {
       });
       const data = await response.json();
       if (response.status === 401) { showLogin("Sua sessão expirou. Entre novamente."); return; }
-      if (!response.ok) throw new Error(data.error || "Não foi possível obter uma resposta.");
-      history.push({ role: "assistant", content: data.reply }); const assistantNode = addMessage(data.reply, "assistant"); appendResearchSources(assistantNode, data.sources);
+      if (!response.ok) throw new Error(data.error || "Não foi possível executar esse comando.");
+      if (data.dataUri) addCommandImage(data.dataUri);
+      if (data.promptId) void monitorComfyJob(data.promptId);
+      if (data.reply) {
+        history.push({ role: "assistant", content: data.reply });
+        const assistantNode = addMessage(data.reply, "assistant");
+        appendResearchSources(assistantNode, data.sources);
+      }
       if (providerSelect?.value === "swarm" && Array.isArray(data.agents)) {
         const statusLine = document.createElement("p");
         statusLine.className = "evolver-description";
