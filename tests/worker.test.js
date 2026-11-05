@@ -1711,6 +1711,71 @@ test("authenticated conversation endpoint returns archive and requires same-orig
   assert.equal(crossOriginDelete.status, 403);
 });
 
+test("durable multi-chat storage keeps independent conversations and lists metadata", async () => {
+  const stub = memoryBinding().get();
+  const idA = "11111111-1111-4111-8111-111111111111";
+  const idB = "22222222-2222-4222-8222-222222222222";
+  for (const [id, title, content] of [[idA, "Primeiro chat", "Mensagem A"], [idB, "Segundo chat", "Mensagem B"]]) {
+    const write = await stub.fetch("https://nash-memory.internal/chats/" + id, {
+      method: "PUT", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ id, title, messages: [{ role: "user", content }] }),
+    });
+    assert.equal(write.status, 200);
+  }
+  const list = await stub.fetch("https://nash-memory.internal/chats");
+  const listed = await list.json();
+  assert.equal(listed.chats.length, 2);
+  const first = await stub.fetch("https://nash-memory.internal/chats/" + idA);
+  assert.equal((await first.json()).messages[0].content, "Mensagem A");
+  const second = await stub.fetch("https://nash-memory.internal/chats/" + idB);
+  assert.equal((await second.json()).messages[0].content, "Mensagem B");
+  const deleted = await stub.fetch("https://nash-memory.internal/chats/" + idA, { method: "DELETE" });
+  assert.equal(deleted.status, 200);
+  assert.equal((await (await stub.fetch("https://nash-memory.internal/chats")).json()).chats.length, 1);
+});
+
+test("multi-chat storage rejects malformed IDs, invalid roles and secret-bearing messages", async () => {
+  const stub = memoryBinding().get();
+  const id = "33333333-3333-4333-8333-333333333333";
+  const invalidId = await stub.fetch("https://nash-memory.internal/chats/not-a-valid-id", { method: "GET" });
+  assert.equal(invalidId.status, 400);
+  const invalidRole = await stub.fetch("https://nash-memory.internal/chats/" + id, {
+    method: "PUT", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ id, title: "Teste", messages: [{ role: "system", content: "Não permitido" }] }),
+  });
+  assert.equal(invalidRole.status, 400);
+  const secret = await stub.fetch("https://nash-memory.internal/chats/" + id, {
+    method: "PUT", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ id, title: "Teste", messages: [{ role: "user", content: "Bearer abcdefghijklmnopqrstuvwxyz123456" }] }),
+  });
+  assert.equal(secret.status, 400);
+});
+
+test("authenticated cloud chats synchronize across independent sessions", async () => {
+  const binding = memoryBinding();
+  const chatEnv = { ...env, NASH_MEMORY: binding };
+  const firstCookie = await login(chatEnv);
+  const secondCookie = await login(chatEnv);
+  const id = "44444444-4444-4444-8444-444444444444";
+  const payload = { id, title: "Chat compartilhado", messages: [{ role: "user", content: "Histórico em nuvem" }] };
+  const write = await worker.fetch(req("/api/chats/" + id, {
+    method: "PUT", headers: { cookie: firstCookie, origin: "https://nash.example", "content-type": "application/json" },
+    body: JSON.stringify(payload),
+  }), chatEnv);
+  assert.equal(write.status, 200);
+  const list = await worker.fetch(req("/api/chats", { headers: { cookie: secondCookie } }), chatEnv);
+  assert.equal(list.status, 200);
+  assert.ok((await list.json()).chats.some(item => item.id === id));
+  const read = await worker.fetch(req("/api/chats/" + id, { headers: { cookie: secondCookie } }), chatEnv);
+  assert.equal(read.status, 200);
+  assert.equal((await read.json()).messages[0].content, "Histórico em nuvem");
+  const crossOriginWrite = await worker.fetch(req("/api/chats/" + id, {
+    method: "PUT", headers: { cookie: firstCookie, origin: "https://attacker.example", "content-type": "application/json" },
+    body: JSON.stringify(payload),
+  }), chatEnv);
+  assert.equal(crossOriginWrite.status, 403);
+});
+
 test("successful chat writes user and assistant turns to durable conversation history", async () => {
   const archiveEnv = { ...env, NASH_MEMORY: memoryBinding() };
   const cookie = await login(archiveEnv);
