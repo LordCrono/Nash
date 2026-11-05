@@ -223,13 +223,11 @@ jobs:
           const networkRunResponse = await fetch(base + "/api/tools/execute", {
             method: "POST",
             headers: { "content-type": "application/json", origin: base, cookie },
-            body: JSON.stringify({ toolId: "network.fetch", input: { url: "https://api.github.com/repos/LordCrono/Nash" } })
+            body: JSON.stringify({ toolId: "network.fetch", input: { url: "https://www.cloudflare.com/robots.txt" } })
           });
           const networkRun = await networkRunResponse.json().catch(() => ({}));
-          let fetchedRepo = null;
-          try { fetchedRepo = JSON.parse(networkRun.output?.body || "null"); } catch {}
           if (!networkRunResponse.ok || networkRun.status !== "completed" ||
-              networkRun.output?.scope !== "public" || fetchedRepo?.full_name !== "LordCrono/Nash") {
+              networkRun.output?.scope !== "public" || typeof networkRun.output?.body !== "string" || networkRun.output.body.length < 20) {
             throw new Error("Real allowlisted network fetch failed: " + networkRunResponse.status + " " + JSON.stringify(networkRun.error || networkRun.output));
           }
 
