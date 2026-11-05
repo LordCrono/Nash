@@ -15,6 +15,7 @@ on:
       - feat/nash-33-capabilities-runtime-v2
       - feat/nash-interface-polish-v1
       - feat/nash-partial-capabilities-repair
+      - feat/nash-r2-storage-runtime-v1
       - feat/nash-audit-catalog-79
       - "nash/evolution/**"
   pull_request:

@@ -126,3 +126,28 @@ O catálogo oficial contém 79 capacidades e usa quatro estados distintos:
 Na versão 2, a auditoria registra 44 capacidades com código/testes, 29 parciais, 6 explicitamente não implementadas e nenhuma sem auditoria. Nenhuma capacidade é considerada validada em produção sem evidência de runtime.
 
 A Força Delta permanece como método central de engenharia direta, reversa e inversa. O catálogo não transforma documentação ou presença de arquivos em prova de execução.
+
+
+## Ativar integrações opcionais no Preview
+
+O Preview continua disponível mesmo quando uma integração opcional não está configurada. Para habilitar os recursos:
+
+### IA alternativa gratuita (Gemini)
+1. Gere uma chave no [Google AI Studio](https://aistudio.google.com/app/apikey).
+2. No GitHub, abra **Settings → Secrets and variables → Actions → Secrets** e crie `GEMINI_API_KEY`.
+3. Em **Variables**, crie `NASH_ALLOW_GEMINI_FALLBACK` com valor `true`.
+4. Execute um novo Preview. O workflow copia a chave como segredo do Worker; a chave não fica no código.
+
+O fallback Gemini só é usado quando explicitamente habilitado. Respeita os limites e a disponibilidade do plano gratuito do Google.
+
+### Armazenamento R2
+1. Atualize o token Cloudflare usado pelo segredo GitHub `CLOUDFLARE_API_TOKEN`.
+2. Preserve as permissões atuais de deploy de Workers e acrescente **Workers R2 Storage Write** no escopo da conta.
+3. Execute um novo Preview. O workflow provisiona `nash-assets` e `nash-assets-preview` e executa o teste de upload, leitura, edição por ETag e exclusão.
+
+### MCP por token
+1. Gere um token aleatório com pelo menos 32 caracteres.
+2. Salve-o no GitHub Actions Secrets com o nome `NASH_MCP_TOKEN`.
+3. Execute um novo Preview. O workflow configura o segredo no Worker e testa `initialize` e `tools/list`.
+
+Nunca coloque chaves ou tokens no código, em issues ou em mensagens de log.

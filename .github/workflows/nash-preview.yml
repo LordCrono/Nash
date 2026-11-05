@@ -15,6 +15,7 @@ on:
       - feat/nash-authorized-network-layer-v2
       - feat/nash-agent-tool-loop
       - feat/nash-audit-catalog-79
+      - feat/nash-r2-storage-runtime-v1
       - feat/nash-partial-capabilities-repair
   workflow_dispatch:
 
@@ -52,12 +53,40 @@ jobs:
           test -n "$NASH_LOGIN_PASSWORD" || { echo "::error::Missing NASH_LOGIN_PASSWORD"; exit 1; }
           test "${#NASH_LOGIN_PASSWORD}" -ge 12 || { echo "::error::NASH_LOGIN_PASSWORD must contain at least 12 characters"; exit 1; }
 
+      - name: Ensure R2 buckets exist
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -euo pipefail
+          ensure_bucket() {
+            local bucket_name="$1"
+            if npx wrangler r2 bucket info "$bucket_name" >/dev/null 2>&1; then
+              echo "R2 bucket already exists: $bucket_name"
+            else
+              npx wrangler r2 bucket create "$bucket_name"
+            fi
+          }
+          if ensure_bucket nash-assets && ensure_bucket nash-assets-preview; then
+            echo "NASH_WRANGLER_CONFIG=wrangler.jsonc" >> "$GITHUB_ENV"
+          else
+            echo "::warning::R2 is not enabled for this API token. Deploying Preview without the optional R2 binding; grant R2 read/write permissions to enable it."
+            node --input-type=module <<'NODE'
+            import fs from "node:fs";
+            const config = JSON.parse(fs.readFileSync("wrangler.jsonc", "utf8"));
+            delete config.r2_buckets;
+            if (config.previews) delete config.previews.r2_buckets;
+            fs.writeFileSync("wrangler.preview.jsonc", JSON.stringify(config, null, 2) + "\n");
+          NODE
+            echo "NASH_WRANGLER_CONFIG=wrangler.preview.jsonc" >> "$GITHUB_ENV"
+          fi
+
       - name: Deploy isolated Preview
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
-          npx wrangler preview --config wrangler.jsonc --name nash-preview-mcp --worker-name nash --ignore-base-config --json | tee preview-output.json
+          npx wrangler preview --config "$NASH_WRANGLER_CONFIG" --name nash-preview-mcp --worker-name nash --ignore-base-config --json | tee preview-output.json
           PREVIEW_URL="$(grep -Eo 'https://[A-Za-z0-9.-]+\.workers\.dev' preview-output.json | head -n 1 || true)"
           echo "NASH_PREVIEW_URL=$PREVIEW_URL" >> "$GITHUB_ENV"
           if [ -z "$PREVIEW_URL" ]; then
@@ -99,13 +128,14 @@ jobs:
           GITHUB_READ_TOKEN: ${{ secrets.GITHUB_READ_TOKEN }}
           GITHUB_ACTIONS_TOKEN: ${{ secrets.GITHUB_ACTIONS_TOKEN }}
           GITHUB_EVOLUTION_TOKEN: ${{ secrets.GITHUB_EVOLUTION_TOKEN }}
+          NASH_MCP_TOKEN: ${{ secrets.NASH_MCP_TOKEN }}
         run: |
           set -euo pipefail
           put_preview_secret() {
             local secret_name="$1"
             local secret_value="$2"
             local output
-            output="$(printf '%s' "$secret_value" | npx wrangler preview secret put "$secret_name" --name nash-preview-mcp --worker-name nash --config wrangler.jsonc 2>&1)"
+            output="$(printf '%s' "$secret_value" | npx wrangler preview secret put "$secret_name" --name nash-preview-mcp --worker-name nash --config "$NASH_WRANGLER_CONFIG" 2>&1)"
             printf '%s\n' "$output"
             local deployed_url
             deployed_url="$(printf '%s\n' "$output" | grep -Eo 'https://[A-Za-z0-9.-]+\.workers\.dev' | tail -n 1 || true)"
@@ -119,6 +149,7 @@ jobs:
           put_preview_secret NASH_LOGIN_PASSWORD "$NASH_LOGIN_PASSWORD"
           SESSION_SECRET="$(openssl rand -hex 32)"
           put_preview_secret NASH_SESSION_SECRET "$SESSION_SECRET"
+          if [ -n "$NASH_MCP_TOKEN" ]; then put_preview_secret NASH_MCP_TOKEN "$NASH_MCP_TOKEN"; fi
           if [ -n "$GITHUB_READ_TOKEN" ]; then put_preview_secret GITHUB_READ_TOKEN "$GITHUB_READ_TOKEN"; fi
           if [ -n "$GITHUB_ACTIONS_TOKEN" ]; then put_preview_secret GITHUB_ACTIONS_TOKEN "$GITHUB_ACTIONS_TOKEN"; fi
           if [ -n "$GITHUB_EVOLUTION_TOKEN" ]; then put_preview_secret GITHUB_EVOLUTION_TOKEN "$GITHUB_EVOLUTION_TOKEN"; fi
@@ -145,6 +176,7 @@ jobs:
       - name: Smoke test deployed NASH and PWA
         env:
           NASH_LOGIN_PASSWORD: ${{ secrets.NASH_LOGIN_PASSWORD }}
+          NASH_MCP_TOKEN: ${{ secrets.NASH_MCP_TOKEN }}
         run: |
           node --input-type=module <<'NODE'
           const base = process.env.NASH_PREVIEW_URL;
@@ -221,6 +253,33 @@ jobs:
           for (const requiredTool of ["network.fetch", "library.writetext", "library.readtext", "library.converttext", "delta.plan", "delta.audit"]) {
             if (!toolRegistry.tools.some(tool => tool.id === requiredTool)) {
               throw new Error("Required NASH execution tool is missing: " + requiredTool);
+            }
+          }
+
+          if (process.env.NASH_MCP_TOKEN) {
+            const mcpHeaders = {
+              "content-type": "application/json",
+              authorization: "Bearer " + process.env.NASH_MCP_TOKEN,
+            };
+            const mcpInitResponse = await fetch(base + "/mcp", {
+              method: "POST", headers: mcpHeaders,
+              body: JSON.stringify({
+                jsonrpc: "2.0", id: 1, method: "initialize",
+                params: { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "nash-preview-smoke", version: "1.0.0" } }
+              })
+            });
+            const mcpInit = await mcpInitResponse.json().catch(() => ({}));
+            if (!mcpInitResponse.ok || mcpInit.result?.serverInfo?.name !== "nash-personal-assistant") {
+              throw new Error("MCP initialize smoke test failed: " + mcpInitResponse.status);
+            }
+            const mcpListResponse = await fetch(base + "/mcp", {
+              method: "POST", headers: mcpHeaders,
+              body: JSON.stringify({ jsonrpc: "2.0", id: 2, method: "tools/list", params: {} })
+            });
+            const mcpList = await mcpListResponse.json().catch(() => ({}));
+            if (!mcpListResponse.ok || !Array.isArray(mcpList.result?.tools) ||
+                !mcpList.result.tools.some(tool => tool.name === "nash_health")) {
+              throw new Error("MCP tools/list smoke test failed: " + mcpListResponse.status);
             }
           }
 
@@ -334,6 +393,54 @@ jobs:
               method: "DELETE", headers: { origin: base, cookie },
             });
             if (!deleteAsset.ok) throw new Error("R2 delete smoke test failed: " + deleteAsset.status);
+
+            const textCreateResponse = await fetch(base + "/api/tools/execute", {
+              method: "POST", headers: { "content-type": "application/json", origin: base, cookie },
+              body: JSON.stringify({ toolId: "library.writetext", input: {
+                name: "preview-edit-smoke.md", mimeType: "text/markdown", content: "NASH_R2_VERSION_ONE"
+              } })
+            });
+            const textCreate = await textCreateResponse.json().catch(() => ({}));
+            const textAssetId = textCreate.output?.id;
+            if (!textCreateResponse.ok || textCreate.status !== "completed" || !textAssetId) {
+              throw new Error("R2 text document create failed: " + textCreateResponse.status + " " + JSON.stringify(textCreate.error));
+            }
+
+            const textReadResponse = await fetch(base + "/api/tools/execute", {
+              method: "POST", headers: { "content-type": "application/json", origin: base, cookie },
+              body: JSON.stringify({ toolId: "library.readtext", input: { assetId: textAssetId } })
+            });
+            const textRead = await textReadResponse.json().catch(() => ({}));
+            if (!textReadResponse.ok || textRead.status !== "completed" ||
+                textRead.output?.content !== "NASH_R2_VERSION_ONE" || typeof textRead.output?.etag !== "string") {
+              throw new Error("R2 text document read failed: " + textReadResponse.status + " " + JSON.stringify(textRead.error));
+            }
+
+            const textEditResponse = await fetch(base + "/api/tools/execute", {
+              method: "POST", headers: { "content-type": "application/json", origin: base, cookie },
+              body: JSON.stringify({ toolId: "library.edittext", input: {
+                assetId: textAssetId, content: "NASH_R2_VERSION_TWO", expectedEtag: textRead.output.etag
+              } })
+            });
+            const textEdit = await textEditResponse.json().catch(() => ({}));
+            if (!textEditResponse.ok || textEdit.status !== "completed" || textEdit.output?.id !== textAssetId) {
+              throw new Error("R2 text document edit failed: " + textEditResponse.status + " " + JSON.stringify(textEdit.error));
+            }
+
+            const textVerifyResponse = await fetch(base + "/api/tools/execute", {
+              method: "POST", headers: { "content-type": "application/json", origin: base, cookie },
+              body: JSON.stringify({ toolId: "library.readtext", input: { assetId: textAssetId } })
+            });
+            const textVerify = await textVerifyResponse.json().catch(() => ({}));
+            if (!textVerifyResponse.ok || textVerify.status !== "completed" ||
+                textVerify.output?.content !== "NASH_R2_VERSION_TWO") {
+              throw new Error("R2 text document edit verification failed: " + textVerifyResponse.status);
+            }
+
+            const textDelete = await fetch(base + "/api/assets/" + encodeURIComponent(textAssetId), {
+              method: "DELETE", headers: { origin: base, cookie },
+            });
+            if (!textDelete.ok) throw new Error("R2 text smoke-test cleanup failed: " + textDelete.status);
           }
 
           if (capabilities.integrations.googleOAuth) {

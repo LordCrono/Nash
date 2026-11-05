@@ -5,7 +5,11 @@
   "assets": {
     "directory": "./public",
     "binding": "ASSETS",
-    "run_worker_first": ["/api/*", "/mcp", "/.well-known/*"]
+    "run_worker_first": [
+      "/api/*",
+      "/mcp",
+      "/.well-known/*"
+    ]
   },
   "vars": {
     "NASH_NETWORK_ALLOWED_HOSTS": "api.github.com,raw.githubusercontent.com,docs.github.com,developers.cloudflare.com,www.cloudflare.com,www.googleapis.com"
@@ -15,17 +19,26 @@
   },
   "durable_objects": {
     "bindings": [
-      { "name": "NASH_MEMORY", "class_name": "NashMemory" }
+      {
+        "name": "NASH_MEMORY",
+        "class_name": "NashMemory"
+      }
     ]
   },
   "exports": {
-    "NashMemory": { "type": "durable-object", "storage": "sqlite" }
+    "NashMemory": {
+      "type": "durable-object",
+      "storage": "sqlite"
+    }
   },
   "ratelimits": [
     {
       "name": "LOGIN_RATE_LIMITER",
       "namespace_id": "948372615",
-      "simple": { "limit": 5, "period": 60 }
+      "simple": {
+        "limit": 5,
+        "period": 60
+      }
     }
   ],
   "previews": {
@@ -38,15 +51,33 @@
     },
     "durable_objects": {
       "bindings": [
-        { "name": "NASH_MEMORY", "class_name": "NashMemory" }
+        {
+          "name": "NASH_MEMORY",
+          "class_name": "NashMemory"
+        }
       ]
     },
     "ratelimits": [
       {
         "name": "LOGIN_RATE_LIMITER",
         "namespace_id": "948372616",
-        "simple": { "limit": 5, "period": 60 }
+        "simple": {
+          "limit": 5,
+          "period": 60
+        }
+      }
+    ],
+    "r2_buckets": [
+      {
+        "binding": "NASH_R2",
+        "bucket_name": "nash-assets-preview"
       }
     ]
-  }
+  },
+  "r2_buckets": [
+    {
+      "binding": "NASH_R2",
+      "bucket_name": "nash-assets"
+    }
+  ]
 }
