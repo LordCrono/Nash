@@ -380,9 +380,21 @@ export async function dispatchTool(request, { env, buildNashPlan, probeComputePl
             restoredResults[item.stepIndex] = { stepIndex: item.stepIndex, runId: item.runId || null, status: "completed", output: item.result ?? null, error: null };
           }
         }
+        const persistResumedCheckpoint = async checkpoint => {
+          const renewed = await memoryStub.fetch("https://nash-memory.internal/tool-runs/lease", {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ rootRunId: rootRun.runId, leaseId, ttlMs: 300000 }),
+          });
+          const renewal = await renewed.json().catch(() => ({}));
+          if (!renewed.ok || renewal.claimed !== true) throw new Error("A proteção contra retomada concorrente expirou; a missão foi interrompida com segurança.");
+          if (typeof onCheckpoint === "function") {
+            await onCheckpoint({ ...checkpoint, stepIndex: checkpoint.stepIndex, totalSteps: originalSteps.length });
+          }
+        };
         const resumed = await dispatchTool({ toolId: "mission.run", input: { steps: originalSteps } }, {
           env, buildNashPlan, probeComputePlan, createId, resumeState: { results: restoredResults },
-          onCheckpoint: typeof onCheckpoint === "function" ? checkpoint => onCheckpoint({ ...checkpoint, stepIndex: checkpoint.stepIndex, totalSteps: originalSteps.length }) : null,
+          onCheckpoint: persistResumedCheckpoint,
         });
         if (resumed.status === "pending") dispatchStatus = "pending";
         else if (resumed.status !== "completed") dispatchStatus = "failed";
