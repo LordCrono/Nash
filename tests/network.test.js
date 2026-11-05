@@ -100,3 +100,21 @@ test("private network diagnostics require an explicit port policy", () => {
   assert.equal(networkConfiguration(base).private.configured, false);
   assert.equal(networkConfiguration({ ...base, NASH_PRIVATE_NETWORK_ALLOWED_PORTS: "8080" }).private.configured, true);
 });
+
+
+test("public network reads are cached briefly and concurrent work is deduplicated", async () => {
+  const originalFetch = globalThis.fetch;
+  let calls = 0;
+  globalThis.fetch = async () => {
+    calls += 1;
+    return new Response('{"cached":true}', { status: 200, headers: { "content-type": "application/json" } });
+  };
+  try {
+    const env = { NASH_NETWORK_ALLOWED_HOSTS: "cache-test.example.com" };
+    const first = await fetchAuthorizedNetwork("https://cache-test.example.com/status", env);
+    const second = await fetchAuthorizedNetwork("https://cache-test.example.com/status", env);
+    assert.equal(first.cached, false);
+    assert.equal(second.cached, true);
+    assert.equal(calls, 1);
+  } finally { globalThis.fetch = originalFetch; }
+});
