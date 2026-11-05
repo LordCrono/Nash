@@ -9,6 +9,7 @@ Capacidades incluídas pelo pacote:
 - Vídeo: texto para vídeo, imagem para vídeo, referências para vídeo, edição e extensão.
 - Movimento: Genjutsu Motion Transfer, Object Swap, Restyle e variantes Light quando disponíveis na conta.
 - Seedance 2.5: texto para vídeo, imagem para vídeo, referência para vídeo, edição e extensão, conforme endpoints ativos no catálogo.
+- Seedance 2.0: texto para vídeo, imagem para vídeo e referência para vídeo. O catálogo PRYX consultado não apresenta um ID separado chamado “Seedance 2 Fast”; não tratamos os nomes como equivalentes sem confirmação do provedor.
 - Referências multimodais: imagens, vídeos e áudio, com validação de formatos e limites.
 
 A disponibilidade efetiva depende da conta e do catálogo devolvido pela API Higgsfield. O nome no catálogo não garante acesso ou créditos.
