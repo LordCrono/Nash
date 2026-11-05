@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { getNextMissionStep, canAdvanceMission } from "../src/mission-sequencer.js";
+import { getNextMissionStep, canAdvanceMission, MAX_MISSION_STEPS, isMissionStepCountValid } from "../src/mission-sequencer.js";
 
 test("mission starts at the first unfinished step and never skips ahead", () => {
   const steps = [{ status: "verified" }, { status: "in_progress" }, { status: "not_started" }];
@@ -25,4 +25,13 @@ test("advancement requires verified evidence and completed predecessors", () => 
   assert.equal(canAdvanceMission(steps, 1, false), false);
   assert.equal(canAdvanceMission([{ status: "in_progress" }, { status: "in_progress" }], 1, true), false);
   assert.equal(canAdvanceMission(steps, 4, true), false);
+});
+
+test("execution and recovery share the same eight-step mission limit", () => {
+  assert.equal(MAX_MISSION_STEPS, 8);
+  assert.equal(isMissionStepCountValid(1), true);
+  assert.equal(isMissionStepCountValid(8), true);
+  assert.equal(isMissionStepCountValid(0), false);
+  assert.equal(isMissionStepCountValid(9), false);
+  assert.equal(isMissionStepCountValid(1.5), false);
 });
