@@ -268,6 +268,9 @@ export default {
           checkpointRecovery: false,
           autonomousPullRequest: "not_verified",
           productionDeployment: false,
+          forceDeltaMethodVersion: "1.0.0",
+          forceDeltaCycleConfigured: Boolean(env.AI && env.GITHUB_READ_TOKEN && env.GITHUB_EVOLUTION_TOKEN),
+          forceDeltaExternalCouncil: env.NASH_FORCE_DELTA_EXTERNAL_COUNCIL === "true",
         },
         memory: {
           durableObject: Boolean(env.NASH_MEMORY),
