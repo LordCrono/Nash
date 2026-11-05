@@ -4,7 +4,6 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="theme-color" content="#09090f">
-  <meta name="description" content="NASH — sua inteligência pessoal em evolução.">
   <title>NASH — Sua inteligência, sua evolução</title>
   <link rel="stylesheet" href="style.css">
 </head>
@@ -12,29 +11,51 @@
   <main class="app">
     <header class="topbar">
       <div class="brand">NASH<span>.</span></div>
-      <div class="status"><span class="status-dot"></span><span class="status-text">Iniciando sistema</span></div>
+      <div class="status">
+        <span class="status-dot"></span>
+        Sistema inicial
+      </div>
     </header>
+
     <section class="welcome">
       <div class="orb">N</div>
-      <p class="eyebrow">NASH CORE · VERSÃO 0.3</p>
+      <p class="eyebrow">NASH CORE · VERSÃO 0.1</p>
       <h1>Uma nova forma<br>de <span>evoluir.</span></h1>
-      <p class="description">Conhecimento, criatividade e tecnologia trabalhando juntos. Este é o começo.</p>
+      <p class="description">
+        Conhecimento, criatividade e tecnologia trabalhando juntos.
+        Este é o começo.
+      </p>
     </section>
+
     <section class="chat">
       <div class="chat-heading">
-        <span>CONVERSAS</span>
-        <button id="new-chat" class="new-chat" type="button">+ Nova conversa</button>
+        <span>CONVERSA</span>
+        <span class="version">NASH 0.1</span>
       </div>
-      <nav id="conversation-list" class="conversation-list" aria-label="Conversas salvas"></nav>
-      <div id="messages" class="messages" aria-live="polite" aria-relevant="additions"></div>
+
+      <div id="messages" class="messages">
+        <div class="message nash-message">
+          Olá! Sou o NASH. Minha interface está pronta para começar
+          a ganhar vida. O que vamos construir hoje?
+        </div>
+      </div>
+
       <form id="chat-form" class="input-area">
-        <input id="user-input" type="text" placeholder="Escreva sua mensagem..." autocomplete="off" maxlength="12000" required>
+        <input
+          id="user-input"
+          type="text"
+          placeholder="Escreva sua mensagem..."
+          autocomplete="off"
+          required
+        >
         <button type="submit" aria-label="Enviar">↑</button>
       </form>
-      <p class="notice">Preparando conexão com o motor de IA.</p>
+      <p class="notice">Interface experimental · IA ainda não conectada</p>
     </section>
-    <footer>FEITO PARA EVOLUIR. CONSTRUÍDO EM CONJUNTO.</footer>
+
+    <footer>FEITO PARA EVOLUIR. CONSTRUÍDO SEM LIMITES.</footer>
   </main>
   <script src="App.js" defer></script>
 </body>
 </html>
+
