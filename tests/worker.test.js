@@ -1303,7 +1303,7 @@ test("image generation reports provider errors without leaking provider details"
   assert.equal(response.status, 502);
   assert.match((await response.json()).error, /não foi possível gerar/i);
 });
-\n
+
 test("durable conversation archive appends, reads, limits and clears messages", async () => {
   const binding = memoryBinding();
   const stub = binding.get();
