@@ -3,6 +3,7 @@ import { buildComfyTxt2ImgWorkflow, getComfyHistory, submitComfyWorkflow } from 
 import { transcribeAsset, synthesizeSpeech, createRealtimeVoiceSession } from "./audio.js";
 import { listAssets, readAsset, removeAsset, putAsset, normalizeAssetName, normalizeAssetMime } from "./assets.js";
 import { googleToolStatus, searchGoogleGmail, searchGoogleDrive } from "./google-tools.js";
+import { buildForceDeltaPlan } from "./force-delta.js";
 
 const MAX_COMMAND_CHARS = 4000;
 
@@ -37,7 +38,12 @@ export function validateToolRequest(value) {
   const input = value.input || {};
   const maxInputBytes = value.toolId === "video.submit" ? 52000 : value.toolId === "mission.run" ? 16000 : 6000;
   if (JSON.stringify(input).length > maxInputBytes) return { valid: false, error: "Entrada acima do limite permitido para esta ferramenta." };
-  if (value.toolId === "core.plan") {
+  if (value.toolId === "delta.plan") {
+    if (typeof input.goal !== "string" || !input.goal.trim() || input.goal.length > MAX_COMMAND_CHARS ||
+        (input.mode !== undefined && !["auto", "direct", "reverse", "inverse"].includes(input.mode))) {
+      return { valid: false, error: "delta.plan exige goal com até 4.000 caracteres e um modo Delta válido." };
+    }
+  } else if (value.toolId === "core.plan") {
     if (typeof input.command !== "string" || !input.command.trim() || input.command.length > MAX_COMMAND_CHARS) {
       return { valid: false, error: "core.plan exige command com até 4.000 caracteres." };
     }
@@ -121,7 +127,8 @@ export async function dispatchTool(request, { env, buildNashPlan, probeComputePl
   try {
     let output;
     let dispatchStatus = "completed";
-    if (validation.toolId === "core.plan") output = buildNashPlan(validation.input.command, env);
+    if (validation.toolId === "delta.plan") output = buildForceDeltaPlan(validation.input);
+    else if (validation.toolId === "core.plan") output = buildNashPlan(validation.input.command, env);
     else if (validation.toolId === "compute.inspect") output = await probeComputePlan(env);
     else if (validation.toolId === "network.fetch") {
       output = await fetchAuthorizedNetwork(validation.input.url, env);
