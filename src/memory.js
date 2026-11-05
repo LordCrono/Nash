@@ -77,32 +77,77 @@ export class NashMemory {
           { role: "user", content: started.input },
         ];
         let response;
-        try {
-          if (!this.env.AI || typeof this.env.AI.run !== "function") throw new Error("Workers AI binding unavailable");
-          response = await this.env.AI.run("@cf/meta/llama-3.2-3b-instruct", { messages: taskMessages });
-        } catch (primaryError) {
-          const dailyQuota = /daily free allocation|neurons.*allocation|quota.*exceeded/i.test(String(primaryError?.message || primaryError || ""));
-          if (!dailyQuota || typeof this.env.OPENROUTER_API_KEY !== "string" || !this.env.OPENROUTER_API_KEY) throw primaryError;
-          const fallbackResponse = await fetch("https://openrouter.ai/api/v1/chat/completions", {
-            method: "POST",
-            headers: {
-              "content-type": "application/json",
-              authorization: "Bearer " + this.env.OPENROUTER_API_KEY,
-              "x-title": "NASH Personal AI",
-            },
-            body: JSON.stringify({
+        let primaryError = null;
+        if (this.env.AI && typeof this.env.AI.run === "function") {
+          try {
+            response = await this.env.AI.run("@cf/meta/llama-3.2-3b-instruct", { messages: taskMessages });
+          } catch (error) { primaryError = error; }
+        } else {
+          primaryError = new Error("Workers AI binding unavailable");
+        }
+        if (!response) {
+          const failureText = String(primaryError?.message || "Workers AI returned no result");
+          const canFailover = /daily free allocation|neurons.*allocation|quota.*exceeded|429|rate.?limit|temporarily unavailable|timeout|overloaded|5\d\d/i.test(failureText);
+          if (!canFailover) throw primaryError || new Error(failureText);
+          const fallbacks = [
+            {
+              name: "openrouter",
+              key: "OPENROUTER_API_KEY",
+              enabled: true,
+              endpoint: "https://openrouter.ai/api/v1/chat/completions",
               model: "openrouter/free",
-              messages: taskMessages,
-              max_tokens: 900,
-              stream: false,
-            }),
-            signal: AbortSignal.timeout(45000),
-          });
-          if (!fallbackResponse.ok) throw new Error("OpenRouter free fallback unavailable (HTTP " + fallbackResponse.status + ")");
-          const fallbackData = await fallbackResponse.json();
-          const fallbackText = fallbackData?.choices?.[0]?.message?.content;
-          if (typeof fallbackText !== "string" || !fallbackText.trim()) throw new Error("OpenRouter free fallback returned no text");
-          response = { response: fallbackText.trim(), provider: "openrouter", model: "openrouter/free" };
+              headers: key => ({ authorization: "Bearer " + key, "x-title": "NASH Personal AI" }),
+              parse: data => data?.choices?.[0]?.message?.content,
+            },
+            {
+              name: "gemini",
+              key: "GEMINI_API_KEY",
+              enabled: this.env.NASH_ALLOW_GEMINI_FALLBACK === "true",
+              endpoint: "https://generativelanguage.googleapis.com/v1beta/interactions",
+              model: this.env.NASH_GEMINI_MODEL || "gemini-3.8-flash",
+              headers: key => ({ "x-goog-api-key": key }),
+              parse: data => (data.steps || []).filter(step => step.type === "model_output")
+                .flatMap(step => step.content || []).filter(item => item.type === "text").map(item => item.text || "").join("\n"),
+            },
+            {
+              name: "groq",
+              key: "GROQ_API_KEY",
+              enabled: this.env.NASH_ALLOW_GROQ_FALLBACK === "true",
+              endpoint: "https://api.groq.com/openai/v1/chat/completions",
+              model: this.env.NASH_GROQ_MODEL || "openai/gpt-oss-20b",
+              headers: key => ({ authorization: "Bearer " + key }),
+              parse: data => data?.choices?.[0]?.message?.content,
+            },
+          ];
+          const failures = [];
+          for (const fallback of fallbacks) {
+            const key = this.env[fallback.key];
+            if (!fallback.enabled || typeof key !== "string" || !key.trim()) continue;
+            try {
+              const headers = { "content-type": "application/json", ...fallback.headers(key) };
+              const body = fallback.name === "gemini"
+                ? { model: fallback.model, system_instruction: taskMessages[0].content, input: taskMessages[1].content, store: false, generation_config: { max_output_tokens: 900 } }
+                : { model: fallback.model, messages: taskMessages, ...(fallback.name === "groq" ? { max_completion_tokens: 900 } : { max_tokens: 900 }), stream: false };
+              const fallbackResponse = await fetch(fallback.endpoint, {
+                method: "POST", headers, body: JSON.stringify(body), signal: AbortSignal.timeout(45000),
+              });
+              if (!fallbackResponse.ok) {
+                failures.push(fallback.name + " HTTP " + fallbackResponse.status);
+                continue;
+              }
+              const fallbackData = await fallbackResponse.json();
+              const fallbackText = fallback.parse(fallbackData);
+              if (typeof fallbackText !== "string" || !fallbackText.trim()) {
+                failures.push(fallback.name + " returned no text");
+                continue;
+              }
+              response = { response: fallbackText.trim(), provider: fallback.name, model: fallback.model };
+              break;
+            } catch (fallbackError) {
+              failures.push(fallback.name + " " + String(fallbackError?.message || fallbackError).slice(0, 120));
+            }
+          }
+          if (!response) throw new Error("No authorized inference fallback is available. Primary: " + failureText + (failures.length ? "; fallback attempts: " + failures.join("; ") : ""));
         }
         const generated = typeof response?.response === "string" ? response.response.trim() : "";
         if (!generated) throw new Error("Workers AI returned no text result");
@@ -142,7 +187,7 @@ export class NashMemory {
         if (!currentJob || currentJob.status !== "running") return null;
         const attempts = (currentJob.attempts || 0) + 1;
         const safeError = redactSecrets(String(error?.message || error || "Falha desconhecida no executor.")).slice(0, 320);
-        const quotaBlocked = /daily free allocation|neurons.*allocation|quota.*exceeded|cota diária/i.test(safeError);
+        const quotaBlocked = /daily free allocation|neurons.*allocation|quota.*exceeded|cota diária|no authorized inference fallback|429|rate.?limit/i.test(safeError);
         const retry = !quotaBlocked && attempts < 3;
         const jobs = record.jobs.map(item => item.id === job.id ? {
           ...item,
@@ -150,7 +195,7 @@ export class NashMemory {
           attempts,
           leaseUntil: null,
           error: quotaBlocked
-            ? "Bloqueado por cota do provedor: " + safeError
+            ? "Bloqueado por cota ou ausência de motor alternativo: " + safeError
             : retry
               ? "Falha temporária no executor: " + safeError
               : "Executor indisponível após três tentativas: " + safeError,
