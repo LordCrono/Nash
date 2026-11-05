@@ -8,6 +8,7 @@ on:
       - feat/deepseek-provider
       - feat/nash-oidc-evolution
       - feat/nash-multi-model-council
+      - feat/nash-agent-tool-loop
       - feat/nash-interface-capability-table-v1
       - feat/nash-comfyui-higgsfield-bridge-v1
       - feat/nash-comfyui-higgsfield-final-v1
@@ -25,6 +26,8 @@ on:
       - feat/nash-actions-evolver
       - feat/nash-oidc-evolution
       - feat/nash-multi-model-council
+      - feat/nash-authorized-network-layer-v2
+      - feat/nash-agent-tool-loop
       - feat/nash-interface-capability-table-v1
       - integration/nash-iphone-test-v1
   workflow_dispatch:
