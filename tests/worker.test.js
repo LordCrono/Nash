@@ -2232,3 +2232,40 @@ test("chat automatically falls back to the free OpenRouter route when Workers AI
     globalThis.fetch = originalFetch;
   }
 });
+
+
+
+test("durable task runner falls back to the free OpenRouter route after Workers AI daily quota exhaustion", async () => {
+  const ai = { async run() {
+    throw new Error("4006: you have used up your daily free allocation of 10,000 neurons");
+  } };
+  const binding = memoryBinding("", { AI: ai });
+  const taskEnv = { ...env, AI: ai, OPENROUTER_API_KEY: "test-openrouter-key", NASH_MEMORY: binding };
+  const originalFetch = globalThis.fetch;
+  let call;
+  globalThis.fetch = async (url, init) => {
+    call = { url: String(url), headers: init.headers, body: JSON.parse(init.body) };
+    return new Response(JSON.stringify({
+      choices: [{ message: { content: "Plano executado pelo motor alternativo do NASH." } }],
+    }), { status: 200, headers: { "content-type": "application/json" } });
+  };
+  try {
+    const cookie = await login(taskEnv);
+    const created = await worker.fetch(req("/api/jobs", {
+      method: "POST",
+      headers: { origin: "https://nash.example", cookie, "content-type": "application/json" },
+      body: JSON.stringify({ expectedVersion: 0, task: { title: "Fallback test", input: "Prepare a safe task plan." } }),
+    }), taskEnv);
+    assert.equal(created.status, 200);
+    await binding.alarm();
+    const response = await worker.fetch(req("/api/jobs", { headers: { cookie } }), taskEnv);
+    const data = await response.json();
+    assert.equal(data.jobs[0].status, "completed");
+    assert.equal(data.jobs[0].result, "Plano executado pelo motor alternativo do NASH.");
+    assert.equal(call.url, "https://openrouter.ai/api/v1/chat/completions");
+    assert.equal(call.body.model, "openrouter/free");
+    assert.equal(call.headers.authorization, "Bearer test-openrouter-key");
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
