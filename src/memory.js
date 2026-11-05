@@ -116,13 +116,19 @@ export class NashMemory {
         const currentJob = record.jobs.find(item => item.id === job.id);
         if (!currentJob || currentJob.status !== "running") return null;
         const attempts = (currentJob.attempts || 0) + 1;
-        const retry = attempts < 3;
+        const safeError = redactSecrets(String(error?.message || error || "Falha desconhecida no executor.")).slice(0, 320);
+        const quotaBlocked = /daily free allocation|neurons.*allocation|quota.*exceeded|cota diária/i.test(safeError);
+        const retry = !quotaBlocked && attempts < 3;
         const jobs = record.jobs.map(item => item.id === job.id ? {
           ...item,
           status: retry ? "retrying" : "failed",
           attempts,
           leaseUntil: null,
-          error: retry ? "Falha temporária no executor; nova tentativa agendada." : "Executor indisponível após três tentativas.",
+          error: quotaBlocked
+            ? "Bloqueado por cota do provedor: " + safeError
+            : retry
+              ? "Falha temporária no executor: " + safeError
+              : "Executor indisponível após três tentativas: " + safeError,
           checkpoint: currentJob.checkpoint?.stage === "result_ready" ? currentJob.checkpoint : { stage: retry ? "retry_scheduled" : "failed", attempts, failedAt: new Date().toISOString() },
           updatedAt: new Date().toISOString(),
         } : item);
