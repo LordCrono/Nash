@@ -391,7 +391,7 @@ async function runNashAgent(messages, env, systemPrompt, provider, options = {})
     return { ...loopResult, ...(sources.length ? { sources } : {}), ...(observedAgents.length ? { agents: observedAgents.slice(0, 21) } : {}) };
   } catch (error) {
     const rawMessage = String(error?.message || "Falha no ciclo de ferramentas");
-    const quotaFailure = /daily free allocation|neurons.*allocation|quota|rate.?limit|429/i.test(rawMessage);
+    const quotaFailure = /daily free allocation|neurons.*allocation|quota|cota diária gratuita|rate.?limit|429/i.test(rawMessage);
     const message = (quotaFailure ? rawMessage : redactSecrets(rawMessage)).slice(0, 180);
     return { error: "O ciclo autônomo não conseguiu concluir esta solicitação.", diagnostic: message, status: quotaFailure ? 429 : error?.status === 503 ? 503 : 502 };
   }
@@ -1857,7 +1857,7 @@ export default {
         const result = env.AI && typeof env.AI.run === "function"
           ? await runNashAgent(messages, env, systemPrompt, "swarm", { googleSearch, selectedAgents: selectedSwarmAgents, maxSteps: 2 })
           : await runNashSwarm(messages, env, systemPrompt, googleSearch, selectedSwarmAgents);
-        if (result.error) return json({ error: result.error, ...(result.agents ? { agents: result.agents } : {}) }, result.status || 502);
+        if (result.error) return json({ error: result.diagnostic || result.error, ...(result.agents ? { agents: result.agents } : {}) }, result.status || 502);
         const conversationArchive = await archiveConversationTurn(env, messages.at(-1).content, result.answer);
         return json({
           reply: result.answer, model: result.model, provider, ...(result.agents ? { agents: result.agents } : {}),
