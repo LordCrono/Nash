@@ -2,13 +2,47 @@ const REPOSITORY = "LordCrono/Nash";
 const DEFAULT_REF = "feat/nash-multi-model-council";
 const MODEL = "@cf/meta/llama-3.2-3b-instruct";
 const FILES = [
-  "NASH_MEMORY.md", "docs/33_CAPABILITIES_LIVE_AUDIT.md", "src/index.js", "src/mcp.js", "src/mcp-auth.js", "src/evolver.js", "src/memory.js", "src/control-plane.js",
-  "public/App.js", "public/index.html", "public/style.css", "public/manifest.webmanifest", "public/sw.js",
-  "wrangler.jsonc", "package.json", "tests/worker.test.js", "tests/mcp.test.js", "tests/pwa.test.js",
-  ".github/workflows/nash-preview.yml",
+  "src/index.js", "src/agent-orchestrator.js", "src/force-delta.js", "src/capability-catalog.js",
+  "src/tool-runtime.js", "src/tool-registry.js", "src/network.js", "src/memory.js",
+  "src/evolver.js", "src/inference.js", "tests/agent-integration.test.js", "tests/force-delta.test.js",
+  "tests/agent-orchestrator.test.js", "tests/worker.test.js", "src/control-plane.js", "src/mcp.js", "src/mcp-auth.js",
+  "package.json", "wrangler.jsonc", "docs/33_CAPABILITIES_LIVE_AUDIT.md", "NASH_MEMORY.md",
+  "public/App.js", "public/style.css", ".github/workflows/nash-agent-tool-loop.yml",
 ];
 const MAX_FILE_CHARS = 9000;
 const MAX_TOTAL_CHARS = 26000;
+
+const STUDY_ANCHORS = {
+  "src/index.js": ["async function runNashAgent", "/api/chat"],
+  "src/agent-orchestrator.js": ["export async function runAgentToolLoop"],
+  "src/force-delta.js": ["export function buildForceDeltaPlan", "export function evaluateForceDeltaEvidence"],
+  "src/capability-catalog.js": ["export function buildNashCapabilityPrompt"],
+  "src/tool-runtime.js": ["export function validateToolRequest", "export async function dispatchTool"],
+  "src/tool-registry.js": ["export function buildToolRegistry"],
+  "src/network.js": ["export async function fetchAuthorizedNetwork"],
+  "src/memory.js": ["async fetch(request)", "if (isToolRuns)"],
+  "src/evolver.js": ["export async function inspectRepository", "export async function proposeRepositoryChange"],
+  "src/inference.js": ["export async function callExternalProvider"],
+  "tests/agent-integration.test.js": ["test(\"chat autonomously", "test(\"chat can select"],
+  "tests/force-delta.test.js": ["test(\"Force Delta builds", "test(\"Force Delta never"],
+};
+
+function buildStudyExcerpt(path, content) {
+  const anchors = STUDY_ANCHORS[path] || [];
+  if (!anchors.length) return content.slice(0, 1800);
+  const sections = [];
+  const intro = content.slice(0, 240);
+  if (intro.trim()) sections.push(intro);
+  const perAnchor = Math.floor(1700 / anchors.length);
+  for (const anchor of anchors) {
+    const index = content.indexOf(anchor);
+    if (index < 0) continue;
+    const start = Math.max(0, index - 180);
+    const end = Math.min(content.length, index + perAnchor - 180);
+    sections.push(content.slice(start, end));
+  }
+  return sections.join("\n...\n").slice(0, 2000);
+}
 
 function decodeBase64Utf8(value) {
   const binary = atob(value.replace(/\n/g, ""));
@@ -126,9 +160,9 @@ export async function inspectRepository(env, focus) {
         console.error("NASH Study Engine could not load prior journal entries:", error);
       }
     }
-    let remaining = 16000;
+    let remaining = 24000;
     const snapshot = files.map(file => {
-      const content = file.content.slice(0, remaining);
+      const content = buildStudyExcerpt(file.path, file.content).slice(0, remaining);
       remaining -= content.length;
       return "===== " + file.path + " =====\n" + content;
     }).join("\n\n");
