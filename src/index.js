@@ -88,7 +88,7 @@ const SECURITY_HEADERS = {
   "x-content-type-options": "nosniff",
   "referrer-policy": "no-referrer",
   "permissions-policy": "camera=(), microphone=(self), geolocation=()",
-  "content-security-policy": "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; script-src 'self'; style-src 'self'; connect-src 'self'",
+  "content-security-policy": "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'",
 };
 
 function json(data, status = 200, headers = {}) {
@@ -252,7 +252,7 @@ export default {
           googleOAuth: false,
           colabRuntime: false,
           comfyui: false,
-          imageGeneration: false,
+          imageGeneration: Boolean(env.AI),
           videoGeneration: false,
         },
         voice: {
@@ -275,6 +275,39 @@ export default {
         },
         generatedAt: new Date().toISOString(),
       });
+    }
+
+    if (url.pathname === "/api/images/generate") {
+      if (request.method !== "POST") return json({ error: "Método não permitido." }, 405);
+      if (!configured(env)) return json({ error: "Autenticação ainda não está configurada neste ambiente." }, 503);
+      if (!(await validSession(request, env.NASH_SESSION_SECRET))) return json({ error: "Sessão expirada. Entre novamente." }, 401);
+      if (!sameOrigin(request, url)) return json({ error: "Origem não autorizada." }, 403);
+      if (!env.AI || typeof env.AI.run !== "function") return json({ error: "Workers AI não está disponível neste ambiente." }, 503);
+      if (!env.LOGIN_RATE_LIMITER) return json({ error: "O controle de frequência não está configurado." }, 503);
+      const clientIp = request.headers.get("CF-Connecting-IP") || "unknown";
+      const limit = await env.LOGIN_RATE_LIMITER.limit({ key: "nash-images:" + clientIp });
+      if (!limit.success) return json({ error: "Limite de geração atingido. Aguarde um minuto antes de tentar novamente." }, 429);
+      const parsed = await readJson(request, 6000);
+      if (parsed.response) return parsed.response;
+      const prompt = typeof parsed.value?.prompt === "string" ? parsed.value.prompt.trim() : "";
+      if (!prompt || prompt.length > 2048 || redactSecrets(prompt) !== prompt) {
+        return json({ error: "Descreva a imagem em até 2.048 caracteres e não inclua credenciais." }, 400);
+      }
+      try {
+        const generated = await env.AI.run("@cf/black-forest-labs/flux-1-schnell", { prompt, steps: 4 });
+        if (typeof generated?.image !== "string" || !generated.image ||
+            generated.image.length > 12000000 || !/^[A-Za-z0-9+/]+={0,2}$/.test(generated.image)) {
+          throw new Error("Image model returned an invalid image payload");
+        }
+        return json({
+          model: "@cf/black-forest-labs/flux-1-schnell",
+          mimeType: "image/jpeg",
+          dataUri: "data:image/jpeg;base64," + generated.image,
+        });
+      } catch (error) {
+        console.error("NASH image generation failed:", error);
+        return json({ error: "Não foi possível gerar a imagem agora. Verifique a disponibilidade e a cota do Workers AI." }, 502);
+      }
     }
 
     if (url.pathname === "/api/jobs") {
