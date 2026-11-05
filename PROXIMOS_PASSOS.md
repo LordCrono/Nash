@@ -28,13 +28,13 @@
 
 ## Auditoria honesta das 79 capacidades
 
-- **44/79** com código e testes automatizados associados: `implemented_awaiting_runtime_validation`.
+- **45/79** com código e testes automatizados associados: `implemented_awaiting_runtime_validation`.
 - **25/79** com implementação parcial: `in_development`.
-- **10/79** ainda sem evidência suficiente: `needs_audit`.
+- **9/79** ainda sem evidência suficiente: `needs_audit`.
 - **0/79** marcadas como runtime totalmente validado no catálogo. O smoke test do Preview valida apenas os fluxos que executa explicitamente.
 
 Os 10 IDs que ainda exigem auditoria/implementação são:
-- `memory-autonomy.11` — agendamento recorrente.
+
 - `memory-autonomy.12` — notificações e alertas persistentes.
 - `development.11` — execução sandbox.
 - `compute.03` — integração operacional com Google Colab.
@@ -64,3 +64,14 @@ Os 10 IDs que ainda exigem auditoria/implementação são:
 - O assistente não continua executando em segundo plano depois que a sessão de trabalho termina; retomar a partir deste checkpoint.
 
 Última revisão: 05/11/2026.
+
+
+## Atualização de 05/11/2026 — Agendamento recorrente
+
+- Implementação adicionada na branch `feat/nash-recurring-scheduler-v1`, derivada da linha do PR #48.
+- Endpoint autenticado `/api/schedules` e ferramenta de agente `schedules.manage`.
+- Agendamentos persistidos no Durable Object; alarmes inserem ocorrências na fila durável existente.
+- Limites: 15 minutos–30 dias por intervalo, 25 agendas ativas, 50 tarefas na fila.
+- A capacidade `memory-autonomy.11` tem código e testes associados; runtime Preview ainda não foi validado.
+- Notificações persistentes continuam pendentes e não fazem parte desta entrega.
+- O PR desta implementação deverá permanecer Draft até CI e Preview confirmarem os fluxos.
