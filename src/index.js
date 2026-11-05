@@ -1,4 +1,4 @@
-import { networkConfiguration } from "./network.js";
+import { fetchAuthorizedNetwork, networkConfiguration } from "./network.js";
 import { buildToolRegistry } from "./tool-registry.js";
 import { buildNashArsenal } from "./arsenal.js";
 import { dispatchTool } from "./tool-runtime.js";
@@ -1549,6 +1549,19 @@ export default {
       const classified = classifyCommand(parsed.value?.command);
       if (classified.intent === "invalid") return json({ error: "Escreva um comando de até 4.000 caracteres." }, 400);
       commandIntent = classified.intent;
+      if (commandIntent === "network_fetch") {
+        const match = classified.command.match(/https?:\\/\\/[^\\s<>"']+/i);
+        const targetUrl = match?.[0]?.replace(/[),.;!?]+$/g, "");
+        if (!targetUrl) return json({ intent: commandIntent, status: "needs_details", reply: "Envie o endereço HTTPS completo que devo consultar." });
+        const result = await fetchAuthorizedNetwork(targetUrl, env);
+        if (result.error) return json({ intent: commandIntent, status: "blocked_external", error: result.error }, result.status || 502);
+        return json({
+          intent: commandIntent,
+          status: "completed",
+          reply: "Consulta de rede concluída. Conteúdo retornado pelo destino autorizado:\\n\\n" + result.body,
+          source: { url: result.url, scope: result.scope, contentType: result.contentType },
+        });
+      }
       if (commandIntent === "image_generation") {
         const capability = getCommandCapability(commandIntent, env);
         if (!capability.available) return json({ error: "Geração de imagens indisponível neste ambiente." }, 503);
