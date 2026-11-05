@@ -42,7 +42,7 @@ export async function onRequestPost({ request, env }) {
   }
 
   try {
-    const model = env.NASH_MODEL || "@cf/meta/llama-3.1-8b-instruct";
+    const model = env.NASH_MODEL || "@cf/meta/llama-3.1-8b-instruct-fast";
     const result = await env.AI.run(model, {
       messages: [
         {
