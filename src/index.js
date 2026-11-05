@@ -1565,8 +1565,15 @@ export default {
       const conversationArchive = await archiveConversationTurn(env, messages.at(-1).content, answer);
       return json({ reply: answer, model: MODEL, provider, memory: memoryContext.status, conversationArchive, ...(commandMode ? { intent: commandIntent, status: "completed" } : {}) });
     } catch (error) {
-      console.error("NASH AI request failed:", provider, error);
-      return json({ error: "Não foi possível obter uma resposta da IA agora. Verifique a configuração e tente novamente." }, 502);
+      const diagnostic = redactSecrets(String(error?.message || "Falha desconhecida no provedor de IA")).slice(0, 300);
+      console.error("NASH AI request failed:", provider, diagnostic);
+      const quotaExhausted = /daily free allocation|neurons.*allocation|quota.*exceeded/i.test(diagnostic);
+      return json({
+        error: quotaExhausted
+          ? "A cota diária gratuita do Cloudflare Workers AI foi atingida. Aguarde a renovação da cota ou conecte outro provedor autorizado."
+          : "Não foi possível obter uma resposta da IA agora. Verifique a configuração e tente novamente.",
+        ...(diagnostic ? { diagnostic } : {}),
+      }, 502);
     }
   },
 };
