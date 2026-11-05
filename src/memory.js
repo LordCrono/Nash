@@ -195,7 +195,7 @@ export class NashMemory {
           attempts,
           leaseUntil: null,
           error: quotaBlocked
-            ? "Bloqueado por cota ou ausência de motor alternativo: " + safeError
+            ? "Bloqueado por cota do provedor ou ausência de motor alternativo: " + safeError
             : retry
               ? "Falha temporária no executor: " + safeError
               : "Executor indisponível após três tentativas: " + safeError,
