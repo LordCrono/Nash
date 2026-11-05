@@ -90,6 +90,104 @@ document.addEventListener("DOMContentLoaded", () => {
       if (voiceStatus) voiceStatus.textContent = "Não foi possível iniciar o microfone. Verifique a permissão e tente novamente.";
     }
   });
+  let realtimePeer = null, realtimeStream = null, realtimeChannel = null, realtimeAudio = null;
+  let liveAssistantNode = null, liveAssistantText = "";
+  function stopRealtimeVoice() {
+    if (realtimeChannel) { try { realtimeChannel.close(); } catch {} realtimeChannel = null; }
+    if (realtimePeer) { try { realtimePeer.close(); } catch {} realtimePeer = null; }
+    if (realtimeStream) { for (const track of realtimeStream.getTracks()) track.stop(); realtimeStream = null; }
+    if (realtimeAudio) { realtimeAudio.srcObject = null; realtimeAudio.remove(); realtimeAudio = null; }
+    const start = byId("realtime-start"), stop = byId("realtime-stop");
+    if (start) start.hidden = false;
+    if (stop) stop.hidden = true;
+    if (voiceStatus) voiceStatus.textContent = "Conversa em tempo real encerrada.";
+  }
+  const realtimeStart = byId("realtime-start");
+  const realtimeStop = byId("realtime-stop");
+  if (realtimeStop) realtimeStop.addEventListener("click", stopRealtimeVoice);
+  if (realtimeStart) realtimeStart.addEventListener("click", async () => {
+    if (!navigator.mediaDevices?.getUserMedia || !window.RTCPeerConnection) {
+      if (voiceStatus) voiceStatus.textContent = "Este navegador não oferece WebRTC com microfone. Use o comando por voz convencional.";
+      return;
+    }
+    realtimeStart.disabled = true;
+    if (voiceStatus) voiceStatus.textContent = "Solicitando uma sessão segura de voz ao NASH...";
+    try {
+      const tokenResponse = await fetch("/api/voice/realtime-token", {
+        method: "POST", credentials: "same-origin",
+      });
+      const tokenData = await tokenResponse.json();
+      if (tokenResponse.status === 401) { showLogin("Sua sessão expirou. Entre novamente."); return; }
+      if (!tokenResponse.ok) throw new Error(tokenData.error || "Não foi possível preparar a sessão Realtime.");
+      realtimeStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      realtimePeer = new RTCPeerConnection();
+      realtimeAudio = document.createElement("audio");
+      realtimeAudio.autoplay = true;
+      realtimeAudio.playsInline = true;
+      realtimeAudio.hidden = true;
+      document.body.append(realtimeAudio);
+      realtimePeer.ontrack = event => {
+        realtimeAudio.srcObject = event.streams[0];
+        realtimeAudio.play().catch(() => {});
+      };
+      for (const track of realtimeStream.getTracks()) realtimePeer.addTrack(track, realtimeStream);
+      realtimeChannel = realtimePeer.createDataChannel("oai-events");
+      realtimeChannel.onopen = () => {
+        realtimeStart.hidden = true;
+        realtimeStop.hidden = false;
+        if (voiceStatus) voiceStatus.textContent = "NASH está conectado por voz em tempo real. Pode falar.";
+      };
+      realtimeChannel.onmessage = event => {
+        let payload;
+        try { payload = JSON.parse(event.data); } catch { return; }
+        if (payload.type === "conversation.item.input_audio_transcription.completed" && payload.transcript) {
+          history.push({ role: "user", content: payload.transcript });
+          addMessage(payload.transcript, "user");
+          liveAssistantNode = null;
+          liveAssistantText = "";
+        } else if (payload.type === "response.output_audio_transcript.delta" || payload.type === "response.output_text.delta") {
+          if (!liveAssistantNode) {
+            liveAssistantNode = addMessage("", "assistant");
+            liveAssistantText = "";
+          }
+          liveAssistantText += payload.delta || "";
+          liveAssistantNode.textContent = liveAssistantText;
+        } else if (payload.type === "response.done") {
+          if (liveAssistantText.trim()) history.push({ role: "assistant", content: liveAssistantText.trim() });
+          liveAssistantNode = null;
+          liveAssistantText = "";
+        } else if (payload.type === "error") {
+          if (voiceStatus) voiceStatus.textContent = "Erro na conversa ao vivo: " + (payload.error?.message || "falha no provedor");
+        }
+      };
+      const offer = await realtimePeer.createOffer();
+      await realtimePeer.setLocalDescription(offer);
+      if (realtimePeer.iceGatheringState !== "complete") {
+        await new Promise(resolve => {
+          const done = () => {
+            if (realtimePeer?.iceGatheringState === "complete") {
+              realtimePeer.removeEventListener("icegatheringstatechange", done);
+              resolve();
+            }
+          };
+          realtimePeer.addEventListener("icegatheringstatechange", done);
+          done();
+        });
+      }
+      const answer = await fetch("https://api.openai.com/v1/realtime/calls", {
+        method: "POST",
+        headers: { authorization: "Bearer " + tokenData.clientSecret, "content-type": "application/sdp" },
+        body: realtimePeer.localDescription.sdp,
+      });
+      if (!answer.ok) throw new Error("A API Realtime recusou a conexão WebRTC.");
+      await realtimePeer.setRemoteDescription({ type: "answer", sdp: await answer.text() });
+    } catch (error) {
+      stopRealtimeVoice();
+      if (voiceStatus) voiceStatus.textContent = error.message || "Não foi possível iniciar a conversa em tempo real.";
+    } finally { realtimeStart.disabled = false; }
+  });
+  window.addEventListener("pagehide", stopRealtimeVoice);
+
   const installHint = byId("install-hint");
   const installCopy = byId("install-copy");
   const installButton = byId("install-app");
@@ -858,7 +956,7 @@ document.addEventListener("DOMContentLoaded", () => {
   });
   if (logout) logout.addEventListener("click", async () => {
     try { await fetch("/api/logout", { method: "POST", credentials: "same-origin" }); }
-    finally { if (recognition) recognition.stop(); if ("speechSynthesis" in window) window.speechSynthesis.cancel(); history.length = 0; messages.replaceChildren(); if (memoryEditor) memoryEditor.value = ""; memoryReady = false; showLogin("Sessão encerrada."); }
+    finally { stopRealtimeVoice(); if (recognition) recognition.stop(); if ("speechSynthesis" in window) window.speechSynthesis.cancel(); history.length = 0; messages.replaceChildren(); if (memoryEditor) memoryEditor.value = ""; memoryReady = false; showLogin("Sessão encerrada."); }
   });
   form.addEventListener("submit", async event => {
     event.preventDefault(); const message = input.value.trim(); if (!message) return input.focus();
