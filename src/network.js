@@ -123,7 +123,8 @@ export async function fetchAuthorizedNetwork(rawUrl, env = {}) {
 export function networkConfiguration(env = {}) {
   const publicHosts = [...hostList(env.NASH_NETWORK_ALLOWED_HOSTS)];
   const privateHosts = [...hostList(env.NASH_PRIVATE_NETWORK_ALLOWED_HOSTS)];
-  const privateBinding = env.NASH_PRIVATE_SERVICE ? "vpc-service" : env.NASH_PRIVATE_NETWORK ? "vpc-network" : null;\n  const privateReady = Boolean(privateBinding && typeof (env.NASH_PRIVATE_SERVICE || env.NASH_PRIVATE_NETWORK).fetch === "function" && privateHosts.length);
+  const privateBinding = env.NASH_PRIVATE_SERVICE ? "vpc-service" : env.NASH_PRIVATE_NETWORK ? "vpc-network" : null;
+  const privateReady = Boolean(privateBinding && typeof (env.NASH_PRIVATE_SERVICE || env.NASH_PRIVATE_NETWORK).fetch === "function" && privateHosts.length);
   return {
     public: { configured: publicHosts.length > 0, allowedHosts: publicHosts },
     private: { configured: privateReady, binding: privateReady ? privateBinding : null, allowedHosts: privateReady ? privateHosts : [] },
