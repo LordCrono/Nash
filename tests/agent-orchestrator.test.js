@@ -14,6 +14,10 @@ test("parses strict final and tool decisions, including fenced JSON", () => {
 
 test("allows only explicitly safe autonomous tools and validates their contracts", () => {
   assert.ok(AUTONOMOUS_TOOL_ALLOWLIST.has("network.fetch"));
+  assert.ok(AUTONOMOUS_TOOL_ALLOWLIST.has("delta.plan"));
+  assert.ok(AUTONOMOUS_TOOL_ALLOWLIST.has("delta.audit"));
+  assert.equal(validateAgentToolDecision({ action: "tool", toolId: "delta.plan", input: { mode: "inverse", objective: "Planejar o NASH" } }).valid, true);
+  assert.equal(validateAgentToolDecision({ action: "tool", toolId: "delta.audit", input: { focus: "Auditar o fluxo de ferramentas" } }).valid, true);
   assert.equal(validateAgentToolDecision({ action: "tool", toolId: "compute.inspect", input: {} }).valid, true);
   assert.equal(validateAgentToolDecision({ action: "tool", toolId: "library.delete", input: { assetId: "00000000-0000-4000-8000-000000000000", confirmed: true } }).valid, false);
   assert.equal(validateAgentToolDecision({ action: "tool", toolId: "mission.run", input: { steps: [] } }).valid, false);
