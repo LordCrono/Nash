@@ -49,10 +49,47 @@ test("service worker never caches API, MCP, or OAuth traffic", async () => {
 test("PWA shell cache is versioned so a fresh install receives the updated app shell", async () => {
   const sw = await read("../public/sw.js");
   const html = await read("../public/index.html");
-  assert.match(sw, /nash-shell-v13/);
+  assert.match(sw, /nash-shell-v14/);
   assert.ok(html.includes("Olá! Eu sou o <span>NASH.</span>"));
   assert.match(html, /Mais opções e ferramentas/);
   assert.match(html, /data-chat-prompt/);
   assert.match(html, /image-studio-panel/);
   assert.match(html, /text-size-toggle/);
+});
+
+
+test("every visible action control is wired to a real handler", async () => {
+  const html = await read("../public/index.html");
+  const app = await read("../public/App.js");
+  const requiredBindings = [
+    /text-size-toggle[\s\S]{0,180}addEventListener\("click"/,
+    /installButton\.addEventListener\("click"/,
+    /capability-refresh[\s\S]{0,180}addEventListener\("click"/,
+    /taskRefresh\.addEventListener\("click"/,
+    /taskForm\.addEventListener\("submit"/,
+    /memoryLoad\.addEventListener\("click"/,
+    /memorySave\.addEventListener\("click"/,
+    /memoryClear\.addEventListener\("click"/,
+    /inspectButton\.addEventListener\("click"/,
+    /previewButton\.addEventListener\("click"/,
+    /executeButton\.addEventListener\("click"/,
+    /proposeButton\.addEventListener\("click"/,
+    /applyButton\.addEventListener\("click"/,
+    /refreshStudyJournal\.addEventListener\("click"/,
+    /voiceToggleButton\.addEventListener\("click"/,
+    /voiceInputButton\.addEventListener\("click"/,
+    /imageForm\.addEventListener\("submit"/,
+    /form\.addEventListener\("submit"/,
+    /logout\.addEventListener\("click"/,
+    /data-chat-prompt[\s\S]{0,220}addEventListener\("click"/,
+    /data-image-prompt[\s\S]{0,220}addEventListener\("click"/
+  ];
+  for (const binding of requiredBindings) assert.match(app, binding, "missing UI action handler: " + binding);
+  for (const id of ["text-size-toggle", "install-app", "capability-refresh", "task-refresh", "task-submit",
+    "memory-load", "memory-save", "memory-clear", "evolver-inspect", "preview-deploy",
+    "evolver-execute", "evolver-propose", "evolver-apply", "study-journal-refresh",
+    "voice-input", "voice-toggle", "image-generate", "logout-button"]) {
+    assert.ok(html.includes('id="' + id + '"'), "missing expected control: " + id);
+  }
+  assert.match(app, /task-cancel[\s\S]{0,400}addEventListener\("click"/, "dynamic task cancellation must be actionable");
 });
