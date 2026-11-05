@@ -74,16 +74,16 @@ export function validateToolRequest(value) {
     if (typeof input.promptId !== "string" || !/^[a-f0-9-]{16,80}$/i.test(input.promptId) || !isRecord(input.file)) return { valid: false, error: "video.retrieve exige promptId e metadados do arquivo." };
   } else if (value.toolId === "library.upload") {
     if (!normalizeAssetName(input.name) || !normalizeAssetMime(input.mimeType)) return { valid: false, error: "library.upload exige nome e tipo de arquivo permitidos." };
-  } else if (value.toolId === "library.writeText") {
+  } else if (value.toolId === "library.writetext") {
     if (Object.keys(input).some(key => !["name", "mimeType", "content"].includes(key)) ||
         !normalizeAssetName(input.name) || !["text/plain", "text/markdown", "text/csv", "application/json"].includes(String(input.mimeType || "").split(";")[0].trim().toLowerCase()) ||
         typeof input.content !== "string" || !input.content.trim() || new TextEncoder().encode(input.content).byteLength > 4000) {
-      return { valid: false, error: "library.writeText exige nome, MIME de texto permitido e conteúdo UTF-8 de até 4 KB." };
+      return { valid: false, error: "library.writetext exige nome, MIME de texto permitido e conteúdo UTF-8 de até 4 KB." };
     }
-  } else if (value.toolId === "library.readText") {
+  } else if (value.toolId === "library.readtext") {
     if (Object.keys(input).some(key => key !== "assetId") || typeof input.assetId !== "string" ||
         !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(input.assetId)) {
-      return { valid: false, error: "library.readText exige o ID válido de um documento." };
+      return { valid: false, error: "library.readtext exige o ID válido de um documento." };
     }
   } else if (value.toolId === "library.list") {
     if (input.cursor !== undefined && (typeof input.cursor !== "string" || input.cursor.length > 512)) return { valid: false, error: "Cursor da biblioteca inválido." };
@@ -113,7 +113,7 @@ export function validateToolRequest(value) {
     } else return { valid: false, error: "Ação tasks.manage inválida. Use create, list, cancel ou retry." };
   } else if (value.toolId === "mission.run") {
     if (Object.keys(input).some(key => key !== "steps") || !Array.isArray(input.steps) || input.steps.length < 1 || input.steps.length > 8 || input.steps.some(step => !isRecord(step) || typeof step.toolId !== "string" || !isRecord(step.input || {}))) return { valid: false, error: "mission.run exige de 1 a 8 etapas válidas." };
-    const allowed = new Set(["network.fetch", "core.plan", "delta.plan", "delta.audit", "compute.inspect", "image.generate", "comfyui.generate", "comfyui.status", "voice.realtime", "audio.transcribe", "audio.synthesize", "video.submit", "video.status", "video.retrieve", "library.list", "library.read", "library.writeText", "library.readText", "google.status", "google.gmail.search", "google.drive.search"]);
+    const allowed = new Set(["network.fetch", "core.plan", "delta.plan", "delta.audit", "compute.inspect", "image.generate", "comfyui.generate", "comfyui.status", "voice.realtime", "audio.transcribe", "audio.synthesize", "video.submit", "video.status", "video.retrieve", "library.list", "library.read", "library.writetext", "library.readtext", "google.status", "google.gmail.search", "google.drive.search"]);
     if (input.steps.some(step => !allowed.has(step.toolId))) return { valid: false, error: "A missão contém uma ferramenta não permitida ou ainda não conectada." };
   } else if (value.toolId === "mission.resume") {
     if (Object.keys(input).some(key => key !== "runId") || typeof input.runId !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(input.runId)) {
@@ -205,10 +205,10 @@ export async function dispatchTool(request, { env, buildNashPlan, probeComputePl
     } else if (validation.toolId === "library.upload") {
       output = await putAsset(env.NASH_R2, assetBytes, { name: validation.input.name, mimeType: validation.input.mimeType });
       if (output.error) throw new Error(output.error);
-    } else if (validation.toolId === "library.writeText") {
+    } else if (validation.toolId === "library.writetext") {
       output = await putTextAsset(env.NASH_R2, validation.input.content, { name: validation.input.name, mimeType: validation.input.mimeType });
       if (output.error) throw new Error(output.error);
-    } else if (validation.toolId === "library.readText") {
+    } else if (validation.toolId === "library.readtext") {
       output = await readAssetText(env.NASH_R2, validation.input.assetId);
       if (output.error) throw new Error(output.error);
     } else if (validation.toolId === "library.list") {
