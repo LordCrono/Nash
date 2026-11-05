@@ -154,3 +154,15 @@ test("network fetch tool is wired to the central execution panel", async () => {
   assert.ok(app.includes('toolId === "network.fetch"'));
   assert.ok(app.includes('input = { url: command.trim() }'));
 });
+
+
+test("persistent notification inbox is visible and wired to authenticated notification API", async () => {
+  const html = await read("../public/index.html");
+  const app = await read("../public/App.js");
+  for (const id of ["notification-title", "notification-status", "notification-list", "notification-read-all"]) {
+    assert.ok(html.includes('id="' + id + '"'), "missing notification UI: " + id);
+  }
+  assert.match(app, /fetch\("\/api\/notifications"/);
+  assert.match(app, /notificationReadAll\.addEventListener\("click"/);
+  assert.match(app, /Marcar como lida/);
+});
