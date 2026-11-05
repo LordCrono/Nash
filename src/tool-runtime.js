@@ -1,7 +1,7 @@
 import { fetchAuthorizedNetwork } from "./network.js";
 import { buildComfyTxt2ImgWorkflow, getComfyHistory, submitComfyWorkflow } from "./comfyui.js";
 import { transcribeAsset, synthesizeSpeech, createRealtimeVoiceSession } from "./audio.js";
-import { listAssets, readAsset, readAssetText, convertTextAsset, removeAsset, putAsset, putTextAsset, normalizeAssetName, normalizeAssetMime } from "./assets.js";
+import { listAssets, readAsset, readAssetText, convertTextAsset, removeAsset, putAsset, putTextAsset, updateTextAsset, normalizeAssetName, normalizeAssetMime } from "./assets.js";
 import { googleToolStatus, searchGoogleGmail, searchGoogleDrive } from "./google-tools.js";
 import { buildForceDeltaPlan } from "./force-delta.js";
 import { inspectRepository, evaluateStudyReport } from "./evolver.js";
@@ -79,6 +79,13 @@ export function validateToolRequest(value) {
         !normalizeAssetName(input.name) || !["text/plain", "text/markdown", "text/csv", "application/json"].includes(String(input.mimeType || "").split(";")[0].trim().toLowerCase()) ||
         typeof input.content !== "string" || !input.content.trim() || new TextEncoder().encode(input.content).byteLength > 4000) {
       return { valid: false, error: "library.writetext exige nome, MIME de texto permitido e conteúdo UTF-8 de até 4 KB." };
+    }
+  } else if (value.toolId === "library.edittext") {
+    if (Object.keys(input).some(key => !["assetId", "content", "expectedEtag"].includes(key)) ||
+        typeof input.assetId !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(input.assetId) ||
+        typeof input.expectedEtag !== "string" || !input.expectedEtag.trim() || input.expectedEtag.length > 200 ||
+        typeof input.content !== "string" || !input.content.trim() || new TextEncoder().encode(input.content).byteLength > 4000) {
+      return { valid: false, error: "library.edittext exige assetId, expectedEtag e conteúdo UTF-8 de até 4 KB." };
     }
   } else if (value.toolId === "library.converttext") {
     if (Object.keys(input).some(key => !["assetId", "targetMimeType"].includes(key)) ||
@@ -213,6 +220,9 @@ export async function dispatchTool(request, { env, buildNashPlan, probeComputePl
       if (output.error) throw new Error(output.error);
     } else if (validation.toolId === "library.writetext") {
       output = await putTextAsset(env.NASH_R2, validation.input.content, { name: validation.input.name, mimeType: validation.input.mimeType });
+      if (output.error) throw new Error(output.error);
+    } else if (validation.toolId === "library.edittext") {
+      output = await updateTextAsset(env.NASH_R2, validation.input.assetId, validation.input.content, validation.input.expectedEtag);
       if (output.error) throw new Error(output.error);
     } else if (validation.toolId === "library.converttext") {
       output = await convertTextAsset(env.NASH_R2, validation.input.assetId, validation.input.targetMimeType);
