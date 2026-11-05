@@ -566,6 +566,7 @@ document.addEventListener("DOMContentLoaded", () => {
   function showApp() {
     loginPanel.hidden = true; appContent.hidden = false; loginError.textContent = ""; input.focus();
     loadConversationHistory();
+    loadAssetLibrary();
   }
   function addMessage(content, role) {
     const node = document.createElement("div");
@@ -603,6 +604,80 @@ document.addEventListener("DOMContentLoaded", () => {
   }
   const historyLoadButton = byId("conversation-history-load");
   if (historyLoadButton) historyLoadButton.addEventListener("click", loadConversationHistory);
+
+  async function loadAssetLibrary() {
+    const status = byId("asset-status"), list = byId("asset-list");
+    if (!status || !list) return;
+    status.textContent = "Verificando a biblioteca permanente...";
+    try {
+      const response = await fetch("/api/assets", { credentials: "same-origin" });
+      const data = await response.json();
+      if (response.status === 401) { showLogin("Sua sessão expirou. Entre novamente."); return; }
+      if (!response.ok) throw new Error(data.error || "Biblioteca indisponível.");
+      list.replaceChildren();
+      for (const asset of data.assets || []) {
+        const row = document.createElement("div");
+        row.className = "task-item";
+        const details = document.createElement("div");
+        details.className = "task-item-content";
+        const title = document.createElement("strong");
+        title.textContent = asset.name + " · " + Math.ceil(asset.size / 1024) + " KB";
+        const meta = document.createElement("small");
+        meta.textContent = asset.mimeType;
+        details.append(title, meta);
+        const open = document.createElement("a");
+        open.href = "/api/assets/" + encodeURIComponent(asset.id);
+        open.target = "_blank";
+        open.rel = "noopener";
+        open.textContent = "Abrir";
+        const remove = document.createElement("button");
+        remove.type = "button";
+        remove.className = "evolver-button";
+        remove.textContent = "Apagar";
+        remove.addEventListener("click", async () => {
+          if (!window.confirm("Apagar este arquivo permanentemente?")) return;
+          const deleted = await fetch("/api/assets/" + encodeURIComponent(asset.id), {
+            method: "DELETE", credentials: "same-origin",
+          });
+          const result = await deleted.json();
+          if (!deleted.ok) { status.textContent = result.error || "Não foi possível apagar o arquivo."; return; }
+          await loadAssetLibrary();
+        });
+        row.append(details, open, remove);
+        list.append(row);
+      }
+      status.textContent = (data.assets || []).length + " arquivo(s) nesta página." +
+        (data.truncated ? " Há mais arquivos; a paginação será carregada sob demanda." : "");
+    } catch (error) {
+      status.textContent = error.message || "Biblioteca permanente indisponível.";
+      list.replaceChildren();
+    }
+  }
+  const assetRefresh = byId("asset-refresh");
+  if (assetRefresh) assetRefresh.addEventListener("click", loadAssetLibrary);
+  const assetUploadForm = byId("asset-upload-form");
+  if (assetUploadForm) assetUploadForm.addEventListener("submit", async event => {
+    event.preventDefault();
+    const file = byId("asset-file")?.files?.[0], button = byId("asset-upload"), status = byId("asset-status");
+    if (!file) { status.textContent = "Escolha um arquivo antes de enviar."; return; }
+    button.disabled = true;
+    status.textContent = "Enviando arquivo para o armazenamento privado...";
+    try {
+      const response = await fetch("/api/assets?name=" + encodeURIComponent(file.name), {
+        method: "POST", credentials: "same-origin",
+        headers: { "content-type": file.type || "application/octet-stream" }, body: file,
+      });
+      const data = await response.json();
+      if (response.status === 401) { showLogin("Sua sessão expirou. Entre novamente."); return; }
+      if (!response.ok) throw new Error(data.error || "Falha ao salvar arquivo.");
+      byId("asset-file").value = "";
+      status.textContent = "Arquivo salvo permanentemente: " + data.name;
+      await loadAssetLibrary();
+    } catch (error) {
+      status.textContent = error.message || "Falha ao salvar arquivo.";
+    } finally { button.disabled = false; }
+  });
+
   const historyClearButton = byId("conversation-history-clear");
   if (historyClearButton) historyClearButton.addEventListener("click", async () => {
     const status = byId("conversation-history-status");
