@@ -791,13 +791,13 @@ test("evolver inspection reads a bounded GitHub snapshot and returns a report", 
   }), testEnv);
   assert.equal(r.status, 200);
   const body = await r.json();
-  assert.equal(body.filesAnalyzed, 17);
+  assert.equal(body.filesAnalyzed, 21);
   assert.equal(body.branch, "feat/nash-chatgpt-mcp");
   assert.match(body.report, /snapshot recebido/);
   assert.equal(body.journal.saved, true);
   assert.equal(body.priorStudiesUsed, 1);
   assert.equal(body.journal.entries, 2);
-  assert.equal(readPaths.length, 17);
+  assert.equal(readPaths.length, 21);
 });
 
 test("evolver proposal returns an approval-only proposal and performs no writes", async t => {
