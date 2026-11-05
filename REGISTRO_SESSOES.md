@@ -184,7 +184,7 @@ Este documento mantém o histórico cronológico do desenvolvimento do NASH. Reg
 **Limitações**
 - A execução depende de provedor de IA configurado e cota disponível.
 - Notificações persistentes são uma capacidade separada e continuam pendentes.
-- A validação em ambiente Preview ainda precisa ser executada após o CI.
+- CI: 332/332 testes aprovados. Preview isolado publicado e smoke test passou, validando catálogo, registro da ferramenta e criação/listagem/desativação de agendamento. O disparo real do alarme após 15 minutos ainda não foi aguardado/testado.
 
 **Situação ao final**
 - Implementação e testes adicionados na branch `feat/nash-recurring-scheduler-v1`, baseada na linha de desenvolvimento do PR #48.
