@@ -2834,7 +2834,8 @@ test("recurring schedules enqueue durable jobs, advance their interval and can b
 });
 
 test("durable backup exports checksummed data and restores it without reactivating schedules", async () => {
-  const binding = memoryBinding("original memory", {}, [{ id: "queued-job", title: "Tarefa", input: "Executar depois", status: "queued", attempts: 0 }]);
+  const binding = memoryBinding("original memory", {}, [{ id: "queued-job", title: "Tarefa", input: "Executar depois",
+    status: "running", attempts: 0, leaseToken: "backup-lease", leaseUntil: Date.now() + 120000 }]);
   const stub = binding.get("backup-test");
   const internal = (path, options = {}) => stub.fetch("https://nash-memory.internal" + path, options);
   const schedule = await internal("/schedules", {
@@ -2870,6 +2871,8 @@ test("durable backup exports checksummed data and restores it without reactivati
   assert.equal(schedules.schedules[0].status, "paused");
   const jobs = await (await internal("/jobs")).json();
   assert.equal(jobs.jobs[0].status, "cancelled");
+  assert.equal(jobs.jobs[0].leaseToken, null);
+  assert.equal(jobs.jobs[0].leaseUntil, null);
 });
 
 test("backup restore rejects malformed durable records before changing storage", async () => {
