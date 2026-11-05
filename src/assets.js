@@ -9,8 +9,8 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-
 
 export function normalizeAssetName(value) {
   if (typeof value !== "string") return null;
-  const name = value.normalize("NFKC").split(/[\\\\/]/).pop()
-    .replace(/[\\x00-\\x1f\\x7f]/g, " ").replace(/\\s+/g, " ").trim();
+  const name = value.normalize("NFKC").split(/[\\/]/).pop()
+    .replace(/[\x00-\x1f\x7f]/g, " ").replace(/\s+/g, " ").trim();
   if (!name || name.length > 120 || name === "." || name === "..") return null;
   return name;
 }
