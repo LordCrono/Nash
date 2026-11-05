@@ -1428,6 +1428,32 @@ test("durable task runner executes queued tasks and persists completed results",
   assert.equal(recovered.jobs[0].checkpoint.stage, "completed");
 });
 
+test("durable task runner exposes quota exhaustion without wasting retries", async () => {
+  let attempts = 0;
+  const ai = { async run() {
+    attempts += 1;
+    throw new Error("Daily free allocation exhausted for this account.");
+  } };
+  const binding = memoryBinding("", { AI: ai });
+  const taskEnv = { ...env, AI: ai, NASH_MEMORY: binding };
+  const cookie = await login(taskEnv);
+  const created = await worker.fetch(req("/api/jobs", {
+    method: "POST",
+    headers: { origin: "https://nash.example", cookie, "content-type": "application/json" },
+    body: JSON.stringify({ expectedVersion: 0, task: { title: "Quota diagnostic", input: "Run quota diagnostic." } }),
+  }), taskEnv);
+  assert.equal(created.status, 200);
+
+  await binding.alarm();
+  const response = await worker.fetch(req("/api/jobs", { headers: { cookie } }), taskEnv });
+  const record = await response.json();
+  assert.equal(record.jobs[0].status, "failed");
+  assert.equal(record.jobs[0].attempts, 1);
+  assert.match(record.jobs[0].error, /cota do provedor/i);
+  assert.match(record.jobs[0].error, /Daily free allocation exhausted/i);
+  assert.equal(attempts, 1);
+});
+
 test("durable task runner resumes from a saved result checkpoint without repeating the model call", async () => {
   let aiCalls = 0;
   const ai = { async run() { aiCalls += 1; throw new Error("The saved result should be reused."); } };
