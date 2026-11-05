@@ -54,4 +54,15 @@ O NASH deve oferecer uma única entrada geral de comandos, acessível pela inter
 - Não encerrar a missão nem declarar todas as habilidades funcionais enquanto houver habilidades do escopo sem integração e evidência de teste. Quando houver bloqueio que exija ação do proprietário, concluir tudo o que for seguro e possível e pedir somente a ação indispensável.
 
 Esta prioridade não autoriza contornar limites técnicos, permissões, políticas de provedores, custos, segurança ou aprovações do proprietário. Também não implica trabalho contínuo em segundo plano quando o ambiente não oferece execução persistente; registrar checkpoints e retomar a missão nas próximas sessões.
+## Regra operacional: evitar estouro de tempo limite
+
+Toda execução do NASH deve ser projetada para evitar que solicitações fiquem aguardando até atingir o timeout do cliente, Worker ou provedor.
+
+1. Definir timeouts explícitos e conservadores por etapa, menores que o limite máximo do ambiente; não aguardar indefinidamente.
+2. Para tarefas demoradas, responder rapidamente com um identificador e estado persistido; executar em fila/checkpoints e permitir consulta de progresso e retomada.
+3. Aplicar cancelamento/AbortSignal quando disponível, limites de tentativas e backoff com teto; evitar retries que ultrapassem o orçamento total da solicitação.
+4. Retornar mensagens claras de timeout, dependência indisponível ou execução parcial, preservando resultados/checkpoints já concluídos.
+5. Não bloquear a interface enquanto uma tarefa estiver em andamento; permitir ao usuário continuar usando o NASH e consultar a tarefa depois.
+6. Testar cenários de latência, timeout, cancelamento, falha parcial e recuperação. Não declarar robustez validada sem esses testes.
+7. Não reduzir prazos a ponto de fingir sucesso ou interromper prematuramente operações que possam ser retomadas com segurança. Priorizar respostas rápidas com estado real e continuidade.
 
