@@ -43,7 +43,7 @@ const BACKUP_VERSION = 1;
 function isBackupStorageKey(key) {
   return key === MEMORY_KEY || key === STUDY_KEY || key === JOBS_KEY || key === SCHEDULES_KEY ||
     key === NOTIFICATIONS_KEY || key === CONVERSATION_KEY || key === CHAT_INDEX_KEY ||
-    key === TOOL_RUNS_KEY || key === AUTONOMY_KEY ||
+    key === TOOL_RUNS_KEY || key === WORK_LEDGER_KEY || key === AUTONOMY_KEY ||
     /^nash:conversation-archive:v1:page:\d+$/.test(key) ||
     /^nash:chat:v1:[a-f0-9-]{16,64}$/i.test(key);
 }
@@ -71,7 +71,7 @@ function validateBackupRecordValue(key, value) {
         Number.isSafeInteger(item.intervalMs) && item.intervalMs >= MIN_SCHEDULE_INTERVAL_MS &&
         item.intervalMs <= MAX_SCHEDULE_INTERVAL_MS && typeof item.enabled === "boolean");
   }
-  if (key === AUTONOMY_KEY) {
+  if (key === WORK_LEDGER_KEY) {\n    return Array.isArray(value.records) && value.records.length <= 300 &&\n      Number.isSafeInteger(value.version) && value.version >= 0 &&\n      value.records.every(item => isPlainRecord(item) && typeof item.fingerprint === "string" &&\n        typeof item.toolId === "string" && item.status === "verified" && typeof item.revision === "string" &&\n        isPlainRecord(item.evidence) && item.evidence.verified === true && Array.isArray(item.evidence.references));\n  }\n  if (key === AUTONOMY_KEY) {
     return typeof value.enabled === "boolean" && Number.isSafeInteger(value.version) && value.version >= 0;
   }
   if (key === STUDY_KEY) {
