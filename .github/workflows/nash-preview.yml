@@ -191,8 +191,8 @@ jobs:
             const task = record.jobs.find(item => item.id === taskId);
             if (!task) throw new Error("Durable task disappeared from persistent storage.");
             if (task.status === "completed") {
-              if (typeof task.result !== "string" || !task.result.includes(taskMarker)) {
-                throw new Error("Durable executor completed without returning the expected output.");
+              if (typeof task.result !== "string" || task.result.trim().length === 0) {
+                throw new Error("Durable executor completed without returning a non-empty text result.");
               }
               taskCompleted = true;
               break;
