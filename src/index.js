@@ -7,7 +7,7 @@ import { classifyFailure, buildRecoveryMission } from "./recovery.js";
 import { NashMemory } from "./memory.js";
 import { handleMcp } from "./mcp.js";
 import { mcpResourceMetadata } from "./mcp-auth.js";
-import { buildComputePlan } from "./compute.js";
+import { probeComputePlan } from "./compute.js";
 const MODEL = "@cf/meta/llama-3.2-3b-instruct";
 const SYSTEM_PROMPT = "Você é NASH, uma inteligência artificial pessoal em desenvolvimento. Responda em português brasileiro por padrão. Use linguagem simples e acolhedora, frases curtas e exemplos do cotidiano. Explique palavras difíceis sem presumir conhecimento técnico, organize instruções em passos pequenos e claros e não infantilize a pessoa. Quando o pedido parecer destinado a uma criança, mantenha a explicação apropriada à idade e recomende ajuda de um adulto para situações que envolvam risco. Seja útil, honesto e claro. Não afirme possuir ferramentas ou capacidades que não estejam conectadas. A memória persistente pode ser consultada quando o sistema informar que ela foi carregada. IMPORTANTE: durante uma conversa, você NÃO possui ferramenta para gravar, alterar ou apagar a memória. Nunca diga que salvou, armazenou, atualizou ou apagou algo, nem confirme uma gravação, a menos que o servidor retorne explicitamente sucesso de uma operação de memória. Para registrar informações, oriente o usuário a usar a seção Memória do NASH, colar o conteúdo e tocar em Salvar memória. Se a memória estiver vazia ou indisponível, informe exatamente esse estado; nunca invente lembranças. Se não souber algo, diga isso.";
 const PROVIDER_CONFIG = {
@@ -308,6 +308,7 @@ export default {
       if (!configured(env)) return json({ error: "Autenticação ainda não está configurada neste ambiente." }, 503);
       if (!(await validSession(request, env.NASH_SESSION_SECRET))) return json({ error: "Sessão expirada. Entre novamente." }, 401);
       const comfyHiggsfield = await getComfyHiggsfieldStatus(env);
+      const computePlan = await probeComputePlan(env);
       return json({
         providers: {
           cloudflare: Boolean(env.AI),
@@ -346,8 +347,8 @@ export default {
           durableTaskLedger: Boolean(env.NASH_MEMORY),
           checkpointStorage: Boolean(env.NASH_MEMORY),
           checkpointRecovery: Boolean(env.NASH_MEMORY),
-          computeManager: "planning_only",
-          executorFailover: false,
+          computeManager: computePlan.mode,
+          executorFailover: computePlan.failoverReady,
           autonomousPullRequest: "not_verified",
           productionDeployment: false,
         },
@@ -416,11 +417,80 @@ export default {
       }
     }
 
+
+    if (url.pathname === "/api/compute/execute") {
+      if (request.method !== "POST") return json({ error: "Método não permitido." }, 405);
+      if (!configured(env)) return json({ error: "Autenticação ainda não está configurada neste ambiente." }, 503);
+      if (!(await validSession(request, env.NASH_SESSION_SECRET))) return json({ error: "Sessão expirada. Entre novamente." }, 401);
+      if (!sameOrigin(request, url)) return json({ error: "Origem não autorizada." }, 403);
+      if (!env.LOGIN_RATE_LIMITER) return json({ error: "O controle de frequência não está configurado." }, 503);
+      const clientIp = request.headers.get("CF-Connecting-IP") || "unknown";
+      const limit = await env.LOGIN_RATE_LIMITER.limit({ key: "nash-compute:" + clientIp });
+      if (!limit.success) return json({ error: "Muitas tarefas de computação. Aguarde um minuto." }, 429);
+      const parsed = await readJson(request, 6000);
+      if (parsed.response) return parsed.response;
+      const taskType = parsed.value?.type;
+      const engine = parsed.value?.engine || "auto";
+      const prompt = typeof parsed.value?.prompt === "string" ? parsed.value.prompt.trim() : "";
+      if (taskType !== "image" || !["auto", "flux", "comfyui"].includes(engine) ||
+          !prompt || prompt.length > 2048 || redactSecrets(prompt) !== prompt) {
+        return json({ error: "Tarefa de imagem, motor ou prompt inválido." }, 400);
+      }
+      const comfyConfigured = Boolean(normalizeComfyBase(env.COMFYUI_BASE_URL) &&
+        typeof env.COMFYUI_API_TOKEN === "string" && env.COMFYUI_API_TOKEN.length >= 16 &&
+        typeof env.COMFYUI_CHECKPOINT === "string" && env.COMFYUI_CHECKPOINT.trim());
+      if (engine === "comfyui" && !comfyConfigured) {
+        return json({ error: "ComfyUI exige endpoint HTTPS, token e checkpoint configurados." }, 503);
+      }
+      let comfyFailure = null;
+      if ((engine === "auto" || engine === "comfyui") && comfyConfigured) {
+        const plan = await probeComputePlan(env);
+        const comfyAvailable = plan.executors.some(item => item.id === "comfyui" && item.canExecuteNow);
+        if (engine === "comfyui" || comfyAvailable) {
+          const workflow = buildComfyTxt2ImgWorkflow(prompt, env.COMFYUI_CHECKPOINT);
+          const submitted = await submitComfyWorkflow(env, workflow);
+          if (!submitted.error) return json({
+            executor: "comfyui",
+            promptId: submitted.promptId,
+            state: submitted.state,
+            fallbackAvailable: Boolean(env.AI && typeof env.AI.run === "function"),
+          }, 202);
+          comfyFailure = submitted.error;
+          if (engine === "comfyui") return json({ error: submitted.error }, submitted.status || 502);
+        } else {
+          comfyFailure = "ComfyUI não respondeu ao health check autenticado.";
+          if (engine === "comfyui") return json({ error: comfyFailure }, 502);
+        }
+      }
+      if (engine === "comfyui") return json({ error: comfyFailure || "ComfyUI indisponível." }, 502);
+      if (!env.AI || typeof env.AI.run !== "function") return json({
+        error: "Nenhum executor de imagem está disponível.",
+        ...(comfyFailure ? { previousExecutorFailure: "ComfyUI indisponível" } : {}),
+      }, 503);
+      try {
+        const generated = await env.AI.run("@cf/black-forest-labs/flux-1-schnell", { prompt, steps: 4 });
+        if (typeof generated?.image !== "string" || !generated.image ||
+            generated.image.length > 12000000 || !/^[A-Za-z0-9+/]+={0,2}$/.test(generated.image)) {
+          throw new Error("Image model returned an invalid image payload");
+        }
+        return json({
+          executor: "cloudflare-workers-ai",
+          fallback: Boolean(comfyFailure),
+          ...(comfyFailure ? { fallbackReason: "ComfyUI não estava disponível; NASH selecionou FLUX." } : {}),
+          model: "@cf/black-forest-labs/flux-1-schnell",
+          mimeType: "image/jpeg",
+          dataUri: "data:image/jpeg;base64," + generated.image,
+        });
+      } catch {
+        return json({ error: "Nenhum executor de imagem conseguiu concluir a tarefa." }, 502);
+      }
+    }
+
     if (url.pathname === "/api/compute/plan") {
       if (request.method !== "GET") return json({ error: "Método não permitido." }, 405);
       if (!configured(env)) return json({ error: "Autenticação ainda não está configurada neste ambiente." }, 503);
       if (!(await validSession(request, env.NASH_SESSION_SECRET))) return json({ error: "Sessão expirada. Entre novamente." }, 401);
-      return json(buildComputePlan(env));
+      return json(await probeComputePlan(env));
     }
 
     if (url.pathname === "/api/comfyui/generate") {
