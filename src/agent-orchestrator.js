@@ -37,6 +37,21 @@ export function validateAgentToolDecision(decision) {
   if (!AUTONOMOUS_TOOL_ALLOWLIST.has(decision.toolId)) {
     return { valid: false, error: "Esta ferramenta exige uma confirmação ou fluxo específico e não pode ser iniciada automaticamente." };
   }
+  const allowedKeys = {
+    "core.plan": ["command"],
+    "compute.inspect": [],
+    "network.fetch": ["url"],
+    "comfyui.status": ["promptId"],
+    "video.status": ["promptId"],
+    "library.list": ["cursor"],
+    "library.read": ["assetId"],
+    "google.status": [],
+    "google.gmail.search": ["query"],
+    "google.drive.search": ["query"],
+  }[decision.toolId];
+  if (Object.keys(decision.input || {}).some(key => !allowedKeys.includes(key))) {
+    return { valid: false, error: "A ferramenta recebeu parâmetros fora do contrato permitido." };
+  }
   const validation = validateToolRequest({ toolId: decision.toolId, input: decision.input });
   if (!validation.valid) return { valid: false, error: validation.error };
   return { valid: true, toolId: validation.toolId, input: validation.input };
