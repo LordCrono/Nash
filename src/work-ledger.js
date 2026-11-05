@@ -39,7 +39,10 @@ export function getWorkDisposition({ toolId, input = {}, ledger = [], revision =
   if (latest.status !== "verified") {
     return { action: "execute", fingerprint, reason: "O registro anterior não comprova conclusão." };
   }
-  if (typeof revision !== "string" || !revision.trim()) {\n    return { action: "execute", fingerprint, reason: "Identificador da revisão atual indisponível; não é seguro reutilizar evidência anterior." };\n  }\n  if (latest.revision !== revision) {
+  if (typeof revision !== "string" || !revision.trim()) {
+    return { action: "execute", fingerprint, reason: "Identificador da revisão atual indisponível; não é seguro reutilizar evidência anterior." };
+  }
+  if (latest.revision !== revision) {
     return { action: "execute", fingerprint, reason: "A revisão do código ou contexto mudou; a evidência anterior precisa ser revalidada." };
   }
   const evidence = validateWorkEvidence(latest.evidence);
