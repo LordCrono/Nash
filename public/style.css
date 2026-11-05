@@ -871,3 +871,5 @@ footer { padding-bottom: 22px; }
 .tool-runner select, .tool-runner textarea { width: 100%; max-width: 100%; padding: .7rem; color: inherit; background: var(--surface, #17191e); border: 1px solid var(--border, #454a54); border-radius: 9px; font: inherit; }
 .tool-execute-result { max-height: 22rem; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; padding: .8rem; border-radius: 9px; background: var(--surface, #17191e); font-size: .78rem; }
 .tool-run-history { display: grid; gap: .7rem; }
+
+.tool-generated-image { display: block; width: 100%; max-width: 720px; height: auto; margin: .75rem auto; border-radius: 12px; }
