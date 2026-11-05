@@ -344,7 +344,7 @@ async function runNashAgent(messages, env, systemPrompt, provider, options = {})
       if (depth >= 2) return null;
       const compacted = {};
       for (const [key, item] of Object.entries(value).slice(0, 4)) {
-        if (["dataUri", "clientSecret", "audioBytes", "binary", "accessToken", "refreshToken"].includes(key)) continue;
+        if (/(?:datauri|binary|audioBytes|secret|password|credential|access[_-]?token|refresh[_-]?token|api[_-]?key|authorization)/i.test(key)) continue;
         compacted[key] = compactCheckpointValue(item, depth + 1);
       }
       return compacted;
@@ -630,12 +630,13 @@ export default {
         const checkpointsByStep = new Map();
         const checkpoints = [];
         const compactCheckpointValue = (value, depth = 0) => {
-          if (typeof value === "string") return value.length > 500 ? value.slice(0, 500) + "…" : value;
-          if (Array.isArray(value)) return value.slice(0, 8).map(item => compactCheckpointValue(item, depth + 1));
-          if (!value || typeof value !== "object" || depth > 4) return value;
+          if (typeof value === "string") return value.length > 100 ? value.slice(0, 100) + "…" : value;
+          if (Array.isArray(value)) return value.slice(0, 2).map(item => compactCheckpointValue(item, depth + 1));
+          if (!value || typeof value !== "object") return value;
+          if (depth >= 2) return null;
           const next = {};
-          for (const [key, item] of Object.entries(value).slice(0, 20)) {
-            if (["dataUri", "clientSecret", "audioBytes", "binary", "accessToken", "refreshToken"].includes(key)) continue;
+          for (const [key, item] of Object.entries(value).slice(0, 4)) {
+            if (/(?:datauri|binary|audioBytes|secret|password|credential|access[_-]?token|refresh[_-]?token|api[_-]?key|authorization)/i.test(key)) continue;
             next[key] = compactCheckpointValue(item, depth + 1);
           }
           return next;
