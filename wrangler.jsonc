@@ -7,7 +7,10 @@
     "binding": "ASSETS",
     "run_worker_first": ["/api/*", "/mcp", "/.well-known/*"]
   },
-  "vars": {\n    "NASH_NETWORK_ALLOWED_HOSTS": "api.github.com,raw.githubusercontent.com,docs.github.com,developers.cloudflare.com,www.cloudflare.com,www.googleapis.com"\n  },\n  "ai": {
+  "vars": {
+    "NASH_NETWORK_ALLOWED_HOSTS": "api.github.com,raw.githubusercontent.com,docs.github.com,developers.cloudflare.com,www.cloudflare.com,www.googleapis.com"
+  },
+  "ai": {
     "binding": "AI"
   },
   "durable_objects": {
