@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { dispatchTool, validateToolRequest } from "../src/tool-runtime.js";
 import { buildToolRegistry } from "../src/tool-registry.js";
+import { AUTONOMOUS_TOOL_ALLOWLIST } from "../src/agent-orchestrator.js";
 
 const env = {
   NASH_BROWSER_ALLOWED_HOSTS: "docs.example.com",
@@ -27,6 +28,10 @@ test("browser.inspect is registered only as configured-unverified until runtime 
   const tool = configured.tools.find(item => item.id === "browser.inspect");
   assert.equal(tool.availability, "configured_unverified");
   assert.equal(tool.dispatch, "connected");
+});
+
+test("browser.inspect is excluded from autonomous execution", () => {
+  assert.equal(AUTONOMOUS_TOOL_ALLOWLIST.has("browser.inspect"), false);
 });
 
 test("browser.inspect requires explicit confirmation and an exact allowlisted host", () => {
