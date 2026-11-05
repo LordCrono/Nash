@@ -17,6 +17,8 @@ on:
       - feat/nash-actions-evolver
       - feat/nash-oidc-evolution
       - feat/nash-multi-model-council
+      - feat/nash-comfyui-executor-v1
+      - feat/nash-comfyui-image-studio
   workflow_dispatch:
 
 permissions:
