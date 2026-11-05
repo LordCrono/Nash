@@ -12,7 +12,7 @@ BASIC_USER = os.environ.get("NASH_COMFY_BASIC_USER", "")
 BASIC_PASSWORD = os.environ.get("NASH_COMFY_BASIC_PASSWORD", "")
 HOP_HEADERS = {
     "connection", "keep-alive", "proxy-authenticate", "proxy-authorization",
-    "te", "trailers", "transfer-encoding", "upgrade", "host", "authorization",
+    "te", "trailers", "transfer-encoding", "upgrade", "host", "authorization",\n    "sec-websocket-key", "sec-websocket-version", "sec-websocket-extensions", "sec-websocket-protocol",
 }
 
 if len(BEARER_TOKEN) < 32 or not BASIC_USER or len(BASIC_PASSWORD) < 16:
