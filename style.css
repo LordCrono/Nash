@@ -273,3 +273,17 @@ footer {
 .memory-actions { display: flex; gap: 8px; margin-top: 10px; }
 .memory-actions .evolver-button { flex: 1; min-width: 0; padding: 10px 6px; font-size: 11px; }
 @media (max-width: 520px) { .memory-actions { flex-direction: column; } }
+
+
+/* Universal command input and generated media */
+.input-area { align-items: center; }
+.input-area #voice-command { flex: 0 0 42px; width: 42px; background: #211a32; color: var(--accent-light); border: 1px solid #514477; font-size: 18px; }
+.input-area #voice-command:disabled { opacity: .55; }
+.voice-status { min-height: 16px; margin: 7px 3px 0; color: var(--muted); font-size: 10px; line-height: 1.5; text-align: center; }
+.nash-generated-image { display: block; width: min(100%, 520px); height: auto; align-self: flex-start; border: 1px solid var(--border); border-radius: 14px; }
+@media (max-width: 520px) {
+  .app { padding: 14px; }
+  .chat { padding: 14px; }
+  .input-area { gap: 6px; }
+  .input-area #voice-command { flex-basis: 40px; width: 40px; }
+}
