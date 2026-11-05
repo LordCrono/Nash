@@ -52,6 +52,9 @@ test("NASH frontend recovery integration is syntactically valid and wired to the
   assert.match(app, /\/api\/conversations/);
   assert.match(app, /\/api\/assets/);
   assert.match(html, /id="video-workflow-form"/);
+  assert.match(html, /id="realtime-start"/);
+  assert.match(app, /\/api\/voice\/realtime-token/);
+  assert.match(app, /RTCPeerConnection/);
   assert.match(app, /\/api\/comfyui\/jobs/);
   assert.match(app, /injectVideoPrompt/);
   assert.match(app, /asset-upload-form/);
