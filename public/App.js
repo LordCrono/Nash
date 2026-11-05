@@ -738,6 +738,53 @@ document.addEventListener("DOMContentLoaded", () => {
     }
   }
 
+
+  async function loadToolRegistry() {
+    const status = byId("tool-registry-status");
+    const grid = byId("tool-registry-grid");
+    const count = byId("tool-registry-count");
+    if (!status || !grid) return;
+    status.textContent = "Consultando o registro autenticado de ferramentas...";
+    try {
+      const response = await fetch("/api/tools", { credentials: "same-origin" });
+      const data = await response.json();
+      if (response.status === 401) { showLogin("Sua sessão expirou. Entre novamente."); return; }
+      if (!response.ok) throw new Error(data.error || "Não foi possível consultar as ferramentas.");
+      const table = document.createElement("table");
+      table.className = "capability-table";
+      const head = document.createElement("thead");
+      const headRow = document.createElement("tr");
+      for (const label of ["Ferramenta", "Executor / rota", "Estado"]) {
+        const th = document.createElement("th"); th.textContent = label; headRow.append(th);
+      }
+      head.append(headRow); table.append(head);
+      const body = document.createElement("tbody");
+      const labels = {
+        available: "Disponível pela rota",
+        configured_unverified: "Configurada · não verificada",
+        blocked: "Bloqueada / sem dependência",
+      };
+      for (const tool of data.tools || []) {
+        const row = document.createElement("tr");
+        const name = document.createElement("td"); name.textContent = tool.name + " · " + tool.id;
+        const route = document.createElement("td"); route.textContent = tool.executor + " · " + tool.method + " " + tool.endpoint;
+        const stateCell = document.createElement("td");
+        const state = document.createElement("span"); state.className = "capability-state";
+        state.dataset.state = tool.availability === "available" ? "ready" : tool.availability === "blocked" ? "missing" : "unknown";
+        state.textContent = labels[tool.availability] || "Não verificada";
+        stateCell.append(state); row.append(name, route, stateCell); body.append(row);
+      }
+      table.append(body); grid.replaceChildren(table);
+      const counts = data.counts || {};
+      if (count) count.textContent = (counts.total || 0) + " ferramentas";
+      status.textContent = (counts.available || 0) + " disponíveis pela rota · " +
+        (counts.configuredUnverified || 0) + " configuradas sem validação · " +
+        (counts.blocked || 0) + " bloqueadas.";
+    } catch (error) {
+      status.textContent = error.message || "Falha ao consultar o registro.";
+    }
+  }
+
   const refreshCapabilities = byId("capability-refresh");
   if (refreshCapabilities) refreshCapabilities.addEventListener("click", loadCapabilities);
 
@@ -793,6 +840,7 @@ document.addEventListener("DOMContentLoaded", () => {
     loadMemory();
     loadStudyJournal();
     loadCapabilities();
+    loadToolRegistry();
     loadTasks();
   });
 
