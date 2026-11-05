@@ -100,3 +100,13 @@ Próximas prioridades:
 Próximo passo obrigatório: obter uma execução válida de CI/Preview para o commit atual; então verificar se o executor recusa capacidade ocupada rapidamente e se o backup passa por exportação, rejeição de checksum e restauração segura.
 
 Última revisão: 05/11/2026.
+
+
+## Recuperação de chats órfãos — 05/11/2026
+
+- A listagem de conversas agora reconstrói o índice a partir dos registros individuais persistidos no Durable Object.
+- Registros válidos que ficaram órfãos por interrupções ocorridas antes da correção transacional podem voltar a aparecer na lista.
+- Metadados ausentes, inconsistentes ou malformados são ignorados; os registros individuais não são apagados durante a reconstrução.
+- A reconstrução e a atualização do índice ocorrem em transação, com atualização do timestamp quando o índice muda.
+- Teste adicionado simulando um índice obsoleto e uma conversa órfã; verifica que o chat reaparece e continua legível.
+- Isso melhora a recuperação de dados antigos, mas não substitui o teste de persistência real no Preview nem garante recuperação de dados que nunca chegaram a ser gravados.
