@@ -28,4 +28,5 @@ test("tool registry distinguishes central dispatch from endpoint availability", 
   assert.equal(registry.tools.find(tool => tool.id === "compute.inspect").dispatch, "connected");
   assert.equal(registry.tools.find(tool => tool.id === "image.generate").dispatch, "connected");
   assert.equal(registry.tools.find(tool => tool.id === "comfyui.generate").dispatch, "connected");
+  assert.equal(registry.tools.find(tool => tool.id === "comfyui.status").dispatch, "connected");
 });
