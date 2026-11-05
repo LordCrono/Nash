@@ -2325,3 +2325,15 @@ test("authenticated NASH Core plan endpoint returns a plan without running the c
   assert.equal(plan.status, "blocked");
   assert.equal(plan.available, false);
 });
+
+
+test("NASH Core does not mistake Google API credentials for user OAuth consent", () => {
+  const plan = buildNashPlan("Procure meus e-mails sobre orçamento", {
+    GOOGLE_CLIENT_ID: "configured-client",
+    GOOGLE_CLIENT_SECRET: "configured-secret",
+  });
+  assert.equal(plan.status, "blocked");
+  assert.equal(plan.available, false);
+  assert.equal(plan.requiresAuthorization, true);
+  assert.equal(plan.execution, "user_authorization_required");
+});
