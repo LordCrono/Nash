@@ -892,7 +892,7 @@ document.addEventListener("DOMContentLoaded", () => {
         manual_session_only: "Sessão manual",
         partial: "Parcial",
         blocked: "Bloqueado",
-        not_implemented: "Em desenvolvimento",
+        not_implemented: "Não implementada",
       };
       const colors = {
         available: "ready",
@@ -935,7 +935,7 @@ document.addEventListener("DOMContentLoaded", () => {
         (counts.configured_unverified || 0) + " configuradas para teste · " +
         (counts.partial || 0) + " parciais · " +
         (counts.blocked || 0) + " bloqueadas · " +
-        (counts.not_implemented || 0) + " ainda em desenvolvimento. " +
+        (counts.not_implemented || 0) + " ainda não implementadas. " +
         "A lista não confunde uma chave cadastrada com uma integração testada.";
     } catch (error) {
       status.textContent = error.message || "Falha ao consultar o arsenal.";

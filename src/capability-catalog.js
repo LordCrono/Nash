@@ -128,7 +128,7 @@ const groups = [
   }
 ];
 
-export const NASH_CAPABILITY_CATALOG_VERSION = 1;
+export const NASH_CAPABILITY_CATALOG_VERSION = 2;
 
 export const NASH_CAPABILITY_CATALOG = groups.flatMap(group =>
   group.capabilities.map(([name, description], index) => ({
@@ -213,6 +213,16 @@ const CAPABILITY_EVIDENCE = {
   "files-productivity.09": { partial: true, code: ["src/assets.js", "src/index.js"], tests: ["tests/assets.test.js", "tests/assets-text.test.js"], note: "Upload e download unitário em R2; importação/exportação em lote ainda não." },
   "control-automation.03": { code: ["src/memory.js", "src/index.js", "src/tool-runtime.js"], tests: ["tests/worker.test.js", "tests/agent-integration.test.js"], note: "Workflows duráveis e missões encadeadas com checkpoints." },
   "control-automation.07": { partial: true, code: ["src/tool-registry.js", "src/compute.js"], tests: ["tests/worker.test.js", "tests/compute.test.js"], note: "Registro central e seleção de executores de imagem; gestão completa de executores externos ainda é parcial." },
+  "memory-autonomy.11": { partial: true, code: ["src/memory.js"], tests: ["tests/worker.test.js"], note: "Agendamento periódico do ciclo de autonomia via Durable Object alarm; agenda recorrente arbitrária de tarefas do usuário ainda não existe." },
+  "memory-autonomy.12": { notImplemented: true, auditedFiles: ["public/App.js", "src/index.js", "src/memory.js"], tests: ["tests/pwa.test.js"], note: "Auditoria não encontrou envio de push, Notification API nem central de alertas ao usuário." },
+  "development.11": { notImplemented: true, auditedFiles: ["src/compute.js", "src/tool-runtime.js", "package.json"], tests: ["tests/compute.test.js"], note: "Não existe executor de código arbitrário em sandbox isolado; execução de comandos permanece bloqueada." },
+  "compute.03": { partial: true, code: ["src/compute.js", "public/App.js"], tests: ["tests/compute.test.js"], note: "Colab é reconhecido como sessão manual temporária; OAuth e despacho automático para runtime Colab não existem." },
+  "compute.08": { notImplemented: true, auditedFiles: ["src/memory.js", "src/assets.js", "src/index.js"], tests: ["tests/worker.test.js", "tests/assets.test.js"], note: "Auditoria não encontrou pipeline completo de backup, snapshot exportável e restauração verificável." },
+  "network-integrations.04": { notImplemented: true, auditedFiles: ["src/network.js", "src/mcp.js", "src/index.js"], tests: ["tests/network.test.js", "tests/mcp.test.js"], note: "Fetch HTTPS autorizado não executa ações em sites; não há navegador automatizado nem executor de formulários/cliques." },
+  "files-productivity.05": { partial: true, code: ["src/assets.js", "src/index.js"], tests: ["tests/assets.test.js"], note: "PDF é aceito como arquivo armazenável; extração de texto, indexação por página e análise semântica ainda não existem." },
+  "files-productivity.07": { partial: true, code: ["src/assets.js", "src/index.js"], tests: ["tests/assets.test.js"], note: "Imagens e arquivos de projeto podem ser armazenados; visão computacional e parsers nativos de projetos ainda não existem." },
+  "control-automation.01": { notImplemented: true, auditedFiles: ["src/network.js", "src/index.js", "public/App.js"], tests: ["tests/network.test.js", "tests/pwa.test.js"], note: "Não existe runtime de controle de navegador; requisições HTTPS não equivalem a automação visual de páginas." },
+  "control-automation.02": { notImplemented: true, auditedFiles: ["public/App.js", "src/index.js", "src/tool-runtime.js"], tests: ["tests/pwa.test.js", "tests/worker.test.js"], note: "Não existe ponte privilegiada para controlar sistema operacional ou aplicativos instalados no dispositivo." },
 };
 
 export function getNashCapabilityCatalog() {
@@ -220,9 +230,9 @@ export function getNashCapabilityCatalog() {
     const evidence = CAPABILITY_EVIDENCE[item.id];
     return evidence ? {
       ...item,
-      status: evidence.partial ? "in_development" : "implemented_awaiting_runtime_validation",
-      statusLabel: evidence.partial ? "Implementação parcial; validação pendente" : "Implementada; aguardando validação em runtime",
-      evidenceLevel: evidence.partial ? "partial_code_and_tests" : "code_and_automated_tests",
+      status: evidence.notImplemented ? "not_implemented" : evidence.partial ? "in_development" : "implemented_awaiting_runtime_validation",
+      statusLabel: evidence.notImplemented ? "Auditada; ainda não implementada" : evidence.partial ? "Implementação parcial; validação pendente" : "Implementada; aguardando validação em runtime",
+      evidenceLevel: evidence.notImplemented ? "audited_absent" : evidence.partial ? "partial_code_and_tests" : "code_and_automated_tests",
       proofRequired: true,
       evidence,
     } : {
@@ -235,13 +245,15 @@ export function getNashCapabilityCatalog() {
   });
   const implementedAwaitingRuntime = capabilities.filter(item => item.status === "implemented_awaiting_runtime_validation").length;
   const inDevelopment = capabilities.filter(item => item.status === "in_development").length;
+  const notImplemented = capabilities.filter(item => item.status === "not_implemented").length;
   return {
     version: NASH_CAPABILITY_CATALOG_VERSION,
     total: capabilities.length,
     auditSummary: {
       implementedAwaitingRuntime,
       inDevelopment,
-      needsAudit: capabilities.length - implementedAwaitingRuntime - inDevelopment,
+      notImplemented,
+      needsAudit: capabilities.length - implementedAwaitingRuntime - inDevelopment - notImplemented,
       liveRuntimeVerified: 0,
       note: "Nenhuma capacidade recebe status verde sem evidência de execução em ambiente real. Testes automatizados não substituem validação no deployment.",
     },
@@ -252,7 +264,7 @@ export function getNashCapabilityCatalog() {
     })),
     capabilities,
     policy: {
-      statusMeaning: "implemented_awaiting_runtime_validation significa código e testes associados, mas falta validação no ambiente implantado; in_development significa cobertura parcial; needs_audit significa evidência insuficiente.",
+      statusMeaning: "implemented_awaiting_runtime_validation significa código e testes associados, mas falta validação em runtime; in_development significa cobertura parcial; not_implemented significa que a auditoria confirmou ausência da implementação; needs_audit significa evidência insuficiente.",
       completionRequires: ["implementation", "execution", "integration", "failureHandling", "verifiedEvidence"],
       forceDelta: {
         centralMethod: true,
@@ -268,6 +280,6 @@ export function buildNashCapabilityPrompt() {
   const catalog = getNashCapabilityCatalog();
   return "CATÁLOGO OFICIAL NASH (" + catalog.total + " capacidades-alvo; não presumir que estão implementadas):\n" +
     catalog.capabilities.map(item => item.number + ". " + item.name + " [" + item.status + "]" +
-      (item.evidence ? " — código/testes: " + item.evidence.code.join(", ") + " | " + item.evidence.tests.join(", ") : "")).join("\n") +
+      (item.evidence ? " — arquivos auditados: " + (item.evidence.auditedFiles || item.evidence.code || []).join(", ") + " | testes: " + (item.evidence.tests || []).join(", ") + " | " + item.evidence.note : "")).join("\n") +
     "\nForça Delta é o método central de engenharia direta, reversa e inversa. Antes de afirmar que uma capacidade existe, verifique seu executor e evidência. Status implemented_awaiting_runtime_validation ainda não significa validação em produção.";
 }
