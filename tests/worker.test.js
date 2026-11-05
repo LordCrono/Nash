@@ -2198,7 +2198,7 @@ test("Compute Manager fails over from primary to healthy secondary ComfyUI GPU",
 });
 
 test("Compute Manager falls back to FLUX when ComfyUI health check fails", async () => {
-  const ai = { async run() { return { image: "aGVsbG8=" }; } };
+  const ai = { async run() { return { image: "/9j/4AAQSkZJRgABAQAAAQABAAD/2Q==" }; } };
   const comfyEnv = {
     ...env,
     AI: ai,
@@ -2241,7 +2241,7 @@ test("universal command endpoint returns a real FLUX image payload", async () =>
   const imageEnv = { ...env, AI: { async run(model, input) {
     assert.equal(model, "@cf/black-forest-labs/flux-1-schnell");
     assert.match(input.prompt, /skatista/);
-    return { image: "aGVsbG8=" };
+    return { image: "/9j/4AAQSkZJRgABAQAAAQABAAD/2Q==" };
   } } };
   const cookie = await login(imageEnv);
   const response = await worker.fetch(req("/api/command", {
@@ -2253,7 +2253,7 @@ test("universal command endpoint returns a real FLUX image payload", async () =>
   const data = await response.json();
   assert.equal(data.intent, "image_generation");
   assert.equal(data.status, "completed");
-  assert.equal(data.dataUri, "data:image/jpeg;base64,aGVsbG8=");
+  assert.equal(data.dataUri, "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2Q==");
 });
 
 test("universal command endpoint refuses browser control rather than claiming success", async () => {
