@@ -11,6 +11,7 @@ on:
       - feat/nash-console-inspired-dashboard
       - feat/nash-multichat-provider-resilience
       - feat/nash-33-capability-arsenal
+      - feat/nash-authorized-network-layer
   workflow_dispatch:
 
 permissions:
@@ -18,7 +19,7 @@ permissions:
 
 concurrency:
   group: nash-preview-multichat
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 jobs:
   preview:
@@ -201,6 +202,30 @@ jobs:
             method: "DELETE", headers: { origin: base, cookie }
           });
           if (!chatDelete.ok) throw new Error("Cloud chat smoke-test cleanup failed: " + chatDelete.status);
+
+          const networkStatusResponse = await fetch(base + "/api/network/status", { headers: { cookie } });
+          if (!networkStatusResponse.ok) throw new Error("Network configuration endpoint failed: " + networkStatusResponse.status);
+          const networkStatus = await networkStatusResponse.json();
+          if (!networkStatus.public || !networkStatus.private || networkStatus.limits?.maxResponseBytes !== 65536) {
+            throw new Error("Network configuration returned an invalid safety contract.");
+          }
+          const toolsResponse = await fetch(base + "/api/tools", { headers: { cookie } });
+          if (!toolsResponse.ok || !(await toolsResponse.json()).tools.some(tool => tool.id === "network.fetch")) {
+            throw new Error("Authorized network fetch is missing from the tool registry.");
+          }
+
+          const networkRunResponse = await fetch(base + "/api/tools/execute", {
+            method: "POST",
+            headers: { "content-type": "application/json", origin: base, cookie },
+            body: JSON.stringify({ toolId: "network.fetch", input: { url: "https://api.github.com/repos/LordCrono/Nash" } })
+          });
+          const networkRun = await networkRunResponse.json().catch(() => ({}));
+          let fetchedRepo = null;
+          try { fetchedRepo = JSON.parse(networkRun.output?.body || "null"); } catch {}
+          if (!networkRunResponse.ok || networkRun.status !== "completed" ||
+              networkRun.output?.scope !== "public" || fetchedRepo?.full_name !== "LordCrono/Nash") {
+            throw new Error("Real allowlisted network fetch failed: " + networkRunResponse.status + " " + JSON.stringify(networkRun.error || networkRun.output));
+          }
 
           const capabilitiesResponse = await fetch(base + "/api/capabilities", { headers: { cookie } });
           if (!capabilitiesResponse.ok) throw new Error("Capability readiness endpoint failed: " + capabilitiesResponse.status);
