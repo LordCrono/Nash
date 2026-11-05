@@ -350,6 +350,54 @@ jobs:
               method: "DELETE", headers: { origin: base, cookie },
             });
             if (!deleteAsset.ok) throw new Error("R2 delete smoke test failed: " + deleteAsset.status);
+
+            const textCreateResponse = await fetch(base + "/api/tools/execute", {
+              method: "POST", headers: { "content-type": "application/json", origin: base, cookie },
+              body: JSON.stringify({ toolId: "library.writetext", input: {
+                name: "preview-edit-smoke.md", mimeType: "text/markdown", content: "NASH_R2_VERSION_ONE"
+              } })
+            });
+            const textCreate = await textCreateResponse.json().catch(() => ({}));
+            const textAssetId = textCreate.output?.id;
+            if (!textCreateResponse.ok || textCreate.status !== "completed" || !textAssetId) {
+              throw new Error("R2 text document create failed: " + textCreateResponse.status + " " + JSON.stringify(textCreate.error));
+            }
+
+            const textReadResponse = await fetch(base + "/api/tools/execute", {
+              method: "POST", headers: { "content-type": "application/json", origin: base, cookie },
+              body: JSON.stringify({ toolId: "library.readtext", input: { assetId: textAssetId } })
+            });
+            const textRead = await textReadResponse.json().catch(() => ({}));
+            if (!textReadResponse.ok || textRead.status !== "completed" ||
+                textRead.output?.content !== "NASH_R2_VERSION_ONE" || typeof textRead.output?.etag !== "string") {
+              throw new Error("R2 text document read failed: " + textReadResponse.status + " " + JSON.stringify(textRead.error));
+            }
+
+            const textEditResponse = await fetch(base + "/api/tools/execute", {
+              method: "POST", headers: { "content-type": "application/json", origin: base, cookie },
+              body: JSON.stringify({ toolId: "library.edittext", input: {
+                assetId: textAssetId, content: "NASH_R2_VERSION_TWO", expectedEtag: textRead.output.etag
+              } })
+            });
+            const textEdit = await textEditResponse.json().catch(() => ({}));
+            if (!textEditResponse.ok || textEdit.status !== "completed" || textEdit.output?.id !== textAssetId) {
+              throw new Error("R2 text document edit failed: " + textEditResponse.status + " " + JSON.stringify(textEdit.error));
+            }
+
+            const textVerifyResponse = await fetch(base + "/api/tools/execute", {
+              method: "POST", headers: { "content-type": "application/json", origin: base, cookie },
+              body: JSON.stringify({ toolId: "library.readtext", input: { assetId: textAssetId } })
+            });
+            const textVerify = await textVerifyResponse.json().catch(() => ({}));
+            if (!textVerifyResponse.ok || textVerify.status !== "completed" ||
+                textVerify.output?.content !== "NASH_R2_VERSION_TWO") {
+              throw new Error("R2 text document edit verification failed: " + textVerifyResponse.status);
+            }
+
+            const textDelete = await fetch(base + "/api/assets/" + encodeURIComponent(textAssetId), {
+              method: "DELETE", headers: { origin: base, cookie },
+            });
+            if (!textDelete.ok) throw new Error("R2 text smoke-test cleanup failed: " + textDelete.status);
           }
 
           if (capabilities.integrations.googleOAuth) {
