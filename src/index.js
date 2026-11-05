@@ -1390,6 +1390,11 @@ export default {
          parsed.value.agents.some(agent => !["cloudflare", "openai", "claude", "gemini", "deepseek"].includes(agent)))) {
       return json({ error: "Lista de agentes do SWARM inválida." }, 400);
     }
+    const selectedSwarmAgents = parsed.value?.agents || ["cloudflare"];
+    const requestsExternalAgents = selectedSwarmAgents.some(agent => agent !== "cloudflare");
+    if (provider === "swarm" && requestsExternalAgents && parsed.value?.approveExternalAgents !== true) {
+      return json({ error: "Autorize explicitamente o uso dos provedores externos do SWARM; eles podem gerar custos de API." }, 403);
+    }
     if (!messages) return json({ error: "Histórico inválido ou muito longo. Envie até 10 mensagens recentes." }, 400);
     const provider = parsed.value?.provider || "cloudflare";
     const googleSearch = parsed.value?.googleSearch === true;
@@ -1405,7 +1410,7 @@ export default {
       const memoryContext = await buildSystemPrompt(env);
       const systemPrompt = memoryContext.prompt;
       if (provider === "swarm") {
-        const result = await runNashSwarm(messages, env, systemPrompt, googleSearch, parsed.value.agents || null);
+        const result = await runNashSwarm(messages, env, systemPrompt, googleSearch, selectedSwarmAgents);
         if (result.error) return json({ error: result.error, ...(result.agents ? { agents: result.agents } : {}) }, result.status || 502);
         const conversationArchive = await archiveConversationTurn(env, messages.at(-1).content, result.answer);
         return json({ reply: result.answer, model: result.model, provider, agents: result.agents, partial: result.partial, memory: memoryContext.status, conversationArchive });
