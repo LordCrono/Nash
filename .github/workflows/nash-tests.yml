@@ -5,9 +5,11 @@ on:
     branches:
       - feat/nash-clean-ui-and-provider-audit
       - feat/nash-console-inspired-dashboard
+      - feat/nash-multichat-provider-resilience
   pull_request:
     branches:
       - feat/nash-33-capabilities-runtime-v2
+      - feat/nash-console-inspired-dashboard
 
 permissions:
   contents: read
