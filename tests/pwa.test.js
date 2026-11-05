@@ -49,7 +49,7 @@ test("service worker never caches API, MCP, or OAuth traffic", async () => {
 test("PWA shell cache is versioned so a fresh install receives the updated app shell", async () => {
   const sw = await read("../public/sw.js");
   const html = await read("../public/index.html");
-  assert.match(sw, /nash-shell-v32/);
+  assert.match(sw, /nash-shell-v33/);
   assert.ok(html.includes("Olá! Eu sou o <span>NASH.</span>"));
   assert.match(html, /Mais opções e ferramentas/);
   assert.match(html, /data-chat-prompt/);
@@ -145,4 +145,11 @@ test("central runner exposes audio video library Google and multi-step mission t
   assert.match(app, /new FormData\(\)/);
   assert.match(app, /tool-execute-file/);
   assert.match(app, /data:audio\//);
+});
+
+
+test("network fetch tool is wired to the central execution panel", async () => {
+  const app = await read("../public/App.js");
+  assert.match(app, /"network\.fetch"/);
+  assert.match(app, /toolId === "network\.fetch"\) input = \{ url: command\.trim\(\) \}/);
 });
