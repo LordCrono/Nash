@@ -1303,3 +1303,48 @@ test("image generation reports provider errors without leaking provider details"
   assert.equal(response.status, 502);
   assert.match((await response.json()).error, /não foi possível gerar/i);
 });
+
+
+test("Force Delta endpoint requires a valid session and same-origin request", async () => {
+  const anonymous = await worker.fetch(req("/api/evolution/force-delta", {
+    method: "POST",
+    headers: { origin: "https://nash.example", "content-type": "application/json" },
+    body: JSON.stringify({ goal: "Priorizar NASH" }),
+  }), env);
+  assert.equal(anonymous.status, 401);
+
+  const cookie = await login();
+  const crossOrigin = await worker.fetch(req("/api/evolution/force-delta", {
+    method: "POST",
+    headers: { origin: "https://evil.example", cookie, "content-type": "application/json" },
+    body: JSON.stringify({ goal: "Priorizar NASH" }),
+  }), env);
+  assert.equal(crossOrigin.status, 403);
+});
+
+test("Force Delta endpoint does not create a branch without the GitHub write token", async () => {
+  const cookie = await login();
+  const response = await worker.fetch(req("/api/evolution/force-delta", {
+    method: "POST",
+    headers: { origin: "https://nash.example", cookie, "content-type": "application/json" },
+    body: JSON.stringify({ goal: "Priorizar as capacidades do NASH" }),
+  }), env);
+  assert.equal(response.status, 503);
+  const body = await response.json();
+  assert.match(body.error, /GITHUB_EVOLUTION_TOKEN/);
+});
+
+test("Force Delta endpoint rejects invalid methods and oversized or secret-bearing goals", async () => {
+  const cookie = await login();
+  const wrongMethod = await worker.fetch(req("/api/evolution/force-delta", {
+    method: "GET", headers: { cookie },
+  }), env);
+  assert.equal(wrongMethod.status, 405);
+
+  const secret = await worker.fetch(req("/api/evolution/force-delta", {
+    method: "POST",
+    headers: { origin: "https://nash.example", cookie, "content-type": "application/json" },
+    body: JSON.stringify({ goal: "Usar token sk-abcdefghijklmnopqrstuvwxyz123456" }),
+  }), env);
+  assert.equal(secret.status, 400);
+});
