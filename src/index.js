@@ -296,8 +296,8 @@ async function runNashAgent(messages, env, systemPrompt, provider, options = {})
     }
     if (provider === "swarm") {
       const council = await runNashSwarm(transcript, env, agentPrompt, options.googleSearch === true, options.selectedAgents || null, true);
-      if (council.error) throw Object.assign(new Error(council.error), { status: council.status || 502 });
       if (Array.isArray(council.agents)) observedAgents.push(...council.agents);
+      if (council.error) throw Object.assign(new Error(council.error), { status: council.status || 502 });
       if (Array.isArray(council.sources)) observedSources.push(...council.sources);
       return { answer: council.answer, model: council.model, agents: council.agents, sources: council.sources };
     }
@@ -393,7 +393,7 @@ async function runNashAgent(messages, env, systemPrompt, provider, options = {})
     const rawMessage = String(error?.message || "Falha no ciclo de ferramentas");
     const quotaFailure = /daily free allocation|neurons.*allocation|quota|cota diária gratuita|rate.?limit|429/i.test(rawMessage);
     const message = (quotaFailure ? rawMessage : redactSecrets(rawMessage)).slice(0, 180);
-    return { error: "O ciclo autônomo não conseguiu concluir esta solicitação.", diagnostic: message, status: error?.status === 503 ? 503 : quotaFailure ? 429 : 502 };
+    return { error: "O ciclo autônomo não conseguiu concluir esta solicitação.", diagnostic: message, status: error?.status === 503 ? 503 : quotaFailure ? 429 : 502, ...(observedAgents.length ? { agents: observedAgents.slice(0, 21) } : {}) };
   }
 }
 
