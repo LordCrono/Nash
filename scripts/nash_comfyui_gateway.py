@@ -19,6 +19,13 @@ HOP_HEADERS = {
 if len(BEARER_TOKEN) < 32 or not BASIC_USER or len(BASIC_PASSWORD) < 16:
     raise SystemExit("Configure NASH_COMFY_TOKEN, NASH_COMFY_BASIC_USER e NASH_COMFY_BASIC_PASSWORD.")
 
+def same_public_origin(request: web.Request) -> bool:
+    origin = request.headers.get("Origin", "")
+    host = request.headers.get("Host", "")
+    proto = request.headers.get("X-Forwarded-Proto", "https")
+    expected = f"{proto}://{host}"
+    return bool(origin and host and hmac.compare_digest(origin.rstrip("/"), expected.rstrip("/")))
+
 def authorized(request: web.Request) -> bool:
     header = request.headers.get("Authorization", "")
     if header.startswith("Bearer "):
@@ -33,12 +40,17 @@ def authorized(request: web.Request) -> bool:
     return False
 
 async def proxy(request: web.Request) -> web.StreamResponse:
+    auth_header = request.headers.get("Authorization", "")
+    bearer_ok = auth_header.startswith("Bearer ") and hmac.compare_digest(auth_header[7:], BEARER_TOKEN)
     if not authorized(request):
         return web.Response(
             status=401,
             text="Autenticação necessária.",
             headers={"WWW-Authenticate": 'Basic realm="NASH ComfyUI", charset="UTF-8"', "Cache-Control": "no-store"},
         )
+
+    if not bearer_ok and (request.method not in {"GET", "HEAD", "OPTIONS"} or request.headers.get("Upgrade", "").lower() == "websocket") and not same_public_origin(request):
+        return web.Response(status=403, text="Origem não autorizada.", headers={"Cache-Control": "no-store"})
 
     if request.path == "/nash-gateway/health":
         return web.json_response({"status": "online", "service": "nash-comfyui-gateway"}, headers={"Cache-Control": "no-store"})
