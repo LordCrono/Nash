@@ -113,7 +113,20 @@ async function runNashSwarm(messages, env, systemPrompt, optionsGoogleSearch = f
     ? { provider: item.value.provider, model: item.value.model, status: "completed", answer: item.value.answer }
     : { provider: participants[index], status: "failed", error: "Este agente não conseguiu responder nesta execução." });
   const completed = agents.filter(agent => agent.status === "completed");
-  if (!completed.length) return { error: "Nenhum agente conseguiu concluir a análise. Verifique as conexões e tente novamente.", status: 502, agents };
+  if (!completed.length) {
+    const failureDetails = settled
+      .filter(item => item.status === "rejected")
+      .map(item => redactSecrets(String(item.reason?.message || item.reason || "")))
+      .join(" ");
+    const quotaExhausted = /daily free allocation|neurons.*allocation|quota.*exceeded/i.test(failureDetails);
+    return {
+      error: quotaExhausted
+        ? "A cota diária gratuita do Cloudflare Workers AI foi atingida. Aguarde a renovação da cota ou conecte outro provedor autorizado."
+        : "Nenhum agente conseguiu concluir a análise. Verifique as conexões e tente novamente.",
+      status: quotaExhausted ? 503 : 502,
+      agents,
+    };
+  }
   let answer;
   if (env.AI) {
     const synthesis = await env.AI.run(MODEL, {
