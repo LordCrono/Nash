@@ -98,6 +98,7 @@ export async function readAsset(bucket, id) {
     name: normalizeAssetName(object.customMetadata?.name) || "arquivo",
     mimeType,
     size: object.size,
+    etag: typeof object.etag === "string" ? object.etag : null,
   };
 }
 
@@ -122,7 +123,7 @@ export async function readAssetText(bucket, id) {
   if (bytes.byteLength > MAX_TEXT_ASSET_BYTES) return { error: "Documento acima do limite de leitura de 4 KB.", status: 413 };
   try {
     const content = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
-    return { name: asset.name, mimeType: asset.mimeType, size: asset.size, content };
+    return { name: asset.name, mimeType: asset.mimeType, size: asset.size, etag: asset.etag, content };
   } catch {
     return { error: "O documento não contém texto UTF-8 válido.", status: 415 };
   }
@@ -224,3 +225,34 @@ export async function removeAsset(bucket, id) {
 }
 
 export const ASSET_LIMIT_BYTES = MAX_ASSET_BYTES;
+
+export async function updateTextAsset(bucket, id, content, expectedEtag) {
+  const key = objectKey(id);
+  if (!key) return { error: "Identificador de arquivo inválido.", status: 400 };
+  if (!bucket || typeof bucket.get !== "function" || typeof bucket.put !== "function") {
+    return { error: "O armazenamento R2 não está conectado.", status: 503 };
+  }
+  if (typeof expectedEtag !== "string" || !expectedEtag.trim() || expectedEtag.length > 200) {
+    return { error: "A versão esperada do documento é obrigatória.", status: 400 };
+  }
+  if (typeof content !== "string" || !content.trim()) return { error: "O documento está vazio.", status: 400 };
+  const bytes = new TextEncoder().encode(content);
+  if (bytes.byteLength > MAX_TEXT_ASSET_BYTES) return { error: "Documento acima do limite de 4 KB nesta versão.", status: 413 };
+  const current = await bucket.get(key);
+  if (!current) return { error: "Arquivo não encontrado.", status: 404 };
+  const mimeType = normalizeAssetMime(current.httpMetadata?.contentType);
+  if (!TEXT_ASSET_TYPES.has(mimeType)) return { error: "Este arquivo não é um documento de texto compatível.", status: 415 };
+  if (typeof current.etag !== "string" || current.etag !== expectedEtag) {
+    return { error: "O documento foi alterado desde a última leitura. Leia novamente antes de editar.", status: 409 };
+  }
+  const name = normalizeAssetName(current.customMetadata?.name) || "documento";
+  const createdAt = current.customMetadata?.createdAt || new Date().toISOString();
+  const updatedAt = new Date().toISOString();
+  const result = await bucket.put(key, bytes, {
+    httpMetadata: { contentType: mimeType, cacheControl: "private, no-store" },
+    customMetadata: { name, createdAt, updatedAt },
+    onlyIf: { etagMatches: expectedEtag },
+  });
+  if (result === null) return { error: "Conflito de edição: o documento mudou durante a gravação. Leia novamente e tente outra vez.", status: 409 };
+  return { id, name, mimeType, size: bytes.byteLength, etag: result?.etag || null, updatedAt };
+}
