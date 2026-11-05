@@ -2690,7 +2690,7 @@ test("recurring schedules enqueue durable jobs, advance their interval and can b
 });
 
 test("durable backup exports checksummed data and restores it without reactivating schedules", async () => {
-  const binding = memoryBinding("original memory");
+  const binding = memoryBinding("original memory", {}, [{ id: "queued-job", title: "Tarefa", input: "Executar depois", status: "queued", attempts: 0 }]);
   const stub = binding.get("backup-test");
   const internal = (path, options = {}) => stub.fetch("https://nash-memory.internal" + path, options);
   const schedule = await internal("/schedules", {
@@ -2708,6 +2708,7 @@ test("durable backup exports checksummed data and restores it without reactivati
   assert.equal(backup.format, "nash-backup");
   assert.equal(backup.version, 1);
   assert.ok(backup.records.some(item => item.key === "nash:owner-memory:v1"));
+  assert.ok(backup.records.some(item => item.key === "nash:durable-jobs:v1"));
   assert.ok(!backup.records.some(item => item.key.includes("google-refresh-token")));
   const tampered = structuredClone(backup);
   tampered.records.find(item => item.key === "nash:owner-memory:v1").value.content = "tampered";
@@ -2732,6 +2733,8 @@ test("durable backup exports checksummed data and restores it without reactivati
   const schedules = await (await internal("/schedules")).json();
   assert.equal(schedules.schedules[0].enabled, false);
   assert.equal(schedules.schedules[0].status, "paused");
+  const jobs = await (await internal("/jobs")).json();
+  assert.equal(jobs.jobs[0].status, "cancelled");
 });
 
 test("recurring schedules require authentication and reject unsafe intervals or stale writes", async () => {
