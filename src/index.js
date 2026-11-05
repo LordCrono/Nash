@@ -316,8 +316,29 @@ async function runNashAgent(messages, env, systemPrompt, provider, options = {})
     });
     if (!started.ok) return { status: "blocked", error: "Não foi possível criar o registro de auditoria; ferramenta não iniciada." };
 
+    let checkpointSequence = 0;
+    const checkpoints = [];
+    const onCheckpoint = async checkpoint => {
+      const checkpointRecord = {
+        sequence: ++checkpointSequence,
+        stage: checkpoint.stage,
+        stepIndex: checkpoint.stepIndex,
+        totalSteps: checkpoint.totalSteps,
+        toolId: checkpoint.toolId,
+        status: checkpoint.status,
+        result: checkpoint.result === undefined ? null : JSON.stringify(checkpoint.result).slice(0, 1200),
+        error: typeof checkpoint.error === "string" ? checkpoint.error.slice(0, 240) : null,
+        savedAt: new Date().toISOString(),
+      };
+      const savedCheckpoint = await stub.fetch("https://nash-memory.internal/tool-runs", {
+        method: "POST", headers: { "content-type": "application/json" },
+        body: JSON.stringify({ run: { ...initial, output: { checkpoint: checkpointRecord } } }),
+      });
+      if (!savedCheckpoint.ok) throw new Error("Não foi possível persistir o checkpoint da missão.");
+      checkpoints.push(checkpointRecord);
+    };
     const result = await dispatchTool(request, {
-      env, buildNashPlan, probeComputePlan, createId: () => runId,
+      env, buildNashPlan, probeComputePlan, createId: () => runId, onCheckpoint,
     });
     const compact = value => {
       if (typeof value === "string") return value.length > 4800 ? value.slice(0, 4800) + "…" : value;
@@ -332,10 +353,10 @@ async function runNashAgent(messages, env, systemPrompt, provider, options = {})
     };
     const stored = await stub.fetch("https://nash-memory.internal/tool-runs", {
       method: "POST", headers: { "content-type": "application/json" },
-      body: JSON.stringify({ run: { ...result, output: compact(result.output) } }),
+      body: JSON.stringify({ run: { ...result, output: compact(result.output), ...(checkpoints.length ? { checkpoints: checkpoints.slice(-6) } : {}) } }),
     });
     if (!stored.ok) return { status: "failed", error: "A execução terminou, mas o resultado não foi confirmado no histórico." };
-    return { ...result, output: compact(result.output), persistence: { saved: true } };
+    return { ...result, output: compact(result.output), ...(checkpoints.length ? { checkpoints: checkpoints.slice(-6) } : {}), persistence: { saved: true } };
   };
 
   try {
