@@ -1,0 +1,29 @@
+name: NASH Agent Tool Loop Tests
+
+on:
+  push:
+    branches:
+      - feat/nash-agent-tool-loop
+  pull_request:
+    branches:
+      - feat/nash-79-capability-catalog-delta
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install dependencies
+        run: npm install --ignore-scripts --no-audit --no-fund
+      - name: Run complete test suite
+        run: npm test
