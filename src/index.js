@@ -357,6 +357,7 @@ async function runNashAgent(messages, env, systemPrompt, provider, options = {})
         totalSteps: checkpoint.totalSteps,
         toolId: checkpoint.toolId,
         status: checkpoint.status,
+        runId: checkpoint.runId || null,
         result: checkpoint.result === undefined ? null : compactCheckpointValue(checkpoint.result),
         error: typeof checkpoint.error === "string" ? checkpoint.error.slice(0, 120) : null,
         savedAt: new Date().toISOString(),
