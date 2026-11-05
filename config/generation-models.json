@@ -71,7 +71,7 @@
       "family": "Gemini Image",
       "modality": "image",
       "provider": "runway_dev",
-      "modelId": "nano_banana_2.1",
+      "modelId": "gemini_image3.1_flash",
       "inputs": [
         "text",
         "image"
@@ -135,7 +135,7 @@
       "name": "Nano Banana 2.1",
       "family": "Gemini Image",
       "modality": "image",
-      "provider": "google_gemini",
+      "provider": "cloudflare_workers_ai",
       "modelId": "google/nano-banana-2.1",
       "inputs": [
         "text",
@@ -829,11 +829,11 @@
     },
     {
       "id": "higgsfield-genjutsu",
-      "name": "Genjutsu",
+      "name": "Genjutsu Motion Control",
       "family": "Higgsfield",
       "modality": "video",
       "provider": "higgsfield_api",
-      "modelId": "higgsfield/genjutsu",
+      "modelId": "hf_mult_motion_control",
       "inputs": [
         "image",
         "video"
@@ -843,7 +843,7 @@
       ],
       "capabilities": [
         "motion-transfer",
-        "character-replacement",
+        "image-to-video",
         "video-reference"
       ],
       "nashStatus": "catalog_only",
@@ -851,11 +851,11 @@
     },
     {
       "id": "higgsfield-genjutsu-light",
-      "name": "Genjutsu Light",
+      "name": "Genjutsu Lite Motion Control",
       "family": "Higgsfield",
       "modality": "video",
       "provider": "higgsfield_api",
-      "modelId": "higgsfield/genjutsu-light",
+      "modelId": "hf_mult_motion_control_flash",
       "inputs": [
         "image",
         "video"
@@ -865,18 +865,19 @@
       ],
       "capabilities": [
         "motion-transfer",
-        "character-reference"
+        "image-to-video",
+        "video-reference"
       ],
       "nashStatus": "catalog_only",
       "source": "https://open.higgsfield.ai/explore"
     },
     {
       "id": "higgsfield-cinema-studio-3",
-      "name": "Cinema Studio Video 3.0",
+      "name": "Cinema Studio 4.0",
       "family": "Higgsfield",
       "modality": "video",
       "provider": "higgsfield_api",
-      "modelId": "cinematic_studio_3_0",
+      "modelId": "cinematic_studio_video_4_0",
       "inputs": [
         "text",
         "image"
@@ -1015,6 +1016,259 @@
       ],
       "nashStatus": "backend_in_progress",
       "source": "https://docs.comfy.org/"
+    },
+    {
+      "id": "seedance-1-5-pro",
+      "name": "Seedance 1.5 Pro",
+      "family": "Seedance",
+      "modality": "video",
+      "provider": "higgsfield_api",
+      "modelId": "seedance1_5",
+      "inputs": [
+        "text",
+        "image"
+      ],
+      "outputs": [
+        "video"
+      ],
+      "capabilities": [
+        "text-to-video",
+        "image-to-video"
+      ],
+      "nashStatus": "catalog_only",
+      "source": "https://open.higgsfield.ai/explore"
+    },
+    {
+      "id": "seedance-2-0",
+      "name": "Seedance 2.0",
+      "family": "Seedance",
+      "modality": "video",
+      "provider": "higgsfield_api",
+      "modelId": "seedance_2_0",
+      "inputs": [
+        "text",
+        "image",
+        "video",
+        "audio"
+      ],
+      "outputs": [
+        "video",
+        "audio"
+      ],
+      "capabilities": [
+        "text-to-video",
+        "image-to-video",
+        "multimodal-reference",
+        "native-audio"
+      ],
+      "nashStatus": "catalog_only",
+      "source": "https://open.higgsfield.ai/explore"
+    },
+    {
+      "id": "seedance-2-0-mini",
+      "name": "Seedance 2.0 Mini",
+      "family": "Seedance",
+      "modality": "video",
+      "provider": "higgsfield_api",
+      "modelId": "seedance_2_0_mini",
+      "inputs": [
+        "text",
+        "image",
+        "video",
+        "audio"
+      ],
+      "outputs": [
+        "video",
+        "audio"
+      ],
+      "capabilities": [
+        "text-to-video",
+        "image-to-video",
+        "multimodal-reference",
+        "fast-generation"
+      ],
+      "nashStatus": "catalog_only",
+      "source": "https://open.higgsfield.ai/explore"
+    },
+    {
+      "id": "kling-2-6",
+      "name": "Kling 2.6",
+      "family": "Kling",
+      "modality": "video",
+      "provider": "higgsfield_api",
+      "modelId": "kling2_6",
+      "inputs": [
+        "text",
+        "image"
+      ],
+      "outputs": [
+        "video",
+        "audio"
+      ],
+      "capabilities": [
+        "image-to-video",
+        "native-audio"
+      ],
+      "nashStatus": "catalog_only",
+      "source": "https://open.higgsfield.ai/explore"
+    },
+    {
+      "id": "kling-omni-edit",
+      "name": "Kling 3.0 Omni Edit",
+      "family": "Kling",
+      "modality": "video",
+      "provider": "higgsfield_api",
+      "modelId": "kling_video_edit",
+      "inputs": [
+        "image",
+        "video"
+      ],
+      "outputs": [
+        "video"
+      ],
+      "capabilities": [
+        "video-editing",
+        "reference-images"
+      ],
+      "nashStatus": "catalog_only",
+      "source": "https://open.higgsfield.ai/explore"
+    },
+    {
+      "id": "gemini-omni-flash-hf",
+      "name": "Gemini Omni Flash 1.1",
+      "family": "Gemini Omni",
+      "modality": "video",
+      "provider": "higgsfield_api",
+      "modelId": "gemini_omni_flash_1_1",
+      "inputs": [
+        "text",
+        "image",
+        "video",
+        "audio"
+      ],
+      "outputs": [
+        "video",
+        "audio"
+      ],
+      "capabilities": [
+        "multimodal-video",
+        "video-editing",
+        "native-audio"
+      ],
+      "nashStatus": "catalog_only",
+      "source": "https://open.higgsfield.ai/explore"
+    },
+    {
+      "id": "wan-2-7",
+      "name": "WAN 2.7",
+      "family": "WAN",
+      "modality": "video",
+      "provider": "higgsfield_api",
+      "modelId": "wan2_7",
+      "inputs": [
+        "text",
+        "image",
+        "audio"
+      ],
+      "outputs": [
+        "video",
+        "audio"
+      ],
+      "capabilities": [
+        "character-consistency",
+        "native-audio"
+      ],
+      "nashStatus": "catalog_only",
+      "source": "https://open.higgsfield.ai/explore"
+    },
+    {
+      "id": "genjutsu-object-replace",
+      "name": "Genjutsu Object Replacement",
+      "family": "Higgsfield",
+      "modality": "video",
+      "provider": "higgsfield_api",
+      "modelId": "hf_mult_replace_object",
+      "inputs": [
+        "image",
+        "video"
+      ],
+      "outputs": [
+        "video"
+      ],
+      "capabilities": [
+        "object-replacement",
+        "video-editing"
+      ],
+      "nashStatus": "catalog_only",
+      "source": "https://open.higgsfield.ai/explore"
+    },
+    {
+      "id": "genjutsu-lite-object-replace",
+      "name": "Genjutsu Lite Object Replacement",
+      "family": "Higgsfield",
+      "modality": "video",
+      "provider": "higgsfield_api",
+      "modelId": "hf_mult_replace_object_flash",
+      "inputs": [
+        "image",
+        "video"
+      ],
+      "outputs": [
+        "video"
+      ],
+      "capabilities": [
+        "object-replacement",
+        "video-editing",
+        "fast-generation"
+      ],
+      "nashStatus": "catalog_only",
+      "source": "https://open.higgsfield.ai/explore"
+    },
+    {
+      "id": "higgsfield-marketing-studio-v2",
+      "name": "Higgsfield Marketing Studio V2",
+      "family": "Higgsfield",
+      "modality": "video",
+      "provider": "higgsfield_api",
+      "modelId": "marketing_studio_v2_video",
+      "inputs": [
+        "text",
+        "image"
+      ],
+      "outputs": [
+        "video"
+      ],
+      "capabilities": [
+        "ugc",
+        "ads",
+        "product-video"
+      ],
+      "nashStatus": "catalog_only",
+      "source": "https://open.higgsfield.ai/explore"
+    },
+    {
+      "id": "grok-video-hf",
+      "name": "Grok Video 1.5",
+      "family": "Grok Imagine",
+      "modality": "video",
+      "provider": "higgsfield_api",
+      "modelId": "grok_video_v15",
+      "inputs": [
+        "text",
+        "image",
+        "audio"
+      ],
+      "outputs": [
+        "video",
+        "audio"
+      ],
+      "capabilities": [
+        "text-to-video",
+        "image-to-video",
+        "audio-reference"
+      ],
+      "nashStatus": "catalog_only",
+      "source": "https://open.higgsfield.ai/explore"
     }
   ]
 }
