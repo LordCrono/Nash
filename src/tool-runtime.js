@@ -59,6 +59,13 @@ export function validateToolRequest(value, env = {}) {
     if (Object.keys(input).some(key => key !== "code")) return { valid: false, error: "code.sandbox aceita somente o campo code." };
     const sandboxValidation = validateSandboxCode(input.code);
     if (!sandboxValidation.valid) return { valid: false, error: sandboxValidation.error };
+  } else if (value.toolId === "browser.inspect") {
+    if (Object.keys(input).some(key => !["url", "confirmed"].includes(key)) ||
+        typeof input.url !== "string" || input.confirmed !== true) {
+      return { valid: false, error: "browser.inspect exige URL e confirmação explícita de uso do Browser Run." };
+    }
+    const target = validateBrowserTarget(input.url, env);
+    if (!target.valid) return { valid: false, error: target.error };
   } else if (value.toolId === "network.fetch") {
     if (typeof input.url !== "string" || !input.url.trim() || input.url.length > 2048) return { valid: false, error: "network.fetch exige uma URL HTTP(S) autorizada com até 2.048 caracteres." };
   } else if (value.toolId === "comfyui.status") {
@@ -197,6 +204,10 @@ export async function dispatchTool(request, { env, buildNashPlan, probeComputePl
     }
     else if (validation.toolId === "compute.inspect") output = await probeComputePlan(env);
     else if (validation.toolId === "code.sandbox") output = await runIsolatedJavaScript(env, validation.input.code);
+    else if (validation.toolId === "browser.inspect") {
+      output = await inspectBrowserPage(validation.input, env);
+      if (output.error) throw new Error(output.error);
+    }
     else if (validation.toolId === "network.fetch") {
       output = await fetchAuthorizedNetwork(validation.input.url, env);
       if (output.error) throw new Error(output.error);
