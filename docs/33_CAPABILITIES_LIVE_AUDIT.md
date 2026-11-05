@@ -26,17 +26,17 @@ Atualização: 2026-11-05. Este quadro separa implementação de integração re
 | 20 | Servidor MCP e autenticação OAuth | servidor MCP e camada de autorização presentes | Cliente MCP real, consentimento, scopes e token inválido no Preview |
 | 21 | Painel de capacidades | implemented; estados de configuração e integração reportados | Health checks reais para cada serviço; não tratar presença de chave como prova de disponibilidade |
 | 22 | GitHub Actions e criação de Pull Requests | workflows e propostas de PR implementados | Executar missão autorizada end-to-end e validar escopo sem merge/deploy |
-| 23 | Compute Manager | planning_only na base atual | Dispatcher real, heartbeat, limites, filas e failover entre executores |
+| 23 | Compute Manager | dispatcher automático para imagem; health checks autenticados de ComfyUI primário/secundário; fallback FLUX em falha de submissão | validar dispatch no Preview com executores reais, fila/custos e falha durante execução após aceitação |
 | 24 | ComfyUI integrado ao gerador | rotas autenticadas, Estúdio de imagens e gateway integrados no PR #33 | Configurar endpoint HTTPS, token, checkpoint e testar imagem real no Preview |
 | 25 | Google Colab | notebook interativo/manual | Executar notebook em sessão autorizada; integração automática persistente não é suportada no Colab gratuito |
 | 26 | Geração de vídeos | executor de workflows ComfyUI importados adicionado nesta branch | Workflow API compatível, ComfyUI conectado, chave Higgsfield válida e vídeo real gerado/reproduzido |
 | 27 | Armazenamento permanente R2 | API e interface de biblioteca adicionadas nesta branch | Criar bucket privado, vincular NASH_R2 e testar upload/listagem/leitura/exclusão reais |
-| 28 | Google OAuth Gmail/Drive | not_implemented | Implementar consentimento, scopes mínimos, refresh token criptografado e testes com projeto Google |
-| 29 | Histórico integral de conversas | armazenamento persistente atual limita o arquivo a 100 mensagens | Migração para arquivo paginado sem descarte, recuperação integral e exclusão auditável |
-| 30 | Conversação por voz em tempo real | not_implemented; apenas STT/TTS do navegador | Sessão de áudio bidirecional, interrupção, latência e fallback |
+| 28 | Google OAuth Gmail/Drive | OAuth read-only, estado assinado, refresh token AES-GCM e pesquisa Gmail/Drive implementados | testar consentimento real com projeto Google Cloud, refresh token, busca Gmail e busca Drive no Preview |
+| 29 | Histórico integral de conversas | implementado com páginas duráveis de 20 mensagens e leitura paginada sem descarte | validar paginação e recuperação de mais de 100 mensagens no Preview atual |
+| 30 | Conversação por voz em tempo real | endpoint de token efêmero e cliente WebRTC implementados; depende de OPENAI_API_KEY | testar microfone, áudio bidirecional, interrupção, latência e custo real em iPhone |
 | 31 | Checkpoints e retomada de tarefas | checkpoint de resultado persistido e retomável adicionado nesta branch | Testar interrupção após checkpoint; ampliar para retomada por etapas de workflows multimodais |
 | 32 | Controle geral de navegador, sistema e aplicativos | not_implemented no Worker/PWA atual | Runtime de agente controlado, permissões por ação, sandbox, confirmação e auditoria |
-| 33 | Alternância automática entre executores GPU | not_implemented; Compute Manager ainda não despacha tarefas | Pelo menos dois executores GPU reais, heartbeat, seleção por capacidade/custo e failover induzido |
+| 33 | Alternância automática entre executores GPU | suporte a dois endpoints ComfyUI e failover na submissão implementado; estado só fica pronto com ambos saudáveis | configurar duas GPUs/endpoints independentes e testar falha primária durante execução e recuperação de resultado |
 
 ## Critério para declarar concluído
 
