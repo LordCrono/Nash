@@ -49,7 +49,7 @@ test("service worker never caches API, MCP, or OAuth traffic", async () => {
 test("PWA shell cache is versioned so a fresh install receives the updated app shell", async () => {
   const sw = await read("../public/sw.js");
   const html = await read("../public/index.html");
-  assert.match(sw, /nash-shell-v21/);
+  assert.match(sw, /nash-shell-v22/);
   assert.ok(html.includes("Olá! Eu sou o <span>NASH.</span>"));
   assert.match(html, /Mais opções e ferramentas/);
   assert.match(html, /data-chat-prompt/);
@@ -99,7 +99,7 @@ test("every visible action control is wired to a real handler", async () => {
 test("central tool runner and history controls are wired to authenticated execution routes", async () => {
   const html = await read("../public/index.html");
   const app = await read("../public/App.js");
-  for (const id of ["tool-execute-select", "tool-execute-command", "tool-execute-button", "tool-execute-status", "tool-execute-result", "tool-runs-refresh", "tool-runs-status", "tool-runs-list"]) {
+  for (const id of ["tool-execute-select", "tool-execute-command", "tool-execute-button", "tool-execute-status", "tool-execute-result", "tool-runs-refresh", "tool-runs-status", "tool-runs-list", "tool-execute-confirm"]) {
     assert.ok(html.includes('id="' + id + '"'), "missing tool runtime UI: " + id);
   }
   assert.match(app, /toolExecuteButton\.addEventListener\("click", executeRegisteredTool\)/);
@@ -107,4 +107,14 @@ test("central tool runner and history controls are wired to authenticated execut
   assert.match(app, /fetch\("\/api\/tools\/execute"/);
   assert.match(app, /fetch\("\/api\/tools\/runs"/);
   assert.match(app, /tool\.dispatch === "connected"/);
+});
+
+test("creative tool dispatch requires explicit ComfyUI confirmation and supports FLUX", async () => {
+  const html = await read("../public/index.html");
+  const app = await read("../public/App.js");
+  assert.match(html, /value="image\.generate"/);
+  assert.match(html, /value="comfyui\.generate"/);
+  assert.match(html, /tool-execute-confirm/);
+  assert.match(app, /toolId === "comfyui\.generate" && !confirmed/);
+  assert.match(app, /prompt: command\.trim\(\), confirmed: true/);
 });
