@@ -405,7 +405,7 @@ test("authenticated R2 asset routes upload, list, retrieve and delete files", as
 });
 
 test("R2 asset routes require authentication, same origin, valid types and configured bucket", async () => {
-  const anonymous = await worker.fetch(req("/api/assets"));
+  const anonymous = await worker.fetch(req("/api/assets"), env);
   assert.equal(anonymous.status, 401);
   const cookie = await login();
   const noBucket = await worker.fetch(req("/api/assets", { headers: { cookie } }), env);
@@ -1197,7 +1197,7 @@ test("capabilities endpoint is authenticated and reports integration readiness w
   assert.equal(body.operations.taskExecutor, true);
   assert.equal(body.operations.durableTaskLedger, true);
   assert.equal(body.operations.checkpointStorage, true);
-  assert.equal(body.operations.checkpointRecovery, false);
+  assert.equal(body.operations.checkpointRecovery, true);
   assert.equal(body.operations.productionDeployment, false);
   assert.equal(body.memory.durableObject, true);
   assert.equal(body.memory.conversationHistory, true);
