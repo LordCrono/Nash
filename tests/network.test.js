@@ -8,11 +8,13 @@ test("public network access requires exact HTTPS host allowlist", () => {
   assert.equal(validateNetworkTarget("https://sub.docs.example.com/", env).valid, false);
   assert.equal(validateNetworkTarget("http://docs.example.com/", env).valid, false);
   assert.equal(validateNetworkTarget("https://other.example.com/", env).valid, false);
+  assert.equal(validateNetworkTarget("https://docs.example.com:8443/", env).valid, false);
 });
 
 test("private network access requires explicit VPC binding and private host allowlist", () => {
   const env = {
     NASH_PRIVATE_NETWORK_ALLOWED_HOSTS: "10.0.0.12, service.corp.internal",
+    NASH_PRIVATE_NETWORK_ALLOWED_PORTS: "8080,443",
     NASH_PRIVATE_NETWORK: { fetch() {} },
   };
   assert.equal(validateNetworkTarget("http://10.0.0.12:8080/health", env).scope, "private");
@@ -75,4 +77,16 @@ test("private VPC service binding is accepted without exposing an entire network
   };
   assert.equal(validateNetworkTarget("https://api.private.example/health", env).scope, "private");
   assert.equal(networkConfiguration(env).private.binding, "vpc-service");
+});
+
+
+test("broad VPC network binding requires a separately configured port allowlist", () => {
+  const binding = { fetch() {} };
+  const blocked = {
+    NASH_PRIVATE_NETWORK_ALLOWED_HOSTS: "10.20.0.5",
+    NASH_PRIVATE_NETWORK: binding,
+  };
+  assert.equal(validateNetworkTarget("http://10.20.0.5:8080/health", blocked).valid, false);
+  const allowed = { ...blocked, NASH_PRIVATE_NETWORK_ALLOWED_PORTS: "8080" };
+  assert.equal(validateNetworkTarget("http://10.20.0.5:8080/health", allowed).scope, "private");
 });
