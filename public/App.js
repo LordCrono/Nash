@@ -426,22 +426,24 @@ document.addEventListener("DOMContentLoaded", () => {
       if (!response.ok) return;
       const payload = await response.json();
       const remoteChats = Array.isArray(payload.chats) ? payload.chats : [];
+      let synchronizationConfirmed = true;
       for (const meta of remoteChats) {
         const local = chatSessions.find(item => item.id === meta.id);
         if (local && String(local.updatedAt) >= String(meta.updatedAt)) {
-          await syncChatToServer(local);
+          if (!await syncChatToServer(local)) synchronizationConfirmed = false;
           continue;
         }
         const detail = await fetch("/api/chats/" + encodeURIComponent(meta.id), { credentials: "same-origin", cache: "no-store" });
-        if (!detail.ok) continue;
+        if (!detail.ok) { synchronizationConfirmed = false; continue; }
         const remote = await detail.json();
-        if (!remote || !Array.isArray(remote.messages)) continue;
+        if (!remote || !Array.isArray(remote.messages)) { synchronizationConfirmed = false; continue; }
         const position = chatSessions.findIndex(item => item.id === remote.id);
         if (position >= 0) chatSessions[position] = remote; else chatSessions.push(remote);
       }
       for (const local of chatSessions) {
         const remoteMeta = remoteChats.find(item => item.id === local.id);
-        if (!remoteMeta || String(local.updatedAt) > String(remoteMeta.updatedAt)) await syncChatToServer(local);
+        if ((!remoteMeta || String(local.updatedAt) > String(remoteMeta.updatedAt)) &&
+            !await syncChatToServer(local)) synchronizationConfirmed = false;
       }
       chatSessions = chatSessions.sort((a,b) => String(b.updatedAt).localeCompare(String(a.updatedAt))).slice(0,60);
       if (chatSessions.length) {
@@ -453,7 +455,9 @@ document.addEventListener("DOMContentLoaded", () => {
       persistChatSessions();
       renderChatSessions();
       const status = byId("conversation-history-status");
-      if (status) status.textContent = chatSessions.length + " conversa(s) sincronizada(s) com sua conta.";
+      if (status) status.textContent = synchronizationConfirmed
+        ? chatSessions.length + " conversa(s) sincronizada(s) com sua conta."
+        : "Recuperação parcial · uma ou mais conversas ainda não foram confirmadas pelo servidor.";
     } catch {
       const status = byId("conversation-history-status");
       if (status) status.textContent = "Sincronização indisponível · não foi possível confirmar a recuperação remota.";
