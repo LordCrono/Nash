@@ -86,7 +86,8 @@ export async function fetchAuthorizedNetwork(rawUrl, env = {}) {
   if (!target.valid) return { error: target.error, status: 403 };
   const headers = { accept: "application/json, text/plain, text/html;q=0.8, application/xml;q=0.7" };
   try {
-    const privateBinding = env.NASH_PRIVATE_SERVICE || env.NASH_PRIVATE_NETWORK;\n    const fetcher = target.scope === "private" ? privateBinding.fetch.bind(privateBinding) : fetch;
+    const privateBinding = env.NASH_PRIVATE_SERVICE || env.NASH_PRIVATE_NETWORK;
+    const fetcher = target.scope === "private" ? privateBinding.fetch.bind(privateBinding) : fetch;
     const response = await fetcher(target.url.toString(), {
       method: "GET",
       headers,
