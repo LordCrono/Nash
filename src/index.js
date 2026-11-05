@@ -363,7 +363,7 @@ export default {
         const clientIp = request.headers.get("CF-Connecting-IP") || "unknown";
         const limit = await env.LOGIN_RATE_LIMITER.limit({ key: "nash-tool-dispatch:" + clientIp });
         if (!limit.success) return json({ error: "Muitas execuções de ferramentas. Aguarde um minuto." }, 429);
-        const parsed = await readJson(request, 8000);
+        const parsed = await readJson(request, 60000);
         if (parsed.response) return parsed.response;
         const registry = buildToolRegistry(env);
         const tool = registry.tools.find(item => item.id === parsed.value?.toolId);
@@ -382,12 +382,35 @@ export default {
           body: JSON.stringify({ run: initialRecord }),
         });
         if (!startedRecord.ok) return json({ error: "Não foi possível criar o checkpoint da execução. A ferramenta não foi iniciada." }, 502);
-        const result = await dispatchTool(parsed.value, { env, buildNashPlan, probeComputePlan, createId: () => runId });
-        const runForStorage = { ...result, output: result.output && typeof result.output === "object" ? { ...result.output } : result.output };
-        if (runForStorage.output && typeof runForStorage.output === "object" && typeof runForStorage.output.dataUri === "string") {
-          delete runForStorage.output.dataUri;
-          runForStorage.output.artifactDeliveredInResponse = true;
-        }
+        let checkpointSequence = 0;
+        const persistCheckpoint = async checkpoint => {
+          checkpointSequence += 1;
+          const record = { ...initialRecord, output: { checkpoint: { ...checkpoint, sequence: checkpointSequence } } };
+          const saved = await stub.fetch("https://nash-memory.internal/tool-runs", {
+            method: "POST", headers: { "content-type": "application/json" },
+            body: JSON.stringify({ run: record }),
+          });
+          if (!saved.ok) throw new Error("Mission checkpoint could not be persisted");
+        };
+        const result = await dispatchTool(parsed.value, {
+          env, buildNashPlan, probeComputePlan, createId: () => crypto.randomUUID(),
+          onCheckpoint: persistCheckpoint,
+        });
+        const compact = value => {
+          if (typeof value === "string") return value.length > 1200 ? value.slice(0, 1200) + "…" : value;
+          if (Array.isArray(value)) return value.slice(0, 8).map(compact);
+          if (!value || typeof value !== "object") return value;
+          const next = {};
+          for (const [key, item] of Object.entries(value)) {
+            if (["dataUri", "clientSecret", "audioBytes", "binary"].includes(key)) {
+              next.artifactOmitted = true;
+              continue;
+            }
+            next[key] = compact(item);
+          }
+          return next;
+        };
+        const runForStorage = { ...result, output: compact(result.output) };
         const stored = await stub.fetch("https://nash-memory.internal/tool-runs", {
           method: "POST",
           headers: { "content-type": "application/json" },
