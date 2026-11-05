@@ -295,7 +295,9 @@ async function loadGoogleRefreshToken(env) {
 }
 
 async function getGoogleAccessToken(env) {
-  const refreshToken = await loadGoogleRefreshToken(env);
+  let refreshToken;
+  try { refreshToken = await loadGoogleRefreshToken(env); }
+  catch { return { error: "Credencial Google armazenada inválida. Desconecte e conecte novamente.", status: 401 }; }
   if (!refreshToken) return { error: "Conta Google ainda não conectada.", status: 401 };
   const body = new URLSearchParams({
     client_id: env.GOOGLE_CLIENT_ID,
