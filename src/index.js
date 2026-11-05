@@ -1410,6 +1410,39 @@ export default {
           return json({ error: "A geração FLUX falhou. Tente novamente mais tarde." }, 502);
         }
       }
+      if (commandIntent === "task_management") {
+        if (!env.NASH_MEMORY) return json({ intent: commandIntent, status: "blocked_external", error: "A fila persistente não está configurada neste ambiente." }, 503);
+        if (classified.command.length > 2000 || redactSecrets(classified.command) !== classified.command) {
+          return json({ error: "A tarefa deve ter até 2.000 caracteres e não pode conter credenciais." }, 400);
+        }
+        try {
+          const stub = await getMemoryStub(env);
+          const queueResponse = await stub.fetch("https://nash-memory.internal/jobs");
+          const queue = await queueResponse.json();
+          if (!queueResponse.ok || !Number.isSafeInteger(queue.version)) return json({ error: "Não foi possível consultar a fila persistente." }, 502);
+          const title = classified.command.slice(0, 120);
+          const createResponse = await stub.fetch("https://nash-memory.internal/jobs", {
+            method: "POST", headers: { "content-type": "application/json" },
+            body: JSON.stringify({ expectedVersion: queue.version, task: { title, input: classified.command } }),
+          });
+          const created = await createResponse.json();
+          if (!createResponse.ok) return json({ error: created.error || "Não foi possível adicionar a tarefa à fila." }, createResponse.status);
+          return json({ intent: commandIntent, status: "queued", reply: "Tarefa adicionada à fila persistente do NASH. Abra Tarefas para acompanhar a execução.", task: created.jobs?.at(-1) || null, version: created.version });
+        } catch {
+          return json({ error: "Falha ao registrar a tarefa na fila persistente." }, 502);
+        }
+      }
+      if (commandIntent === "comfyui_generation") {
+        if (!normalizeComfyBase(env.COMFYUI_BASE_URL) || typeof env.COMFYUI_API_TOKEN !== "string" ||
+            env.COMFYUI_API_TOKEN.length < 16 || typeof env.COMFYUI_CHECKPOINT !== "string" || !env.COMFYUI_CHECKPOINT.trim()) {
+          return json({ intent: commandIntent, status: "blocked_external", error: "ComfyUI ainda depende de endpoint HTTPS, token e checkpoint configurados no Preview." }, 503);
+        }
+        const workflow = buildComfyTxt2ImgWorkflow(classified.command, env.COMFYUI_CHECKPOINT);
+        if (!workflow) return json({ error: "Prompt inválido para o ComfyUI." }, 400);
+        const result = await submitComfyWorkflow(env, workflow);
+        if (result.error) return json({ error: result.error }, result.status || 502);
+        return json({ intent: commandIntent, status: "queued", reply: "Workflow enviado ao ComfyUI. O resultado poderá ser consultado quando a execução terminar.", ...result }, 202);
+      }
       if (commandIntent === "web_search") {
         if (!getCommandCapability(commandIntent, env).available) return json({ intent: commandIntent, status: "blocked_external", error: "Pesquisa web pelo Gemini ainda depende de GEMINI_API_KEY no Preview." }, 503);
         provider = "gemini"; googleSearch = true;
