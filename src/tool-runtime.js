@@ -29,7 +29,7 @@ export function validateToolRequest(value) {
       return { valid: false, error: "comfyui.status exige um promptId válido." };
     }
   } else if (value.toolId === "audio.transcribe") {
-    if (typeof input.assetId !== "string" || !/^[a-f0-9-]{36}$/i.test(input.assetId)) return { valid: false, error: "audio.transcribe exige o ID de um arquivo de áudio da biblioteca." };
+    if (typeof input.assetId !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(input.assetId)) return { valid: false, error: "audio.transcribe exige o ID de um arquivo de áudio da biblioteca." };
   } else if (value.toolId === "audio.synthesize") {
     if (typeof input.text !== "string" || !input.text.trim() || input.text.length > 4000) return { valid: false, error: "audio.synthesize exige texto com até 4.000 caracteres." };
     if (input.voice !== undefined && !["alloy", "echo", "fable", "onyx", "nova", "shimmer"].includes(input.voice)) return { valid: false, error: "Voz de síntese não reconhecida." };
@@ -42,7 +42,7 @@ export function validateToolRequest(value) {
   } else if (value.toolId === "library.list") {
     if (input.cursor !== undefined && (typeof input.cursor !== "string" || input.cursor.length > 512)) return { valid: false, error: "Cursor da biblioteca inválido." };
   } else if (value.toolId === "library.read" || value.toolId === "library.delete") {
-    if (typeof input.assetId !== "string" || !/^[a-f0-9-]{36}$/i.test(input.assetId)) return { valid: false, error: "A operação exige um ID válido da biblioteca." };
+    if (typeof input.assetId !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(input.assetId)) return { valid: false, error: "A operação exige um ID válido da biblioteca." };
     if (value.toolId === "library.delete" && input.confirmed !== true) return { valid: false, error: "A exclusão exige confirmação explícita." };
   } else if (value.toolId === "voice.realtime" || value.toolId === "google.status") {
     if (Object.keys(input).length) return { valid: false, error: "google.status não aceita parâmetros." };
