@@ -1,6 +1,7 @@
 import { validateToolRequest } from "./tool-runtime.js";
 
 export const AUTONOMOUS_TOOL_ALLOWLIST = Object.freeze([
+  "delta.plan",
   "core.plan",
   "compute.inspect",
   "network.fetch",
