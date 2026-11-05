@@ -2402,3 +2402,57 @@ test("tool registry rejects unauthenticated access and non-GET methods", async (
   const wrongMethod = await worker.fetch(req("/api/tools", { method: "POST", headers: { cookie: await login(), origin: "https://nash.example" } }), env);
   assert.equal(wrongMethod.status, 405);
 });
+
+
+test("background evolution can be enabled and disabled with version checks", async () => {
+  const binding = memoryBinding("", { AI: { async run() { throw new Error("AI must not run without the repository read token."); } } });
+  const autonomyEnv = { ...env, NASH_MEMORY: binding };
+  const cookie = await login(autonomyEnv);
+  const initialResponse = await worker.fetch(req("/api/evolution/autonomy", { headers: { cookie } }), autonomyEnv);
+  assert.equal(initialResponse.status, 200);
+  const initial = await initialResponse.json();
+  assert.equal(initial.enabled, false);
+  assert.equal(initial.status, "disabled");
+
+  const enabledResponse = await worker.fetch(req("/api/evolution/autonomy", {
+    method: "POST",
+    headers: { origin: "https://nash.example", cookie, "content-type": "application/json" },
+    body: JSON.stringify({ enabled: true, expectedVersion: initial.version }),
+  }), autonomyEnv);
+  assert.equal(enabledResponse.status, 200);
+  assert.equal((await enabledResponse.json()).status, "scheduled");
+
+  await binding.alarm();
+  const blockedResponse = await worker.fetch(req("/api/evolution/autonomy", { headers: { cookie } }), autonomyEnv);
+  const blocked = await blockedResponse.json();
+  assert.equal(blocked.enabled, true);
+  assert.equal(blocked.status, "blocked");
+  assert.match(blocked.lastError, /GITHUB_READ_TOKEN/);
+
+  const disabledResponse = await worker.fetch(req("/api/evolution/autonomy", {
+    method: "POST",
+    headers: { origin: "https://nash.example", cookie, "content-type": "application/json" },
+    body: JSON.stringify({ enabled: false, expectedVersion: blocked.version }),
+  }), autonomyEnv);
+  assert.equal(disabledResponse.status, 200);
+  assert.equal((await disabledResponse.json()).status, "disabled");
+});
+
+test("background evolution rejects stale settings, anonymous access and cross-origin changes", async () => {
+  const autonomyEnv = { ...env, NASH_MEMORY: memoryBinding() };
+  const anonymous = await worker.fetch(req("/api/evolution/autonomy"), autonomyEnv);
+  assert.equal(anonymous.status, 401);
+  const cookie = await login(autonomyEnv);
+  const crossOrigin = await worker.fetch(req("/api/evolution/autonomy", {
+    method: "POST",
+    headers: { origin: "https://evil.example", cookie, "content-type": "application/json" },
+    body: JSON.stringify({ enabled: true, expectedVersion: 0 }),
+  }), autonomyEnv);
+  assert.equal(crossOrigin.status, 403);
+  const stale = await worker.fetch(req("/api/evolution/autonomy", {
+    method: "POST",
+    headers: { origin: "https://nash.example", cookie, "content-type": "application/json" },
+    body: JSON.stringify({ enabled: true, expectedVersion: 99 }),
+  }), autonomyEnv);
+  assert.equal(stale.status, 409);
+});
