@@ -53,6 +53,7 @@ function memoryBinding(initialContent = "", doEnv = {}, initialJobs = []) {
     idFromName(name) { return name; },
     get() { return { fetch: (input, init) => instance.fetch(new Request(input, init)) }; },
     async alarm() { return instance.alarm(); },
+    seed(key, value) { data.set(key, structuredClone(value)); },
   };
 }
 
@@ -1431,6 +1432,76 @@ test("durable task runner executes queued tasks and persists completed results",
   assert.equal(recovered.jobs[0].status, "completed");
   assert.equal(recovered.jobs[0].result, "Roteiro produzido pelo executor do NASH.");
   assert.equal(recovered.jobs[0].checkpoint.stage, "completed");
+});
+
+test("recurring schedules enqueue durable tasks on their due alarm and can be disabled", async () => {
+  const ai = { async run() { return { response: "Relatório recorrente executado." }; } };
+  const binding = memoryBinding("", { AI: ai });
+  const taskEnv = { ...env, AI: ai, NASH_MEMORY: binding };
+  const cookie = await login(taskEnv);
+
+  const initial = await worker.fetch(req("/api/schedules", { headers: { cookie } }), taskEnv);
+  assert.equal(initial.status, 200);
+  assert.equal((await initial.json()).version, 0);
+
+  const invalid = await worker.fetch(req("/api/schedules", {
+    method: "POST",
+    headers: { origin: "https://nash.example", cookie, "content-type": "application/json" },
+    body: JSON.stringify({ expectedVersion: 0, schedule: { title: "Inválido", input: "Executar", intervalMs: 1000 } }),
+  }), taskEnv);
+  assert.equal(invalid.status, 400);
+
+  const createdResponse = await worker.fetch(req("/api/schedules", {
+    method: "POST",
+    headers: { origin: "https://nash.example", cookie, "content-type": "application/json" },
+    body: JSON.stringify({ expectedVersion: 0, schedule: {
+      title: "Revisão semanal", input: "Produzir um resumo de progresso.", intervalMs: 900000,
+    } }),
+  }), taskEnv);
+  assert.equal(createdResponse.status, 200);
+  const created = await createdResponse.json();
+  assert.equal(created.schedules.length, 1);
+  assert.equal(created.schedules[0].enabled, true);
+  assert.equal(created.schedules[0].runCount, 0);
+
+  const due = { ...created.schedules[0], nextRunAt: new Date(Date.now() - 1000).toISOString() };
+  binding.seed("nash:recurring-schedules:v1", { schedules: [due], version: created.version, updatedAt: created.updatedAt });
+  await binding.alarm();
+
+  const jobsResponse = await worker.fetch(req("/api/jobs", { headers: { cookie } }), taskEnv);
+  const jobs = await jobsResponse.json();
+  assert.equal(jobs.jobs.length, 1);
+  assert.equal(jobs.jobs[0].scheduleId, due.id);
+  assert.equal(jobs.jobs[0].status, "completed");
+  assert.equal(jobs.jobs[0].result, "Relatório recorrente executado.");
+
+  const afterRunResponse = await worker.fetch(req("/api/schedules", { headers: { cookie } }), taskEnv);
+  const afterRun = await afterRunResponse.json();
+  assert.equal(afterRun.schedules[0].runCount, 1);
+  assert.ok(Date.parse(afterRun.schedules[0].nextRunAt) > Date.now());
+
+  const disabledResponse = await worker.fetch(req("/api/schedules", {
+    method: "PATCH",
+    headers: { origin: "https://nash.example", cookie, "content-type": "application/json" },
+    body: JSON.stringify({ expectedVersion: afterRun.version, id: due.id, enabled: false }),
+  }), taskEnv);
+  assert.equal(disabledResponse.status, 200);
+  const disabled = await disabledResponse.json();
+  assert.equal(disabled.schedules[0].enabled, false);
+  assert.equal(disabled.schedules[0].nextRunAt, null);
+});
+
+test("recurring schedule API requires an authenticated same-origin session", async () => {
+  const taskEnv = { ...env, NASH_MEMORY: memoryBinding() };
+  const anonymous = await worker.fetch(req("/api/schedules"), taskEnv);
+  assert.equal(anonymous.status, 401);
+  const cookie = await login(taskEnv);
+  const crossOrigin = await worker.fetch(req("/api/schedules", {
+    method: "POST",
+    headers: { cookie, origin: "https://evil.example", "content-type": "application/json" },
+    body: JSON.stringify({ expectedVersion: 0, schedule: { title: "x", input: "y", intervalMs: 900000 } }),
+  }), taskEnv);
+  assert.equal(crossOrigin.status, 403);
 });
 
 test("durable task runner exposes quota exhaustion without wasting retries", async () => {
