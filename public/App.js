@@ -224,7 +224,15 @@ document.addEventListener("DOMContentLoaded", () => {
     googleSearchToggle.disabled = !available;
     if (!available) googleSearchToggle.checked = false;
   }
-  if (providerSelect) providerSelect.addEventListener("change", syncGoogleSearchAvailability);
+  function syncSwarmOptions() {
+    const wrapper = byId("swarm-paid-agents-wrap");
+    if (wrapper) wrapper.hidden = providerSelect?.value !== "swarm";
+  }
+  if (providerSelect) providerSelect.addEventListener("change", () => {
+    syncGoogleSearchAvailability();
+  syncSwarmOptions();
+    syncSwarmOptions();
+  });
 
   async function loadGoogleStatus() {
     const status = byId("google-status"), connect = byId("google-connect"), disconnect = byId("google-disconnect");
@@ -1066,7 +1074,16 @@ document.addEventListener("DOMContentLoaded", () => {
     try {
       const response = await fetch("/api/chat", {
         method: "POST", credentials: "same-origin", headers: { "content-type": "application/json" },
-        body: JSON.stringify({ messages: history.slice(-10), provider: providerSelect ? providerSelect.value : "cloudflare", googleSearch: Boolean(googleSearchToggle?.checked) }),
+        body: JSON.stringify({
+          messages: history.slice(-10),
+          provider: providerSelect ? providerSelect.value : "cloudflare",
+          googleSearch: Boolean(googleSearchToggle?.checked),
+          ...(providerSelect?.value === "swarm" ? {
+            agents: byId("swarm-paid-agents")?.checked
+              ? ["cloudflare", "openai", "claude", "gemini", "deepseek"] : ["cloudflare"],
+            approveExternalAgents: Boolean(byId("swarm-paid-agents")?.checked),
+          } : {}),
+        }),
       });
       const data = await response.json();
       if (response.status === 401) { showLogin("Sua sessão expirou. Entre novamente."); return; }
