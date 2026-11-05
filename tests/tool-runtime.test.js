@@ -305,3 +305,65 @@ test("mission.resume rechecks a pending status step without replaying completed 
     globalThis.fetch = originalFetch;
   }
 });
+
+
+test("mission.resume follows continuation records and preserves progress across repeated resumptions", async () => {
+  const originalFetch = globalThis.fetch;
+  const rootRunId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+  const continuationRunId = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
+  const firstPromptId = "12345678-1234-1234-1234-123456789012";
+  const secondPromptId = "22345678-1234-1234-1234-123456789012";
+  globalThis.fetch = async () => new Response("{}", {
+    status: 200, headers: { "content-type": "application/json" },
+  });
+  const root = {
+    runId: rootRunId,
+    toolId: "mission.run",
+    status: "pending",
+    input: { steps: [
+      { toolId: "core.plan", input: { command: "already completed" } },
+      { toolId: "comfyui.status", input: { promptId: firstPromptId } },
+      { toolId: "comfyui.status", input: { promptId: secondPromptId } },
+    ] },
+    timestamps: { startedAt: new Date().toISOString() },
+    checkpoints: [
+      { stage: "step_finished", stepIndex: 0, toolId: "core.plan", status: "completed", result: { preserved: true } },
+      { stage: "step_finished", stepIndex: 1, toolId: "comfyui.status", status: "pending" },
+    ],
+  };
+  const continuation = {
+    runId: continuationRunId,
+    toolId: "mission.resume",
+    status: "pending",
+    input: { runId: rootRunId },
+    timestamps: { startedAt: new Date().toISOString() },
+    checkpoints: [
+      { stage: "step_finished", stepIndex: 1, toolId: "comfyui.status", status: "completed", result: { state: "completed" } },
+      { stage: "step_finished", stepIndex: 2, toolId: "comfyui.status", status: "pending" },
+    ],
+  };
+  const env = {
+    COMFYUI_BASE_URL: "https://comfy.example.com",
+    COMFYUI_API_TOKEN: "0123456789abcdef",
+    NASH_MEMORY: {
+      idFromName: () => "nash-owner-memory",
+      get: () => ({
+        fetch: async () => new Response(JSON.stringify({ runs: [root, continuation] }), {
+          status: 200, headers: { "content-type": "application/json" },
+        }),
+      }),
+    },
+  };
+  let buildCalls = 0;
+  try {
+    const result = await dispatchTool(
+      { toolId: "mission.resume", input: { runId: continuationRunId } },
+      { env, buildNashPlan: () => { buildCalls += 1; return {}; }, probeComputePlan: async () => ({}) },
+    );
+    assert.equal(result.status, "pending");
+    assert.equal(result.output.resumedFromStep, 2);
+    assert.equal(buildCalls, 0, "completed steps from the root and continuation must not be replayed");
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
