@@ -129,6 +129,8 @@ test("central runner exposes audio video library Google and multi-step mission t
   }
   assert.match(app, /toolId === "video.submit"/);
   assert.match(app, /toolId === "mission.run"/);
+  assert.match(app, /toolId: "voice.realtime"/);
+  assert.match(app, /fetch\("\/api\/tools\/execute"/);
   assert.match(app, /new FormData\(\)/);
   assert.match(app, /tool-execute-file/);
   assert.match(app, /data:audio\//);
