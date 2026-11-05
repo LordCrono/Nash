@@ -92,7 +92,7 @@ A rota autenticada `GET /api/compute/plan` informa quais executores estão realm
 O NASH inclui um executor HTTP de saída restrito a destinos autorizados:
 
 - Ferramenta `network.fetch`: somente GET, HTTPS para hosts públicos cadastrados exatamente em `NASH_NETWORK_ALLOWED_HOSTS`.
-- Redes privadas: binding opcional `NASH_PRIVATE_NETWORK` (Cloudflare Workers VPC) e allowlist exata `NASH_PRIVATE_NETWORK_ALLOWED_HOSTS`. O binding deve ser configurado pelo proprietário para um Cloudflare Tunnel ou Mesh autorizado.
+- Redes privadas: prefira um binding `NASH_PRIVATE_SERVICE` (Cloudflare Workers VPC Service) para expor apenas um serviço específico. Um binding `NASH_PRIVATE_NETWORK` também é aceito quando o proprietário precisa de Cloudflare Mesh/Tunnel com escopo mais amplo. Ambos exigem a allowlist exata `NASH_PRIVATE_NETWORK_ALLOWED_HOSTS`.
 - Sem redirecionamentos, credenciais embutidas na URL, acesso arbitrário a IPs locais, métodos de escrita ou conteúdo binário.
 - Resposta limitada a 64 KB e timeout de 8 segundos. A configuração pode ser consultada em `GET /api/network/status`, com sessão autenticada.
 - O NASH não descobre, invade, contorna autenticação ou atravessa redes privadas por conta própria. Hosts privados só são alcançáveis quando a infraestrutura VPC e a autorização já existem.
@@ -103,10 +103,10 @@ Exemplo de configuração de hosts públicos (Cloudflare Worker secrets/vars):
 NASH_NETWORK_ALLOWED_HOSTS=api.example.com,docs.example.com
 ```
 
-Para rede privada, configure no Worker o binding VPC com o nome `NASH_PRIVATE_NETWORK` e a variável:
+Para rede privada, crie primeiro um VPC Service no Cloudflare conectado a um Tunnel autorizado. Depois, adicione o binding com o ID real do serviço ao `wrangler.jsonc` (não use o ID de exemplo):\n\n```jsonc\n\"vpc_services\": [\n  { \"binding\": \"NASH_PRIVATE_SERVICE\", \"service_id\": \"SEU-VPC-SERVICE-ID\", \"remote\": true }\n]\n```\n\nEm seguida, configure a variável:
 
 ```text
 NASH_PRIVATE_NETWORK_ALLOWED_HOSTS=10.20.0.8,service.corp.internal
 ```
 
-A disponibilidade do binding depende da configuração de Cloudflare Workers VPC no painel e das permissões de conectividade da conta. Não configure hosts que não controla ou para os quais não possui autorização.
+Se você optar por VPC Network em vez de VPC Service, use o binding `NASH_PRIVATE_NETWORK` e configure-o para um Tunnel/Mesh autorizado. VPC Services é a opção recomendada porque limita o alcance a um serviço. A disponibilidade depende das permissões de conectividade da conta; Workers VPC está em beta. Não configure hosts que não controla ou para os quais não possui autorização.
