@@ -9,6 +9,7 @@ on:
       - feat/nash-oidc-evolution
       - feat/nash-multi-model-council
       - feat/nash-interface-capability-table-v1
+      - feat/nash-comfyui-higgsfield-bridge-v1
       - integration/nash-iphone-test-v1
       - "nash/evolution/**"
   pull_request:
