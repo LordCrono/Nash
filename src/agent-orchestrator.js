@@ -125,7 +125,7 @@ export async function runAgentToolLoop({ messages, systemPrompt, generate, execu
   const executed = [];
   const ledgerRecords = Array.isArray(workLedger?.records) ? [...workLedger.records] : [];
   const ledgerRevision = workLedger?.revision ?? null;
-  const ledgerSummary = summarizeWorkLedger(ledgerRecords);
+  const ledgerSummary = summarizeWorkLedger(ledgerRecords.filter(item => typeof ledgerRevision === "string" && ledgerRevision.trim() && item?.revision === ledgerRevision));
   const toolInstructions = [
     "MODO AGENTE NASH: responda exclusivamente com um único objeto JSON, sem Markdown.",
     'Para concluir: {"action":"final","answer":"resposta final em português brasileiro"}.',
