@@ -278,7 +278,8 @@ async function runNashAgent(messages, env, systemPrompt, provider, options = {})
     JSON.stringify(availableAgentTools) +
     (availableAgentTools.length ? "" : "\nNenhuma ferramenta autônoma está disponível; responda sem solicitar execução.");
 
-  const observedSources = [];\n  const generate = async ({ messages: transcript, systemPrompt: agentPrompt }) => {
+  const observedSources = [];
+  const generate = async ({ messages: transcript, systemPrompt: agentPrompt }) => {
     if (provider === "cloudflare") {
       const generated = await env.AI.run(MODEL, {
         messages: [{ role: "system", content: agentPrompt }, ...transcript],
@@ -290,6 +291,7 @@ async function runNashAgent(messages, env, systemPrompt, provider, options = {})
     }
     const result = await callExternalProvider(provider, transcript, env, agentPrompt, { googleSearch: options.googleSearch === true && provider === "gemini" });
     if (result.error) throw new Error(result.error);
+    if (Array.isArray(result.sources)) observedSources.push(...result.sources);
     return result;
   };
 
@@ -337,7 +339,8 @@ async function runNashAgent(messages, env, systemPrompt, provider, options = {})
   };
 
   try {
-    const loopResult = await runAgentToolLoop({ messages, systemPrompt: agentSystemPrompt, generate, execute, maxSteps: 3 });\n    const sources = observedSources.filter((item, index, all) => all.findIndex(other => other.url === item.url) === index).slice(0, 8);\n    return { ...loopResult, ...(sources.length ? { sources } : {}) };
+    const loopResult = await runAgentToolLoop({ messages, systemPrompt: agentSystemPrompt, generate, execute, maxSteps: 3 });
+    const sources = observedSources.filter((item, index, all) => all.findIndex(other => other.url === item.url) === index).slice(0, 8);\n    return { ...loopResult, ...(sources.length ? { sources } : {}) };
   } catch (error) {
     const message = redactSecrets(String(error?.message || "Falha no ciclo de ferramentas")).slice(0, 180);
     return { error: "O ciclo autônomo não conseguiu concluir esta solicitação.", diagnostic: message, status: /daily free allocation|neurons.*allocation|quota|rate.?limit|429/i.test(message) ? 429 : 502 };
