@@ -1,6 +1,5 @@
 const MAX_URL_LENGTH = 2048;
 const MAX_MARKDOWN_BYTES = 16 * 1024;
-const TIMEOUT_MS = 20000;
 
 function configuredHosts(value) {
   return new Set((typeof value === "string" ? value : "")
@@ -39,7 +38,7 @@ export function validateBrowserTarget(rawUrl, env = {}) {
 
 async function readBoundedText(response) {
   const contentType = (response.headers.get("content-type") || "").split(";")[0].trim().toLowerCase();
-  if (!["text/markdown", "text/plain"].includes(contentType)) {
+  if (!["text/markdown", "text/plain", "application/json"].includes(contentType)) {
     if (response.body) await response.body.cancel();
     throw new Error("BROWSER_CONTENT_TYPE_BLOCKED");
   }
@@ -83,14 +82,12 @@ export async function inspectBrowserPage(input, env = {}) {
   try {
     const response = await env.BROWSER.quickAction("markdown", {
       url: target.url.toString(),
-      timeout: TIMEOUT_MS,
     });
     if (!response || !response.ok) {
       if (response?.body) await response.body.cancel();
       return { error: "Browser Run não conseguiu renderizar a página autorizada.", status: response?.status || 502 };
     }
-    const markdown = await readBoundedText(response);
-    if (!markdown.trim()) return { error: "A página não retornou conteúdo textual.", status: 502 };
+    const payload = await readBoundedText(response);\n    let markdown = payload.text;\n    if (payload.contentType === "application/json") {\n      try {\n        const parsed = JSON.parse(payload.text);\n        markdown = typeof parsed?.result === "string" ? parsed.result : "";\n      } catch { markdown = ""; }\n    }\n    if (typeof markdown !== "string" || !markdown.trim()) return { error: "A página não retornou conteúdo Markdown válido.", status: 502 };
     const browserMsUsed = Number(response.headers.get("X-Browser-Ms-Used"));
     return {
       url: target.url.toString(),
