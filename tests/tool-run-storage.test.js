@@ -76,3 +76,27 @@ test("tool run storage accepts monotonic running checkpoints and then a terminal
   assert.equal(history.runs.length, 1);
   assert.equal(history.runs[0].status, "completed");
 });
+
+
+test("verified work ledger persists idempotently and rejects unverified claims", async () => {
+  const memory = createMemory();
+  const record = {
+    fingerprint: 'delta.audit:{"focus":"fila"}',
+    toolId: "delta.audit",
+    input: { focus: "fila" },
+    status: "verified",
+    revision: "deployment-abc",
+    evidence: { verified: true, references: [{ type: "test", reference: "run:123", verified: true }] },
+    completedAt: "2026-11-05T00:00:00.000Z",
+  };
+  const send = payload => memory.fetch(new Request("https://nash-memory.internal/work-ledger", {
+    method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(payload),
+  }));
+  assert.equal((await send({ record })).status, 200);
+  assert.equal((await send({ record: { ...record, evidence: { verified: false, references: [] } } })).status, 400);
+  assert.equal((await send({ record })).status, 200);
+  const stored = await (await memory.fetch(new Request("https://nash-memory.internal/work-ledger"))).json();
+  assert.equal(stored.records.length, 1);
+  assert.equal(stored.records[0].revision, "deployment-abc");
+  assert.equal(stored.records[0].status, "verified");
+});
