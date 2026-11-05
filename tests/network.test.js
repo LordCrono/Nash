@@ -66,3 +66,13 @@ test("public fetch rejects redirects and binary payloads", async () => {
     assert.match(binary.error, /Tipo de conteúdo/);
   } finally { globalThis.fetch = originalFetch; }
 });
+
+
+test("private VPC service binding is accepted without exposing an entire network", () => {
+  const env = {
+    NASH_PRIVATE_NETWORK_ALLOWED_HOSTS: "api.private.example",
+    NASH_PRIVATE_SERVICE: { fetch() {} },
+  };
+  assert.equal(validateNetworkTarget("https://api.private.example/health", env).scope, "private");
+  assert.equal(networkConfiguration(env).private.binding, "vpc-service");
+});
