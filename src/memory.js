@@ -1,4 +1,4 @@
-import { redactSecrets } from "./evolver.js";
+import { redactSecrets, inspectRepository, evaluateStudyReport } from "./evolver.js";
 import { callExternalProvider } from "./inference.js";
 import { NASH_PERSONALITY_PROMPT } from "./personality.js";
 const MEMORY_KEY = "nash:owner-memory:v1";
@@ -7,6 +7,9 @@ const JOBS_KEY = "nash:durable-jobs:v1";
 const CONVERSATION_KEY = "nash:conversation-archive:v1";
 const GOOGLE_TOKEN_KEY = "nash:google-refresh-token:v1";
 const TOOL_RUNS_KEY = "nash:tool-runs:v1";
+const AUTONOMY_KEY = "nash:background-evolution:v1";
+const AUTONOMY_INTERVAL_MS = 24 * 60 * 60 * 1000;
+const emptyAutonomy = () => ({ enabled: false, intervalMs: AUTONOMY_INTERVAL_MS, version: 0, status: "disabled", nextRunAt: null, lastStartedAt: null, lastCompletedAt: null, lastError: null, lastEvaluation: null });
 const MAX_TOOL_RUNS = 100;
 const CONVERSATION_PAGE_SIZE = 20;
 const conversationPageKey = index => CONVERSATION_KEY + ":page:" + index;
@@ -48,7 +51,11 @@ export class NashMemory {
       (job.status === "running" && Number.isFinite(job.leaseUntil) && job.leaseUntil <= now));
     if (index < 0) {
       const active = current.jobs.find(job => job.status === "running" && Number.isFinite(job.leaseUntil));
-      if (active) await this.ctx.storage.setAlarm(active.leaseUntil);
+      if (active) {
+        await this.ctx.storage.setAlarm(active.leaseUntil);
+        return;
+      }
+      await this.runAutonomousEvolution();
       return;
     }
     const job = current.jobs[index];
@@ -191,6 +198,87 @@ export class NashMemory {
     const latest = await this.ctx.storage.get(JOBS_KEY) || { jobs: [] };
     if (latest.jobs.some(item => ["queued", "retrying", "checkpointed"].includes(item.status))) {
       await this.ctx.storage.setAlarm(Date.now() + 1000);
+    } else {
+      await this.runAutonomousEvolution();
+    }
+  }
+
+  async runAutonomousEvolution() {
+    const config = await this.ctx.storage.get(AUTONOMY_KEY) || emptyAutonomy();
+    if (!config.enabled) return;
+    const now = Date.now();
+    const nextRun = config.nextRunAt ? Date.parse(config.nextRunAt) : 0;
+    if (Number.isFinite(nextRun) && nextRun > now) {
+      await this.ctx.storage.setAlarm(nextRun);
+      return;
+    }
+    const startedAt = new Date(now).toISOString();
+    const running = { ...config, status: "running", lastStartedAt: startedAt, lastError: null, version: config.version + 1 };
+    await this.ctx.storage.put(AUTONOMY_KEY, running);
+    const finish = async (patch, report = null) => {
+      await this.ctx.storage.transaction(async transaction => {
+        if (report) {
+          const current = await transaction.get(STUDY_KEY) || { entries: [], version: 0, updatedAt: null };
+          const entry = {
+            id: crypto.randomUUID(),
+            title: "Evolução autônoma NASH · " + new Date().toISOString().slice(0, 10),
+            content: report.slice(0, MAX_STUDY_ENTRY_CHARS),
+            source: "study-engine",
+            createdAt: new Date().toISOString(),
+          };
+          await transaction.put(STUDY_KEY, {
+            entries: [...current.entries, entry].slice(-MAX_STUDY_ENTRIES),
+            version: current.version + 1,
+            updatedAt: new Date().toISOString(),
+          });
+        }
+        const latest = await transaction.get(AUTONOMY_KEY) || running;
+        await transaction.put(AUTONOMY_KEY, { ...latest, ...patch, version: latest.version + 1 });
+      });
+      const updated = await this.ctx.storage.get(AUTONOMY_KEY);
+      if (updated?.enabled && updated.nextRunAt) await this.ctx.storage.setAlarm(Date.parse(updated.nextRunAt));
+    };
+    if (!this.env.AI || typeof this.env.AI.run !== "function" || typeof this.env.GITHUB_READ_TOKEN !== "string" || !this.env.GITHUB_READ_TOKEN) {
+      await finish({
+        status: "blocked",
+        lastError: !this.env.AI ? "Workers AI indisponível; ciclo gratuito não executado." : "GITHUB_READ_TOKEN não configurado; análise do repositório bloqueada.",
+        nextRunAt: new Date(now + AUTONOMY_INTERVAL_MS).toISOString(),
+      });
+      return;
+    }
+    try {
+      const result = await inspectRepository(this.env, "Ciclo autônomo diário: estude o código atual, identifique lacunas comprovadas, riscos e uma próxima melhoria pequena, reversível e testável. Não aplique mudanças nem publique código.");
+      if (result.error || typeof result.report !== "string" || !result.report.trim()) {
+        throw new Error(result.error || "O motor de estudo não retornou um relatório válido.");
+      }
+      const evaluation = evaluateStudyReport(result.report);
+      const report = result.report + "
+
+CICLO AUTÔNOMO
+Executado em: " + startedAt +
+        "
+Branch analisada: " + (result.branch || "não informada") +
+        "
+Arquivos analisados: " + (result.filesAnalyzed || 0) +
+        "
+Completude estrutural: " + evaluation.score + "% (não verifica veracidade)." +
+        "
+Limite: estudo e planejamento somente; nenhuma alteração de código, commit, PR ou deploy foi realizado.";
+      await finish({
+        status: "completed",
+        lastCompletedAt: new Date().toISOString(),
+        lastError: null,
+        lastEvaluation: { score: evaluation.score, passed: evaluation.passed, total: evaluation.total },
+        nextRunAt: new Date(Date.now() + AUTONOMY_INTERVAL_MS).toISOString(),
+      }, redactSecrets(report));
+    } catch (error) {
+      const message = redactSecrets(String(error?.message || error || "Falha desconhecida no ciclo autônomo.")).slice(0, 320);
+      await finish({
+        status: "blocked",
+        lastError: message,
+        nextRunAt: new Date(Date.now() + AUTONOMY_INTERVAL_MS).toISOString(),
+      });
+      console.error("NASH autonomous evolution cycle failed:", message);
     }
   }
 
@@ -201,16 +289,42 @@ export class NashMemory {
     const isConversation = url.pathname === "/conversations";
     const isGoogleToken = url.pathname === "/google-token";
     const isToolRuns = url.pathname === "/tool-runs";
-    if (url.pathname !== "/memory" && !isStudy && !isJobs && !isConversation && !isGoogleToken && !isToolRuns) return json({ error: "Rota interna não encontrada." }, 404);
+    const isAutonomy = url.pathname === "/autonomy";
+    if (url.pathname !== "/memory" && !isStudy && !isJobs && !isConversation && !isGoogleToken && !isToolRuns && !isAutonomy) return json({ error: "Rota interna não encontrada." }, 404);
     if (isStudy && !["GET", "POST", "DELETE"].includes(request.method)) return json({ error: "Método não permitido." }, 405);
     if (isJobs && !["GET", "POST", "PATCH"].includes(request.method)) return json({ error: "Método não permitido." }, 405);
     if (isToolRuns && !["GET", "POST"].includes(request.method)) return json({ error: "Método não permitido." }, 405);
+    if (isAutonomy && !["GET", "POST"].includes(request.method)) return json({ error: "Método não permitido." }, 405);
     if ((isConversation || isGoogleToken) && !["GET", "POST", "DELETE"].includes(request.method)) return json({ error: "Método não permitido." }, 405);
     if (!isStudy && !isJobs && !isConversation && !isGoogleToken && !isToolRuns && !["GET", "PUT", "DELETE"].includes(request.method)) {
       return json({ error: "Método não permitido." }, 405);
     }
 
     try {
+      if (isAutonomy) {
+        if (request.method === "GET") return json(await this.ctx.storage.get(AUTONOMY_KEY) || emptyAutonomy());
+        const raw = await request.text();
+        if (new TextEncoder().encode(raw).byteLength > 2048) return json({ error: "Configuração acima do limite." }, 413);
+        let body;
+        try { body = JSON.parse(raw); } catch { return json({ error: "JSON inválido." }, 400); }
+        if (!body || typeof body !== "object" || typeof body.enabled !== "boolean" ||
+            !Number.isSafeInteger(body.expectedVersion) || body.expectedVersion < 0) {
+          return json({ error: "Informe enabled e expectedVersion válidos." }, 400);
+        }
+        const current = await this.ctx.storage.get(AUTONOMY_KEY) || emptyAutonomy();
+        if (body.expectedVersion !== current.version) return json({ error: "A configuração mudou. Atualize antes de salvar.", version: current.version }, 409);
+        const next = {
+          ...current,
+          enabled: body.enabled,
+          status: body.enabled ? "scheduled" : "disabled",
+          nextRunAt: body.enabled ? new Date(Date.now() + 1000).toISOString() : null,
+          lastError: null,
+          version: current.version + 1,
+        };
+        await this.ctx.storage.put(AUTONOMY_KEY, next);
+        if (body.enabled) await this.ctx.storage.setAlarm(Date.now() + 1000);
+        return json(next);
+      }
       if (isGoogleToken) {
       if (request.method === "GET") {
         const encrypted = await this.ctx.storage.get(GOOGLE_TOKEN_KEY) || null;
