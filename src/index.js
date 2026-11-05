@@ -279,6 +279,7 @@ export default {
           comfyuiPublicUrl: normalizeComfyBase(env.COMFYUI_PUBLIC_URL || env.COMFYUI_BASE_URL),
           comfyuiCheckpointConfigured: typeof env.COMFYUI_CHECKPOINT === "string" && Boolean(env.COMFYUI_CHECKPOINT.trim()),
           comfyuiHiggsfield: comfyHiggsfield.installed,
+          comfyuiSeedance20: comfyHiggsfield.seedance20,
           comfyuiSeedance25: comfyHiggsfield.seedance25,
           comfyuiGenjutsu: comfyHiggsfield.genjutsu,
           imageGeneration: Boolean(env.AI),
