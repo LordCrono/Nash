@@ -137,9 +137,29 @@ export async function getComfyOutput(env, file) {
     if (!["image/png", "image/jpeg", "image/webp", "image/gif"].includes(mimeType)) {
       return { error: "ComfyUI retornou um formato de imagem não permitido.", status: 502 };
     }
-    const buffer = await response.arrayBuffer();
-    if (!buffer.byteLength || buffer.byteLength > 12000000) return { error: "Imagem vazia ou acima do limite de 12 MB.", status: 502 };
-    return { buffer, mimeType };
+    const declaredLength = Number(response.headers.get("content-length"));
+    if (Number.isFinite(declaredLength) && declaredLength > 12000000) {
+      return { error: "Imagem acima do limite de 12 MB.", status: 502 };
+    }
+    const reader = response.body?.getReader();
+    if (!reader) return { error: "ComfyUI não retornou um fluxo de imagem válido.", status: 502 };
+    const chunks = [];
+    let total = 0;
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > 12000000) {
+        await reader.cancel();
+        return { error: "Imagem acima do limite de 12 MB.", status: 502 };
+      }
+      chunks.push(value);
+    }
+    if (!total) return { error: "ComfyUI retornou uma imagem vazia.", status: 502 };
+    const bytes = new Uint8Array(total);
+    let offset = 0;
+    for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength; }
+    return { buffer: bytes.buffer, mimeType };
   } catch {
     return { error: "Não foi possível recuperar a imagem do ComfyUI.", status: 502 };
   }
