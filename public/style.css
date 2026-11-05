@@ -861,3 +861,13 @@ footer { padding-bottom: 22px; }
   .voice-controls { gap: 8px; }
   .voice-button { flex-basis: calc(50% - 8px); }
 }
+
+
+/* Central tool runner and persistent execution history */
+.tool-runner, .tool-run-history { margin-top: 1rem; padding: 1rem; border: 1px solid var(--border, #30343b); border-radius: 14px; }
+.tool-runner { display: grid; gap: .65rem; }
+.tool-runner h3, .tool-run-history h3 { margin: 0; }
+.tool-runner label { font-size: .9rem; font-weight: 600; }
+.tool-runner select, .tool-runner textarea { width: 100%; max-width: 100%; padding: .7rem; color: inherit; background: var(--surface, #17191e); border: 1px solid var(--border, #454a54); border-radius: 9px; font: inherit; }
+.tool-execute-result { max-height: 22rem; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; padding: .8rem; border-radius: 9px; background: var(--surface, #17191e); font-size: .78rem; }
+.tool-run-history { display: grid; gap: .7rem; }
