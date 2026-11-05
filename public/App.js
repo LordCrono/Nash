@@ -1776,6 +1776,71 @@ document.addEventListener("DOMContentLoaded", () => {
   if (memorySave) memorySave.addEventListener("click", saveMemory);
   if (memoryClear) memoryClear.addEventListener("click", clearMemory);
 
+  const backupExport = byId("backup-export");
+  const backupImport = byId("backup-import");
+  const backupFileInput = byId("backup-file-input");
+  const backupStatus = byId("backup-status");
+
+  if (backupExport) backupExport.addEventListener("click", async () => {
+    backupExport.disabled = true;
+    if (backupStatus) backupStatus.textContent = "Preparando backup seguro...";
+    try {
+      const response = await fetch("/api/backup", { credentials: "same-origin" });
+      if (response.status === 401) { showLogin("Sua sessão expirou. Entre novamente."); return; }
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Não foi possível exportar o backup.");
+      const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
+      const objectUrl = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = objectUrl;
+      link.download = "nash-backup-" + new Date().toISOString().slice(0, 10) + ".json";
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(objectUrl);
+      if (backupStatus) backupStatus.textContent = "Backup exportado. Guarde o arquivo em local seguro.";
+    } catch (error) {
+      if (backupStatus) backupStatus.textContent = error.message || "Falha ao exportar backup.";
+    } finally {
+      backupExport.disabled = false;
+    }
+  });
+
+  if (backupImport && backupFileInput) {
+    backupImport.addEventListener("click", () => backupFileInput.click());
+    backupFileInput.addEventListener("change", async () => {
+      const file = backupFileInput.files?.[0];
+      backupFileInput.value = "";
+      if (!file) return;
+      if (file.size > 1500000) {
+        if (backupStatus) backupStatus.textContent = "O arquivo ultrapassa o limite de 1,5 MB.";
+        return;
+      }
+      if (!window.confirm("Restaurar este backup substituirá os dados persistentes atuais. Agendamentos serão pausados e tarefas pendentes serão canceladas. Continuar?")) return;
+      backupImport.disabled = true;
+      if (backupStatus) backupStatus.textContent = "Validando e restaurando backup...";
+      try {
+        const text = await file.text();
+        let backup;
+        try { backup = JSON.parse(text); } catch { throw new Error("O arquivo não contém um JSON válido."); }
+        const response = await fetch("/api/backup", {
+          method: "POST", credentials: "same-origin",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify(backup),
+        });
+        const data = await response.json();
+        if (response.status === 401) { showLogin("Sua sessão expirou. Entre novamente."); return; }
+        if (!response.ok) throw new Error(data.error || "Não foi possível restaurar o backup.");
+        await loadMemory();
+        if (backupStatus) backupStatus.textContent = "Backup restaurado. Agendamentos pausados e tarefas pendentes canceladas por segurança.";
+      } catch (error) {
+        if (backupStatus) backupStatus.textContent = error.message || "Falha ao restaurar backup.";
+      } finally {
+        backupImport.disabled = false;
+      }
+    });
+  }
+
   const inspectButton = byId("evolver-inspect");
   const evolverOutput = byId("evolver-output");
   async function requestEvolutionRecovery(stage, error) {
