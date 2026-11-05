@@ -25,7 +25,7 @@ test("catalog never represents planned capabilities as already completed", () =>
 test("catalog audit separates code-and-test evidence from live runtime verification", () => {
   const catalog = getNashCapabilityCatalog();
   assert.equal(catalog.auditSummary.implementedAwaitingRuntime, 46);
-  assert.equal(catalog.auditSummary.inDevelopment, 27);
+  assert.equal(catalog.auditSummary.inDevelopment, 28);
   assert.equal(catalog.auditSummary.notImplemented, 5);
   assert.equal(catalog.auditSummary.needsAudit, 0);
   assert.equal(catalog.auditSummary.liveRuntimeVerified, 0);
