@@ -65,6 +65,19 @@ test("video submit, status and retrieval use ComfyUI workflow history", async ()
   } finally { globalThis.fetch = originalFetch; }
 });
 
+test("library.upload stores file bytes through the central dispatcher", async () => {
+  let stored = null;
+  const env = { NASH_R2: { put: async (key, bytes, options) => { stored = { key, bytes: [...bytes], options }; } } };
+  const result = await dispatchTool(
+    { toolId: "library.upload", input: { name: "cover.png", mimeType: "image/png" } },
+    { env, ...baseDeps, assetBytes: new Uint8Array([1, 2, 3]) },
+  );
+  assert.equal(result.status, "completed");
+  assert.equal(result.output.name, "cover.png");
+  assert.equal(stored.bytes.length, 3);
+  assert.equal(stored.options.httpMetadata.contentType, "image/png");
+});
+
 test("library list, read and confirmed delete use the R2 bucket", async () => {
   let deleted = false;
   const env = { NASH_R2: {
