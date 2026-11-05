@@ -32,7 +32,7 @@ function resolveMissionReferences(value, results) {
 }
 
 
-export function validateToolRequest(value) {
+export function validateToolRequest(value, env = {}) {
   if (!isRecord(value) || typeof value.toolId !== "string" ||
       !/^[a-z][a-z0-9]*(?:\.[a-z][a-z0-9]*){1,3}$/.test(value.toolId) ||
       !isRecord(value.input || {})) {
@@ -174,7 +174,7 @@ export function normalizeToolResult({ runId, toolId, status, output = null, erro
 }
 
 export async function dispatchTool(request, { env, buildNashPlan, probeComputePlan, createId = () => crypto.randomUUID(), onCheckpoint = null, assetBytes = null }) {
-  const validation = validateToolRequest(request);
+  const validation = validateToolRequest(request, env);
   const runId = createId();
   const startedAt = new Date().toISOString();
   if (!validation.valid) {
