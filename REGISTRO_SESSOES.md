@@ -195,3 +195,50 @@ Este documento mantém o histórico cronológico do desenvolvimento do NASH. Reg
 1. Concluir o Preview do commit atual e corrigir eventuais falhas.
 2. Completar notificações com push autorizado e teste em dispositivo.
 3. Avançar para a próxima capacidade não implementada: execução sandbox isolada.
+
+
+## Sessão 008 — Adaptador de sandbox isolada
+
+**Data:** 05/11/2026
+
+**Atividades**
+- Auditada a capacidade `development.11`; confirmado que o Worker principal não deve executar código arbitrário.
+- Criado `src/sandbox.js` com adaptador para Cloudflare Dynamic Workers.
+- Integrado o executor `code.sandbox` ao registro de ferramentas, despacho central, allowlist autônoma e missões.
+- Configurados bloqueio de rede de saída, limite de CPU de 50 ms, timeout de espera de 5 s e limites de entrada/saída.
+- Mantida a execução bloqueada quando o binding `LOADER` não existe; nenhuma simulação com `eval`/ `Function`.
+- Documentada a dependência de infraestrutura Workers Paid e o processo de ativação em Preview.
+
+**Testes e resultados**
+- CI no commit `4fe102eb`: **340/340 testes aprovados**.
+- PR Validation: sucesso.
+- A capacidade permanece parcial porque o binding real ainda não está configurado e não houve execução isolada no Preview.
+- PR #48 continua Draft; nenhuma alteração em produção.
+
+## Sessão 009 — Backup e restauração na interface
+
+**Data:** 05/11/2026
+
+**Atividades**
+- Auditada a implementação já existente de backup JSON no Durable Object; evitada reconstrução desnecessária.
+- Adicionados controles de exportação/download e restauração na seção Memória do NASH.
+- A restauração exige seleção de arquivo, validação preliminar e confirmação explícita antes de substituir dados.
+- Reforçada a validação estrutural dos registros de memória, tarefas, agendamentos, autonomia, diário e notificações antes da transação.
+- Tarefas pendentes/em andamento são canceladas, agendamentos ficam pausados e autonomia é desativada após restauração.
+- Criados testes de rota HTTP para sessão, same-origin, rate limit, checksum e preservação dos dados após rejeição.
+- Criado teste para rejeitar registros duráveis malformados mesmo quando o checksum foi recalculado.
+- Criado teste PWA para verificar os controles e o fluxo de confirmação.
+- Documentado o escopo: R2 binário, tokens OAuth, secrets e configuração de infraestrutura não são incluídos.
+
+**Testes e resultados**
+- Commit `a56fbf487be26aa455347be34484f2d69fa41224`: **345/345 testes aprovados, 0 falhas**.
+- Workflow NASH Agent Tool Loop Tests: sucesso.
+- Workflow NASH Pull Request Validation: sucesso.
+- Workflow NASH Preview do mesmo commit: pendente no momento do registro; não declarar validação de runtime concluída.
+- Catálogo atualizado: 46 capacidades implementadas aguardando runtime, 30 parciais, 3 não implementadas, 0 validadas integralmente em runtime.
+- PR #48 permanece Draft; sem merge e sem deploy em produção.
+
+**Próximos passos**
+1. Concluir Preview e smoke test autenticado de exportação/download/restauração.
+2. Validar o arquivo baixado e a restauração em navegador real.
+3. Avançar para as três capacidades ainda não implementadas e completar as parciais.
