@@ -581,14 +581,20 @@ document.addEventListener("DOMContentLoaded", () => {
   async function loadConversationHistory() {
     const status = byId("conversation-history-status");
     if (!status) return;
-    status.textContent = "Recuperando histórico persistente...";
+    status.textContent = "Recuperando o histórico integral...";
     try {
-      const response = await fetch("/api/conversations", { credentials: "same-origin" });
-      const data = await response.json();
-      if (response.status === 401) { showLogin("Sua sessão expirou. Entre novamente."); return; }
-      if (!response.ok) throw new Error(data.error || "Não foi possível recuperar o histórico.");
-      conversationVersion = data.version;
-      const saved = Array.isArray(data.messages) ? data.messages : [];
+      const pages = [];
+      let cursor = 0, data = null;
+      do {
+        const response = await fetch("/api/conversations?limit=100&after=" + cursor, { credentials: "same-origin" });
+        data = await response.json();
+        if (response.status === 401) { showLogin("Sua sessão expirou. Entre novamente."); return; }
+        if (!response.ok) throw new Error(data.error || "Não foi possível recuperar o histórico.");
+        conversationVersion = data.version;
+        pages.push(Array.isArray(data.messages) ? data.messages : []);
+        cursor = Number.isSafeInteger(data.nextCursor) ? data.nextCursor : null;
+      } while (cursor !== null);
+      const saved = pages.flat();
       if (saved.length) {
         messages.replaceChildren();
         history.length = 0;
@@ -599,7 +605,7 @@ document.addEventListener("DOMContentLoaded", () => {
         }
       }
       status.textContent = saved.length
-        ? saved.length + " mensagens recuperadas do histórico persistente."
+        ? saved.length + " mensagens recuperadas do histórico integral."
         : "Nenhuma mensagem anterior foi arquivada ainda.";
     } catch (error) {
       status.textContent = error.message || "Histórico indisponível nesta sessão.";
