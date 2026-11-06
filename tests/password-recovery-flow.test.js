@@ -146,3 +146,19 @@ test("owner can rotate recovery code and version for a later password recovery",
   assert.equal(currentLogin.status, 200);
   assert.equal(env.NASH_MEMORY.read("nash:owner-password:v1").recoveryVersion, "2");
 });
+
+test("password hash is excluded from owner backups while personal memory remains exportable", async () => {
+  const env = makeEnv();
+  const reset = await worker.fetch(request("/api/password/recover", {
+    recoveryCode,
+    password: newPassword,
+    confirmation: newPassword,
+  }), env);
+  assert.equal(reset.status, 200);
+
+  const backupResponse = await env.NASH_MEMORY.get().fetch("https://nash-memory.internal/backup");
+  assert.equal(backupResponse.status, 200);
+  const backup = await backupResponse.json();
+  assert.ok(backup.records.some(record => record.key === "nash:owner-memory:v1"));
+  assert.ok(!backup.records.some(record => record.key === "nash:owner-password:v1"));
+});
