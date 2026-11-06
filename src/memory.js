@@ -113,7 +113,7 @@ function validateBackupRecordValue(key, value) {
         item.title.length > 0 && item.title.length <= 48 && typeof item.updatedAt === "string" &&
         Number.isSafeInteger(item.messageCount) && item.messageCount >= 0);
   }
-  if (/^nash:conversation-archive:v1:page:\\d+$/.test(key)) {
+  if (/^nash:conversation-archive:v1:page:\d+$/.test(key)) {
     return Array.isArray(value) && value.length > 0 && value.length <= CONVERSATION_PAGE_SIZE &&
       value.every(validateArchiveMessage);
   }
@@ -130,7 +130,7 @@ function validateBackupRecordValue(key, value) {
 function validateBackupSet(records) {
   const byKey = new Map(records.map(record => [record.key, record.value]));
   const archive = byKey.get(CONVERSATION_KEY);
-  const pageKeys = records.map(record => record.key).filter(key => /^nash:conversation-archive:v1:page:\\d+$/.test(key));
+  const pageKeys = records.map(record => record.key).filter(key => /^nash:conversation-archive:v1:page:\d+$/.test(key));
   if (archive && !Array.isArray(archive.messages)) {
     const expectedPages = Math.ceil(archive.messageCount / CONVERSATION_PAGE_SIZE);
     if (pageKeys.length !== expectedPages) return false;
