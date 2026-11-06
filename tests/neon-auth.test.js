@@ -39,9 +39,9 @@ test("Neon auth proxy rewrites upstream cookies to the app host", async () => {
     const request = new Request("https://nash-preview.example/api/auth/get-session");
     const response = await proxyNeonAuth(request, new URL(request.url));
     const cookie = response.headers.get("set-cookie") || "";
-    assert.match(cookie, /__Secure-better-auth\\.session_token=abc/);
+    assert.match(cookie, /__Secure-better-auth\.session_token=abc/);
     assert.doesNotMatch(cookie, /Domain=/i);
-    assert.match(cookie, /Path=\\//i);
+    assert.match(cookie, /Path=\//i);
     assert.match(cookie, /SameSite=Lax/i);
   } finally {
     globalThis.fetch = originalFetch;
