@@ -32,3 +32,10 @@ test("PWA shell refreshes and caches the visual graph module", () => {
   assert.match(html, /style\.css\?v=nash-studio-graph-1/);
   assert.match(html, /App\.js\?v=nash-studio-graph-1/);
 });
+
+
+test("visual studio explicitly approves ComfyUI only after the user submits the image form", () => {
+  assert.match(app, /engine === "comfyui" \|\| engine === "auto"/);
+  assert.match(app, /\{ prompt, approveExecution: true \}/);
+  assert.match(app, /if \(state\.state === "failed"\) throw new Error\(state\.error/);
+});
