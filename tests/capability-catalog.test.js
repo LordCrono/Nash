@@ -61,3 +61,19 @@ test("agent capability prompt includes honest evidence status for all targets", 
   assert.match(prompt, /src\/agent-orchestrator.js/);
   assert.match(prompt, /não significa validação em produção/);
 });
+
+
+test("Singularity is the mother function and enforces deterministic priority", async () => {
+  const catalog = getNashCapabilityCatalog();
+  assert.equal(catalog.policy.singularity.id, "nash-singularity-81");
+  assert.equal(catalog.policy.singularity.priority, "absolute");
+  assert.match(catalog.policy.singularity.law, /Nada é escolhido aleatoriamente/);
+  const { rankNashWorkItems } = await import("../src/capability-catalog.js");
+  const ranked = rankNashWorkItems([
+    { id: "later", impact: 10, unblocks: 0, riskReduction: 0, effort: 10 },
+    { id: "blocker", criticalBlocker: true, impact: 1, unblocks: 0, riskReduction: 0, effort: 99 },
+    { id: "main", impact: 90, unblocks: 2, riskReduction: 30, effort: 50 }
+  ]);
+  assert.deepEqual(ranked.map(item => item.id), ["blocker", "main", "later"]);
+  assert.throws(() => rankNashWorkItems([{ id: "bad", impact: 101, unblocks: 0, riskReduction: 0, effort: 1 }]), RangeError);
+});
