@@ -3121,3 +3121,37 @@ test("chat listing rebuilds a stale index from valid durable conversation record
   assert.equal(restored.status, 200);
   assert.equal((await restored.json()).messages[0].content, "Registro órfão recuperado");
 });
+
+
+test("durable queue fails incomplete background work once without automatic retry", async () => {
+  let calls = 0;
+  const ai = { async run() {
+    calls += 1;
+    return {
+      response: calls === 1
+        ? JSON.stringify({ action: "tool", toolId: "tasks.manage", input: { action: "create", title: "Tarefa recursiva", task: "Repetir" } })
+        : JSON.stringify({ action: "final", answer: "Concluído." }),
+    };
+  } };
+  const binding = memoryBinding("", { AI: ai });
+  const stub = binding.get("background-incomplete-no-retry");
+  const created = await stub.fetch("https://nash-memory.internal/jobs", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ expectedVersion: 0, task: { title: "Bloqueio de política", input: "Crie uma tarefa recursiva." } }),
+  });
+  assert.equal(created.status, 200);
+
+  await binding.alarm();
+  let queue = await (await stub.fetch("https://nash-memory.internal/jobs")).json();
+  assert.equal(queue.jobs[0].status, "failed");
+  assert.equal(queue.jobs[0].attempts, 1);
+  assert.match(queue.jobs[0].error, /Execução não confirmada/);
+  assert.equal(calls, 2);
+
+  await binding.alarm();
+  queue = await (await stub.fetch("https://nash-memory.internal/jobs")).json();
+  assert.equal(queue.jobs[0].status, "failed");
+  assert.equal(queue.jobs[0].attempts, 1);
+  assert.equal(calls, 2, "a failed incomplete job must not be replayed automatically");
+});
