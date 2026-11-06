@@ -312,7 +312,7 @@ async function runNashAgent(messages, env, systemPrompt, provider, options = {})
     if (provider === "swarm") {
       const council = await runNashSwarm(transcript, env, agentPrompt, options.googleSearch === true, options.selectedAgents || null, true);
       if (Array.isArray(council.agents)) observedAgents.push(...council.agents);
-      if (council.error) throw Object.assign(new Error(council.error), { status: council.status || 502 });
+      if (council.error) throw Object.assign(new Error(council.diagnostic || council.error), { status: council.status || 502 });
       if (Array.isArray(council.sources)) observedSources.push(...council.sources);
       return { answer: council.answer, model: council.model, agents: council.agents, sources: council.sources };
     }
