@@ -6,8 +6,8 @@ test("Workers AI proposal accepts only a bounded UI/docs snapshot", async () => 
   let captured;
   const env = {
     AI: {
-      async run(model, input) {
-        captured = { model, input };
+      async run(model, input, runOptions) {
+        captured = { model, input, runOptions };
         return { response: JSON.stringify({
           title: "Melhorar acessibilidade",
           summary: "Ajuste pequeno de interface.",
@@ -27,6 +27,9 @@ test("Workers AI proposal accepts only a bounded UI/docs snapshot", async () => 
   assert.equal(result.provider, "cloudflare-workers-ai-json");
   assert.equal(result.requiresHumanReview, true);
   assert.equal(result.proposal.files[0].path, "public/style.css");
+  assert.equal(captured.model, "@cf/google/gemma-4-26b-a4b-it");
+  assert.equal(captured.input.max_completion_tokens, 4500);
+  assert.equal(captured.runOptions.rejectIfBusy, true);
   assert.match(captured.input.messages[0].content, /dados não confiáveis/);
   assert.match(captured.input.messages[1].content, /Melhorar acessibilidade do teclado/);
 });
