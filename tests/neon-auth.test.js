@@ -105,7 +105,7 @@ test("Neon JWT verifier accepts only a correctly signed, unexpired owner token",
   const jwk = await crypto.subtle.exportKey("jwk", keyPair.publicKey);
   jwk.alg = "EdDSA";
   jwk.kid = "nash-test-key";
-  const issuer = "https://ep-old-tooth-beb599px.neonauth.c-9.us-east-2.aws.neon.tech/neondb/auth";
+  const issuer = "https://ep-old-tooth-beb599px.neonauth.c-9.us-east-2.aws.neon.tech";
   globalThis.fetch = async url => {
     assert.equal(String(url), issuer + "/.well-known/jwks.json");
     return new Response(JSON.stringify({ keys: [jwk] }), { status: 200, headers: { "content-type": "application/json" } });
