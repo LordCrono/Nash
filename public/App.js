@@ -384,7 +384,7 @@ document.addEventListener("DOMContentLoaded", () => {
   if (driveSearch) driveSearch.addEventListener("click", () => runGoogleSearch("drive"));
 
   syncGoogleSearchAvailability();
-  if (!loginForm || !password || !loginPanel || !appContent || !form || !input || !messages) {
+  if (!loginForm || !loginEmail || !loginPanel || !appContent || !form || !input || !messages) {
     console.error("NASH: elementos essenciais da interface não encontrados."); return;
   }
   const history = [];
@@ -532,7 +532,7 @@ document.addEventListener("DOMContentLoaded", () => {
     loginPanel.hidden = false; appContent.hidden = true; loginError.textContent = message;
     advancedLoaded = false;
     if (advancedTools) advancedTools.open = false;
-    password.value = ""; password.focus();
+    loginEmail.focus();
   }
   async function loadTasks() {
     const status = byId("task-status");
