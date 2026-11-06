@@ -2193,7 +2193,13 @@ export default {
             if (candidate === "gemini" && env.NASH_ALLOW_GEMINI_FALLBACK !== "true") continue;
             if (candidate === "groq" && env.NASH_ALLOW_GROQ_FALLBACK !== "true") continue;
             if (["deepseek", "openai", "claude"].includes(candidate) && env.NASH_ALLOW_PAID_FALLBACK !== "true") continue;
-            const attempt = await runNashAgent(messages, env, systemPrompt, candidate);
+            let attempt;
+            try {
+              attempt = await runNashAgent(messages, env, systemPrompt, candidate);
+            } catch (error) {
+              console.warn("NASH provider fallback failed; continuing to next authorized provider:", candidate, redactSecrets(String(error?.message || error)).slice(0, 180));
+              continue;
+            }
             if (!attempt.error) { result = attempt; routedProvider = candidate; break; }
           }
         }
