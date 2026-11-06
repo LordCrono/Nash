@@ -8,6 +8,7 @@ on:
       - fix/background-job-evidence-gate
       - feat/nash-partial-capabilities-repair
       - feat/nash-audit-catalog-79
+      - fix/nash-password-recovery-route-wiring-v2
       - feat/in-app-owner-password-reset
   pull_request:
     branches:
