@@ -138,11 +138,18 @@ export function rankNashWorkItems(items) {
     for (const key of ["impact", "unblocks", "riskReduction", "effort"]) {
       if (!Number.isFinite(item[key]) || item[key] < 0 || item[key] > 100) throw new RangeError(key + " must be 0..100");
     }
-    return { ...item, criticalBlocker: item.criticalBlocker === true, _order: index };
+    if (item.criticalBlocker !== undefined && typeof item.criticalBlocker !== "boolean") {
+      throw new TypeError("criticalBlocker must be boolean");
+    }
+    return {
+      ...item,
+      criticalBlocker: item.criticalBlocker === true,
+      priorityScore: item.impact * 5 + item.unblocks * 4 + item.riskReduction * 4 - item.effort * 2,
+      _order: index
+    };
   }).sort((a, b) =>
     Number(b.criticalBlocker) - Number(a.criticalBlocker) ||
-    b.impact - a.impact || b.unblocks - a.unblocks ||
-    b.riskReduction - a.riskReduction || a.effort - b.effort ||
+    b.priorityScore - a.priorityScore ||
     a.id.localeCompare(b.id) || a._order - b._order
   ).map(({ _order, ...item }) => item);
 }
