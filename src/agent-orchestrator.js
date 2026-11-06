@@ -57,7 +57,7 @@ export function validateAgentToolDecision(decision, allowedTools = AUTONOMOUS_TO
     "singularity.plan": ["objective", "tasks"],
     "delta.plan": ["mode", "objective"],
     "delta.audit": ["focus"],
-    "mission.run": ["steps"],
+    "mission.run": ["objective", "steps"],
     "mission.resume": ["runId"],
     "tasks.manage": ["action", "title", "task", "id"],
     "library.list": ["cursor"],
@@ -91,15 +91,16 @@ export function validateAgentToolDecision(decision, allowedTools = AUTONOMOUS_TO
     }
     const normalizedSteps = [];
     for (const step of steps) {
-      if (!isRecord(step) || Object.keys(step).some(key => !["toolId", "input"].includes(key)) ||
+      const priorityKeys = ["id", "title", "impact", "unlocks", "riskReduction", "effort", "dependsOn", "criticalBlocker"];
+      if (!isRecord(step) || Object.keys(step).some(key => !["toolId", "input", ...priorityKeys].includes(key)) ||
           typeof step.toolId !== "string" || step.toolId === "mission.run" || !isRecord(step.input || {})) {
         return { valid: false, error: "A missão contém uma etapa inválida ou aninhamento não permitido." };
       }
       const nested = validateAgentToolDecision({ action: "tool", toolId: step.toolId, input: step.input || {} }, allowedTools);
       if (!nested.valid) return { valid: false, error: "Etapa " + step.toolId + " bloqueada: " + nested.error };
-      normalizedSteps.push({ toolId: nested.toolId, input: nested.input });
+      normalizedSteps.push({ ...Object.fromEntries(priorityKeys.filter(key => Object.prototype.hasOwnProperty.call(step, key)).map(key => [key, step[key]])), toolId: nested.toolId, input: nested.input });
     }
-    return { valid: true, toolId: "mission.run", input: { steps: normalizedSteps } };
+    return { valid: true, toolId: "mission.run", input: { ...(decision.input.objective ? { objective: decision.input.objective } : {}), steps: normalizedSteps } };
   }
   return { valid: true, toolId: validation.toolId, input: validation.input };
 }
