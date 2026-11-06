@@ -1,25 +1,42 @@
-# Recuperação de senha por e-mail
+# Acesso do proprietário ao NASH por código de e-mail
 
-O fluxo de recuperação do proprietário usa um código aleatório de 8 dígitos, válido por 10 minutos, com no máximo 5 tentativas e uso único. O código é armazenado apenas como hash no Durable Object; a senha nova é derivada com PBKDF2-SHA-256. A redefinição não altera registros de conversas, memória, arquivos ou tarefas.
+O Preview do NASH usa Neon Managed Auth (Better Auth) para autenticar o proprietário sem senha administrativa local e sem depender de um provedor Resend configurado no Worker.
 
-## Configuração do ambiente
+## Identidade e restrição de acesso
 
-O Worker precisa receber estes valores como secrets/variáveis de ambiente, tanto no Preview quanto em produção:
+- O único endereço autorizado para solicitar OTP é o e-mail do proprietário já cadastrado no Neon Auth.
+- A criação pública de contas permanece desabilitada.
+- O Worker aceita somente JWTs EdDSA cuja assinatura seja válida no JWKS do projeto Neon.
+- Além de validar assinatura, emissor, audiência e validade, o Worker confere o identificador imutável do usuário proprietário.
+- As rotas de autenticação são limitadas a envio de OTP, verificação de OTP, obtenção de JWT e encerramento de sessão.
+- O proxy encaminha cookies do Neon Auth em uma sessão same-origin, removendo o atributo Domain do host de autenticação para que o navegador os associe ao domínio do NASH.
 
-- `RESEND_API_KEY`: chave de API do Resend, armazenada como secret.
-- `NASH_OWNER_EMAIL`: endereço verificado do proprietário que receberá os códigos.
-- `NASH_FROM_EMAIL`: remetente autorizado/verificado no domínio configurado no Resend.
-- `NASH_SESSION_SECRET`: segredo de sessão já existente (mínimo de 32 caracteres).
+## Fluxo de acesso
 
-O envio é feito pela API HTTPS do Resend. O domínio do remetente deve estar verificado no Resend antes de testar o envio. Não colocar chaves, códigos ou senhas no repositório, no frontend ou em logs.
+1. O proprietário informa o e-mail cadastrado.
+2. O NASH solicita um OTP de entrada ao Neon Auth.
+3. O proprietário informa o código recebido por e-mail.
+4. O Neon Auth valida o código e emite uma sessão.
+5. O navegador obtém um JWT curto por `/api/auth/token` e o envia como Bearer nas chamadas protegidas.
+6. O Worker valida localmente o JWT usando o JWKS Ed25519 do Neon Auth.
 
-## Rotas
+Os códigos e sessões são gerenciados pelo Neon Auth. O NASH não armazena OTP em seu próprio banco nem envia códigos diretamente ao navegador. O teste administrativo de envio de e-mail não é suportado pelo provedor SMTP compartilhado; isso não substitui o teste real do endpoint OTP de entrada, que permanece obrigatório no Preview.
 
-- `POST /api/password/recovery/request`: gera e envia o código ao endereço de proprietário configurado no servidor.
-- `POST /api/password/recover`: valida o código, troca a senha e cria uma sessão autenticada.
+## Preservação e compatibilidade
 
-A solicitação não recebe endereço de e-mail do navegador: o destino é sempre `NASH_OWNER_EMAIL`, configurado no servidor. A API valida origem, aplica rate limit, limita tentativas no Durable Object e nunca retorna o código ao cliente.
+- A migração de autenticação não apaga conversas, memória, arquivos ou tarefas no Durable Object.
+- O antigo login por senha e a recuperação via Resend permanecem desativados quando `NASH_SESSION_SECRET` não está configurado.
+- O logout encerra a sessão Neon Auth e limpa o token mantido em memória pelo navegador.
+- JWTs já emitidos podem permanecer válidos até sua expiração curta; logout limpa a sessão do navegador, mas não revoga instantaneamente um JWT já copiado.
 
-## Estado de implantação
+## Validação obrigatória antes de considerar concluído
 
-O código-fonte e a interface podem ser preparados sem alterar o Preview publicado. O fluxo só funciona depois que os três valores do serviço de e-mail e o endereço do proprietário forem provisionados no ambiente Worker correto. A configuração de Preview e produção é separada. Não fazer deploy de produção como parte deste procedimento.
+- CI executou os testes em runner real.
+- O Preview carrega o formulário de OTP.
+- O Neon Auth envia o código ao endereço autorizado.
+- O código correto autentica o proprietário; código incorreto/expirado é recusado.
+- O token do proprietário é aceito pelo Worker.
+- Um token de outro usuário, token adulterado ou requisição sem autenticação é recusado.
+- O logout encerra a sessão e a memória/conversas permanecem intactas.
+
+Não inserir senhas, OTPs ou chaves privadas no repositório, no frontend ou em logs.
