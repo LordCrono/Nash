@@ -1,6 +1,8 @@
+import { extractAssistantText } from "./inference.js";
+
 const REPOSITORY = "LordCrono/Nash";
 const DEFAULT_REF = "feat/nash-agent-tool-loop";
-const MODEL = "@cf/meta/llama-3.2-3b-instruct";
+const MODEL = "@cf/google/gemma-4-26b-a4b-it";
 const FILES = [
   "src/index.js", "src/agent-orchestrator.js", "src/force-delta.js", "src/capability-catalog.js",
   "src/tool-runtime.js", "src/tool-registry.js", "src/network.js", "src/memory.js",
@@ -195,9 +197,10 @@ export async function inspectRepository(env, focus) {
       try {
         const result = await env.AI.run(MODEL, {
           messages: [{ role: "system", content: system }, { role: "user", content: prompt }],
-          max_tokens: 2200,
-        });
-        report = typeof result?.response === "string" ? result.response.trim() : "";
+          max_completion_tokens: 2200,
+          chat_template_kwargs: { enable_thinking: false },
+        }, { rejectIfBusy: true });
+        report = extractAssistantText(result);
       } catch (error) {
         primaryError = error;
         console.error("NASH Study Engine Workers AI unavailable:", error);
@@ -291,38 +294,53 @@ export function validateEvolutionProposal(value) {
 
 
 const EVOLUTION_PROVIDER_CONFIG = {
+  openrouter: { key: "OPENROUTER_API_KEY", modelKey: "NASH_OPENROUTER_MODEL", model: "openrouter/free" },
+  groq: { key: "GROQ_API_KEY", modelKey: "NASH_GROQ_MODEL", model: "openai/gpt-oss-20b" },
+  gemini: { key: "GEMINI_API_KEY", modelKey: "NASH_GEMINI_MODEL", model: "gemini-3.8-flash" },
   deepseek: { key: "DEEPSEEK_API_KEY", modelKey: "NASH_DEEPSEEK_MODEL", model: "deepseek-flash" },
   openai: { key: "OPENAI_API_KEY", modelKey: "NASH_OPENAI_MODEL", model: "gpt-6-astra" },
   claude: { key: "ANTHROPIC_API_KEY", modelKey: "NASH_CLAUDE_MODEL", model: "claude-opus-5-5" },
-  gemini: { key: "GEMINI_API_KEY", modelKey: "NASH_GEMINI_MODEL", model: "gemini-3.8-flash" },
 };
 
 function configuredEvolutionProviders(env) {
   return Object.keys(EVOLUTION_PROVIDER_CONFIG).filter(provider => {
     const key = EVOLUTION_PROVIDER_CONFIG[provider].key;
-    return typeof env[key] === "string" && env[key].length > 0;
+    if (typeof env[key] !== "string" || !env[key]) return false;
+    if (provider === "openrouter") return true;
+    if (provider === "groq") return env.NASH_ALLOW_GROQ_FALLBACK === "true";
+    if (provider === "gemini") return env.NASH_ALLOW_GEMINI_FALLBACK === "true";
+    return env.NASH_ALLOW_PAID_FALLBACK === "true";
   });
 }
 
 async function requestEvolutionProvider(provider, env, system, input, maxTokens) {
   const config = EVOLUTION_PROVIDER_CONFIG[provider];
-  const model = env[config.modelKey] || config.model;
+  const model = provider === "openrouter" ? "openrouter/free" : (env[config.modelKey] || config.model);
   let endpoint;
   const headers = { "content-type": "application/json" };
   let body;
   if (provider === "openai") {
     endpoint = "https://api.openai.com/v1/responses";
     headers.authorization = "Bearer " + env[config.key];
-    body = { model, instructions: system, input, max_output_tokens: maxTokens, store: false };
+    body = { model, instructions: system, input: [{ role: "user", content: input }], max_output_tokens: maxTokens, store: false };
   } else if (provider === "claude") {
     endpoint = "https://api.anthropic.com/v1/messages";
-    headers.authorization = "Bearer " + env[config.key];
-    headers["anthropic-version"] = "2026-10-21";
+    headers["x-api-key"] = env[config.key];
+    headers["anthropic-version"] = "2023-06-01";
     body = { model, system, messages: [{ role: "user", content: input }], max_tokens: maxTokens };
   } else if (provider === "gemini") {
     endpoint = "https://generativelanguage.googleapis.com/v1beta/interactions";
     headers["x-goog-api-key"] = env[config.key];
     body = { model, system_instruction: system, input, store: false, generation_config: { max_output_tokens: maxTokens } };
+  } else if (provider === "groq") {
+    endpoint = "https://api.groq.com/openai/v1/chat/completions";
+    headers.authorization = "Bearer " + env[config.key];
+    body = { model, messages: [{ role: "system", content: system }, { role: "user", content: input }], max_completion_tokens: maxTokens, stream: false };
+  } else if (provider === "openrouter") {
+    endpoint = "https://openrouter.ai/api/v1/chat/completions";
+    headers.authorization = "Bearer " + env[config.key];
+    headers["x-title"] = "NASH Evolution";
+    body = { model, messages: [{ role: "system", content: system }, { role: "user", content: input }], max_tokens: maxTokens, stream: false };
   } else {
     endpoint = "https://api.deepseek.com/chat/completions";
     headers.authorization = "Bearer " + env[config.key];
@@ -353,20 +371,22 @@ async function requestEvolutionProvider(provider, env, system, input, maxTokens)
   return { answer, model };
 }
 
-const EVOLUTION_JSON_MODEL = "@cf/meta/llama-3.3-70b-instruct-fp8-fast";
+const EVOLUTION_JSON_MODEL = "@cf/google/gemma-4-26b-a4b-it";
 
 async function generateStructuredWorkersProposal(env, goal, snapshot, system, maxTokens = 4500) {
-  if (!env.AI) throw new Error("Workers AI não está configurado para gerar JSON estruturado.");
+  if (!env.AI || typeof env.AI.run !== "function") throw new Error("Workers AI não está configurado para gerar uma proposta.");
   const result = await env.AI.run(EVOLUTION_JSON_MODEL, {
     messages: [
-      { role: "system", content: system },
+      { role: "system", content: system + "\nA resposta deve ser somente JSON válido, sem bloco Markdown, com as chaves title, summary e files." },
       { role: "user", content: "Missão: " + goal + "\n\nSnapshot do repositório:\n\n" + snapshot },
     ],
-    max_tokens: maxTokens,
+    max_completion_tokens: maxTokens,
     temperature: 0.1,
-    response_format: { type: "json_object" },
-  });
-  return { ...result, provider: "cloudflare-workers-ai-json", model: EVOLUTION_JSON_MODEL, reviewers: [] };
+    chat_template_kwargs: { enable_thinking: false },
+  }, { rejectIfBusy: true });
+  const response = extractAssistantText(result);
+  if (!response) throw new Error("Workers AI não retornou texto para a proposta.");
+  return { response, provider: "cloudflare-workers-ai-json", model: EVOLUTION_JSON_MODEL, reviewers: [] };
 }
 
 function parseProposalPayload(value) {
@@ -393,9 +413,8 @@ async function generateEvolutionResponse(env, goal, snapshot, system, maxTokens 
     return generateStructuredWorkersProposal(env, goal, snapshot, system, maxTokens);
   }
 
-  const primaryOrder = providers.includes("deepseek")
-    ? ["deepseek", ...providers.filter(provider => provider !== "deepseek")]
-    : providers;
+  const providerPriority = ["openrouter", "groq", "gemini", "deepseek", "openai", "claude"];
+  const primaryOrder = providerPriority.filter(provider => providers.includes(provider));
   const userInput = "Missão: " + goal + "\n\nSnapshot do repositório:\n\n" + snapshot;
   const unavailableProviders = new Set();
   let primary;
