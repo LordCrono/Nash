@@ -37,11 +37,13 @@
         <p id="login-error" class="login-error" role="status" aria-live="polite"></p>
       </form>
       <details class="login-recovery">
-        <summary>Redefinir minha senha pelo app</summary>
+        <summary>Esqueci minha senha</summary>
         <div class="description">
+          <p>Solicite um código temporário enviado ao e-mail de recuperação cadastrado.</p>
+          <button id="recovery-send-code" type="button">Enviar código por e-mail</button>
           <form id="password-recovery-form" class="login-form">
-            <label for="recovery-code">Código de recuperação</label>
-            <input id="recovery-code" type="password" autocomplete="off" required maxlength="512">
+            <label for="recovery-code">Código recebido por e-mail</label>
+            <input id="recovery-code" type="text" inputmode="numeric" autocomplete="one-time-code" required minlength="8" maxlength="8" pattern="[0-9]{8}" placeholder="8 dígitos">
             <label for="recovery-password">Nova senha (mínimo 12 caracteres)</label>
             <input id="recovery-password" type="password" autocomplete="new-password" required minlength="12" maxlength="256">
             <label for="recovery-confirmation">Repita a nova senha</label>
@@ -49,22 +51,9 @@
             <button type="submit">Redefinir senha e entrar</button>
             <p id="recovery-status" class="login-error" role="status" aria-live="polite"></p>
           </form>
-          <p>O código é de uso único por versão e nunca deve ser compartilhado. A redefinição não apaga chats, memória ou arquivos.</p>
-          <p><strong>Configuração inicial necessária:</strong> no Cloudflare, adicione o secret <code>NASH_RECOVERY_CODE</code> (mínimo 32 caracteres aleatórios) e a variável <code>NASH_RECOVERY_VERSION</code> com valor <code>1</code>, no ambiente que serve esta URL. Não cole o código neste chat.</p>
+          <p>O código expira em 10 minutos, permite até 5 tentativas e só pode ser usado uma vez. A redefinição preserva seus chats, memória e arquivos.</p>
         </div>
-        <div class="description">
-          <p>O acesso do NASH usa uma senha administrativa armazenada como segredo no Cloudflare. Por segurança, o aplicativo não pode enviar uma senha nova por e-mail nem redefini-la sem verificar a identidade do proprietário.</p>
-          <ol>
-            <li>Abra o <a href="https://dash.cloudflare.com/" target="_blank" rel="noopener noreferrer">painel da Cloudflare</a>.</li>
-            <li>Entre em <strong>Workers & Pages</strong> e selecione o Worker e o ambiente (Preview ou produção) que servem esta URL do NASH.</li>
-            <li>Abra <strong>Settings → Variables and Secrets</strong>.</li>
-            <li>Atualize o segredo <code>NASH_LOGIN_PASSWORD</code> com uma nova senha forte de pelo menos 12 caracteres e salve a alteração.</li>
-            <li>Se o painel solicitar, publique a nova versão do Worker. Depois, volte a esta tela e entre com a nova senha.</li>
-          </ol>
-          <p><strong>Seus chats e sua memória não são apagados ao trocar esse segredo.</strong> Não altere <code>NASH_SESSION_SECRET</code> e não envie senhas ou valores de secrets pelo chat.</p>
-          <p>Se você não tiver acesso à conta Cloudflare que administra esse Worker, será necessário recuperar primeiro essa conta pelo suporte oficial da Cloudflare.</p>
-        </div>
-      </details>
+      </details>tails>
     </section>
         <div id="app-content" hidden>
       <nav class="primary-nav" aria-label="Navegação principal do NASH">
