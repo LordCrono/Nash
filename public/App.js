@@ -1646,10 +1646,10 @@ document.addEventListener("DOMContentLoaded", () => {
     const button = loginForm.querySelector("button[type='submit']");
     button.disabled = true; loginError.textContent = "Enviando código seguro...";
     try {
-      const response = await fetch("/api/auth/email-otp/send-verification-otp", {
+      const response = await fetch("/api/login/request-code", {
         method: "POST", credentials: "same-origin",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ email, type: "sign-in" }),
+        body: JSON.stringify({}),
       });
       const data = await response.json();
       if (!response.ok) { loginError.textContent = data.message || data.error || "Não foi possível enviar o código."; return; }
@@ -1668,10 +1668,10 @@ document.addEventListener("DOMContentLoaded", () => {
     const button = otpForm.querySelector("button[type='submit']");
     button.disabled = true; if (otpStatus) otpStatus.textContent = "Validando código...";
     try {
-      const response = await fetch("/api/auth/sign-in/email-otp", {
+      const response = await fetch("/api/login/verify-code", {
         method: "POST", credentials: "same-origin",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ email, otp }),
+        body: JSON.stringify({ otp }),
       });
       const data = await response.json();
       if (!response.ok) { if (otpStatus) otpStatus.textContent = data.message || data.error || "Código inválido ou expirado."; return; }
@@ -1680,7 +1680,7 @@ document.addEventListener("DOMContentLoaded", () => {
     finally { button.disabled = false; }
   });
   if (logout) logout.addEventListener("click", async () => {
-    try { await fetch("/api/auth/sign-out", { method: "POST", credentials: "same-origin", headers: { "content-type": "application/json" }, body: "{}" }); }
+    try { await fetch("/api/logout", { method: "POST", credentials: "same-origin" }); }
     finally { stopRealtimeVoice(); if (recognition) recognition.stop(); if ("speechSynthesis" in window) window.speechSynthesis.cancel(); history.length = 0; messages.replaceChildren(); if (memoryEditor) memoryEditor.value = ""; memoryReady = false; showLogin("Sessão encerrada."); }
   });
   form.addEventListener("submit", async event => {
