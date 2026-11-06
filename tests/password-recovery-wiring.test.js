@@ -10,10 +10,10 @@ const authClient = await readFile(new URL("../public/neon-auth.js", import.meta.
 const app = await readFile(new URL("../public/App.js", import.meta.url), "utf8");
 
 test("owner recovery-code storage remains private and single-use", () => {
-  assert.match(memory, /!isRecoveryCode\\s*&&\\s*!\\["GET", "PUT", "DELETE"\\]/);
-  assert.match(memory, /nash:owner-recovery-code:v1/);
-  assert.match(memory, /transaction\\.put\\(PASSWORD_KEY/);
-  assert.match(memory, /attempts >= 5/);
+  assert.ok(memory.includes('if (!isBackup && !isStudy && !isJobs && !isSchedules && !isNotifications && !isConversation && !isChats && !isGoogleToken && !isToolRuns && !isToolRunLease && !isAutonomy && !isPassword && !isRecoveryCode && !["GET", "PUT", "DELETE"].includes(request.method))'));
+  assert.ok(memory.includes('"nash:owner-recovery-code:v1"'));
+  assert.ok(memory.includes('transaction.put(PASSWORD_KEY'));
+  assert.ok(memory.includes('attempts >= 5'));
 });
 
 test("NASH login uses owner email OTP and does not expose the legacy password form", () => {
