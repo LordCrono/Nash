@@ -64,6 +64,19 @@ test("background agent refuses to mark plain-text model output as completed", as
   );
 });
 
+test("background agent rejects an empty structured final answer", async () => {
+  const env = {
+    AI: {
+      async run() {
+        return { response: JSON.stringify({ action: "final", answer: "   " }) };
+      },
+    },
+  };
+  await assert.rejects(
+    runBackgroundAgentJob({ input: "Execute a tarefa.", env }),
+    error => error.code === "BACKGROUND_JOB_INCOMPLETE" && /resposta final vazia/.test(error.message)
+  );
+});
 
 test("background agent continues to an authorized provider after a fallback transport error", async () => {
   const originalFetch = globalThis.fetch;
