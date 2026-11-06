@@ -110,6 +110,6 @@ test("background agent refuses to complete when an allowed tool fails", async ()
         if (checkpoint.stage === "tool_finished") throw new Error("Executor indisponível.");
       },
     }),
-    /Executor indisponível/
+    /NASH_BACKGROUND_EXECUTION_UNVERIFIED.*failed/
   );
 });
