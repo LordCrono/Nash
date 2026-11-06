@@ -5,7 +5,20 @@ import { classifyFailure, buildRecoveryMission } from "./recovery.js";
 import { NashMemory } from "./memory.js";
 import { handleMcp } from "./mcp.js";
 import { mcpResourceMetadata } from "./mcp-auth.js";
-const MODEL = "@cf/meta/llama-3.2-3b-instruct";
+const MODEL = "@cf/google/gemma-4-26b-a4b-it";
+function extractAssistantText(data) {
+  const candidates = [data?.response, data?.output_text, data?.choices?.[0]?.message?.content, data?.result?.response];
+  for (const candidate of candidates) {
+    if (typeof candidate === "string" && candidate.trim()) return candidate.trim();
+    if (candidate && typeof candidate.text === "string" && candidate.text.trim()) return candidate.text.trim();
+    if (Array.isArray(candidate)) {
+      const text = candidate.filter(item => item && (item.type === "text" || item.type === "output_text"))
+        .map(item => typeof item.text === "string" ? item.text : "").join("\n").trim();
+      if (text) return text;
+    }
+  }
+  return "";
+}
 const SYSTEM_PROMPT = "Você é NASH, uma inteligência artificial pessoal em desenvolvimento. Responda em português brasileiro por padrão. Use linguagem simples e acolhedora, frases curtas e exemplos do cotidiano. Explique palavras difíceis sem presumir conhecimento técnico, organize instruções em passos pequenos e claros e não infantilize a pessoa. Quando o pedido parecer destinado a uma criança, mantenha a explicação apropriada à idade e recomende ajuda de um adulto para situações que envolvam risco. Seja útil, honesto e claro. Não afirme possuir ferramentas ou capacidades que não estejam conectadas. A memória persistente pode ser consultada quando o sistema informar que ela foi carregada. IMPORTANTE: durante uma conversa, você NÃO possui ferramenta para gravar, alterar ou apagar a memória. Nunca diga que salvou, armazenou, atualizou ou apagou algo, nem confirme uma gravação, a menos que o servidor retorne explicitamente sucesso de uma operação de memória. Para registrar informações, oriente o usuário a usar a seção Memória do NASH, colar o conteúdo e tocar em Salvar memória. Se a memória estiver vazia ou indisponível, informe exatamente esse estado; nunca invente lembranças. Se não souber algo, diga isso.";
 const PROVIDER_CONFIG = {
   openai: { key: "OPENAI_API_KEY", modelKey: "NASH_OPENAI_MODEL", model: "gpt-6-astra" },
@@ -791,9 +804,10 @@ export default {
       }
       const result = await env.AI.run(MODEL, {
         messages: [{ role: "system", content: systemPrompt }, ...messages],
-        max_tokens: 700,
-      });
-      const answer = typeof result?.response === "string" ? result.response.trim() : "";
+        max_completion_tokens: 700,
+        chat_template_kwargs: { enable_thinking: false },
+      }, { rejectIfBusy: true });
+      const answer = extractAssistantText(result);
       return answer ? json({ reply: answer, model: MODEL, provider, memory: memoryContext.status }) : json({ error: "O modelo não retornou uma resposta válida. Tente novamente." }, 502);
     } catch (error) {
       console.error("NASH AI request failed:", provider, error);
