@@ -6,7 +6,9 @@ import { buildNashPlan } from "../src/core.js";
 import { applyRepositoryProposal, redactSecrets, validateEvolutionProposal, evaluateStudyReport } from "../src/evolver.js";
 import { NashMemory } from "../src/memory.js";
 
+const sessionSecret = "test-session-secret-with-at-least-32-characters";
 const env = {
+  NASH_SESSION_SECRET: sessionSecret,
   LOGIN_RATE_LIMITER: { async limit() { return { success: true }; } },
   AI: { async run(model, input) {
     assert.equal(model, "@cf/meta/llama-3.2-3b-instruct");
