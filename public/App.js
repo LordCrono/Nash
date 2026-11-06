@@ -392,39 +392,65 @@ document.addEventListener("DOMContentLoaded", () => {
   let activeChatId = null;
   function readChatSessions() { return []; }
   function persistChatSessions() {}
+  const chatSyncQueues = new Map();
   async function syncChatToServer(chat) {
     if (!chat) return;
-    try {
-      const response = await fetch("/api/chats/" + encodeURIComponent(chat.id), {
+    const snapshot = {
+      ...chat,
+      messages: Array.isArray(chat.messages) ? chat.messages.map(item => ({ ...item })) : [],
+    };
+    const previous = chatSyncQueues.get(snapshot.id) || Promise.resolve();
+    const operation = previous.catch(() => {}).then(async () => {
+      const response = await fetch("/api/chats/" + encodeURIComponent(snapshot.id), {
         method: "PUT", credentials: "same-origin",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify(chat),
+        body: JSON.stringify(snapshot),
       });
-      if (!response.ok && response.status !== 401) {
-        const status = byId("conversation-history-status");
-        if (status) status.textContent = "Sincronização pendente · seus dados locais foram preservados.";
+      if (response.status === 401) {
+        showLogin("Sua sessão expirou. Entre novamente.");
+        return false;
       }
-    } catch {
+      if (!response.ok) {
+        const status = byId("conversation-history-status");
+        if (status) status.textContent = "Sincronização pendente · o servidor recusou a gravação (HTTP " + response.status + ").";
+        return false;
+      }
+      return true;
+    }).catch(() => {
       const status = byId("conversation-history-status");
-      if (status) status.textContent = "Sem conexão com o servidor · conversa preservada neste aparelho.";
+      if (status) status.textContent = "Sem conexão com o servidor · a conversa ainda não foi sincronizada.";
+      return false;
+    });
+    chatSyncQueues.set(snapshot.id, operation);
+    try {
+      await operation;
+    } finally {
+      if (chatSyncQueues.get(snapshot.id) === operation) chatSyncQueues.delete(snapshot.id);
     }
   }
   async function loadSyncedChats() {
     try {
       const response = await fetch("/api/chats", { credentials: "same-origin", cache: "no-store" });
-      if (!response.ok) return;
+      if (response.status === 401) { showLogin("Sua sessão expirou. Entre novamente."); return false; }
+      if (!response.ok) return false;
       const payload = await response.json();
-      const remoteChats = Array.isArray(payload.chats) ? payload.chats : [];
+      if (!payload || !Array.isArray(payload.chats)) throw new Error("A lista de conversas retornada pelo servidor é inválida.");
+      const remoteChats = payload.chats;
+      let failedDetails = 0;
       for (const meta of remoteChats) {
+        if (!meta || typeof meta.id !== "string" || !/^[a-f0-9-]{16,64}$/i.test(meta.id)) {
+          failedDetails += 1;
+          continue;
+        }
         const local = chatSessions.find(item => item.id === meta.id);
         if (local && String(local.updatedAt) >= String(meta.updatedAt)) {
           void syncChatToServer(local);
           continue;
         }
         const detail = await fetch("/api/chats/" + encodeURIComponent(meta.id), { credentials: "same-origin", cache: "no-store" });
-        if (!detail.ok) continue;
+        if (!detail.ok) { failedDetails += 1; continue; }
         const remote = await detail.json();
-        if (!remote || !Array.isArray(remote.messages)) continue;
+        if (!remote || remote.id !== meta.id || !Array.isArray(remote.messages)) { failedDetails += 1; continue; }
         const position = chatSessions.findIndex(item => item.id === remote.id);
         if (position >= 0) chatSessions[position] = remote; else chatSessions.push(remote);
       }
@@ -442,10 +468,15 @@ document.addEventListener("DOMContentLoaded", () => {
       persistChatSessions();
       renderChatSessions();
       const status = byId("conversation-history-status");
-      if (status) status.textContent = chatSessions.length + " conversa(s) sincronizada(s) com sua conta.";
+      if (status) status.textContent = failedDetails
+        ? chatSessions.length + " conversa(s) carregada(s); " + failedDetails + " registro(s) do servidor não puderam ser abertos. O arquivo integral não foi importado."
+        : chatSessions.length + " conversa(s) sincronizada(s) com sua conta.";
+      // A non-empty server index is authoritative even when one detail fetch fails.
+      return remoteChats.length === 0;
     } catch {
       const status = byId("conversation-history-status");
-      if (status) status.textContent = "Sincronização indisponível agora · seus chats locais continuam preservados.";
+      if (status) status.textContent = "Sincronização indisponível agora · o arquivo integral não será importado para evitar sobrescrever conversas.";
+      return false;
     }
   }
   function saveActiveChat() {
@@ -1250,12 +1281,18 @@ document.addEventListener("DOMContentLoaded", () => {
     });
   });
 
+  async function hydrateConversationHistory() {
+    // Load canonical chat records before falling back to the append-only archive.
+    // Running both requests concurrently can import the archive into a new chat
+    // and make that synthetic chat look newer than, then overwrite, a saved chat.
+    const synced = await loadSyncedChats();
+    if (synced && !chatSessions.length) await loadConversationHistory();
+  }
   function showApp() {
     loginPanel.hidden = true; appContent.hidden = false; loginError.textContent = ""; input.focus();
     chatSessions = readChatSessions();
     renderChatSessions();
-    void loadSyncedChats();
-    loadConversationHistory();
+    void hydrateConversationHistory();
     loadAssetLibrary();
     loadGoogleStatus();
     void loadNotifications();
