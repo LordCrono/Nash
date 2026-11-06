@@ -136,9 +136,24 @@ export function validateToolRequest(value) {
       }
     } else return { valid: false, error: "Ação tasks.manage inválida. Use create, list, cancel ou retry." };
   } else if (value.toolId === "mission.run") {
-    if (Object.keys(input).some(key => key !== "steps") || !Array.isArray(input.steps) || !isMissionStepCountValid(input.steps.length) || input.steps.some(step => !isRecord(step) || typeof step.toolId !== "string" || !isRecord(step.input || {}))) return { valid: false, error: "mission.run exige de 1 a 8 etapas válidas." };
+    if (Object.keys(input).some(key => !["steps", "objective"].includes(key)) || !Array.isArray(input.steps) || !isMissionStepCountValid(input.steps.length)) return { valid: false, error: "mission.run exige de 1 a 8 etapas válidas." };
     const allowed = new Set(["network.fetch", "code.sandbox", "core.plan", "singularity.plan", "delta.plan", "delta.audit", "compute.inspect", "comfyui.status", "video.status", "video.retrieve", "library.list", "library.read", "library.writetext", "library.readtext", "library.edittext", "library.converttext", "google.status", "google.gmail.search", "google.drive.search"]);
-    if (input.steps.some(step => !allowed.has(step.toolId))) return { valid: false, error: "A missão contém uma ferramenta não permitida ou ainda não conectada." };
+    if (input.steps.some(step => !isRecord(step) || typeof step.toolId !== "string" || !isRecord(step.input || {}) || !allowed.has(step.toolId))) return { valid: false, error: "A missão contém uma ferramenta não permitida ou ainda não conectada." };
+    const priorityKeys = ["id", "title", "impact", "unlocks", "riskReduction", "effort", "dependsOn", "criticalBlocker"];
+    if (input.objective !== undefined) {
+      if (typeof input.objective !== "string" || !input.objective.trim() || input.objective.length > 2000 ||
+          input.steps.some(step => Object.keys(step).some(key => !["toolId", "input", ...priorityKeys].includes(key)) ||
+            priorityKeys.some(key => !Object.prototype.hasOwnProperty.call(step, key)))) {
+        return { valid: false, error: "Missão SINGULARITY exige objetivo e metadados completos de prioridade em cada etapa." };
+      }
+      const plan = buildSingularityPlan({
+        objective: input.objective,
+        tasks: input.steps.map(step => Object.fromEntries(priorityKeys.filter(key => Object.prototype.hasOwnProperty.call(step, key)).map(key => [key, step[key]]))),
+      });
+      if (plan.status === "invalid") return { valid: false, error: plan.error || "Prioridades ou dependências inválidas." };
+    } else if (input.steps.some(step => Object.keys(step).some(key => !["toolId", "input"].includes(key)))) {
+      return { valid: false, error: "Metadados de prioridade exigem o campo objective." };
+    }
   } else if (value.toolId === "mission.resume") {
     if (Object.keys(input).some(key => key !== "runId") || typeof input.runId !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(input.runId)) {
       return { valid: false, error: "mission.resume exige o ID válido de uma missão anterior." };
@@ -329,22 +344,33 @@ export async function dispatchTool(request, { env, buildNashPlan, probeComputePl
         output = { job: updated.jobs.find(item => item.id === job.id), version: updated.version };
       }
     } else if (validation.toolId === "mission.run") {
+      let priorityPlan = null;
+      let missionSteps = validation.input.steps;
+      if (validation.input.objective) {
+        const priorityKeys = ["id", "title", "impact", "unlocks", "riskReduction", "effort", "dependsOn", "criticalBlocker"];
+        priorityPlan = buildSingularityPlan({
+          objective: validation.input.objective,
+          tasks: missionSteps.map(step => Object.fromEntries(priorityKeys.filter(key => Object.prototype.hasOwnProperty.call(step, key)).map(key => [key, step[key]]))),
+        });
+        const byId = new Map(missionSteps.map(step => [step.id, step]));
+        missionSteps = priorityPlan.orderedTasks.map(task => byId.get(task.id));
+      }
       const results = Array.isArray(resumeState?.results) ? [...resumeState.results] : [];
       const completedSteps = new Set(results
         .filter(item => item?.status === "completed" && hasMissionEvidence(item.output))
         .map(item => item.stepIndex));
-      for (let index = 0; index < validation.input.steps.length; index++) {
+      for (let index = 0; index < missionSteps.length; index++) {
         if (completedSteps.has(index)) continue;
-        const states = validation.input.steps.map((_, stepIndex) =>
+        const states = missionSteps.map((_, stepIndex) =>
           completedSteps.has(stepIndex) ? { status: "verified" } : { status: "not_started" });
         const nextStep = getNextMissionStep(states);
         if (nextStep.status !== "execute" || nextStep.nextIndex !== index) {
           dispatchStatus = "failed";
-          output = { completed: false, stoppedAt: index, steps: results, reason: "O sequenciador bloqueou um avanço fora de ordem." };
+          output = { completed: false, stoppedAt: index, steps: results, ...(priorityPlan ? { priorityPlan } : {}), reason: "O sequenciador bloqueou um avanço fora de ordem." };
           break;
         }
-        const step = validation.input.steps[index];
-        if (typeof onCheckpoint === "function") await onCheckpoint({ stage: "step_started", stepIndex: index, totalSteps: validation.input.steps.length, toolId: step.toolId });
+        const step = missionSteps[index];
+        if (typeof onCheckpoint === "function") await onCheckpoint({ stage: "step_started", stepIndex: index, totalSteps: missionSteps.length, toolId: step.toolId });
         const resolvedInput = resolveMissionReferences(step.input || {}, results);
         const stepResult = await dispatchTool({ toolId: step.toolId, input: resolvedInput }, { env, buildNashPlan, probeComputePlan, createId });
         const evidenceVerified = stepResult.status === "completed" && hasMissionEvidence(stepResult.output);
@@ -363,14 +389,14 @@ export async function dispatchTool(request, { env, buildNashPlan, probeComputePl
         results.push({ stepIndex: index, ...recordedResult });
         const keepStatusOutput = ["comfyui.status", "video.status"].includes(step.toolId);
         if (typeof onCheckpoint === "function") await onCheckpoint({
-          stage: "step_finished", stepIndex: index, totalSteps: validation.input.steps.length,
+          stage: "step_finished", stepIndex: index, totalSteps: missionSteps.length,
           toolId: step.toolId, status: finalStatus, runId: stepResult.runId,
           result: ["completed", "pending"].includes(finalStatus) || keepStatusOutput ? stepResult.output : null,
           error: finalError,
         });
         if (finalStatus === "pending") {
           dispatchStatus = "pending";
-          output = { completed: false, pending: true, stoppedAt: index, steps: results, reason: "Uma etapa ainda está em execução. A missão pode ser retomada sem reenviar a operação." };
+          output = { completed: false, pending: true, stoppedAt: index, steps: results, ...(priorityPlan ? { priorityPlan } : {}), reason: "Uma etapa ainda está em execução. A missão pode ser retomada sem reenviar a operação." };
           break;
         }
         if (finalStatus !== "completed") {
@@ -380,7 +406,7 @@ export async function dispatchTool(request, { env, buildNashPlan, probeComputePl
         }
         completedSteps.add(index);
       }
-      if (!output) output = { completed: true, steps: results };
+      if (!output) output = { completed: true, steps: results, ...(priorityPlan ? { priorityPlan } : {}) };
     } else if (validation.toolId === "mission.resume") {
       if (!env.NASH_MEMORY || typeof env.NASH_MEMORY.get !== "function") throw new Error("Memória persistente indisponível; retomada bloqueada.");
       const memoryStub = env.NASH_MEMORY.get(env.NASH_MEMORY.idFromName("nash-owner-memory"));
