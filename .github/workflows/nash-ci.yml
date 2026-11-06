@@ -18,6 +18,7 @@ on:
       - feat/nash-partial-capabilities-repair
       - feat/nash-audit-catalog-79
       - feat/nash-neon-managed-auth
+      - feat/nash-singularity-execution-v1
       - "nash/evolution/**"
   pull_request:
     branches:
@@ -30,6 +31,7 @@ on:
       - feat/nash-multi-model-council
       - feat/nash-interface-capability-table-v1
       - integration/nash-iphone-test-v1
+      - feat/nash-neon-managed-auth
   workflow_dispatch:
 
 permissions:
