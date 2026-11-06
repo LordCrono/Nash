@@ -49,12 +49,19 @@ test("service worker never caches API, MCP, or OAuth traffic", async () => {
 test("PWA shell cache is versioned so a fresh install receives the updated app shell", async () => {
   const sw = await read("../public/sw.js");
   const html = await read("../public/index.html");
-  assert.match(sw, /nash-shell-v33/);
+  assert.match(sw, /nash-shell-v34/);
   assert.ok(html.includes("Olá! Eu sou o <span>NASH.</span>"));
   assert.match(html, /Mais opções e ferramentas/);
   assert.match(html, /data-chat-prompt/);
   assert.match(html, /image-studio-panel/);
   assert.match(html, /text-size-toggle/);
+  assert.match(sw, /style\\.css\\?v=nash-compact-chat-2/);
+  assert.match(sw, /neon-auth\\.js\\?v=nash-neon-auth-1/);
+  assert.match(sw, /App\\.js\\?v=nash-neon-auth-1/);
+  assert.match(sw, /icons\\/apple-touch-icon\\.png/);
+  assert.match(sw, /icons\\/nash-192\\.png/);
+  assert.match(sw, /icons\\/nash-512\\.png/);
+
 });
 
 
