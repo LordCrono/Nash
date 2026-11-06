@@ -2911,3 +2911,50 @@ test("recurring schedules require authentication and reject unsafe intervals or 
   }), scheduleEnv);
   assert.equal(stale.status, 409);
 });
+
+
+test("owner memory survives Durable Object instance recreation through persistent storage", async () => {
+  const data = new Map();
+  let transactionQueue = Promise.resolve();
+  const storage = {
+    async get(key) { return structuredClone(data.get(key)); },
+    async put(key, value) { data.set(key, structuredClone(value)); },
+    async delete(key) { data.delete(key); },
+    async list() { return new Map([...data.entries()].map(([key, value]) => [key, structuredClone(value)])); },
+    async setAlarm() {},
+    async transaction(callback) {
+      const previous = transactionQueue;
+      let release;
+      transactionQueue = new Promise(resolve => { release = resolve; });
+      await previous;
+      try {
+        return await callback({
+          get: async key => structuredClone(data.get(key)),
+          put: async (key, value) => data.set(key, structuredClone(value)),
+          delete: async key => data.delete(key),
+          list: async () => new Map([...data.entries()].map(([key, value]) => [key, structuredClone(value)])),
+        });
+      } finally { release(); }
+    },
+  };
+
+  const firstInstance = new NashMemory({ storage }, {});
+  const saved = await firstInstance.fetch("https://nash-memory.internal/memory", {
+    method: "PUT",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ content: "Memória deve sobreviver à recriação do objeto.", expectedVersion: 0 }),
+  });
+  assert.equal(saved.status, 200);
+  assert.equal((await saved.json()).version, 1);
+
+  // A new class instance receives the same durable storage, as happens after
+  // a Durable Object eviction/restart; application memory is not reused.
+  const restartedInstance = new NashMemory({ storage }, {});
+  const restored = await restartedInstance.fetch("https://nash-memory.internal/memory");
+  assert.equal(restored.status, 200);
+  assert.deepEqual(await restored.json(), {
+    content: "Memória deve sobreviver à recriação do objeto.",
+    version: 1,
+    updatedAt: (await data.get("nash:owner-memory:v1")).updatedAt,
+  });
+});
