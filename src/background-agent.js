@@ -96,9 +96,21 @@ export async function runBackgroundAgentJob({ input, env, onStep }) {
     maxSteps: 3,
     availableTools: BACKGROUND_TOOL_ALLOWLIST,
   });
+  const steps = Array.isArray(loop.steps) ? loop.steps.slice(0, 3) : [];
+  const incompleteSteps = steps.filter(step => step.status !== "completed");
+  if (loop.stopped !== "final" || incompleteSteps.length) {
+    const reasons = incompleteSteps.map(step => step.toolId + ": " + step.status).join(", ");
+    const error = new Error(
+      loop.stopped !== "final"
+        ? "O agente não concluiu usando o protocolo estruturado (estado: " + (loop.stopped || "unknown") + ")."
+        : "A tarefa contém etapas sem execução confirmada: " + reasons
+    );
+    error.code = "BACKGROUND_JOB_INCOMPLETE";
+    throw error;
+  }
   return {
     answer: String(loop.answer || "").trim().slice(0, 6000),
-    steps: Array.isArray(loop.steps) ? loop.steps.slice(0, 3) : [],
-    stopped: loop.stopped || "unknown",
+    steps,
+    stopped: loop.stopped,
   };
 }
