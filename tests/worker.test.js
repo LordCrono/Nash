@@ -106,7 +106,7 @@ test("login requires same-origin request", async () => {
 test("login rate limiter uses the connecting client IP", async () => {
   let receivedKey;
   const trackedEnv = { ...env, LOGIN_RATE_LIMITER: { async limit({ key }) { receivedKey = key; return { success: true }; } } };
-  const r = await worker.fetch(req("/api/login/request-code", { method: "POST", headers: { origin: "https://nash.example", "content-type": "application/json", "cf-connecting-ip": "203.0.113.10" }, body: JSON.stringify({}) }), trackedEnv);
+  const r = await withNeonAuthMock(() => worker.fetch(req("/api/login/request-code", { method: "POST", headers: { origin: "https://nash.example", "content-type": "application/json", "cf-connecting-ip": "203.0.113.10" }, body: JSON.stringify({}) }), trackedEnv));
   assert.equal(r.status, 200);
   assert.equal(receivedKey, "nash-owner-otp-send:203.0.113.10");
 });
