@@ -2774,6 +2774,63 @@ test("durable backup exports checksummed data and restores it without reactivati
   assert.equal(jobs.jobs[0].status, "cancelled");
 });
 
+
+test("backup restore rejects missing conversation archive pages before changing storage", async () => {
+  const binding = memoryBinding("archive integrity original");
+  const stub = binding.get("archive-pages-test");
+  const internal = (path, options = {}) => stub.fetch("https://nash-memory.internal" + path, options);
+  const exported = await internal("/backup");
+  const backup = await exported.json();
+  backup.records.push({
+    key: "nash:conversation-archive:v1",
+    value: { messageCount: 21, version: 3, updatedAt: new Date().toISOString() },
+  });
+  backup.records.push({
+    key: "nash:conversation-archive:v1:page:0",
+    value: Array.from({ length: 20 }, (_, index) => ({
+      role: index % 2 ? "assistant" : "user", content: "Mensagem válida " + index,
+      createdAt: new Date().toISOString(),
+    })),
+  });
+  const canonical = JSON.stringify([...backup.records].sort((a, b) => a.key.localeCompare(b.key)));
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(canonical));
+  backup.checksum = [...new Uint8Array(digest)].map(byte => byte.toString(16).padStart(2, "0")).join("");
+  const rejected = await internal("/backup", {
+    method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(backup),
+  });
+  assert.equal(rejected.status, 400);
+  const memory = await (await internal("/memory")).json();
+  assert.equal(memory.content, "archive integrity original");
+});
+
+test("backup restore rejects orphaned and unindexed chat records before changing storage", async () => {
+  const binding = memoryBinding("chat integrity original");
+  const stub = binding.get("orphan-chat-test");
+  const internal = (path, options = {}) => stub.fetch("https://nash-memory.internal" + path, options);
+  const exported = await internal("/backup");
+  const backup = await exported.json();
+  const chatId = "12345678-1234-4234-8234-123456789abc";
+  backup.records.push({
+    key: "nash:chats:index:v1",
+    value: { chats: [], updatedAt: new Date().toISOString() },
+  });
+  backup.records.push({
+    key: "nash:chat:v1:" + chatId,
+    value: { id: chatId, title: "Conversa órfã", messages: [
+      { role: "user", content: "Mensagem válida" },
+    ], updatedAt: new Date().toISOString() },
+  });
+  const canonical = JSON.stringify([...backup.records].sort((a, b) => a.key.localeCompare(b.key)));
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(canonical));
+  backup.checksum = [...new Uint8Array(digest)].map(byte => byte.toString(16).padStart(2, "0")).join("");
+  const rejected = await internal("/backup", {
+    method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(backup),
+  });
+  assert.equal(rejected.status, 400);
+  const memory = await (await internal("/memory")).json();
+  assert.equal(memory.content, "chat integrity original");
+});
+
 test("backup restore rejects malformed durable records before changing storage", async () => {
   const binding = memoryBinding("must remain intact");
   const stub = binding.get("malformed-backup-test");
