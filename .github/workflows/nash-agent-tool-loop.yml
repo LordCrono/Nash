@@ -12,6 +12,7 @@ on:
       - feat/in-app-owner-password-reset
   pull_request:
     branches:
+      - fix/nash-password-recovery-route-wiring-v2
       - feat/nash-79-capability-catalog-delta
       - feat/nash-agent-tool-loop
       - fix/nash-pending-mission-resume
