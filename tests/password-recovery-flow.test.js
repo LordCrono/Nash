@@ -119,3 +119,30 @@ test("owner recovery refuses unprovisioned recovery secrets without changing sto
   assert.equal(response.status, 503);
   assert.equal(env.NASH_MEMORY.read("nash:owner-password:v1"), undefined);
 });
+
+test("owner can rotate recovery code and version for a later password recovery", async () => {
+  const env = makeEnv();
+  const first = await worker.fetch(request("/api/password/recover", {
+    recoveryCode,
+    password: newPassword,
+    confirmation: newPassword,
+  }), env);
+  assert.equal(first.status, 200);
+
+  const rotatedCode = "nash-recovery-code-rotated-test-only-0123456789";
+  const rotatedPassword = "second-owner-password-with-strong-length";
+  env.NASH_RECOVERY_CODE = rotatedCode;
+  env.NASH_RECOVERY_VERSION = "2";
+  const second = await worker.fetch(request("/api/password/recover", {
+    recoveryCode: rotatedCode,
+    password: rotatedPassword,
+    confirmation: rotatedPassword,
+  }), env);
+  assert.equal(second.status, 200);
+
+  const previousLogin = await worker.fetch(request("/api/login", { password: newPassword }), env);
+  assert.equal(previousLogin.status, 401);
+  const currentLogin = await worker.fetch(request("/api/login", { password: rotatedPassword }), env);
+  assert.equal(currentLogin.status, 200);
+  assert.equal(env.NASH_MEMORY.read("nash:owner-password:v1").recoveryVersion, "2");
+});
