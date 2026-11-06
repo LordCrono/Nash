@@ -513,6 +513,10 @@ async function buildSystemPrompt(env) {
 function configured(env) {
   return typeof env.NASH_SESSION_SECRET === "string" && env.NASH_SESSION_SECRET.length >= 32;
 }
+async function hashRecoveryCode(code, secret) {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(code + ":" + secret));
+  return [...new Uint8Array(digest)].map(byte => byte.toString(16).padStart(2, "0")).join("");
+}
 const PASSWORD_HASH_ITERATIONS = 210000;
 async function derivePasswordHash(password, saltText, iterations = PASSWORD_HASH_ITERATIONS) {
   const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(password), "PBKDF2", false, ["deriveBits"]);
@@ -1262,33 +1266,71 @@ export default {
       }
     }
 
-    if (url.pathname === "/api/password/recover") {
+    if (url.pathname === "/api/password/recovery/request") {
       if (request.method !== "POST") return json({ error: "Método não permitido." }, 405);
       if (!sameOrigin(request, url)) return json({ error: "Origem não autorizada." }, 403);
       if (!configured(env) || !env.NASH_MEMORY || !env.LOGIN_RATE_LIMITER ||
-          typeof env.NASH_RECOVERY_CODE !== "string" || env.NASH_RECOVERY_CODE.length < 32) {
-        return json({ error: "A recuperação ainda não foi provisionada neste ambiente. Configure o código de recuperação no Cloudflare." }, 503);
+          typeof env.RESEND_API_KEY !== "string" || !env.RESEND_API_KEY ||
+          typeof env.NASH_OWNER_EMAIL !== "string" || !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(env.NASH_OWNER_EMAIL) ||
+          typeof env.NASH_FROM_EMAIL !== "string" || !env.NASH_FROM_EMAIL.includes("@")) {
+        return json({ error: "O envio de recuperação por e-mail ainda não foi configurado no servidor." }, 503);
       }
       const clientIp = request.headers.get("CF-Connecting-IP") || "unknown";
-      const limit = await env.LOGIN_RATE_LIMITER.limit({ key: "nash-recovery:" + clientIp });
+      const limit = await env.LOGIN_RATE_LIMITER.limit({ key: "nash-recovery-request:" + clientIp });
+      if (!limit.success) return json({ error: "Muitas solicitações. Aguarde um minuto e tente novamente." }, 429);
+      const code = String(crypto.getRandomValues(new Uint32Array(1))[0] % 100000000).padStart(8, "0");
+      const codeHash = await hashRecoveryCode(code, env.NASH_SESSION_SECRET);
+      const stub = await getMemoryStub(env);
+      const stored = await stub.fetch("https://nash-memory.internal/recovery-code", {
+        method: "POST", headers: { "content-type": "application/json" },
+        body: JSON.stringify({ action: "issue", codeHash, expiresAt: Date.now() + 10 * 60 * 1000 }),
+      });
+      if (!stored.ok) return json({ error: "Não foi possível preparar a recuperação. Tente novamente." }, 502);
+      let delivery;
+      try {
+        delivery = await fetch("https://api.resend.com/emails", {
+          method: "POST",
+          headers: { "authorization": "Bearer " + env.RESEND_API_KEY, "content-type": "application/json" },
+          body: JSON.stringify({
+            from: env.NASH_FROM_EMAIL, to: [env.NASH_OWNER_EMAIL],
+            subject: "Seu código de recuperação do NASH",
+            html: "<div style='font-family:Arial,sans-serif;max-width:520px;margin:auto;color:#171717'><h2>Recuperação de acesso ao NASH</h2><p>Use este código para cadastrar uma nova senha:</p><p style='font-size:30px;font-weight:700;letter-spacing:7px'>" + code + "</p><p>O código expira em 10 minutos e só pode ser usado uma vez. Se você não solicitou esta recuperação, ignore este e-mail.</p></div>",
+          }),
+        });
+      } catch {
+        await stub.fetch("https://nash-memory.internal/recovery-code", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ action: "clear" }) });
+        return json({ error: "O serviço de e-mail não respondeu. Tente novamente mais tarde." }, 502);
+      }
+      if (!delivery.ok) {
+        await stub.fetch("https://nash-memory.internal/recovery-code", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ action: "clear" }) });
+        return json({ error: "Não foi possível enviar o e-mail de recuperação. Verifique a configuração de envio." }, 502);
+      }
+      return json({ sent: true, message: "Se a recuperação estiver habilitada, o código será enviado ao e-mail cadastrado." });
+    }
+
+    if (url.pathname === "/api/password/recover") {
+      if (request.method !== "POST") return json({ error: "Método não permitido." }, 405);
+      if (!sameOrigin(request, url)) return json({ error: "Origem não autorizada." }, 403);
+      if (!configured(env) || !env.NASH_MEMORY || !env.LOGIN_RATE_LIMITER) return json({ error: "A recuperação não está disponível neste ambiente." }, 503);
+      const clientIp = request.headers.get("CF-Connecting-IP") || "unknown";
+      const limit = await env.LOGIN_RATE_LIMITER.limit({ key: "nash-recovery-verify:" + clientIp });
       if (!limit.success) return json({ error: "Muitas tentativas. Aguarde um minuto e tente novamente." }, 429);
       const parsed = await readJson(request, 4096); if (parsed.response) return parsed.response;
-      const { recoveryCode, password: newPassword, confirmation } = parsed.value || {};
-      if (typeof recoveryCode !== "string" || recoveryCode.length > 512 ||
+      const { emailCode, password: newPassword, confirmation } = parsed.value || {};
+      if (typeof emailCode !== "string" || !/^\\d{8}$/.test(emailCode) ||
           typeof newPassword !== "string" || newPassword.length < 12 || newPassword.length > 256 ||
-          newPassword !== confirmation) return json({ error: "Confira o código e informe uma nova senha com pelo menos 12 caracteres, repetida corretamente." }, 400);
-      if (!safeEqual(recoveryCode, env.NASH_RECOVERY_CODE)) return json({ error: "Código de recuperação inválido." }, 401);
+          newPassword !== confirmation) return json({ error: "Informe o código de 8 dígitos e uma nova senha com pelo menos 12 caracteres, repetida corretamente." }, 400);
+      const codeHash = await hashRecoveryCode(emailCode, env.NASH_SESSION_SECRET);
       const salt = b64url(crypto.getRandomValues(new Uint8Array(16)));
       const hash = await derivePasswordHash(newPassword, salt);
-      const recoveryVersion = typeof env.NASH_RECOVERY_VERSION === "string" && env.NASH_RECOVERY_VERSION.length <= 80
-        ? env.NASH_RECOVERY_VERSION : "1";
       const stub = await getMemoryStub(env);
-      const stored = await stub.fetch("https://nash-memory.internal/password", {
+      const stored = await stub.fetch("https://nash-memory.internal/recovery-code", {
         method: "POST", headers: { "content-type": "application/json" },
-        body: JSON.stringify({ salt, hash, iterations: PASSWORD_HASH_ITERATIONS, recoveryVersion }),
+        body: JSON.stringify({ action: "consume", codeHash, password: { salt, hash, iterations: PASSWORD_HASH_ITERATIONS, recoveryVersion: "email-" + crypto.randomUUID() } }),
       });
-      if (stored.status === 409) return json({ error: "Este código já foi utilizado. Gere outro código e atualize a versão de recuperação no Cloudflare." }, 409);
-      if (!stored.ok) return json({ error: "Não foi possível concluir a redefinição. Nenhum dado pessoal foi apagado." }, 502);
+      if (stored.status === 401) return json({ error: "Código inválido, expirado ou já utilizado. Solicite um novo código." }, 401);
+      if (stored.status === 429) return json({ error: "Limite de tentativas atingido. Solicite um novo código." }, 429);
+      if (!stored.ok) return json({ error: "Não foi possível concluir a redefinição. Seus dados permanecem preservados." }, 502);
       const session = await createSession(env.NASH_SESSION_SECRET);
       return json({ authenticated: true, passwordReset: true }, 200, { "set-cookie": cookie(session.token) });
     }
