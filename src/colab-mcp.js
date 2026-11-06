@@ -204,7 +204,8 @@ export async function executeColabCode(accessToken, builtRequest, options = {}) 
   }, options);
 }
 
-export async function createColabSession(accessToken, runtimeName, sessionId, authorization, options = {}) {\n  requireColabAuthorization(authorization);
+export async function createColabSession(accessToken, runtimeName, sessionId, authorization, options = {}) {
+  requireColabAuthorization(authorization);
   if (typeof runtimeName !== "string" || !/^runtimes\/[a-z0-9-]+$/.test(runtimeName)) {
     throw new Error("Runtime Colab inválido.");
   }
@@ -216,7 +217,8 @@ export async function createColabSession(accessToken, runtimeName, sessionId, au
   return callColabMcpTool(accessToken, "create_session", args, options);
 }
 
-export async function deleteColabSession(accessToken, sessionName, authorization, options = {}) {\n  requireColabAuthorization(authorization);
+export async function deleteColabSession(accessToken, sessionName, authorization, options = {}) {
+  requireColabAuthorization(authorization);
   if (typeof sessionName !== "string" || !/^runtimes\/[a-z0-9-]+\/sessions\/[a-z0-9-]+$/.test(sessionName)) {
     throw new Error("Sessão Colab inválida.");
   }
