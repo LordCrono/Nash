@@ -3270,3 +3270,27 @@ test("durable task runner safely resumes an expired job interrupted after tool_s
   assert.equal(record.jobs[0].checkpoint.stage, "completed");
   assert.equal(modelCalls, 2, "the recovered agent must dispatch the safe tool and then finalize");
 });
+
+test("NASH SWARM preserves completed agent output when the synthesis pass hits the Workers AI quota", async () => {
+  let calls = 0;
+  const quotaDuringSynthesis = {
+    ...env,
+    AI: { async run() {
+      calls += 1;
+      if (calls === 1) return { response: "Análise concluída antes da falha de síntese." };
+      throw new Error("4006: you have used up your daily free allocation of 10,000 neurons");
+    } },
+  };
+  const response = await worker.fetch(req("/api/chat", {
+    method: "POST",
+    headers: { origin: "https://nash.example", cookie: await login(quotaDuringSynthesis), "content-type": "application/json" },
+    body: JSON.stringify({ provider: "swarm", agents: ["cloudflare"], messages }),
+  }), quotaDuringSynthesis);
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.equal(body.provider, "swarm");
+  assert.match(body.reply, /Análise concluída antes da falha de síntese/);
+  assert.equal(body.agents[0].status, "completed");
+  assert.equal(body.partial, false);
+  assert.equal(calls, 2);
+});
