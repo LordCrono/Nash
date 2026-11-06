@@ -28,7 +28,7 @@ async function runNashSwarm(messages, env, systemPrompt, optionsGoogleSearch = f
   let participants = Object.entries(PROVIDER_CONFIG)
     .filter(([, config]) => typeof env[config.key] === "string" && env[config.key].length > 0)
     .map(([provider]) => provider);
-  if (env.AI) participants.unshift("cloudflare");
+  if (env.AI && typeof env.AI.run === "function") participants.unshift("cloudflare");
   if (Array.isArray(selectedAgents)) participants = participants.filter(provider => selectedAgents.includes(provider));
   if (!participants.length) return { error: "Nenhum motor está conectado ao NASH SWARM. Configure pelo menos um provedor ou Workers AI.", status: 503 };
 
@@ -47,12 +47,18 @@ async function runNashSwarm(messages, env, systemPrompt, optionsGoogleSearch = f
       return { provider, model: MODEL, answer };
     }
     const result = await callExternalProvider(provider, messages, env, taskPrompt, { googleSearch: provider === "gemini" && optionsGoogleSearch });
-    if (result.error) throw new Error(result.error);
+    if (result.error) throw Object.assign(new Error(result.error), { status: result.status || 502 });
     return { provider, model: result.model, answer: result.answer, ...(Array.isArray(result.sources) ? { sources: result.sources } : {}) };
   }));
   const agents = settled.map((item, index) => item.status === "fulfilled"
     ? { provider: item.value.provider, model: item.value.model, status: "completed", answer: item.value.answer, ...(item.value.sources ? { sources: item.value.sources } : {}) }
-    : { provider: participants[index], status: "failed", error: "Este agente não conseguiu responder nesta execução." });
+    : {
+        provider: participants[index],
+        status: "failed",
+        error: "Este agente não conseguiu responder nesta execução.",
+        ...(Number.isInteger(item.reason?.status) ? { httpStatus: item.reason.status } : {}),
+        diagnostic: redactSecrets(String(item.reason?.message || item.reason || "Falha sem diagnóstico")).slice(0, 180),
+      });
   const completed = agents.filter(agent => agent.status === "completed");
   if (!completed.length) {
     const failureDetails = settled
@@ -64,6 +70,7 @@ async function runNashSwarm(messages, env, systemPrompt, optionsGoogleSearch = f
       error: quotaExhausted
         ? "A cota diária gratuita do Cloudflare Workers AI foi atingida. Aguarde a renovação da cota ou conecte outro provedor autorizado."
         : "Nenhum agente conseguiu concluir a análise. Verifique as conexões e tente novamente.",
+      diagnostic: redactSecrets(failureDetails || "Todos os agentes falharam sem retornar detalhes.").slice(0, 240),
       status: quotaExhausted ? 503 : 502,
       agents,
     };
