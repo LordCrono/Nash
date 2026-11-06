@@ -83,3 +83,23 @@ export async function callExternalProvider(provider, messages, env, systemPrompt
   }
   return answer ? { answer, model, ...(sources.length ? { sources } : {}) } : { error: "O provedor não retornou uma resposta de texto válida.", status: 502 };
 }
+
+
+export function extractAssistantText(data) {
+  const candidates = [
+    data?.response,
+    data?.output_text,
+    data?.choices?.[0]?.message?.content,
+    data?.result?.response,
+    ...(Array.isArray(data?.output) ? data.output.flatMap(item => item.content || []) : []),
+  ];
+  for (const candidate of candidates) {
+    if (typeof candidate === "string" && candidate.trim()) return candidate.trim();
+    if (Array.isArray(candidate)) {
+      const text = candidate.filter(item => item && (item.type === "text" || item.type === "output_text"))
+        .map(item => typeof item.text === "string" ? item.text : "").join("\\n").trim();
+      if (text) return text;
+    }
+  }
+  return "";
+}
