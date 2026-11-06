@@ -1,5 +1,6 @@
 const NEON_AUTH_BASE_URL = "https://ep-old-tooth-beb599px.neonauth.c-9.us-east-2.aws.neon.tech/neondb/auth";
 const NEON_AUTH_JWKS_URL = NEON_AUTH_BASE_URL + "/.well-known/jwks.json";
+const NEON_AUTH_ORIGIN = new URL(NEON_AUTH_BASE_URL).origin;
 export const NASH_OWNER_EMAIL = "craftg131@gmail.com";
 export const NASH_OWNER_AUTH_USER_ID = "ea9a0ce8-0e4b-41e9-9963-2986301e0e20";
 
@@ -46,8 +47,8 @@ export async function verifyNeonAccessToken(token) {
     if (header.alg !== "EdDSA" || typeof header.kid !== "string" || header.crit) return false;
     const now = Math.floor(Date.now() / 1000);
     if (payload.sub !== NASH_OWNER_AUTH_USER_ID ||
-        payload.iss !== NEON_AUTH_BASE_URL ||
-        !(payload.aud === NEON_AUTH_BASE_URL || (Array.isArray(payload.aud) && payload.aud.includes(NEON_AUTH_BASE_URL))) ||
+        payload.iss !== NEON_AUTH_ORIGIN ||
+        !(payload.aud === "" || payload.aud === NEON_AUTH_ORIGIN || (Array.isArray(payload.aud) && payload.aud.includes(NEON_AUTH_ORIGIN))) ||
         !Number.isSafeInteger(payload.exp) || payload.exp <= now || payload.exp > now + 20 * 60 ||
         !Number.isSafeInteger(payload.iat) || payload.iat > now + 60 || now - payload.iat > 20 * 60 ||
         (payload.nbf !== undefined && (!Number.isSafeInteger(payload.nbf) || payload.nbf > now + 60))) return false;
