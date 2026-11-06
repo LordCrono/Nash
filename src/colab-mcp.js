@@ -182,6 +182,7 @@ export function buildColabExecutionRequest({ code, session, executionId, authori
   }
   if (!isUuid(executionId)) return { error: "executionId UUID v4 é obrigatório para permitir retomada." };
   return {
+    authorization: { allowed: true, tier: authorization.tier },
     request: {
       code,
       session,
@@ -190,7 +191,9 @@ export function buildColabExecutionRequest({ code, session, executionId, authori
   };
 }
 
-export async function executeColabCode(accessToken, request, options = {}) {
+export async function executeColabCode(accessToken, builtRequest, options = {}) {
+  requireColabAuthorization(builtRequest?.authorization);
+  const request = builtRequest?.request;
   if (!request || typeof request.code !== "string" || typeof request.session !== "string" || !isUuid(request.executionId)) {
     throw new Error("Solicitação de execução Colab inválida.");
   }
