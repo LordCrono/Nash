@@ -8,6 +8,7 @@ on:
       - fix/background-job-evidence-gate
       - feat/nash-partial-capabilities-repair
       - feat/nash-audit-catalog-79
+      - feat/in-app-owner-password-reset
   pull_request:
     branches:
       - feat/nash-79-capability-catalog-delta
@@ -15,6 +16,7 @@ on:
       - fix/nash-pending-mission-resume
       - fix/background-job-evidence-gate
       - feat/nash-authorized-network-layer-v2
+      - feat/in-app-owner-password-reset
       - main
 
 permissions:
