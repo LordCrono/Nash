@@ -140,10 +140,11 @@ export function validateToolRequest(value) {
     const allowed = new Set(["network.fetch", "code.sandbox", "core.plan", "singularity.plan", "delta.plan", "delta.audit", "compute.inspect", "comfyui.status", "video.status", "video.retrieve", "library.list", "library.read", "library.writetext", "library.readtext", "library.edittext", "library.converttext", "google.status", "google.gmail.search", "google.drive.search"]);
     if (input.steps.some(step => !isRecord(step) || typeof step.toolId !== "string" || !isRecord(step.input || {}) || !allowed.has(step.toolId))) return { valid: false, error: "A missão contém uma ferramenta não permitida ou ainda não conectada." };
     const priorityKeys = ["id", "title", "impact", "unlocks", "riskReduction", "effort", "dependsOn", "criticalBlocker"];
+    const requiredPriorityKeys = ["id", "title", "impact", "unlocks", "riskReduction", "effort"];
     if (input.objective !== undefined) {
       if (typeof input.objective !== "string" || !input.objective.trim() || input.objective.length > 2000 ||
           input.steps.some(step => Object.keys(step).some(key => !["toolId", "input", ...priorityKeys].includes(key)) ||
-            priorityKeys.some(key => !Object.prototype.hasOwnProperty.call(step, key)))) {
+            requiredPriorityKeys.some(key => !Object.prototype.hasOwnProperty.call(step, key)))) {
         return { valid: false, error: "Missão SINGULARITY exige objetivo e metadados completos de prioridade em cada etapa." };
       }
       const plan = buildSingularityPlan({
@@ -405,6 +406,14 @@ export async function dispatchTool(request, { env, buildNashPlan, probeComputePl
           break;
         }
         completedSteps.add(index);
+      }
+      if (priorityPlan) {
+        const resultByIndex = new Map(results.map(item => [item.stepIndex, item]));
+        priorityPlan.orderedTasks = priorityPlan.orderedTasks.map((task, index) => ({
+          ...task,
+          status: resultByIndex.get(index)?.status === "completed" ? "verified" : resultByIndex.get(index)?.status || "pending",
+        }));
+        priorityPlan.status = dispatchStatus === "completed" ? "completed" : dispatchStatus;
       }
       if (!output) output = { completed: true, steps: results, ...(priorityPlan ? { priorityPlan } : {}) };
     } else if (validation.toolId === "mission.resume") {
