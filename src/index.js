@@ -511,8 +511,26 @@ async function buildSystemPrompt(env) {
   }
 }
 function configured(env) {
-  return typeof env.NASH_LOGIN_PASSWORD === "string" && env.NASH_LOGIN_PASSWORD.length >= 12 &&
-    typeof env.NASH_SESSION_SECRET === "string" && env.NASH_SESSION_SECRET.length >= 32;
+  return typeof env.NASH_SESSION_SECRET === "string" && env.NASH_SESSION_SECRET.length >= 32;
+}
+const PASSWORD_HASH_ITERATIONS = 210000;
+async function derivePasswordHash(password, saltText, iterations = PASSWORD_HASH_ITERATIONS) {
+  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(password), "PBKDF2", false, ["deriveBits"]);
+  const bits = await crypto.subtle.deriveBits({ name: "PBKDF2", hash: "SHA-256", salt: decodeB64url(saltText), iterations }, key, 256);
+  return b64url(new Uint8Array(bits));
+}
+async function verifyStoredPassword(password, record) {
+  if (!record || typeof record.salt !== "string" || typeof record.hash !== "string" ||
+      !Number.isSafeInteger(record.iterations) || record.iterations < 100000 || record.iterations > 500000) return false;
+  return safeEqual(await derivePasswordHash(password, record.salt, record.iterations), record.hash);
+}
+async function readStoredPassword(env) {
+  const stub = await getMemoryStub(env);
+  if (!stub) return null;
+  const response = await stub.fetch("https://nash-memory.internal/password");
+  if (!response.ok) throw new Error("password storage unavailable");
+  const data = await response.json();
+  return data.record || null;
 }
 const cookie = token => SESSION_COOKIE + "=" + token + "; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=" + SESSION_TTL_SECONDS;
 const expiredCookie = () => SESSION_COOKIE + "=; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=0";
@@ -1244,6 +1262,37 @@ export default {
       }
     }
 
+    if (url.pathname === "/api/password/recover") {
+      if (request.method !== "POST") return json({ error: "Método não permitido." }, 405);
+      if (!sameOrigin(request, url)) return json({ error: "Origem não autorizada." }, 403);
+      if (!configured(env) || !env.NASH_MEMORY || !env.LOGIN_RATE_LIMITER ||
+          typeof env.NASH_RECOVERY_CODE !== "string" || env.NASH_RECOVERY_CODE.length < 32) {
+        return json({ error: "A recuperação ainda não foi provisionada neste ambiente. Configure o código de recuperação no Cloudflare." }, 503);
+      }
+      const clientIp = request.headers.get("CF-Connecting-IP") || "unknown";
+      const limit = await env.LOGIN_RATE_LIMITER.limit({ key: "nash-recovery:" + clientIp });
+      if (!limit.success) return json({ error: "Muitas tentativas. Aguarde um minuto e tente novamente." }, 429);
+      const parsed = await readJson(request, 4096); if (parsed.response) return parsed.response;
+      const { recoveryCode, password: newPassword, confirmation } = parsed.value || {};
+      if (typeof recoveryCode !== "string" || recoveryCode.length > 512 ||
+          typeof newPassword !== "string" || newPassword.length < 12 || newPassword.length > 256 ||
+          newPassword !== confirmation) return json({ error: "Confira o código e informe uma nova senha com pelo menos 12 caracteres, repetida corretamente." }, 400);
+      if (!safeEqual(recoveryCode, env.NASH_RECOVERY_CODE)) return json({ error: "Código de recuperação inválido." }, 401);
+      const salt = b64url(crypto.getRandomValues(new Uint8Array(16)));
+      const hash = await derivePasswordHash(newPassword, salt);
+      const recoveryVersion = typeof env.NASH_RECOVERY_VERSION === "string" && env.NASH_RECOVERY_VERSION.length <= 80
+        ? env.NASH_RECOVERY_VERSION : "1";
+      const stub = await getMemoryStub(env);
+      const stored = await stub.fetch("https://nash-memory.internal/password", {
+        method: "POST", headers: { "content-type": "application/json" },
+        body: JSON.stringify({ salt, hash, iterations: PASSWORD_HASH_ITERATIONS, recoveryVersion }),
+      });
+      if (stored.status === 409) return json({ error: "Este código já foi utilizado. Gere outro código e atualize a versão de recuperação no Cloudflare." }, 409);
+      if (!stored.ok) return json({ error: "Não foi possível concluir a redefinição. Nenhum dado pessoal foi apagado." }, 502);
+      const session = await createSession(env.NASH_SESSION_SECRET);
+      return json({ authenticated: true, passwordReset: true }, 200, { "set-cookie": cookie(session.token) });
+    }
+
     if (url.pathname === "/api/login") {
       if (request.method !== "POST") return json({ error: "Método não permitido." }, 405);
       if (!sameOrigin(request, url)) return json({ error: "Origem não autorizada." }, 403);
@@ -1253,7 +1302,14 @@ export default {
       if (!limit.success) return json({ error: "Muitas tentativas. Aguarde um minuto e tente novamente." }, 429);
       const parsed = await readJson(request, 2048); if (parsed.response) return parsed.response;
       const password = parsed.value?.password;
-      if (typeof password !== "string" || !password || password.length > 256 || !safeEqual(password, env.NASH_LOGIN_PASSWORD)) return json({ error: "Credenciais inválidas." }, 401);
+      if (typeof password !== "string" || !password || password.length > 256) return json({ error: "Credenciais inválidas." }, 401);
+      let accepted = false;
+      try {
+        const stored = await readStoredPassword(env);
+        if (stored) accepted = await verifyStoredPassword(password, stored);
+        else accepted = typeof env.NASH_LOGIN_PASSWORD === "string" && env.NASH_LOGIN_PASSWORD.length >= 12 && safeEqual(password, env.NASH_LOGIN_PASSWORD);
+      } catch { return json({ error: "Não foi possível verificar a senha no armazenamento seguro." }, 503); }
+      if (!accepted) return json({ error: "Credenciais inválidas." }, 401);
       const session = await createSession(env.NASH_SESSION_SECRET);
       return json({ authenticated: true }, 200, { "set-cookie": cookie(session.token) });
     }
