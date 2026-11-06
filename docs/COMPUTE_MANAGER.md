@@ -14,18 +14,29 @@ Selecionar executores de imagem/vídeo com base em configuração e health check
 - O Preview verificado em 2026-11-05 reportou comfyui=false, colabRuntime=false e imageGeneration=true. A chamada real FLUX foi bloqueada pela alocação diária gratuita da Cloudflare; nenhum arquivo de imagem foi gerado nessa execução.
 - O estúdio de imagens da interface ainda é um formulário de prompt e seleção de motor. O canvas de nós ComfyUI-like continua pendente.
 
-## Google Colab gratuito: executor manual, não remoto
+## Google Colab consumer: API oficial REST/MCP e limites por plano
 
-O Colab gratuito não oferece ao NASH uma API pública suportada para iniciar, controlar e manter sessões de runtime de uma conta pessoal como backend remoto. A arquitetura autorizada é:
+O Colab consumer agora publica uma API oficial para agentes e ferramentas externas. Ela é diferente da API do Colab Enterprise:
 
-1. O usuário abre o notebook na própria interface do Colab.
-2. O usuário inicia/conecta o runtime e executa as células interativas.
-3. O notebook produz artefatos no próprio fluxo interativo e oferece download/exportação.
-4. O usuário importa o artefato na Biblioteca NASH ou no dispositivo.
+- REST API: `https://colaboratory.googleapis.com/v1beta`.
+- Servidor MCP oficial: `https://colaboratory.googleapis.com/mcp`.
+- Ferramentas documentadas incluem consulta da assinatura, listagem de especificações de runtime, criação/consulta/listagem de runtimes e sessões, execução de código e exclusão de sessões/runtimes.
+- `execute_code` executa código em uma sessão/runtime escolhido; a resposta da ferramenta é textual e não deve ser confundida com uma API de geração de mídia que já entrega um arquivo binário.
+- O estado de runtime e os resultados precisam ser verificados; a disponibilidade de aceleradores e a elegibilidade dependem da conta e do momento.
 
-Não implementar túnel público, servidor web/API remoto, SSH, desktop remoto, worker distribuído, automação de login ou bypass da interface do notebook em runtimes gratuitos. A FAQ do Google diz que os recursos são dinâmicos e não garantidos, prioriza programação ativa no notebook e restringe hospedagem de arquivos/mídia/serviços web e controle remoto/bypass da interface. A disponibilidade de GPU pode variar e sessões podem terminar.
+A API oficial não remove as condições do plano. A FAQ do Colab continua alertando que runtimes gratuitos não devem ser usados para hospedar serviços web, contornar a interface do notebook, criar controle remoto/desktop remoto ou manter workers/túneis. Assim:
 
-Referência oficial: https://research.google.com/colaboratory/intl/pt-BR/faq.html
+1. **Plano gratuito:** manter o notebook `colab/NASH_ComfyUI_Colab.ipynb` como fluxo manual iniciado e controlado pelo usuário. Não usar o runtime gratuito como backend de imagem acionado por uma UI externa do NASH.
+2. **Plano pago consumer:** só considerar a API oficial depois de o usuário conectar a conta por OAuth e confirmar a execução. Antes de criar runtime, consultar assinatura e runtime specs elegíveis; aplicar limites de tempo/execução e encerrar runtime ao final. Não presumir saldo de Compute Units nem GPU disponível.
+3. **Backend da UI NASH:** para geração acionada remotamente pela interface, preferir Colab Enterprise ou ComfyUI próprio/autorizado. Não transformar uma sessão consumer em servidor web ou túnel.
+
+A integração NASH ainda não está implementada nem conectada. A implementação futura deve usar apenas o endpoint MCP/REST oficial, OAuth explícito e armazenamento criptografado de credenciais. O token de conexão do runtime é temporário e não pode aparecer em logs, prompts ou histórico.
+
+Referências oficiais:
+- Colab API REST: https://developers.google.com/colab/api/reference/rest
+- Colab API MCP: https://developers.google.com/colab/api/reference/mcp
+- Ferramentas MCP: https://developers.google.com/colab/api/reference/mcp/tools_list
+- FAQ de limites do Colab: https://research.google.com/colaboratory/intl/pt-BR/faq.html
 
 ## Colab Enterprise: API oficial opcional, com custo
 
