@@ -183,7 +183,8 @@ export class NashMemory {
     const autonomy = await this.ctx.storage.get(AUTONOMY_KEY) || emptyAutonomy();
     const candidates = [];
     for (const job of jobs.jobs) {
-      if (["queued", "retrying", "checkpointed"].includes(job.status)) candidates.push(now + 1000);
+      if (["queued", "checkpointed"].includes(job.status)) candidates.push(now + 1000);
+      else if (job.status === "retrying") candidates.push(Number.isFinite(job.retryAt) ? job.retryAt : now + 1000);
       else if (job.status === "running" && Number.isFinite(job.leaseUntil)) candidates.push(job.leaseUntil);
     }
     for (const item of schedules.schedules) if (item.enabled && Number.isFinite(Date.parse(item.nextRunAt))) candidates.push(Date.parse(item.nextRunAt));
@@ -195,7 +196,8 @@ export class NashMemory {
     await this.enqueueDueSchedules();
     const current = await this.ctx.storage.get(JOBS_KEY) || { jobs: [], version: 0, updatedAt: null };
     const now = Date.now();
-    const index = current.jobs.findIndex(job => ["queued", "retrying", "checkpointed"].includes(job.status) ||
+    const index = current.jobs.findIndex(job => ["queued", "checkpointed"].includes(job.status) ||
+      (job.status === "retrying" && (!Number.isFinite(job.retryAt) || job.retryAt <= now)) ||
       (job.status === "running" && Number.isFinite(job.leaseUntil) && job.leaseUntil <= now));
     if (index < 0) {
       const active = current.jobs.find(job => job.status === "running" && Number.isFinite(job.leaseUntil));
@@ -216,6 +218,7 @@ export class NashMemory {
       const jobs = record.jobs.map(item => item.id === job.id ? {
         ...item,
         status: "running",
+        retryAt: null,
         checkpoint: item.checkpoint?.stage === "result_ready" ? item.checkpoint : { stage: "started", resumed: Boolean(item.checkpoint), startedAt: new Date().toISOString() },
         leaseUntil: Date.now() + 120000,
         error: null,
@@ -287,6 +290,7 @@ export class NashMemory {
           ...item,
           status: "completed",
           result,
+          retryAt: null,
           leaseUntil: null,
           error: null,
           checkpoint: { stage: "completed", completedAt: new Date().toISOString() },
@@ -314,6 +318,7 @@ export class NashMemory {
           ...item,
           status: retry ? "retrying" : "failed",
           attempts,
+          retryAt: retry ? Date.now() + [5000, 30000, 120000][Math.min(attempts - 1, 2)] : null,
           leaseUntil: null,
           error: quotaBlocked
             ? "Bloqueado por cota do provedor ou ausência de motor alternativo: " + safeError
@@ -337,10 +342,7 @@ export class NashMemory {
         return { retry, attempts };
       });
       console.error("NASH durable task execution failed:", error);
-      if (outcome?.retry) {
-        const delays = [5000, 30000, 120000];
-        await this.ctx.storage.setAlarm(Date.now() + delays[Math.min(outcome.attempts - 1, delays.length - 1)]);
-      }
+      await this.scheduleNextAlarm();
       return;
     }
 
