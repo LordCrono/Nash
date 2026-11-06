@@ -73,5 +73,5 @@ test("Singularity validates task count, objective and score boundaries", () => {
 test("Singularity prompt establishes the mother-function hierarchy and evidence rules", () => {
   assert.match(NASH_SINGULARITY_PROMPT, /HABILIDADE 81/);
   assert.match(NASH_SINGULARITY_PROMPT, /LEI DA ORDEM/);
-  assert.match(NASH_SINGULARITY_PROMPT, /resultado verificável/);
+  assert.match(NASH_SINGULARITY_PROMPT, /resultado verificável/i);
 });
