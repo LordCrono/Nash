@@ -22,8 +22,8 @@ export async function callExternalProvider(provider, messages, env, systemPrompt
     body = { model, instructions: systemPrompt, input: messages, max_output_tokens: 700, store: false };
   } else if (provider === "claude") {
     endpoint = "https://api.anthropic.com/v1/messages";
-    headers.authorization = "Bearer " + env[config.key];
-    headers["anthropic-version"] = "2026-10-21";
+    headers["x-api-key"] = env[config.key];
+    headers["anthropic-version"] = "2023-06-01";
     body = { model, system: systemPrompt, messages, max_tokens: 700 };
   } else if (provider === "deepseek") {
     endpoint = "https://api.deepseek.com/chat/completions";
