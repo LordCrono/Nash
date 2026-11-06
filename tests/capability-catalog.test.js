@@ -2,13 +2,14 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { NASH_CAPABILITY_CATALOG, getNashCapabilityCatalog, buildNashCapabilityPrompt } from "../src/capability-catalog.js";
 
-test("official NASH capability catalog contains 79 unique numbered capabilities", () => {
+test("official NASH capability catalog contains 80 unique numbered capabilities", () => {
   const catalog = getNashCapabilityCatalog();
-  assert.equal(catalog.total, 79);
-  assert.equal(catalog.version, 2);
-  assert.deepEqual(catalog.capabilities.map(item => item.number), Array.from({ length: 79 }, (_, index) => index + 1));
-  assert.equal(new Set(catalog.capabilities.map(item => item.id)).size, 79);
+  assert.equal(catalog.total, 80);
+  assert.equal(catalog.version, 3);
+  assert.deepEqual(catalog.capabilities.map(item => item.number), Array.from({ length: 80 }, (_, index) => index + 1));
+  assert.equal(new Set(catalog.capabilities.map(item => item.id)).size, 80);
   assert.equal(catalog.capabilities[78].name, "Motor Força Delta");
+  assert.equal(catalog.capabilities[79].name, "Protocolo Ômega de Convergência");
 });
 
 test("Force Delta is explicitly defined as direct, reverse and inverse engineering", () => {
@@ -25,7 +26,7 @@ test("catalog never represents planned capabilities as already completed", () =>
 test("catalog audit separates code-and-test evidence from live runtime verification", () => {
   const catalog = getNashCapabilityCatalog();
   assert.equal(catalog.auditSummary.implementedAwaitingRuntime, 46);
-  assert.equal(catalog.auditSummary.inDevelopment, 30);
+  assert.equal(catalog.auditSummary.inDevelopment, 31);
   assert.equal(catalog.auditSummary.notImplemented, 3);
   assert.equal(catalog.auditSummary.needsAudit, 0);
   assert.equal(catalog.auditSummary.liveRuntimeVerified, 0);
@@ -43,6 +44,9 @@ test("catalog audit separates code-and-test evidence from live runtime verificat
   assert.equal(colab.status, "in_development");
   const pdf = catalog.capabilities.find(item => item.id === "files-productivity.05");
   assert.equal(pdf.status, "in_development");
+  const omega = catalog.capabilities.find(item => item.id === "delta.02");
+  assert.equal(omega.status, "in_development");
+  assert.ok(omega.evidence.code.includes("src/mission-sequencer.js"));
   const backup = catalog.capabilities.find(item => item.id === "compute.08");
   assert.equal(backup.status, "implemented_awaiting_runtime_validation");
   assert.ok(backup.evidence.code.includes("src/memory.js"));
