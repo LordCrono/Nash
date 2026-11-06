@@ -464,7 +464,8 @@ document.addEventListener("DOMContentLoaded", () => {
       renderChatSessions();
       const status = byId("conversation-history-status");
       if (status) status.textContent = chatSessions.length + " conversa(s) sincronizada(s) com sua conta.";
-      return true;
+      // A non-empty server index is authoritative even when one detail fetch fails.
+      return remoteChats.length === 0;
     } catch {
       const status = byId("conversation-history-status");
       if (status) status.textContent = "Sincronização indisponível agora · o arquivo integral não será importado para evitar sobrescrever conversas.";
