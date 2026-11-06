@@ -451,7 +451,7 @@ export class NashMemory {
     const isToolRunLease = url.pathname === "/tool-runs/lease";
     const isAutonomy = url.pathname === "/autonomy";
     const isPassword = url.pathname === "/password";
-    if (url.pathname !== "/memory" && !isBackup && !isStudy && !isJobs && !isSchedules && !isNotifications && !isConversation && !isChats && !isGoogleToken && !isToolRuns && !isToolRunLease && !isAutonomy) return json({ error: "Rota interna não encontrada." }, 404);
+    if (url.pathname !== "/memory" && !isBackup && !isStudy && !isJobs && !isSchedules && !isNotifications && !isConversation && !isChats && !isGoogleToken && !isToolRuns && !isToolRunLease && !isAutonomy && !isPassword) return json({ error: "Rota interna não encontrada." }, 404);
     if (isBackup && !["GET", "POST"].includes(request.method)) return json({ error: "Método não permitido." }, 405);
     if (isStudy && !["GET", "POST", "DELETE"].includes(request.method)) return json({ error: "Método não permitido." }, 405);
     if (isJobs && !["GET", "POST", "PATCH"].includes(request.method)) return json({ error: "Método não permitido." }, 405);
