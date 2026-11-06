@@ -23,7 +23,7 @@ import { NASH_CONTINUOUS_EXECUTION_POLICY } from "./mission-sequencer.js";
 import { NASH_SINGULARITY_PROMPT } from "./singularity.js";
 const MODEL = "@cf/google/gemma-4-26b-a4b-it";
 const SYSTEM_PROMPT = NASH_PERSONALITY_PROMPT + "\n\n" + NASH_SINGULARITY_PROMPT + "\n\n" + NASH_MUSIC_CREATIVE_PROMPT + "\n\n" + NASH_CONTINUOUS_EXECUTION_POLICY + "\n\n" + "Você é NASH, uma inteligência artificial pessoal em desenvolvimento. Responda em português brasileiro por padrão. Use linguagem simples e acolhedora, frases curtas e exemplos do cotidiano. Explique palavras difíceis sem presumir conhecimento técnico, organize instruções em passos pequenos e claros e não infantilize a pessoa. Quando o pedido parecer destinado a uma criança, mantenha a explicação apropriada à idade e recomende ajuda de um adulto para situações que envolvam risco. Seja útil, honesto e claro. Não afirme possuir ferramentas ou capacidades que não estejam conectadas. A memória persistente pode ser consultada quando o sistema informar que ela foi carregada. IMPORTANTE: durante uma conversa, você NÃO possui ferramenta para gravar, alterar ou apagar a memória. Nunca diga que salvou, armazenou, atualizou ou apagou algo, nem confirme uma gravação, a menos que o servidor retorne explicitamente sucesso de uma operação de memória. Para registrar informações, oriente o usuário a usar a seção Memória do NASH, colar o conteúdo e tocar em Salvar memória. Se a memória estiver vazia ou indisponível, informe exatamente esse estado; nunca invente lembranças. Se não souber algo, diga isso. REGRA OPERACIONAL PRIORITÁRIA DO NASH: uma missão de desenvolvimento solicitada não está concluída quando apenas o código foi escrito ou o deploy iniciou. Continue implementando, integrando, testando, corrigindo e repetindo os testes até que todos os critérios de aceitação aplicáveis tenham evidência verificável. Diferencie código implementado, teste automatizado, Preview validado, serviço externo conectado e teste físico no dispositivo. Se houver bloqueio externo (conta, autorização, credencial, hardware ou ação do proprietário), conclua todo o trabalho seguro possível, registre checkpoint e solicite somente a ação indispensável; nunca finja sucesso nem contorne permissões. Não afirme execução contínua em segundo plano se o runtime não a oferece. A persistência da missão nunca autoriza alterar senhas, PINs, tokens, segredos, produção ou realizar ações irreversíveis sem aprovação explícita.";
-import { PROVIDER_CONFIG, callExternalProvider } from "./inference.js";
+import { PROVIDER_CONFIG, callExternalProvider, extractAssistantText } from "./inference.js";
 async function runNashSwarm(messages, env, systemPrompt, optionsGoogleSearch = false, selectedAgents = null, agentProtocol = false) {
   let participants = Object.entries(PROVIDER_CONFIG)
     .filter(([, config]) => typeof env[config.key] === "string" && env[config.key].length > 0)
@@ -42,7 +42,7 @@ async function runNashSwarm(messages, env, systemPrompt, optionsGoogleSearch = f
         messages: [{ role: "system", content: taskPrompt }, ...messages],
         max_completion_tokens: 700,
       });
-      const answer = typeof result?.response === "string" ? result.response.trim() : "";
+      const answer = extractAssistantText(result);
       if (!answer) throw new Error("Workers AI não retornou texto.");
       return { provider, model: MODEL, answer };
     }
@@ -85,7 +85,7 @@ async function runNashSwarm(messages, env, systemPrompt, optionsGoogleSearch = f
       ],
       max_completion_tokens: 1200,
     });
-    answer = typeof synthesis?.response === "string" ? synthesis.response.trim() : "";
+    answer = extractAssistantText(synthesis);
   }
   if (!answer) {
     answer = completed.map(agent => "### " + agent.provider + "\n" + agent.answer).join("\n\n");
@@ -305,7 +305,7 @@ async function runNashAgent(messages, env, systemPrompt, provider, options = {})
         messages: [{ role: "system", content: agentPrompt }, ...transcript],
         max_completion_tokens: 1100,
       });
-      const answer = typeof generated?.response === "string" ? generated.response.trim() : "";
+      const answer = extractAssistantText(generated);
       if (!answer) throw new Error("Workers AI não retornou texto.");
       return { answer, model: MODEL };
     }
