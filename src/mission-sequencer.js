@@ -19,10 +19,10 @@ export function hasMissionEvidence(value) {
   if (typeof value === "string") return value.trim().length > 0;
   if (typeof value === "number") return Number.isFinite(value);
   if (typeof value === "boolean") return true;
-  if (Array.isArray(value)) return value.length > 0;
+  if (Array.isArray(value)) return value.some(hasMissionEvidence);
   if (typeof value === "object") {
     if (value.error) return false;
-    return Object.keys(value).some(key => key !== "error");
+    return Object.entries(value).some(([key, entry]) => key !== "error" && hasMissionEvidence(entry));
   }
   return false;
 }
