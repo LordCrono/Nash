@@ -21,6 +21,7 @@ on:
       - "nash/evolution/**"
   pull_request:
     branches:
+      - fix/nash-password-recovery-route-wiring-v2
       - feat/session-auth
       - feat/nash-evolver-foundation
       - feat/nash-chatgpt-mcp
