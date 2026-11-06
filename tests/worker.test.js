@@ -125,6 +125,33 @@ test("managed OTP login issues HttpOnly Secure SameSite cookie", async () => {
   assert.match(lastSetCookie, /Secure/);
   assert.match(lastSetCookie, /SameSite=Strict/);
 });
+
+test("managed OTP code cannot be replayed to create a second owner session", async () => {
+  await withNeonAuthMock(async () => {
+    const otp = String(++nextTestOtp);
+    const requestCode = await worker.fetch(req("/api/login/request-code", {
+      method: "POST", headers: { origin: "https://nash.example", "content-type": "application/json" },
+      body: JSON.stringify({}),
+    }), env);
+    assert.equal(requestCode.status, 200);
+    const verify = () => worker.fetch(req("/api/login/verify-code", {
+      method: "POST", headers: { origin: "https://nash.example", "content-type": "application/json" },
+      body: JSON.stringify({ otp }),
+    }), env);
+    assert.equal((await verify()).status, 200);
+    assert.equal((await verify()).status, 409);
+  });
+});
+
+test("logout revokes the persisted managed-auth session", async () => {
+  const cookie = await login();
+  const logoutResponse = await worker.fetch(req("/api/logout", {
+    method: "POST", headers: { origin: "https://nash.example", cookie },
+  }), env);
+  assert.equal(logoutResponse.status, 200);
+  const sessionResponse = await worker.fetch(req("/api/session", { headers: { cookie } }), env);
+  assert.equal(sessionResponse.status, 401);
+});
 test("session accepts signed cookie", async () => {
   const r = await worker.fetch(req("/api/session", { headers: { cookie: await login() } }), env);
   assert.equal(r.status, 200); assert.deepEqual(await r.json(), { authenticated: true });
