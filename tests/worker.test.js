@@ -54,6 +54,7 @@ function memoryBinding(initialContent = "", doEnv = {}, initialJobs = []) {
   return {
     idFromName(name) { return name; },
     get() { return { fetch: (input, init) => instance.fetch(new Request(input, init)) }; },
+    seed(key, value) { data.set(key, structuredClone(value)); },
     async alarm() { return instance.alarm(); },
   };
 }
@@ -3053,4 +3054,55 @@ test("backup restore rejects malformed conversation, chat index, chat record and
   }
   const memory = await (await internal("/memory")).json();
   assert.equal(memory.content, "must remain intact");
+});
+
+
+test("concurrent chat writes keep the durable index and retained chat records consistent", async () => {
+  const binding = memoryBinding();
+  const stub = binding.get();
+  const ids = Array.from({ length: 61 }, (_, index) =>
+    (index + 1).toString(16).padStart(8, "0") + "-1111-4111-8111-111111111111");
+  const writes = await Promise.all(ids.map((id, index) => stub.fetch("https://nash-memory.internal/chats/" + id, {
+    method: "PUT", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ id, title: "Chat " + index, messages: [{ role: "user", content: "Mensagem " + index }] }),
+  })));
+  assert.ok(writes.every(response => response.status === 200));
+  const listed = await (await stub.fetch("https://nash-memory.internal/chats")).json();
+  assert.equal(listed.chats.length, 60);
+  const retained = new Set(listed.chats.map(item => item.id));
+  assert.equal(retained.size, 60);
+  for (const id of ids) {
+    const response = await stub.fetch("https://nash-memory.internal/chats/" + id);
+    assert.equal(response.status === 200, retained.has(id), "index and stored chat must agree for " + id);
+  }
+  const deleteId = listed.chats[0].id;
+  const deleted = await stub.fetch("https://nash-memory.internal/chats/" + deleteId, { method: "DELETE" });
+  assert.equal(deleted.status, 200);
+  const afterDelete = await (await stub.fetch("https://nash-memory.internal/chats")).json();
+  assert.ok(!afterDelete.chats.some(item => item.id === deleteId));
+  assert.equal((await stub.fetch("https://nash-memory.internal/chats/" + deleteId)).status, 404);
+});
+
+test("chat listing rebuilds a stale index from valid durable conversation records", async () => {
+  const binding = memoryBinding();
+  const stub = binding.get();
+  const id = "55555555-5555-4555-8555-555555555555";
+  const updatedAt = "2026-11-05T12:30:00.000Z";
+  binding.seed("nash:chat:v1:" + id, {
+    id, title: "Conversa recuperada", updatedAt,
+    messages: [{ role: "user", content: "Registro órfão recuperado" }],
+  });
+  binding.seed("nash:chats:index:v1", {
+    chats: [{ id: "66666666-6666-4666-8666-666666666666", title: "Chat inexistente", updatedAt, messageCount: 1 }],
+    updatedAt: "2026-11-05T12:00:00.000Z",
+  });
+  const listed = await (await stub.fetch("https://nash-memory.internal/chats")).json();
+  assert.equal(listed.chats.length, 1);
+  assert.equal(listed.chats[0].id, id);
+  assert.equal(listed.chats[0].title, "Conversa recuperada");
+  assert.equal(listed.chats[0].messageCount, 1);
+  assert.notEqual(listed.updatedAt, "2026-11-05T12:00:00.000Z");
+  const restored = await stub.fetch("https://nash-memory.internal/chats/" + id);
+  assert.equal(restored.status, 200);
+  assert.equal((await restored.json()).messages[0].content, "Registro órfão recuperado");
 });
