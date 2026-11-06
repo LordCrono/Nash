@@ -81,3 +81,22 @@ test("Singularity is the mother function and enforces deterministic priority", a
   assert.deepEqual(ranked.map(item => item.id), ["blocker", "main", "later"]);
   assert.throws(() => rankNashWorkItems([{ id: "bad", impact: 101, unblocks: 0, riskReduction: 0, effort: 1 }]), RangeError);
 });
+
+
+test("catalog and runtime priority use the same weighted law instead of lexicographic ranking", async () => {
+  const { rankNashWorkItems } = await import("../src/capability-catalog.js");
+  const ranked = rankNashWorkItems([
+    { id: "impact-only", impact: 100, unblocks: 0, riskReduction: 0, effort: 0 },
+    { id: "combined", impact: 80, unblocks: 80, riskReduction: 80, effort: 0 },
+  ]);
+  assert.equal(ranked[0].id, "combined");
+  assert.equal(ranked[0].priorityScore, 800);
+  assert.equal(ranked[1].priorityScore, 500);
+});
+
+test("catalog ranking rejects ambiguous critical blocker flags", async () => {
+  const { rankNashWorkItems } = await import("../src/capability-catalog.js");
+  assert.throws(() => rankNashWorkItems([
+    { id: "ambiguous", impact: 1, unblocks: 1, riskReduction: 1, effort: 1, criticalBlocker: "true" },
+  ]), /criticalBlocker must be boolean/);
+});
