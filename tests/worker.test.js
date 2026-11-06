@@ -11,7 +11,7 @@ const env = {
   NASH_SESSION_SECRET: sessionSecret,
   LOGIN_RATE_LIMITER: { async limit() { return { success: true }; } },
   AI: { async run(model, input) {
-    assert.equal(model, "@cf/meta/llama-3.2-3b-instruct");
+    assert.equal(model, "@cf/google/gemma-4-26b-a4b-it");
     assert.equal(input.messages[0].role, "system");
     return { response: "Olá! Estou funcionando." };
   } },
@@ -123,7 +123,7 @@ test("chat rejects cross-origin request", async () => {
 });
 test("chat returns AI response for valid session", async () => {
   const r = await worker.fetch(req("/api/chat", { method: "POST", headers: { origin: "https://nash.example", cookie: await login(), "content-type": "application/json" }, body: JSON.stringify({ messages }) }), env);
-  assert.equal(r.status, 200); assert.deepEqual(await r.json(), { reply: "Olá! Estou funcionando.", model: "@cf/meta/llama-3.2-3b-instruct", provider: "cloudflare", memory: { state: "unavailable", reason: "binding_missing" } });
+  assert.equal(r.status, 200); assert.deepEqual(await r.json(), { reply: "Olá! Estou funcionando.", model: "@cf/google/gemma-4-26b-a4b-it", provider: "cloudflare", memory: { state: "unavailable", reason: "binding_missing" } });
 });
 
 test("chat loads persisted memory and forbids false save confirmations", async () => {
@@ -773,7 +773,7 @@ test("evolver inspection reads a bounded GitHub snapshot and returns a report", 
     NASH_EVOLVER_REF: "feat/nash-chatgpt-mcp",
     NASH_MEMORY: studyMemory,
     AI: { async run(model, input) {
-      assert.equal(model, "@cf/meta/llama-3.2-3b-instruct");
+      assert.equal(model, "@cf/google/gemma-4-26b-a4b-it");
       assert.equal(input.max_tokens, 2200);
       assert.match(input.messages[1].content, /APRENDIZADO_ANTERIOR/);
       assert.match(input.messages[0].content, /NASH STUDY ENGINE/);
@@ -1127,7 +1127,7 @@ test("capabilities endpoint rejects cross-origin and unsupported methods", async
 
 test("durable task runner executes queued tasks and persists completed results", async () => {
   const ai = { async run(model, input) {
-    assert.equal(model, "@cf/meta/llama-3.2-3b-instruct");
+    assert.equal(model, "@cf/google/gemma-4-26b-a4b-it");
     assert.equal(input.messages[1].content, "Preparar um roteiro de vídeo curto.");
     return { response: "Roteiro produzido pelo executor do NASH." };
   } };
