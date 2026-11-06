@@ -106,7 +106,7 @@ PWA (iPhone / Android / desktop)
 | Estúdio em nós | Ainda não implementado; a tela atual é formulário de prompt e seleção de motor. |
 | Geração de vídeos | Executor de workflow ComfyUI implementado, mas depende de endpoint, nós e workflow externo configurados. |
 | ComfyUI | Integração server-side e health check implementados; endpoint/token/checkpoint ausentes no Preview verificado. |
-| Google Colab gratuito | Notebook manual/interativo; não é executor remoto nem serviço persistente. |
+| Google Colab (consumer) | Notebook manual disponível; a API oficial Colab REST/MCP agora permite consultar assinaturas, listar/criar runtimes e executar código. O adaptador NASH ainda não está implementado; uso como backend de UI em plano gratuito permanece bloqueado pela política de não contornar a interface/hospedar serviços. |
 | Colab Enterprise | API oficial existe, mas o adaptador NASH não está implementado e nenhum projeto Google foi conectado. |
 | Google OAuth privado | Não implementado |
 | Arquivo integral de conversas | Não implementado |
@@ -118,6 +118,8 @@ PWA (iPhone / Android / desktop)
 ## Validação
 
 A CI do commit 48e7e397b0e5820c7a36f17e595866dfb347512c concluiu com sucesso (257 testes, conforme o resultado registrado no PR #37). O Preview 41976355289 concluiu o deploy e os smoke tests de saúde, login, PWA, memória e fila; registrou explicitamente FLUX, SWARM e executor de tarefas bloqueados por cota do provedor. O snapshot mostrou comfyui=false, colabRuntime=false e imageGeneration=true. Portanto, a aplicação e o contrato de geração estão testados, mas a geração real de uma imagem não foi comprovada nessa execução. O workflow de Preview passou porque classificou a cota como bloqueio conhecido, não porque gerou uma imagem.
+
+No workflow de evolução 41933366921, a tentativa 1 confirmou deploy do Worker Preview, obtenção/validação da identidade OIDC, presença da rota `/api/internal/evolution/propose`, geração da proposta, `git diff --check` e 135 testes aprovados. A criação automática do PR foi bloqueada pela configuração do repositório para o `GITHUB_TOKEN`; a branch de proposta foi criada. A tentativa 2 do mesmo run, registrada em 2026-11-05, voltou a obter o Preview e alcançou o endpoint, mas recebeu HTTP 502 do Worker porque a geração com Workers AI falhou. Isso indica que a incompatibilidade de claims OIDC `push`/`workflow_dispatch` foi corrigida no fluxo validado; o bloqueio remanescente foi inferência/quota, não autenticação OIDC.
 
 Esses resultados não validam Colab, ComfyUI remoto, modelos externos ou geração de vídeo com serviço externo configurado.
 
@@ -142,6 +144,8 @@ Consulte docs/COMPUTE_MANAGER.md para estado, custos, limites e arquitetura auto
 
 ## Colab: decisão de arquitetura
 
-- Colab gratuito: somente notebook interativo iniciado pelo usuário; sem túnel público, servidor remoto, controle remoto, worker distribuído ou serviço persistente.
-- Colab Enterprise: há API oficial de execução de notebooks (notebookExecutionJobs) e gerenciamento de runtimes, mas exige projeto Google Cloud, billing, APIs habilitadas, IAM e armazenamento de saída. O NASH não está conectado e não deve criar recursos ou incorrer em custos sem consentimento explícito.
+- Existe uma API oficial do Colab consumer (REST e servidor MCP) para consultar a assinatura, listar especificações, criar/consultar runtimes e executar código. Ela ainda não está integrada ao NASH.
+- A existência da API não elimina as restrições do plano gratuito. O FAQ oficial restringe hospedagem de serviços e o uso que contorne a interface do notebook; portanto, o NASH não usará runtime gratuito como backend remoto de geração acionado por uma UI externa. O notebook manual continua sendo a rota gratuita segura até haver elegibilidade e orientação oficial compatíveis.
+- Uma integração futura com Colab consumer deve usar somente a API oficial, OAuth iniciado pelo usuário, runtime elegível, confirmação por execução, tarefas curtas e encerramento explícito; nunca túnel, servidor web, SSH, desktop remoto, automação de login ou worker persistente.
+- Para um backend de mídia acionado pela interface NASH, a alternativa oficial gerenciada é Colab Enterprise (projeto Google Cloud, billing, APIs, IAM e armazenamento) ou um executor ComfyUI próprio/autorizado. Nenhum recurso Google será criado ou conectado sem consentimento explícito.
 - A arquitetura, requisitos, permissões e limitações estão detalhados em docs/COMPUTE_MANAGER.md.
