@@ -413,10 +413,13 @@ document.addEventListener("DOMContentLoaded", () => {
     });
     chatSyncQueue.set(chat.id, current);
     const saved = await current;
-    if (chatSyncQueue.get(chat.id) === current) chatSyncQueue.delete(chat.id);
-    if (saved) {
-      const status = byId("conversation-history-status");
-      if (status) status.textContent = "Conversa salva e sincronizada com sua conta.";
+    const isLatest = chatSyncQueue.get(chat.id) === current;
+    if (isLatest) {
+      chatSyncQueue.delete(chat.id);
+      if (saved) {
+        const status = byId("conversation-history-status");
+        if (status) status.textContent = "Conversa salva e sincronizada com sua conta.";
+      }
     }
     return saved;
   }
