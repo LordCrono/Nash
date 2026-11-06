@@ -74,6 +74,8 @@ O workflow `NASH CI` executa a suíte automatizada. O workflow `NASH Preview` pu
 
 ## Documentos
 
+- [Migração para infraestrutura independente](docs/PORTABILITY_MIGRATION.md)
+
 - [Documento Fundador — Nível 1](docs/DOCUMENTO_FUNDADOR_NIVEL_1.md)
 - [Continuidade — Nível 2](docs/PROMPT_CONTINUIDADE_NIVEL_2.md)
 - [Arquitetura atual](docs/ARQUITETURA.md)
