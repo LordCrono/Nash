@@ -123,12 +123,13 @@ const groups = [
     id: "delta",
     name: "Força Delta",
     capabilities: [
-      ["Motor Força Delta", "Método central de engenharia direta, reversa e inversa para projetar, investigar, reconstruir, testar, diagnosticar e aprimorar módulos do NASH."]
+      ["Motor Força Delta", "Método central de engenharia direta, reversa e inversa para projetar, investigar, reconstruir, testar, diagnosticar e aprimorar módulos do NASH."],
+      ["Protocolo Ômega de Convergência", "Método de convergência que mapeia evidências, elimina duplicações, ordena dependências, integra blocos ponta a ponta e exige validação antes de concluir."]
     ]
   }
 ];
 
-export const NASH_CAPABILITY_CATALOG_VERSION = 2;
+export const NASH_CAPABILITY_CATALOG_VERSION = 3;
 
 export function rankNashWorkItems(items) {
   if (!Array.isArray(items)) throw new TypeError("items must be an array");
@@ -183,6 +184,7 @@ const CAPABILITY_EVIDENCE = {
   "control-automation.05": { code: ["src/agent-orchestrator.js", "src/tool-runtime.js"], tests: ["tests/agent-integration.test.js"], note: "Orquestração multi-ferramenta com validação de subetapas." },
   "control-automation.06": { code: ["src/tool-runtime.js", "src/agent-orchestrator.js"], tests: ["tests/worker.test.js", "tests/agent-orchestrator.test.js"], note: "Allowlist e bloqueio de ações fora do escopo autônomo." },
   "delta.01": { code: ["src/force-delta.js", "src/tool-runtime.js", "src/evolver.js"], tests: ["tests/force-delta.test.js", "tests/agent-integration.test.js"], note: "Planejador direto/reverso/inverso e auditoria reversa somente leitura." },
+  "delta.02": { partial: true, code: ["src/capability-catalog.js", "src/mission-sequencer.js", "src/tool-runtime.js"], tests: ["tests/capability-catalog.test.js", "tests/mission-sequencer.test.js"], note: "Princípios de convergência e evidência estão representados; coordenação integral das 80 capacidades ainda está em implementação." },
   "intelligence.05": { partial: true, code: ["src/inference.js", "src/index.js"], tests: ["tests/worker.test.js"], note: "Pesquisa pública disponível pelo grounding Google Search do Gemini; não é navegação geral do navegador." },
   "intelligence.06": { partial: true, code: ["src/google-tools.js", "src/inference.js"], tests: ["tests/worker.test.js"], note: "Pesquisa contextual em fontes conectadas; cobertura e escopos dependem das integrações." },
   "intelligence.09": { partial: true, code: ["src/index.js"], tests: ["tests/worker.test.js"], note: "Endpoint de inicialização de sessão de voz em tempo real; a sessão precisa ser validada no cliente/dispositivo." },
@@ -294,6 +296,13 @@ export function getNashCapabilityCatalog() {
         rankingFunction: "rankNashWorkItems"
       },
       completionRequires: ["implementation", "execution", "integration", "failureHandling", "verifiedEvidence"],
+      omega: {
+        id: "poc-80",
+        name: "Protocolo Ômega de Convergência",
+        role: "coordenar convergência das capacidades sob a Singularity",
+        stages: ["mapear realidade e evidências", "eliminar duplicações e retrabalho", "ordenar dependências e desbloqueios", "construir blocos ponta a ponta", "validar com testes e execução real", "consolidar e repetir"],
+        rules: ["uma fonte de verdade", "não reabrir item comprovado sem regressão ou nova evidência", "bloqueio não é parada; buscar alternativa segura", "código e testes escritos não equivalem a conclusão"]
+      },
       forceDelta: {
         centralMethod: true,
         modalities: ["engenharia direta", "engenharia reversa", "engenharia inversa"],
