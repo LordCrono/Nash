@@ -3140,3 +3140,31 @@ test("chat listing rebuilds a stale index from valid durable conversation record
   assert.equal(restored.status, 200);
   assert.equal((await restored.json()).messages[0].content, "Registro órfão recuperado");
 });
+
+
+test("durable queue never marks a task completed after the agent attempted a blocked tool", async () => {
+  let calls = 0;
+  const ai = { async run() {
+    calls += 1;
+    return {
+      response: calls === 1
+        ? JSON.stringify({ action: "tool", toolId: "tasks.manage", input: { action: "create", title: "Tarefa recursiva", task: "Repetir" } })
+        : JSON.stringify({ action: "final", answer: "Concluído." }),
+    };
+  } };
+  const binding = memoryBinding("", { AI: ai });
+  const stub = binding.get("unverified-background-task");
+  const created = await stub.fetch("https://nash-memory.internal/jobs", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ expectedVersion: 0, task: { title: "Bloqueio de política", input: "Crie uma tarefa recursiva." } }),
+  });
+  assert.equal(created.status, 200);
+
+  await binding.alarm();
+  const queue = await (await stub.fetch("https://nash-memory.internal/jobs")).json();
+  assert.equal(queue.jobs[0].status, "failed");
+  assert.equal(queue.jobs[0].attempts, 1);
+  assert.match(queue.jobs[0].error, /Execução não comprovada/);
+  assert.equal(calls, 2);
+});
