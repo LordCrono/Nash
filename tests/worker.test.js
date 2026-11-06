@@ -3294,3 +3294,51 @@ test("NASH SWARM preserves completed agent output when the synthesis pass hits t
   assert.equal(body.partial, false);
   assert.equal(calls, 2);
 });
+
+
+
+test("chat continues to the next authorized fallback when an earlier provider throws a network error", async () => {
+  const fallbackEnv = {
+    ...env,
+    OPENROUTER_API_KEY: "test-openrouter-key",
+    GROQ_API_KEY: "test-groq-key",
+    NASH_ALLOW_GROQ_FALLBACK: "true",
+    AI: { async run() {
+      throw new Error("4006: you have used up your daily free allocation of 10,000 neurons");
+    } },
+  };
+  const cookie = await login(fallbackEnv);
+  const originalFetch = globalThis.fetch;
+  const attempted = [];
+  globalThis.fetch = async (url, init) => {
+    const endpoint = String(url);
+    attempted.push(endpoint);
+    if (endpoint === "https://openrouter.ai/api/v1/chat/completions") {
+      throw new TypeError("simulated network connection reset");
+    }
+    if (endpoint === "https://api.groq.com/openai/v1/chat/completions") {
+      return new Response(JSON.stringify({
+        choices: [{ message: { content: "Groq respondeu após falha de rede do OpenRouter." } }],
+      }), { status: 200, headers: { "content-type": "application/json" } });
+    }
+    throw new Error("Unexpected provider endpoint");
+  };
+  try {
+    const response = await worker.fetch(req("/api/chat", {
+      method: "POST",
+      headers: { origin: "https://nash.example", cookie, "content-type": "application/json" },
+      body: JSON.stringify({ messages, provider: "cloudflare" }),
+    }), fallbackEnv);
+    assert.equal(response.status, 200);
+    const data = await response.json();
+    assert.equal(data.provider, "groq");
+    assert.equal(data.model, "openai/gpt-oss-20b");
+    assert.equal(data.reply, "Groq respondeu após falha de rede do OpenRouter.");
+    assert.deepEqual(attempted, [
+      "https://openrouter.ai/api/v1/chat/completions",
+      "https://api.groq.com/openai/v1/chat/completions",
+    ]);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
