@@ -1,6 +1,7 @@
 import { redactSecrets, inspectRepository, evaluateStudyReport } from "./evolver.js";
 import { callExternalProvider } from "./inference.js";
 import { NASH_PERSONALITY_PROMPT } from "./personality.js";
+import { runBackgroundAgentJob } from "./background-agent.js";
 const MEMORY_KEY = "nash:owner-memory:v1";
 const STUDY_KEY = "nash:study-journal:v1";
 const JOBS_KEY = "nash:durable-jobs:v1";
@@ -231,59 +232,54 @@ export class NashMemory {
       let result = started.checkpoint?.stage === "result_ready" && typeof started.checkpoint.result === "string"
         ? started.checkpoint.result : "";
       if (!result) {
-        const taskMessages = [
-          { role: "system", content: NASH_PERSONALITY_PROMPT + "\n\nVocê também é o executor de tarefas do NASH. Execute a solicitação de forma objetiva. Se a tarefa exigir acesso externo, credenciais, ações irreversíveis ou ferramentas não disponíveis, explique a limitação e não finja que executou. Retorne o resultado produzido." },
-          { role: "user", content: started.input },
-        ];
-        let response;
-        let primaryError = null;
-        if (this.env.AI && typeof this.env.AI.run === "function") {
-          try {
-            response = await this.env.AI.run("@cf/meta/llama-3.2-3b-instruct", { messages: taskMessages }, { rejectIfBusy: true });
-          } catch (error) { primaryError = error; }
-        } else {
-          primaryError = new Error("Workers AI binding unavailable");
-        }
-        if (response && (typeof response.response !== "string" || !response.response.trim())) {
-          primaryError = new Error("Workers AI returned no text");
-          response = null;
-        }
-        if (!response) {
-          const failureText = String(primaryError?.message || "Workers AI returned no result");
-          const canFailover = !this.env.AI || /daily free allocation|neurons.*allocation|quota.*exceeded|capacity.*exceeded|reject.*busy|429|rate.?limit|temporarily unavailable|timeout|overloaded|5\d\d/i.test(failureText);
-          if (!canFailover) throw primaryError || new Error(failureText);
-          const fallbacks = [
-            { name: "openrouter", enabled: true },
-            { name: "gemini", enabled: this.env.NASH_ALLOW_GEMINI_FALLBACK === "true" },
-            { name: "groq", enabled: this.env.NASH_ALLOW_GROQ_FALLBACK === "true" },
-          ];
-          const failures = [];
-          for (const fallback of fallbacks) {
-            if (!fallback.enabled) continue;
-            const fallbackResult = await callExternalProvider(
-              fallback.name,
-              [{ role: "user", content: started.input }],
-              this.env,
-              taskMessages[0].content,
-            );
-            if (fallbackResult.error) {
-              failures.push(fallback.name + " HTTP " + (fallbackResult.status || "error"));
-              continue;
-            }
-            response = {
-              response: fallbackResult.answer,
-              provider: fallback.name,
-              model: fallbackResult.model,
-            };
-            break;
-          }
-          if (!response) throw new Error("No authorized inference fallback is available. Primary: " + failureText + (failures.length ? "; fallback attempts: " + failures.join("; ") : ""));
-        }
-        const generated = typeof response?.response === "string" ? response.response.trim() : "";
-        if (!generated) throw new Error("Workers AI returned no text result");
-        result = redactSecrets(generated).slice(0, 6000);
-        if (!result) throw new Error("Workers AI result was empty after redaction");
+        const execution = await runBackgroundAgentJob({
+          input: started.input,
+          env: this.env,
+          onStep: async checkpoint => {
+            const serialized = checkpoint.result === undefined || checkpoint.result === null
+              ? null
+              : redactSecrets(typeof checkpoint.result === "string" ? checkpoint.result : JSON.stringify(checkpoint.result)).slice(0, 1200);
+            await this.ctx.storage.transaction(async transaction => {
+              const record = await transaction.get(JOBS_KEY) || { jobs: [], version: 0, updatedAt: null };
+              const currentJob = record.jobs.find(item => item.id === job.id);
+              if (!currentJob || currentJob.status !== "running") return;
+              const jobs = record.jobs.map(item => item.id === job.id ? {
+                ...item,
+                checkpoint: {
+                  stage: checkpoint.stage,
+                  toolId: checkpoint.toolId,
+                  status: checkpoint.status,
+                  result: serialized,
+                  savedAt: new Date().toISOString(),
+                },
+                leaseUntil: Date.now() + 120000,
+                updatedAt: new Date().toISOString(),
+              } : item);
+              await transaction.put(JOBS_KEY, { jobs, version: record.version + 1, updatedAt: new Date().toISOString() });
+            });
+            await this.ctx.storage.setAlarm(Date.now() + 120000);
+          },
+        });
+        result = redactSecrets(execution.answer).slice(0, 6000);
+        if (!result) throw new Error("O agente de tarefas não retornou um resultado textual válido.");
         await this.ctx.storage.transaction(async transaction => {
+          const record = await transaction.get(JOBS_KEY) || { jobs: [], version: 0, updatedAt: null };
+          const currentJob = record.jobs.find(item => item.id === job.id);
+          if (!currentJob || currentJob.status !== "running") return;
+          const jobs = record.jobs.map(item => item.id === job.id ? {
+            ...item,
+            checkpoint: {
+              stage: "result_ready",
+              result,
+              steps: execution.steps.map(step => ({ toolId: step.toolId, status: step.status })),
+              generatedAt: new Date().toISOString(),
+            },
+            updatedAt: new Date().toISOString(),
+          } : item);
+          await transaction.put(JOBS_KEY, { jobs, version: record.version + 1, updatedAt: new Date().toISOString() });
+        });
+      }
+      await this.ctx.storage.transaction(async transaction => {
           const record = await transaction.get(JOBS_KEY) || { jobs: [], version: 0, updatedAt: null };
           const currentJob = record.jobs.find(item => item.id === job.id);
           if (!currentJob || currentJob.status !== "running") return;
