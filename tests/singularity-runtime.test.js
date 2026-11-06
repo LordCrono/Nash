@@ -40,3 +40,18 @@ test("agent protocol can select the safe Singularity planning tool", () => {
   assert.equal(result.valid, true);
   assert.equal(result.toolId, "singularity.plan");
 });
+
+test("dispatcher never marks an invalid dependency graph as completed", async () => {
+  const result = await dispatchTool(
+    { toolId: "singularity.plan", input: {
+      objective: "Detectar ciclo",
+      tasks: [
+        { id: "a", title: "A", impact: 1, unlocks: 1, riskReduction: 1, effort: 1, dependsOn: ["b"] },
+        { id: "b", title: "B", impact: 1, unlocks: 1, riskReduction: 1, effort: 1, dependsOn: ["a"] },
+      ],
+    } },
+    { env: {}, buildNashPlan: () => ({}), probeComputePlan: async () => ({}) },
+  );
+  assert.equal(result.status, "failed");
+  assert.notEqual(result.output?.status, "prioritized_not_executed");
+});
