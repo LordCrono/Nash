@@ -7,7 +7,7 @@ export const COLAB_MAX_OUTPUT_BYTES = 12 * 1024 * 1024;
 const COLAB_TOOLS = new Set([
   "get_subscription", "list_runtime_specs", "list_runtimes", "get_runtime",
   "create_runtime", "create_session", "list_sessions", "execute_code",
-  "delete_session", "delete_runtime",
+  "delete_session",
 ]);
 
 function isUuid(value) {
@@ -101,6 +101,12 @@ export async function listColabRuntimeSpecs(accessToken, options = {}) {
   return { ...result, specs: Array.isArray(specs) ? specs : [] };
 }
 
+export async function getColabRuntime(accessToken, runtimeName, options = {}) {
+  if (typeof runtimeName !== "string" || !/^runtimes\/[a-z0-9-]+$/.test(runtimeName)) throw new Error("Runtime Colab inválido.");
+  const result = await callColabMcpTool(accessToken, "get_runtime", { name: runtimeName }, options);
+  return result.structured?.runtime || result.structured || null;
+}
+
 export async function listColabRuntimes(accessToken, options = {}) {
   const result = await callColabMcpTool(accessToken, "list_runtimes", {}, options);
   const runtimes = result.structured?.runtimes || [];
@@ -120,6 +126,36 @@ export function selectEligibleGpuSpec(specs, preference = ["T4", "L4", "A100"]) 
     if (match) return { ...match.key };
   }
   return eligible.length ? { ...eligible[0].key } : null;
+}
+
+function requireColabAuthorization(authorization) {
+  if (!authorization?.allowed ||
+      !["SUBSCRIPTION_TIER_PRO", "SUBSCRIPTION_TIER_PRO_PLUS", "PRO", "PRO_PLUS"].includes(authorization.tier)) {
+    throw new Error("A execução Colab exige plano Pro/Pro+ e confirmação explícita de unidades de computação.");
+  }
+}
+
+export async function createColabRuntime(accessToken, runtimeSpec, authorization, options = {}) {
+  requireColabAuthorization(authorization);
+  if (!runtimeSpec || !["VARIANT_GPU", "GPU"].includes(runtimeSpec.variant) ||
+      typeof runtimeSpec.accelerator !== "string" ||
+      !["SHAPE_STANDARD", "SHAPE_HIGHMEM", "STANDARD", "HIGHMEM"].includes(runtimeSpec.shape)) {
+    throw new Error("Especificação de runtime GPU inválida.");
+  }
+  const requestId = options.requestId || crypto.randomUUID();
+  if (!isUuid(requestId)) throw new Error("requestId UUID v4 é obrigatório para criação idempotente.");
+  return callColabMcpTool(accessToken, "create_runtime", {
+    runtime: { runtimeSpec },
+    requestId,
+    ...(options.runtimeId ? { runtimeId: options.runtimeId } : {}),
+  }, options);
+}
+
+export function isColabConnectionExpiring(runtime, now = Date.now(), skewMs = 60000) {
+  const expiry = runtime?.connectionInfo?.expireTime || runtime?.connection_info?.expireTime ||
+    runtime?.connectionInfo?.expire_time || runtime?.connection_info?.expire_time;
+  const time = typeof expiry === "string" ? Date.parse(expiry) : NaN;
+  return !Number.isFinite(time) || time <= now + skewMs;
 }
 
 export function validateColabExecutionAuthorization({ tier, positiveComputeUnitsConfirmed, userConfirmed }) {
@@ -165,11 +201,11 @@ export async function executeColabCode(accessToken, request, options = {}) {
   }, options);
 }
 
-export async function createColabSession(accessToken, runtimeName, sessionId, options = {}) {
+export async function createColabSession(accessToken, runtimeName, sessionId, authorization, options = {}) {\n  requireColabAuthorization(authorization);
   if (typeof runtimeName !== "string" || !/^runtimes\/[a-z0-9-]+$/.test(runtimeName)) {
     throw new Error("Runtime Colab inválido.");
   }
-  if (sessionId !== undefined && (typeof sessionId !== "string" || !/^[a-z][a-z0-9-]{0,61}[a-z0-9]$/.test(sessionId))) {
+  if (sessionId !== undefined && (typeof sessionId !== "string" || !/^[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(sessionId))) {
     throw new Error("Identificador de sessão Colab inválido.");
   }
   const args = { parent: runtimeName };
@@ -177,7 +213,7 @@ export async function createColabSession(accessToken, runtimeName, sessionId, op
   return callColabMcpTool(accessToken, "create_session", args, options);
 }
 
-export async function deleteColabSession(accessToken, sessionName, options = {}) {
+export async function deleteColabSession(accessToken, sessionName, authorization, options = {}) {\n  requireColabAuthorization(authorization);
   if (typeof sessionName !== "string" || !/^runtimes\/[a-z0-9-]+\/sessions\/[a-z0-9-]+$/.test(sessionName)) {
     throw new Error("Sessão Colab inválida.");
   }
