@@ -436,16 +436,21 @@ document.addEventListener("DOMContentLoaded", () => {
       const payload = await response.json();
       if (!payload || !Array.isArray(payload.chats)) throw new Error("A lista de conversas retornada pelo servidor é inválida.");
       const remoteChats = payload.chats;
+      let failedDetails = 0;
       for (const meta of remoteChats) {
+        if (!meta || typeof meta.id !== "string" || !/^[a-f0-9-]{16,64}$/i.test(meta.id)) {
+          failedDetails += 1;
+          continue;
+        }
         const local = chatSessions.find(item => item.id === meta.id);
         if (local && String(local.updatedAt) >= String(meta.updatedAt)) {
           void syncChatToServer(local);
           continue;
         }
         const detail = await fetch("/api/chats/" + encodeURIComponent(meta.id), { credentials: "same-origin", cache: "no-store" });
-        if (!detail.ok) continue;
+        if (!detail.ok) { failedDetails += 1; continue; }
         const remote = await detail.json();
-        if (!remote || !Array.isArray(remote.messages)) continue;
+        if (!remote || remote.id !== meta.id || !Array.isArray(remote.messages)) { failedDetails += 1; continue; }
         const position = chatSessions.findIndex(item => item.id === remote.id);
         if (position >= 0) chatSessions[position] = remote; else chatSessions.push(remote);
       }
@@ -463,7 +468,9 @@ document.addEventListener("DOMContentLoaded", () => {
       persistChatSessions();
       renderChatSessions();
       const status = byId("conversation-history-status");
-      if (status) status.textContent = chatSessions.length + " conversa(s) sincronizada(s) com sua conta.";
+      if (status) status.textContent = failedDetails
+        ? chatSessions.length + " conversa(s) carregada(s); " + failedDetails + " registro(s) do servidor não puderam ser abertos. O arquivo integral não foi importado."
+        : chatSessions.length + " conversa(s) sincronizada(s) com sua conta.";
       // A non-empty server index is authoritative even when one detail fetch fails.
       return remoteChats.length === 0;
     } catch {
