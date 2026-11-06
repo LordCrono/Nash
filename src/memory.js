@@ -670,37 +670,47 @@ export class NashMemory {
 
     if (isConversation) {
         if (request.method === "GET") {
-          const current = await this.ctx.storage.get(CONVERSATION_KEY) || { messages: [], version: 0, updatedAt: null };
-          const count = Number.isSafeInteger(current.messageCount) ? current.messageCount : (Array.isArray(current.messages) ? current.messages.length : 0);
           const limitValue = Number(url.searchParams.get("limit") || 100);
           const afterValue = Number(url.searchParams.get("after") || 0);
           if (!Number.isSafeInteger(limitValue) || limitValue < 1 || limitValue > 100 ||
-              !Number.isSafeInteger(afterValue) || afterValue < 0 || afterValue > count) {
+              !Number.isSafeInteger(afterValue) || afterValue < 0) {
             return json({ error: "Cursor ou limite do histórico inválido." }, 400);
           }
-          const endIndex = Math.min(count, afterValue + limitValue);
-          let messages;
-          if (Array.isArray(current.messages)) {
-            messages = current.messages.slice(afterValue, endIndex);
-          } else {
-            messages = [];
-            const firstPage = Math.floor(afterValue / CONVERSATION_PAGE_SIZE);
-            const lastPage = endIndex > afterValue ? Math.floor((endIndex - 1) / CONVERSATION_PAGE_SIZE) : firstPage - 1;
-            for (let pageIndex = firstPage; pageIndex <= lastPage; pageIndex += 1) {
-              const page = await this.ctx.storage.get(conversationPageKey(pageIndex)) || [];
-              const pageStart = pageIndex * CONVERSATION_PAGE_SIZE;
-              const from = Math.max(0, afterValue - pageStart);
-              const to = Math.min(page.length, endIndex - pageStart);
-              messages.push(...page.slice(from, to));
+          // Read metadata and every requested page from one Durable Object
+          // storage snapshot. Without this transaction, an append can interleave
+          // between page reads and produce a mixed-version response.
+          const snapshot = await this.ctx.storage.transaction(async transaction => {
+            const current = await transaction.get(CONVERSATION_KEY) || { messages: [], version: 0, updatedAt: null };
+            const count = Number.isSafeInteger(current.messageCount)
+              ? current.messageCount
+              : (Array.isArray(current.messages) ? current.messages.length : 0);
+            if (afterValue > count) return { invalidCursor: true };
+            const endIndex = Math.min(count, afterValue + limitValue);
+            let messages;
+            if (Array.isArray(current.messages)) {
+              messages = current.messages.slice(afterValue, endIndex);
+            } else {
+              messages = [];
+              const firstPage = Math.floor(afterValue / CONVERSATION_PAGE_SIZE);
+              const lastPage = endIndex > afterValue ? Math.floor((endIndex - 1) / CONVERSATION_PAGE_SIZE) : firstPage - 1;
+              for (let pageIndex = firstPage; pageIndex <= lastPage; pageIndex += 1) {
+                const page = await transaction.get(conversationPageKey(pageIndex)) || [];
+                const pageStart = pageIndex * CONVERSATION_PAGE_SIZE;
+                const from = Math.max(0, afterValue - pageStart);
+                const to = Math.min(page.length, endIndex - pageStart);
+                messages.push(...page.slice(from, to));
+              }
             }
-          }
-          return json({
-            messages,
-            version: current.version || 0,
-            messageCount: count,
-            nextCursor: endIndex < count ? endIndex : null,
-            updatedAt: current.updatedAt || null,
+            return {
+              messages,
+              version: current.version || 0,
+              messageCount: count,
+              nextCursor: endIndex < count ? endIndex : null,
+              updatedAt: current.updatedAt || null,
+            };
           });
+          if (snapshot.invalidCursor) return json({ error: "Cursor ou limite do histórico inválido." }, 400);
+          return json(snapshot);
         }
         const length = Number(request.headers.get("content-length") || 0);
         if (!Number.isSafeInteger(length) || length > 30000) return json({ error: "A solicitação excede o limite permitido." }, 413);
