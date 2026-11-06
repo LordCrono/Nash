@@ -106,7 +106,11 @@ function safeEqual(a, b) {
   let diff = 0; for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
   return diff === 0;
 }
-function sameOrigin(request, url) { return request.headers.get("Origin") === url.origin; }
+function sameOrigin(request, url) {
+  const origin = request.headers.get("Origin");
+  if (origin !== null) return origin === url.origin;
+  return request.headers.get("Sec-Fetch-Site") === "same-origin";
+}
 async function readBody(request, limit) {
   const length = request.headers.get("content-length");
   if (length !== null) {
