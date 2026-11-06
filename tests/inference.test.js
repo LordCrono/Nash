@@ -71,3 +71,103 @@ test("provider HTTP errors are normalized and do not expose response bodies", as
     globalThis.fetch = originalFetch;
   }
 });
+
+
+test("Anthropic uses the API-key header and supported API version", async () => {
+  const originalFetch = globalThis.fetch;
+  let request;
+  globalThis.fetch = async (url, options) => {
+    request = { url: String(url), options };
+    return new Response(JSON.stringify({ content: [{ type: "text", text: "Claude respondeu." }] }), {
+      status: 200, headers: { "content-type": "application/json" },
+    });
+  };
+  try {
+    const result = await callExternalProvider("claude", [{ role: "user", content: "Teste" }], {
+      ANTHROPIC_API_KEY: "anthropic-test-key",
+    }, "Instrução");
+    assert.equal(result.answer, "Claude respondeu.");
+    assert.equal(request.url, "https://api.anthropic.com/v1/messages");
+    assert.equal(request.options.headers["x-api-key"], "anthropic-test-key");
+    assert.equal(request.options.headers["anthropic-version"], "2023-06-01");
+    assert.equal(request.options.headers.authorization, undefined);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("Gemini Interactions API parses model output and enables Google Search", async () => {
+  const originalFetch = globalThis.fetch;
+  let request;
+  globalThis.fetch = async (url, options) => {
+    request = { url: String(url), options };
+    return new Response(JSON.stringify({
+      status: "completed",
+      steps: [{ type: "model_output", content: [{
+        type: "text", text: "Gemini respondeu.",
+        annotations: [{ type: "url_citation", url: "https://example.com/source", title: "Fonte de teste" }],
+      }] }],
+    }), { status: 200, headers: { "content-type": "application/json" } });
+  };
+  try {
+    const result = await callExternalProvider("gemini", [{ role: "user", content: "Pesquise" }], {
+      GEMINI_API_KEY: "gemini-test-key",
+    }, "Instrução", { googleSearch: true });
+    assert.equal(result.answer, "Gemini respondeu.");
+    assert.equal(result.sources?.[0]?.url, "https://example.com/source");
+    assert.equal(request.url, "https://generativelanguage.googleapis.com/v1beta/interactions");
+    assert.equal(request.options.headers["x-goog-api-key"], "gemini-test-key");
+    const body = JSON.parse(request.options.body);
+    assert.equal(body.model, "gemini-3.8-flash");
+    assert.deepEqual(body.tools, [{ type: "google_search" }]);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("OpenAI Responses API adapter parses output text", async () => {
+  const originalFetch = globalThis.fetch;
+  let request;
+  globalThis.fetch = async (url, options) => {
+    request = { url: String(url), options };
+    return new Response(JSON.stringify({ output: [{ content: [{ type: "output_text", text: "OpenAI respondeu." }] }] }), {
+      status: 200, headers: { "content-type": "application/json" },
+    });
+  };
+  try {
+    const result = await callExternalProvider("openai", [{ role: "user", content: "Teste" }], {
+      OPENAI_API_KEY: "openai-test-key",
+    });
+    assert.equal(result.answer, "OpenAI respondeu.");
+    assert.equal(request.url, "https://api.openai.com/v1/responses");
+    assert.equal(request.options.headers.authorization, "Bearer openai-test-key");
+    assert.equal(JSON.parse(request.options.body).store, false);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("DeepSeek and Groq adapters use their OpenAI-compatible endpoints", async () => {
+  const originalFetch = globalThis.fetch;
+  try {
+    for (const [provider, key, endpoint, model] of [
+      ["deepseek", "DEEPSEEK_API_KEY", "https://api.deepseek.com/chat/completions", "deepseek-flash"],
+      ["groq", "GROQ_API_KEY", "https://api.groq.com/openai/v1/chat/completions", "openai/gpt-oss-20b"],
+    ]) {
+      let request;
+      globalThis.fetch = async (url, options) => {
+        request = { url: String(url), options };
+        return new Response(JSON.stringify({ choices: [{ message: { content: provider + " respondeu." } }] }), {
+          status: 200, headers: { "content-type": "application/json" },
+        });
+      };
+      const result = await callExternalProvider(provider, [{ role: "user", content: "Teste" }], { [key]: "provider-test-key" });
+      assert.equal(result.answer, provider + " respondeu.");
+      assert.equal(request.url, endpoint);
+      assert.equal(request.options.headers.authorization, "Bearer provider-test-key");
+      assert.equal(JSON.parse(request.options.body).model, model);
+    }
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
