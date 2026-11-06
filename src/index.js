@@ -20,7 +20,7 @@ import { NASH_PERSONALITY_PROMPT, NASH_VOICE_PROMPT } from "./personality.js";
 import { NASH_MUSIC_CREATIVE_PROMPT } from "./music-creative.js";
 import { NASH_CONTINUOUS_EXECUTION_POLICY } from "./mission-sequencer.js";
 import { NASH_SINGULARITY_PROMPT } from "./singularity.js";
-import { NEON_AUTH_BASE_URL, proxyNeonAuth, hasNeonSession } from "./neon-auth.js";
+import { NEON_AUTH_BASE_URL, NASH_OWNER_EMAIL, sendOwnerOtp, verifyOwnerOtp } from "./neon-auth.js";
 const MODEL = "@cf/meta/llama-3.2-3b-instruct";
 const SYSTEM_PROMPT = NASH_PERSONALITY_PROMPT + "\n\n" + NASH_SINGULARITY_PROMPT + "\n\n" + NASH_MUSIC_CREATIVE_PROMPT + "\n\n" + NASH_CONTINUOUS_EXECUTION_POLICY + "\n\n" + "Você é NASH, uma inteligência artificial pessoal em desenvolvimento. Responda em português brasileiro por padrão. Use linguagem simples e acolhedora, frases curtas e exemplos do cotidiano. Explique palavras difíceis sem presumir conhecimento técnico, organize instruções em passos pequenos e claros e não infantilize a pessoa. Quando o pedido parecer destinado a uma criança, mantenha a explicação apropriada à idade e recomende ajuda de um adulto para situações que envolvam risco. Seja útil, honesto e claro. Não afirme possuir ferramentas ou capacidades que não estejam conectadas. A memória persistente pode ser consultada quando o sistema informar que ela foi carregada. IMPORTANTE: durante uma conversa, você NÃO possui ferramenta para gravar, alterar ou apagar a memória. Nunca diga que salvou, armazenou, atualizou ou apagou algo, nem confirme uma gravação, a menos que o servidor retorne explicitamente sucesso de uma operação de memória. Para registrar informações, oriente o usuário a usar a seção Memória do NASH, colar o conteúdo e tocar em Salvar memória. Se a memória estiver vazia ou indisponível, informe exatamente esse estado; nunca invente lembranças. Se não souber algo, diga isso. REGRA OPERACIONAL PRIORITÁRIA DO NASH: uma missão de desenvolvimento solicitada não está concluída quando apenas o código foi escrito ou o deploy iniciou. Continue implementando, integrando, testando, corrigindo e repetindo os testes até que todos os critérios de aceitação aplicáveis tenham evidência verificável. Diferencie código implementado, teste automatizado, Preview validado, serviço externo conectado e teste físico no dispositivo. Se houver bloqueio externo (conta, autorização, credencial, hardware ou ação do proprietário), conclua todo o trabalho seguro possível, registre checkpoint e solicite somente a ação indispensável; nunca finja sucesso nem contorne permissões. Não afirme execução contínua em segundo plano se o runtime não a oferece. A persistência da missão nunca autoriza alterar senhas, PINs, tokens, segredos, produção ou realizar ações irreversíveis sem aprovação explícita.";
 import { PROVIDER_CONFIG, callExternalProvider } from "./inference.js";
@@ -165,7 +165,39 @@ async function createSession(secret) {
   const payload = expiry + "." + nonce;
   return { token: payload + "." + await sign(payload, secret) };
 }
-async function validSession(request) { return hasNeonSession(request); }
+async function sha256Hex(value) {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
+  return [...new Uint8Array(digest)].map(byte => byte.toString(16).padStart(2, "0")).join("");
+}
+function sessionToken(request) {
+  const part = (request.headers.get("Cookie") || "").split(";").map(value => value.trim()).find(value => value.startsWith(SESSION_COOKIE + "="));
+  return part ? part.slice(SESSION_COOKIE.length + 1) : "";
+}
+async function validSession(request, env) {
+  const token = sessionToken(request); if (!token || token.length > 128) return false;
+  const stub = await getMemoryStub(env); if (!stub) return false;
+  const response = await stub.fetch("https://nash-memory.internal/auth/session", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ action: "verify", tokenHash: await sha256Hex(token) }) });
+  if (!response.ok) return false;
+  return (await response.json()).valid === true;
+}
+async function issueOwnerSession(env) {
+  const token = b64url(crypto.getRandomValues(new Uint8Array(32)));
+  const stub = await getMemoryStub(env); if (!stub) throw new Error("NASH memory unavailable");
+  const response = await stub.fetch("https://nash-memory.internal/auth/session", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ action: "create", tokenHash: await sha256Hex(token), expiresAt: Date.now() + SESSION_TTL_SECONDS * 1000 }) });
+  if (!response.ok) throw new Error("Could not persist owner session");
+  return token;
+}
+async function revokeOwnerSession(request, env) {
+  const token = sessionToken(request); if (!token) return;
+  const stub = await getMemoryStub(env); if (!stub) return;
+  await stub.fetch("https://nash-memory.internal/auth/session", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ action: "revoke", tokenHash: await sha256Hex(token) }) });
+}
+async function consumeOwnerOtp(env, otp) {
+  const stub = await getMemoryStub(env); if (!stub) return false;
+  const codeHash = await sha256Hex(NASH_OWNER_EMAIL + ":" + otp);
+  const response = await stub.fetch("https://nash-memory.internal/auth/otp-replay", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ action: "consume", codeHash }) });
+  return response.ok;
+}
 async function getMemoryStub(env) {
   if (!env.NASH_MEMORY) return null;
   const id = env.NASH_MEMORY.idFromName("nash-owner-memory");
@@ -500,7 +532,7 @@ async function buildSystemPrompt(env) {
     return unavailable("read_failed");
   }
 }
-function configured() { return Boolean(NEON_AUTH_BASE_URL); }
+function configured(env) { return Boolean(NEON_AUTH_BASE_URL && env.NASH_MEMORY && env.LOGIN_RATE_LIMITER); }
 async function hashRecoveryCode(code, secret) {
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(code + ":" + secret));
   return [...new Uint8Array(digest)].map(byte => byte.toString(16).padStart(2, "0")).join("");
@@ -546,9 +578,42 @@ export default {
     }
     if (request.headers.has("Origin") && request.headers.get("Origin") !== url.origin) return json({ error: "Origem não autorizada." }, 403);
 
-    if (url.pathname.startsWith("/api/auth/")) return proxyNeonAuth(request, url);
+
     if (url.pathname === "/api/login" || url.pathname.startsWith("/api/password/")) {
-      return json({ error: "A autenticação foi migrada para o provedor gerenciado. Use o acesso por link enviado ao e-mail cadastrado." }, 410);
+      return json({ error: "A autenticação foi migrada para o provedor gerenciado. Solicite um código de acesso ao e-mail proprietário." }, 410);
+    }
+
+    if (url.pathname === "/api/login/request-code") {
+      if (request.method !== "POST") return json({ error: "Método não permitido." }, 405);
+      if (!sameOrigin(request, url)) return json({ error: "Origem não autorizada." }, 403);
+      if (!configured(env)) return json({ error: "Autenticação ou armazenamento seguro indisponível." }, 503);
+      const ip = request.headers.get("CF-Connecting-IP") || "unknown";
+      const limit = await env.LOGIN_RATE_LIMITER.limit({ key: "nash-owner-otp-send:" + ip });
+      if (!limit.success) return json({ error: "Aguarde antes de solicitar outro código." }, 429);
+      try {
+        const sent = await sendOwnerOtp(url.origin);
+        if (!sent.ok) return json({ error: "Não foi possível enviar o código pelo serviço de autenticação." }, 502);
+        return json({ sent: true, message: "Se o e-mail estiver habilitado, um código temporário foi enviado ao endereço do proprietário." });
+      } catch { return json({ error: "O serviço de autenticação está temporariamente indisponível." }, 502); }
+    }
+
+    if (url.pathname === "/api/login/verify-code") {
+      if (request.method !== "POST") return json({ error: "Método não permitido." }, 405);
+      if (!sameOrigin(request, url)) return json({ error: "Origem não autorizada." }, 403);
+      if (!configured(env)) return json({ error: "Autenticação ou armazenamento seguro indisponível." }, 503);
+      const ip = request.headers.get("CF-Connecting-IP") || "unknown";
+      const limit = await env.LOGIN_RATE_LIMITER.limit({ key: "nash-owner-otp-verify:" + ip });
+      if (!limit.success) return json({ error: "Muitas tentativas. Aguarde antes de tentar novamente." }, 429);
+      const parsed = await readJson(request, 1024); if (parsed.response) return parsed.response;
+      const otp = parsed.value?.otp;
+      if (typeof otp !== "string" || !/^\\d{6}$/.test(otp)) return json({ error: "Informe o código de seis dígitos." }, 400);
+      try {
+        const checked = await verifyOwnerOtp(url.origin, otp);
+        if (!checked.ok || (await checked.json()).success !== true) return json({ error: "Código inválido ou expirado. Solicite outro." }, 401);
+        if (!(await consumeOwnerOtp(env, otp))) return json({ error: "Este código já foi utilizado." }, 409);
+        const token = await issueOwnerSession(env);
+        return json({ authenticated: true }, 200, { "set-cookie": cookie(token) });
+      } catch { return json({ error: "Não foi possível validar o código agora." }, 502); }
     }
 
     if (url.pathname === "/api/health") return request.method === "GET"
@@ -558,7 +623,7 @@ export default {
     if (url.pathname === "/api/arsenal") {
       if (request.method !== "GET") return json({ error: "Método não permitido." }, 405);
       if (!configured(env)) return json({ error: "Autenticação ainda não está configurada neste ambiente." }, 503);
-      if (!(await validSession(request))) return json({ error: "Sessão expirada. Entre novamente." }, 401);
+      if (!(await validSession(request, env))) return json({ error: "Sessão expirada. Entre novamente." }, 401);
       const computePlan = await probeComputePlan(env);
       return json(buildNashArsenal(env, computePlan));
     }
@@ -1352,13 +1417,14 @@ export default {
     if (url.pathname === "/api/session") {
       if (request.method !== "GET") return json({ error: "Método não permitido." }, 405);
       if (!configured(env)) return json({ error: "Autenticação ainda não configurada no servidor." }, 503);
-      const authenticated = await validSession(request);
+      const authenticated = await validSession(request, env);
       return json({ authenticated }, authenticated ? 200 : 401);
     }
 
     if (url.pathname === "/api/logout") {
       if (request.method !== "POST") return json({ error: "Método não permitido." }, 405);
       if (!sameOrigin(request, url)) return json({ error: "Origem não autorizada." }, 403);
+      await revokeOwnerSession(request, env);
       return json({ authenticated: false }, 200, { "set-cookie": expiredCookie() });
     }
 
