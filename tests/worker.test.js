@@ -2855,6 +2855,7 @@ test("backup restore rejects malformed durable records before changing storage",
   validPagedBackup.records.push(
     { key: "nash:conversation-archive:v1", value: { messageCount: 1, version: 1, updatedAt: new Date().toISOString() } },
     { key: "nash:conversation-archive:v1:page:0", value: [{ role: "user", content: "Página válida" }] },
+    { key: "nash:tool-runs:v1", value: { runs: [{ runId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", toolId: "mission.run", status: "pending" }], version: 1, updatedAt: new Date().toISOString() } },
   );
   const validCanonical = JSON.stringify([...validPagedBackup.records].sort((a, b) => a.key.localeCompare(b.key)));
   const validDigest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(validCanonical));
