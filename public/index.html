@@ -36,6 +36,21 @@
         <button type="submit">Entrar</button>
         <p id="login-error" class="login-error" role="status" aria-live="polite"></p>
       </form>
+      <details class="login-recovery">
+        <summary>Esqueci minha senha</summary>
+        <div class="description">
+          <p>O acesso do NASH usa uma senha administrativa armazenada como segredo no Cloudflare. Por segurança, o aplicativo não pode enviar uma senha nova por e-mail nem redefini-la sem verificar a identidade do proprietário.</p>
+          <ol>
+            <li>Abra o <a href="https://dash.cloudflare.com/" target="_blank" rel="noopener noreferrer">painel da Cloudflare</a>.</li>
+            <li>Entre em <strong>Workers & Pages</strong> e selecione o Worker e o ambiente (Preview ou produção) que servem esta URL do NASH.</li>
+            <li>Abra <strong>Settings → Variables and Secrets</strong>.</li>
+            <li>Atualize o segredo <code>NASH_LOGIN_PASSWORD</code> com uma nova senha forte de pelo menos 12 caracteres e salve a alteração.</li>
+            <li>Se o painel solicitar, publique a nova versão do Worker. Depois, volte a esta tela e entre com a nova senha.</li>
+          </ol>
+          <p><strong>Seus chats e sua memória não são apagados ao trocar esse segredo.</strong> Não altere <code>NASH_SESSION_SECRET</code> e não envie senhas ou valores de secrets pelo chat.</p>
+          <p>Se você não tiver acesso à conta Cloudflare que administra esse Worker, será necessário recuperar primeiro essa conta pelo suporte oficial da Cloudflare.</p>
+        </div>
+      </details>
     </section>
         <div id="app-content" hidden>
       <nav class="primary-nav" aria-label="Navegação principal do NASH">
