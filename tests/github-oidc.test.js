@@ -67,6 +67,20 @@ test("GitHub OIDC accepts a signed manual dispatch from the authorized developme
   assert.equal(result.claims.eventName, "workflow_dispatch");
 });
 
+test("GitHub OIDC accepts a manual dispatch from main when the workflow file is on main", async t => {
+  const { token, jwk } = await signedToken({
+    event_name: "workflow_dispatch",
+    ref: "refs/heads/main",
+    workflow_ref: "LordCrono/Nash/.github/workflows/nash-evolve.yml@refs/heads/main",
+  });
+  t.mock.method(globalThis, "fetch", async () => Response.json({ keys: [jwk] }));
+  const result = await verifyGitHubActionsToken(token);
+  assert.equal(result.valid, true);
+  assert.equal(result.claims.ref, "refs/heads/main");
+  assert.equal(result.claims.workflowRef, "LordCrono/Nash/.github/workflows/nash-evolve.yml@refs/heads/main");
+  assert.equal(result.claims.eventName, "workflow_dispatch");
+});
+
 test("GitHub OIDC accepts automatic mission pushes only from main", async t => {
   const { token, jwk } = await signedToken({
     event_name: "push",
