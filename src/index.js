@@ -2169,7 +2169,7 @@ export default {
         let result = await runNashAgent(messages, env, systemPrompt, provider, { googleSearch });
         let routedProvider = provider;
         let fallbackReason = null;
-        if (result.error && [429, 502, 503].includes(result.status)) {
+        if (result.error && [401, 403, 404, 408, 409, 429, 500, 502, 503, 504].includes(result.status)) {
           fallbackReason = result.status === 429 ? "quota_or_rate_limit" : "provider_unavailable";
           const fallbackOrder = ["cloudflare", "openrouter", "groq", "gemini", "deepseek", "openai", "claude"];
           for (const candidate of fallbackOrder) {
