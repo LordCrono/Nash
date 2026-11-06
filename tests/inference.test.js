@@ -181,3 +181,50 @@ test("Workers AI response normalizer accepts legacy and OpenAI-compatible output
   assert.equal(extractAssistantText({ choices: [{ message: { content: [{ type: "text", text: "bloco 1" }, { type: "text", text: "bloco 2" }] } }] }), "bloco 1\nbloco 2");
   assert.equal(extractAssistantText({ choices: [] }), "");
 });
+
+
+test("provider timeout is normalized into a retryable 504 result", async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => {
+    const error = new Error("simulated timeout");
+    error.name = "TimeoutError";
+    throw error;
+  };
+  try {
+    const result = await callExternalProvider("openrouter", [{ role: "user", content: "Teste" }], {
+      OPENROUTER_API_KEY: "test-key",
+    });
+    assert.equal(result.status, 504);
+    assert.match(result.error, /demorou demais/);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("provider network errors are normalized into a retryable 502 result", async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => { throw new TypeError("simulated connection reset"); };
+  try {
+    const result = await callExternalProvider("groq", [{ role: "user", content: "Teste" }], {
+      GROQ_API_KEY: "test-key",
+    });
+    assert.equal(result.status, 502);
+    assert.match(result.error, /Não foi possível conectar/);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("provider invalid JSON is normalized into a retryable 502 result", async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => new Response("{invalid", { status: 200 });
+  try {
+    const result = await callExternalProvider("deepseek", [{ role: "user", content: "Teste" }], {
+      DEEPSEEK_API_KEY: "test-key",
+    });
+    assert.equal(result.status, 502);
+    assert.match(result.error, /resposta inválida/);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
