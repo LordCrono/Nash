@@ -51,6 +51,12 @@ function isPlainRecord(value) {
   return Boolean(value && typeof value === "object" && !Array.isArray(value));
 }
 
+function validateArchiveMessage(item) {
+  return isPlainRecord(item) && ["user", "assistant"].includes(item.role) &&
+    typeof item.content === "string" && item.content.trim().length > 0 &&
+    item.content.length <= 4000;
+}
+
 function validateBackupRecordValue(key, value) {
   if (!isPlainRecord(value)) return false;
   if (key === MEMORY_KEY) {
@@ -83,6 +89,67 @@ function validateBackupRecordValue(key, value) {
     return Array.isArray(value.items) && value.items.length <= 100 &&
       Number.isSafeInteger(value.version) && value.version >= 0 &&
       value.items.every(item => isPlainRecord(item) && typeof item.id === "string" && typeof item.read === "boolean");
+  }
+  if (key === TOOL_RUNS_KEY) {
+    return Array.isArray(value.runs) && value.runs.length <= MAX_TOOL_RUNS &&
+      Number.isSafeInteger(value.version) && value.version >= 0 &&
+      value.runs.every(item => isPlainRecord(item) && typeof item.runId === "string" &&
+        /^[a-f0-9-]{16,64}$/i.test(item.runId) && typeof item.toolId === "string" &&
+        ["running", "completed", "failed", "invalid", "unsupported"].includes(item.status) &&
+        JSON.stringify(item).length <= 8000);
+  }
+  if (key === CONVERSATION_KEY) {
+    const hasLegacyMessages = Array.isArray(value.messages);
+    return Number.isSafeInteger(value.version) && value.version >= 0 &&
+      (hasLegacyMessages
+        ? value.messages.every(validateArchiveMessage) &&
+          (!Number.isSafeInteger(value.messageCount) || value.messageCount === value.messages.length)
+        : Number.isSafeInteger(value.messageCount) && value.messageCount >= 0);
+  }
+  if (key === CHAT_INDEX_KEY) {
+    return Array.isArray(value.chats) && value.chats.length <= 60 &&
+      value.chats.every(item => isPlainRecord(item) && typeof item.id === "string" &&
+        /^[a-f0-9-]{16,64}$/i.test(item.id) && typeof item.title === "string" &&
+        item.title.length > 0 && item.title.length <= 48 && typeof item.updatedAt === "string" &&
+        Number.isSafeInteger(item.messageCount) && item.messageCount >= 0);
+  }
+  if (/^nash:conversation-archive:v1:page:\\d+$/.test(key)) {
+    return Array.isArray(value) && value.length > 0 && value.length <= CONVERSATION_PAGE_SIZE &&
+      value.every(validateArchiveMessage);
+  }
+  const chatMatch = key.match(/^nash:chat:v1:([a-f0-9-]{16,64})$/i);
+  if (chatMatch) {
+    return value.id === chatMatch[1] && typeof value.title === "string" &&
+      value.title.length > 0 && value.title.length <= 48 && Array.isArray(value.messages) &&
+      value.messages.length <= 200 && value.messages.every(validateArchiveMessage) &&
+      typeof value.updatedAt === "string";
+  }
+  return key === GOOGLE_TOKEN_KEY ? false : true;
+}
+
+function validateBackupSet(records) {
+  const byKey = new Map(records.map(record => [record.key, record.value]));
+  const archive = byKey.get(CONVERSATION_KEY);
+  const pageKeys = records.map(record => record.key).filter(key => /^nash:conversation-archive:v1:page:\\d+$/.test(key));
+  if (archive && !Array.isArray(archive.messages)) {
+    const expectedPages = Math.ceil(archive.messageCount / CONVERSATION_PAGE_SIZE);
+    if (pageKeys.length !== expectedPages) return false;
+    for (let index = 0; index < expectedPages; index += 1) {
+      const page = byKey.get(conversationPageKey(index));
+      const expectedLength = Math.min(CONVERSATION_PAGE_SIZE, archive.messageCount - index * CONVERSATION_PAGE_SIZE);
+      if (!Array.isArray(page) || page.length !== expectedLength) return false;
+    }
+  } else if (!archive && pageKeys.length) {
+    return false;
+  }
+  const index = byKey.get(CHAT_INDEX_KEY);
+  const chatKeys = records.map(record => record.key).filter(key => /^nash:chat:v1:[a-f0-9-]{16,64}$/i.test(key));
+  if (index) {
+    const indexedIds = new Set(index.chats.map(item => item.id));
+    if (indexedIds.size !== index.chats.length || chatKeys.length !== indexedIds.size) return false;
+    for (const id of indexedIds) if (!byKey.has(chatRecordKey(id))) return false;
+  } else if (chatKeys.length) {
+    return false;
   }
   return true;
 }
@@ -464,6 +531,9 @@ export class NashMemory {
         if (await backupChecksum(body.records) !== body.checksum) return json({ error: "A integridade do backup não confere. Nenhum dado foi alterado." }, 422);
         if (body.records.some(record => !validateBackupRecordValue(record.key, record.value))) {
           return json({ error: "O backup contém dados persistentes com estrutura inválida. Nenhum dado foi alterado." }, 400);
+        }
+        if (!validateBackupSet(body.records)) {
+          return json({ error: "O backup contém páginas ausentes, registros órfãos ou índices inconsistentes. Nenhum dado foi alterado." }, 400);
         }
         const records = body.records.map(record => {
           if (record.key === JOBS_KEY) {
