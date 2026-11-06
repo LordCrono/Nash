@@ -167,7 +167,7 @@ async function createSession(secret) {
 }
 async async function validSession(request, secret) {
   const authorization = request.headers.get("Authorization") || "";
-  const bearer = /^Bearer\\s+(.+)$/i.exec(authorization);
+  const bearer = /^Bearer\s+(.+)$/i.exec(authorization);
   if (bearer && await verifyNeonAccessToken(bearer[1])) return true;
   if (typeof secret !== "string" || secret.length < 32) return false;
   const part = (request.headers.get("Cookie") || "").split(";").map(x => x.trim()).find(x => x.startsWith(SESSION_COOKIE + "="));
