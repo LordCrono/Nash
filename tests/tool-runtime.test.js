@@ -730,6 +730,21 @@ test("mission.run uses NASH SINGULARITY to order dependencies before executing a
   );
 });
 
+test("mission.run accepts the required priority fields without optional dependency flags", () => {
+  const result = validateToolRequest({
+    toolId: "mission.run",
+    input: {
+      objective: "Minimal priority contract",
+      steps: [{
+        id: "only", title: "One safe step", impact: 3, unlocks: 2,
+        riskReduction: 2, effort: 1,
+        toolId: "core.plan", input: { command: "Run one step" },
+      }],
+    },
+  });
+  assert.equal(result.valid, true);
+});
+
 test("mission.run rejects incomplete Singularity metadata and dependency cycles", () => {
   assert.equal(validateToolRequest({
     toolId: "mission.run",
