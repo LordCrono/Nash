@@ -20,7 +20,7 @@ O Preview do NASH usa Neon Managed Auth (Better Auth) para autenticar o propriet
 5. O navegador obtém um JWT curto por `/api/auth/token` e o envia como Bearer nas chamadas protegidas.
 6. O Worker valida localmente o JWT usando o JWKS Ed25519 do Neon Auth.
 
-Os códigos e sessões são gerenciados pelo Neon Auth. O NASH não armazena OTP em seu próprio banco nem envia códigos diretamente ao navegador.
+Os códigos e sessões são gerenciados pelo Neon Auth. O NASH não armazena OTP em seu próprio banco nem envia códigos diretamente ao navegador. O teste administrativo de envio de e-mail não é suportado pelo provedor SMTP compartilhado; isso não substitui o teste real do endpoint OTP de entrada, que permanece obrigatório no Preview.
 
 ## Preservação e compatibilidade
 
