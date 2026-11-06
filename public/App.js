@@ -1654,47 +1654,6 @@ document.addEventListener("DOMContentLoaded", () => {
     } catch { loginError.textContent = "Falha de conexão. Tente novamente."; }
     finally { button.disabled = false; }
   });
-  const recoveryRequestButton = byId("recovery-send-code");
-  const recoveryForm = byId("password-recovery-form");
-  const recoveryCode = byId("recovery-code");
-  const recoveryPassword = byId("recovery-password");
-  const recoveryConfirmation = byId("recovery-confirmation");
-  const recoveryStatus = byId("recovery-status");
-  if (recoveryRequestButton) recoveryRequestButton.addEventListener("click", async () => {
-    recoveryRequestButton.disabled = true;
-    if (recoveryStatus) recoveryStatus.textContent = "Solicitando envio do código...";
-    try {
-      const response = await fetch("/api/password/recovery/request", {
-        method: "POST", credentials: "same-origin", headers: { "content-type": "application/json" }, body: "{}",
-      });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error || "Não foi possível solicitar o código.");
-      if (recoveryStatus) recoveryStatus.textContent = data.message || "Confira o e-mail cadastrado. O código expira em 10 minutos.";
-      if (recoveryCode) recoveryCode.focus();
-    } catch (error) {
-      if (recoveryStatus) recoveryStatus.textContent = error.message || "Falha ao solicitar o código.";
-    } finally { recoveryRequestButton.disabled = false; }
-  });
-  if (recoveryForm) recoveryForm.addEventListener("submit", async event => {
-    event.preventDefault();
-    if (!recoveryForm.reportValidity()) return;
-    const button = recoveryForm.querySelector("button[type='submit']");
-    button.disabled = true;
-    if (recoveryStatus) recoveryStatus.textContent = "Validando código e redefinindo senha...";
-    try {
-      const response = await fetch("/api/password/recover", {
-        method: "POST", credentials: "same-origin", headers: { "content-type": "application/json" },
-        body: JSON.stringify({ emailCode: recoveryCode.value.trim(), password: recoveryPassword.value, confirmation: recoveryConfirmation.value }),
-      });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error || "Não foi possível redefinir a senha.");
-      recoveryForm.reset();
-      if (recoveryStatus) recoveryStatus.textContent = "Senha redefinida. Acesso liberado.";
-      showApp();
-    } catch (error) {
-      if (recoveryStatus) recoveryStatus.textContent = error.message || "Falha ao redefinir a senha.";
-    } finally { button.disabled = false; }
-  });
   if (logout) logout.addEventListener("click", async () => {
     try { await fetch("/api/logout", { method: "POST", credentials: "same-origin" }); }
     finally { stopRealtimeVoice(); if (recognition) recognition.stop(); if ("speechSynthesis" in window) window.speechSynthesis.cancel(); history.length = 0; messages.replaceChildren(); if (memoryEditor) memoryEditor.value = ""; memoryReady = false; showLogin("Sessão encerrada."); }
