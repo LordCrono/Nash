@@ -5,6 +5,7 @@ export const MAX_AGENT_TOOL_RESULT_CHARS = 5000;
 
 export const AUTONOMOUS_TOOL_ALLOWLIST = new Set([
   "core.plan",
+  "singularity.plan",
   "delta.plan",
   "delta.audit",
   "mission.run",
@@ -53,6 +54,7 @@ export function validateAgentToolDecision(decision, allowedTools = AUTONOMOUS_TO
   }
   const allowedKeys = {
     "core.plan": ["command"],
+    "singularity.plan": ["objective", "tasks"],
     "delta.plan": ["mode", "objective"],
     "delta.audit": ["focus"],
     "mission.run": ["steps"],
@@ -128,6 +130,7 @@ export async function runAgentToolLoop({ messages, systemPrompt, generate, execu
     'Para executar: {"action":"tool","toolId":"ID_EXATO","input":{}}.',
     "Ferramentas autônomas permitidas: " + [...allowedTools].join(", ") + ".",
     "Use somente ferramentas permitidas e apenas quando forem necessárias para cumprir o pedido.",
+    "A NASH SINGULARITY (Habilidade 81) é a função mãe: priorize tarefas sem aleatoriedade, respeite dependências e use singularity.plan para ordenar missões quando houver múltiplas tarefas. O plano não executa tarefas por si só.",
     "Para encadear tarefas, use mission.run com input {steps:[{toolId:\"core.plan\",input:{command:\"...\"}}]}; no máximo 3 etapas seguras e sem aninhar outra mission.run.",
     "Se uma missão anterior retornar status failed, use mission.resume com o runId retornado para retomar da primeira etapa ainda não concluída; nunca invente um runId.",
     "Use tasks.manage create apenas para trabalho longo que deva continuar em segundo plano; use list/cancel/retry quando isso for necessário para a missão. Respeite quotas: nunca repita falhas de quota.",
