@@ -105,6 +105,12 @@ test("login requires same-origin request", async () => {
   const r = await worker.fetch(req("/api/login/request-code", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({}) }), env);
   assert.equal(r.status, 403);
 });
+test("login accepts browser same-origin metadata when Origin is omitted", async () => {
+  const r = await withNeonAuthMock(() => worker.fetch(req("/api/login/request-code", {
+    method: "POST", headers: { "sec-fetch-site": "same-origin", "content-type": "application/json" }, body: JSON.stringify({}),
+  }), env));
+  assert.equal(r.status, 200);
+});
 test("login rate limiter uses the connecting client IP", async () => {
   let receivedKey;
   const trackedEnv = { ...env, LOGIN_RATE_LIMITER: { async limit({ key }) { receivedKey = key; return { success: true }; } } };
