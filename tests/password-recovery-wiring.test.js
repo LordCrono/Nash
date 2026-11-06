@@ -44,7 +44,7 @@ test("Worker proxies only owner-scoped Neon Auth OTP, token and sign-out routes"
 test("protected Worker routes accept only verified owner JWTs or explicitly configured legacy sessions", () => {
   assert.match(worker, /verifyNeonAccessToken\(bearer\[1\]\)/);
   assert.match(auth, /payload\.sub !== NASH_OWNER_AUTH_USER_ID/);
-  assert.match(auth, /payload\.iss !== NEON_AUTH_BASE_URL/);
+  assert.match(auth, /payload\.iss !== NEON_AUTH_ORIGIN/);
   assert.match(auth, /crypto\.subtle\.verify/);
   assert.match(auth, /Ed25519/);
   assert.match(worker, /function legacyConfigured\(env\)/);
