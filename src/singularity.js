@@ -31,12 +31,15 @@ function validateTask(task, index, ids) {
   if (!Number.isInteger(task.effort) || task.effort < 1 || task.effort > 5) {
     return { error: "effort deve ser um inteiro entre 1 e 5.", index };
   }
+  if (task.criticalBlocker !== undefined && typeof task.criticalBlocker !== "boolean") {
+    return { error: "criticalBlocker deve ser booleano.", index };
+  }
   if (task.dependsOn !== undefined && (!Array.isArray(task.dependsOn) ||
       task.dependsOn.length > MAX_TASKS ||
       task.dependsOn.some(id => typeof id !== "string" || id === task.id))) {
     return { error: "dependsOn deve conter IDs de outras tarefas.", index };
   }
-  const allowed = new Set(["id", "title", "impact", "unlocks", "riskReduction", "effort", "dependsOn"]);
+  const allowed = new Set(["id", "title", "impact", "unlocks", "riskReduction", "effort", "dependsOn", "criticalBlocker"]);
   if (Object.keys(task).some(key => !allowed.has(key))) return { error: "A tarefa contém campos não reconhecidos.", index };
   return null;
 }
@@ -70,6 +73,7 @@ export function buildSingularityPlan({ objective, tasks } = {}) {
   const remaining = new Map(tasks.map(task => [task.id, {
     ...task,
     dependsOn: task.dependsOn || [],
+    criticalBlocker: task.criticalBlocker === true,
     score: scoreSingularityTask(task),
   }]));
   const ordered = [];
@@ -77,7 +81,8 @@ export function buildSingularityPlan({ objective, tasks } = {}) {
   while (remaining.size) {
     const ready = [...remaining.values()]
       .filter(task => task.dependsOn.every(id => completed.has(id)))
-      .sort((a, b) => b.score - a.score || a.id.localeCompare(b.id));
+      .sort((a, b) => Number(b.criticalBlocker) - Number(a.criticalBlocker) ||
+        b.score - a.score || a.id.localeCompare(b.id));
     if (!ready.length) {
       return { status: "invalid", error: "Ciclo de dependências detectado; a ordem não pode ser determinada." };
     }
@@ -89,6 +94,7 @@ export function buildSingularityPlan({ objective, tasks } = {}) {
       id: next.id,
       title: next.title.trim(),
       score: next.score,
+      criticalBlocker: next.criticalBlocker,
       factors: {
         impact: next.impact,
         capabilitiesUnlocked: next.unlocks,
