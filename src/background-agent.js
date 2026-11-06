@@ -49,12 +49,18 @@ export async function runBackgroundAgentJob({ input, env, onStep }) {
     const failures = [];
     for (const provider of fallbacks) {
       if (!provider.enabled) continue;
-      const result = await callExternalProvider(provider.name, messages, env, prompt);
-      if (result.error) {
-        failures.push(provider.name + " HTTP " + (result.status || "error"));
-        continue;
+      try {
+        const result = await callExternalProvider(provider.name, messages, env, prompt);
+        if (result.error) {
+          failures.push(provider.name + " HTTP " + (result.status || "error"));
+          continue;
+        }
+        if (typeof result.answer === "string" && result.answer.trim()) return result;
+        failures.push(provider.name + " returned no usable answer");
+      } catch (error) {
+        const message = String(error?.message || error).slice(0, 180);
+        failures.push(provider.name + " transport error: " + message);
       }
-      if (typeof result.answer === "string" && result.answer.trim()) return result;
     }
     throw new Error("No authorized inference fallback is available. Nenhum motor autorizado conseguiu processar a tarefa." + (failures.length ? " " + failures.join("; ") : ""));
   };
