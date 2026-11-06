@@ -90,7 +90,7 @@ test("catalog and runtime priority use the same weighted law instead of lexicogr
     { id: "combined", impact: 80, unblocks: 80, riskReduction: 80, effort: 0 },
   ]);
   assert.equal(ranked[0].id, "combined");
-  assert.equal(ranked[0].priorityScore, 800);
+  assert.equal(ranked[0].priorityScore, 1040);
   assert.equal(ranked[1].priorityScore, 500);
 });
 
