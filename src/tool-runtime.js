@@ -1,3 +1,4 @@
+import { canAdvanceMission, getNextMissionStep, hasMissionEvidence, isMissionStepCountValid } from "./mission-sequencer.js";
 import { fetchAuthorizedNetwork } from "./network.js";
 import { buildComfyTxt2ImgWorkflow, getComfyHistory, submitComfyWorkflow } from "./comfyui.js";
 import { transcribeAsset, synthesizeSpeech, createRealtimeVoiceSession } from "./audio.js";
@@ -130,7 +131,7 @@ export function validateToolRequest(value) {
       }
     } else return { valid: false, error: "Ação tasks.manage inválida. Use create, list, cancel ou retry." };
   } else if (value.toolId === "mission.run") {
-    if (Object.keys(input).some(key => key !== "steps") || !Array.isArray(input.steps) || input.steps.length < 1 || input.steps.length > 8 || input.steps.some(step => !isRecord(step) || typeof step.toolId !== "string" || !isRecord(step.input || {}))) return { valid: false, error: "mission.run exige de 1 a 8 etapas válidas." };
+    if (Object.keys(input).some(key => key !== "steps") || !Array.isArray(input.steps) || !isMissionStepCountValid(input.steps.length) || input.steps.some(step => !isRecord(step) || typeof step.toolId !== "string" || !isRecord(step.input || {}))) return { valid: false, error: "mission.run exige de 1 a 8 etapas válidas." };
     const allowed = new Set(["network.fetch", "code.sandbox", "core.plan", "delta.plan", "delta.audit", "compute.inspect", "comfyui.status", "video.status", "video.retrieve", "library.list", "library.read", "library.writetext", "library.readtext", "library.edittext", "library.converttext", "google.status", "google.gmail.search", "google.drive.search"]);
     if (input.steps.some(step => !allowed.has(step.toolId))) return { valid: false, error: "A missão contém uma ferramenta não permitida ou ainda não conectada." };
   } else if (value.toolId === "mission.resume") {
@@ -320,26 +321,55 @@ export async function dispatchTool(request, { env, buildNashPlan, probeComputePl
       }
     } else if (validation.toolId === "mission.run") {
       const results = Array.isArray(resumeState?.results) ? [...resumeState.results] : [];
-      const completedSteps = new Set(results.filter(item => item?.status === "completed").map(item => item.stepIndex));
+      const completedSteps = new Set(results
+        .filter(item => item?.status === "completed" && hasMissionEvidence(item.output))
+        .map(item => item.stepIndex));
       for (let index = 0; index < validation.input.steps.length; index++) {
         if (completedSteps.has(index)) continue;
+        const states = validation.input.steps.map((_, stepIndex) =>
+          completedSteps.has(stepIndex) ? { status: "verified" } : { status: "not_started" });
+        const nextStep = getNextMissionStep(states);
+        if (nextStep.status !== "execute" || nextStep.nextIndex !== index) {
+          dispatchStatus = "failed";
+          output = { completed: false, stoppedAt: index, steps: results, reason: "O sequenciador bloqueou um avanço fora de ordem." };
+          break;
+        }
         const step = validation.input.steps[index];
         if (typeof onCheckpoint === "function") await onCheckpoint({ stage: "step_started", stepIndex: index, totalSteps: validation.input.steps.length, toolId: step.toolId });
         const resolvedInput = resolveMissionReferences(step.input || {}, results);
         const stepResult = await dispatchTool({ toolId: step.toolId, input: resolvedInput }, { env, buildNashPlan, probeComputePlan, createId });
-        results.push({ stepIndex: index, ...stepResult });
+        const evidenceVerified = stepResult.status === "completed" && hasMissionEvidence(stepResult.output);
+        const stepStatus = stepResult.status === "completed" && !evidenceVerified ? "failed" : stepResult.status;
+        const evidenceError = stepResult.status === "completed" && !evidenceVerified
+          ? { code: "MISSION_EVIDENCE_MISSING", message: "O executor retornou conclusão sem evidência verificável; a missão não avançará." }
+          : stepResult.error;
+        const nextStates = [...states];
+        nextStates[index] = { status: stepStatus === "completed" ? "verified" : stepStatus };
+        const canAdvance = stepStatus === "completed" && canAdvanceMission(nextStates, index, evidenceVerified);
+        const finalStatus = stepStatus === "completed" && !canAdvance ? "failed" : stepStatus;
+        const finalError = finalStatus === "failed" && !evidenceError
+          ? { code: "MISSION_SEQUENCE_BLOCKED", message: "A etapa não satisfez os critérios de avanço do sequenciador." }
+          : evidenceError;
+        const recordedResult = { ...stepResult, status: finalStatus, error: finalError };
+        results.push({ stepIndex: index, ...recordedResult });
         const keepStatusOutput = ["comfyui.status", "video.status"].includes(step.toolId);
-        if (typeof onCheckpoint === "function") await onCheckpoint({ stage: "step_finished", stepIndex: index, totalSteps: validation.input.steps.length, toolId: step.toolId, status: stepResult.status, runId: stepResult.runId, result: ["completed", "pending"].includes(stepResult.status) || keepStatusOutput ? stepResult.output : null, error: stepResult.error });
-        if (stepResult.status === "pending") {
+        if (typeof onCheckpoint === "function") await onCheckpoint({
+          stage: "step_finished", stepIndex: index, totalSteps: validation.input.steps.length,
+          toolId: step.toolId, status: finalStatus, runId: stepResult.runId,
+          result: ["completed", "pending"].includes(finalStatus) || keepStatusOutput ? stepResult.output : null,
+          error: finalError,
+        });
+        if (finalStatus === "pending") {
           dispatchStatus = "pending";
           output = { completed: false, pending: true, stoppedAt: index, steps: results, reason: "Uma etapa ainda está em execução. A missão pode ser retomada sem reenviar a operação." };
           break;
         }
-        if (stepResult.status !== "completed") {
+        if (finalStatus !== "completed") {
           dispatchStatus = "failed";
-          output = { completed: false, stoppedAt: index, steps: results, reason: "A missão foi interrompida porque uma etapa não foi concluída." };
+          output = { completed: false, stoppedAt: index, steps: results, reason: finalError?.message || "A missão foi interrompida porque uma etapa não foi concluída." };
           break;
         }
+        completedSteps.add(index);
       }
       if (!output) output = { completed: true, steps: results };
     } else if (validation.toolId === "mission.resume") {
@@ -391,7 +421,7 @@ export async function dispatchTool(request, { env, buildNashPlan, probeComputePl
       const latestContinuation = continuationRuns.at(-1);
       const stateRecord = latestContinuation || requestedRun;
       const originalSteps = rootRun.input?.steps;
-      if (!Array.isArray(originalSteps) || !originalSteps.length || originalSteps.length > 8) throw new Error("O registro original não contém uma missão recuperável.");
+      if (!Array.isArray(originalSteps) || !isMissionStepCountValid(originalSteps.length)) throw new Error("O registro original não contém uma missão recuperável.");
       const latestCheckpointByStep = new Map();
       for (const record of [rootRun, ...continuationRuns]) {
         for (const checkpoint of record.checkpoints || []) {
@@ -399,7 +429,7 @@ export async function dispatchTool(request, { env, buildNashPlan, probeComputePl
         }
       }
       const completed = new Set(Array.from(latestCheckpointByStep.values())
-        .filter(item => item.stage === "step_finished" && item.status === "completed")
+        .filter(item => item.stage === "step_finished" && item.status === "completed" && hasMissionEvidence(item.result))
         .map(item => item.stepIndex));
       const nextIndex = originalSteps.findIndex((step, index) => !completed.has(index));
       if (nextIndex < 0) {
@@ -409,7 +439,7 @@ export async function dispatchTool(request, { env, buildNashPlan, probeComputePl
         if (!["failed", "pending"].includes(stateRecord.status) && !staleRunning) throw new Error("Só é possível retomar uma missão pendente, falha ou interrompida há mais de 2 minutos.");
         const restoredResults = [];
         for (const item of latestCheckpointByStep.values()) {
-          if (item.stage === "step_finished" && item.status === "completed" && Number.isInteger(item.stepIndex)) {
+          if (item.stage === "step_finished" && item.status === "completed" && Number.isInteger(item.stepIndex) && hasMissionEvidence(item.result)) {
             restoredResults[item.stepIndex] = { stepIndex: item.stepIndex, runId: item.runId || null, status: "completed", output: item.result ?? null, error: null };
           }
         }
