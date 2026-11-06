@@ -89,6 +89,7 @@ const AUTH_ROUTES = new Map([
 ]);
 
 export async function proxyNeonAuth(request, url, env) {
+  if (!isNeonAuthConfigured(env)) return json({ error: "Autenticação não está disponível neste ambiente." }, 503);
   const route = AUTH_ROUTES.get(url.pathname);
   if (!route) return json({ error: "Rota de autenticação não permitida." }, 404);
   if (request.method !== route.method) return json({ error: "Método não permitido." }, 405);
@@ -98,10 +99,11 @@ export async function proxyNeonAuth(request, url, env) {
 
   let body;
   if (route.action === "send" || route.action === "verify") {
-    const length = Number(request.headers.get("content-length") || 0);
-    if (!Number.isSafeInteger(length) || length > 2048) return json({ error: "Solicitação inválida." }, 413);
+    let raw;
+    try { raw = await request.text(); } catch { return json({ error: "JSON inválido." }, 400); }
+    if (raw.length > 2048) return json({ error: "Solicitação inválida." }, 413);
     let input;
-    try { input = await request.json(); } catch { return json({ error: "JSON inválido." }, 400); }
+    try { input = JSON.parse(raw); } catch { return json({ error: "JSON inválido." }, 400); }
     if (typeof input?.email !== "string" || input.email.trim().toLowerCase() !== NASH_OWNER_EMAIL) {
       return json({ error: "Este endereço não está autorizado para acessar o NASH." }, 403);
     }
