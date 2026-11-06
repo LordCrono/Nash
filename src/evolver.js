@@ -1,6 +1,20 @@
+function extractWorkersAiText(data) {
+  const candidates = [data?.response, data?.output_text, data?.choices?.[0]?.message?.content, data?.result?.response];
+  for (const candidate of candidates) {
+    if (typeof candidate === "string" && candidate.trim()) return candidate.trim();
+    if (candidate && typeof candidate.text === "string" && candidate.text.trim()) return candidate.text.trim();
+    if (Array.isArray(candidate)) {
+      const text = candidate.filter(item => item && (item.type === "text" || item.type === "output_text"))
+        .map(item => typeof item.text === "string" ? item.text : "").join("\\n").trim();
+      if (text) return text;
+    }
+  }
+  return "";
+}
+
 const REPOSITORY = "LordCrono/Nash";
 const DEFAULT_REF = "feat/nash-multi-model-council";
-const MODEL = "@cf/meta/llama-3.2-3b-instruct";
+const MODEL = "@cf/google/gemma-4-26b-a4b-it";
 const FILES = [
   "src/index.js", "src/mcp.js", "src/mcp-auth.js", "src/evolver.js", "src/memory.js", "src/control-plane.js",
   "public/App.js", "public/index.html", "public/style.css", "public/manifest.webmanifest", "public/sw.js",
@@ -155,9 +169,10 @@ export async function inspectRepository(env, focus) {
       "\n\nARQUIVOS DO REPOSITÓRIO " + REPOSITORY + " (branch " + ref + "):\n\n" + snapshot;
     const result = await env.AI.run(MODEL, {
       messages: [{ role: "system", content: system }, { role: "user", content: prompt }],
-      max_tokens: 2200,
-    });
-    const report = typeof result?.response === "string" ? result.response.trim() : "";
+      max_completion_tokens: 2200,
+      chat_template_kwargs: { enable_thinking: false },
+    }, { rejectIfBusy: true });
+    const report = extractWorkersAiText(result);
     if (!report) return { error: "O motor de IA não produziu uma auditoria válida.", status: 502 };
     return { report, filesAnalyzed: files.length, priorStudiesUsed: priorStudies.length, model: MODEL, branch: ref };
   } catch (error) {
@@ -289,20 +304,22 @@ async function requestEvolutionProvider(provider, env, system, input, maxTokens)
   return { answer, model };
 }
 
-const EVOLUTION_JSON_MODEL = "@cf/meta/llama-3.3-70b-instruct-fp8-fast";
+const EVOLUTION_JSON_MODEL = "@cf/google/gemma-4-26b-a4b-it";
 
 async function generateStructuredWorkersProposal(env, goal, snapshot, system, maxTokens = 4500) {
-  if (!env.AI) throw new Error("Workers AI não está configurado para gerar JSON estruturado.");
+  if (!env.AI || typeof env.AI.run !== "function") throw new Error("Workers AI não está configurado para gerar uma proposta.");
   const result = await env.AI.run(EVOLUTION_JSON_MODEL, {
     messages: [
-      { role: "system", content: system },
-      { role: "user", content: "Missão: " + goal + "\n\nSnapshot do repositório:\n\n" + snapshot },
+      { role: "system", content: system + "\\nA resposta deve ser somente JSON válido, sem bloco Markdown, com as chaves title, summary e files." },
+      { role: "user", content: "Missão: " + goal + "\\n\\nSnapshot do repositório:\\n\\n" + snapshot },
     ],
-    max_tokens: maxTokens,
+    max_completion_tokens: maxTokens,
     temperature: 0.1,
-    response_format: { type: "json_object" },
-  });
-  return { ...result, provider: "cloudflare-workers-ai-json", model: EVOLUTION_JSON_MODEL, reviewers: [] };
+    chat_template_kwargs: { enable_thinking: false },
+  }, { rejectIfBusy: true });
+  const response = extractWorkersAiText(result);
+  if (!response) throw new Error("Workers AI não retornou texto para a proposta.");
+  return { response, provider: "cloudflare-workers-ai-json", model: EVOLUTION_JSON_MODEL, reviewers: [] };
 }
 
 function parseProposalPayload(value) {
