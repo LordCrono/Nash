@@ -34,6 +34,7 @@ test("evolution council uses DeepSeek to propose and OpenAI to independently rev
       OPENAI_API_KEY: "test-openai-key",
       NASH_DEEPSEEK_MODEL: "deepseek-test",
       NASH_OPENAI_MODEL: "gpt-test",
+      NASH_ALLOW_PAID_FALLBACK: "true",
     }, "Melhorar acessibilidade por teclado", [
       { path: "public/style.css", content: "body { color: #111; }" },
     ]);
@@ -103,6 +104,7 @@ test("evolution council fails over to another configured model when DeepSeek is 
     const result = await proposeFromSnapshot({
       DEEPSEEK_API_KEY: "test-deepseek-key",
       OPENAI_API_KEY: "test-openai-key",
+      NASH_ALLOW_PAID_FALLBACK: "true",
     }, "Melhorar acessibilidade", [
       { path: "public/App.js", content: "export const appName = \"NASH\";" },
     ]);
@@ -116,7 +118,7 @@ test("evolution council fails over to another configured model when DeepSeek is 
 });
 
 
-test("evolution council retries malformed provider output with Workers AI JSON mode", async () => {
+test("evolution council retries malformed provider output with Gemma 4 text fallback", async () => {
   const originalFetch = globalThis.fetch;
   const proposal = {
     title: "Documentar executor Colab",
@@ -139,6 +141,7 @@ test("evolution council retries malformed provider output with Workers AI JSON m
     };
     const result = await proposeFromSnapshot({
       DEEPSEEK_API_KEY: "test-deepseek-key",
+      NASH_ALLOW_PAID_FALLBACK: "true",
       AI: {
         async run(model, options, runOptions) {
           aiCall = { model, options, runOptions };
