@@ -5,7 +5,7 @@ function extractWorkersAiText(data) {
     if (candidate && typeof candidate.text === "string" && candidate.text.trim()) return candidate.text.trim();
     if (Array.isArray(candidate)) {
       const text = candidate.filter(item => item && (item.type === "text" || item.type === "output_text"))
-        .map(item => typeof item.text === "string" ? item.text : "").join("\\n").trim();
+        .map(item => typeof item.text === "string" ? item.text : "").join("\n").trim();
       if (text) return text;
     }
   }
@@ -310,8 +310,8 @@ async function generateStructuredWorkersProposal(env, goal, snapshot, system, ma
   if (!env.AI || typeof env.AI.run !== "function") throw new Error("Workers AI não está configurado para gerar uma proposta.");
   const result = await env.AI.run(EVOLUTION_JSON_MODEL, {
     messages: [
-      { role: "system", content: system + "\\nA resposta deve ser somente JSON válido, sem bloco Markdown, com as chaves title, summary e files." },
-      { role: "user", content: "Missão: " + goal + "\\n\\nSnapshot do repositório:\\n\\n" + snapshot },
+      { role: "system", content: system + "\nA resposta deve ser somente JSON válido, sem bloco Markdown, com as chaves title, summary e files." },
+      { role: "user", content: "Missão: " + goal + "\n\nSnapshot do repositório:\n\n" + snapshot },
     ],
     max_completion_tokens: maxTokens,
     temperature: 0.1,
