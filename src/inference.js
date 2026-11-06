@@ -95,6 +95,7 @@ export function extractAssistantText(data) {
   ];
   for (const candidate of candidates) {
     if (typeof candidate === "string" && candidate.trim()) return candidate.trim();
+    if (candidate && typeof candidate.text === "string" && ["text", "output_text"].includes(candidate.type) && candidate.text.trim()) return candidate.text.trim();
     if (Array.isArray(candidate)) {
       const text = candidate.filter(item => item && (item.type === "text" || item.type === "output_text"))
         .map(item => typeof item.text === "string" ? item.text : "").join("\n").trim();
