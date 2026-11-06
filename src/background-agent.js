@@ -56,7 +56,7 @@ export async function runBackgroundAgentJob({ input, env, onStep }) {
       }
       if (typeof result.answer === "string" && result.answer.trim()) return result;
     }
-    throw new Error("Nenhum motor autorizado conseguiu processar a tarefa." + (failures.length ? " " + failures.join("; ") : ""));
+    throw new Error("No authorized inference fallback is available. Nenhum motor autorizado conseguiu processar a tarefa." + (failures.length ? " " + failures.join("; ") : ""));
   };
 
   const execute = async request => {
