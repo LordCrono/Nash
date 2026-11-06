@@ -28,6 +28,27 @@ test("Singularity never lets a high-score task jump ahead of its dependency", ()
   assert.deepEqual(plan.orderedTasks.map(task => task.id), ["base", "dependent"]);
 });
 
+
+test("critical blockers always outrank higher-scoring non-blockers", () => {
+  const plan = buildSingularityPlan({
+    objective: "Resolver o bloqueio central",
+    tasks: [
+      { id: "feature", title: "Construir recurso novo", impact: 5, unlocks: 5, riskReduction: 5, effort: 1 },
+      { id: "blocker", title: "Resolver bloqueio crítico", impact: 1, unlocks: 0, riskReduction: 0, effort: 5, criticalBlocker: true },
+    ],
+  });
+  assert.equal(plan.orderedTasks[0].id, "blocker");
+  assert.equal(plan.orderedTasks[0].criticalBlocker, true);
+});
+
+test("Singularity rejects non-boolean critical blocker flags", () => {
+  const plan = buildSingularityPlan({
+    objective: "Validar prioridade",
+    tasks: [{ ...tasks[0], criticalBlocker: "yes" }],
+  });
+  assert.equal(plan.status, "invalid");
+});
+
 test("Singularity rejects duplicate IDs, missing dependencies and dependency cycles", () => {
   const duplicate = buildSingularityPlan({ objective: "x", tasks: [tasks[0], tasks[0]] });
   assert.equal(duplicate.status, "invalid");
