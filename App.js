@@ -6,13 +6,13 @@ document.addEventListener("DOMContentLoaded", () => {
   const notice = document.querySelector(".notice");
   const providerSelect = byId("ai-provider");
   const voiceButton = byId("voice-command"), voiceStatus = byId("voice-status");
-  if (!loginForm || !password || !loginPanel || !appContent || !form || !input || !messages) {
+  if (!loginForm || !loginEmail || !loginPanel || !appContent || !form || !input || !messages) {
     console.error("NASH: elementos essenciais da interface não encontrados."); return;
   }
   const history = [];
   function showLogin(message = "") {
     loginPanel.hidden = false; appContent.hidden = true; loginError.textContent = message;
-    password.value = ""; password.focus();
+    loginEmail.focus();
   }
   function showApp() {
     loginPanel.hidden = true; appContent.hidden = false; loginError.textContent = ""; input.focus();
