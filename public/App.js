@@ -649,7 +649,7 @@ document.addEventListener("DOMContentLoaded", () => {
       if (engine === "comfyui" || engine === "auto") {
         status.textContent = engine === "auto" ? "NASH Compute Manager selecionando o melhor executor…" : "Enviando workflow ao ComfyUI…";
         const endpoint = engine === "auto" ? "/api/compute/execute" : "/api/comfyui/generate";
-        const payload = engine === "auto" ? { type: "image", engine: "auto", prompt } : { prompt };
+        const payload = engine === "auto" ? { type: "image", engine: "auto", prompt } : { prompt, approveExecution: true };
         const submitted = await fetch(endpoint, {
           method: "POST", credentials: "same-origin",
           headers: { "content-type": "application/json" },
@@ -675,6 +675,7 @@ document.addEventListener("DOMContentLoaded", () => {
           const state = await poll.json();
           if (poll.status === 401) { showLogin("Sua sessão expirou. Entre novamente."); return; }
           if (!poll.ok) throw new Error(state.error || "Não foi possível consultar o ComfyUI.");
+          if (state.state === "failed") throw new Error(state.error || "O workflow ComfyUI falhou. Verifique o modelo e o fluxo.");
           if (state.state === "completed") {
             output = (state.outputs || []).find(file => file.type === "output" && /\.(png|jpe?g|webp|gif)$/i.test(file.filename));
             if (!output) throw new Error("O ComfyUI terminou, mas não retornou uma imagem de saída.");
