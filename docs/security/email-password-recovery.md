@@ -7,7 +7,7 @@ O Preview do NASH usa Neon Managed Auth (Better Auth) para autenticar o propriet
 - O único endereço autorizado para solicitar OTP é o e-mail do proprietário já cadastrado no Neon Auth.
 - A criação pública de contas permanece desabilitada.
 - O Worker aceita somente JWTs EdDSA cuja assinatura seja válida no JWKS do projeto Neon.
-- Além de validar assinatura, emissor, audiência e validade, o Worker confere o identificador imutável do usuário proprietário.
+- O emissor é validado contra a origem HTTPS do Neon Auth (não o caminho completo `/neondb/auth`); a audiência aceita a origem configurada ou o valor vazio emitido pelo serviço, além de validar validade e o identificador imutável do proprietário.
 - As rotas de autenticação são limitadas a envio de OTP, verificação de OTP, obtenção de JWT e encerramento de sessão.
 - O proxy encaminha cookies do Neon Auth em uma sessão same-origin, removendo o atributo Domain do host de autenticação para que o navegador os associe ao domínio do NASH.
 
