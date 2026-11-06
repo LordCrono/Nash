@@ -175,10 +175,12 @@ function sessionToken(request) {
 }
 async function validSession(request, env) {
   const token = sessionToken(request); if (!token || token.length > 128) return false;
-  const stub = await getMemoryStub(env); if (!stub) return false;
-  const response = await stub.fetch("https://nash-memory.internal/auth/session", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ action: "verify", tokenHash: await sha256Hex(token) }) });
-  if (!response.ok) return false;
-  return (await response.json()).valid === true;
+  try {
+    const stub = await getMemoryStub(env); if (!stub) return false;
+    const response = await stub.fetch("https://nash-memory.internal/auth/session", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ action: "verify", tokenHash: await sha256Hex(token) }) });
+    if (!response.ok) return false;
+    return (await response.json()).valid === true;
+  } catch { return false; }
 }
 async function issueOwnerSession(env) {
   const token = b64url(crypto.getRandomValues(new Uint8Array(32)));
@@ -189,8 +191,10 @@ async function issueOwnerSession(env) {
 }
 async function revokeOwnerSession(request, env) {
   const token = sessionToken(request); if (!token) return;
-  const stub = await getMemoryStub(env); if (!stub) return;
-  await stub.fetch("https://nash-memory.internal/auth/session", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ action: "revoke", tokenHash: await sha256Hex(token) }) });
+  try {
+    const stub = await getMemoryStub(env); if (!stub) return;
+    await stub.fetch("https://nash-memory.internal/auth/session", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ action: "revoke", tokenHash: await sha256Hex(token) }) });
+  } catch (error) { console.error("NASH session revocation failed:", String(error?.message || error).slice(0, 160)); }
 }
 async function consumeOwnerOtp(env, otp) {
   const stub = await getMemoryStub(env); if (!stub) return false;
