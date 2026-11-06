@@ -33,10 +33,16 @@
       <form id="login-form" class="login-form">
         <label for="login-email">E-mail de acesso</label>
         <input id="login-email" type="email" value="craftg131@gmail.com" placeholder="seu e-mail cadastrado" autocomplete="email" required maxlength="256">
-        <button type="submit">Enviar link seguro de acesso</button>
+        <button type="submit">Enviar código de acesso</button>
         <p id="login-error" class="login-error" role="status" aria-live="polite"></p>
       </form>
-      <div class="login-recovery description"><p>O NASH usa acesso sem senha: enviaremos um link temporário ao e-mail cadastrado. O link expira em 10 minutos e não permite criar novas contas.</p></div>
+      <form id="otp-form" class="login-form" hidden>
+        <label for="login-otp">Código recebido por e-mail</label>
+        <input id="login-otp" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6,8}" minlength="6" maxlength="8" required placeholder="Digite o código">
+        <button type="submit">Confirmar código e entrar</button>
+        <p id="otp-status" class="login-error" role="status" aria-live="polite"></p>
+      </form>
+      <div class="login-recovery description"><p>Acesso sem senha: o código é temporário, enviado ao e-mail cadastrado e não cria novas contas.</p></div>
     </section>
         <div id="app-content" hidden>
       <nav class="primary-nav" aria-label="Navegação principal do NASH">
