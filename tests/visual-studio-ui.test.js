@@ -27,10 +27,10 @@ test("visual studio runs through the existing authenticated image form", () => {
 });
 
 test("PWA shell refreshes and caches the visual graph module", () => {
-  assert.match(serviceWorker, /nash-shell-v34/);
+  assert.match(serviceWorker, /nash-shell-v35/);
   assert.match(serviceWorker, /\/studio-graph\.js\?v=nash-studio-graph-1/);
   assert.match(html, /style\.css\?v=nash-studio-graph-1/);
-  assert.match(html, /App\.js\?v=nash-studio-graph-1/);
+  assert.match(html, /App\\.js\\?v=nash-studio-graph-2/);
 });
 
 
