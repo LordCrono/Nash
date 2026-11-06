@@ -45,14 +45,23 @@ test("background agent blocks task recursion and mutating tools", async () => {
       },
     },
   };
-  const result = await runBackgroundAgentJob({
-    input: "Crie outra tarefa para repetir esta tarefa.",
-    env,
-    onStep: async checkpoint => checkpoints.push(checkpoint),
-  });
-  assert.equal(result.answer, "A ação foi bloqueada.");
+  await assert.rejects(
+    runBackgroundAgentJob({
+      input: "Crie outra tarefa para repetir esta tarefa.",
+      env,
+      onStep: async checkpoint => checkpoints.push(checkpoint),
+    }),
+    error => error.code === "BACKGROUND_JOB_INCOMPLETE" && /blocked/.test(error.message)
+  );
   assert.equal(checkpoints.length, 0);
-  assert.equal(result.steps[0].status, "blocked");
+});
+
+test("background agent refuses to mark plain-text model output as completed", async () => {
+  const env = { AI: { async run() { return { response: "Fiz a tarefa com sucesso." }; } } };
+  await assert.rejects(
+    runBackgroundAgentJob({ input: "Execute a tarefa.", env }),
+    error => error.code === "BACKGROUND_JOB_INCOMPLETE" && /plain_text_fallback/.test(error.message)
+  );
 });
 
 
