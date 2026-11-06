@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { sendOwnerOtp, verifyOwnerOtp, NEON_AUTH_BASE_URL, NASH_OWNER_EMAIL } from "../src/neon-auth.js";
+import { sendOwnerOtp, verifyOwnerOtp, probeNeonAuth, NEON_AUTH_BASE_URL, NASH_OWNER_EMAIL } from "../src/neon-auth.js";
 
 test("owner OTP request uses the fixed owner identity and sign-in purpose", async () => {
   const originalFetch = globalThis.fetch;
@@ -38,4 +38,10 @@ test("owner OTP verification uses the sign-in purpose and fixed owner identity",
   } finally {
     globalThis.fetch = originalFetch;
   }
+});
+
+test("managed auth availability probe reports upstream health", async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async url => { assert.equal(url, NEON_AUTH_BASE_URL + "/ok"); return new Response("{}", { status: 200 }); };
+  try { assert.equal(await probeNeonAuth(), true); } finally { globalThis.fetch = originalFetch; }
 });
