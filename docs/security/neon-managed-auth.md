@@ -12,25 +12,25 @@
 - Banco: `neondb`.
 - Origem confiável do Preview atual: `https://fix-nash-password-recovery-route-wiring-v2-nash.craftg131.workers.dev`.
 
-O projeto foi provisionado sem configurar variáveis secretas no Worker. A URL pública do endpoint de autenticação está em `src/neon-auth.js`; ela não é uma credencial. Nenhuma senha, token de sessão ou chave de API é armazenada no repositório.
+O projeto foi provisionado sem secrets no Worker. A URL pública do endpoint de autenticação é uma configuração de serviço, não uma credencial. Nenhuma senha, token de sessão ou chave de API está no repositório.
 
 ## Política de acesso
 
 - Email/password está habilitado no provedor, mas novos cadastros estão desabilitados.
-- Magic link está habilitado com validade de 10 minutos e sem cadastro por link.
 - O usuário proprietário `craftg131@gmail.com` foi criado no diretório do Neon Auth.
-- O acesso por código OTP está sendo integrado ao frontend por meio dos endpoints gerenciados `/email-otp/send-verification-otp` e `/sign-in/email-otp`.
-- O domínio do Preview foi adicionado à lista de origens confiáveis.
-- A redefinição de senha revoga sessões anteriores.
+- O envio e a verificação de OTP usam os endpoints gerenciados `/email-otp/send-verification-otp` e `/email-otp/check-verification-otp`, com o propósito `sign-in`.
+- O endereço do proprietário é fixado no servidor; o navegador não escolhe o destinatário.
+- O Preview está na lista de origens confiáveis.
+- A expiração de código é controlada pelo provedor. O NASH também impede reutilização de um mesmo código verificado para criar várias sessões.
 
-## Integração no Worker
+## Sessões do NASH
 
-O Worker expõe o provedor em mesma origem sob `/api/auth/*`. O proxy encaminha cookies de sessão, remove o atributo Domain do cookie do host Neon e mantém `HttpOnly` e `Secure`, para que a sessão fique vinculada ao domínio do app. As rotas protegidas consultam `/get-session` no provedor gerenciado em vez de depender de `NASH_SESSION_SECRET`.
+O NASH emite um token aleatório opaco após o Neon Auth confirmar o OTP. O hash do token é armazenado no Durable Object `NASH_MEMORY`; o cookie `nash_session` é `HttpOnly`, `Secure` e `SameSite=Strict`. As rotas privadas validam o token consultando o Durable Object. O logout revoga o token armazenado. Nenhuma chave de assinatura precisa ser adicionada manualmente ao Worker.
 
 ## Validação pendente
 
-- Publicar o Preview desta branch e validar a rota proxy.
-- Confirmar entrega real do OTP ao endereço proprietário.
+- Publicar o Preview desta branch e validar as rotas de OTP.
+- Confirmar a entrega real do código ao endereço proprietário.
 - Confirmar autenticação com código, persistência da sessão após reload e logout.
 - Confirmar que rotas privadas negam acesso sem sessão.
 - Validar que memória, chats e arquivos existentes continuam acessíveis.
