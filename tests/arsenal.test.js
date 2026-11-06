@@ -12,8 +12,6 @@ test("NASH arsenal always exposes the original 33 numbered capabilities", () => 
 
 test("NASH arsenal reports connected resources without exposing secret values", () => {
   const result = buildNashArsenal({
-    NASH_LOGIN_PASSWORD: "do-not-return-this",
-    NASH_SESSION_SECRET: "session-secret-do-not-return",
     OPENROUTER_API_KEY: "provider-secret-do-not-return",
     AI: { run() {} },
     NASH_MEMORY: { get() {} },
@@ -39,6 +37,12 @@ test("NASH arsenal reports connected resources without exposing secret values", 
   assert.equal(result.capabilities[26].status, "available");
   assert.equal(result.capabilities[32].status, "available");
   assert.equal(JSON.stringify(result).includes("do-not-return"), false);
+});
+
+test("NASH arsenal recognizes Neon Managed Auth without legacy password secrets", () => {
+  const result = buildNashArsenal({ NASH_MEMORY: { get() {} } });
+  assert.equal(result.capabilities[0].status, "available");
+  assert.match(result.capabilities[0].reason, /Neon Managed Auth/);
 });
 
 test("NASH arsenal keeps unsupported capabilities explicit and does not promise unlimited compute", () => {

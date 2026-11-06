@@ -1028,3 +1028,147 @@ button:not(:disabled):hover{border-color:rgba(133,164,255,.65)}
 .backup-panel h3 { margin: 0 0 8px; font-size: 14px; }
 .backup-panel .memory-actions { flex-wrap: wrap; }
 .backup-panel .evolver-button { min-height: 42px; }
+
+
+/* NASH SIMPLE MODE — conversa como tela principal */
+.primary-nav,
+.welcome,
+.home-hub,
+.chat-heading .version,
+.conversation-history-controls,
+#conversation-history-status,
+.quick-prompts,
+.topbar .status,
+.app > footer {
+  display: none !important;
+}
+
+.app {
+  max-width: 820px;
+  padding-top: max(12px, env(safe-area-inset-top));
+  gap: 0;
+}
+
+.topbar {
+  min-height: 52px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.chat {
+  margin-top: 12px;
+  padding: 14px;
+  min-height: min(78dvh, 900px);
+  display: flex;
+  flex-direction: column;
+}
+
+.chat-heading {
+  min-height: 38px;
+  margin-bottom: 8px;
+}
+
+.chat-heading > span {
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.chat-heading-actions {
+  gap: 8px;
+}
+
+.chat-session-shell {
+  margin: 4px 0 10px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
+.chat-session-label {
+  margin-bottom: 5px;
+  font-size: 9px;
+  letter-spacing: .08em;
+}
+
+.chat-session-list {
+  max-height: 66px;
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+
+.messages {
+  flex: 1 1 auto;
+  min-height: 220px;
+  max-height: none;
+  padding: 8px 2px 14px;
+}
+
+.voice-controls {
+  margin: 8px 0 2px;
+  gap: 8px;
+}
+
+.voice-button {
+  flex: 1 1 0;
+  min-width: 0;
+  padding: 9px 10px;
+  font-size: 12px;
+}
+
+.voice-status {
+  min-height: 0;
+  margin: 2px 0 8px;
+  font-size: 10px;
+}
+
+.input-area {
+  margin-top: 4px;
+}
+
+.advanced-tools,
+.creative-tools {
+  margin-top: 10px;
+  border-radius: 10px;
+}
+
+.advanced-tools > summary,
+.creative-tools > summary {
+  padding: 11px 12px;
+  font-size: 12px;
+}
+
+.advanced-intro,
+.creative-tools-intro {
+  display: none;
+}
+
+.logout-button {
+  margin: 8px auto 0;
+  padding: 6px 10px;
+  min-height: 34px;
+  font-size: 10px;
+}
+
+@media (max-width: 600px) {
+  .app { padding-left: 10px; padding-right: 10px; }
+  .chat {
+    min-height: calc(100dvh - 92px);
+    margin-top: 8px;
+    padding: 10px;
+    border-radius: 12px;
+  }
+  .messages { min-height: 180px; }
+  .chat-session-list { max-height: 54px; }
+  .voice-controls { display: grid; grid-template-columns: 1fr 1fr; }
+}
+
+
+/* NASH compact home: keep the conversation as the primary workspace. */
+#app-content > .welcome,
+#app-content > .home-hub {
+  display: none !important;
+}
+
+#app-content > .chat {
+  margin-top: 16px;
+}

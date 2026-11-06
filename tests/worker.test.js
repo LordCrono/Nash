@@ -13,7 +13,7 @@ const env = {
   NASH_SESSION_SECRET: sessionSecret,
   LOGIN_RATE_LIMITER: { async limit() { return { success: true }; } },
   AI: { async run(model, input) {
-    assert.equal(model, "@cf/meta/llama-3.2-3b-instruct");
+    assert.equal(model, "@cf/google/gemma-4-26b-a4b-it");
     assert.equal(input.messages[0].role, "system");
     return { response: "Olá! Estou funcionando." };
   } },
@@ -130,7 +130,7 @@ test("chat rejects cross-origin request", async () => {
 });
 test("chat returns AI response for valid session", async () => {
   const r = await worker.fetch(req("/api/chat", { method: "POST", headers: { origin: "https://nash.example", cookie: await login(), "content-type": "application/json" }, body: JSON.stringify({ messages }) }), env);
-  assert.equal(r.status, 200); assert.deepEqual(await r.json(), { reply: "Olá! Estou funcionando.", model: "@cf/meta/llama-3.2-3b-instruct", provider: "cloudflare", memory: { state: "unavailable", reason: "binding_missing" }, conversationArchive: { state: "unavailable" } });
+  assert.equal(r.status, 200); assert.deepEqual(await r.json(), { reply: "Olá! Estou funcionando.", model: "@cf/google/gemma-4-26b-a4b-it", provider: "cloudflare", memory: { state: "unavailable", reason: "binding_missing" }, conversationArchive: { state: "unavailable" } });
 });
 
 test("chat loads persisted memory and forbids false save confirmations", async () => {
@@ -610,7 +610,7 @@ test("NASH SWARM runs configured agents in parallel and synthesizes their result
     OPENAI_API_KEY: "test-openai-api-key",
     AI: { async run(model, input) {
       calls += 1;
-      assert.equal(model, "@cf/meta/llama-3.2-3b-instruct");
+      assert.equal(model, "@cf/google/gemma-4-26b-a4b-it");
       return { response: calls === 1 ? "Análise independente." : "Síntese coletiva." };
     } },
   };
@@ -1095,7 +1095,7 @@ test("evolver inspection reads a bounded GitHub snapshot and returns a report", 
     NASH_EVOLVER_REF: "feat/nash-chatgpt-mcp",
     NASH_MEMORY: studyMemory,
     AI: { async run(model, input) {
-      assert.equal(model, "@cf/meta/llama-3.2-3b-instruct");
+      assert.equal(model, "@cf/google/gemma-4-26b-a4b-it");
       assert.equal(input.max_tokens, 2200);
       assert.match(input.messages[1].content, /APRENDIZADO_ANTERIOR/);
       assert.match(input.messages[0].content, /NASH STUDY ENGINE/);
@@ -1455,7 +1455,7 @@ test("durable task runner executes an allowed tool and persists the completed re
   let toolResultObserved = false;
   const ai = { async run(model, input) {
     calls += 1;
-    assert.equal(model, "@cf/meta/llama-3.2-3b-instruct");
+    assert.equal(model, "@cf/google/gemma-4-26b-a4b-it");
     assert.equal(input.messages[1].content, "Preparar um roteiro de vídeo curto.");
     if (calls === 1) {
       return { response: JSON.stringify({
@@ -3012,7 +3012,7 @@ test("durable executor rejects busy Workers AI requests and records a quota bloc
   const binding = memoryBinding("", {
     AI: { async run(model, input, options) {
       receivedOptions = options;
-      assert.equal(model, "@cf/meta/llama-3.2-3b-instruct");
+      assert.equal(model, "@cf/google/gemma-4-26b-a4b-it");
       assert.equal(input.messages[1].role, "user");
       throw new Error("Capacity temporarily exceeded");
     } },
@@ -3223,7 +3223,7 @@ test("durable task runner safely resumes an expired job interrupted after tool_s
   let modelCalls = 0;
   const ai = { async run(model, input) {
     modelCalls += 1;
-    assert.equal(model, "@cf/meta/llama-3.2-3b-instruct");
+    assert.equal(model, "@cf/google/gemma-4-26b-a4b-it");
     if (modelCalls === 1) {
       return { response: JSON.stringify({
         action: "tool",
@@ -3269,4 +3269,76 @@ test("durable task runner safely resumes an expired job interrupted after tool_s
   assert.equal(record.jobs[0].result, "Missão retomada com ferramenta segura e resultado validado.");
   assert.equal(record.jobs[0].checkpoint.stage, "completed");
   assert.equal(modelCalls, 2, "the recovered agent must dispatch the safe tool and then finalize");
+});
+
+test("NASH SWARM preserves completed agent output when the synthesis pass hits the Workers AI quota", async () => {
+  let calls = 0;
+  const quotaDuringSynthesis = {
+    ...env,
+    AI: { async run() {
+      calls += 1;
+      if (calls === 1) return { response: "Análise concluída antes da falha de síntese." };
+      throw new Error("4006: you have used up your daily free allocation of 10,000 neurons");
+    } },
+  };
+  const response = await worker.fetch(req("/api/chat", {
+    method: "POST",
+    headers: { origin: "https://nash.example", cookie: await login(quotaDuringSynthesis), "content-type": "application/json" },
+    body: JSON.stringify({ provider: "swarm", agents: ["cloudflare"], messages }),
+  }), quotaDuringSynthesis);
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.equal(body.provider, "swarm");
+  assert.match(body.reply, /Análise concluída antes da falha de síntese/);
+  assert.equal(body.agents[0].status, "completed");
+  assert.equal(body.partial, false);
+  assert.equal(calls, 2);
+});
+
+
+
+test("chat continues to the next authorized fallback when an earlier provider throws a network error", async () => {
+  const fallbackEnv = {
+    ...env,
+    OPENROUTER_API_KEY: "test-openrouter-key",
+    GROQ_API_KEY: "test-groq-key",
+    NASH_ALLOW_GROQ_FALLBACK: "true",
+    AI: { async run() {
+      throw new Error("4006: you have used up your daily free allocation of 10,000 neurons");
+    } },
+  };
+  const cookie = await login(fallbackEnv);
+  const originalFetch = globalThis.fetch;
+  const attempted = [];
+  globalThis.fetch = async (url, init) => {
+    const endpoint = String(url);
+    attempted.push(endpoint);
+    if (endpoint === "https://openrouter.ai/api/v1/chat/completions") {
+      throw new TypeError("simulated network connection reset");
+    }
+    if (endpoint === "https://api.groq.com/openai/v1/chat/completions") {
+      return new Response(JSON.stringify({
+        choices: [{ message: { content: "Groq respondeu após falha de rede do OpenRouter." } }],
+      }), { status: 200, headers: { "content-type": "application/json" } });
+    }
+    throw new Error("Unexpected provider endpoint");
+  };
+  try {
+    const response = await worker.fetch(req("/api/chat", {
+      method: "POST",
+      headers: { origin: "https://nash.example", cookie, "content-type": "application/json" },
+      body: JSON.stringify({ messages, provider: "cloudflare" }),
+    }), fallbackEnv);
+    assert.equal(response.status, 200);
+    const data = await response.json();
+    assert.equal(data.provider, "groq");
+    assert.equal(data.model, "openai/gpt-oss-20b");
+    assert.equal(data.reply, "Groq respondeu após falha de rede do OpenRouter.");
+    assert.deepEqual(attempted, [
+      "https://openrouter.ai/api/v1/chat/completions",
+      "https://api.groq.com/openai/v1/chat/completions",
+    ]);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
 });

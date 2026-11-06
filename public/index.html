@@ -12,7 +12,7 @@
   <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png">
   <meta name="description" content="NASH — inteligência pessoal, criatividade e tecnologia em evolução.">
   <title>NASH — Sua inteligência, sua evolução</title>
-  <link rel="stylesheet" href="./style.css?v=nash-backup-panel-1">
+  <link rel="stylesheet" href="./style.css?v=nash-compact-chat-2">
 </head>
 <body>
   <main class="app">
@@ -29,42 +29,16 @@
       <div class="orb">N</div>
       <p class="eyebrow">NASH CORE · ACESSO PRIVADO</p>
       <h1>Bem-vindo <span>de volta.</span></h1>
-      <p class="description">Entre com sua senha para acessar seu espaço.</p>
+      <p class="description">Entre sem senha. Enviaremos um código de acesso ao e-mail do proprietário.</p>
       <form id="login-form" class="login-form">
-        <label for="login-password">Senha de acesso</label>
-        <input id="login-password" type="password" placeholder="Sua senha" autocomplete="current-password" required maxlength="256">
-        <button type="submit">Entrar</button>
+        <label for="login-email">E-mail de acesso</label>
+        <input id="login-email" type="email" placeholder="Seu e-mail cadastrado" autocomplete="email" required maxlength="256">
+        <button id="login-send-code" type="button">Enviar código de acesso</button>
+        <label for="login-code">Código recebido por e-mail</label>
+        <input id="login-code" type="text" inputmode="numeric" autocomplete="one-time-code" required minlength="6" maxlength="6" pattern="[0-9]{6}" placeholder="6 dígitos">
+        <button type="submit">Entrar no NASH</button>
         <p id="login-error" class="login-error" role="status" aria-live="polite"></p>
       </form>
-      <details class="login-recovery">
-        <summary>Redefinir minha senha pelo app</summary>
-        <div class="description">
-          <form id="password-recovery-form" class="login-form">
-            <label for="recovery-code">Código de recuperação</label>
-            <input id="recovery-code" type="password" autocomplete="off" required maxlength="512">
-            <label for="recovery-password">Nova senha (mínimo 12 caracteres)</label>
-            <input id="recovery-password" type="password" autocomplete="new-password" required minlength="12" maxlength="256">
-            <label for="recovery-confirmation">Repita a nova senha</label>
-            <input id="recovery-confirmation" type="password" autocomplete="new-password" required minlength="12" maxlength="256">
-            <button type="submit">Redefinir senha e entrar</button>
-            <p id="recovery-status" class="login-error" role="status" aria-live="polite"></p>
-          </form>
-          <p>O código é de uso único por versão e nunca deve ser compartilhado. A redefinição não apaga chats, memória ou arquivos.</p>
-          <p><strong>Configuração inicial necessária:</strong> no Cloudflare, adicione o secret <code>NASH_RECOVERY_CODE</code> (mínimo 32 caracteres aleatórios) e a variável <code>NASH_RECOVERY_VERSION</code> com valor <code>1</code>, no ambiente que serve esta URL. Não cole o código neste chat.</p>
-        </div>
-        <div class="description">
-          <p>O acesso do NASH usa uma senha administrativa armazenada como segredo no Cloudflare. Por segurança, o aplicativo não pode enviar uma senha nova por e-mail nem redefini-la sem verificar a identidade do proprietário.</p>
-          <ol>
-            <li>Abra o <a href="https://dash.cloudflare.com/" target="_blank" rel="noopener noreferrer">painel da Cloudflare</a>.</li>
-            <li>Entre em <strong>Workers & Pages</strong> e selecione o Worker e o ambiente (Preview ou produção) que servem esta URL do NASH.</li>
-            <li>Abra <strong>Settings → Variables and Secrets</strong>.</li>
-            <li>Atualize o segredo <code>NASH_LOGIN_PASSWORD</code> com uma nova senha forte de pelo menos 12 caracteres e salve a alteração.</li>
-            <li>Se o painel solicitar, publique a nova versão do Worker. Depois, volte a esta tela e entre com a nova senha.</li>
-          </ol>
-          <p><strong>Seus chats e sua memória não são apagados ao trocar esse segredo.</strong> Não altere <code>NASH_SESSION_SECRET</code> e não envie senhas ou valores de secrets pelo chat.</p>
-          <p>Se você não tiver acesso à conta Cloudflare que administra esse Worker, será necessário recuperar primeiro essa conta pelo suporte oficial da Cloudflare.</p>
-        </div>
-      </details>
     </section>
         <div id="app-content" hidden>
       <nav class="primary-nav" aria-label="Navegação principal do NASH">
@@ -429,6 +403,7 @@
     </div>
     <footer>NASH · SIMPLES DE USAR, PRONTO PARA AJUDAR</footer>
   </main>
-  <script src="./App.js?v=nash-backup-restore-1" defer></script>
+  <script src="./neon-auth.js?v=nash-neon-auth-1" defer></script>
+  <script src="./App.js?v=nash-neon-auth-1" defer></script>
 </body>
 </html>

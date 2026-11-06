@@ -22,8 +22,8 @@ export async function callExternalProvider(provider, messages, env, systemPrompt
     body = { model, instructions: systemPrompt, input: messages, max_output_tokens: 700, store: false };
   } else if (provider === "claude") {
     endpoint = "https://api.anthropic.com/v1/messages";
-    headers.authorization = "Bearer " + env[config.key];
-    headers["anthropic-version"] = "2026-10-21";
+    headers["x-api-key"] = env[config.key];
+    headers["anthropic-version"] = "2023-06-01";
     body = { model, system: systemPrompt, messages, max_tokens: 700 };
   } else if (provider === "deepseek") {
     endpoint = "https://api.deepseek.com/chat/completions";
@@ -48,17 +48,36 @@ export async function callExternalProvider(provider, messages, env, systemPrompt
     };
   }
 
-  const response = await fetch(endpoint, {
-    method: "POST",
-    headers,
-    body: JSON.stringify(body),
-    signal: AbortSignal.timeout(45000),
-  });
+  let response;
+  try {
+    response = await fetch(endpoint, {
+      method: "POST",
+      headers,
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(45000),
+    });
+  } catch (error) {
+    const timedOut = error?.name === "TimeoutError" || error?.name === "AbortError";
+    const status = timedOut ? 504 : 502;
+    console.warn("NASH provider connection failed:", provider, status);
+    return {
+      error: timedOut
+        ? "O provedor demorou demais para responder. Tente novamente ou use outro motor."
+        : "Não foi possível conectar ao provedor selecionado. O NASH pode tentar outro motor autorizado.",
+      status,
+    };
+  }
   if (!response.ok) {
     console.error("NASH provider request failed:", provider, response.status);
     return { error: "O provedor selecionado não conseguiu responder. Verifique a chave, o modelo e os limites da API.", status: [401, 403, 404, 408, 409, 429, 500, 502, 503, 504].includes(response.status) ? response.status : 502 };
   }
-  const data = await response.json();
+  let data;
+  try {
+    data = await response.json();
+  } catch {
+    console.warn("NASH provider returned invalid JSON:", provider);
+    return { error: "O provedor retornou uma resposta inválida. Tente novamente ou use outro motor.", status: 502 };
+  }
   let answer = "";
   let sources = [];
   if (provider === "openai") {
@@ -82,4 +101,25 @@ export async function callExternalProvider(provider, messages, env, systemPrompt
       .slice(0, 8);
   }
   return answer ? { answer, model, ...(sources.length ? { sources } : {}) } : { error: "O provedor não retornou uma resposta de texto válida.", status: 502 };
+}
+
+
+export function extractAssistantText(data) {
+  const candidates = [
+    data?.response,
+    data?.output_text,
+    data?.choices?.[0]?.message?.content,
+    data?.result?.response,
+    ...(Array.isArray(data?.output) ? data.output.flatMap(item => item.content || []) : []),
+  ];
+  for (const candidate of candidates) {
+    if (typeof candidate === "string" && candidate.trim()) return candidate.trim();
+    if (candidate && typeof candidate.text === "string" && ["text", "output_text"].includes(candidate.type) && candidate.text.trim()) return candidate.text.trim();
+    if (Array.isArray(candidate)) {
+      const text = candidate.filter(item => item && (item.type === "text" || item.type === "output_text"))
+        .map(item => typeof item.text === "string" ? item.text : "").join("\n").trim();
+      if (text) return text;
+    }
+  }
+  return "";
 }

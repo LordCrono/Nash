@@ -1,3 +1,5 @@
+import { isNeonAuthConfigured } from "./neon-auth.js";
+
 const has = (env, key) => typeof env?.[key] === "string" && env[key].trim().length > 0;
 const callable = (value, method) => Boolean(value && typeof value[method] === "function");
 
@@ -62,7 +64,7 @@ export function buildNashArsenal(env = {}, computePlan = null) {
   const externalChat = providers.length > 0;
   const multiModel = Number(ai) + providers.length >= 2;
   const states = {
-    "auth.session": [has(env, "NASH_LOGIN_PASSWORD") && has(env, "NASH_SESSION_SECRET") ? "available" : "blocked", "Sessão assinada; exige secrets de login e sessão."],
+    "auth.session": [isNeonAuthConfigured(env) ? "available" : "blocked", "Sessão do proprietário via Neon Managed Auth; exige autenticação Neon e memória persistente."],
     "chat.reply": [ai || externalChat ? "configured_unverified" : "blocked", "Há um motor configurado; disponibilidade, saldo e quota precisam ser confirmados por chamada real."],
     "ai.cloudflare": [ai ? "configured_unverified" : "blocked", "Binding presente; disponibilidade do modelo e quota do Workers AI só são confirmadas por inferência real."],
     "ai.providers": [externalChat ? "configured_unverified" : "blocked", "Chaves presentes não comprovam modelo válido, saldo ou cota disponível."],
