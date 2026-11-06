@@ -606,7 +606,7 @@ export default {
       if (!limit.success) return json({ error: "Muitas tentativas. Aguarde antes de tentar novamente." }, 429);
       const parsed = await readJson(request, 1024); if (parsed.response) return parsed.response;
       const otp = parsed.value?.otp;
-      if (typeof otp !== "string" || !/^\\d{6}$/.test(otp)) return json({ error: "Informe o código de seis dígitos." }, 400);
+      if (typeof otp !== "string" || !/^\d{6}$/.test(otp)) return json({ error: "Informe o código de seis dígitos." }, 400);
       try {
         const checked = await verifyOwnerOtp(url.origin, otp);
         if (!checked.ok || (await checked.json()).success !== true) return json({ error: "Código inválido ou expirado. Solicite outro." }, 401);
