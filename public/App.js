@@ -1,6 +1,6 @@
 document.addEventListener("DOMContentLoaded", () => {
   const byId = id => document.getElementById(id);
-  const loginForm = byId("login-form"), password = byId("login-password"), loginPanel = byId("login-panel");
+  const loginForm = byId("login-form"), loginEmail = byId("login-email"), loginPanel = byId("login-panel");
   const appContent = byId("app-content"), loginError = byId("login-error"), logout = byId("logout-button");
   const form = byId("chat-form"), input = byId("user-input"), messages = byId("messages");
   const notice = document.querySelector(".notice");
@@ -1640,22 +1640,25 @@ document.addEventListener("DOMContentLoaded", () => {
     } catch { showLogin("Não foi possível conectar ao servidor. Tente novamente."); }
   }
   loginForm.addEventListener("submit", async event => {
-    event.preventDefault(); if (!password.value) return;
+    event.preventDefault();
+    const email = (loginEmail?.value || "").trim().toLowerCase();
+    if (!email || !loginEmail?.checkValidity()) return loginEmail?.focus();
     const button = loginForm.querySelector("button[type='submit']");
-    button.disabled = true; loginError.textContent = "Verificando acesso...";
+    button.disabled = true; loginError.textContent = "Enviando link seguro ao e-mail cadastrado...";
     try {
-      const response = await fetch("/api/login", {
+      const response = await fetch("/api/auth/sign-in/magic-link", {
         method: "POST", credentials: "same-origin",
-        headers: { "content-type": "application/json" }, body: JSON.stringify({ password: password.value }),
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ email, callbackURL: window.location.origin + "/" }),
       });
       const data = await response.json();
-      if (!response.ok) { loginError.textContent = data.error || "Não foi possível entrar."; password.select(); return; }
-      showApp();
+      if (!response.ok) { loginError.textContent = data.message || data.error || "Não foi possível enviar o link."; return; }
+      loginError.textContent = "Se o endereço estiver cadastrado, enviaremos um link seguro. Confira sua caixa de entrada e spam.";
     } catch { loginError.textContent = "Falha de conexão. Tente novamente."; }
     finally { button.disabled = false; }
   });
   if (logout) logout.addEventListener("click", async () => {
-    try { await fetch("/api/logout", { method: "POST", credentials: "same-origin" }); }
+    try { await fetch("/api/auth/sign-out", { method: "POST", credentials: "same-origin" }); }
     finally { stopRealtimeVoice(); if (recognition) recognition.stop(); if ("speechSynthesis" in window) window.speechSynthesis.cancel(); history.length = 0; messages.replaceChildren(); if (memoryEditor) memoryEditor.value = ""; memoryReady = false; showLogin("Sessão encerrada."); }
   });
   form.addEventListener("submit", async event => {
