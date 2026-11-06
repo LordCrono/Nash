@@ -3217,3 +3217,56 @@ test("durable queue never marks a task completed after the agent attempted a blo
   assert.match(queue.jobs[0].error, /Execução não comprovada/);
   assert.equal(calls, 2);
 });
+
+
+test("durable task runner safely resumes an expired job interrupted after tool_started", async () => {
+  let modelCalls = 0;
+  const ai = { async run(model, input) {
+    modelCalls += 1;
+    assert.equal(model, "@cf/meta/llama-3.2-3b-instruct");
+    if (modelCalls === 1) {
+      return { response: JSON.stringify({
+        action: "tool",
+        toolId: "core.plan",
+        input: { command: "planejar um roteiro curto" },
+      }) };
+    }
+    assert.ok(input.messages.some(message =>
+      typeof message.content === "string" &&
+      message.content.includes("RESULTADO DA FERRAMENTA core.plan")
+    ));
+    return { response: JSON.stringify({
+      action: "final",
+      answer: "Missão retomada com ferramenta segura e resultado validado.",
+    }) };
+  } };
+  const interruptedJob = {
+    id: "interrupted-after-tool-start",
+    title: "Retomar etapa interrompida",
+    input: "Planejar um roteiro curto.",
+    status: "running",
+    executionId: "old-execution-owner",
+    leaseUntil: Date.now() - 1000,
+    checkpoint: {
+      stage: "tool_started",
+      toolId: "core.plan",
+      status: "running",
+      savedAt: new Date(Date.now() - 2000).toISOString(),
+    },
+    attempts: 0,
+    createdAt: new Date(Date.now() - 5000).toISOString(),
+    updatedAt: new Date(Date.now() - 2000).toISOString(),
+  };
+  const binding = memoryBinding("", { AI: ai }, [interruptedJob]);
+  const taskEnv = { ...env, AI: ai, NASH_MEMORY: binding };
+
+  await binding.alarm();
+
+  const cookie = await login(taskEnv);
+  const response = await worker.fetch(req("/api/jobs", { headers: { cookie } }), taskEnv);
+  const record = await response.json();
+  assert.equal(record.jobs[0].status, "completed");
+  assert.equal(record.jobs[0].result, "Missão retomada com ferramenta segura e resultado validado.");
+  assert.equal(record.jobs[0].checkpoint.stage, "completed");
+  assert.equal(modelCalls, 2, "the recovered agent must dispatch the safe tool and then finalize");
+});
