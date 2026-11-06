@@ -309,7 +309,8 @@ export class NashMemory {
         const attempts = (currentJob.attempts || 0) + 1;
         const safeError = redactSecrets(String(error?.message || error || "Falha desconhecida no executor.")).slice(0, 320);
         const quotaBlocked = /daily free allocation|neurons.*allocation|quota.*exceeded|capacity.*exceeded|reject.*busy|cota diária|no authorized inference fallback|429|rate.?limit/i.test(safeError);
-        const retry = !quotaBlocked && attempts < 3;
+        const incompleteExecution = error?.code === "BACKGROUND_JOB_INCOMPLETE";
+        const retry = !quotaBlocked && !incompleteExecution && attempts < 3;
         const jobs = record.jobs.map(item => item.id === job.id ? {
           ...item,
           status: retry ? "retrying" : "failed",
@@ -317,9 +318,11 @@ export class NashMemory {
           leaseUntil: null,
           error: quotaBlocked
             ? "Bloqueado por cota do provedor ou ausência de motor alternativo: " + safeError
-            : retry
-              ? "Falha temporária no executor: " + safeError
-              : "Executor indisponível após três tentativas: " + safeError,
+            : incompleteExecution
+              ? "Execução não confirmada; tarefa encerrada sem marcar sucesso: " + safeError
+              : retry
+                ? "Falha temporária no executor: " + safeError
+                : "Executor indisponível após três tentativas: " + safeError,
           checkpoint: currentJob.checkpoint?.stage === "result_ready" ? currentJob.checkpoint : { stage: retry ? "retry_scheduled" : "failed", attempts, failedAt: new Date().toISOString() },
           updatedAt: new Date().toISOString(),
         } : item);
