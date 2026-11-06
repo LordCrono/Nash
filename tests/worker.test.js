@@ -59,6 +59,7 @@ function memoryBinding(initialContent = "", doEnv = {}, initialJobs = []) {
 env.NASH_MEMORY = memoryBinding();
 
 let lastSetCookie = "";
+let nextTestOtp = 100000;
 async function withNeonAuthMock(callback) {
   const originalFetch = globalThis.fetch;
   globalThis.fetch = async (input, init) => {
@@ -81,7 +82,7 @@ async function login(loginEnv = env) {
     assert.equal(sent.status, 200);
     const response = await worker.fetch(req("/api/login/verify-code", {
       method: "POST", headers: { origin: "https://nash.example", "content-type": "application/json" },
-      body: JSON.stringify({ otp: "123456" }),
+      body: JSON.stringify({ otp: String(++nextTestOtp) }),
     }), loginEnv);
     assert.equal(response.status, 200);
     lastSetCookie = response.headers.get("set-cookie");
