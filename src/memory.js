@@ -451,7 +451,8 @@ export class NashMemory {
     const isToolRunLease = url.pathname === "/tool-runs/lease";
     const isAutonomy = url.pathname === "/autonomy";
     const isPassword = url.pathname === "/password";
-    if (url.pathname !== "/memory" && !isBackup && !isStudy && !isJobs && !isSchedules && !isNotifications && !isConversation && !isChats && !isGoogleToken && !isToolRuns && !isToolRunLease && !isAutonomy && !isPassword) return json({ error: "Rota interna não encontrada." }, 404);
+    const isRecoveryCode = url.pathname === "/recovery-code";
+    if (url.pathname !== "/memory" && !isBackup && !isStudy && !isJobs && !isSchedules && !isNotifications && !isConversation && !isChats && !isGoogleToken && !isToolRuns && !isToolRunLease && !isAutonomy && !isPassword && !isRecoveryCode) return json({ error: "Rota interna não encontrada." }, 404);
     if (isBackup && !["GET", "POST"].includes(request.method)) return json({ error: "Método não permitido." }, 405);
     if (isStudy && !["GET", "POST", "DELETE"].includes(request.method)) return json({ error: "Método não permitido." }, 405);
     if (isJobs && !["GET", "POST", "PATCH"].includes(request.method)) return json({ error: "Método não permitido." }, 405);
@@ -462,11 +463,61 @@ export class NashMemory {
     if (isAutonomy && !["GET", "POST"].includes(request.method)) return json({ error: "Método não permitido." }, 405);
     if (isChats && !["GET", "PUT", "DELETE"].includes(request.method)) return json({ error: "Método não permitido." }, 405);
     if ((isConversation || isGoogleToken) && !["GET", "POST", "DELETE"].includes(request.method)) return json({ error: "Método não permitido." }, 405);
-    if (!isBackup && !isStudy && !isJobs && !isSchedules && !isNotifications && !isConversation && !isChats && !isGoogleToken && !isToolRuns && !isToolRunLease && !isAutonomy && !isPassword && !["GET", "PUT", "DELETE"].includes(request.method)) {
+    if (!isBackup && !isStudy && !isJobs && !isSchedules && !isNotifications && !isConversation && !isChats && !isGoogleToken && !isToolRuns && !isToolRunLease && !isAutonomy && !isPassword && !isRecoveryCode && !["GET", "PUT", "DELETE"].includes(request.method)) {
       return json({ error: "Método não permitido." }, 405);
     }
 
     try {
+      if (isRecoveryCode) {
+        if (request.method !== "POST") return json({ error: "Método não permitido." }, 405);
+        const raw = await request.text();
+        if (new TextEncoder().encode(raw).byteLength > 4096) return json({ error: "Solicitação acima do limite." }, 413);
+        let body;
+        try { body = JSON.parse(raw); } catch { return json({ error: "JSON inválido." }, 400); }
+        if (body?.action === "clear") {
+          await this.ctx.storage.delete("nash:owner-recovery-code:v1");
+          return json({ cleared: true });
+        }
+        if (body?.action === "issue") {
+          if (typeof body.codeHash !== "string" || !/^[a-f0-9]{64}$/.test(body.codeHash) ||
+              !Number.isSafeInteger(body.expiresAt) || body.expiresAt <= Date.now() ||
+              body.expiresAt > Date.now() + 11 * 60 * 1000) return json({ error: "Código de recuperação inválido." }, 400);
+          await this.ctx.storage.put("nash:owner-recovery-code:v1", { hash: body.codeHash, expiresAt: body.expiresAt, attempts: 0 });
+          return json({ issued: true });
+        }
+        if (body?.action === "consume") {
+          const password = body.password;
+          if (typeof body.codeHash !== "string" || !/^[a-f0-9]{64}$/.test(body.codeHash) ||
+              !password || typeof password.salt !== "string" || !/^[A-Za-z0-9_-]{22}$/.test(password.salt) ||
+              typeof password.hash !== "string" || !/^[A-Za-z0-9_-]{43}$/.test(password.hash) ||
+              !Number.isSafeInteger(password.iterations) || password.iterations < 100000 || password.iterations > 500000 ||
+              typeof password.recoveryVersion !== "string" || !password.recoveryVersion || password.recoveryVersion.length > 80) {
+            return json({ error: "Dados de recuperação inválidos." }, 400);
+          }
+          const outcome = await this.ctx.storage.transaction(async transaction => {
+            const key = "nash:owner-recovery-code:v1";
+            const current = await transaction.get(key);
+            if (!current || current.expiresAt <= Date.now()) { await transaction.delete(key); return { invalid: true }; }
+            if (current.attempts >= 5) { await transaction.delete(key); return { limited: true }; }
+            let difference = 0;
+            for (let i = 0; i < 64; i++) difference |= current.hash.charCodeAt(i) ^ body.codeHash.charCodeAt(i);
+            if (difference !== 0) {
+              const attempts = current.attempts + 1;
+              if (attempts >= 5) await transaction.delete(key);
+              else await transaction.put(key, { ...current, attempts });
+              return { invalid: true, limited: attempts >= 5 };
+            }
+            await transaction.put(PASSWORD_KEY, { salt: password.salt, hash: password.hash, iterations: password.iterations,
+              recoveryVersion: password.recoveryVersion, updatedAt: new Date().toISOString() });
+            await transaction.delete(key);
+            return { saved: true };
+          });
+          if (outcome.limited) return json({ error: "Limite de tentativas atingido." }, 429);
+          if (outcome.invalid) return json({ error: "Código inválido ou expirado." }, 401);
+          return json({ saved: true });
+        }
+        return json({ error: "Ação de recuperação inválida." }, 400);
+      }
       if (isPassword) {
         if (request.method === "GET") return json({ record: await this.ctx.storage.get(PASSWORD_KEY) || null });
         if (request.method !== "POST") return json({ error: "Método não permitido." }, 405);
