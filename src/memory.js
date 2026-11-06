@@ -18,6 +18,7 @@ const TOOL_RUNS_KEY = "nash:tool-runs:v1";
 const TOOL_RUN_LEASES_KEY = "nash:tool-run-leases:v1";
 const MAX_TOOL_RUN_LEASE_MS = 5 * 60 * 1000;
 const AUTONOMY_KEY = "nash:background-evolution:v1";
+const PASSWORD_KEY = "nash:owner-password:v1";
 const AUTONOMY_INTERVAL_MS = 24 * 60 * 60 * 1000;
 const emptyAutonomy = () => ({ enabled: false, intervalMs: AUTONOMY_INTERVAL_MS, version: 0, status: "disabled", nextRunAt: null, lastStartedAt: null, lastCompletedAt: null, lastError: null, lastEvaluation: null });
 const MAX_TOOL_RUNS = 100;
@@ -449,6 +450,7 @@ export class NashMemory {
     const isToolRuns = url.pathname === "/tool-runs";
     const isToolRunLease = url.pathname === "/tool-runs/lease";
     const isAutonomy = url.pathname === "/autonomy";
+    const isPassword = url.pathname === "/password";
     if (url.pathname !== "/memory" && !isBackup && !isStudy && !isJobs && !isSchedules && !isNotifications && !isConversation && !isChats && !isGoogleToken && !isToolRuns && !isToolRunLease && !isAutonomy) return json({ error: "Rota interna não encontrada." }, 404);
     if (isBackup && !["GET", "POST"].includes(request.method)) return json({ error: "Método não permitido." }, 405);
     if (isStudy && !["GET", "POST", "DELETE"].includes(request.method)) return json({ error: "Método não permitido." }, 405);
@@ -460,11 +462,33 @@ export class NashMemory {
     if (isAutonomy && !["GET", "POST"].includes(request.method)) return json({ error: "Método não permitido." }, 405);
     if (isChats && !["GET", "PUT", "DELETE"].includes(request.method)) return json({ error: "Método não permitido." }, 405);
     if ((isConversation || isGoogleToken) && !["GET", "POST", "DELETE"].includes(request.method)) return json({ error: "Método não permitido." }, 405);
-    if (!isBackup && !isStudy && !isJobs && !isSchedules && !isNotifications && !isConversation && !isChats && !isGoogleToken && !isToolRuns && !isToolRunLease && !isAutonomy && !["GET", "PUT", "DELETE"].includes(request.method)) {
+    if (!isBackup && !isStudy && !isJobs && !isSchedules && !isNotifications && !isConversation && !isChats && !isGoogleToken && !isToolRuns && !isToolRunLease && !isAutonomy && !isPassword && !["GET", "PUT", "DELETE"].includes(request.method)) {
       return json({ error: "Método não permitido." }, 405);
     }
 
     try {
+      if (isPassword) {
+        if (request.method === "GET") return json({ record: await this.ctx.storage.get(PASSWORD_KEY) || null });
+        if (request.method !== "POST") return json({ error: "Método não permitido." }, 405);
+        const raw = await request.text();
+        if (new TextEncoder().encode(raw).byteLength > 2048) return json({ error: "Solicitação acima do limite." }, 413);
+        let body;
+        try { body = JSON.parse(raw); } catch { return json({ error: "JSON inválido." }, 400); }
+        if (!body || typeof body.salt !== "string" || !/^[A-Za-z0-9_-]{22}$/.test(body.salt) ||
+            typeof body.hash !== "string" || !/^[A-Za-z0-9_-]{43}$/.test(body.hash) ||
+            !Number.isSafeInteger(body.iterations) || body.iterations < 100000 || body.iterations > 500000 ||
+            typeof body.recoveryVersion !== "string" || !body.recoveryVersion || body.recoveryVersion.length > 80) {
+          return json({ error: "Registro de senha inválido." }, 400);
+        }
+        const outcome = await this.ctx.storage.transaction(async transaction => {
+          const current = await transaction.get(PASSWORD_KEY);
+          if (current?.recoveryVersion === body.recoveryVersion) return { used: true };
+          await transaction.put(PASSWORD_KEY, { salt: body.salt, hash: body.hash, iterations: body.iterations,
+            recoveryVersion: body.recoveryVersion, updatedAt: new Date().toISOString() });
+          return { saved: true };
+        });
+        return outcome.used ? json({ error: "Código de recuperação já utilizado." }, 409) : json({ saved: true });
+      }
       if (isBackup) {
         if (request.method === "GET") {
           const stored = await this.ctx.storage.list();
