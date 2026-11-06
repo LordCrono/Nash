@@ -165,7 +165,7 @@ async function createSession(secret) {
   const payload = expiry + "." + nonce;
   return { token: payload + "." + await sign(payload, secret) };
 }
-async async function validSession(request, secret) {
+async function validSession(request, secret) {
   const authorization = request.headers.get("Authorization") || "";
   const bearer = /^Bearer\s+(.+)$/i.exec(authorization);
   if (bearer && await verifyNeonAccessToken(bearer[1])) return true;
