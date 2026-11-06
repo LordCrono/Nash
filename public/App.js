@@ -1356,16 +1356,41 @@ document.addEventListener("DOMContentLoaded", () => {
     status.textContent = "Recuperando o histórico integral...";
     try {
       const pages = [];
-      let cursor = 0, data = null;
+      let cursor = 0, data = null, expectedVersion = null, expectedMessageCount = null;
       do {
         const response = await fetch("/api/conversations?limit=100&after=" + cursor, { credentials: "same-origin" });
         data = await response.json();
         if (response.status === 401) { showLogin("Sua sessão expirou. Entre novamente."); return; }
         if (!response.ok) throw new Error(data.error || "Não foi possível recuperar o histórico.");
-        conversationVersion = data.version;
-        pages.push(Array.isArray(data.messages) ? data.messages : []);
-        cursor = Number.isSafeInteger(data.nextCursor) ? data.nextCursor : null;
+        if (!Number.isSafeInteger(data.version) || data.version < 0 ||
+            !Number.isSafeInteger(data.messageCount) || data.messageCount < 0 ||
+            !Array.isArray(data.messages) || data.messages.length > 100) {
+          throw new Error("O servidor retornou uma página inválida. O histórico não foi considerado completo.");
+        }
+        if (expectedVersion === null) {
+          expectedVersion = data.version;
+          expectedMessageCount = data.messageCount;
+        } else if (data.version !== expectedVersion || data.messageCount !== expectedMessageCount) {
+          throw new Error("O histórico mudou durante a recuperação. Atualize a lista para carregar uma versão consistente.");
+        }
+        const expectedPageLength = Math.min(100, expectedMessageCount - cursor);
+        if (data.messages.length !== expectedPageLength ||
+            data.messages.some(item => !item || !["user", "assistant"].includes(item.role) ||
+              typeof item.content !== "string" || !item.content.trim())) {
+          throw new Error("Uma página do histórico está incompleta ou inválida. Nenhuma recuperação parcial foi apresentada como completa.");
+        }
+        pages.push(data.messages);
+        const nextCursor = data.nextCursor;
+        if (nextCursor !== null && (!Number.isSafeInteger(nextCursor) ||
+            nextCursor !== cursor + data.messages.length || nextCursor > expectedMessageCount)) {
+          throw new Error("O cursor do histórico é inválido. A recuperação foi interrompida para evitar perda ou repetição de mensagens.");
+        }
+        if (nextCursor === null && cursor + data.messages.length !== expectedMessageCount) {
+          throw new Error("O servidor encerrou a paginação antes de entregar todas as mensagens.");
+        }
+        cursor = nextCursor;
       } while (cursor !== null);
+      conversationVersion = expectedVersion ?? 0;
       const saved = pages.flat();
       if (chatSessions.length) { openChatSession(activeChatId); status.textContent = "Conversas locais recuperadas · " + chatSessions.length + " chat(s)."; return; }
       if (saved.length) {

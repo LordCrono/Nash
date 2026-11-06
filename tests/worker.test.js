@@ -67,6 +67,49 @@ async function login(loginEnv = env) {
   return response.headers.get("set-cookie").split(";")[0];
 }
 
+test("conversation pagination reads metadata and pages inside one storage transaction", async () => {
+  const records = new Map([
+    ["nash:conversation-archive:v1", { messageCount: 2, version: 7, updatedAt: "2026-11-06T00:00:00.000Z" }],
+    ["nash:conversation-archive:v1:page:0", [
+      { role: "user", content: "Primeira mensagem" },
+      { role: "assistant", content: "Segunda mensagem" },
+    ]],
+  ]);
+  let transactionReads = 0;
+  const memory = new NashMemory({
+    storage: {
+      async get() { throw new Error("Conversation snapshot must not read outside a transaction"); },
+      async put() { throw new Error("Unexpected write"); },
+      async delete() { throw new Error("Unexpected delete"); },
+      async list() { return new Map(); },
+      async setAlarm() {},
+      async transaction(callback) {
+        return callback({
+          async get(key) {
+            transactionReads += 1;
+            return structuredClone(records.get(key));
+          },
+          async put() { throw new Error("Unexpected transaction write"); },
+          async delete() { throw new Error("Unexpected transaction delete"); },
+        });
+      },
+    },
+  }, {});
+  const response = await memory.fetch(new Request("https://nash-memory.internal/conversations?limit=100&after=0"));
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), {
+    messages: [
+      { role: "user", content: "Primeira mensagem" },
+      { role: "assistant", content: "Segunda mensagem" },
+    ],
+    version: 7,
+    messageCount: 2,
+    nextCursor: null,
+    updatedAt: "2026-11-06T00:00:00.000Z",
+  });
+  assert.equal(transactionReads, 2);
+});
+
 test("health reports status and missing configuration", async () => {
   const r = await worker.fetch(req("/api/health"), {});
   assert.equal(r.status, 200);
