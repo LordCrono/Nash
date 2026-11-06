@@ -111,7 +111,7 @@ function validateBackupRecordValue(key, value) {
       value.chats.every(item => isPlainRecord(item) && typeof item.id === "string" &&
         /^[a-f0-9-]{16,64}$/i.test(item.id) && typeof item.title === "string" &&
         item.title.length > 0 && item.title.length <= 48 && typeof item.updatedAt === "string" &&
-        Number.isSafeInteger(item.messageCount) && item.messageCount >= 0);
+        (item.messageCount === undefined || (Number.isSafeInteger(item.messageCount) && item.messageCount >= 0)));
   }
   if (/^nash:conversation-archive:v1:page:\d+$/.test(key)) {
     return Array.isArray(value) && value.length > 0 && value.length <= CONVERSATION_PAGE_SIZE &&
@@ -147,7 +147,11 @@ function validateBackupSet(records) {
   if (index) {
     const indexedIds = new Set(index.chats.map(item => item.id));
     if (indexedIds.size !== index.chats.length || chatKeys.length !== indexedIds.size) return false;
-    for (const id of indexedIds) if (!byKey.has(chatRecordKey(id))) return false;
+    for (const metadata of index.chats) {
+      const chat = byKey.get(chatRecordKey(metadata.id));
+      if (!chat || chat.title !== metadata.title || chat.updatedAt !== metadata.updatedAt ||
+          (metadata.messageCount !== undefined && metadata.messageCount !== chat.messages.length)) return false;
+    }
   } else if (chatKeys.length) {
     return false;
   }
