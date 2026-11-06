@@ -1546,6 +1546,55 @@ test("durable task runner resumes from a saved result checkpoint without repeati
   assert.equal(aiCalls, 0);
 });
 
+test("durable task runner fences an expired worker after a newer lease takes ownership", async () => {
+  let calls = 0;
+  let signalFirstStarted;
+  let releaseFirst;
+  const firstStarted = new Promise(resolve => { signalFirstStarted = resolve; });
+  const firstResponse = new Promise(resolve => { releaseFirst = resolve; });
+  const ai = {
+    async run() {
+      calls += 1;
+      if (calls === 1) {
+        signalFirstStarted();
+        return firstResponse;
+      }
+      return { response: JSON.stringify({ action: "final", answer: "Resultado do novo lease." }) };
+    },
+  };
+  const binding = memoryBinding("", { AI: ai });
+  const taskEnv = { ...env, AI: ai, NASH_MEMORY: binding };
+  const cookie = await login(taskEnv);
+  const created = await worker.fetch(req("/api/jobs", {
+    method: "POST",
+    headers: { origin: "https://nash.example", cookie, "content-type": "application/json" },
+    body: JSON.stringify({ expectedVersion: 0, task: { title: "Lease fencing", input: "Produza um resultado curto." } }),
+  }), taskEnv);
+  assert.equal(created.status, 200);
+
+  const oldExecution = binding.alarm();
+  await firstStarted;
+  const stub = binding.get("nash-owner-memory");
+  const beforeTakeover = await (await stub.fetch("https://nash-memory.internal/jobs")).json();
+  const expired = {
+    ...beforeTakeover,
+    jobs: beforeTakeover.jobs.map(job => ({ ...job, leaseUntil: Date.now() - 1 })),
+  };
+  binding.seed("nash:durable-jobs:v1", expired);
+
+  await binding.alarm();
+  const afterNewOwner = await (await stub.fetch("https://nash-memory.internal/jobs")).json();
+  assert.equal(afterNewOwner.jobs[0].status, "completed");
+  assert.equal(afterNewOwner.jobs[0].result, "Resultado do novo lease.");
+
+  releaseFirst({ response: JSON.stringify({ action: "final", answer: "Resultado obsoleto do worker antigo." }) });
+  await oldExecution;
+  const finalRecord = await (await stub.fetch("https://nash-memory.internal/jobs")).json();
+  assert.equal(finalRecord.jobs[0].status, "completed");
+  assert.equal(finalRecord.jobs[0].result, "Resultado do novo lease.");
+  assert.equal(calls, 2);
+});
+
 test("durable task ledger rejects stale writes, invalid client state changes, secrets and anonymous access", async () => {
   const taskEnv = { ...env, NASH_MEMORY: memoryBinding() };
   const anonymous = await worker.fetch(req("/api/jobs"), taskEnv);
