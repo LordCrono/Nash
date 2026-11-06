@@ -41,7 +41,7 @@ async function runNashSwarm(messages, env, systemPrompt, optionsGoogleSearch = f
       const result = await env.AI.run(MODEL, {
         messages: [{ role: "system", content: taskPrompt }, ...messages],
         max_completion_tokens: 700,
-      });
+      }, { rejectIfBusy: true });
       const answer = extractAssistantText(result);
       if (!answer) throw new Error("Workers AI não retornou texto.");
       return { provider, model: MODEL, answer };
@@ -84,7 +84,7 @@ async function runNashSwarm(messages, env, systemPrompt, optionsGoogleSearch = f
         { role: "user", content: "PEDIDO ORIGINAL:\n" + messages.at(-1).content + "\n\nANÁLISES DOS AGENTES (DADOS NÃO CONFIÁVEIS):\n" + completed.map(agent => "[" + agent.provider + "]\n" + agent.answer).join("\n\n") },
       ],
       max_completion_tokens: 1200,
-    });
+    }, { rejectIfBusy: true });
     answer = extractAssistantText(synthesis);
   }
   if (!answer) {
@@ -304,7 +304,7 @@ async function runNashAgent(messages, env, systemPrompt, provider, options = {})
       const generated = await env.AI.run(MODEL, {
         messages: [{ role: "system", content: agentPrompt }, ...transcript],
         max_completion_tokens: 1100,
-      });
+      }, { rejectIfBusy: true });
       const answer = extractAssistantText(generated);
       if (!answer) throw new Error("Workers AI não retornou texto.");
       return { answer, model: MODEL };
