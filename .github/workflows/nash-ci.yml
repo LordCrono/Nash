@@ -18,7 +18,6 @@ on:
       - feat/nash-partial-capabilities-repair
       - feat/nash-audit-catalog-79
       - feat/nash-neon-managed-auth
-      - feat/nash-singularity-execution-v1
       - "nash/evolution/**"
   pull_request:
     branches:
