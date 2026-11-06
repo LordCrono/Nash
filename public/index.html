@@ -12,7 +12,7 @@
   <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png">
   <meta name="description" content="NASH — inteligência pessoal, criatividade e tecnologia em evolução.">
   <title>NASH — Sua inteligência, sua evolução</title>
-  <link rel="stylesheet" href="./style.css?v=nash-backup-panel-1">
+  <link rel="stylesheet" href="./style.css?v=nash-studio-graph-1">
 </head>
 <body>
   <main class="app">
@@ -335,22 +335,73 @@
             </div>
             <span class="evolver-status">FLUX.1 SCHNELL</span>
           </div>
-          <p class="evolver-description">Escreva o que você quer ver ou escolha uma ideia abaixo. O NASH cria a imagem e você pode salvar no seu aparelho. A geração usa a cota de IA da Cloudflare.</p>
-          <form id="image-form" class="task-form">
-            <label class="provider-label" for="image-engine">Motor de geração</label>
-            <select id="image-engine" aria-label="Motor de geração">
-              <option value="auto">Automático · NASH Compute Manager</option>
-              <option value="flux">FLUX.1 schnell · Cloudflare</option>
-              <option value="comfyui">ComfyUI · checkpoint instalado</option>
-            </select>
-            <label class="provider-label" for="image-prompt">O que você gostaria de ver?</label>
-            <textarea id="image-prompt" rows="4" maxlength="2048" placeholder="Ex.: capa de álbum trap gótico, skatista em rua molhada à noite, estética cinematográfica..." required></textarea>
+          <p class="evolver-description">Monte um fluxo visual de Prompt → Motor → Saída. Arraste os nós, reconecte as portas e execute o mesmo backend seguro do NASH. A disponibilidade do motor depende das cotas e integrações conectadas.</p>
+          <form id="image-form" class="task-form studio-form">
+            <div class="studio-workspace">
+              <div class="studio-toolbar">
+                <div><span class="studio-toolbar-kicker">NASH NODE STUDIO</span><strong>Fluxo de imagem</strong><small>3 nós · execução supervisionada</small></div>
+                <div class="studio-toolbar-actions">
+                  <button id="studio-reset" class="studio-tool-button" type="button">↺ Restaurar</button>
+                  <button id="studio-run" class="studio-run-button" type="button">▶ Executar fluxo</button>
+                </div>
+              </div>
+              <p class="studio-canvas-help">Arraste pelo cabeçalho. Para reconectar, toque em uma porta de saída e depois na porta de entrada. Toque em uma linha para removê-la.</p>
+              <div id="studio-canvas-viewport" class="studio-canvas-viewport" tabindex="0" aria-label="Área do workflow visual. Deslize horizontalmente no celular.">
+                <div id="studio-canvas" class="studio-canvas">
+                  <svg id="studio-connections" class="studio-connections" viewBox="0 0 860 420" aria-hidden="true"></svg>
+                  <article class="studio-node studio-node-prompt" data-node-id="prompt" style="left:24px;top:52px">
+                    <header class="studio-node-header" data-drag-handle>
+                      <span class="studio-node-index">01</span><div><strong>Prompt</strong><small>ENTRADA DE TEXTO</small></div><span class="studio-node-grip" aria-hidden="true">⠿</span>
+                    </header>
+                    <div class="studio-node-body">
+                      <label for="image-prompt">Descrição visual</label>
+                      <textarea id="image-prompt" rows="5" maxlength="2048" placeholder="Ex.: capa de álbum hip-hop cinematográfica, skatista em uma cidade neon..." required></textarea>
+                      <small class="studio-node-footnote">Até 2.048 caracteres</small>
+                    </div>
+                    <button class="studio-port studio-port-output" data-node-id="prompt" data-direction="output" type="button" aria-label="Saída do nó Prompt"></button>
+                  </article>
+                  <article class="studio-node studio-node-engine" data-node-id="engine" style="left:320px;top:52px">
+                    <button class="studio-port studio-port-input" data-node-id="engine" data-direction="input" type="button" aria-label="Entrada do nó Motor"></button>
+                    <header class="studio-node-header" data-drag-handle>
+                      <span class="studio-node-index">02</span><div><strong>Motor</strong><small>EXECUÇÃO</small></div><span class="studio-node-grip" aria-hidden="true">⠿</span>
+                    </header>
+                    <div class="studio-node-body">
+                      <label for="image-engine">Executor de imagem</label>
+                      <select id="image-engine" aria-label="Motor de geração">
+                        <option value="auto">Automático · Compute Manager</option>
+                        <option value="flux">FLUX.1 schnell · Cloudflare</option>
+                        <option value="comfyui">ComfyUI · checkpoint instalado</option>
+                      </select>
+                      <div class="studio-engine-note"><span class="studio-engine-dot"></span><span>O NASH verifica a disponibilidade antes de executar.</span></div>
+                    </div>
+                    <button class="studio-port studio-port-output" data-node-id="engine" data-direction="output" type="button" aria-label="Saída do nó Motor"></button>
+                  </article>
+                  <article class="studio-node studio-node-output" data-node-id="output" style="left:616px;top:52px">
+                    <button class="studio-port studio-port-input" data-node-id="output" data-direction="input" type="button" aria-label="Entrada do nó Saída"></button>
+                    <header class="studio-node-header">
+                      <span class="studio-node-index">03</span><div><strong>Saída</strong><small>RESULTADO</small></div><span class="studio-output-mark" aria-hidden="true">◈</span>
+                    </header>
+                    <div class="studio-node-body studio-output-body">
+                      <div class="studio-output-icon" aria-hidden="true">▧</div>
+                      <strong>Imagem gerada</strong>
+                      <p id="studio-output-status" role="status" aria-live="polite">Aguardando execução do fluxo.</p>
+                      <small>Prévia e download aparecem abaixo.</small>
+                    </div>
+                  </article>
+                </div>
+              </div>
+              <div class="studio-workflow-footer">
+                <span id="studio-connection-status" role="status" aria-live="polite">Fluxo conectado · Prompt → Motor → Saída</span>
+                <span>As conexões são salvas neste aparelho; o prompt não é persistido pelo editor.</span>
+              </div>
+            </div>
             <div class="image-examples" aria-label="Ideias para imagens">
               <button type="button" data-image-prompt="Um gatinho astronauta explorando a Lua, desenho alegre e colorido.">🐱 Gatinho no espaço</button>
               <button type="button" data-image-prompt="Um castelo mágico em uma floresta iluminada, ilustração de livro infantil.">🏰 Castelo mágico</button>
               <button type="button" data-image-prompt="Um skatista fazendo uma manobra em uma pista futurista, arte cinematográfica.">🛹 Skate futurista</button>
             </div>
-            <div class="image-examples"><button id="image-copy-prompt" type="button">📋 Copiar prompt para ComfyUI</button> <a href="https://github.com/LordCrono/Nash/blob/integration/nash-iphone-test-v1/colab/NASH_ComfyUI_Colab.ipynb" target="_blank" rel="noopener">Testar Higgsfield no Colab</a> <a href="https://github.com/LordCrono/Nash/blob/integration/nash-iphone-test-v1/docs/HIGGSFIELD_COMFYUI_INTEGRATION.md" target="_blank" rel="noopener">Guia ComfyUI + Higgsfield</a></div><button id="image-generate" class="evolver-button" type="submit">🎨 Criar imagem</button>
+            <div class="image-examples"><button id="image-copy-prompt" type="button">📋 Copiar prompt para ComfyUI</button> <a href="https://github.com/LordCrono/Nash/blob/integration/nash-iphone-test-v1/colab/NASH_ComfyUI_Colab.ipynb" target="_blank" rel="noopener">Testar Higgsfield no Colab</a> <a href="https://github.com/LordCrono/Nash/blob/integration/nash-iphone-test-v1/docs/HIGGSFIELD_COMFYUI_INTEGRATION.md" target="_blank" rel="noopener">Guia ComfyUI + Higgsfield</a></div>
+            <button id="image-generate" class="evolver-button" type="submit">🎨 Criar imagem</button>
           </form>
           <p id="image-status" class="evolver-description" role="status" aria-live="polite">Pronto para criar.</p>
           <figure id="image-result" class="image-result" hidden>
@@ -400,6 +451,6 @@
     </div>
     <footer>NASH · SIMPLES DE USAR, PRONTO PARA AJUDAR</footer>
   </main>
-  <script src="./App.js?v=nash-backup-restore-1" defer></script>
+  <script src="./App.js?v=nash-studio-graph-1" defer></script>
 </body>
 </html>
