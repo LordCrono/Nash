@@ -1161,3 +1161,14 @@ button:not(:disabled):hover{border-color:rgba(133,164,255,.65)}
   .chat-session-list { max-height: 54px; }
   .voice-controls { display: grid; grid-template-columns: 1fr 1fr; }
 }
+
+
+/* NASH compact home: keep the conversation as the primary workspace. */
+#app-content > .welcome,
+#app-content > .home-hub {
+  display: none !important;
+}
+
+#app-content > .chat {
+  margin-top: 16px;
+}
