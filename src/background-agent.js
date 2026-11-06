@@ -98,18 +98,20 @@ export async function runBackgroundAgentJob({ input, env, onStep }) {
   });
   const steps = Array.isArray(loop.steps) ? loop.steps.slice(0, 3) : [];
   const incompleteSteps = steps.filter(step => step.status !== "completed");
-  if (loop.stopped !== "final" || incompleteSteps.length) {
+  const answer = String(loop.answer || "").trim().slice(0, 6000);
+  if (loop.stopped !== "final" || incompleteSteps.length || !answer) {
     const reasons = incompleteSteps.map(step => step.toolId + ": " + step.status).join(", ");
-    const error = new Error(
-      loop.stopped !== "final"
-        ? "O agente não concluiu usando o protocolo estruturado (estado: " + (loop.stopped || "unknown") + ")."
-        : "A tarefa contém etapas sem execução confirmada: " + reasons
-    );
+    const failureReason = loop.stopped !== "final"
+      ? "O agente não concluiu usando o protocolo estruturado (estado: " + (loop.stopped || "unknown") + ")."
+      : incompleteSteps.length
+        ? "A tarefa contém etapas sem execução confirmada: " + reasons
+        : "O agente retornou uma resposta final vazia; não há evidência suficiente para concluir a tarefa.";
+    const error = new Error(failureReason);
     error.code = "BACKGROUND_JOB_INCOMPLETE";
     throw error;
   }
   return {
-    answer: String(loop.answer || "").trim().slice(0, 6000),
+    answer,
     steps,
     stopped: loop.stopped,
   };
