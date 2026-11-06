@@ -2850,6 +2850,21 @@ test("backup restore rejects malformed durable records before changing storage",
   assert.equal(rejected.status, 400);
   const memory = await (await internal("/memory")).json();
   assert.equal(memory.content, "must remain intact");
+
+  const validPagedBackup = structuredClone(original);
+  validPagedBackup.records.push(
+    { key: "nash:conversation-archive:v1", value: { messageCount: 1, version: 1, updatedAt: new Date().toISOString() } },
+    { key: "nash:conversation-archive:v1:page:0", value: [{ role: "user", content: "Página válida" }] },
+  );
+  const validCanonical = JSON.stringify([...validPagedBackup.records].sort((a, b) => a.key.localeCompare(b.key)));
+  const validDigest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(validCanonical));
+  validPagedBackup.checksum = [...new Uint8Array(validDigest)].map(byte => byte.toString(16).padStart(2, "0")).join("");
+  const restored = await internal("/backup", {
+    method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(validPagedBackup),
+  });
+  assert.equal(restored.status, 200, "valid paged conversation backups must remain restorable");
+  const history = await (await internal("/conversation?limit=10")).json();
+  assert.equal(history.messages[0].content, "Página válida");
 });
 
 test("backup HTTP routes require a session, same-origin restore, and preserve current data on integrity failure", async () => {
