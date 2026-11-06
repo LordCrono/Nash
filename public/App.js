@@ -392,21 +392,40 @@ document.addEventListener("DOMContentLoaded", () => {
   let activeChatId = null;
   function readChatSessions() { return []; }
   function persistChatSessions() {}
+  const chatSyncQueues = new Map();
   async function syncChatToServer(chat) {
     if (!chat) return;
-    try {
-      const response = await fetch("/api/chats/" + encodeURIComponent(chat.id), {
+    const snapshot = {
+      ...chat,
+      messages: Array.isArray(chat.messages) ? chat.messages.map(item => ({ ...item })) : [],
+    };
+    const previous = chatSyncQueues.get(snapshot.id) || Promise.resolve();
+    const operation = previous.catch(() => {}).then(async () => {
+      const response = await fetch("/api/chats/" + encodeURIComponent(snapshot.id), {
         method: "PUT", credentials: "same-origin",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify(chat),
+        body: JSON.stringify(snapshot),
       });
-      if (!response.ok && response.status !== 401) {
-        const status = byId("conversation-history-status");
-        if (status) status.textContent = "Sincronização pendente · seus dados locais foram preservados.";
+      if (response.status === 401) {
+        showLogin("Sua sessão expirou. Entre novamente.");
+        return false;
       }
-    } catch {
+      if (!response.ok) {
+        const status = byId("conversation-history-status");
+        if (status) status.textContent = "Sincronização pendente · o servidor recusou a gravação (HTTP " + response.status + ").";
+        return false;
+      }
+      return true;
+    }).catch(() => {
       const status = byId("conversation-history-status");
-      if (status) status.textContent = "Sem conexão com o servidor · conversa preservada neste aparelho.";
+      if (status) status.textContent = "Sem conexão com o servidor · a conversa ainda não foi sincronizada.";
+      return false;
+    });
+    chatSyncQueues.set(snapshot.id, operation);
+    try {
+      await operation;
+    } finally {
+      if (chatSyncQueues.get(snapshot.id) === operation) chatSyncQueues.delete(snapshot.id);
     }
   }
   async function loadSyncedChats() {
