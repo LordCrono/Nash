@@ -45,14 +45,15 @@ test("background agent blocks task recursion and mutating tools", async () => {
       },
     },
   };
-  const result = await runBackgroundAgentJob({
-    input: "Crie outra tarefa para repetir esta tarefa.",
-    env,
-    onStep: async checkpoint => checkpoints.push(checkpoint),
-  });
-  assert.equal(result.answer, "A ação foi bloqueada.");
+  await assert.rejects(
+    runBackgroundAgentJob({
+      input: "Crie outra tarefa para repetir esta tarefa.",
+      env,
+      onStep: async checkpoint => checkpoints.push(checkpoint),
+    }),
+    /NASH_BACKGROUND_EXECUTION_UNVERIFIED.*blocked/
+  );
   assert.equal(checkpoints.length, 0);
-  assert.equal(result.steps[0].status, "blocked");
 });
 
 
@@ -84,4 +85,31 @@ test("background agent continues to an authorized provider after a fallback tran
   } finally {
     globalThis.fetch = originalFetch;
   }
+});
+
+
+test("background agent refuses to complete when an allowed tool fails", async () => {
+  let calls = 0;
+  const env = {
+    AI: {
+      async run() {
+        calls += 1;
+        return {
+          response: calls === 1
+            ? JSON.stringify({ action: "tool", toolId: "compute.inspect", input: {} })
+            : JSON.stringify({ action: "final", answer: "Tudo certo." }),
+        };
+      },
+    },
+  };
+  await assert.rejects(
+    runBackgroundAgentJob({
+      input: "Verifique os executores.",
+      env,
+      onStep: async checkpoint => {
+        if (checkpoint.stage === "tool_finished") throw new Error("Executor indisponível.");
+      },
+    }),
+    /Executor indisponível/
+  );
 });
