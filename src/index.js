@@ -2237,7 +2237,7 @@ export default {
       console.error("NASH AI primary and fallback routes unavailable:", diagnostic);
       return json({ error: dailyQuota
         ? "A cota diária gratuita do Workers AI foi atingida e nenhum provedor alternativo autorizado está disponível. Configure OpenRouter ou habilite um fallback externo." 
-        : "Nenhum motor de IA disponível conseguiu responder. Verifique os provedores conectados e seus limites." }, 503);
+        : "Nenhum motor de IA disponível conseguiu responder. Diagnóstico técnico: " + diagnostic }, 503);
     } catch (error) {
       const diagnostic = redactSecrets(String(error?.message || "Falha desconhecida no provedor de IA")).slice(0, 300);
       console.error("NASH AI request failed:", provider, diagnostic);
