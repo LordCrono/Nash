@@ -37,7 +37,21 @@
         <p id="login-error" class="login-error" role="status" aria-live="polite"></p>
       </form>
       <details class="login-recovery">
-        <summary>Esqueci minha senha</summary>
+        <summary>Redefinir minha senha pelo app</summary>
+        <div class="description">
+          <form id="password-recovery-form" class="login-form">
+            <label for="recovery-code">Código de recuperação</label>
+            <input id="recovery-code" type="password" autocomplete="off" required maxlength="512">
+            <label for="recovery-password">Nova senha (mínimo 12 caracteres)</label>
+            <input id="recovery-password" type="password" autocomplete="new-password" required minlength="12" maxlength="256">
+            <label for="recovery-confirmation">Repita a nova senha</label>
+            <input id="recovery-confirmation" type="password" autocomplete="new-password" required minlength="12" maxlength="256">
+            <button type="submit">Redefinir senha e entrar</button>
+            <p id="recovery-status" class="login-error" role="status" aria-live="polite"></p>
+          </form>
+          <p>O código é de uso único por versão e nunca deve ser compartilhado. A redefinição não apaga chats, memória ou arquivos.</p>
+          <p><strong>Configuração inicial necessária:</strong> no Cloudflare, adicione o secret <code>NASH_RECOVERY_CODE</code> (mínimo 32 caracteres aleatórios) e a variável <code>NASH_RECOVERY_VERSION</code> com valor <code>1</code>, no ambiente que serve esta URL. Não cole o código neste chat.</p>
+        </div>
         <div class="description">
           <p>O acesso do NASH usa uma senha administrativa armazenada como segredo no Cloudflare. Por segurança, o aplicativo não pode enviar uma senha nova por e-mail nem redefini-la sem verificar a identidade do proprietário.</p>
           <ol>
