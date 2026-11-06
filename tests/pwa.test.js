@@ -42,7 +42,7 @@ test("service worker never caches API, MCP, or OAuth traffic", async () => {
   assert.match(sw, /url\.pathname === "\/mcp"/);
   assert.match(sw, /url\.pathname\.startsWith\("\/\.well-known\/"\)/);
   assert.match(sw, /request\.method !== "GET"/);
-  assert.doesNotMatch(sw, /nash-192\.png|nash-512\.png|apple-touch-icon\.png/);
+  for (const asset of ["/icons/nash-192.png", "/icons/nash-512.png", "/icons/apple-touch-icon.png"]) assert.ok(sw.includes(asset), "service worker must cache " + asset);
 });
 
 
@@ -55,12 +55,12 @@ test("PWA shell cache is versioned so a fresh install receives the updated app s
   assert.match(html, /data-chat-prompt/);
   assert.match(html, /image-studio-panel/);
   assert.match(html, /text-size-toggle/);
-  assert.match(sw, /style\\.css\\?v=nash-compact-chat-2/);
-  assert.match(sw, /neon-auth\\.js\\?v=nash-neon-auth-1/);
-  assert.match(sw, /App\\.js\\?v=nash-neon-auth-1/);
-  assert.match(sw, /icons\\/apple-touch-icon\\.png/);
-  assert.match(sw, /icons\\/nash-192\\.png/);
-  assert.match(sw, /icons\\/nash-512\\.png/);
+  assert.ok(sw.includes("/style.css?v=nash-compact-chat-2"));
+  assert.ok(sw.includes("/neon-auth.js?v=nash-neon-auth-1"));
+  assert.ok(sw.includes("/App.js?v=nash-neon-auth-1"));
+  assert.ok(sw.includes("/icons/apple-touch-icon.png"));
+  assert.ok(sw.includes("/icons/nash-192.png"));
+  assert.ok(sw.includes("/icons/nash-512.png"));
 
 });
 
