@@ -341,8 +341,9 @@ test("mission.resume rechecks a pending status step without replaying completed 
   const runId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
   const promptId = "12345678-1234-1234-1234-123456789012";
   let historyReads = 0;
+  let providerFetches = 0;
   globalThis.fetch = async () => {
-    historyReads += 1;
+    providerFetches += 1;
     return new Response("{}", { status: 200, headers: { "content-type": "application/json" } });
   };
   const previous = {
@@ -387,7 +388,8 @@ test("mission.resume rechecks a pending status step without replaying completed 
     assert.equal(result.status, "pending");
     assert.equal(result.output.resumedFromStep, 1);
     assert.equal(buildCalls, 0, "completed step must not be replayed");
-    assert.equal(historyReads, 1);
+    assert.equal(historyReads, 2, "history must be read before and after acquiring the lease");
+    assert.equal(providerFetches, 1, "the pending ComfyUI step should be checked once");
   } finally {
     globalThis.fetch = originalFetch;
   }
