@@ -65,6 +65,12 @@ jobs:
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          NASH_ALLOW_GEMINI_FALLBACK: ${{ vars.NASH_ALLOW_GEMINI_FALLBACK }}
+          NASH_ALLOW_GROQ_FALLBACK: ${{ vars.NASH_ALLOW_GROQ_FALLBACK }}
+          NASH_ALLOW_PAID_FALLBACK: ${{ vars.NASH_ALLOW_PAID_FALLBACK }}
           GITHUB_READ_TOKEN: ${{ secrets.GITHUB_READ_TOKEN }}
           GITHUB_ACTIONS_TOKEN: ${{ secrets.GITHUB_ACTIONS_TOKEN }}
           GITHUB_EVOLUTION_TOKEN: ${{ secrets.GITHUB_EVOLUTION_TOKEN }}
@@ -94,6 +100,12 @@ jobs:
           put_preview_secret OPENAI_API_KEY "$OPENAI_API_KEY"
           put_preview_secret ANTHROPIC_API_KEY "$ANTHROPIC_API_KEY"
           put_preview_secret GEMINI_API_KEY "$GEMINI_API_KEY"
+          put_preview_secret DEEPSEEK_API_KEY "$DEEPSEEK_API_KEY"
+          put_preview_secret GROQ_API_KEY "$GROQ_API_KEY"
+          put_preview_secret OPENROUTER_API_KEY "$OPENROUTER_API_KEY"
+          put_preview_secret NASH_ALLOW_GEMINI_FALLBACK "$NASH_ALLOW_GEMINI_FALLBACK"
+          put_preview_secret NASH_ALLOW_GROQ_FALLBACK "$NASH_ALLOW_GROQ_FALLBACK"
+          put_preview_secret NASH_ALLOW_PAID_FALLBACK "$NASH_ALLOW_PAID_FALLBACK"
           echo "Neon Auth is configured in code; no NASH_LOGIN_PASSWORD or Resend secrets are required."
 
       - name: Smoke test NASH, PWA and owner-only auth boundary
