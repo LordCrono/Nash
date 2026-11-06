@@ -412,9 +412,11 @@ document.addEventListener("DOMContentLoaded", () => {
   async function loadSyncedChats() {
     try {
       const response = await fetch("/api/chats", { credentials: "same-origin", cache: "no-store" });
-      if (!response.ok) return;
+      if (response.status === 401) { showLogin("Sua sessão expirou. Entre novamente."); return false; }
+      if (!response.ok) return false;
       const payload = await response.json();
-      const remoteChats = Array.isArray(payload.chats) ? payload.chats : [];
+      if (!payload || !Array.isArray(payload.chats)) throw new Error("A lista de conversas retornada pelo servidor é inválida.");
+      const remoteChats = payload.chats;
       for (const meta of remoteChats) {
         const local = chatSessions.find(item => item.id === meta.id);
         if (local && String(local.updatedAt) >= String(meta.updatedAt)) {
@@ -443,9 +445,11 @@ document.addEventListener("DOMContentLoaded", () => {
       renderChatSessions();
       const status = byId("conversation-history-status");
       if (status) status.textContent = chatSessions.length + " conversa(s) sincronizada(s) com sua conta.";
+      return true;
     } catch {
       const status = byId("conversation-history-status");
-      if (status) status.textContent = "Sincronização indisponível agora · seus chats locais continuam preservados.";
+      if (status) status.textContent = "Sincronização indisponível agora · o arquivo integral não será importado para evitar sobrescrever conversas.";
+      return false;
     }
   }
   function saveActiveChat() {
@@ -1254,8 +1258,8 @@ document.addEventListener("DOMContentLoaded", () => {
     // Load canonical chat records before falling back to the append-only archive.
     // Running both requests concurrently can import the archive into a new chat
     // and make that synthetic chat look newer than, then overwrite, a saved chat.
-    await loadSyncedChats();
-    if (!chatSessions.length) await loadConversationHistory();
+    const synced = await loadSyncedChats();
+    if (synced && !chatSessions.length) await loadConversationHistory();
   }
   function showApp() {
     loginPanel.hidden = true; appContent.hidden = false; loginError.textContent = ""; input.focus();
