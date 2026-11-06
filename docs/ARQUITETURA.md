@@ -102,8 +102,8 @@ PWA (iPhone / Android / desktop)
 
 | Capacidade | Estado real |
 |---|---|
-| Geração de imagens | Rota FLUX e fallback ComfyUI implementados; testes unitários passam. No Preview de 2026-11-05, a geração real foi bloqueada pela cota diária gratuita da Cloudflare; nenhum arquivo de teste foi produzido nessa execução. |
-| Estúdio em nós | Ainda não implementado; a tela atual é formulário de prompt e seleção de motor. |
+| Geração de imagens | Rota FLUX real e fallback ComfyUI implementados. Um smoke test anterior gerou imagem FLUX; o Preview posterior 41976355289 foi bloqueado pela quota diária. PR draft #68 prepara um adaptador Nano Banana 2 pago, mas não está conectado ao endpoint e não foi executado ao vivo; a chave Gemini não estava presente no Preview verificado. |
+| Estúdio em nós | Protótipo de três nós em PR draft #93; build Cloudflare aprovado, mas o job de testes GitHub não conseguiu alocar runner. Não é um editor ComfyUI completo e ainda não teve Preview de ponta a ponta. |
 | Geração de vídeos | Executor de workflow ComfyUI implementado, mas depende de endpoint, nós e workflow externo configurados. |
 | ComfyUI | Integração server-side e health check implementados; endpoint/token/checkpoint ausentes no Preview verificado. |
 | Google Colab (consumer) | Notebook manual disponível; a API oficial Colab REST/MCP agora permite consultar assinaturas, listar/criar runtimes e executar código. O adaptador NASH ainda não está implementado; uso como backend de UI em plano gratuito permanece bloqueado pela política de não contornar a interface/hospedar serviços. |
@@ -138,9 +138,9 @@ Consulte docs/COMPUTE_MANAGER.md para estado, custos, limites e arquitetura auto
 
 ## Estúdio visual e execução real
 
-- O Estúdio de imagens atual oferece prompt, seleção entre FLUX/ComfyUI/automático, prévia e download. Não existe ainda um canvas de nós com conexões editáveis no estilo ComfyUI.
+- O Estúdio de imagens oferece prompt, seleção entre FLUX/ComfyUI/automático, prévia e download. O PR draft #93 acrescenta um canvas de nós com fluxo Prompt → Motor → Saída, posições editáveis e validação; o canvas ainda não permite criar nós arbitrários nem configurar sampler/CFG/seed. O envio ComfyUI foi corrigido para enviar a aprovação explícita exigida pelo backend e exibir estado terminal de falha.
 - O código do backend monta um workflow txt2img ComfyUI com parâmetros fixos e despacha somente quando endpoint, token, checkpoint e health check estão válidos.
-- A suíte automatizada valida o contrato com provedores simulados. A última execução Preview não gerou imagem porque a alocação diária gratuita de Workers AI estava esgotada; ComfyUI também não estava conectado. Não apresentar o protótipo como geração real disponível até um teste de ponta a ponta retornar um arquivo de imagem válido.
+- A suíte local direcionada validou 8 testes do grafo visual e 4 testes do adaptador Gemini; o build Cloudflare do PR #93 concluiu com sucesso. A suíte completa GitHub Actions não foi executada porque os jobs terminaram antes de receber runner (runner_id=0, sem etapas). A última execução Preview 41976355289 não gerou imagem por quota Cloudflare; ComfyUI não estava conectado. Não apresentar o protótipo como geração disponível neste momento.
 
 ## Colab: decisão de arquitetura
 
