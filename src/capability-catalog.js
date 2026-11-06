@@ -130,6 +130,23 @@ const groups = [
 
 export const NASH_CAPABILITY_CATALOG_VERSION = 2;
 
+export function rankNashWorkItems(items) {
+  if (!Array.isArray(items)) throw new TypeError("items must be an array");
+  return items.map((item, index) => {
+    if (!item || typeof item.id !== "string" || !item.id.trim()) throw new TypeError("stable id required");
+    for (const key of ["impact", "unblocks", "riskReduction", "effort"]) {
+      if (!Number.isFinite(item[key]) || item[key] < 0 || item[key] > 100) throw new RangeError(key + " must be 0..100");
+    }
+    return { ...item, criticalBlocker: item.criticalBlocker === true, _order: index };
+  }).sort((a, b) =>
+    Number(b.criticalBlocker) - Number(a.criticalBlocker) ||
+    b.impact - a.impact || b.unblocks - a.unblocks ||
+    b.riskReduction - a.riskReduction || a.effort - b.effort ||
+    a.id.localeCompare(b.id) || a._order - b._order
+  ).map(({ _order, ...item }) => item);
+}
+
+
 export const NASH_CAPABILITY_CATALOG = groups.flatMap(group =>
   group.capabilities.map(([name, description], index) => ({
     id: group.id + "." + String(index + 1).padStart(2, "0"),
@@ -265,6 +282,17 @@ export function getNashCapabilityCatalog() {
     capabilities,
     policy: {
       statusMeaning: "implemented_awaiting_runtime_validation significa código e testes associados, mas falta validação em runtime; in_development significa cobertura parcial; not_implemented significa que a auditoria confirmou ausência da implementação; needs_audit significa evidência insuficiente.",
+      singularity: {
+        id: "nash-singularity-81",
+        name: "NASH SINGULARITY",
+        role: "função mãe das 80 capacidades",
+        priority: "absolute",
+        law: "Nada é escolhido aleatoriamente; tudo segue prioridade da mais importante para a menos importante.",
+        ordering: ["bloqueio crítico", "impacto", "dependências desbloqueadas", "redução de risco", "menor esforço", "id estável"],
+        executionRules: ["uma missão prioritária por vez", "respeitar pré-requisitos", "não refazer trabalho comprovado sem nova evidência", "exigir resultado verificável", "buscar alternativa segura diante de bloqueio"],
+        methodStack: ["Sem Freio", "Força Delta", "Protocolo Ômega de Convergência"],
+        rankingFunction: "rankNashWorkItems"
+      },
       completionRequires: ["implementation", "execution", "integration", "failureHandling", "verifiedEvidence"],
       forceDelta: {
         centralMethod: true,
@@ -281,5 +309,5 @@ export function buildNashCapabilityPrompt() {
   return "CATÁLOGO OFICIAL NASH (" + catalog.total + " capacidades-alvo; não presumir que estão implementadas):\n" +
     catalog.capabilities.map(item => item.number + ". " + item.name + " [" + item.status + "]" +
       (item.evidence ? " — arquivos auditados: " + (item.evidence.auditedFiles || item.evidence.code || []).join(", ") + " | testes: " + (item.evidence.tests || []).join(", ") + " | " + item.evidence.note : "")).join("\n") +
-    "\nForça Delta é o método central de engenharia direta, reversa e inversa. Antes de afirmar que uma capacidade existe, verifique seu executor e evidência. Status implemented_awaiting_runtime_validation ainda não significa validação em produção.";
+    "\nNASH SINGULARITY (HABILIDADE 81) é a função mãe das 80 capacidades. LEI DA ORDEM: nada é escolhido aleatoriamente; priorize bloqueios críticos, impacto, dependências desbloqueadas, redução de risco, esforço e desempate estável. Força Delta é o método central de engenharia direta, reversa e inversa. Antes de afirmar que uma capacidade existe, verifique seu executor e evidência. Status implemented_awaiting_runtime_validation ainda não significa validação em produção.";
 }
