@@ -3,9 +3,9 @@ const AUTH_PREFIX = "/api/auth";
 
 function rewriteSetCookie(value) {
   return value
-    .replace(/;\\s*Domain=[^;]*/gi, "")
-    .replace(/;\\s*SameSite=[^;]*/gi, "; SameSite=Lax")
-    .replace(/;\\s*Path=[^;]*/gi, "; Path=/");
+    .replace(/;\s*Domain=[^;]*/gi, "")
+    .replace(/;\s*SameSite=[^;]*/gi, "; SameSite=Lax")
+    .replace(/;\s*Path=[^;]*/gi, "; Path=/");
 }
 
 export async function proxyNeonAuth(request, url) {
@@ -17,11 +17,7 @@ export async function proxyNeonAuth(request, url) {
   headers.set("origin", url.origin);
   headers.set("x-forwarded-host", url.host);
   headers.set("x-forwarded-proto", "https");
-  const init = {
-    method: request.method,
-    headers,
-    redirect: "manual",
-  };
+  const init = { method: request.method, headers, redirect: "manual" };
   if (request.method !== "GET" && request.method !== "HEAD") init.body = request.body;
   let upstream;
   try {
@@ -44,11 +40,7 @@ export async function proxyNeonAuth(request, url) {
   responseHeaders.set("cache-control", "no-store");
   responseHeaders.set("x-content-type-options", "nosniff");
   responseHeaders.set("referrer-policy", "no-referrer");
-  return new Response(upstream.body, {
-    status: upstream.status,
-    statusText: upstream.statusText,
-    headers: responseHeaders,
-  });
+  return new Response(upstream.body, { status: upstream.status, statusText: upstream.statusText, headers: responseHeaders });
 }
 
 export async function hasNeonSession(request) {
@@ -57,11 +49,7 @@ export async function hasNeonSession(request) {
   try {
     const response = await fetch(NEON_AUTH_BASE_URL + "/get-session", {
       method: "GET",
-      headers: {
-        cookie,
-        origin: new URL(request.url).origin,
-        accept: "application/json",
-      },
+      headers: { cookie, origin: new URL(request.url).origin, accept: "application/json" },
     });
     if (!response.ok) return false;
     const data = await response.json();
