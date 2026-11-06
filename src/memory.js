@@ -263,35 +263,6 @@ export class NashMemory {
         result = redactSecrets(execution.answer).slice(0, 6000);
         if (!result) throw new Error("O agente de tarefas não retornou um resultado textual válido.");
         await this.ctx.storage.transaction(async transaction => {
-          const record = await transaction.get(JOBS_KEY) || { jobs: [], version: 0, updatedAt: null };
-          const currentJob = record.jobs.find(item => item.id === job.id);
-          if (!currentJob || currentJob.status !== "running") return;
-          const jobs = record.jobs.map(item => item.id === job.id ? {
-            ...item,
-            checkpoint: {
-              stage: "result_ready",
-              result,
-              steps: execution.steps.map(step => ({ toolId: step.toolId, status: step.status })),
-              generatedAt: new Date().toISOString(),
-            },
-            updatedAt: new Date().toISOString(),
-          } : item);
-          await transaction.put(JOBS_KEY, { jobs, version: record.version + 1, updatedAt: new Date().toISOString() });
-        });
-      }
-      await this.ctx.storage.transaction(async transaction => {
-          const record = await transaction.get(JOBS_KEY) || { jobs: [], version: 0, updatedAt: null };
-          const currentJob = record.jobs.find(item => item.id === job.id);
-          if (!currentJob || currentJob.status !== "running") return;
-          const jobs = record.jobs.map(item => item.id === job.id ? {
-            ...item,
-            checkpoint: { stage: "result_ready", result, generatedAt: new Date().toISOString() },
-            updatedAt: new Date().toISOString(),
-          } : item);
-          await transaction.put(JOBS_KEY, { jobs, version: record.version + 1, updatedAt: new Date().toISOString() });
-        });
-      }
-      await this.ctx.storage.transaction(async transaction => {
         const record = await transaction.get(JOBS_KEY) || { jobs: [], version: 0, updatedAt: null };
         const currentJob = record.jobs.find(item => item.id === job.id);
         if (!currentJob || currentJob.status !== "running") return;
