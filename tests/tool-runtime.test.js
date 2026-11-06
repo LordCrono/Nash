@@ -677,3 +677,75 @@ test("mission.run advances when a completed executor returns structured evidence
   assert.equal(result.output.completed, true);
   assert.equal(result.output.steps[0].status, "completed");
 });
+
+
+test("mission.run uses NASH SINGULARITY to order dependencies before executing and checkpointing", async () => {
+  const checkpoints = [];
+  const result = await dispatchTool(
+    {
+      toolId: "mission.run",
+      input: {
+        objective: "Executar uma missão priorizada sem quebrar dependências",
+        steps: [
+          {
+            id: "publish",
+            title: "Preparar entrega final",
+            impact: 5, unlocks: 5, riskReduction: 4, effort: 2,
+            dependsOn: ["inspect"], criticalBlocker: false,
+            toolId: "delta.plan",
+            input: { mode: "direct", objective: "Preparar a entrega após inspeção" },
+          },
+          {
+            id: "inspect",
+            title: "Validar pré-requisito",
+            impact: 2, unlocks: 2, riskReduction: 5, effort: 3,
+            dependsOn: [], criticalBlocker: true,
+            toolId: "core.plan",
+            input: { command: "Validar o pré-requisito da missão" },
+          },
+        ],
+      },
+    },
+    {
+      env: {},
+      buildNashPlan: command => ({ status: "planned", intent: "task", command }),
+      probeComputePlan: async () => ({}),
+      onCheckpoint: async checkpoint => checkpoints.push(checkpoint),
+      createId: () => "12345678-1234-1234-1234-123456789012",
+    },
+  );
+
+  assert.equal(result.status, "completed");
+  assert.equal(result.output.completed, true);
+  assert.deepEqual(result.output.priorityPlan.orderedTasks.map(task => task.id), ["inspect", "publish"]);
+  assert.deepEqual(
+    checkpoints.filter(item => item.stage === "step_started").map(item => item.toolId),
+    ["core.plan", "delta.plan"],
+  );
+  assert.deepEqual(
+    checkpoints.filter(item => item.stage === "step_finished").map(item => item.status),
+    ["completed", "completed"],
+  );
+});
+
+test("mission.run rejects incomplete Singularity metadata and dependency cycles", () => {
+  assert.equal(validateToolRequest({
+    toolId: "mission.run",
+    input: {
+      objective: "invalid",
+      steps: [{ toolId: "core.plan", input: { command: "x" } }],
+    },
+  }).valid, false);
+
+  const cyclic = validateToolRequest({
+    toolId: "mission.run",
+    input: {
+      objective: "cyclic",
+      steps: [
+        { id: "a", title: "A", impact: 1, unlocks: 1, riskReduction: 1, effort: 1, dependsOn: ["b"], criticalBlocker: false, toolId: "core.plan", input: { command: "A" } },
+        { id: "b", title: "B", impact: 1, unlocks: 1, riskReduction: 1, effort: 1, dependsOn: ["a"], criticalBlocker: false, toolId: "core.plan", input: { command: "B" } },
+      ],
+    },
+  });
+  assert.equal(cyclic.valid, false);
+});
