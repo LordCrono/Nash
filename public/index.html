@@ -31,29 +31,12 @@
       <h1>Bem-vindo <span>de volta.</span></h1>
       <p class="description">Entre com sua senha para acessar seu espaço.</p>
       <form id="login-form" class="login-form">
-        <label for="login-password">Senha de acesso</label>
-        <input id="login-password" type="password" placeholder="Sua senha" autocomplete="current-password" required maxlength="256">
-        <button type="submit">Entrar</button>
+        <label for="login-email">E-mail de acesso</label>
+        <input id="login-email" type="email" value="craftg131@gmail.com" placeholder="seu e-mail cadastrado" autocomplete="email" required maxlength="256">
+        <button type="submit">Enviar link seguro de acesso</button>
         <p id="login-error" class="login-error" role="status" aria-live="polite"></p>
       </form>
-      <details class="login-recovery">
-        <summary>Esqueci minha senha</summary>
-        <div class="description">
-          <p>Solicite um código temporário enviado ao e-mail de recuperação cadastrado.</p>
-          <button id="recovery-send-code" type="button">Enviar código por e-mail</button>
-          <form id="password-recovery-form" class="login-form">
-            <label for="recovery-code">Código recebido por e-mail</label>
-            <input id="recovery-code" type="text" inputmode="numeric" autocomplete="one-time-code" required minlength="8" maxlength="8" pattern="[0-9]{8}" placeholder="8 dígitos">
-            <label for="recovery-password">Nova senha (mínimo 12 caracteres)</label>
-            <input id="recovery-password" type="password" autocomplete="new-password" required minlength="12" maxlength="256">
-            <label for="recovery-confirmation">Repita a nova senha</label>
-            <input id="recovery-confirmation" type="password" autocomplete="new-password" required minlength="12" maxlength="256">
-            <button type="submit">Redefinir senha e entrar</button>
-            <p id="recovery-status" class="login-error" role="status" aria-live="polite"></p>
-          </form>
-          <p>O código expira em 10 minutos, permite até 5 tentativas e só pode ser usado uma vez. A redefinição preserva seus chats, memória e arquivos.</p>
-        </div>
-      </details>
+      <div class="login-recovery description"><p>O NASH usa acesso sem senha: enviaremos um link temporário ao e-mail cadastrado. O link expira em 10 minutos e não permite criar novas contas.</p></div>
     </section>
         <div id="app-content" hidden>
       <nav class="primary-nav" aria-label="Navegação principal do NASH">
