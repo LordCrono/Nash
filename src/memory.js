@@ -210,6 +210,8 @@ export class NashMemory {
       return;
     }
     const job = current.jobs[index];
+    // Fence every alarm attempt so an expired worker cannot overwrite a newer lease owner.
+    const executionId = crypto.randomUUID();
     const started = await this.ctx.storage.transaction(async transaction => {
       const record = await transaction.get(JOBS_KEY) || { jobs: [], version: 0, updatedAt: null };
       const currentJob = record.jobs.find(item => item.id === job.id);
@@ -218,6 +220,7 @@ export class NashMemory {
       const jobs = record.jobs.map(item => item.id === job.id ? {
         ...item,
         status: "running",
+        executionId,
         retryAt: null,
         checkpoint: item.checkpoint?.stage === "result_ready" ? item.checkpoint : { stage: "started", resumed: Boolean(item.checkpoint), startedAt: new Date().toISOString() },
         leaseUntil: Date.now() + 120000,
@@ -245,7 +248,9 @@ export class NashMemory {
             await this.ctx.storage.transaction(async transaction => {
               const record = await transaction.get(JOBS_KEY) || { jobs: [], version: 0, updatedAt: null };
               const currentJob = record.jobs.find(item => item.id === job.id);
-              if (!currentJob || currentJob.status !== "running") return;
+              if (!currentJob || currentJob.status !== "running" || currentJob.executionId !== executionId) {
+                throw new Error("NASH_BACKGROUND_LEASE_LOST: execução substituída; checkpoint antigo bloqueado.");
+              }
               const jobs = record.jobs.map(item => item.id === job.id ? {
                 ...item,
                 checkpoint: {
@@ -268,7 +273,9 @@ export class NashMemory {
         await this.ctx.storage.transaction(async transaction => {
           const record = await transaction.get(JOBS_KEY) || { jobs: [], version: 0, updatedAt: null };
           const currentJob = record.jobs.find(item => item.id === job.id);
-          if (!currentJob || currentJob.status !== "running") return;
+          if (!currentJob || currentJob.status !== "running" || currentJob.executionId !== executionId) {
+            throw new Error("NASH_BACKGROUND_LEASE_LOST: execução substituída antes de salvar o resultado.");
+          }
           const jobs = record.jobs.map(item => item.id === job.id ? {
             ...item,
             checkpoint: {
@@ -285,7 +292,7 @@ export class NashMemory {
       await this.ctx.storage.transaction(async transaction => {
         const record = await transaction.get(JOBS_KEY) || { jobs: [], version: 0, updatedAt: null };
         const currentJob = record.jobs.find(item => item.id === job.id);
-        if (!currentJob || currentJob.status !== "running") return;
+        if (!currentJob || currentJob.status !== "running" || currentJob.executionId !== executionId) return;
         const jobs = record.jobs.map(item => item.id === job.id ? {
           ...item,
           status: "completed",
@@ -309,7 +316,7 @@ export class NashMemory {
       const outcome = await this.ctx.storage.transaction(async transaction => {
         const record = await transaction.get(JOBS_KEY) || { jobs: [], version: 0, updatedAt: null };
         const currentJob = record.jobs.find(item => item.id === job.id);
-        if (!currentJob || currentJob.status !== "running") return null;
+        if (!currentJob || currentJob.status !== "running" || currentJob.executionId !== executionId) return null;
         const attempts = (currentJob.attempts || 0) + 1;
         const safeError = redactSecrets(String(error?.message || error || "Falha desconhecida no executor.")).slice(0, 320);
         const quotaBlocked = /daily free allocation|neurons.*allocation|quota.*exceeded|capacity.*exceeded|reject.*busy|cota diária|no authorized inference fallback|429|rate.?limit/i.test(safeError);
