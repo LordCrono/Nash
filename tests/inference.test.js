@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { callExternalProvider, PROVIDER_CONFIG } from "../src/inference.js";
+import { callExternalProvider, extractAssistantText, PROVIDER_CONFIG } from "../src/inference.js";
 
 test("inference registry exposes the configured providers", () => {
   assert.deepEqual(Object.keys(PROVIDER_CONFIG).sort(), ["claude", "deepseek", "gemini", "groq", "openai", "openrouter"]);
@@ -170,4 +170,13 @@ test("DeepSeek and Groq adapters use their OpenAI-compatible endpoints", async (
   } finally {
     globalThis.fetch = originalFetch;
   }
+});
+
+
+test("Workers AI response normalizer accepts legacy and OpenAI-compatible outputs", () => {
+  assert.equal(extractAssistantText({ response: " resposta antiga " }), "resposta antiga");
+  assert.equal(extractAssistantText({ choices: [{ message: { content: "resposta compatível" } }] }), "resposta compatível");
+  assert.equal(extractAssistantText({ output_text: "resposta Gemini" }), "resposta Gemini");
+  assert.equal(extractAssistantText({ choices: [{ message: { content: [{ type: "text", text: "bloco 1" }, { type: "text", text: "bloco 2" }] } }] }), "bloco 1\\nbloco 2");
+  assert.equal(extractAssistantText({ choices: [] }), "");
 });
