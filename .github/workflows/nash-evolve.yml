@@ -47,6 +47,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           ref: ${{ inputs.base_ref || github.ref_name }}
+          token: ${{ secrets.GITHUB_EVOLUTION_TOKEN || github.token }}
           persist-credentials: true
 
       - name: Set up Node.js
@@ -170,7 +171,8 @@ jobs:
 
       - name: Create isolated branch and draft pull request
         env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ secrets.GITHUB_EVOLUTION_TOKEN || github.token }}
+          NASH_HAS_EVOLUTION_TOKEN: ${{ secrets.GITHUB_EVOLUTION_TOKEN != '' }}
           BASE_REF: ${{ inputs.base_ref || github.ref_name }}
           RUN_ID: ${{ github.run_id }}
         run: |
@@ -185,7 +187,14 @@ jobs:
           git switch -c "$BRANCH"
           git add -- public/style.css public/App.js public/index.html README.md docs/ARQUITETURA.md docs/PLANO_DE_EVOLUCAO.md
           git commit -m "NASH EVOLVER: supervised improvement"
-          git push origin "$BRANCH"
+          if ! git push origin "$BRANCH"; then
+            if [ "$NASH_HAS_EVOLUTION_TOKEN" = "true" ]; then
+              echo "::error::GITHUB_EVOLUTION_TOKEN não conseguiu publicar a branch. Confira Contents: Read and write no escopo deste repositório."
+            else
+              echo "::error::A branch não pôde ser publicada. Verifique Contents: write no GITHUB_TOKEN ou configure GITHUB_EVOLUTION_TOKEN com Contents: Read and write."
+            fi
+            exit 1
+          fi
           {
             echo "## NASH EVOLVER"
             echo
@@ -196,4 +205,11 @@ jobs:
             echo "- Alterações isoladas em branch própria; nenhum merge ou deploy foi realizado."
             echo "- Revisão e aprovação humana continuam obrigatórias."
           } > /tmp/nash-pr-body.md
-          gh pr create --draft --base "$BASE_REF" --head "$BRANCH" --title "[NASH EVOLVER] Supervised improvement" --body-file /tmp/nash-pr-body.md
+          if ! gh pr create --draft --base "$BASE_REF" --head "$BRANCH" --title "[NASH EVOLVER] Supervised improvement" --body-file /tmp/nash-pr-body.md; then
+            if [ "$NASH_HAS_EVOLUTION_TOKEN" = "true" ]; then
+              echo "::error::O token dedicado não conseguiu criar o PR. Ele precisa de Pull requests: Read and write e Contents: Read and write neste repositório."
+            else
+              echo "::error::O GITHUB_TOKEN foi bloqueado pela configuração do repositório. Ação mínima: habilitar Settings > Actions > General > Workflow permissions > Allow GitHub Actions to create and approve pull requests, ou configurar o secret GITHUB_EVOLUTION_TOKEN com permissões de repositório Contents: Read and write e Pull requests: Read and write."
+            fi
+            exit 1
+          fi
