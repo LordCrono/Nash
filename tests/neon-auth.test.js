@@ -9,6 +9,7 @@ import {
 } from "../src/neon-auth.js";
 
 const origin = "https://nash-preview.example";
+const testEnv = { NASH_MEMORY: {}, LOGIN_RATE_LIMITER: { limit: async () => ({ success: true }) } };
 
 function base64url(value) {
   return Buffer.from(value).toString("base64url");
@@ -25,6 +26,16 @@ async function createSignedToken(keyPair, payload, kid = "nash-test-key") {
   );
   return signingInput + "." + Buffer.from(signature).toString("base64url");
 }
+
+test("Neon OTP proxy fails closed when the rate limiter is missing", async () => {
+  const request = new Request(origin + "/api/auth/email-otp/send-verification-otp", {
+    method: "POST",
+    headers: { origin, "content-type": "application/json" },
+    body: JSON.stringify({ email: NASH_OWNER_EMAIL, type: "sign-in" }),
+  });
+  const response = await proxyNeonAuth(request, new URL(request.url), { NASH_MEMORY: {} });
+  assert.equal(response.status, 503);
+});
 
 test("Neon OTP proxy only sends sign-in codes to the registered NASH owner", async () => {
   const originalFetch = globalThis.fetch;
@@ -44,7 +55,7 @@ test("Neon OTP proxy only sends sign-in codes to the registered NASH owner", asy
       headers: { origin, "content-type": "application/json" },
       body: JSON.stringify({ email: NASH_OWNER_EMAIL, type: "sign-in" }),
     });
-    const response = await proxyNeonAuth(request, new URL(request.url), { NASH_MEMORY: {} });
+    const response = await proxyNeonAuth(request, new URL(request.url), testEnv);
     assert.equal(response.status, 200);
     assert.equal(called, true);
   } finally {
