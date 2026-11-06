@@ -48,17 +48,36 @@ export async function callExternalProvider(provider, messages, env, systemPrompt
     };
   }
 
-  const response = await fetch(endpoint, {
-    method: "POST",
-    headers,
-    body: JSON.stringify(body),
-    signal: AbortSignal.timeout(45000),
-  });
+  let response;
+  try {
+    response = await fetch(endpoint, {
+      method: "POST",
+      headers,
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(45000),
+    });
+  } catch (error) {
+    const timedOut = error?.name === "TimeoutError" || error?.name === "AbortError";
+    const status = timedOut ? 504 : 502;
+    console.warn("NASH provider connection failed:", provider, status);
+    return {
+      error: timedOut
+        ? "O provedor demorou demais para responder. Tente novamente ou use outro motor."
+        : "Não foi possível conectar ao provedor selecionado. O NASH pode tentar outro motor autorizado.",
+      status,
+    };
+  }
   if (!response.ok) {
     console.error("NASH provider request failed:", provider, response.status);
     return { error: "O provedor selecionado não conseguiu responder. Verifique a chave, o modelo e os limites da API.", status: [401, 403, 404, 408, 409, 429, 500, 502, 503, 504].includes(response.status) ? response.status : 502 };
   }
-  const data = await response.json();
+  let data;
+  try {
+    data = await response.json();
+  } catch {
+    console.warn("NASH provider returned invalid JSON:", provider);
+    return { error: "O provedor retornou uma resposta inválida. Tente novamente ou use outro motor.", status: 502 };
+  }
   let answer = "";
   let sources = [];
   if (provider === "openai") {
