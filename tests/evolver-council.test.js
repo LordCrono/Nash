@@ -140,8 +140,8 @@ test("evolution council retries malformed provider output with Workers AI JSON m
     const result = await proposeFromSnapshot({
       DEEPSEEK_API_KEY: "test-deepseek-key",
       AI: {
-        async run(model, options) {
-          aiCall = { model, options };
+        async run(model, options, runOptions) {
+          aiCall = { model, options, runOptions };
           return { response: JSON.stringify(proposal) };
         },
       },
@@ -151,8 +151,10 @@ test("evolution council retries malformed provider output with Workers AI JSON m
     assert.equal(result.error, undefined);
     assert.equal(result.provider, "cloudflare-workers-ai-json");
     assert.equal(result.proposal.files[0].path, "docs/ARQUITETURA.md");
-    assert.equal(aiCall.model, "@cf/meta/llama-3.3-70b-instruct-fp8-fast");
-    assert.deepEqual(aiCall.options.response_format, { type: "json_object" });
+    assert.equal(aiCall.model, "@cf/google/gemma-4-26b-a4b-it");
+    assert.equal(aiCall.options.max_completion_tokens, 4500);
+    assert.equal(aiCall.options.response_format, undefined);
+    assert.equal(aiCall.runOptions.rejectIfBusy, true);
   } finally {
     globalThis.fetch = originalFetch;
   }
