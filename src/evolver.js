@@ -332,7 +332,7 @@ async function generateStructuredWorkersProposal(env, goal, snapshot, system, ma
     temperature: 0.1,
     chat_template_kwargs: { enable_thinking: false },
   }, { rejectIfBusy: true });
-  const response = extractAssistantText(result);
+  const response = extractWorkersAiText(result);
   if (!response) throw new Error("Workers AI não retornou texto para a proposta.");
   return { response, provider: "cloudflare-workers-ai-json", model: EVOLUTION_JSON_MODEL, reviewers: [] };
 }
