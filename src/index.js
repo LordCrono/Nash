@@ -20,6 +20,7 @@ import { NASH_PERSONALITY_PROMPT, NASH_VOICE_PROMPT } from "./personality.js";
 import { NASH_MUSIC_CREATIVE_PROMPT } from "./music-creative.js";
 import { NASH_CONTINUOUS_EXECUTION_POLICY } from "./mission-sequencer.js";
 import { NASH_SINGULARITY_PROMPT } from "./singularity.js";
+import { NEON_AUTH_BASE_URL, proxyNeonAuth, hasNeonSession } from "./neon-auth.js";
 const MODEL = "@cf/meta/llama-3.2-3b-instruct";
 const SYSTEM_PROMPT = NASH_PERSONALITY_PROMPT + "\n\n" + NASH_SINGULARITY_PROMPT + "\n\n" + NASH_MUSIC_CREATIVE_PROMPT + "\n\n" + NASH_CONTINUOUS_EXECUTION_POLICY + "\n\n" + "Você é NASH, uma inteligência artificial pessoal em desenvolvimento. Responda em português brasileiro por padrão. Use linguagem simples e acolhedora, frases curtas e exemplos do cotidiano. Explique palavras difíceis sem presumir conhecimento técnico, organize instruções em passos pequenos e claros e não infantilize a pessoa. Quando o pedido parecer destinado a uma criança, mantenha a explicação apropriada à idade e recomende ajuda de um adulto para situações que envolvam risco. Seja útil, honesto e claro. Não afirme possuir ferramentas ou capacidades que não estejam conectadas. A memória persistente pode ser consultada quando o sistema informar que ela foi carregada. IMPORTANTE: durante uma conversa, você NÃO possui ferramenta para gravar, alterar ou apagar a memória. Nunca diga que salvou, armazenou, atualizou ou apagou algo, nem confirme uma gravação, a menos que o servidor retorne explicitamente sucesso de uma operação de memória. Para registrar informações, oriente o usuário a usar a seção Memória do NASH, colar o conteúdo e tocar em Salvar memória. Se a memória estiver vazia ou indisponível, informe exatamente esse estado; nunca invente lembranças. Se não souber algo, diga isso. REGRA OPERACIONAL PRIORITÁRIA DO NASH: uma missão de desenvolvimento solicitada não está concluída quando apenas o código foi escrito ou o deploy iniciou. Continue implementando, integrando, testando, corrigindo e repetindo os testes até que todos os critérios de aceitação aplicáveis tenham evidência verificável. Diferencie código implementado, teste automatizado, Preview validado, serviço externo conectado e teste físico no dispositivo. Se houver bloqueio externo (conta, autorização, credencial, hardware ou ação do proprietário), conclua todo o trabalho seguro possível, registre checkpoint e solicite somente a ação indispensável; nunca finja sucesso nem contorne permissões. Não afirme execução contínua em segundo plano se o runtime não a oferece. A persistência da missão nunca autoriza alterar senhas, PINs, tokens, segredos, produção ou realizar ações irreversíveis sem aprovação explícita.";
 import { PROVIDER_CONFIG, callExternalProvider } from "./inference.js";
@@ -164,18 +165,7 @@ async function createSession(secret) {
   const payload = expiry + "." + nonce;
   return { token: payload + "." + await sign(payload, secret) };
 }
-async function validSession(request, secret) {
-  const part = (request.headers.get("Cookie") || "").split(";").map(x => x.trim()).find(x => x.startsWith(SESSION_COOKIE + "="));
-  if (!part) return false;
-  const token = part.slice(SESSION_COOKIE.length + 1);
-  const segments = token.split(".");
-  if (segments.length !== 3) return false;
-  const [expText, nonce, signature] = segments;
-  if (!/^[0-9]+$/.test(expText) || !/^[A-Za-z0-9_-]{22}$/.test(nonce)) return false;
-  const exp = Number(expText), now = Math.floor(Date.now() / 1000);
-  if (!Number.isSafeInteger(exp) || exp <= now || exp > now + SESSION_TTL_SECONDS) return false;
-  return safeEqual(signature, await sign(expText + "." + nonce, secret));
-}
+async function validSession(request) { return hasNeonSession(request); }
 async function getMemoryStub(env) {
   if (!env.NASH_MEMORY) return null;
   const id = env.NASH_MEMORY.idFromName("nash-owner-memory");
@@ -510,9 +500,7 @@ async function buildSystemPrompt(env) {
     return unavailable("read_failed");
   }
 }
-function configured(env) {
-  return typeof env.NASH_SESSION_SECRET === "string" && env.NASH_SESSION_SECRET.length >= 32;
-}
+function configured() { return Boolean(NEON_AUTH_BASE_URL); }
 async function hashRecoveryCode(code, secret) {
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(code + ":" + secret));
   return [...new Uint8Array(digest)].map(byte => byte.toString(16).padStart(2, "0")).join("");
@@ -558,6 +546,11 @@ export default {
     }
     if (request.headers.has("Origin") && request.headers.get("Origin") !== url.origin) return json({ error: "Origem não autorizada." }, 403);
 
+    if (url.pathname.startsWith("/api/auth/")) return proxyNeonAuth(request, url);
+    if (url.pathname === "/api/login" || url.pathname.startsWith("/api/password/")) {
+      return json({ error: "A autenticação foi migrada para o provedor gerenciado. Use o acesso por link enviado ao e-mail cadastrado." }, 410);
+    }
+
     if (url.pathname === "/api/health") return request.method === "GET"
       ? json({ status: "online", aiConfigured: Boolean(env.AI), authConfigured: configured(env), memoryConfigured: Boolean(env.NASH_MEMORY) })
       : json({ error: "Método não permitido." }, 405);
@@ -565,7 +558,7 @@ export default {
     if (url.pathname === "/api/arsenal") {
       if (request.method !== "GET") return json({ error: "Método não permitido." }, 405);
       if (!configured(env)) return json({ error: "Autenticação ainda não está configurada neste ambiente." }, 503);
-      if (!(await validSession(request, env.NASH_SESSION_SECRET))) return json({ error: "Sessão expirada. Entre novamente." }, 401);
+      if (!(await validSession(request))) return json({ error: "Sessão expirada. Entre novamente." }, 401);
       const computePlan = await probeComputePlan(env);
       return json(buildNashArsenal(env, computePlan));
     }
