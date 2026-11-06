@@ -10,6 +10,7 @@ test("login page exposes owner-managed password recovery guidance", () => {
   assert.match(loginPage, /NASH_LOGIN_PASSWORD/);
   assert.match(loginPage, /NASH_SESSION_SECRET/);
   assert.match(loginPage, /Seus chats e sua memória não são apagados/);
+  assert.match(loginPage, /ambiente \(Preview ou produção\)/);
 });
 
 test("recovery documentation explains the verified-owner requirement", () => {
