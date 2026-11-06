@@ -647,3 +647,33 @@ test("missions reject paid or externally metered media execution without a human
     assert.equal(result.valid, true, toolId);
   }
 });
+
+
+test("mission.run refuses to advance when a completed executor returns empty evidence", async () => {
+  const checkpoints = [];
+  const result = await dispatchTool(
+    { toolId: "mission.run", input: { steps: [{ toolId: "compute.inspect", input: {} }] } },
+    {
+      env: {},
+      buildNashPlan: () => ({ plan: "ready" }),
+      probeComputePlan: async () => ({}),
+      onCheckpoint: async checkpoint => checkpoints.push(checkpoint),
+    },
+  );
+  assert.equal(result.status, "failed");
+  assert.equal(result.output.completed, false);
+  assert.equal(result.output.steps[0].status, "failed");
+  assert.equal(result.output.steps[0].error.code, "MISSION_EVIDENCE_MISSING");
+  assert.equal(checkpoints.at(-1).status, "failed");
+  assert.equal(checkpoints.at(-1).result, null);
+});
+
+test("mission.run advances when a completed executor returns structured evidence", async () => {
+  const result = await dispatchTool(
+    { toolId: "mission.run", input: { steps: [{ toolId: "compute.inspect", input: {} }] } },
+    { env: {}, buildNashPlan: () => ({}), probeComputePlan: async () => ({ plan: "ready" }) },
+  );
+  assert.equal(result.status, "completed");
+  assert.equal(result.output.completed, true);
+  assert.equal(result.output.steps[0].status, "completed");
+});
