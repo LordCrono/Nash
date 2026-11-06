@@ -97,7 +97,7 @@ export function extractAssistantText(data) {
     if (typeof candidate === "string" && candidate.trim()) return candidate.trim();
     if (Array.isArray(candidate)) {
       const text = candidate.filter(item => item && (item.type === "text" || item.type === "output_text"))
-        .map(item => typeof item.text === "string" ? item.text : "").join("\\n").trim();
+        .map(item => typeof item.text === "string" ? item.text : "").join("\n").trim();
       if (text) return text;
     }
   }
