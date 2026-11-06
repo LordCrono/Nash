@@ -32,6 +32,23 @@ function resolveMissionReferences(value, results) {
   return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, resolveMissionReferences(item, results)]));
 }
 
+const SINGULARITY_STEP_KEYS = Object.freeze(["id", "title", "impact", "unlocks", "riskReduction", "effort", "dependsOn", "criticalBlocker"]);
+
+function orderMissionSteps(steps, objective) {
+  if (!objective) return { steps, priorityPlan: null };
+  const priorityPlan = buildSingularityPlan({
+    objective,
+    tasks: steps.map(step => Object.fromEntries(
+      SINGULARITY_STEP_KEYS.filter(key => Object.prototype.hasOwnProperty.call(step, key)).map(key => [key, step[key]]),
+    )),
+  });
+  if (priorityPlan.status === "invalid") throw new Error(priorityPlan.error || "Prioridades ou dependências inválidas.");
+  const byId = new Map(steps.map(step => [step.id, step]));
+  const orderedSteps = priorityPlan.orderedTasks.map(task => byId.get(task.id));
+  if (orderedSteps.some(step => !step)) throw new Error("A ordem priorizada não corresponde às etapas originais.");
+  return { steps: orderedSteps, priorityPlan };
+}
+
 
 export function validateToolRequest(value) {
   if (!isRecord(value) || typeof value.toolId !== "string" ||
@@ -345,17 +362,9 @@ export async function dispatchTool(request, { env, buildNashPlan, probeComputePl
         output = { job: updated.jobs.find(item => item.id === job.id), version: updated.version };
       }
     } else if (validation.toolId === "mission.run") {
-      let priorityPlan = null;
-      let missionSteps = validation.input.steps;
-      if (validation.input.objective) {
-        const priorityKeys = ["id", "title", "impact", "unlocks", "riskReduction", "effort", "dependsOn", "criticalBlocker"];
-        priorityPlan = buildSingularityPlan({
-          objective: validation.input.objective,
-          tasks: missionSteps.map(step => Object.fromEntries(priorityKeys.filter(key => Object.prototype.hasOwnProperty.call(step, key)).map(key => [key, step[key]]))),
-        });
-        const byId = new Map(missionSteps.map(step => [step.id, step]));
-        missionSteps = priorityPlan.orderedTasks.map(task => byId.get(task.id));
-      }
+      const orderedMission = orderMissionSteps(validation.input.steps, validation.input.objective);
+      const priorityPlan = orderedMission.priorityPlan;
+      const missionSteps = orderedMission.steps;
       const results = Array.isArray(resumeState?.results) ? [...resumeState.results] : [];
       const completedSteps = new Set(results
         .filter(item => item?.status === "completed" && hasMissionEvidence(item.output))
@@ -466,6 +475,8 @@ export async function dispatchTool(request, { env, buildNashPlan, probeComputePl
       const stateRecord = latestContinuation || requestedRun;
       const originalSteps = rootRun.input?.steps;
       if (!Array.isArray(originalSteps) || !isMissionStepCountValid(originalSteps.length)) throw new Error("O registro original não contém uma missão recuperável.");
+      const orderedMission = orderMissionSteps(originalSteps, rootRun.input?.objective);
+      const missionSteps = orderedMission.steps;
       const latestCheckpointByStep = new Map();
       for (const record of [rootRun, ...continuationRuns]) {
         for (const checkpoint of record.checkpoints || []) {
@@ -475,7 +486,7 @@ export async function dispatchTool(request, { env, buildNashPlan, probeComputePl
       const completed = new Set(Array.from(latestCheckpointByStep.values())
         .filter(item => item.stage === "step_finished" && item.status === "completed" && hasMissionEvidence(item.result))
         .map(item => item.stepIndex));
-      const nextIndex = originalSteps.findIndex((step, index) => !completed.has(index));
+      const nextIndex = missionSteps.findIndex((step, index) => !completed.has(index));
       if (nextIndex < 0) {
         output = { completed: true, parentRunId: rootRun.runId, resumedFromStep: originalSteps.length, message: "Todas as etapas já estavam concluídas." };
       } else {
@@ -487,7 +498,7 @@ export async function dispatchTool(request, { env, buildNashPlan, probeComputePl
             restoredResults[item.stepIndex] = { stepIndex: item.stepIndex, runId: item.runId || null, status: "completed", output: item.result ?? null, error: null };
           }
         }
-        const resumeSteps = originalSteps.map(step => ({ ...step, input: { ...(step.input || {}) } }));
+        const resumeSteps = missionSteps.map(step => ({ ...step, input: { ...(step.input || {}) } }));
         const pendingCheckpoint = latestCheckpointByStep.get(nextIndex);
         const pendingToolId = resumeSteps[nextIndex]?.toolId;
         const generationTools = new Set(["image.generate", "comfyui.generate", "video.submit"]);
@@ -527,7 +538,10 @@ export async function dispatchTool(request, { env, buildNashPlan, probeComputePl
             await onCheckpoint({ ...checkpointToPersist, stepIndex: checkpoint.stepIndex, totalSteps: originalSteps.length });
           }
         };
-        const resumed = await dispatchTool({ toolId: "mission.run", input: { steps: resumeSteps } }, {
+        const resumed = await dispatchTool({ toolId: "mission.run", input: {
+          ...(rootRun.input?.objective ? { objective: rootRun.input.objective } : {}),
+          steps: resumeSteps,
+        } }, {
           env, buildNashPlan, probeComputePlan, createId, resumeState: { results: restoredResults },
           onCheckpoint: persistResumedCheckpoint,
         });
