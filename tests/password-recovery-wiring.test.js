@@ -2,36 +2,42 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
-const memory = await readFile(new URL("../src/memory.js", import.meta.url), "utf8");
 const worker = await readFile(new URL("../src/index.js", import.meta.url), "utf8");
+const auth = await readFile(new URL("../src/neon-auth.js", import.meta.url), "utf8");
 const html = await readFile(new URL("../public/index.html", import.meta.url), "utf8");
-const recoveryClient = await readFile(new URL("../public/password-recovery.js", import.meta.url), "utf8");
+const authClient = await readFile(new URL("../public/neon-auth.js", import.meta.url), "utf8");
+const app = await readFile(new URL("../public/App.js", import.meta.url), "utf8");
 
-test("owner recovery code is stored in a private Durable Object key with transactional single use", () => {
-  assert.match(memory, /!isRecoveryCode\s*&&\s*!\["GET", "PUT", "DELETE"\]/);
-  assert.match(memory, /nash:owner-recovery-code:v1/);
-  assert.match(memory, /transaction\.put\(PASSWORD_KEY/);
-  assert.match(memory, /attempts >= 5/);
+test("NASH login uses owner email OTP and does not expose the legacy password form", () => {
+  assert.match(html, /id="login-email"/);
+  assert.match(html, /id="login-code"/);
+  assert.match(html, /id="login-send-code"/);
+  assert.match(html, /neon-auth\.js/);
+  assert.doesNotMatch(html, /id="login-password"/);
+  assert.doesNotMatch(html, /password-recovery\.js/);
+  assert.match(authClient, /email-otp\/send-verification-otp/);
+  assert.match(authClient, /sign-in\/email-otp/);
+  assert.match(app, /window\.nashAuth\.sendCode/);
+  assert.match(app, /window\.nashAuth\.verifyCode/);
 });
 
-test("login page exposes email-code request and password reset controls", () => {
-  assert.match(html, /id="password-recovery-form"/);
-  assert.match(html, /id="recovery-send-code"/);
-  assert.match(html, /password-recovery\.js/);
-  assert.doesNotMatch(html, /NASH_RECOVERY_CODE/);
-  assert.match(recoveryClient, /fetch\("\/api\/password\/recovery\/request"/);
-  assert.match(recoveryClient, /fetch\("\/api\/password\/recover"/);
+test("Worker proxies only owner-scoped Neon Auth OTP, token and sign-out routes", () => {
+  assert.match(worker, /url\.pathname\.startsWith\("\/api\/auth\/"\)/);
+  assert.match(worker, /proxyNeonAuth\(request, url, env\)/);
+  assert.match(auth, /NASH_OWNER_EMAIL/);
+  assert.match(auth, /NASH_OWNER_AUTH_USER_ID/);
+  assert.match(auth, /email\.trim\(\)\.toLowerCase\(\) !== NASH_OWNER_EMAIL/);
+  assert.match(auth, /\/email-otp\/send-verification-otp/);
+  assert.match(auth, /\/sign-in\/email-otp/);
+  assert.match(auth, /\/token/);
+  assert.match(auth, /\/sign-out/);
 });
 
-test("email recovery endpoint requires same-origin, rate limit, owner email and mail API configuration", () => {
-  const requestRoute = worker.slice(worker.indexOf('if (url.pathname === "/api/password/recovery/request")'), worker.indexOf('if (url.pathname === "/api/password/recover")'));
-  const resetRoute = worker.slice(worker.indexOf('if (url.pathname === "/api/password/recover")'), worker.indexOf('if (url.pathname === "/api/login")'));
-  assert.ok(requestRoute.length > 0 && resetRoute.length > 0);
-  assert.match(requestRoute, /sameOrigin\(request, url\)/);
-  assert.match(requestRoute, /LOGIN_RATE_LIMITER/);
-  assert.match(requestRoute, /RESEND_API_KEY/);
-  assert.match(requestRoute, /NASH_OWNER_EMAIL/);
-  assert.match(requestRoute, /api\.resend\.com\/emails/);
-  assert.match(resetRoute, /emailCode/);
-  assert.match(resetRoute, /sameOrigin\(request, url\)/);
+test("protected Worker routes accept only verified owner JWTs or explicitly configured legacy sessions", () => {
+  assert.match(worker, /verifyNeonAccessToken\(bearer\[1\]\)/);
+  assert.match(auth, /payload\.sub !== NASH_OWNER_AUTH_USER_ID/);
+  assert.match(auth, /payload\.iss !== NEON_AUTH_BASE_URL/);
+  assert.match(auth, /crypto\.subtle\.verify/);
+  assert.match(auth, /Ed25519/);
+  assert.match(worker, /function legacyConfigured\(env\)/);
 });
