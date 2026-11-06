@@ -110,3 +110,10 @@ test("chat synchronization serializes writes and restores remote chats before ar
   assert.match(app, /Number\\.isFinite\\(Date\\.parse\\(remote\\.updatedAt\\)\\)/);
   assert.doesNotMatch(app, /seus dados locais foram preservados|seus chats locais continuam preservados/);
 });
+
+
+test("NASH core prompt includes the continuous execution and evidence policy", async () => {
+  const workerSource = await readFile(resolve(root, "src/index.js"), "utf8");
+  assert.match(workerSource, /NASH_CONTINUOUS_EXECUTION_POLICY/);
+  assert.match(workerSource, /NASH_MUSIC_CREATIVE_PROMPT/);
+});
