@@ -16,3 +16,10 @@ export async function verifyOwnerOtp(origin, otp) {
     body: JSON.stringify({ email: NASH_OWNER_EMAIL, type: "sign-in", otp }),
   });
 }
+
+export async function probeNeonAuth() {
+  try {
+    const response = await fetch(NEON_AUTH_BASE_URL + "/ok", { method: "GET", headers: { accept: "application/json" } });
+    return response.ok;
+  } catch { return false; }
+}
