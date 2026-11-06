@@ -96,9 +96,24 @@ export async function runBackgroundAgentJob({ input, env, onStep }) {
     maxSteps: 3,
     availableTools: BACKGROUND_TOOL_ALLOWLIST,
   });
-  return {
-    answer: String(loop.answer || "").trim().slice(0, 6000),
-    steps: Array.isArray(loop.steps) ? loop.steps.slice(0, 3) : [],
-    stopped: loop.stopped || "unknown",
-  };
+  const steps = Array.isArray(loop.steps) ? loop.steps.slice(0, 3) : [];
+  const incompleteStep = steps.find(step => step?.status !== "completed");
+  if (incompleteStep) {
+    throw new Error(
+      "NASH_BACKGROUND_EXECUTION_UNVERIFIED: ferramenta " +
+      String(incompleteStep.toolId || "desconhecida") + " terminou como " +
+      String(incompleteStep.status || "sem status") +
+      "; a tarefa não pode ser marcada como concluída."
+    );
+  }
+  if (loop.stopped !== "final") {
+    throw new Error(
+      "NASH_BACKGROUND_EXECUTION_UNVERIFIED: o agente parou em " +
+      String(loop.stopped || "estado desconhecido") +
+      " sem uma decisão final válida."
+    );
+  }
+  const answer = String(loop.answer || "").trim().slice(0, 6000);
+  if (!answer) throw new Error("NASH_BACKGROUND_EXECUTION_UNVERIFIED: resultado final vazio.");
+  return { answer, steps, stopped: loop.stopped };
 }
