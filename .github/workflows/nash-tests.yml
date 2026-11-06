@@ -18,6 +18,7 @@ on:
       - feat/nash-console-inspired-dashboard
       - feat/nash-multichat-provider-resilience
       - feat/nash-33-capability-arsenal
+      - feat/nash-neon-managed-auth
 
 permissions:
   contents: read
