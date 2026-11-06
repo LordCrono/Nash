@@ -1250,12 +1250,18 @@ document.addEventListener("DOMContentLoaded", () => {
     });
   });
 
+  async function hydrateConversationHistory() {
+    // Load canonical chat records before falling back to the append-only archive.
+    // Running both requests concurrently can import the archive into a new chat
+    // and make that synthetic chat look newer than, then overwrite, a saved chat.
+    await loadSyncedChats();
+    if (!chatSessions.length) await loadConversationHistory();
+  }
   function showApp() {
     loginPanel.hidden = true; appContent.hidden = false; loginError.textContent = ""; input.focus();
     chatSessions = readChatSessions();
     renderChatSessions();
-    void loadSyncedChats();
-    loadConversationHistory();
+    void hydrateConversationHistory();
     loadAssetLibrary();
     loadGoogleStatus();
     void loadNotifications();
