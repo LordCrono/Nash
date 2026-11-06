@@ -32,8 +32,10 @@ test("evolution council uses DeepSeek to propose and OpenAI to independently rev
     const result = await proposeFromSnapshot({
       DEEPSEEK_API_KEY: "test-deepseek-key",
       OPENAI_API_KEY: "test-openai-key",
+      NASH_ALLOW_PAID_FALLBACK: "true",
       NASH_DEEPSEEK_MODEL: "deepseek-test",
       NASH_OPENAI_MODEL: "gpt-test",
+      NASH_ALLOW_PAID_FALLBACK: "true",
     }, "Melhorar acessibilidade por teclado", [
       { path: "public/style.css", content: "body { color: #111; }" },
     ]);
@@ -54,8 +56,11 @@ test("evolution council falls back to Workers AI when no external provider is co
   let called = false;
   const result = await proposeFromSnapshot({
     AI: {
-      async run() {
+      async run(model, options, runOptions) {
         called = true;
+        assert.equal(model, "@cf/google/gemma-4-26b-a4b-it");
+        assert.equal(options.max_completion_tokens, 4500);
+        assert.equal(runOptions.rejectIfBusy, true);
         return { response: JSON.stringify({
           title: "Documentar interface",
           summary: "Pequena melhoria de documentação.",
@@ -139,9 +144,10 @@ test("evolution council retries malformed provider output with Workers AI JSON m
     };
     const result = await proposeFromSnapshot({
       DEEPSEEK_API_KEY: "test-deepseek-key",
+      NASH_ALLOW_PAID_FALLBACK: "true",
       AI: {
-        async run(model, options) {
-          aiCall = { model, options };
+        async run(model, options, runOptions) {
+          aiCall = { model, options, runOptions };
           return { response: JSON.stringify(proposal) };
         },
       },
@@ -151,8 +157,101 @@ test("evolution council retries malformed provider output with Workers AI JSON m
     assert.equal(result.error, undefined);
     assert.equal(result.provider, "cloudflare-workers-ai-json");
     assert.equal(result.proposal.files[0].path, "docs/ARQUITETURA.md");
-    assert.equal(aiCall.model, "@cf/meta/llama-3.3-70b-instruct-fp8-fast");
-    assert.deepEqual(aiCall.options.response_format, { type: "json_object" });
+    assert.equal(aiCall.model, "@cf/google/gemma-4-26b-a4b-it");
+    assert.equal(aiCall.options.max_completion_tokens, 4500);
+    assert.equal(aiCall.options.response_format, undefined);
+    assert.equal(aiCall.runOptions.rejectIfBusy, true);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+
+test("evolution prefers the free OpenRouter route and never spends paid provider keys without opt-in", async () => {
+  const originalFetch = globalThis.fetch;
+  const proposal = {
+    title: "Documentar uma melhoria",
+    summary: "Proposta simples pela rota gratuita.",
+    files: [{ path: "README.md", reason: "Registrar a melhoria.", content: "# NASH\\n\\nProjeto em evolução.\\n" }],
+  };
+  const calls = [];
+  try {
+    globalThis.fetch = async (url) => {
+      calls.push(String(url));
+      if (String(url).includes("openrouter.ai")) {
+        return new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify(proposal) } }] }), {
+          status: 200, headers: { "content-type": "application/json" },
+        });
+      }
+      throw new Error("Paid provider must not be called without explicit opt-in");
+    };
+    const result = await proposeFromSnapshot({
+      OPENROUTER_API_KEY: "test-openrouter-key",
+      DEEPSEEK_API_KEY: "test-deepseek-key",
+      OPENAI_API_KEY: "test-openai-key",
+    }, "Documentar melhoria", [{ path: "README.md", content: "# NASH" }]);
+    assert.equal(result.error, undefined);
+    assert.equal(result.provider, "openrouter");
+    assert.deepEqual(calls, ["https://openrouter.ai/api/v1/chat/completions"]);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("Claude evolution adapter uses x-api-key and the documented Anthropic version", async () => {
+  const originalFetch = globalThis.fetch;
+  const proposal = {
+    title: "Ajustar documentação",
+    summary: "Proposta do Claude.",
+    files: [{ path: "README.md", reason: "Melhorar a documentação.", content: "# NASH\\n" }],
+  };
+  let captured;
+  try {
+    globalThis.fetch = async (url, options) => {
+      captured = { url: String(url), headers: options.headers, body: JSON.parse(options.body) };
+      return new Response(JSON.stringify({ content: [{ type: "text", text: JSON.stringify(proposal) }] }), {
+        status: 200, headers: { "content-type": "application/json" },
+      });
+    };
+    const result = await proposeFromSnapshot({
+      ANTHROPIC_API_KEY: "test-anthropic-key",
+      NASH_ALLOW_PAID_FALLBACK: "true",
+    }, "Ajustar documentação", [{ path: "README.md", content: "# NASH" }]);
+    assert.equal(result.error, undefined);
+    assert.equal(result.provider, "claude");
+    assert.equal(captured.url, "https://api.anthropic.com/v1/messages");
+    assert.equal(captured.headers["x-api-key"], "test-anthropic-key");
+    assert.equal(captured.headers["anthropic-version"], "2023-06-01");
+    assert.equal(captured.headers.authorization, undefined);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("Groq evolution fallback requires explicit enablement and uses its current token field", async () => {
+  const originalFetch = globalThis.fetch;
+  const proposal = {
+    title: "Ajustar documentação",
+    summary: "Proposta do Groq.",
+    files: [{ path: "README.md", reason: "Melhorar a documentação.", content: "# NASH\\n" }],
+  };
+  let captured;
+  try {
+    globalThis.fetch = async (url, options) => {
+      captured = { url: String(url), body: JSON.parse(options.body) };
+      return new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify(proposal) } }] }), {
+        status: 200, headers: { "content-type": "application/json" },
+      });
+    };
+    const result = await proposeFromSnapshot({
+      GROQ_API_KEY: "test-groq-key",
+      NASH_ALLOW_GROQ_FALLBACK: "true",
+    }, "Ajustar documentação", [{ path: "README.md", content: "# NASH" }]);
+    assert.equal(result.error, undefined);
+    assert.equal(result.provider, "groq");
+    assert.equal(captured.url, "https://api.groq.com/openai/v1/chat/completions");
+    assert.equal(captured.body.model, "openai/gpt-oss-20b");
+    assert.equal(captured.body.max_completion_tokens, 4500);
   } finally {
     globalThis.fetch = originalFetch;
   }
