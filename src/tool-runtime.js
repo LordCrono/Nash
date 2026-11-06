@@ -206,7 +206,8 @@ export async function dispatchTool(request, { env, buildNashPlan, probeComputePl
     if (validation.toolId === "singularity.plan") {
       output = buildSingularityPlan(validation.input);
       if (output.status === "invalid") throw new Error(output.error || "Não foi possível priorizar a missão.");
-    }\n    else if (validation.toolId === "core.plan") output = buildNashPlan(validation.input.command, env);
+    }
+    else if (validation.toolId === "core.plan") output = buildNashPlan(validation.input.command, env);
     else if (validation.toolId === "delta.plan") output = buildForceDeltaPlan(validation.input);
     else if (validation.toolId === "delta.audit") {
       const audit = await inspectRepository(env, validation.input.focus);
