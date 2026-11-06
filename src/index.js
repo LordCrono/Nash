@@ -822,7 +822,7 @@ export default {
           const name = normalizeAssetName(url.searchParams.get("name"));
           if (!mimeType || !name) return json({ error: "Informe um nome e um tipo de arquivo permitido." }, 400);
           const lengthHeader = request.headers.get("content-length");
-          if (lengthHeader !== null && (!/^\\d+$/.test(lengthHeader) || Number(lengthHeader) > ASSET_LIMIT_BYTES)) {
+          if (lengthHeader !== null && (!/^\d+$/.test(lengthHeader) || Number(lengthHeader) > ASSET_LIMIT_BYTES)) {
             return json({ error: "Arquivo acima do limite de 25 MB ou tamanho inválido." }, 413);
           }
           const body = await readAssetBytes(request);
@@ -1271,7 +1271,7 @@ export default {
       if (!sameOrigin(request, url)) return json({ error: "Origem não autorizada." }, 403);
       if (!configured(env) || !env.NASH_MEMORY || !env.LOGIN_RATE_LIMITER ||
           typeof env.RESEND_API_KEY !== "string" || !env.RESEND_API_KEY ||
-          typeof env.NASH_OWNER_EMAIL !== "string" || !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(env.NASH_OWNER_EMAIL) ||
+          typeof env.NASH_OWNER_EMAIL !== "string" || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(env.NASH_OWNER_EMAIL) ||
           typeof env.NASH_FROM_EMAIL !== "string" || !env.NASH_FROM_EMAIL.includes("@")) {
         return json({ error: "O envio de recuperação por e-mail ainda não foi configurado no servidor." }, 503);
       }
@@ -1317,7 +1317,7 @@ export default {
       if (!limit.success) return json({ error: "Muitas tentativas. Aguarde um minuto e tente novamente." }, 429);
       const parsed = await readJson(request, 4096); if (parsed.response) return parsed.response;
       const { emailCode, password: newPassword, confirmation } = parsed.value || {};
-      if (typeof emailCode !== "string" || !/^\\d{8}$/.test(emailCode) ||
+      if (typeof emailCode !== "string" || !/^\d{8}$/.test(emailCode) ||
           typeof newPassword !== "string" || newPassword.length < 12 || newPassword.length > 256 ||
           newPassword !== confirmation) return json({ error: "Informe o código de 8 dígitos e uma nova senha com pelo menos 12 caracteres, repetida corretamente." }, 400);
       const codeHash = await hashRecoveryCode(emailCode, env.NASH_SESSION_SECRET);
