@@ -1450,11 +1450,24 @@ test("capabilities endpoint rejects cross-origin and unsupported methods", async
 });
 
 
-test("durable task runner executes queued tasks and persists completed results", async () => {
+test("durable task runner executes an allowed tool and persists the completed result", async () => {
+  let calls = 0;
+  let toolResultObserved = false;
   const ai = { async run(model, input) {
+    calls += 1;
     assert.equal(model, "@cf/meta/llama-3.2-3b-instruct");
     assert.equal(input.messages[1].content, "Preparar um roteiro de vídeo curto.");
-    return { response: "Roteiro produzido pelo executor do NASH." };
+    if (calls === 1) {
+      return { response: JSON.stringify({
+        action: "tool",
+        toolId: "core.plan",
+        input: { command: "planejar roteiro de vídeo curto" },
+      }) };
+    }
+    toolResultObserved = input.messages.some(item =>
+      typeof item.content === "string" && item.content.includes("RESULTADO DA FERRAMENTA core.plan")
+    );
+    return { response: JSON.stringify({ action: "final", answer: "Roteiro produzido pelo executor do NASH." }) };
   } };
   const binding = memoryBinding("", { AI: ai });
   const taskEnv = { ...env, AI: ai, NASH_MEMORY: binding };
@@ -1480,6 +1493,8 @@ test("durable task runner executes queued tasks and persists completed results",
   assert.equal(recovered.jobs[0].status, "completed");
   assert.equal(recovered.jobs[0].result, "Roteiro produzido pelo executor do NASH.");
   assert.equal(recovered.jobs[0].checkpoint.stage, "completed");
+  assert.equal(calls, 2);
+  assert.equal(toolResultObserved, true, "the model must receive the dispatched tool result before finalizing");
 });
 
 test("durable task runner exposes quota exhaustion without wasting retries", async () => {
