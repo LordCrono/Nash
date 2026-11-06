@@ -10,6 +10,7 @@ import { inspectRepository, proposeRepositoryChange, proposeFromSnapshot, applyR
 import { verifyGitHubActionsToken } from "./github-oidc.js";
 import { dispatchPreviewDeployment } from "./control-plane.js";
 import { classifyFailure, buildRecoveryMission } from "./recovery.js";
+import { isNeonAuthConfigured, proxyNeonAuth, verifyNeonAccessToken } from "./neon-auth.js";
 import { NashMemory } from "./memory.js";
 import { handleMcp } from "./mcp.js";
 import { mcpResourceMetadata } from "./mcp-auth.js";
@@ -164,7 +165,11 @@ async function createSession(secret) {
   const payload = expiry + "." + nonce;
   return { token: payload + "." + await sign(payload, secret) };
 }
-async function validSession(request, secret) {
+async async function validSession(request, secret) {
+  const authorization = request.headers.get("Authorization") || "";
+  const bearer = /^Bearer\\s+(.+)$/i.exec(authorization);
+  if (bearer && await verifyNeonAccessToken(bearer[1])) return true;
+  if (typeof secret !== "string" || secret.length < 32) return false;
   const part = (request.headers.get("Cookie") || "").split(";").map(x => x.trim()).find(x => x.startsWith(SESSION_COOKIE + "="));
   if (!part) return false;
   const token = part.slice(SESSION_COOKIE.length + 1);
@@ -510,8 +515,11 @@ async function buildSystemPrompt(env) {
     return unavailable("read_failed");
   }
 }
-function configured(env) {
+function legacyConfigured(env) {
   return typeof env.NASH_SESSION_SECRET === "string" && env.NASH_SESSION_SECRET.length >= 32;
+}
+function configured(env) {
+  return legacyConfigured(env) || isNeonAuthConfigured(env);
 }
 async function hashRecoveryCode(code, secret) {
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(code + ":" + secret));
@@ -557,6 +565,8 @@ export default {
       return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
     }
     if (request.headers.has("Origin") && request.headers.get("Origin") !== url.origin) return json({ error: "Origem não autorizada." }, 403);
+
+    if (url.pathname.startsWith("/api/auth/")) return proxyNeonAuth(request, url, env);
 
     if (url.pathname === "/api/health") return request.method === "GET"
       ? json({ status: "online", aiConfigured: Boolean(env.AI), authConfigured: configured(env), memoryConfigured: Boolean(env.NASH_MEMORY) })
@@ -1269,7 +1279,7 @@ export default {
     if (url.pathname === "/api/password/recovery/request") {
       if (request.method !== "POST") return json({ error: "Método não permitido." }, 405);
       if (!sameOrigin(request, url)) return json({ error: "Origem não autorizada." }, 403);
-      if (!configured(env) || !env.NASH_MEMORY || !env.LOGIN_RATE_LIMITER ||
+      if (!legacyConfigured(env) || !env.NASH_MEMORY || !env.LOGIN_RATE_LIMITER ||
           typeof env.RESEND_API_KEY !== "string" || !env.RESEND_API_KEY ||
           typeof env.NASH_OWNER_EMAIL !== "string" || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(env.NASH_OWNER_EMAIL) ||
           typeof env.NASH_FROM_EMAIL !== "string" || !env.NASH_FROM_EMAIL.includes("@")) {
@@ -1311,7 +1321,7 @@ export default {
     if (url.pathname === "/api/password/recover") {
       if (request.method !== "POST") return json({ error: "Método não permitido." }, 405);
       if (!sameOrigin(request, url)) return json({ error: "Origem não autorizada." }, 403);
-      if (!configured(env) || !env.NASH_MEMORY || !env.LOGIN_RATE_LIMITER) return json({ error: "A recuperação não está disponível neste ambiente." }, 503);
+      if (!legacyConfigured(env) || !env.NASH_MEMORY || !env.LOGIN_RATE_LIMITER) return json({ error: "A recuperação antiga por senha não está disponível neste ambiente. Use o código de acesso por e-mail." }, 503);
       const clientIp = request.headers.get("CF-Connecting-IP") || "unknown";
       const limit = await env.LOGIN_RATE_LIMITER.limit({ key: "nash-recovery-verify:" + clientIp });
       if (!limit.success) return json({ error: "Muitas tentativas. Aguarde um minuto e tente novamente." }, 429);
@@ -1338,7 +1348,7 @@ export default {
     if (url.pathname === "/api/login") {
       if (request.method !== "POST") return json({ error: "Método não permitido." }, 405);
       if (!sameOrigin(request, url)) return json({ error: "Origem não autorizada." }, 403);
-      if (!configured(env) || !env.LOGIN_RATE_LIMITER) return json({ error: "Autenticação ainda não configurada no servidor." }, 503);
+      if (!legacyConfigured(env) || !env.LOGIN_RATE_LIMITER) return json({ error: "O login por senha foi substituído pelo código de acesso por e-mail." }, 503);
       const clientIp = request.headers.get("CF-Connecting-IP") || "unknown";
       const limit = await env.LOGIN_RATE_LIMITER.limit({ key: "nash-login:" + clientIp });
       if (!limit.success) return json({ error: "Muitas tentativas. Aguarde um minuto e tente novamente." }, 429);
