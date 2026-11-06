@@ -18,13 +18,20 @@
       <div class="orb">N</div>
       <p class="eyebrow">NASH CORE · ACESSO PRIVADO</p>
       <h1>Bem-vindo <span>de volta.</span></h1>
-      <p class="description">Entre com sua senha para acessar seu espaço.</p>
+      <p class="description">Informe seu e-mail cadastrado para receber um código de acesso.</p>
       <form id="login-form" class="login-form">
-        <label for="login-password">Senha de acesso</label>
-        <input id="login-password" type="password" placeholder="Sua senha" autocomplete="current-password" required maxlength="256">
-        <button type="submit">Entrar</button>
+        <label for="login-email">E-mail de acesso</label>
+        <input id="login-email" type="email" value="craftg131@gmail.com" placeholder="seu e-mail cadastrado" autocomplete="email" readonly required maxlength="256">
+        <button type="submit">Enviar código de acesso</button>
         <p id="login-error" class="login-error" role="status" aria-live="polite"></p>
       </form>
+      <form id="otp-form" class="login-form" hidden>
+        <label for="login-otp">Código recebido por e-mail</label>
+        <input id="login-otp" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" minlength="6" maxlength="6" required placeholder="6 dígitos">
+        <button type="submit">Confirmar código e entrar</button>
+        <p id="otp-status" class="login-error" role="status" aria-live="polite"></p>
+      </form>
+      <p class="evolver-description">Acesso sem senha: o código é temporário, enviado ao e-mail cadastrado e não cria novas contas.</p>
     </section>
     <div id="app-content" hidden>
       <section class="welcome">

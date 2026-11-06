@@ -1,6 +1,6 @@
 document.addEventListener("DOMContentLoaded", () => {
   const byId = id => document.getElementById(id);
-  const loginForm = byId("login-form"), password = byId("login-password"), loginPanel = byId("login-panel");
+  const loginForm = byId("login-form"), loginEmail = byId("login-email"), otpForm = byId("otp-form"), otpInput = byId("login-otp"), otpStatus = byId("otp-status"), loginPanel = byId("login-panel");
   const appContent = byId("app-content"), loginError = byId("login-error"), logout = byId("logout-button");
   const form = byId("chat-form"), input = byId("user-input"), messages = byId("messages");
   const notice = document.querySelector(".notice");
@@ -1640,18 +1640,43 @@ document.addEventListener("DOMContentLoaded", () => {
     } catch { showLogin("Não foi possível conectar ao servidor. Tente novamente."); }
   }
   loginForm.addEventListener("submit", async event => {
-    event.preventDefault(); if (!password.value) return;
+    event.preventDefault();
+    const email = (loginEmail?.value || "").trim().toLowerCase();
+    if (!email || !loginEmail?.checkValidity()) return loginEmail?.focus();
     const button = loginForm.querySelector("button[type='submit']");
-    button.disabled = true; loginError.textContent = "Verificando acesso...";
+    button.disabled = true; loginError.textContent = "Enviando código seguro...";
     try {
-      const response = await fetch("/api/login", {
+      const response = await fetch("/api/login/request-code", {
         method: "POST", credentials: "same-origin",
-        headers: { "content-type": "application/json" }, body: JSON.stringify({ password: password.value }),
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({}),
       });
       const data = await response.json();
-      if (!response.ok) { loginError.textContent = data.error || "Não foi possível entrar."; password.select(); return; }
-      showApp();
+      if (!response.ok) { loginError.textContent = data.message || data.error || "Não foi possível enviar o código."; return; }
+      loginEmail.readOnly = true;
+      if (otpForm) otpForm.hidden = false;
+      loginError.textContent = "Se o endereço estiver cadastrado, o código foi enviado. Confira sua caixa de entrada e spam.";
+      otpInput?.focus();
     } catch { loginError.textContent = "Falha de conexão. Tente novamente."; }
+    finally { button.disabled = false; }
+  });
+  if (otpForm) otpForm.addEventListener("submit", async event => {
+    event.preventDefault();
+    const email = (loginEmail?.value || "").trim().toLowerCase();
+    const otp = (otpInput?.value || "").trim();
+    if (!email || !/^[0-9]{6}$/.test(otp)) { if (otpStatus) otpStatus.textContent = "Informe o código recebido por e-mail."; return; }
+    const button = otpForm.querySelector("button[type='submit']");
+    button.disabled = true; if (otpStatus) otpStatus.textContent = "Validando código...";
+    try {
+      const response = await fetch("/api/login/verify-code", {
+        method: "POST", credentials: "same-origin",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ otp }),
+      });
+      const data = await response.json();
+      if (!response.ok) { if (otpStatus) otpStatus.textContent = data.message || data.error || "Código inválido ou expirado."; return; }
+      showApp();
+    } catch { if (otpStatus) otpStatus.textContent = "Falha de conexão. Tente novamente."; }
     finally { button.disabled = false; }
   });
   if (logout) logout.addEventListener("click", async () => {

@@ -7,8 +7,10 @@ on:
       - feat/nash-console-inspired-dashboard
       - feat/nash-multichat-provider-resilience
       - feat/nash-33-capability-arsenal
+      - fix/nash-password-recovery-route-wiring-v2
       - feat/nash-authorized-network-layer
       - feat/nash-authorized-network-layer-v2
+      - feat/nash-neon-managed-auth
   pull_request:
     branches:
       - feat/nash-33-capabilities-runtime-v2

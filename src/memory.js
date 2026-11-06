@@ -452,8 +452,11 @@ export class NashMemory {
     const isAutonomy = url.pathname === "/autonomy";
     const isPassword = url.pathname === "/password";
     const isRecoveryCode = url.pathname === "/recovery-code";
-    if (url.pathname !== "/memory" && !isBackup && !isStudy && !isJobs && !isSchedules && !isNotifications && !isConversation && !isChats && !isGoogleToken && !isToolRuns && !isToolRunLease && !isAutonomy && !isPassword && !isRecoveryCode) return json({ error: "Rota interna não encontrada." }, 404);
+    const isAuthSession = url.pathname === "/auth/session";
+    const isOtpReplay = url.pathname === "/auth/otp-replay";
+    if (url.pathname !== "/memory" && !isBackup && !isStudy && !isJobs && !isSchedules && !isNotifications && !isConversation && !isChats && !isGoogleToken && !isToolRuns && !isToolRunLease && !isAutonomy && !isPassword && !isRecoveryCode && !isAuthSession && !isOtpReplay) return json({ error: "Rota interna não encontrada." }, 404);
     if (isBackup && !["GET", "POST"].includes(request.method)) return json({ error: "Método não permitido." }, 405);
+    if ((isAuthSession || isOtpReplay) && request.method !== "POST") return json({ error: "Método não permitido." }, 405);
     if (isStudy && !["GET", "POST", "DELETE"].includes(request.method)) return json({ error: "Método não permitido." }, 405);
     if (isJobs && !["GET", "POST", "PATCH"].includes(request.method)) return json({ error: "Método não permitido." }, 405);
     if (isToolRunLease && !["POST", "DELETE"].includes(request.method)) return json({ error: "Método não permitido." }, 405);
@@ -463,11 +466,52 @@ export class NashMemory {
     if (isAutonomy && !["GET", "POST"].includes(request.method)) return json({ error: "Método não permitido." }, 405);
     if (isChats && !["GET", "PUT", "DELETE"].includes(request.method)) return json({ error: "Método não permitido." }, 405);
     if ((isConversation || isGoogleToken) && !["GET", "POST", "DELETE"].includes(request.method)) return json({ error: "Método não permitido." }, 405);
-    if (!isBackup && !isStudy && !isJobs && !isSchedules && !isNotifications && !isConversation && !isChats && !isGoogleToken && !isToolRuns && !isToolRunLease && !isAutonomy && !isPassword && !isRecoveryCode && !["GET", "PUT", "DELETE"].includes(request.method)) {
+    if (!isBackup && !isStudy && !isJobs && !isSchedules && !isNotifications && !isConversation && !isChats && !isGoogleToken && !isToolRuns && !isToolRunLease && !isAutonomy && !isPassword && !isRecoveryCode && !isAuthSession && !isOtpReplay && !["GET", "PUT", "DELETE"].includes(request.method)) {
       return json({ error: "Método não permitido." }, 405);
     }
 
     try {
+      if (isAuthSession || isOtpReplay) {
+        const raw = await request.text();
+        if (new TextEncoder().encode(raw).byteLength > 4096) return json({ error: "Solicitação acima do limite." }, 413);
+        let body;
+        try { body = JSON.parse(raw); } catch { return json({ error: "JSON inválido." }, 400); }
+        if (isAuthSession) {
+          const key = "nash:owner-auth-sessions:v1";
+          const tokenHash = body?.tokenHash;
+          if (typeof tokenHash !== "string" || !/^[a-f0-9]{64}$/.test(tokenHash)) return json({ error: "Identificador de sessão inválido." }, 400);
+          if (body.action === "create") {
+            if (!Number.isSafeInteger(body.expiresAt) || body.expiresAt <= Date.now() || body.expiresAt > Date.now() + 8 * 60 * 60 * 1000) return json({ error: "Expiração de sessão inválida." }, 400);
+            await this.ctx.storage.transaction(async transaction => {
+              const current = (await transaction.get(key) || []).filter(item => item.expiresAt > Date.now());
+              await transaction.put(key, [...current.filter(item => item.tokenHash !== tokenHash), { tokenHash, expiresAt: body.expiresAt }].slice(-50));
+            });
+            return json({ created: true });
+          }
+          if (body.action === "verify") {
+            const sessions = (await this.ctx.storage.get(key) || []).filter(item => item.expiresAt > Date.now());
+            return json({ valid: sessions.some(item => item.tokenHash === tokenHash) });
+          }
+          if (body.action === "revoke") {
+            await this.ctx.storage.transaction(async transaction => {
+              const current = await transaction.get(key) || [];
+              await transaction.put(key, current.filter(item => item.tokenHash !== tokenHash));
+            });
+            return json({ revoked: true });
+          }
+          return json({ error: "Ação de sessão inválida." }, 400);
+        }
+        if (body?.action !== "consume" || typeof body.codeHash !== "string" || !/^[a-f0-9]{64}$/.test(body.codeHash)) return json({ error: "Código de uso único inválido." }, 400);
+        const outcome = await this.ctx.storage.transaction(async transaction => {
+          const key = "nash:owner-auth-otp-replay:v1";
+          const current = (await transaction.get(key) || []).filter(item => item.expiresAt > Date.now());
+          if (current.some(item => item.codeHash === body.codeHash)) return false;
+          current.push({ codeHash: body.codeHash, expiresAt: Date.now() + 10 * 60 * 1000 });
+          await transaction.put(key, current.slice(-100));
+          return true;
+        });
+        return outcome ? json({ consumed: true }) : json({ error: "Este código já foi utilizado." }, 409);
+      }
       if (isRecoveryCode) {
         if (request.method !== "POST") return json({ error: "Método não permitido." }, 405);
         const raw = await request.text();
