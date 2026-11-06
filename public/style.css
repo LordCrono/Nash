@@ -1044,7 +1044,7 @@ button:not(:disabled):hover{border-color:rgba(133,164,255,.65)}
 .studio-canvas-help{margin:0 0 10px;color:#aab6d0;font-size:10px;line-height:1.5}
 .studio-canvas-viewport{width:100%;overflow:auto;border:1px solid rgba(120,149,211,.2);border-radius:13px;background:#080d19;overscroll-behavior-x:contain;scrollbar-color:#526b9f #10182a}
 .studio-canvas{position:relative;width:860px;height:420px;overflow:hidden;background-color:#0b1221;background-image:radial-gradient(rgba(139,165,220,.22) 1px,transparent 1px);background-size:20px 20px;touch-action:pan-x pan-y}
-.studio-connections{position:absolute;inset:0;width:860px;height:420px;overflow:visible;z-index:1;pointer-events:none}
+.studio-connections{position:absolute;inset:0;width:860px;height:420px;overflow:visible;z-index:1;pointer-events:auto}
 .studio-connection{fill:none;stroke:#7898e8;stroke-width:4;stroke-linecap:round;filter:drop-shadow(0 0 5px rgba(100,145,255,.35));pointer-events:stroke;cursor:pointer}
 .studio-connection:hover{stroke:#f0a0b9;stroke-width:5}
 .studio-node{position:absolute;width:220px;height:240px;z-index:2;border:1px solid rgba(129,157,222,.35);border-radius:14px;background:linear-gradient(155deg,rgba(28,40,65,.98),rgba(15,22,39,.99));box-shadow:0 14px 30px rgba(0,0,0,.38),inset 0 1px rgba(255,255,255,.035);user-select:none}
@@ -1085,3 +1085,5 @@ button:not(:disabled):hover{border-color:rgba(133,164,255,.65)}
   .studio-workflow-footer{flex-direction:column;gap:3px}
 }
 @media(prefers-reduced-motion:reduce){.studio-run-button,.studio-tool-button{transition:none}}
+
+.studio-port:focus-visible,.studio-tool-button:focus-visible,.studio-run-button:focus-visible{outline:2px solid #d3e0ff;outline-offset:3px}
