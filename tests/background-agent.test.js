@@ -54,3 +54,34 @@ test("background agent blocks task recursion and mutating tools", async () => {
   assert.equal(checkpoints.length, 0);
   assert.equal(result.steps[0].status, "blocked");
 });
+
+
+test("background agent continues to an authorized provider after a fallback transport error", async () => {
+  const originalFetch = globalThis.fetch;
+  const requested = [];
+  globalThis.fetch = async url => {
+    requested.push(String(url));
+    if (String(url).includes("openrouter.ai")) throw new Error("temporary network failure");
+    return new Response(JSON.stringify({
+      steps: [{ type: "model_output", content: [{ type: "text", text: JSON.stringify({
+        action: "final", answer: "Resposta obtida pelo fallback autorizado.",
+      }) }] }],
+    }), { status: 200, headers: { "content-type": "application/json" } });
+  };
+  try {
+    const result = await runBackgroundAgentJob({
+      input: "Resuma o objetivo desta tarefa.",
+      env: {
+        AI: { async run() { throw new Error("Daily free allocation exhausted."); } },
+        OPENROUTER_API_KEY: "test-openrouter-key",
+        GEMINI_API_KEY: "test-gemini-key",
+        NASH_ALLOW_GEMINI_FALLBACK: "true",
+      },
+    });
+    assert.equal(result.answer, "Resposta obtida pelo fallback autorizado.");
+    assert.ok(requested.some(url => url.includes("openrouter.ai")));
+    assert.ok(requested.some(url => url.includes("generativelanguage.googleapis.com")));
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
