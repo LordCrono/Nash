@@ -400,21 +400,32 @@ document.addEventListener("DOMContentLoaded", () => {
         headers: { "content-type": "application/json" },
         body: JSON.stringify(chat),
       });
-      if (!response.ok && response.status !== 401) {
+      if (response.status === 401) {
+        showLogin("Sua sessão expirou. Entre novamente para sincronizar as conversas.");
+        return;
+      }
+      if (!response.ok) {
         const status = byId("conversation-history-status");
-        if (status) status.textContent = "Sincronização pendente · seus dados locais foram preservados.";
+        if (status) status.textContent = "Falha ao sincronizar conversa (HTTP " + response.status + "). O servidor não confirmou o salvamento.";
       }
     } catch {
       const status = byId("conversation-history-status");
-      if (status) status.textContent = "Sem conexão com o servidor · conversa preservada neste aparelho.";
+      if (status) status.textContent = "Sem conexão com o servidor · salvamento remoto não confirmado.";
     }
   }
   async function loadSyncedChats() {
     try {
       const response = await fetch("/api/chats", { credentials: "same-origin", cache: "no-store" });
-      if (!response.ok) return;
+      if (response.status === 401) {
+        showLogin("Sua sessão expirou. Entre novamente para recuperar o histórico.");
+        return;
+      }
+      if (!response.ok) throw new Error("Servidor recusou a lista de conversas (HTTP " + response.status + ").");
       const payload = await response.json();
-      const remoteChats = Array.isArray(payload.chats) ? payload.chats : [];
+      if (!payload || !Array.isArray(payload.chats)) {
+        throw new Error("O servidor retornou uma lista de conversas inválida.");
+      }
+      const remoteChats = payload.chats;
       for (const meta of remoteChats) {
         const local = chatSessions.find(item => item.id === meta.id);
         if (local && String(local.updatedAt) >= String(meta.updatedAt)) {
@@ -422,9 +433,15 @@ document.addEventListener("DOMContentLoaded", () => {
           continue;
         }
         const detail = await fetch("/api/chats/" + encodeURIComponent(meta.id), { credentials: "same-origin", cache: "no-store" });
-        if (!detail.ok) continue;
+        if (detail.status === 401) {
+          showLogin("Sua sessão expirou. Entre novamente para recuperar o histórico.");
+          return;
+        }
+        if (!detail.ok) throw new Error("Não foi possível recuperar uma conversa (HTTP " + detail.status + ").");
         const remote = await detail.json();
-        if (!remote || !Array.isArray(remote.messages)) continue;
+        if (!remote || remote.id !== meta.id || !Array.isArray(remote.messages)) {
+          throw new Error("O servidor retornou uma conversa inválida.");
+        }
         const position = chatSessions.findIndex(item => item.id === remote.id);
         if (position >= 0) chatSessions[position] = remote; else chatSessions.push(remote);
       }
@@ -443,9 +460,9 @@ document.addEventListener("DOMContentLoaded", () => {
       renderChatSessions();
       const status = byId("conversation-history-status");
       if (status) status.textContent = chatSessions.length + " conversa(s) sincronizada(s) com sua conta.";
-    } catch {
+    } catch (error) {
       const status = byId("conversation-history-status");
-      if (status) status.textContent = "Sincronização indisponível agora · seus chats locais continuam preservados.";
+      if (status) status.textContent = "Sincronização indisponível · " + String(error?.message || "falha de conexão") + ". O histórico remoto não foi confirmado.";
     }
   }
   function saveActiveChat() {
