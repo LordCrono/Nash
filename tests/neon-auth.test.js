@@ -7,10 +7,7 @@ test("Neon auth proxy forwards the request to the managed endpoint", async () =>
   let received;
   globalThis.fetch = async request => {
     received = request;
-    return new Response(JSON.stringify({ ok: true }), {
-      status: 200,
-      headers: { "content-type": "application/json" },
-    });
+    return new Response(JSON.stringify({ ok: true }), { status: 200, headers: { "content-type": "application/json" } });
   };
   try {
     const request = new Request("https://nash-preview.example/api/auth/email-otp/send-verification-otp?mode=test", {
