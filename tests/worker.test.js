@@ -6,11 +6,7 @@ import { buildNashPlan } from "../src/core.js";
 import { applyRepositoryProposal, redactSecrets, validateEvolutionProposal, evaluateStudyReport } from "../src/evolver.js";
 import { NashMemory } from "../src/memory.js";
 
-const password = "test-password-for-nash";
-const sessionSecret = "test-session-secret-with-at-least-32-characters";
 const env = {
-  NASH_LOGIN_PASSWORD: password,
-  NASH_SESSION_SECRET: sessionSecret,
   LOGIN_RATE_LIMITER: { async limit() { return { success: true }; } },
   AI: { async run(model, input) {
     assert.equal(model, "@cf/meta/llama-3.2-3b-instruct");
@@ -59,48 +55,74 @@ function memoryBinding(initialContent = "", doEnv = {}, initialJobs = []) {
   };
 }
 
+// Managed OTP sessions and replay protection are persisted in the same Durable Object.
+env.NASH_MEMORY = memoryBinding();
+
+let lastSetCookie = "";
+async function withNeonAuthMock(callback) {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (input, init) => {
+    const url = String(input);
+    if (url.endsWith("/email-otp/send-verification-otp") ||
+        url.endsWith("/email-otp/check-verification-otp")) {
+      return Response.json({ success: true });
+    }
+    return originalFetch(input, init);
+  };
+  try { return await callback(); }
+  finally { globalThis.fetch = originalFetch; }
+}
 async function login(loginEnv = env) {
-  const response = await worker.fetch(req("/api/login", {
-    method: "POST", headers: { origin: "https://nash.example", "content-type": "application/json" },
-    body: JSON.stringify({ password }),
-  }), loginEnv);
-  assert.equal(response.status, 200);
-  return response.headers.get("set-cookie").split(";")[0];
+  return withNeonAuthMock(async () => {
+    const sent = await worker.fetch(req("/api/login/request-code", {
+      method: "POST", headers: { origin: "https://nash.example", "content-type": "application/json" },
+      body: JSON.stringify({}),
+    }), loginEnv);
+    assert.equal(sent.status, 200);
+    const response = await worker.fetch(req("/api/login/verify-code", {
+      method: "POST", headers: { origin: "https://nash.example", "content-type": "application/json" },
+      body: JSON.stringify({ otp: "123456" }),
+    }), loginEnv);
+    assert.equal(response.status, 200);
+    lastSetCookie = response.headers.get("set-cookie");
+    return lastSetCookie.split(";")[0];
+  });
 }
 
 test("health reports status and missing configuration", async () => {
   const r = await worker.fetch(req("/api/health"), {});
   assert.equal(r.status, 200);
-  assert.deepEqual(await r.json(), { status: "online", aiConfigured: false, authConfigured: false, memoryConfigured: false });
+  assert.deepEqual(await r.json(), { status: "online", aiConfigured: false, authConfigured: false, authReachable: false, authProvider: "neon-managed", memoryConfigured: false });
 });
 test("login refuses missing server secrets", async () => {
-  const r = await worker.fetch(req("/api/login", { method: "POST", headers: { origin: "https://nash.example", "content-type": "application/json" }, body: JSON.stringify({ password }) }), {});
+  const r = await worker.fetch(req("/api/login/request-code", { method: "POST", headers: { origin: "https://nash.example", "content-type": "application/json" }, body: JSON.stringify({}) }), {});
   assert.equal(r.status, 503);
 });
 test("login requires same-origin request", async () => {
-  const r = await worker.fetch(req("/api/login", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ password }) }), env);
+  const r = await worker.fetch(req("/api/login/request-code", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({}) }), env);
   assert.equal(r.status, 403);
 });
 test("login rate limiter uses the connecting client IP", async () => {
   let receivedKey;
   const trackedEnv = { ...env, LOGIN_RATE_LIMITER: { async limit({ key }) { receivedKey = key; return { success: true }; } } };
-  const r = await worker.fetch(req("/api/login", { method: "POST", headers: { origin: "https://nash.example", "content-type": "application/json", "cf-connecting-ip": "203.0.113.10" }, body: JSON.stringify({ password }) }), trackedEnv);
+  const r = await worker.fetch(req("/api/login/request-code", { method: "POST", headers: { origin: "https://nash.example", "content-type": "application/json", "cf-connecting-ip": "203.0.113.10" }, body: JSON.stringify({}) }), trackedEnv);
   assert.equal(r.status, 200);
-  assert.equal(receivedKey, "nash-login:203.0.113.10");
+  assert.equal(receivedKey, "nash-owner-otp-send:203.0.113.10");
 });
 test("login rate limiter blocks excessive attempts", async () => {
   const limitedEnv = { ...env, LOGIN_RATE_LIMITER: { async limit() { return { success: false }; } } };
-  const r = await worker.fetch(req("/api/login", { method: "POST", headers: { origin: "https://nash.example", "content-type": "application/json" }, body: JSON.stringify({ password }) }), limitedEnv);
+  const r = await worker.fetch(req("/api/login/request-code", { method: "POST", headers: { origin: "https://nash.example", "content-type": "application/json" }, body: JSON.stringify({}) }), limitedEnv);
   assert.equal(r.status, 429);
 });
-test("login rejects incorrect password", async () => {
-  const r = await worker.fetch(req("/api/login", { method: "POST", headers: { origin: "https://nash.example", "content-type": "application/json" }, body: JSON.stringify({ password: "wrong-password" }) }), env);
-  assert.equal(r.status, 401);
+test("legacy password login is disabled after managed-auth migration", async () => {
+  const r = await worker.fetch(req("/api/login", { method: "POST", headers: { origin: "https://nash.example", "content-type": "application/json" }, body: JSON.stringify({ password: "not-used" }) }), env);
+  assert.equal(r.status, 410);
 });
-test("login issues HttpOnly Secure SameSite cookie", async () => {
-  const r = await worker.fetch(req("/api/login", { method: "POST", headers: { origin: "https://nash.example", "content-type": "application/json" }, body: JSON.stringify({ password }) }), env);
-  const c = r.headers.get("set-cookie");
-  assert.equal(r.status, 200); assert.match(c, /HttpOnly/); assert.match(c, /Secure/); assert.match(c, /SameSite=Strict/);
+test("managed OTP login issues HttpOnly Secure SameSite cookie", async () => {
+  await login();
+  assert.match(lastSetCookie, /HttpOnly/);
+  assert.match(lastSetCookie, /Secure/);
+  assert.match(lastSetCookie, /SameSite=Strict/);
 });
 test("session accepts signed cookie", async () => {
   const r = await worker.fetch(req("/api/session", { headers: { cookie: await login() } }), env);
@@ -710,8 +732,8 @@ test("non-API request reaches static assets", async () => {
   assert.equal(r.status, 200); assert.equal(await r.text(), "homepage");
 });
 
-test("login rejects non-JSON content type", async () => {
-  const r = await worker.fetch(req("/api/login", { method: "POST", headers: { origin: "https://nash.example", "content-type": "text/plain" }, body: "hello" }), env);
+test("OTP verification rejects non-JSON content type", async () => {
+  const r = await worker.fetch(req("/api/login/verify-code", { method: "POST", headers: { origin: "https://nash.example", "content-type": "text/plain" }, body: "hello" }), env);
   assert.equal(r.status, 415);
 });
 test("logout rejects cross-origin request", async () => {
