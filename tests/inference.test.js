@@ -177,6 +177,7 @@ test("Workers AI response normalizer accepts legacy and OpenAI-compatible output
   assert.equal(extractAssistantText({ response: " resposta antiga " }), "resposta antiga");
   assert.equal(extractAssistantText({ choices: [{ message: { content: "resposta compatível" } }] }), "resposta compatível");
   assert.equal(extractAssistantText({ output_text: "resposta Gemini" }), "resposta Gemini");
+  assert.equal(extractAssistantText({ output: [{ content: [{ type: "output_text", text: "resposta estruturada" }] }] }), "resposta estruturada");
   assert.equal(extractAssistantText({ choices: [{ message: { content: [{ type: "text", text: "bloco 1" }, { type: "text", text: "bloco 2" }] } }] }), "bloco 1\nbloco 2");
   assert.equal(extractAssistantText({ choices: [] }), "");
 });
