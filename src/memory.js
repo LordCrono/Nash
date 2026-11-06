@@ -60,7 +60,7 @@ function validateBackupRecordValue(key, value) {
     item.content.length <= 4000;
   // Conversation pages are arrays, so validate them before the record-only cases.
   if (key.startsWith(CONVERSATION_KEY + ":page:")) {
-    return /^nash:conversation-archive:v1:page:\\d+$/.test(key) &&
+    return /^nash:conversation-archive:v1:page:\d+$/.test(key) &&
       Array.isArray(value) && value.length <= CONVERSATION_PAGE_SIZE && value.every(validMessage);
   }
   if (!isPlainRecord(value)) return false;
