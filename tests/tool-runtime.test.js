@@ -717,7 +717,9 @@ test("mission.run uses NASH SINGULARITY to order dependencies before executing a
 
   assert.equal(result.status, "completed");
   assert.equal(result.output.completed, true);
+  assert.equal(result.output.priorityPlan.status, "completed");
   assert.deepEqual(result.output.priorityPlan.orderedTasks.map(task => task.id), ["inspect", "publish"]);
+  assert.deepEqual(result.output.priorityPlan.orderedTasks.map(task => task.status), ["verified", "verified"]);
   assert.deepEqual(
     checkpoints.filter(item => item.stage === "step_started").map(item => item.toolId),
     ["core.plan", "delta.plan"],
