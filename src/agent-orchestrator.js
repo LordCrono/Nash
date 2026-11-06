@@ -57,7 +57,7 @@ export function validateAgentToolDecision(decision, allowedTools = AUTONOMOUS_TO
     "singularity.plan": ["objective", "tasks"],
     "delta.plan": ["mode", "objective"],
     "delta.audit": ["focus"],
-    "mission.run": ["steps"],
+    "mission.run": ["objective", "steps"],
     "mission.resume": ["runId"],
     "tasks.manage": ["action", "title", "task", "id"],
     "library.list": ["cursor"],
@@ -91,15 +91,16 @@ export function validateAgentToolDecision(decision, allowedTools = AUTONOMOUS_TO
     }
     const normalizedSteps = [];
     for (const step of steps) {
-      if (!isRecord(step) || Object.keys(step).some(key => !["toolId", "input"].includes(key)) ||
+      const priorityKeys = ["id", "title", "impact", "unlocks", "riskReduction", "effort", "dependsOn", "criticalBlocker"];
+      if (!isRecord(step) || Object.keys(step).some(key => !["toolId", "input", ...priorityKeys].includes(key)) ||
           typeof step.toolId !== "string" || step.toolId === "mission.run" || !isRecord(step.input || {})) {
         return { valid: false, error: "A missão contém uma etapa inválida ou aninhamento não permitido." };
       }
       const nested = validateAgentToolDecision({ action: "tool", toolId: step.toolId, input: step.input || {} }, allowedTools);
       if (!nested.valid) return { valid: false, error: "Etapa " + step.toolId + " bloqueada: " + nested.error };
-      normalizedSteps.push({ toolId: nested.toolId, input: nested.input });
+      normalizedSteps.push({ ...Object.fromEntries(priorityKeys.filter(key => Object.prototype.hasOwnProperty.call(step, key)).map(key => [key, step[key]])), toolId: nested.toolId, input: nested.input });
     }
-    return { valid: true, toolId: "mission.run", input: { steps: normalizedSteps } };
+    return { valid: true, toolId: "mission.run", input: { ...(decision.input.objective ? { objective: decision.input.objective } : {}), steps: normalizedSteps } };
   }
   return { valid: true, toolId: validation.toolId, input: validation.input };
 }
@@ -130,8 +131,8 @@ export async function runAgentToolLoop({ messages, systemPrompt, generate, execu
     'Para executar: {"action":"tool","toolId":"ID_EXATO","input":{}}.',
     "Ferramentas autônomas permitidas: " + [...allowedTools].join(", ") + ".",
     "Use somente ferramentas permitidas e apenas quando forem necessárias para cumprir o pedido.",
-    "A NASH SINGULARITY (Habilidade 81) é a função mãe: priorize tarefas sem aleatoriedade, respeite dependências e use singularity.plan para ordenar missões quando houver múltiplas tarefas. O plano não executa tarefas por si só.",
-    "Para encadear tarefas, use mission.run com input {steps:[{toolId:\"core.plan\",input:{command:\"...\"}}]}; no máximo 3 etapas seguras e sem aninhar outra mission.run.",
+    "A NASH SINGULARITY é a função mãe: priorize tarefas sem aleatoriedade e respeite dependências. Para executar, use mission.run com objective e metadados de prioridade em cada etapa (id, title, impact, unlocks, riskReduction, effort, dependsOn, criticalBlocker); o executor ordena e registra checkpoints. Use singularity.plan apenas quando o usuário pedir somente um plano.",
+"Para encadear tarefas, use mission.run com 1 a 3 etapas seguras; inclua objective e metadados completos de prioridade em cada etapa quando precisar da ordenação SINGULARITY. Não aninhe outra mission.run.",
     "Se uma missão anterior retornar status failed, use mission.resume com o runId retornado para retomar da primeira etapa ainda não concluída; nunca invente um runId.",
     "Use tasks.manage create apenas para trabalho longo que deva continuar em segundo plano; use list/cancel/retry quando isso for necessário para a missão. Respeite quotas: nunca repita falhas de quota.",
     "Consulte Gmail, Drive ou arquivos da biblioteca somente quando o pedido do usuário exigir esses dados privados; não vasculhe contas ou arquivos por iniciativa própria.",

@@ -677,3 +677,163 @@ test("mission.run advances when a completed executor returns structured evidence
   assert.equal(result.output.completed, true);
   assert.equal(result.output.steps[0].status, "completed");
 });
+
+
+test("mission.run uses NASH SINGULARITY to order dependencies before executing and checkpointing", async () => {
+  const checkpoints = [];
+  const result = await dispatchTool(
+    {
+      toolId: "mission.run",
+      input: {
+        objective: "Executar uma missão priorizada sem quebrar dependências",
+        steps: [
+          {
+            id: "publish",
+            title: "Preparar entrega final",
+            impact: 5, unlocks: 5, riskReduction: 4, effort: 2,
+            dependsOn: ["inspect"], criticalBlocker: false,
+            toolId: "delta.plan",
+            input: { mode: "direct", objective: "Preparar a entrega após inspeção" },
+          },
+          {
+            id: "inspect",
+            title: "Validar pré-requisito",
+            impact: 2, unlocks: 2, riskReduction: 5, effort: 3,
+            dependsOn: [], criticalBlocker: true,
+            toolId: "core.plan",
+            input: { command: "Validar o pré-requisito da missão" },
+          },
+        ],
+      },
+    },
+    {
+      env: {},
+      buildNashPlan: command => ({ status: "planned", intent: "task", command }),
+      probeComputePlan: async () => ({}),
+      onCheckpoint: async checkpoint => checkpoints.push(checkpoint),
+      createId: () => "12345678-1234-1234-1234-123456789012",
+    },
+  );
+
+  assert.equal(result.status, "completed");
+  assert.equal(result.output.completed, true);
+  assert.equal(result.output.priorityPlan.status, "completed");
+  assert.deepEqual(result.output.priorityPlan.orderedTasks.map(task => task.id), ["inspect", "publish"]);
+  assert.deepEqual(result.output.priorityPlan.orderedTasks.map(task => task.status), ["verified", "verified"]);
+  assert.deepEqual(
+    checkpoints.filter(item => item.stage === "step_started").map(item => item.toolId),
+    ["core.plan", "delta.plan"],
+  );
+  assert.deepEqual(
+    checkpoints.filter(item => item.stage === "step_finished").map(item => item.status),
+    ["completed", "completed"],
+  );
+});
+
+test("mission.run accepts the required priority fields without optional dependency flags", () => {
+  const result = validateToolRequest({
+    toolId: "mission.run",
+    input: {
+      objective: "Minimal priority contract",
+      steps: [{
+        id: "only", title: "One safe step", impact: 3, unlocks: 2,
+        riskReduction: 2, effort: 1,
+        toolId: "core.plan", input: { command: "Run one step" },
+      }],
+    },
+  });
+  assert.equal(result.valid, true);
+});
+
+test("mission.run rejects incomplete Singularity metadata and dependency cycles", () => {
+  assert.equal(validateToolRequest({
+    toolId: "mission.run",
+    input: {
+      objective: "invalid",
+      steps: [{ toolId: "core.plan", input: { command: "x" } }],
+    },
+  }).valid, false);
+
+  const cyclic = validateToolRequest({
+    toolId: "mission.run",
+    input: {
+      objective: "cyclic",
+      steps: [
+        { id: "a", title: "A", impact: 1, unlocks: 1, riskReduction: 1, effort: 1, dependsOn: ["b"], criticalBlocker: false, toolId: "core.plan", input: { command: "A" } },
+        { id: "b", title: "B", impact: 1, unlocks: 1, riskReduction: 1, effort: 1, dependsOn: ["a"], criticalBlocker: false, toolId: "core.plan", input: { command: "B" } },
+      ],
+    },
+  });
+  assert.equal(cyclic.valid, false);
+});
+
+
+test("mission.resume preserves NASH SINGULARITY ordering and the original objective", async () => {
+  const rootRunId = "11111111-1111-4111-8111-111111111111";
+  const rootRun = {
+    runId: rootRunId,
+    toolId: "mission.run",
+    input: {
+      objective: "Retomar sem trocar a identidade das etapas",
+      steps: [
+        {
+          id: "compute", title: "Consultar executor", impact: 1, unlocks: 1, riskReduction: 1, effort: 1,
+          dependsOn: [], criticalBlocker: false, toolId: "compute.inspect", input: {},
+        },
+        {
+          id: "plan", title: "Planejamento já concluído", impact: 5, unlocks: 5, riskReduction: 5, effort: 1,
+          dependsOn: [], criticalBlocker: false, toolId: "core.plan", input: { command: "Plano inicial" },
+        },
+      ],
+    },
+    status: "pending",
+    timestamps: { startedAt: new Date().toISOString() },
+    checkpoints: [
+      {
+        stage: "step_finished", stepIndex: 0, totalSteps: 2, toolId: "core.plan",
+        status: "completed", runId: "33333333-3333-4333-8333-333333333333",
+        result: { planId: "plan-1", summary: "Plano concluído antes da interrupção" },
+      },
+      {
+        stage: "step_started", stepIndex: 1, totalSteps: 2, toolId: "compute.inspect",
+        runId: "44444444-4444-4444-8444-444444444444",
+      },
+    ],
+  };
+  const memoryStub = {
+    async fetch(url, init = {}) {
+      if (String(url).endsWith("/tool-runs/lease")) {
+        if (init.method === "POST") return new Response(JSON.stringify({ claimed: true }), { status: 200 });
+        if (init.method === "DELETE") return new Response(JSON.stringify({ released: true }), { status: 200 });
+      }
+      if (String(url).endsWith("/tool-runs")) {
+        return new Response(JSON.stringify({ runs: [rootRun] }), { status: 200 });
+      }
+      throw new Error("Unexpected memory route");
+    },
+  };
+  const calls = { plan: 0, compute: 0 };
+  const checkpoints = [];
+  const result = await dispatchTool(
+    { toolId: "mission.resume", input: { runId: rootRunId } },
+    {
+      env: { NASH_MEMORY: { idFromName: () => "owner-memory", get: () => memoryStub } },
+      buildNashPlan: command => {
+        calls.plan++;
+        return { status: "planned", intent: "task", command };
+      },
+      probeComputePlan: async () => {
+        calls.compute++;
+        return { executors: [{ id: "test-executor", available: true }] };
+      },
+      createId: () => "55555555-5555-4555-8555-555555555555",
+      onCheckpoint: async checkpoint => checkpoints.push(checkpoint),
+    },
+  );
+
+  assert.equal(result.status, "completed");
+  assert.equal(result.output.resumedFromStep, 1);
+  assert.equal(calls.plan, 0, "the checkpointed priority-first step must not be repeated");
+  assert.equal(calls.compute, 1, "the next priority-ordered step must resume");
+  assert.equal(checkpoints.find(item => item.stage === "step_started")?.toolId, "compute.inspect");
+});

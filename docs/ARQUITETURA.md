@@ -133,3 +133,8 @@ Essa evidência não valida chamadas reais aos provedores opcionais, MCP OAuth e
 - Testes unitários cobrem seleção de Workers AI, validação de URL, estado não conectado do ComfyUI e tratamento manual do Colab.
 
 Consulte `docs/COMPUTE_MANAGER.md` para o plano de implementação incremental.
+
+
+## NASH SINGULARITY — execução priorizada de missões
+
+`mission.run` aceita opcionalmente `objective` e metadados de prioridade por etapa (`id`, `title`, `impact`, `unlocks`, `riskReduction`, `effort`, `dependsOn` e `criticalBlocker`). Quando esses campos são fornecidos, o Worker calcula a ordem determinística pela NASH SINGULARITY, respeita o grafo de dependências e executa as etapas nessa ordem pelo mesmo executor de missões já existente. Cada etapa mantém checkpoints, evidência de resultado e interrupção segura em falha ou estado pendente. Sem `objective`, o contrato anterior de `mission.run` permanece compatível. A ordenação não amplia a allowlist de ferramentas nem remove a exigência de autorização para ações sensíveis. A retomada reavalia a mesma ordem a partir da entrada original e dos checkpoints persistidos.

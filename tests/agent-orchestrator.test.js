@@ -20,6 +20,19 @@ test("allows only explicitly safe autonomous tools and validates their contracts
   assert.ok(AUTONOMOUS_TOOL_ALLOWLIST.has("delta.plan"));
   assert.ok(AUTONOMOUS_TOOL_ALLOWLIST.has("delta.audit"));
   assert.ok(AUTONOMOUS_TOOL_ALLOWLIST.has("mission.run"));
+  assert.equal(validateAgentToolDecision({
+    action: "tool",
+    toolId: "mission.run",
+    input: {
+      objective: "Missão autônoma priorizada",
+      steps: [{
+        id: "plan", title: "Planejar", impact: 4, unlocks: 3, riskReduction: 4,
+        effort: 2, dependsOn: [], criticalBlocker: true,
+        toolId: "core.plan", input: { command: "Planejar etapa" },
+      }],
+    },
+  }).valid, true);
+
   assert.ok(AUTONOMOUS_TOOL_ALLOWLIST.has("mission.resume"));
   assert.ok(AUTONOMOUS_TOOL_ALLOWLIST.has("tasks.manage"));
   assert.ok(AUTONOMOUS_TOOL_ALLOWLIST.has("library.list"));
