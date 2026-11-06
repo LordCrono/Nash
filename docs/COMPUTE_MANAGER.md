@@ -11,8 +11,8 @@ Selecionar executores de imagem/vídeo com base em configuração e health check
 - O ComfyUI primário exige COMFYUI_BASE_URL HTTPS público, COMFYUI_API_TOKEN e COMFYUI_CHECKPOINT; o endpoint precisa responder ao health check autenticado.
 - O ComfyUI secundário exige COMFYUI_SECONDARY_BASE_URL e COMFYUI_SECONDARY_API_TOKEN. Failover real entre GPUs exige dois endpoints independentes e saudáveis.
 - FLUX.1 schnell (@cf/black-forest-labs/flux-1-schnell) é o fallback gerenciado pelo binding Workers AI. Não é uma segunda GPU ComfyUI.
-- O Preview verificado em 2026-11-05 reportou comfyui=false, colabRuntime=false e imageGeneration=true. A chamada real FLUX foi bloqueada pela alocação diária gratuita da Cloudflare; nenhum arquivo de imagem foi gerado nessa execução.
-- O estúdio de imagens da interface ainda é um formulário de prompt e seleção de motor. O canvas de nós ComfyUI-like continua pendente.
+- O Preview verificado em 2026-11-05 reportou comfyui=false, colabRuntime=false e imageGeneration=true. Uma execução anterior de smoke test gerou FLUX real; a execução posterior 41976355289 foi bloqueada pela alocação diária gratuita da Cloudflare e não produziu arquivo. Portanto, o backend real existe, mas a disponibilidade não é garantida pela quota.
+- O PR draft #93 adiciona um protótipo de canvas com três nós (Prompt → Motor → Saída), posições arrastáveis, validação das conexões e despacho pelo formulário de imagem existente. Ainda não é um editor ComfyUI completo: não há criação livre de nós, sampler/CFG/seed configuráveis nem edição arbitrária de workflows. O Preview do PR não foi validado.
 
 ## Google Colab consumer: API oficial REST/MCP e limites por plano
 
@@ -22,6 +22,10 @@ O Colab consumer agora publica uma API oficial para agentes e ferramentas extern
 - Servidor MCP oficial: `https://colaboratory.googleapis.com/mcp`.
 - Ferramentas documentadas incluem consulta da assinatura, listagem de especificações de runtime, criação/consulta/listagem de runtimes e sessões, execução de código e exclusão de sessões/runtimes.
 - `execute_code` executa código em uma sessão/runtime escolhido; a resposta da ferramenta é textual e não deve ser confundida com uma API de geração de mídia que já entrega um arquivo binário.
+- `get_subscription` informa somente o nível `FREE`, `PRO` ou `PRO_PLUS`; não fornece saldo de Compute Units. Um fluxo que dependa de saldo positivo precisa de confirmação explícita do usuário.
+- `create_runtime` tem quotas por minuto. A API recomenda reutilizar um runtime existente e criar sessões de kernel para trabalhos separados, em vez de criar um runtime para cada tarefa.
+- `execute_code` transmite stdout/stderr e tem deadline de streaming de 600 segundos. Um `executionId` estável permite reconectar à execução em andamento; depois que o resultado final é entregue, a saída é liberada. A resposta MCP continua sendo textual e pode ser truncada.
+- Para baixar um artefato próprio gerado no runtime, `get_runtime` fornece `connectionInfo.url` e um token de proxy curto; a documentação orienta usar a API REST padrão do Jupyter e enviar `X-Colab-Runtime-Proxy-Token`. Esse caminho exige OAuth e ainda não está implementado no NASH. O token deve ser tratado como segredo e nunca registrado.
 - O estado de runtime e os resultados precisam ser verificados; a disponibilidade de aceleradores e a elegibilidade dependem da conta e do momento.
 
 A API oficial não remove as condições do plano. A FAQ do Colab continua alertando que runtimes gratuitos não devem ser usados para hospedar serviços web, contornar a interface do notebook, criar controle remoto/desktop remoto ou manter workers/túneis. Assim:
