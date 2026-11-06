@@ -12,10 +12,12 @@ on:
       - feat/nash-comfyui-higgsfield-bridge-v1
       - feat/nash-comfyui-higgsfield-final-v1
       - integration/nash-iphone-test-v1
+      - fix/nash-password-recovery-route-wiring-v2
       - feat/nash-33-capabilities-runtime-v2
       - feat/nash-interface-polish-v1
       - feat/nash-partial-capabilities-repair
       - feat/nash-audit-catalog-79
+      - feat/nash-neon-managed-auth
       - "nash/evolution/**"
   pull_request:
     branches:
