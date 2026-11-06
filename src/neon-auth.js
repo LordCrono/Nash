@@ -97,6 +97,14 @@ export async function proxyNeonAuth(request, url, env) {
   if (route.method === "POST" && request.headers.get("Origin") !== url.origin) {
     return json({ error: "Origem não autorizada." }, 403);
   }
+  if (route.action === "send" || route.action === "verify") {
+    if (typeof env?.LOGIN_RATE_LIMITER?.limit !== "function") {
+      return json({ error: "O controle de frequência da autenticação não está configurado." }, 503);
+    }
+    const ip = request.headers.get("CF-Connecting-IP") || "unknown";
+    const limit = await env.LOGIN_RATE_LIMITER.limit({ key: "nash-neon-otp:" + route.action + ":" + ip });
+    if (!limit.success) return json({ error: "Muitas tentativas. Aguarde um minuto e tente novamente." }, 429);
+  }
 
   let body;
   if (route.action === "send" || route.action === "verify") {
@@ -110,11 +118,6 @@ export async function proxyNeonAuth(request, url, env) {
     }
     if (route.action === "send") {
       if (input.type !== "sign-in") return json({ error: "Tipo de código inválido." }, 400);
-      if (env?.LOGIN_RATE_LIMITER) {
-        const ip = request.headers.get("CF-Connecting-IP") || "unknown";
-        const limit = await env.LOGIN_RATE_LIMITER.limit({ key: "nash-neon-otp:" + ip });
-        if (!limit.success) return json({ error: "Muitas solicitações. Aguarde um minuto e tente novamente." }, 429);
-      }
       body = JSON.stringify({ email: NASH_OWNER_EMAIL, type: "sign-in" });
     } else {
       if (typeof input.otp !== "string" || !/^\d{6}$/.test(input.otp)) {
