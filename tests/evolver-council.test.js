@@ -32,7 +32,6 @@ test("evolution council uses DeepSeek to propose and OpenAI to independently rev
     const result = await proposeFromSnapshot({
       DEEPSEEK_API_KEY: "test-deepseek-key",
       OPENAI_API_KEY: "test-openai-key",
-      NASH_ALLOW_PAID_FALLBACK: "true",
       NASH_DEEPSEEK_MODEL: "deepseek-test",
       NASH_OPENAI_MODEL: "gpt-test",
       NASH_ALLOW_PAID_FALLBACK: "true",
