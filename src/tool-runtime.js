@@ -5,6 +5,7 @@ import { transcribeAsset, synthesizeSpeech, createRealtimeVoiceSession } from ".
 import { listAssets, readAsset, readAssetText, convertTextAsset, removeAsset, putAsset, putTextAsset, updateTextAsset, normalizeAssetName, normalizeAssetMime } from "./assets.js";
 import { googleToolStatus, searchGoogleGmail, searchGoogleDrive } from "./google-tools.js";
 import { buildForceDeltaPlan } from "./force-delta.js";
+import { buildSingularityPlan } from "./singularity.js";
 import { inspectRepository, evaluateStudyReport } from "./evolver.js";
 import { runIsolatedJavaScript, validateSandboxCode } from "./sandbox.js";
 
@@ -41,7 +42,11 @@ export function validateToolRequest(value) {
   const input = value.input || {};
   const maxInputBytes = value.toolId === "video.submit" ? 52000 : value.toolId === "mission.run" ? 16000 : 6000;
   if (JSON.stringify(input).length > maxInputBytes) return { valid: false, error: "Entrada acima do limite permitido para esta ferramenta." };
-  if (value.toolId === "core.plan") {
+  if (value.toolId === "singularity.plan") {
+    if (Object.keys(input).some(key => !["objective", "tasks"].includes(key)) || typeof input.objective !== "string" || !input.objective.trim() || input.objective.length > 2000 || !Array.isArray(input.tasks) || input.tasks.length < 1 || input.tasks.length > 20) {
+      return { valid: false, error: "singularity.plan exige objective e de 1 a 20 tarefas para priorização." };
+    }
+  } else if (value.toolId === "core.plan") {
     if (typeof input.command !== "string" || !input.command.trim() || input.command.length > MAX_COMMAND_CHARS) {
       return { valid: false, error: "core.plan exige command com até 4.000 caracteres." };
     }
@@ -132,7 +137,7 @@ export function validateToolRequest(value) {
     } else return { valid: false, error: "Ação tasks.manage inválida. Use create, list, cancel ou retry." };
   } else if (value.toolId === "mission.run") {
     if (Object.keys(input).some(key => key !== "steps") || !Array.isArray(input.steps) || !isMissionStepCountValid(input.steps.length) || input.steps.some(step => !isRecord(step) || typeof step.toolId !== "string" || !isRecord(step.input || {}))) return { valid: false, error: "mission.run exige de 1 a 8 etapas válidas." };
-    const allowed = new Set(["network.fetch", "code.sandbox", "core.plan", "delta.plan", "delta.audit", "compute.inspect", "comfyui.status", "video.status", "video.retrieve", "library.list", "library.read", "library.writetext", "library.readtext", "library.edittext", "library.converttext", "google.status", "google.gmail.search", "google.drive.search"]);
+    const allowed = new Set(["network.fetch", "code.sandbox", "core.plan", "singularity.plan", "delta.plan", "delta.audit", "compute.inspect", "comfyui.status", "video.status", "video.retrieve", "library.list", "library.read", "library.writetext", "library.readtext", "library.edittext", "library.converttext", "google.status", "google.gmail.search", "google.drive.search"]);
     if (input.steps.some(step => !allowed.has(step.toolId))) return { valid: false, error: "A missão contém uma ferramenta não permitida ou ainda não conectada." };
   } else if (value.toolId === "mission.resume") {
     if (Object.keys(input).some(key => key !== "runId") || typeof input.runId !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(input.runId)) {
@@ -198,7 +203,7 @@ export async function dispatchTool(request, { env, buildNashPlan, probeComputePl
   try {
     let output;
     let dispatchStatus = "completed";
-    if (validation.toolId === "core.plan") output = buildNashPlan(validation.input.command, env);
+    if (validation.toolId === "singularity.plan") output = buildSingularityPlan(validation.input);\n    else if (validation.toolId === "core.plan") output = buildNashPlan(validation.input.command, env);
     else if (validation.toolId === "delta.plan") output = buildForceDeltaPlan(validation.input);
     else if (validation.toolId === "delta.audit") {
       const audit = await inspectRepository(env, validation.input.focus);
