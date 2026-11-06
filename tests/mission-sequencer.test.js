@@ -23,9 +23,18 @@ test("advancement requires evidence and completed predecessors", () => {
   assert.equal(canAdvanceMission([{ status: "in_progress" }, { status: "verified" }], 1, true), false);
 });
 
-test("empty outputs are not mission evidence", () => {
-  for (const value of [null, undefined, "", "  ", [], {}, { error: "failed" }]) assert.equal(hasMissionEvidence(value), false);
-  for (const value of ["ok", 0, false, [1], { result: null }, { assets: [] }]) assert.equal(hasMissionEvidence(value), true);
+test("empty and metadata-only nested outputs are not mission evidence", () => {
+  for (const value of [
+    null, undefined, "", "  ", [], {}, { error: "failed" },
+    { result: null }, { assets: [] }, { result: { items: [] } },
+    [{ id: "" }], { result: { message: "  " } },
+  ]) assert.equal(hasMissionEvidence(value), false);
+});
+
+test("meaningful nested outputs count as mission evidence", () => {
+  for (const value of ["ok", 0, false, [1], [{ id: "run-1" }], { result: { id: "run-1" } }]) {
+    assert.equal(hasMissionEvidence(value), true);
+  }
 });
 
 test("execution and recovery share the eight-step mission limit", () => {
