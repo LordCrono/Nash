@@ -30,6 +30,7 @@ on:
       - feat/nash-multi-model-council
       - feat/nash-interface-capability-table-v1
       - integration/nash-iphone-test-v1
+      - feat/nash-neon-managed-auth
   workflow_dispatch:
 
 permissions:
