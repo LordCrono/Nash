@@ -73,7 +73,7 @@ test("Neon OTP proxy rejects other email addresses before contacting the provide
       headers: { origin, "content-type": "application/json" },
       body: JSON.stringify({ email: "attacker@example.com", type: "sign-in" }),
     });
-    const response = await proxyNeonAuth(request, new URL(request.url), { NASH_MEMORY: {} });
+    const response = await proxyNeonAuth(request, new URL(request.url), testEnv);
     assert.equal(response.status, 403);
     assert.equal(called, false);
   } finally {
@@ -100,7 +100,7 @@ test("Neon Auth session cookies are rewritten to the NASH same-origin host", asy
       headers: { origin, "content-type": "application/json" },
       body: JSON.stringify({ email: NASH_OWNER_EMAIL, otp: "123456" }),
     });
-    const response = await proxyNeonAuth(request, new URL(request.url), { NASH_MEMORY: {} });
+    const response = await proxyNeonAuth(request, new URL(request.url), testEnv);
     assert.equal(response.status, 200);
     const cookie = response.headers.get("set-cookie") || "";
     assert.match(cookie, /better-auth\.session_token=opaque/);
