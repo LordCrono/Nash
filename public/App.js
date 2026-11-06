@@ -1664,7 +1664,7 @@ document.addEventListener("DOMContentLoaded", () => {
     event.preventDefault();
     const email = (loginEmail?.value || "").trim().toLowerCase();
     const otp = (otpInput?.value || "").trim();
-    if (!email || !/^[0-9]{6,8}$/.test(otp)) { if (otpStatus) otpStatus.textContent = "Informe o código recebido por e-mail."; return; }
+    if (!email || !/^[0-9]{6}$/.test(otp)) { if (otpStatus) otpStatus.textContent = "Informe o código recebido por e-mail."; return; }
     const button = otpForm.querySelector("button[type='submit']");
     button.disabled = true; if (otpStatus) otpStatus.textContent = "Validando código...";
     try {
