@@ -3,10 +3,18 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
 const worker = await readFile(new URL("../src/index.js", import.meta.url), "utf8");
+const memory = await readFile(new URL("../src/memory.js", import.meta.url), "utf8");
 const auth = await readFile(new URL("../src/neon-auth.js", import.meta.url), "utf8");
 const html = await readFile(new URL("../public/index.html", import.meta.url), "utf8");
 const authClient = await readFile(new URL("../public/neon-auth.js", import.meta.url), "utf8");
 const app = await readFile(new URL("../public/App.js", import.meta.url), "utf8");
+
+test("owner recovery-code storage remains private and single-use", () => {
+  assert.match(memory, /!isRecoveryCode\\s*&&\\s*!\\["GET", "PUT", "DELETE"\\]/);
+  assert.match(memory, /nash:owner-recovery-code:v1/);
+  assert.match(memory, /transaction\\.put\\(PASSWORD_KEY/);
+  assert.match(memory, /attempts >= 5/);
+});
 
 test("NASH login uses owner email OTP and does not expose the legacy password form", () => {
   assert.match(html, /id="login-email"/);
