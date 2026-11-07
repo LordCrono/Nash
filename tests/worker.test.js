@@ -73,6 +73,12 @@ test("health reports status and missing configuration", async () => {
   assert.equal(r.status, 200);
   assert.deepEqual(await r.json(), { status: "online", aiConfigured: false, authConfigured: false, memoryConfigured: false });
 });
+
+test("health does not report auth configured from a legacy session secret without a rate limiter", async () => {
+  const r = await worker.fetch(req("/api/health"), { NASH_SESSION_SECRET: sessionSecret });
+  assert.equal(r.status, 200);
+  assert.deepEqual(await r.json(), { status: "online", aiConfigured: false, authConfigured: false, memoryConfigured: false });
+});
 test("login refuses missing server secrets", async () => {
   const r = await worker.fetch(req("/api/login", { method: "POST", headers: { origin: "https://nash.example", "content-type": "application/json" }, body: JSON.stringify({ password }) }), {});
   assert.equal(r.status, 503);
