@@ -79,7 +79,16 @@ export async function verifyNeonAccessToken(token) {
 }
 
 export function isNeonAuthConfigured(env) {
-  return Boolean(env?.NASH_MEMORY);
+  // The Durable Object is the NASH memory store, not an authentication dependency.
+  // OTP auth is configured only when its fixed Neon Auth identity/endpoint and
+  // the required per-IP rate limiter are available in this Worker environment.
+  return Boolean(
+    NEON_AUTH_BASE_URL &&
+    NEON_AUTH_JWKS_URL &&
+    NASH_OWNER_EMAIL &&
+    NASH_OWNER_AUTH_USER_ID &&
+    typeof env?.LOGIN_RATE_LIMITER?.limit === "function"
+  );
 }
 
 const AUTH_ROUTES = new Map([
