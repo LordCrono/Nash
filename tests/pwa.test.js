@@ -103,15 +103,22 @@ test("every visible action control is wired to a real handler", async () => {
   assert.match(app, /task-cancel[\s\S]{0,400}addEventListener\("click"/, "dynamic task cancellation must be actionable");
 });
 
-test("33-capability arsenal is present in the UI and loaded from the authenticated API", async () => {
+test("official NASH90s catalog is shown from the authenticated catalog API", async () => {
   const html = await read("../public/index.html");
   const app = await read("../public/App.js");
+  const sw = await read("../public/sw.js");
+  assert.match(html, /89 capacidades/);
   assert.match(html, /id="arsenal-title"/);
   assert.match(html, /id="arsenal-grid"/);
   assert.match(app, /async function loadNashArsenal\(\)/);
-  assert.match(app, /fetch\("\/api\/arsenal"/);
+  assert.match(app, /fetch\("\/api\/catalog"/);
+  assert.match(app, /auditSummary/);
+  assert.match(app, /item\.evidence/);
+  assert.match(app, /liveRuntimeVerified/);
   assert.match(app, /loadNashArsenal\(\)/);
   assert.match(app, /not_implemented/);
+  assert.match(sw, /nash-shell-v35/);
+  assert.match(sw, /App\.js\?v=nash-catalog-89-1/);
 });
 
 test("central tool runner and history controls are wired to authenticated execution routes", async () => {
