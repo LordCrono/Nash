@@ -649,7 +649,7 @@ document.addEventListener("DOMContentLoaded", () => {
       if (engine === "comfyui" || engine === "auto") {
         status.textContent = engine === "auto" ? "NASH Compute Manager selecionando o melhor executor…" : "Enviando workflow ao ComfyUI…";
         const endpoint = engine === "auto" ? "/api/compute/execute" : "/api/comfyui/generate";
-        const payload = engine === "auto" ? { type: "image", engine: "auto", prompt } : { prompt };
+        const payload = engine === "auto" ? { type: "image", engine: "auto", prompt } : { prompt, approveExecution: true };
         const submitted = await fetch(endpoint, {
           method: "POST", credentials: "same-origin",
           headers: { "content-type": "application/json" },
@@ -675,6 +675,7 @@ document.addEventListener("DOMContentLoaded", () => {
           const state = await poll.json();
           if (poll.status === 401) { showLogin("Sua sessão expirou. Entre novamente."); return; }
           if (!poll.ok) throw new Error(state.error || "Não foi possível consultar o ComfyUI.");
+          if (state.state === "failed") throw new Error(state.error || "O workflow ComfyUI falhou. Verifique o modelo e o fluxo.");
           if (state.state === "completed") {
             output = (state.outputs || []).find(file => file.type === "output" && /\.(png|jpe?g|webp|gif)$/i.test(file.filename));
             if (!output) throw new Error("O ComfyUI terminou, mas não retornou uma imagem de saída.");
@@ -727,6 +728,165 @@ document.addEventListener("DOMContentLoaded", () => {
     } finally {
       button.disabled = false;
     }
+  });
+
+  import("/studio-graph.js?v=nash-studio-graph-1").then(studio => {
+    const canvas = byId("studio-canvas");
+    const svg = byId("studio-connections");
+    const connectionStatus = byId("studio-connection-status");
+    const outputStatus = byId("studio-output-status");
+    const imageStatus = byId("image-status");
+    const runButton = byId("studio-run");
+    const resetButton = byId("studio-reset");
+    const generateButton = byId("image-generate");
+    const promptInput = byId("image-prompt");
+    const engineInput = byId("image-engine");
+    if (!canvas || !svg || !imageForm || !runButton || !resetButton ||
+        !generateButton || !promptInput || !engineInput) return;
+
+    const layoutKey = "nash:studio-graph-layout:v1";
+    const {
+      createDefaultStudioGraph, normalizeStudioGraph, validateStudioGraph,
+      connectStudioNodes, disconnectStudioNodes, buildStudioExecutionRequest,
+      STUDIO_NODE_WIDTH, STUDIO_NODE_HEIGHT, STUDIO_CANVAS_WIDTH, STUDIO_CANVAS_HEIGHT,
+    } = studio;
+    let graph = createDefaultStudioGraph();
+    try {
+      graph = normalizeStudioGraph(JSON.parse(localStorage.getItem(layoutKey) || "null"));
+    } catch {}
+    let pendingFrom = null;
+    let drag = null;
+
+    const nodeElement = id => canvas.querySelector('.studio-node[data-node-id="' + id + '"]');
+    const saveLayout = () => {
+      try { localStorage.setItem(layoutKey, JSON.stringify(graph)); }
+      catch { if (connectionStatus) connectionStatus.textContent = "Não foi possível salvar o layout neste aparelho."; }
+    };
+    const clearPendingPort = () => canvas.querySelectorAll(".studio-port").forEach(port => port.removeAttribute("data-pending"));
+    const portPoint = (nodeId, direction) => {
+      const node = graph.nodes.find(item => item.id === nodeId);
+      if (!node) return null;
+      return {
+        x: node.x + (direction === "output" ? STUDIO_NODE_WIDTH : 0),
+        y: node.y + STUDIO_NODE_HEIGHT / 2,
+      };
+    };
+    const renderGraph = () => {
+      for (const node of graph.nodes) {
+        const element = nodeElement(node.id);
+        if (element) {
+          element.style.left = node.x + "px";
+          element.style.top = node.y + "px";
+        }
+      }
+      svg.replaceChildren();
+      for (const edge of graph.connections) {
+        const from = portPoint(edge.from, "output");
+        const to = portPoint(edge.to, "input");
+        if (!from || !to) continue;
+        const curve = Math.max(45, Math.abs(to.x - from.x) * 0.45);
+        const direction = to.x >= from.x ? 1 : -1;
+        const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+        path.setAttribute("class", "studio-connection");
+        path.setAttribute("d", "M " + from.x + " " + from.y + " C " +
+          (from.x + curve * direction) + " " + from.y + ", " +
+          (to.x - curve * direction) + " " + to.y + ", " + to.x + " " + to.y);
+        path.setAttribute("aria-label", "Remover conexão " + edge.from + " para " + edge.to);
+        path.addEventListener("click", () => {
+          graph = disconnectStudioNodes(graph, edge.from, edge.to);
+          saveLayout(); renderGraph();
+        });
+        svg.append(path);
+      }
+      const validation = validateStudioGraph(graph);
+      if (connectionStatus) connectionStatus.textContent = validation.valid
+        ? "Fluxo conectado · Prompt → Motor → Saída"
+        : validation.error;
+    };
+    const ports = canvas.querySelectorAll(".studio-port");
+    ports.forEach(port => port.addEventListener("click", () => {
+      const nodeId = port.dataset.nodeId;
+      const direction = port.dataset.direction;
+      if (direction === "output") {
+        if (pendingFrom === nodeId) {
+          pendingFrom = null; clearPendingPort(); renderGraph(); return;
+        }
+        pendingFrom = nodeId;
+        clearPendingPort();
+        port.dataset.pending = "true";
+        if (connectionStatus) connectionStatus.textContent = "Saída selecionada. Toque agora em uma porta de entrada.";
+        return;
+      }
+      if (!pendingFrom) {
+        if (connectionStatus) connectionStatus.textContent = "Primeiro toque em uma porta de saída.";
+        return;
+      }
+      const result = connectStudioNodes(graph, pendingFrom, nodeId);
+      if (result.error) {
+        if (connectionStatus) connectionStatus.textContent = result.error;
+        return;
+      }
+      graph = result.graph;
+      pendingFrom = null; clearPendingPort(); saveLayout(); renderGraph();
+    }));
+
+    const startDrag = (event, header) => {
+      if (event.button !== undefined && event.button !== 0) return;
+      const element = header.closest(".studio-node");
+      const node = graph.nodes.find(item => item.id === element?.dataset.nodeId);
+      if (!node) return;
+      drag = { id: node.id, pointerId: event.pointerId, startX: event.clientX, startY: event.clientY, x: node.x, y: node.y };
+      try { header.setPointerCapture(event.pointerId); } catch {}
+      event.preventDefault();
+    };
+    canvas.querySelectorAll(".studio-node-header[data-drag-handle]").forEach(header => {
+      header.addEventListener("pointerdown", event => startDrag(event, header));
+      header.addEventListener("pointermove", event => {
+        if (!drag || drag.pointerId !== event.pointerId) return;
+        const node = graph.nodes.find(item => item.id === drag.id);
+        if (!node) return;
+        node.x = Math.max(0, Math.min(STUDIO_CANVAS_WIDTH - STUDIO_NODE_WIDTH, drag.x + event.clientX - drag.startX));
+        node.y = Math.max(0, Math.min(STUDIO_CANVAS_HEIGHT - STUDIO_NODE_HEIGHT, drag.y + event.clientY - drag.startY));
+        renderGraph();
+      });
+      const finishDrag = event => {
+        if (!drag || drag.pointerId !== event.pointerId) return;
+        drag = null; saveLayout();
+      };
+      header.addEventListener("pointerup", finishDrag);
+      header.addEventListener("pointercancel", finishDrag);
+    });
+
+    resetButton.addEventListener("click", () => {
+      graph = createDefaultStudioGraph();
+      pendingFrom = null; clearPendingPort(); saveLayout(); renderGraph();
+    });
+    runButton.addEventListener("click", () => {
+      const result = buildStudioExecutionRequest(graph, { prompt: promptInput.value, engine: engineInput.value });
+      if (!result.valid) {
+        if (connectionStatus) connectionStatus.textContent = result.error;
+        return;
+      }
+      promptInput.value = result.request.prompt;
+      engineInput.value = result.request.engine;
+      imageForm.requestSubmit(generateButton);
+    });
+
+    const syncOutputStatus = () => {
+      if (outputStatus && imageStatus) outputStatus.textContent = imageStatus.textContent;
+    };
+    if (imageStatus && typeof MutationObserver === "function") {
+      new MutationObserver(syncOutputStatus).observe(imageStatus, { childList: true, characterData: true, subtree: true });
+    }
+    if (typeof MutationObserver === "function") {
+      new MutationObserver(() => { runButton.disabled = generateButton.disabled; })
+        .observe(generateButton, { attributes: true, attributeFilter: ["disabled"] });
+    }
+    renderGraph(); syncOutputStatus();
+  }).catch(error => {
+    console.warn("NASH visual studio graph could not initialize:", error);
+    const status = byId("studio-connection-status");
+    if (status) status.textContent = "Editor visual indisponível. Use o formulário de imagem abaixo.";
   });
 
   const imageShareButton = byId("image-share");

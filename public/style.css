@@ -1028,3 +1028,62 @@ button:not(:disabled):hover{border-color:rgba(133,164,255,.65)}
 .backup-panel h3 { margin: 0 0 8px; font-size: 14px; }
 .backup-panel .memory-actions { flex-wrap: wrap; }
 .backup-panel .evolver-button { min-height: 42px; }
+
+/* NASH Studio — functional ComfyUI-inspired node canvas */
+.studio-form{gap:14px}
+.studio-workspace{width:100%;padding:14px;border:1px solid rgba(117,145,205,.25);border-radius:18px;background:linear-gradient(145deg,rgba(13,20,36,.98),rgba(10,13,25,.98));box-shadow:0 18px 50px rgba(0,0,0,.22)}
+.studio-toolbar{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:10px}
+.studio-toolbar>div:first-child{display:flex;flex-direction:column;gap:3px}
+.studio-toolbar-kicker{color:#93b2ff;font-size:9px;font-weight:900;letter-spacing:1.8px}
+.studio-toolbar strong{font-size:16px;letter-spacing:.2px}
+.studio-toolbar small{color:var(--muted);font-size:10px}
+.studio-toolbar-actions{display:flex;gap:8px;flex-wrap:wrap}
+.studio-tool-button,.studio-run-button{min-height:38px;padding:8px 12px;border-radius:10px;border:1px solid rgba(130,157,218,.3);font-size:11px;font-weight:800;cursor:pointer}
+.studio-tool-button{color:#d7e1fa;background:rgba(30,43,68,.7)}
+.studio-run-button{color:#fff;background:linear-gradient(120deg,#326ee8,#7253d5);border-color:rgba(150,176,255,.65);box-shadow:0 7px 20px rgba(56,102,221,.22)}
+.studio-canvas-help{margin:0 0 10px;color:#aab6d0;font-size:10px;line-height:1.5}
+.studio-canvas-viewport{width:100%;overflow:auto;border:1px solid rgba(120,149,211,.2);border-radius:13px;background:#080d19;overscroll-behavior-x:contain;scrollbar-color:#526b9f #10182a}
+.studio-canvas{position:relative;width:860px;height:420px;overflow:hidden;background-color:#0b1221;background-image:radial-gradient(rgba(139,165,220,.22) 1px,transparent 1px);background-size:20px 20px;touch-action:pan-x pan-y}
+.studio-connections{position:absolute;inset:0;width:860px;height:420px;overflow:visible;z-index:1;pointer-events:auto}
+.studio-connection{fill:none;stroke:#7898e8;stroke-width:4;stroke-linecap:round;filter:drop-shadow(0 0 5px rgba(100,145,255,.35));pointer-events:stroke;cursor:pointer}
+.studio-connection:hover{stroke:#f0a0b9;stroke-width:5}
+.studio-node{position:absolute;width:220px;height:240px;z-index:2;border:1px solid rgba(129,157,222,.35);border-radius:14px;background:linear-gradient(155deg,rgba(28,40,65,.98),rgba(15,22,39,.99));box-shadow:0 14px 30px rgba(0,0,0,.38),inset 0 1px rgba(255,255,255,.035);user-select:none}
+.studio-node-prompt{border-color:rgba(90,150,245,.55)}
+.studio-node-engine{border-color:rgba(155,121,239,.58)}
+.studio-node-output{border-color:rgba(72,188,164,.55)}
+.studio-node-header{height:55px;display:flex;align-items:center;gap:10px;padding:9px 12px;border-bottom:1px solid rgba(139,160,206,.18);cursor:grab;touch-action:none}
+.studio-node-header:active{cursor:grabbing}
+.studio-node-header>div{display:flex;flex-direction:column;gap:3px;min-width:0}
+.studio-node-header strong{font-size:13px}
+.studio-node-header small{color:#9aabc9;font-size:8px;font-weight:800;letter-spacing:1.2px}
+.studio-node-index{display:grid;place-items:center;width:27px;height:27px;border-radius:8px;background:rgba(98,143,232,.18);color:#a8c3ff;font-size:10px;font-weight:900}
+.studio-node-grip,.studio-output-mark{margin-left:auto;color:#879bc4;font-size:17px}
+.studio-node-body{padding:12px;display:flex;flex-direction:column;gap:8px}
+.studio-node-body label{color:#aebfe1;font-size:10px;font-weight:800}
+.studio-node-body textarea,.studio-node-body select{width:100%;min-width:0;border:1px solid rgba(128,153,205,.3);border-radius:9px;background:#0c1425;color:#f3f6ff;padding:9px;font-size:11px;line-height:1.45;outline:none}
+.studio-node-body textarea{height:112px;resize:none}
+.studio-node-body textarea:focus,.studio-node-body select:focus{border-color:#82a7ff;box-shadow:0 0 0 2px rgba(90,140,245,.14)}
+.studio-node-footnote{color:#8393b1;font-size:9px}
+.studio-engine-note{display:flex;align-items:flex-start;gap:7px;color:#9eacc7;font-size:9px;line-height:1.45}
+.studio-engine-dot{flex:0 0 7px;height:7px;margin-top:3px;border-radius:50%;background:#69c7a8;box-shadow:0 0 9px rgba(105,199,168,.6)}
+.studio-port{position:absolute;top:50%;z-index:4;width:19px;height:19px;padding:0;transform:translateY(-50%);border:3px solid #0b1221;border-radius:50%;background:#85a9ff;box-shadow:0 0 0 1px rgba(151,179,255,.8),0 0 13px rgba(106,147,255,.45);cursor:pointer}
+.studio-port-input{left:-10px;background:#c3a1ff}
+.studio-port-output{right:-10px}
+.studio-port[data-pending="true"]{background:#ffd27a;box-shadow:0 0 0 3px rgba(255,210,122,.2),0 0 18px rgba(255,210,122,.75)}
+.studio-output-body{align-items:center;text-align:center;padding-top:15px}
+.studio-output-icon{display:grid;place-items:center;width:52px;height:52px;border:1px dashed rgba(114,199,179,.55);border-radius:13px;color:#82d6bd;background:rgba(55,145,125,.12);font-size:24px}
+.studio-output-body strong{font-size:11px}
+.studio-output-body p{min-height:31px;color:#b8c7df;font-size:9px;line-height:1.4}
+.studio-output-body small{color:#8495b4;font-size:8px}
+.studio-workflow-footer{display:flex;justify-content:space-between;gap:12px;margin-top:10px;color:#899ab8;font-size:9px;line-height:1.5}
+.studio-workflow-footer span:first-child{color:#9dbbff;font-weight:800}
+@media(max-width:600px){
+  .studio-workspace{padding:10px}
+  .studio-toolbar{align-items:flex-start;flex-direction:column}
+  .studio-toolbar-actions{width:100%}
+  .studio-tool-button,.studio-run-button{flex:1}
+  .studio-workflow-footer{flex-direction:column;gap:3px}
+}
+@media(prefers-reduced-motion:reduce){.studio-run-button,.studio-tool-button{transition:none}}
+
+.studio-port:focus-visible,.studio-tool-button:focus-visible,.studio-run-button:focus-visible{outline:2px solid #d3e0ff;outline-offset:3px}
