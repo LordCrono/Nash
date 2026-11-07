@@ -71,7 +71,7 @@ test("image.generate invokes FLUX and returns a real image payload envelope", as
   const result = await dispatchTool(
     { toolId: "image.generate", input: { prompt: "abstract cover art", engine: "auto" } },
     {
-      env: { AI: { run: async (name, input) => { model = name; assert.equal(input.prompt, "abstract cover art"); return { image: "aGVsbG8=" }; } } },
+      env: { AI: { run: async (name, input) => { model = name; assert.equal(input.prompt, "abstract cover art"); return { image: "/9j/4AAQSkZJRgABAQAAAQABAAD/2Q==" }; } } },
       buildNashPlan: () => ({}),
       probeComputePlan: async () => ({}),
     },
@@ -79,7 +79,7 @@ test("image.generate invokes FLUX and returns a real image payload envelope", as
   assert.equal(result.status, "completed");
   assert.equal(model, "@cf/black-forest-labs/flux-1-schnell");
   assert.equal(result.output.executor, "cloudflare-workers-ai");
-  assert.equal(result.output.dataUri, "data:image/jpeg;base64,aGVsbG8=");
+  assert.equal(result.output.dataUri, "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2Q==");
 });
 
 test("image.generate falls back from FLUX to a configured ComfyUI executor", async () => {
@@ -106,7 +106,7 @@ test("image.generate falls back from FLUX to a configured ComfyUI executor", asy
       },
     );
     assert.equal(submitted, true);
-    assert.equal(result.status, "completed");
+    assert.equal(result.status, "pending");
     assert.equal(result.output.executor, "comfyui");
     assert.equal(result.output.fallbackFrom, "cloudflare-workers-ai");
     assert.equal(result.output.promptId, "12345678-1234-1234-1234-123456789012");
@@ -138,7 +138,7 @@ test("comfyui.generate submits only after explicit confirmation", async () => {
       },
     );
     assert.equal(submitted, true);
-    assert.equal(result.status, "completed");
+    assert.equal(result.status, "pending");
     assert.equal(result.output.executor, "comfyui");
   } finally {
     globalThis.fetch = originalFetch;
@@ -228,4 +228,65 @@ test("central dispatcher routes code.sandbox to the isolated Worker Loader", asy
   assert.equal(result.output.result, 42);
   assert.equal(options.globalOutbound, null);
   assert.equal(options.limits.cpuMs, 50);
+});
+
+test("image.generate refuses non-image base64 payloads instead of reporting false success", async () => {
+  const result = await dispatchTool(
+    { toolId: "image.generate", input: { prompt: "abstract cover art", engine: "auto" } },
+    {
+      env: { AI: { run: async () => ({ image: "aGVsbG8=" }) } },
+      buildNashPlan: () => ({}),
+      probeComputePlan: async () => ({}),
+    },
+  );
+  assert.equal(result.status, "failed");
+  assert.equal(result.output, null);
+  assert.equal(result.error.code, "EXECUTOR_FAILED");
+});
+
+
+test("comfyui.status reports provider-side workflow failures instead of false completion", async () => {
+  const originalFetch = globalThis.fetch;
+  const promptId = "12345678-1234-1234-1234-123456789012";
+  globalThis.fetch = async () => new Response(JSON.stringify({
+    [promptId]: { status: { status_str: "error", completed: true }, outputs: {} },
+  }), { status: 200, headers: { "content-type": "application/json" } });
+  try {
+    const result = await dispatchTool(
+      { toolId: "comfyui.status", input: { promptId } },
+      {
+        env: { COMFYUI_BASE_URL: "https://comfy.example.com", COMFYUI_API_TOKEN: "0123456789abcdef" },
+        buildNashPlan: () => ({}),
+        probeComputePlan: async () => ({}),
+      },
+    );
+    assert.equal(result.status, "failed");
+    assert.equal(result.output.state, "failed");
+    assert.equal(result.output.error, "ComfyUI workflow failed.");
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("comfyui.status does not report completion when history has no output files", async () => {
+  const originalFetch = globalThis.fetch;
+  const promptId = "12345678-1234-1234-1234-123456789012";
+  globalThis.fetch = async () => new Response(JSON.stringify({
+    [promptId]: { status: { status_str: "running", completed: false }, outputs: {} },
+  }), { status: 200, headers: { "content-type": "application/json" } });
+  try {
+    const result = await dispatchTool(
+      { toolId: "comfyui.status", input: { promptId } },
+      {
+        env: { COMFYUI_BASE_URL: "https://comfy.example.com", COMFYUI_API_TOKEN: "0123456789abcdef" },
+        buildNashPlan: () => ({}),
+        probeComputePlan: async () => ({}),
+      },
+    );
+    assert.equal(result.status, "pending");
+    assert.equal(result.output.state, "unknown");
+    assert.deepEqual(result.output.outputs, []);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
 });
