@@ -1,4 +1,5 @@
 import { fetchAuthorizedNetwork } from "./network.js";
+import { getSupportedImageMimeType } from "./image-payload.js";
 import { buildComfyTxt2ImgWorkflow, getComfyHistory, submitComfyWorkflow } from "./comfyui.js";
 import { transcribeAsset, synthesizeSpeech, createRealtimeVoiceSession } from "./audio.js";
 import { listAssets, readAsset, readAssetText, convertTextAsset, removeAsset, putAsset, putTextAsset, updateTextAsset, normalizeAssetName, normalizeAssetMime } from "./assets.js";
@@ -152,6 +153,7 @@ export function validateToolRequest(value) {
   }
   return { valid: true, toolId: value.toolId, input };
 }
+
 
 export function normalizeToolResult({ runId, toolId, status, output = null, error = null, startedAt, completedAt }) {
   return {
@@ -345,32 +347,39 @@ export async function dispatchTool(request, { env, buildNashPlan, probeComputePl
     }
     else if (validation.toolId === "image.generate") {
       let fluxImage = null;
+      let fluxMimeType = null;
       if (env.AI && typeof env.AI.run === "function") {
         try {
           const generated = await env.AI.run("@cf/black-forest-labs/flux-1-schnell", { prompt: validation.input.prompt.trim(), steps: 4 });
-          if (typeof generated?.image === "string" && generated.image && generated.image.length <= 12000000 && /^[A-Za-z0-9+/]+={0,2}$/.test(generated.image)) {
+          const detectedMimeType = getSupportedImageMimeType(generated?.image);
+          if (detectedMimeType) {
             fluxImage = generated.image;
+            fluxMimeType = detectedMimeType;
           }
         } catch {}
       }
       if (fluxImage) {
-        output = { executor: "cloudflare-workers-ai", model: "@cf/black-forest-labs/flux-1-schnell", mimeType: "image/jpeg", dataUri: "data:image/jpeg;base64," + fluxImage };
+        output = { executor: "cloudflare-workers-ai", model: "@cf/black-forest-labs/flux-1-schnell", mimeType: fluxMimeType, dataUri: "data:" + fluxMimeType + ";base64," + fluxImage };
       } else {
         const workflow = buildComfyTxt2ImgWorkflow(validation.input.prompt, env.COMFYUI_CHECKPOINT);
         if (!workflow) throw new Error("No configured image executor is available");
         const submitted = await submitComfyWorkflow(env, workflow);
         if (submitted.error) throw new Error("FLUX failed and ComfyUI fallback could not accept the workflow");
         output = { executor: "comfyui", fallbackFrom: "cloudflare-workers-ai", ...submitted };
+        dispatchStatus = "pending";
       }
     } else if (validation.toolId === "comfyui.status") {
       const history = await getComfyHistory(env, validation.input.promptId);
       if (history.error) throw new Error("ComfyUI status check failed");
       output = { executor: "comfyui", ...history };
+      if (history.state === "failed") dispatchStatus = "failed";
+      else if (history.state !== "completed") dispatchStatus = "pending";
     } else if (validation.toolId === "comfyui.generate") {
       const workflow = buildComfyTxt2ImgWorkflow(validation.input.prompt, env.COMFYUI_CHECKPOINT);
       const submitted = await submitComfyWorkflow(env, workflow);
       if (submitted.error) throw new Error("ComfyUI submission failed");
       output = { executor: "comfyui", ...submitted };
+      dispatchStatus = "pending";
     }
     return normalizeToolResult({
       runId, toolId: validation.toolId, status: dispatchStatus, output,
