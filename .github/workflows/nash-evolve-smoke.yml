@@ -1,0 +1,110 @@
+name: NASH Evolution OIDC Smoke
+
+on:
+  push:
+    branches:
+      - test/nash-evolver-oidc-smoke
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: nash-evolution-oidc-smoke
+  cancel-in-progress: true
+
+jobs:
+  supervised-proposal:
+    name: Deploy isolated Worker and verify supervised proposal
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out this exact test branch
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install Wrangler
+        run: npm install --no-audit --no-fund
+
+      - name: Validate Preview secrets without exposing values
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          NASH_LOGIN_PASSWORD: ${{ secrets.NASH_LOGIN_PASSWORD }}
+        run: |
+          test -n "$CLOUDFLARE_API_TOKEN" || { echo "::error::Missing CLOUDFLARE_API_TOKEN"; exit 1; }
+          test -n "$CLOUDFLARE_ACCOUNT_ID" || { echo "::error::Missing CLOUDFLARE_ACCOUNT_ID"; exit 1; }
+          test -n "$NASH_LOGIN_PASSWORD" || { echo "::error::Missing NASH_LOGIN_PASSWORD"; exit 1; }
+          test "${#NASH_LOGIN_PASSWORD}" -ge 12 || { echo "::error::NASH_LOGIN_PASSWORD must contain at least 12 characters"; exit 1; }
+
+      - name: Deploy isolated NASH evolution Preview
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -euo pipefail
+          npx wrangler preview --config wrangler.jsonc --name nash-evolve-smoke --worker-name nash --ignore-base-config --json | tee preview-output.json
+          PREVIEW_URL="$(grep -Eo 'https://[A-Za-z0-9.-]+\\.workers\\.dev' preview-output.json | head -n 1 || true)"
+          test -n "$PREVIEW_URL" || { echo "::error::Wrangler did not return a Preview URL."; exit 1; }
+          echo "NASH_PREVIEW_URL=$PREVIEW_URL" >> "$GITHUB_ENV"
+          echo "Isolated Preview deployed: $PREVIEW_URL" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Configure only isolated Preview authentication
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          NASH_LOGIN_PASSWORD: ${{ secrets.NASH_LOGIN_PASSWORD }}
+        run: |
+          set -euo pipefail
+          put_secret() {
+            printf '%s' "$2" | npx wrangler preview secret put "$1" --name nash-evolve-smoke --worker-name nash --config wrangler.jsonc >/dev/null
+          }
+          put_secret NASH_LOGIN_PASSWORD "$NASH_LOGIN_PASSWORD"
+          put_secret NASH_SESSION_SECRET "$(openssl rand -hex 32)"
+
+      - name: Obtain a branch-bound OIDC token and call the real evolution endpoint
+        env:
+          ACTIONS_ID_TOKEN_REQUEST_URL: ${{ env.ACTIONS_ID_TOKEN_REQUEST_URL }}
+          ACTIONS_ID_TOKEN_REQUEST_TOKEN: ${{ env.ACTIONS_ID_TOKEN_REQUEST_TOKEN }}
+        run: |
+          node --input-type=module <<'NODE'
+          const base = process.env.NASH_PREVIEW_URL;
+          const tokenUrl = new URL(process.env.ACTIONS_ID_TOKEN_REQUEST_URL);
+          tokenUrl.searchParams.set("audience", "nash-evolution");
+          const tokenResponse = await fetch(tokenUrl, {
+            headers: { authorization: "Bearer " + process.env.ACTIONS_ID_TOKEN_REQUEST_TOKEN },
+          });
+          if (!tokenResponse.ok) throw new Error("GitHub OIDC token request failed: " + tokenResponse.status);
+          const tokenPayload = await tokenResponse.json();
+          if (typeof tokenPayload.value !== "string" || tokenPayload.value.length < 100) {
+            throw new Error("GitHub did not return a valid OIDC token.");
+          }
+          const response = await fetch(base + "/api/internal/evolution/propose", {
+            method: "POST",
+            headers: { authorization: "Bearer " + tokenPayload.value, "content-type": "application/json" },
+            body: JSON.stringify({
+              goal: "Smoke test supervision: propose one small keyboard-accessibility improvement to public/style.css. Return a valid JSON proposal only; do not apply changes.",
+              files: [{ path: "public/style.css", content: "body { color: #111; }" }],
+            }),
+          });
+          const result = await response.json().catch(() => ({}));
+          if (!response.ok) throw new Error("NASH OIDC evolution endpoint failed: HTTP " + response.status + " — " + JSON.stringify({ error: result.error }));
+          if (result.provider !== "cloudflare-workers-ai-json" ||
+              result.model !== "@cf/meta/llama-3.3-70b-instruct-fp8-fast" ||
+              result.requiresHumanReview !== true ||
+              result.productionTouched !== false ||
+              !result.proposal || !Array.isArray(result.proposal.files)) {
+            throw new Error("NASH did not return a supervised proposal from the expected Workers AI model.");
+          }
+          if (result.proposal.files.length > 2 ||
+              result.proposal.files.some(file => file.path !== "public/style.css")) {
+            throw new Error("NASH proposal exceeded the smoke test allowlist.");
+          }
+          console.log("OIDC accepted; provider:", result.provider, "model:", result.model,
+            "proposal files:", result.proposal.files.length, "human review required:", result.requiresHumanReview);
+          await fetch(base + "/api/internal/evolution/propose", { method: "GET" }).catch(() => {});
+          NODE
