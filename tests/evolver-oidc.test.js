@@ -82,7 +82,7 @@ test("Workers AI proposal blocks model attempts to edit workflows", async () => 
 
 test("supervised workflow keeps push and workflow_dispatch aligned with OIDC", async () => {
   const workflow = await readFile(new URL("../.github/workflows/nash-evolve.yml", import.meta.url), "utf8");
-  assert.ok(workflow.includes('  push:\\n    branches: [main]\\n    paths:\\n      - ".nash/evolution-mission.txt"'));
+  assert.ok(workflow.includes('  push:\n    branches: [main]\n    paths:\n      - ".nash/evolution-mission.txt"'));
   assert.ok(workflow.includes("  workflow_dispatch:"));
   assert.ok(workflow.includes("id-token: write"));
   assert.ok(workflow.includes('tokenUrl.searchParams.set("audience", "nash-evolution")'));
