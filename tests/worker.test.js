@@ -79,6 +79,38 @@ test("health does not report auth configured from a legacy session secret withou
   assert.equal(r.status, 200);
   assert.deepEqual(await r.json(), { status: "online", aiConfigured: false, authConfigured: false, memoryConfigured: false });
 });
+
+test("health does not treat the memory binding as authentication configuration", async () => {
+  const r = await worker.fetch(req("/api/health"), { NASH_MEMORY: {} });
+  assert.equal(r.status, 200);
+  assert.deepEqual(await r.json(), { status: "online", aiConfigured: false, authConfigured: false, memoryConfigured: true });
+});
+
+test("health rejects a malformed rate limiter even when the legacy session secret exists", async () => {
+  const r = await worker.fetch(req("/api/health"), {
+    NASH_SESSION_SECRET: sessionSecret,
+    LOGIN_RATE_LIMITER: {},
+  });
+  assert.equal(r.status, 200);
+  assert.deepEqual(await r.json(), { status: "online", aiConfigured: false, authConfigured: false, memoryConfigured: false });
+});
+
+test("health reports Neon OTP authentication configured only with a callable rate limiter", async () => {
+  const r = await worker.fetch(req("/api/health"), {
+    LOGIN_RATE_LIMITER: { async limit() { return { success: true }; } },
+  });
+  assert.equal(r.status, 200);
+  assert.deepEqual(await r.json(), { status: "online", aiConfigured: false, authConfigured: true, memoryConfigured: false });
+});
+
+test("health reports legacy authentication configured when the rate limiter is callable", async () => {
+  const r = await worker.fetch(req("/api/health"), {
+    NASH_SESSION_SECRET: sessionSecret,
+    LOGIN_RATE_LIMITER: { async limit() { return { success: true }; } },
+  });
+  assert.equal(r.status, 200);
+  assert.deepEqual(await r.json(), { status: "online", aiConfigured: false, authConfigured: true, memoryConfigured: false });
+});
 test("login refuses missing server secrets", async () => {
   const r = await worker.fetch(req("/api/login", { method: "POST", headers: { origin: "https://nash.example", "content-type": "application/json" }, body: JSON.stringify({ password }) }), {});
   assert.equal(r.status, 503);
