@@ -54,7 +54,7 @@ jobs:
           fi
           test -n "$MISSION"
           test "${#MISSION}" -le 500
-          printf 'NASH_MISSION=%s\\n' "$MISSION" >> "$GITHUB_ENV"
+          printf 'NASH_MISSION=%s\n' "$MISSION" >> "$GITHUB_ENV"
           if [ "$BASE_REF" != "feat/nash-multi-model-council" ]; then
             echo "::error::Only the authorized development branch may receive NASH evolution proposals."
             exit 1
@@ -88,7 +88,7 @@ jobs:
           test -n "$CLOUDFLARE_API_TOKEN" || { echo "::error::Missing CLOUDFLARE_API_TOKEN GitHub secret"; exit 1; }
           test -n "$CLOUDFLARE_ACCOUNT_ID" || { echo "::error::Missing CLOUDFLARE_ACCOUNT_ID GitHub secret"; exit 1; }
           npx wrangler preview --config wrangler.jsonc --name nash-preview-mcp --worker-name nash --ignore-base-config --json | tee preview-output.json
-          PREVIEW_URL="$(grep -Eo 'https://[A-Za-z0-9.-]+\\.workers\\.dev' preview-output.json | head -n 1 || true)"
+          PREVIEW_URL="$(grep -Eo 'https://[A-Za-z0-9.-]+\.workers\.dev' preview-output.json | head -n 1 || true)"
           if [ -z "$PREVIEW_URL" ]; then
             echo "::error::Wrangler did not return a recognizable NASH Preview URL."
             exit 1
@@ -102,7 +102,7 @@ jobs:
           node --input-type=module <<'NODE'
           import fs from "node:fs/promises";
 
-          const baseUrl = (process.env.NASH_EVOLUTION_WORKER_URL || "").trim().replace(/\\/$/, "");
+          const baseUrl = (process.env.NASH_EVOLUTION_WORKER_URL || "").trim().replace(/\/$/, "");
           if (!baseUrl || !baseUrl.startsWith("https://")) {
             throw new Error("The NASH Preview URL was not discovered from the current deployment.");
           }
@@ -174,7 +174,7 @@ jobs:
             "", "## Segurança", "- Proposta limitada à documentação.",
             "- Nenhuma alteração de núcleo, autenticação, workflow, segredo ou deploy foi permitida.",
             "- Testes serão executados antes da publicação da branch."
-          ].join("\\n");
+          ].join("\n");
           await fs.writeFile("/tmp/nash-evolution-summary.md", summary, "utf8");
           console.log("NASH generated a bounded proposal for " + proposal.files.length + " file(s).");
           NODE
