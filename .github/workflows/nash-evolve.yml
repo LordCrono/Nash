@@ -14,9 +14,9 @@ on:
         required: true
         type: string
       base_ref:
-        description: "Branch de desenvolvimento onde o NASH aplicará a proposta"
-        required: true
-        default: "feat/nash-multi-model-council"
+        description: "Branch de desenvolvimento (vazio = branch atual no dispatch ou base autorizada padrão no push)"
+        required: false
+        default: ""
         type: string
 
 permissions:
@@ -43,9 +43,10 @@ jobs:
           persist-credentials: false
 
       - name: Validate mission and authorized branch
+        id: validate
         env:
           MISSION: ${{ inputs.mission }}
-          BASE_REF: ${{ inputs.base_ref || 'feat/nash-multi-model-council' }}
+          BASE_REF: ${{ inputs.base_ref }}
           DISPATCH_REF: ${{ github.ref_name }}
         run: |
           set -euo pipefail
@@ -55,19 +56,27 @@ jobs:
           test -n "$MISSION"
           test "${#MISSION}" -le 500
           printf 'NASH_MISSION=%s\n' "$MISSION" >> "$GITHUB_ENV"
-          if [ "$BASE_REF" != "feat/nash-multi-model-council" ]; then
-            echo "::error::Only the authorized development branch may receive NASH evolution proposals."
+          if [ -z "$BASE_REF" ]; then
+            if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ] && [ "$DISPATCH_REF" != "main" ]; then
+              BASE_REF="$DISPATCH_REF"
+            else
+              BASE_REF="feat/nash-multi-model-council"
+            fi
+          fi
+          if [ "$BASE_REF" != "feat/nash-multi-model-council" ] && [ "$BASE_REF" != "fix/nash-evolver-json-fallback-and-oidc-triggers" ]; then
+            echo "::error::Only the authorized NASH development branches may receive evolution proposals."
             exit 1
           fi
-          if [ "$DISPATCH_REF" != "main" ] && [ "$DISPATCH_REF" != "feat/nash-multi-model-council" ]; then
-            echo "::error::Dispatch is allowed only from main or the authorized development branch."
+          if [ "$DISPATCH_REF" != "main" ] && [ "$DISPATCH_REF" != "feat/nash-multi-model-council" ] && [ "$DISPATCH_REF" != "fix/nash-evolver-json-fallback-and-oidc-triggers" ]; then
+            echo "::error::Dispatch is allowed only from main or an authorized NASH development branch."
             exit 1
           fi
+          echo "base_ref=$BASE_REF" >> "$GITHUB_OUTPUT"
 
       - name: Check out selected development branch
         uses: actions/checkout@v4
         with:
-          ref: ${{ inputs.base_ref || 'feat/nash-multi-model-council' }}
+          ref: ${{ steps.validate.outputs.base_ref }}
           token: ${{ secrets.GITHUB_EVOLUTION_TOKEN || github.token }}
           persist-credentials: true
 
@@ -189,7 +198,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_EVOLUTION_TOKEN || github.token }}
           NASH_HAS_EVOLUTION_TOKEN: ${{ secrets.GITHUB_EVOLUTION_TOKEN != '' }}
-          BASE_REF: ${{ inputs.base_ref || 'feat/nash-multi-model-council' }}
+          BASE_REF: ${{ steps.validate.outputs.base_ref }}
           RUN_ID: ${{ github.run_id }}
         run: |
           set -euo pipefail
