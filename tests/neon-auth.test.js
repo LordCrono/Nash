@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {
   NASH_OWNER_EMAIL,
   NASH_OWNER_AUTH_USER_ID,
+  isNeonAuthConfigured,
   proxyNeonAuth,
   verifyNeonAccessToken,
   resetNeonJwksCacheForTests,
@@ -146,4 +147,11 @@ test("Neon JWT verifier accepts only a correctly signed, unexpired owner token",
     resetNeonJwksCacheForTests();
     globalThis.fetch = originalFetch;
   }
+});
+
+
+test("Neon Auth configuration requires its rate limiter, not the memory binding", () => {
+  assert.equal(isNeonAuthConfigured({ NASH_MEMORY: {} }), false);
+  assert.equal(isNeonAuthConfigured({ LOGIN_RATE_LIMITER: {} }), false);
+  assert.equal(isNeonAuthConfigured({ LOGIN_RATE_LIMITER: { limit: async () => ({ success: true }) } }), true);
 });
