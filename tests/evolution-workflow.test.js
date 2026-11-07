@@ -21,6 +21,7 @@ test("NASH evolution defaults to the current dispatch branch and checks out the 
   assert.match(workflow, /BASE_REF: \$\{\{ inputs\.base_ref \}\}/);
   assert.match(workflow, /if \[ -z "\$BASE_REF" \]/);
   assert.match(workflow, /BASE_REF="\$DISPATCH_REF"/);
+  assert.match(workflow, /A development-branch dispatch must deploy the same branch that issued its OIDC identity/);
   assert.match(workflow, /echo "base_ref=\$BASE_REF" >> "\$GITHUB_OUTPUT"/);
   assert.match(workflow, /ref: \$\{\{ steps\.validate\.outputs\.base_ref \}\}/);
   assert.match(workflow, /BASE_REF: \$\{\{ steps\.validate\.outputs\.base_ref \}\}/);
