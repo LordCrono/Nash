@@ -81,6 +81,23 @@ test("GitHub OIDC accepts a manual dispatch from main when the workflow file is 
   assert.equal(result.claims.eventName, "workflow_dispatch");
 });
 
+test("GitHub OIDC accepts manual dispatch from the supervised fix branch", async t => {
+  const ref = "refs/heads/fix/nash-evolver-json-fallback-and-oidc-triggers";
+  const { token, jwk } = await signedToken({ ref });
+  t.mock.method(globalThis, "fetch", async () => Response.json({ keys: [jwk] }));
+  const result = await verifyGitHubActionsToken(token);
+  assert.equal(result.valid, true);
+  assert.equal(result.claims.ref, ref);
+  assert.equal(result.claims.workflowRef, "LordCrono/Nash/.github/workflows/nash-evolve.yml@" + ref);
+  assert.equal(result.claims.eventName, "workflow_dispatch");
+});
+
+test("GitHub OIDC still rejects automatic pushes from the supervised fix branch", async () => {
+  const ref = "refs/heads/fix/nash-evolver-json-fallback-and-oidc-triggers";
+  const { token } = await signedToken({ event_name: "push", ref });
+  assert.equal((await verifyGitHubActionsToken(token)).valid, false);
+});
+
 test("GitHub OIDC accepts automatic mission pushes only from main", async t => {
   const { token, jwk } = await signedToken({
     event_name: "push",
