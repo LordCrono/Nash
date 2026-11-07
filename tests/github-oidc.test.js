@@ -115,3 +115,12 @@ test("GitHub OIDC rejects expired tokens and tokens from other refs", async () =
   const token = encode({ alg: "RS256", kid: "unused" }) + "." + encode(claims) + ".signature";
   assert.equal((await verifyGitHubActionsToken(token)).valid, false);
 });
+
+test("GitHub OIDC rejects a main push with a workflow_ref from another branch", async () => {
+  const { token } = await signedToken({
+    event_name: "push",
+    ref: "refs/heads/main",
+    workflow_ref: "LordCrono/Nash/.github/workflows/nash-evolve.yml@refs/heads/feat/nash-multi-model-council",
+  });
+  assert.equal((await verifyGitHubActionsToken(token)).valid, false);
+});
