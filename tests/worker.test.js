@@ -3342,3 +3342,22 @@ test("chat continues to the next authorized fallback when an earlier provider th
     globalThis.fetch = originalFetch;
   }
 });
+
+test("official capability catalog API remains private without an owner session", async () => {
+  const response = await worker.fetch(req("/api/catalog"), env);
+  assert.equal(response.status, 401);
+});
+
+test("authenticated capability catalog API returns audited capabilities without claiming live verification", async () => {
+  const cookie = await login();
+  const response = await worker.fetch(req("/api/catalog", { headers: { cookie } }), env);
+  assert.equal(response.status, 200);
+  const catalog = await response.json();
+  assert.equal(catalog.total, 89);
+  assert.equal(catalog.capabilities.length, 89);
+  assert.equal(catalog.auditSummary.liveRuntimeVerified, 0);
+  assert.equal(catalog.auditSummary.notImplemented, 12);
+  const integrations = catalog.capabilities.filter(item => item.groupId === "engineering-integrations");
+  assert.equal(integrations.length, 9);
+  assert.ok(integrations.every(item => item.status === "not_implemented"));
+});
