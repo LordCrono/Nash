@@ -30,16 +30,14 @@ jobs:
       - name: Install Wrangler
         run: npm install --no-audit --no-fund
 
-      - name: Validate Preview secrets without exposing values
+      - name: Validate Preview deployment credentials by presence only
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          NASH_LOGIN_PASSWORD: ${{ secrets.NASH_LOGIN_PASSWORD }}
         run: |
+          set -euo pipefail
           test -n "$CLOUDFLARE_API_TOKEN" || { echo "::error::Missing CLOUDFLARE_API_TOKEN"; exit 1; }
           test -n "$CLOUDFLARE_ACCOUNT_ID" || { echo "::error::Missing CLOUDFLARE_ACCOUNT_ID"; exit 1; }
-          test -n "$NASH_LOGIN_PASSWORD" || { echo "::error::Missing NASH_LOGIN_PASSWORD"; exit 1; }
-          test "${#NASH_LOGIN_PASSWORD}" -ge 12 || { echo "::error::NASH_LOGIN_PASSWORD must contain at least 12 characters"; exit 1; }
 
       - name: Deploy isolated NASH evolution Preview
         env:
@@ -48,28 +46,18 @@ jobs:
         run: |
           set -euo pipefail
           npx wrangler preview --config wrangler.jsonc --name nash-evolve-smoke --worker-name nash --ignore-base-config --json | tee preview-output.json
-          PREVIEW_URL="$(grep -Eo 'https://[A-Za-z0-9.-]+\\.workers\\.dev' preview-output.json | head -n 1 || true)"
+          PREVIEW_URL="$(grep -Eo 'https://[A-Za-z0-9.-]+\.workers\.dev' preview-output.json | head -n 1 || true)"
           test -n "$PREVIEW_URL" || { echo "::error::Wrangler did not return a Preview URL."; exit 1; }
           echo "NASH_PREVIEW_URL=$PREVIEW_URL" >> "$GITHUB_ENV"
           echo "Isolated Preview deployed: $PREVIEW_URL" >> "$GITHUB_STEP_SUMMARY"
-
-      - name: Configure only isolated Preview authentication
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          NASH_LOGIN_PASSWORD: ${{ secrets.NASH_LOGIN_PASSWORD }}
-        run: |
-          set -euo pipefail
-          put_secret() {
-            printf '%s' "$2" | npx wrangler preview secret put "$1" --name nash-evolve-smoke --worker-name nash --config wrangler.jsonc >/dev/null
-          }
-          put_secret NASH_LOGIN_PASSWORD "$NASH_LOGIN_PASSWORD"
-          put_secret NASH_SESSION_SECRET "$(openssl rand -hex 32)"
 
       - name: Obtain a branch-bound OIDC token and call the real evolution endpoint
         run: |
           node --input-type=module <<'NODE'
           const base = process.env.NASH_PREVIEW_URL;
+          if (!base || new URL(base).protocol !== "https:" || !new URL(base).hostname.endsWith(".workers.dev")) {
+            throw new Error("NASH Preview URL is missing or outside the workers.dev domain.");
+          }
           const tokenUrl = new URL(process.env.ACTIONS_ID_TOKEN_REQUEST_URL);
           tokenUrl.searchParams.set("audience", "nash-evolution");
           const tokenResponse = await fetch(tokenUrl, {
@@ -87,6 +75,7 @@ jobs:
               goal: "Smoke test supervision: propose one small keyboard-accessibility improvement to public/style.css. Return a valid JSON proposal only; do not apply changes.",
               files: [{ path: "public/style.css", content: "body { color: #111; }" }],
             }),
+            signal: AbortSignal.timeout(90000),
           });
           const result = await response.json().catch(() => ({}));
           if (!response.ok) throw new Error("NASH OIDC evolution endpoint failed: HTTP " + response.status + " — " + JSON.stringify({ error: result.error }));
@@ -97,7 +86,7 @@ jobs:
               !result.proposal || !Array.isArray(result.proposal.files)) {
             throw new Error("NASH did not return a supervised proposal from the expected Workers AI model.");
           }
-          if (result.proposal.files.length > 2 ||
+          if (result.proposal.files.length < 1 || result.proposal.files.length > 2 ||
               result.proposal.files.some(file => file.path !== "public/style.css")) {
             throw new Error("NASH proposal exceeded the smoke test allowlist.");
           }
