@@ -4,6 +4,8 @@ const AUDIENCE = "nash-evolution";
 const REPOSITORY = "LordCrono/Nash";
 const REPOSITORY_ID = "1444960242";
 const WORKFLOW_PATH = "LordCrono/Nash/.github/workflows/nash-evolve.yml@";
+const SMOKE_WORKFLOW_PATH = "LordCrono/Nash/.github/workflows/nash-evolve-smoke.yml@";
+const SMOKE_REF = "refs/heads/test/nash-evolver-oidc-smoke";
 const ALLOWED_DISPATCH_REFS = new Set([
   "refs/heads/feat/nash-multi-model-council",
   "refs/heads/main",
@@ -25,17 +27,21 @@ export async function verifyGitHubActionsToken(token, now = Math.floor(Date.now(
   try {
     const header = decodePart(parts[0]);
     const claims = decodePart(parts[1]);
-    const authorizedEvent =
-      (claims.event_name === "workflow_dispatch" && ALLOWED_DISPATCH_REFS.has(claims.ref)) ||
-      (claims.event_name === "push" && claims.ref === "refs/heads/main");
+    const authorizedWorkflowRef =
+      ((claims.event_name === "workflow_dispatch" && ALLOWED_DISPATCH_REFS.has(claims.ref)) ||
+       (claims.event_name === "push" && claims.ref === "refs/heads/main"))
+        ? WORKFLOW_PATH + claims.ref
+        : (claims.event_name === "push" && claims.ref === SMOKE_REF)
+          ? SMOKE_WORKFLOW_PATH + claims.ref
+          : null;
 
     if (header.alg !== "RS256" || typeof header.kid !== "string") {
       return { valid: false, reason: "Algoritmo ou chave JWT não permitido." };
     }
     if (claims.iss !== ISSUER || claims.aud !== AUDIENCE ||
         claims.repository !== REPOSITORY || String(claims.repository_id) !== REPOSITORY_ID ||
-        !authorizedEvent ||
-        typeof claims.workflow_ref !== "string" || claims.workflow_ref !== WORKFLOW_PATH + claims.ref ||
+        !authorizedWorkflowRef ||
+        typeof claims.workflow_ref !== "string" || claims.workflow_ref !== authorizedWorkflowRef ||
         !Number.isFinite(claims.exp) || claims.exp <= now ||
         (Number.isFinite(claims.nbf) && claims.nbf > now + 60) ||
         (Number.isFinite(claims.iat) && claims.iat > now + 60)) {
