@@ -56,7 +56,7 @@ test("PWA shell cache is versioned so a fresh install receives the updated app s
   assert.match(html, /image-studio-panel/);
   assert.match(html, /text-size-toggle/);
   assert.ok(sw.includes("/style.css?v=nash-compact-chat-2"));
-  assert.ok(sw.includes("/neon-auth.js?v=nash-catalog-89-1"));
+  assert.ok(sw.includes("/neon-auth.js?v=nash-neon-auth-1"));
   assert.ok(sw.includes("/App.js?v=nash-catalog-89-1"));
   assert.ok(sw.includes("/icons/apple-touch-icon.png"));
   assert.ok(sw.includes("/icons/nash-192.png"));
