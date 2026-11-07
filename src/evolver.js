@@ -330,7 +330,7 @@ async function generateStructuredWorkersProposal(env, goal, snapshot, system, ma
   const result = await env.AI.run(EVOLUTION_JSON_MODEL, {
     messages: [
       { role: "system", content: system },
-      { role: "user", content: "Missão: " + goal + "\\n\\nSnapshot do repositório:\\n\\n" + snapshot },
+      { role: "user", content: "Missão: " + goal + "\n\nSnapshot do repositório:\n\n" + snapshot },
     ],
     max_tokens: maxTokens,
     temperature: 0.1,
