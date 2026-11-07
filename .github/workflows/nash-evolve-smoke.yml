@@ -67,9 +67,6 @@ jobs:
           put_secret NASH_SESSION_SECRET "$(openssl rand -hex 32)"
 
       - name: Obtain a branch-bound OIDC token and call the real evolution endpoint
-        env:
-          ACTIONS_ID_TOKEN_REQUEST_URL: ${{ env.ACTIONS_ID_TOKEN_REQUEST_URL }}
-          ACTIONS_ID_TOKEN_REQUEST_TOKEN: ${{ env.ACTIONS_ID_TOKEN_REQUEST_TOKEN }}
         run: |
           node --input-type=module <<'NODE'
           const base = process.env.NASH_PREVIEW_URL;
@@ -106,5 +103,4 @@ jobs:
           }
           console.log("OIDC accepted; provider:", result.provider, "model:", result.model,
             "proposal files:", result.proposal.files.length, "human review required:", result.requiresHumanReview);
-          await fetch(base + "/api/internal/evolution/propose", { method: "GET" }).catch(() => {});
           NODE
