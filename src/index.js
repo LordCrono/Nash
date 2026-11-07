@@ -1,4 +1,5 @@
 import { fetchAuthorizedNetwork, networkConfiguration } from "./network.js";
+import { getSupportedImageMimeType } from "./image-payload.js";
 import { buildToolRegistry } from "./tool-registry.js";
 import { buildNashArsenal } from "./arsenal.js";
 import { dispatchTool } from "./tool-runtime.js";
@@ -960,14 +961,12 @@ export default {
       }
       try {
         const generated = await env.AI.run("@cf/black-forest-labs/flux-1-schnell", { prompt, steps: 4 });
-        if (typeof generated?.image !== "string" || !generated.image ||
-            generated.image.length > 12000000 || !/^[A-Za-z0-9+/]+={0,2}$/.test(generated.image)) {
-          throw new Error("Image model returned an invalid image payload");
-        }
+        const mimeType = getSupportedImageMimeType(generated?.image);
+        if (!mimeType) throw new Error("Image model returned an invalid image payload");
         return json({
           model: "@cf/black-forest-labs/flux-1-schnell",
-          mimeType: "image/jpeg",
-          dataUri: "data:image/jpeg;base64," + generated.image,
+          mimeType,
+          dataUri: "data:" + mimeType + ";base64," + generated.image,
         });
       } catch (error) {
         const diagnostic = redactSecrets(String(error?.message || "Falha desconhecida no modelo de imagem")).slice(0, 300);
