@@ -4,20 +4,26 @@ import { readFile } from "node:fs/promises";
 
 const workflow = await readFile(new URL("../.github/workflows/nash-evolve.yml", import.meta.url), "utf8");
 
-test("NASH evolution accepts only the supervised main mission push and manual dispatch", () => {
+test("NASH evolution accepts only the supervised main mission push and authorized manual dispatch branches", () => {
   assert.match(workflow, /^  push:\n    branches: \[main\]/m);
   assert.match(workflow, /paths:\s*\n\s+- "\.nash\/evolution-mission\.txt"/);
   assert.match(workflow, /^  workflow_dispatch:/m);
-  assert.match(workflow, /Only the authorized development branch may receive NASH evolution proposals/);
+  assert.match(workflow, /Only the authorized NASH development branches may receive evolution proposals/);
   assert.match(workflow, /DISPATCH_REF.*github\.ref_name/);
+  assert.match(workflow, /fix\/nash-evolver-json-fallback-and-oidc-triggers/);
   assert.match(workflow, /id-token: write/);
   assert.match(workflow, /contents: write/);
   assert.match(workflow, /pull-requests: write/);
 });
 
-test("NASH evolution checks out the fixed development base and uses the OIDC Worker endpoint", () => {
-  assert.match(workflow, /BASE_REF: \$\{\{ inputs\.base_ref \|\| 'feat\/nash-multi-model-council' \}\}/);
-  assert.match(workflow, /ref: \$\{\{ inputs\.base_ref \|\| 'feat\/nash-multi-model-council' \}\}/);
+test("NASH evolution defaults to the current dispatch branch and checks out the exact validated base", () => {
+  assert.match(workflow, /default: ""/);
+  assert.match(workflow, /BASE_REF: \$\{\{ inputs\.base_ref \}\}/);
+  assert.match(workflow, /if \[ -z "\$BASE_REF" \]/);
+  assert.match(workflow, /BASE_REF="\$DISPATCH_REF"/);
+  assert.match(workflow, /echo "base_ref=\$BASE_REF" >> "\$GITHUB_OUTPUT"/);
+  assert.match(workflow, /ref: \$\{\{ steps\.validate\.outputs\.base_ref \}\}/);
+  assert.match(workflow, /BASE_REF: \$\{\{ steps\.validate\.outputs\.base_ref \}\}/);
   assert.match(workflow, /tokenUrl\.searchParams\.set\("audience", "nash-evolution"\)/);
   assert.match(workflow, /baseUrl \+ "\/api\/internal\/evolution\/propose"/);
   assert.match(workflow, /NASH_EVOLUTION_WORKER_URL/);
