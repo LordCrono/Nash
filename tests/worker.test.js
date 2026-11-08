@@ -2719,6 +2719,59 @@ test("background evolution can be enabled and disabled with version checks", asy
   assert.equal((await disabledResponse.json()).status, "disabled");
 });
 
+test("continuous evolution stores a safe proposal without writing code when GitHub write access is absent", async () => {
+  let aiCalls = 0;
+  const report = [
+    "RESUMO DO ESTUDO", "MAPA DO SISTEMA", "O QUE NASH JÁ SABE FAZER",
+    "O QUE AINDA NÃO FAZ", "EVIDÊNCIAS E NÍVEL DE CONFIANÇA",
+    "LACUNAS DE CONHECIMENTO", "PLANO DE ESTUDO",
+    "PRÓXIMA MISSÃO DE EVOLUÇÃO", "TESTES DE ACEITAÇÃO",
+    "AÇÕES QUE EXIGEM APROVAÇÃO HUMANA",
+    "OBSERVADO NO CÓDIGO", "DOCUMENTADO", "TESTE SIMULADO",
+    "RUNTIME CONFIRMADO", "NÃO VERIFICADO",
+  ].join("\n");
+  const ai = { async run() {
+    aiCalls += 1;
+    if (aiCalls === 1) return { response: report };
+    return { response: JSON.stringify({
+      title: "Documentar o ciclo autônomo",
+      summary: "Registrar os limites e o funcionamento da evolução contínua.",
+      files: [{ path: "README.md", reason: "Documentar o fluxo de evolução.", content: "# NASH\n\nEvolução contínua supervisionada.\n" }],
+    }) };
+  } };
+  const binding = memoryBinding("", { AI: ai, GITHUB_READ_TOKEN: "test-github-read-token" });
+  const autonomyEnv = { ...env, AI: ai, GITHUB_READ_TOKEN: "test-github-read-token", NASH_MEMORY: binding };
+  const cookie = await login(autonomyEnv);
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async url => {
+    assert.match(String(url), /^https:\/\/api\.github\.com\/repos\/LordCrono\/Nash\/contents\//);
+    const encoded = btoa(unescape(encodeURIComponent("Arquivo de teste para inspeção.\n")));
+    return new Response(JSON.stringify({ type: "file", encoding: "base64", content: encoded }), {
+      status: 200, headers: { "content-type": "application/json" },
+    });
+  };
+  try {
+    const initial = await (await worker.fetch(req("/api/evolution/autonomy", { headers: { cookie } }), autonomyEnv)).json();
+    const enabled = await worker.fetch(req("/api/evolution/autonomy", {
+      method: "POST",
+      headers: { origin: "https://nash.example", cookie, "content-type": "application/json" },
+      body: JSON.stringify({ enabled: true, expectedVersion: initial.version }),
+    }), autonomyEnv);
+    assert.equal(enabled.status, 200);
+    await binding.alarm();
+    const state = await (await worker.fetch(req("/api/evolution/autonomy", { headers: { cookie } }), autonomyEnv)).json();
+    assert.equal(state.status, "proposal_ready");
+    assert.equal(state.stage, "waiting_for_github_write_access");
+    assert.match(state.lastError, /GITHUB_EVOLUTION_TOKEN/);
+    assert.equal(state.lastProposalBranch, undefined);
+    assert.equal(aiCalls, 2);
+    const journal = await (await worker.fetch(req("/api/study"), autonomyEnv)).json();
+    assert.ok(journal.entries.some(entry => entry.content.includes("Documentar o ciclo autônomo")));
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
 test("background evolution rejects stale settings, anonymous access and cross-origin changes", async () => {
   const autonomyEnv = { ...env, NASH_MEMORY: memoryBinding() };
   const anonymous = await worker.fetch(req("/api/evolution/autonomy"), autonomyEnv);
