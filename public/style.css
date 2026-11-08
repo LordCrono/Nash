@@ -1321,3 +1321,44 @@ button:not(:disabled):hover{border-color:rgba(133,164,255,.65)}
 .nash-native-game-active #wukong-control .wukong-heading .eyebrow { margin-bottom:5px; }
 .nash-native-game-active #wukong-control .wukong-heading h2 { font-size:1.35rem; letter-spacing:-.04em; }
 .nash-native-game-active #wukong-control .wukong-status-badge { display:none; }
+
+
+/* Runtime Vice City integrado: player grande, sob demanda e sem painéis duplicados. */
+body.nash-native-game-active .welcome,
+body.nash-native-game-active .home-hub { display:none !important; }
+body.nash-native-game-active #wukong-control .wukong-hero,
+body.nash-native-game-active #wukong-control .wukong-browser-stage,
+body.nash-native-game-active #wukong-control .wukong-mode-grid,
+body.nash-native-game-active #wukong-control .wukong-controller,
+body.nash-native-game-active #wukong-control .wukong-save-manager,
+body.nash-native-game-active #wukong-control .wukong-footnote,
+body.nash-native-game-active #nash-game-hub .nash-touch-panel { display:none !important; }
+body.nash-native-game-active #wukong-control { margin-top:12px; }
+body.nash-native-game-active #wukong-control .wukong-heading { margin-bottom:8px; }
+body.nash-native-game-active #wukong-control .wukong-heading h2 { font-size:1.2rem; }
+body.nash-native-game-active #nash-game-hub-heading { display:none; }
+body.nash-native-game-active .nash-game-hub { padding:10px; margin:8px 0; }
+body.nash-native-game-active .nash-game-library { margin:8px 0; }
+body.nash-native-game-active .nash-game-player { padding:8px; }
+body.nash-native-game-active .nash-game-viewport {
+  height:min(72vh, 760px);
+  min-height:420px;
+  aspect-ratio:auto;
+  overflow:hidden;
+}
+body.nash-native-game-active .nash-game-viewport iframe {
+  width:100%;
+  height:100%;
+  min-height:100%;
+  border:0;
+}
+body.nash-native-game-active .nash-game-player-heading span { max-width:52rem; }
+@media (max-width:620px) {
+  body.nash-native-game-active .app { padding-left:8px; padding-right:8px; }
+  body.nash-native-game-active .nash-game-viewport {
+    height:68dvh;
+    min-height:390px;
+    aspect-ratio:auto;
+  }
+  body.nash-native-game-active .nash-game-card { min-height:64px; }
+}
