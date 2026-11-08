@@ -28,36 +28,55 @@ function memoryBinding(initialContent = "", doEnv = {}, initialJobs = []) {
     updatedAt: initialContent ? "2026-11-04T12:00:00.000Z" : null,
   }]]);
   let transactionQueue = Promise.resolve();
-  const instance = new NashMemory({
-    storage: {
-      async get(key) { return data.get(key); },
-      async put(key, value) { data.set(key, structuredClone(value)); },
-      async delete(key) { data.delete(key); },
-      async list() { return new Map([...data.entries()].map(([key, value]) => [key, structuredClone(value)])); },
-      async setAlarm() {},
-      async transaction(callback) {
-        const previous = transactionQueue;
-        let release;
-        transactionQueue = new Promise(resolve => { release = resolve; });
-        await previous;
-        try {
-          return await callback({
-            get: async key => data.get(key),
-            put: async (key, value) => data.set(key, structuredClone(value)),
-            delete: async key => data.delete(key),
-            list: async () => new Map([...data.entries()].map(([key, value]) => [key, structuredClone(value)])),
-          });
-        } finally { release(); }
-      },
+  const storage = {
+    async get(key) { return data.get(key); },
+    async put(key, value) { data.set(key, structuredClone(value)); },
+    async delete(key) { data.delete(key); },
+    async list() { return new Map([...data.entries()].map(([key, value]) => [key, structuredClone(value)])); },
+    async setAlarm() {},
+    async transaction(callback) {
+      const previous = transactionQueue;
+      let release;
+      transactionQueue = new Promise(resolve => { release = resolve; });
+      await previous;
+      try {
+        return await callback({
+          get: async key => data.get(key),
+          put: async (key, value) => data.set(key, structuredClone(value)),
+          delete: async key => data.delete(key),
+          list: async () => new Map([...data.entries()].map(([key, value]) => [key, structuredClone(value)])),
+        });
+      } finally { release(); }
     },
-  }, doEnv);
+  };
+  let instance = new NashMemory({ storage }, doEnv);
   return {
     idFromName(name) { return name; },
     get() { return { fetch: (input, init) => instance.fetch(new Request(input, init)) }; },
+    restart() { instance = new NashMemory({ storage }, doEnv); },
     seed(key, value) { data.set(key, structuredClone(value)); },
     async alarm() { return instance.alarm(); },
   };
 }
+
+test("persistent owner memory survives Durable Object instance restart", async () => {
+  const binding = memoryBinding();
+  const savedResponse = await binding.get().fetch("https://nash-memory.internal/memory", {
+    method: "PUT",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ expectedVersion: 0, content: "Memória que deve sobreviver à recriação da instância." }),
+  });
+  assert.equal(savedResponse.status, 200);
+  assert.equal((await savedResponse.json()).version, 1);
+
+  binding.restart();
+
+  const restoredResponse = await binding.get().fetch("https://nash-memory.internal/memory");
+  assert.equal(restoredResponse.status, 200);
+  const restored = await restoredResponse.json();
+  assert.equal(restored.content, "Memória que deve sobreviver à recriação da instância.");
+  assert.equal(restored.version, 1);
+});
 
 async function login(loginEnv = env) {
   const response = await worker.fetch(req("/api/login", {
