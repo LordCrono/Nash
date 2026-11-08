@@ -141,3 +141,16 @@ Próximo marco: implementar sinalização/pareamento efêmero e testar WebRTC en
 - A suíte isolada do protocolo foi repetida após incluir `special`: **6/6 passaram**.
 - GitHub Actions para o commit `81bd21c` voltou a encerrar com falha e sem etapas reportadas (`steps=null` no job; nenhum comando de teste observável). A suíte completa segue sem validação CI.
 - A mudança de interface está no branch da PR; não há evidência de Preview atualizado para este HEAD.
+
+
+## Atualização — contrato de sinalização WebRTC (2026-11-08)
+
+Foi criado `src/wukong-signaling.js` com validação estrita das mensagens de sinalização, acompanhada por `tests/wukong-signaling.test.js`.
+
+- Protocolo versionado `nash-wukong-signal-v1`.
+- Somente mensagens de descrição WebRTC (`offer/answer`) e candidatos ICE.
+- Sessão e papel do remetente vinculados ao contexto esperado; sequência monotônica contra replay.
+- Validação de timestamps, expiração, tamanho máximo de 16 KiB, SDP máximo de 12 KiB e candidato máximo de 2 KiB.
+- Campos extras, tipos não permitidos, JSON inválido e payloads fora do contrato são rejeitados.
+
+**Limite importante:** isso é apenas o contrato/validador e seus testes. Ainda não existe Durable Object de sinalização, pareamento por código, sala persistente, WebSocket, WebRTC conectado ou transporte de vídeo. O `wrangler.jsonc` atual declara somente o Durable Object `NASH_MEMORY`; não foi adicionada uma nova binding nem migration, evitando alterar configuração Cloudflare sem validar namespace/migration e impacto de deploy. Os controles continuam bloqueados.
