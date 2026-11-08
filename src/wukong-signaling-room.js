@@ -94,21 +94,26 @@ export class WukongSignalingRoom {
         typeof body.companionToken !== "string" || body.companionToken.length < 32 || body.companionToken.length > 128) {
       return json({ error: "invalid_pairing_request" }, 400);
     }
-    const session = await this.ctx.storage.get(SESSION_KEY);
-    if (!session || session.closedAt || session.expiresAt <= Date.now()) return json({ error: "session_expired" }, 410);
-    if (session.companionTokenHash || !session.pairingCodeHash) return json({ error: "already_paired" }, 409);
-    if (session.pairAttempts >= MAX_PAIR_ATTEMPTS) return json({ error: "pairing_locked" }, 429);
-    const matches = constantTimeEqual(await digest(body.pairingCode), session.pairingCodeHash);
-    if (!matches) {
-      session.pairAttempts += 1;
-      await this.ctx.storage.put(SESSION_KEY, session);
-      return json({ error: session.pairAttempts >= MAX_PAIR_ATTEMPTS ? "pairing_locked" : "invalid_pairing_code" }, 401);
-    }
-    session.companionTokenHash = await digest(body.companionToken);
-    session.pairingCodeHash = null;
-    session.pairedAt = Date.now();
-    await this.ctx.storage.put(SESSION_KEY, session);
-    return json({ ok: true, role: "companion", expiresAt: session.expiresAt }, 201);
+    const codeHash = await digest(body.pairingCode);
+    const companionHash = await digest(body.companionToken);
+    const outcome = await this.ctx.storage.transaction(async transaction => {
+      const session = await transaction.get(SESSION_KEY);
+      if (!session || session.closedAt || session.expiresAt <= Date.now()) return { error: "session_expired", status: 410 };
+      if (session.companionTokenHash || !session.pairingCodeHash) return { error: "already_paired", status: 409 };
+      if (session.pairAttempts >= MAX_PAIR_ATTEMPTS) return { error: "pairing_locked", status: 429 };
+      if (!constantTimeEqual(codeHash, session.pairingCodeHash)) {
+        session.pairAttempts += 1;
+        await transaction.put(SESSION_KEY, session);
+        return { error: session.pairAttempts >= MAX_PAIR_ATTEMPTS ? "pairing_locked" : "invalid_pairing_code", status: 401 };
+      }
+      session.companionTokenHash = companionHash;
+      session.pairingCodeHash = null;
+      session.pairedAt = Date.now();
+      await transaction.put(SESSION_KEY, session);
+      return { ok: true, expiresAt: session.expiresAt };
+    });
+    return outcome.ok ? json({ ok: true, role: "companion", expiresAt: outcome.expiresAt }, 201)
+      : json({ error: outcome.error }, outcome.status);
   }
 
   async status(request) {
@@ -125,33 +130,46 @@ export class WukongSignalingRoom {
     const auth = await this.authorize(request);
     if (auth.error) return json({ error: auth.error }, auth.status);
     const raw = await request.text();
-    const result = validateWukongSignalMessage(raw, {
-      sessionId: auth.session.sessionId,
-      expectedFrom: auth.role,
-      lastSequence: auth.session.lastSequence[auth.role],
-    });
-    if (!result.ok) return json({ error: result.error }, 400);
-    auth.session.lastSequence[auth.role] = result.nextSequence;
-    const queue = (await this.ctx.storage.get(QUEUE_KEY) || []).filter(item => item.expiresAt > Date.now());
-    if (queue.length >= MAX_QUEUE) return json({ error: "signal_queue_full" }, 429);
-    queue.push({ to: auth.role === "browser" ? "companion" : "browser", message: result.message, expiresAt: result.message.expiresAt });
-    await this.ctx.storage.put(SESSION_KEY, auth.session);
-    await this.ctx.storage.put(QUEUE_KEY, queue);
-    return json({ ok: true, sequence: result.nextSequence }, 202);
+    let outcome;
+    try {
+      outcome = await this.ctx.storage.transaction(async transaction => {
+        const session = await transaction.get(SESSION_KEY);
+        if (!session || session.closedAt || session.expiresAt <= Date.now()) return { error: "session_expired", status: 410 };
+        const result = validateWukongSignalMessage(raw, {
+          sessionId: session.sessionId,
+          expectedFrom: auth.role,
+          lastSequence: session.lastSequence[auth.role],
+        });
+        if (!result.ok) return { error: result.error, status: 400 };
+        const queue = (await transaction.get(QUEUE_KEY) || []).filter(item => item.expiresAt > Date.now());
+        if (queue.length >= MAX_QUEUE) return { error: "signal_queue_full", status: 429 };
+        session.lastSequence[auth.role] = result.nextSequence;
+        queue.push({ to: auth.role === "browser" ? "companion" : "browser", message: result.message, expiresAt: result.message.expiresAt });
+        await transaction.put(SESSION_KEY, session);
+        await transaction.put(QUEUE_KEY, queue);
+        return { ok: true, sequence: result.nextSequence };
+      });
+    } catch {
+      return json({ error: "signaling_storage_unavailable" }, 503);
+    }
+    return outcome.ok ? json({ ok: true, sequence: outcome.sequence }, 202) : json({ error: outcome.error }, outcome.status);
   }
 
   async poll(request) {
     const auth = await this.authorize(request);
     if (auth.error) return json({ error: auth.error }, auth.status);
-    const queue = await this.ctx.storage.get(QUEUE_KEY) || [];
-    const messages = [];
-    const remaining = [];
-    for (const item of queue) {
-      if (item.expiresAt <= Date.now()) continue;
-      if (item.to === auth.role && messages.length < MAX_POLL_MESSAGES) messages.push(item.message);
-      else remaining.push(item);
-    }
-    await this.ctx.storage.put(QUEUE_KEY, remaining);
+    const messages = await this.ctx.storage.transaction(async transaction => {
+      const queue = await transaction.get(QUEUE_KEY) || [];
+      const selected = [];
+      const remaining = [];
+      for (const item of queue) {
+        if (item.expiresAt <= Date.now()) continue;
+        if (item.to === auth.role && selected.length < MAX_POLL_MESSAGES) selected.push(item.message);
+        else remaining.push(item);
+      }
+      await transaction.put(QUEUE_KEY, remaining);
+      return selected;
+    });
     return json({ messages });
   }
 
