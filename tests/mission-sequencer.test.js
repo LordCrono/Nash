@@ -31,6 +31,18 @@ test("empty and metadata-only nested outputs are not mission evidence", () => {
   ]) assert.equal(hasMissionEvidence(value), false);
 });
 
+test("status and execution metadata alone are not mission evidence", () => {
+  for (const value of [
+    { status: "completed" },
+    { state: "ready" },
+    { success: true },
+    { ok: true },
+    { runId: "run-1" },
+    { contractVersion: 1 },
+    { status: "completed", output: null },
+  ]) assert.equal(hasMissionEvidence(value), false);
+});
+
 test("meaningful nested outputs count as mission evidence", () => {
   for (const value of ["ok", 0, false, [1], [{ id: "run-1" }], { result: { id: "run-1" } }]) {
     assert.equal(hasMissionEvidence(value), true);
