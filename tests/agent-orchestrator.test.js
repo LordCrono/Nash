@@ -189,3 +189,26 @@ test("agent loop does not advertise or execute the sandbox when the runtime bind
   assert.equal(result.steps[0].status, "blocked");
   assert.doesNotMatch(prompts[0], /code\.sandbox/);
 });
+
+
+test("large completed tool payloads are not treated as complete agent evidence after truncation", async () => {
+  let calls = 0;
+  const result = await runAgentToolLoop({
+    messages: [{ role: "user", content: "Analise o resultado completo." }],
+    systemPrompt: "system",
+    generate: async () => {
+      calls += 1;
+      if (calls === 1) return { answer: JSON.stringify({ action: "tool", toolId: "compute.inspect", input: {} }) };
+      return { answer: JSON.stringify({ action: "final", answer: "O resultado exige recuperação do conteúdo completo." }) };
+    },
+    execute: async () => ({
+      status: "completed",
+      runId: "12345678-1234-1234-1234-123456789012",
+      output: "x".repeat(MAX_AGENT_TOOL_RESULT_CHARS + 1000),
+    }),
+  });
+  assert.equal(result.steps[0].result.status, "completed");
+  assert.equal(result.steps[0].result.truncated, true);
+  assert.equal(result.steps[0].status, "incomplete");
+  assert.equal(getAgentExecutionStatus(result.steps), "incomplete");
+});
