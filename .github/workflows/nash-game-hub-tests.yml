@@ -30,6 +30,8 @@ jobs:
       - name: Check application and build script syntax
         run: |
           node --check public/App.js
+          node --check src/index.js
           node --check scripts/build-vice-city.mjs
+          node --check tests/nash-game-hub.test.js
       - name: Run Game Hub and runtime integration tests
         run: node --test tests/nash-game-hub.test.js
