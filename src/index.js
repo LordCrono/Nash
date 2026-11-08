@@ -10,7 +10,7 @@ import { inspectRepository, proposeRepositoryChange, proposeFromSnapshot, applyR
 import { verifyGitHubActionsToken } from "./github-oidc.js";
 import { dispatchPreviewDeployment } from "./control-plane.js";
 import { classifyFailure, buildRecoveryMission } from "./recovery.js";
-import { isNeonAuthConfigured, proxyNeonAuth, verifyNeonAccessToken } from "./neon-auth.js";
+import { isNeonAuthConfigured, isNeonAuthProviderConfigured, proxyNeonAuth, verifyNeonAccessToken } from "./neon-auth.js";
 import { NashMemory } from "./memory.js";
 import { handleMcp } from "./mcp.js";
 import { mcpResourceMetadata } from "./mcp-auth.js";
@@ -582,9 +582,21 @@ export default {
 
     if (url.pathname.startsWith("/api/auth/")) return proxyNeonAuth(request, url, env);
 
-    if (url.pathname === "/api/health") return request.method === "GET"
-      ? json({ status: "online", aiConfigured: Boolean(env.AI), authConfigured: configured(env), memoryConfigured: Boolean(env.NASH_MEMORY) })
-      : json({ error: "Método não permitido." }, 405);
+    if (url.pathname === "/api/health") {
+      if (request.method !== "GET") return json({ error: "Método não permitido." }, 405);
+      const authRateLimiterConfigured = typeof env?.LOGIN_RATE_LIMITER?.limit === "function";
+      const neonAuthEndpointConfigured = isNeonAuthProviderConfigured();
+      const legacyAuthConfigured = legacyConfigured(env);
+      return json({
+        status: "online",
+        aiConfigured: typeof env?.AI?.run === "function",
+        authConfigured: authRateLimiterConfigured && (neonAuthEndpointConfigured || legacyAuthConfigured),
+        authRateLimiterConfigured,
+        neonAuthEndpointConfigured,
+        legacyAuthConfigured,
+        memoryConfigured: typeof env?.NASH_MEMORY?.get === "function",
+      });
+    }
 
     if (url.pathname === "/api/arsenal") {
       if (request.method !== "GET") return json({ error: "Método não permitido." }, 405);
