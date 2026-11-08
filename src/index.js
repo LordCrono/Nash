@@ -574,6 +574,13 @@ export default {
       const response = await env.ASSETS.fetch(request);
       const headers = new Headers(response.headers);
       for (const [name, value] of Object.entries(SECURITY_HEADERS)) headers.set(name, value);
+      if (url.pathname.startsWith("/games/vice-city/")) {
+        // The embedded same-origin game needs to be frameable by NASH and compile WASM.
+        headers.set("content-security-policy",
+          "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'self'; form-action 'self'; " +
+          "script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; " +
+          "media-src 'self' blob:; worker-src 'self' blob:; connect-src 'self'");
+      }
       return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
     }
     if (request.headers.has("Origin") && request.headers.get("Origin") !== url.origin) return json({ error: "Origem não autorizada." }, 403);
