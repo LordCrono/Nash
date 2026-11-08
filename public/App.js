@@ -2283,6 +2283,26 @@ document.addEventListener("DOMContentLoaded", () => {
     });
   }
 
+
+
+  // Wukong controls remain safely disabled until a real game runtime bridge is connected.
+  const wukongStatus = byId("wukong-runtime-status");
+  const wukongBadge = byId("wukong-runtime-badge");
+  const wukongCheck = byId("wukong-check-runtime");
+  const wukongActions = document.querySelectorAll("[data-wukong-action]");
+  function setWukongUnavailable(message) {
+    if (wukongStatus) wukongStatus.textContent = message;
+    if (wukongBadge) wukongBadge.textContent = "SEM RUNTIME";
+    wukongActions.forEach(button => { button.disabled = true; });
+  }
+  if (wukongCheck) wukongCheck.addEventListener("click", () => {
+    setWukongUnavailable("Nenhum runtime de Black Myth: Wukong está conectado. Os controles continuam bloqueados; nenhuma ação foi enviada.");
+  });
+  wukongActions.forEach(button => button.addEventListener("click", () => {
+    setWukongUnavailable("Comando não enviado: falta conectar e validar o runtime do jogo.");
+  }));
+  setWukongUnavailable("Interface pronta. A execução depende de uma máquina compatível com Wukong e de uma ponte segura de controle.");
+
   if ("serviceWorker" in navigator && window.isSecureContext) {
     navigator.serviceWorker.register("/sw.js").catch(error => console.warn("NASH: instalação offline indisponível.", error));
   }
