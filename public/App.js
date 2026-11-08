@@ -2295,8 +2295,21 @@ document.addEventListener("DOMContentLoaded", () => {
     if (wukongBadge) wukongBadge.textContent = "SEM RUNTIME";
     wukongActions.forEach(button => { button.disabled = true; });
   }
-  if (wukongCheck) wukongCheck.addEventListener("click", () => {
-    setWukongUnavailable("Nenhum runtime de Black Myth: Wukong está conectado. Os controles continuam bloqueados; nenhuma ação foi enviada.");
+  if (wukongCheck) wukongCheck.addEventListener("click", async () => {
+    wukongCheck.disabled = true;
+    if (wukongStatus) wukongStatus.textContent = "Verificando o runtime de Black Myth: Wukong...";
+    try {
+      const response = await fetch("/api/wukong/status", { credentials: "same-origin" });
+      const data = await response.json();
+      if (response.status === 401) { showLogin("Sua sessão expirou. Entre novamente."); return; }
+      if (!response.ok) throw new Error(data.message || data.error || "Falha ao verificar o runtime.");
+      setWukongUnavailable(data.message || "Nenhum runtime conectado.");
+      if (wukongBadge) wukongBadge.textContent = data.status === "runtime_ready" ? "RUNTIME DETECTADO" : "SEM RUNTIME";
+    } catch (error) {
+      setWukongUnavailable(error.message || "Não foi possível verificar o runtime.");
+    } finally {
+      wukongCheck.disabled = false;
+    }
   });
   wukongActions.forEach(button => button.addEventListener("click", () => {
     setWukongUnavailable("Comando não enviado: falta conectar e validar o runtime do jogo.");
