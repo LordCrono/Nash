@@ -1,7 +1,7 @@
 import { extractAssistantText } from "./inference.js";
 
 const REPOSITORY = "LordCrono/Nash";
-const DEFAULT_REF = "feat/nash-agent-tool-loop";
+const DEFAULT_REF = "feat/nash90s-integrations-catalog";
 const MODEL = "@cf/google/gemma-4-26b-a4b-it";
 const FILES = [
   "src/index.js", "src/agent-orchestrator.js", "src/force-delta.js", "src/capability-catalog.js",
