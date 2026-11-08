@@ -1,0 +1,100 @@
+# NASH Browser Gaming — arquitetura inicial
+
+Status: proposta técnica / não implementada. Escopo: criar uma área de jogos dentro da PWA do NASH e investigar a compatibilidade do Black Myth: Wukong original. Este documento não afirma que o jogo já executa no navegador.
+
+## Objetivo do produto
+
+O usuário abre NASH > Jogos > Wukong e joga pessoalmente em uma área de visualização integrada, usando controles de toque, teclado ou gamepad conforme o dispositivo. A sessão deve poder ser encerrada e retomada sem perder progresso, desde que o runtime e o jogo ofereçam um mecanismo legítimo de salvamento recuperável.
+
+## Decisão de arquitetura
+
+Separar quatro responsabilidades:
+
+1. **Game Library / UI** — catálogo, tela de jogo, estados, controles de interface e instruções.
+2. **Game Runtime Adapter** — conecta a UI a um runtime compatível. A UI não deve presumir que uma página web consegue executar um binário Windows/Unreal.
+3. **Stream Transport** — entrega vídeo/áudio e encaminha input autorizado. Para uma experiência dentro da PWA, o transporte precisa ser suportado por navegador (por exemplo, WebRTC com mídia e canal de dados) e por um host que permita esse uso. O protocolo Moonlight nativo não é um cliente web; Sunshine + Moonlight continua sendo alternativa de aplicativos nativos, não prova de streaming dentro da PWA.
+4. **Save Manager** — faz backup/restauração dos arquivos de save por mecanismos suportados pelo jogo/runtime, com validação, versões, checksum e confirmação do usuário. Não inventar nem alterar formatos protegidos.
+
+## Alvo Wukong
+
+Black Myth: Wukong é um jogo Windows/Unreal Engine 5 com requisitos gráficos elevados. Uma versão de navegador não pode ser presumida a partir da existência de outros jogos portados para WebAssembly/WebGPU. Um port completo exigiria código-fonte/licenças e adaptação substancial da engine e de dependências; não se deve copiar ou redistribuir código, assets ou executáveis protegidos.
+
+A rota prioritária de investigação é executar uma cópia legitimamente adquirida em um host Windows/Linux compatível (conforme suporte real do jogo) e transmitir a sessão por um transporte web autorizado. A viabilidade do host precisa ser comprovada separadamente. Google Colab gratuito não deve ser tratado como VM gamer, Windows persistente ou endpoint de desktop remoto; respeitar os termos do serviço.
+
+## Persistência
+
+- Identificar o local de save documentado/observável em uma instalação autorizada.
+- Fazer backup somente após encerramento seguro do jogo ou checkpoint consistente.
+- Armazenar cópias versionadas em armazenamento persistente autorizado.
+- Validar tamanho, checksum e metadados antes de restaurar.
+- Nunca sobrescrever o único save válido; manter rollback.
+- Diferenciar save local, sincronização oficial de nuvem e backup NASH.
+- Não prometer cross-platform save se o jogo não suportar compatibilidade entre plataformas/versões.
+
+## Estados de produto
+
+- `unconfigured`: nenhum runtime configurado.
+- `host_check_required`: host/runtime precisa ser validado.
+- `host_ready_user_confirmed`: usuário confirmou pré-requisitos; ainda não é telemetria.
+- `connecting`: handshake em andamento.
+- `streaming`: vídeo e input foram comprovados em sessão real.
+- `paused`: jogo pausado; não implica save confirmado.
+- `save_backup_pending`: backup solicitado, ainda não confirmado.
+- `save_backed_up`: backup validado por checksum.
+- `disconnected`: conexão encerrada.
+- `unsupported`: runtime ou dispositivo não compatível.
+
+## Segurança e limites
+
+- Não contornar DRM, licenças, anti-cheat, proteções de cópia ou termos de provedores.
+- Não aceitar executáveis de origem desconhecida nem pedir credenciais de loja ao NASH.
+- Não expor painel administrativo do host à internet.
+- Autenticar sessões, limitar tamanho/frequência de comandos e permitir desconexão imediata.
+- Input é sempre iniciado pelo usuário; não implementar botting ou gameplay autônomo.
+- Segredos e tokens nunca devem ser gravados em logs ou armazenamento do browser.
+
+## Plano incremental
+
+### Etapa 1 — UI sem runtime
+- Criar entrada Jogos e página Wukong.
+- Exibir claramente o estado não configurado e os requisitos.
+- Adicionar checklist, área de visualização vazia e painel de status.
+- Não exibir botões de jogar funcionais antes de existir runtime real.
+
+### Etapa 2 — contrato de runtime
+- Definir endpoints autenticados de health, session, stream negotiation, input e save operations.
+- Validar schemas, autorização, limites, cancelamento e timeout.
+- Criar adaptador fake apenas para testes de UI, sempre identificado como simulação.
+
+### Etapa 3 — prova de streaming web
+- Selecionar um host autorizado e compatível com o uso.
+- Testar vídeo/áudio WebRTC em navegador Android, iOS e desktop.
+- Testar input com usuário presente, latência e reconexão.
+- Não usar Colab gratuito como desktop remoto; selecionar outro host se os termos ou a compatibilidade impedirem.
+
+### Etapa 4 — Save Manager
+- Primeiro comprovar backup/restauração em ambiente de teste com arquivos de save de propriedade do usuário.
+- Testar cópia, checksum, versionamento, rollback e recuperação após reinício do host.
+- Só então integrar o caminho real de save do jogo.
+
+### Etapa 5 — compatibilidade Wukong
+- Validar execução local do jogo original em host compatível.
+- Validar stream web e controles em sessão real.
+- Validar backup e restauração sem perda de progresso.
+- Declarar suporte apenas após testes reproduzíveis nos dispositivos-alvo.
+
+## Critérios de aceite
+
+- [ ] A aba Jogos abre na PWA e funciona em telas pequenas.
+- [ ] Estados simulados são claramente identificados e nunca apresentados como sessão real.
+- [ ] Um runtime real autentica e negocia sessão.
+- [ ] Vídeo/áudio e input funcionam dentro do navegador sem cliente nativo obrigatório.
+- [ ] O usuário pode desconectar com segurança.
+- [ ] Backup e restauração são testados com checksums e rollback.
+- [ ] A execução do Wukong original é demonstrada em host compatível e licenciado.
+- [ ] Android, iOS e desktop são testados separadamente.
+- [ ] Nenhuma regra do Colab ou de outro provedor é contornada.
+
+## Situação atual
+
+A PR #116 contém sinalização experimental e documentação Sunshine/Moonlight, mas não contém streaming de vídeo, input real ou runtime do jogo. O companion local é relay de mensagens e não executa Wukong. A implementação desta arquitetura começa pela UI/contrato e não deve ser confundida com jogabilidade concluída.
