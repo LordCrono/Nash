@@ -402,11 +402,11 @@ document.addEventListener("DOMContentLoaded", () => {
       });
       if (!response.ok && response.status !== 401) {
         const status = byId("conversation-history-status");
-        if (status) status.textContent = "Sincronização pendente · seus dados locais foram preservados.";
+        if (status) status.textContent = "Sincronização pendente · tente novamente quando a conexão voltar.";
       }
     } catch {
       const status = byId("conversation-history-status");
-      if (status) status.textContent = "Sem conexão com o servidor · conversa preservada neste aparelho.";
+      if (status) status.textContent = "Sem conexão com o servidor · mantenha a sessão aberta e tente sincronizar novamente.";
     }
   }
   async function loadSyncedChats() {
