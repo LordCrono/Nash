@@ -66,3 +66,56 @@ test("MEMORY rejects stale writes after instance recreation", async () => {
   const current = await restartedInstance.fetch(new Request("https://nash.internal/memory"));
   assert.equal((await current.json()).content, "first-version");
 });
+
+
+test("durable task creation persists a queued job and schedules its alarm", async () => {
+  const storage = durableStorageHarness();
+  let alarmAt = null;
+  storage.setAlarm = async timestamp => { alarmAt = timestamp; };
+  const instance = new NashMemory({ storage }, {});
+  const response = await instance.fetch(new Request("https://nash.internal/jobs", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ expectedVersion: 0, task: { title: "Recovery test", input: "Inspect the saved checkpoint" } }),
+  }));
+  assert.equal(response.status, 200);
+  const record = await response.json();
+  assert.equal(record.jobs.length, 1);
+  assert.equal(record.jobs[0].status, "queued");
+  assert.ok(alarmAt > Date.now());
+
+  const restarted = new NashMemory({ storage }, {});
+  const restored = await restarted.fetch(new Request("https://nash.internal/jobs"));
+  const afterRestart = await restored.json();
+  assert.equal(afterRestart.jobs[0].id, record.jobs[0].id);
+  assert.equal(afterRestart.jobs[0].status, "queued");
+});
+
+test("durable task ledger rejects illegal transitions and stale queue writes", async () => {
+  const storage = durableStorageHarness();
+  storage.setAlarm = async () => {};
+  const instance = new NashMemory({ storage }, {});
+  const created = await instance.fetch(new Request("https://nash.internal/jobs", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ expectedVersion: 0, task: { title: "Transition test", input: "Verify state machine" } }),
+  }));
+  const record = await created.json();
+  const id = record.jobs[0].id;
+
+  const illegal = await instance.fetch(new Request("https://nash.internal/jobs", {
+    method: "PATCH",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ expectedVersion: 1, id, status: "completed" }),
+  }));
+  assert.equal(illegal.status, 409);
+
+  const stale = await instance.fetch(new Request("https://nash.internal/jobs", {
+    method: "PATCH",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ expectedVersion: 0, id, status: "running" }),
+  }));
+  assert.equal(stale.status, 409);
+  const current = await instance.fetch(new Request("https://nash.internal/jobs"));
+  assert.equal((await current.json()).jobs[0].status, "queued");
+});
