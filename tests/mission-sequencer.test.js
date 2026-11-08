@@ -25,12 +25,12 @@ test("advancement requires evidence and completed predecessors", () => {
 
 test("empty, metadata-only and failed outputs are not mission evidence", () => {
   for (const value of [
-    null, undefined, "", "  ", "failed", "blocked", "pending", [], {}, { error: "failed" },
+    null, undefined, "", "  ", "failed", "blocked", "pending", "incomplete", "unknown", [], {}, { error: "failed" },
     { status: "failed", result: { id: "partial-1" } },
-    { state: "error", output: "partial" },
+    { state: "error", output: "partial" }, { state: "unknown", output: "unverified" },
     { completed: false, result: { id: "partial-2" } },
     { ok: false, result: "partial" },
-    { success: false, data: "partial" },
+    { success: false, data: "partial" }, { verified: false, artifact: "partial-3" },
     { result: null }, { assets: [] }, { result: { items: [] } },
     [{ id: "" }], { result: { message: "  " } },
     { status: "completed" }, { state: "success" },
