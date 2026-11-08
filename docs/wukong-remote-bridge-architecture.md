@@ -127,3 +127,17 @@ O contrato atual:
 - O validador ainda não está conectado a um transporte WebRTC nem ao Companion; portanto, não envia inputs e não habilita os controles.
 
 Próximo marco: implementar sinalização/pareamento efêmero e testar WebRTC entre dois clientes de demonstração, sem captura de tela ou integração com o jogo.
+
+
+## Atualização — interface alinhada ao jogo manual (2026-11-08)
+
+- A interface removeu a opção **IA jogar sozinha** e a substituiu por **Dicas da IA**.
+- O botão de pausa da IA foi substituído por **Encerrar sessão**.
+- O texto do painel deixa explícito que o usuário controla o jogo e a IA é apenas assistência opcional.
+- O protocolo inclui também a ação manual `special`, compatível com o botão ESPECIAL do painel.
+- Cache PWA atualizado para `nash-shell-v38` e script `wukong-manual-coach-1`.
+
+### Validação adicional
+- A suíte isolada do protocolo foi repetida após incluir `special`: **6/6 passaram**.
+- GitHub Actions para o commit `81bd21c` voltou a encerrar com falha e sem etapas reportadas (`steps=null` no job; nenhum comando de teste observável). A suíte completa segue sem validação CI.
+- A mudança de interface está no branch da PR; não há evidência de Preview atualizado para este HEAD.
