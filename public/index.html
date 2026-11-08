@@ -12,7 +12,7 @@
   <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png">
   <meta name="description" content="NASH — inteligência pessoal, criatividade e tecnologia em evolução.">
   <title>NASH — Sua inteligência, sua evolução</title>
-  <link rel="stylesheet" href="./style.css?v=nash-console-ui-1">
+  <link rel="stylesheet" href="./style.css?v=nash-multichat-1">
 </head>
 <body>
   <main class="app">
@@ -88,7 +88,8 @@
         </div>
       </section>
       <section class="chat" id="chat-section">
-        <div class="chat-heading"><span>Conversa</span><span class="version">Estou aqui para ajudar</span></div>
+        <div class="chat-heading"><span>Conversa</span><div class="chat-heading-actions"><span class="version">Estou aqui para ajudar</span><button id="new-chat-button" class="new-chat-button" type="button">＋ Novo chat</button></div></div>
+        <div class="chat-session-shell"><p class="chat-session-label">SUAS CONVERSAS</p><div id="chat-session-list" class="chat-session-list" aria-label="Conversas salvas"></div></div>
         <div id="messages" class="messages" aria-live="polite" aria-relevant="additions">
           <div class="message nash-message">Olá! 😊 Eu sou o NASH. Pode me perguntar qualquer coisa, pedir uma explicação ou conversar comigo. Como posso ajudar?</div>
         </div>
@@ -373,6 +374,6 @@
     </div>
     <footer>NASH · SIMPLES DE USAR, PRONTO PARA AJUDAR</footer>
   </main>
-  <script src="./App.js?v=nash-console-ui-1" defer></script>
+  <script src="./App.js?v=nash-multichat-1" defer></script>
 </body>
 </html>

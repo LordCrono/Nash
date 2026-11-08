@@ -9,13 +9,14 @@ on:
       - feat/nash-33-capabilities-runtime-v2
       - feat/nash-clean-ui-and-provider-audit
       - feat/nash-console-inspired-dashboard
+      - feat/nash-multichat-provider-resilience
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: nash-preview-mcp
+  group: nash-preview-multichat
   cancel-in-progress: false
 
 jobs:
@@ -175,6 +176,30 @@ jobs:
           if (!sessionResponse.ok) throw new Error("Preview session validation failed: " + sessionResponse.status);
           const session = await sessionResponse.json();
           if (!session.authenticated) throw new Error("Preview session cookie was not accepted.");
+
+          const chatId = crypto.randomUUID();
+          const chatPayload = { id: chatId, title: "Sincronização entre aparelhos", messages: [
+            { role: "user", content: "NASH_CHAT_SYNC_SMOKE_" + chatId },
+            { role: "assistant", content: "Histórico remoto recuperado." }
+          ] };
+          const chatWrite = await fetch(base + "/api/chats/" + chatId, {
+            method: "PUT", headers: { "content-type": "application/json", origin: base, cookie },
+            body: JSON.stringify(chatPayload)
+          });
+          if (!chatWrite.ok) throw new Error("Cloud chat sync write failed: " + chatWrite.status);
+          const chatList = await fetch(base + "/api/chats", { headers: { cookie } });
+          if (!chatList.ok || !(await chatList.json()).chats.some(item => item.id === chatId)) {
+            throw new Error("Cloud chat index did not include the synchronized conversation.");
+          }
+          const chatRead = await fetch(base + "/api/chats/" + chatId, { headers: { cookie } });
+          const recoveredChat = await chatRead.json();
+          if (!chatRead.ok || recoveredChat.messages?.[0]?.content !== chatPayload.messages[0].content) {
+            throw new Error("Cloud chat did not recover in a separate request.");
+          }
+          const chatDelete = await fetch(base + "/api/chats/" + chatId, {
+            method: "DELETE", headers: { origin: base, cookie }
+          });
+          if (!chatDelete.ok) throw new Error("Cloud chat smoke-test cleanup failed: " + chatDelete.status);
 
           const capabilitiesResponse = await fetch(base + "/api/capabilities", { headers: { cookie } });
           if (!capabilitiesResponse.ok) throw new Error("Capability readiness endpoint failed: " + capabilitiesResponse.status);

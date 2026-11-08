@@ -5,6 +5,8 @@ const MEMORY_KEY = "nash:owner-memory:v1";
 const STUDY_KEY = "nash:study-journal:v1";
 const JOBS_KEY = "nash:durable-jobs:v1";
 const CONVERSATION_KEY = "nash:conversation-archive:v1";
+const CHAT_INDEX_KEY = "nash:chats:index:v1";
+const chatRecordKey = id => "nash:chat:v1:" + id;
 const GOOGLE_TOKEN_KEY = "nash:google-refresh-token:v1";
 const TOOL_RUNS_KEY = "nash:tool-runs:v1";
 const AUTONOMY_KEY = "nash:background-evolution:v1";
@@ -112,12 +114,19 @@ export class NashMemory {
           const failures = [];
           for (const fallback of fallbacks) {
             if (!fallback.enabled) continue;
-            const fallbackResult = await callExternalProvider(
-              fallback.name,
-              [{ role: "user", content: started.input }],
-              this.env,
-              taskMessages[0].content,
-            );
+            let fallbackResult;
+            try {
+              fallbackResult = await callExternalProvider(
+                fallback.name,
+                [{ role: "user", content: started.input }],
+                this.env,
+                taskMessages[0].content,
+              );
+            } catch (error) {
+              failures.push(fallback.name + " transport_error");
+              console.warn("NASH durable task fallback transport failed:", fallback.name, redactSecrets(String(error?.message || error)).slice(0, 180));
+              continue;
+            }
             if (fallbackResult.error) {
               failures.push(fallback.name + " HTTP " + (fallbackResult.status || "error"));
               continue;
@@ -280,16 +289,18 @@ export class NashMemory {
     const isStudy = url.pathname === "/study";
     const isJobs = url.pathname === "/jobs";
     const isConversation = url.pathname === "/conversations";
+    const isChats = url.pathname === "/chats" || url.pathname.startsWith("/chats/");
     const isGoogleToken = url.pathname === "/google-token";
     const isToolRuns = url.pathname === "/tool-runs";
     const isAutonomy = url.pathname === "/autonomy";
-    if (url.pathname !== "/memory" && !isStudy && !isJobs && !isConversation && !isGoogleToken && !isToolRuns && !isAutonomy) return json({ error: "Rota interna não encontrada." }, 404);
+    if (url.pathname !== "/memory" && !isStudy && !isJobs && !isConversation && !isChats && !isGoogleToken && !isToolRuns && !isAutonomy) return json({ error: "Rota interna não encontrada." }, 404);
     if (isStudy && !["GET", "POST", "DELETE"].includes(request.method)) return json({ error: "Método não permitido." }, 405);
     if (isJobs && !["GET", "POST", "PATCH"].includes(request.method)) return json({ error: "Método não permitido." }, 405);
     if (isToolRuns && !["GET", "POST"].includes(request.method)) return json({ error: "Método não permitido." }, 405);
     if (isAutonomy && !["GET", "POST"].includes(request.method)) return json({ error: "Método não permitido." }, 405);
+    if (isChats && !["GET", "PUT", "DELETE"].includes(request.method)) return json({ error: "Método não permitido." }, 405);
     if ((isConversation || isGoogleToken) && !["GET", "POST", "DELETE"].includes(request.method)) return json({ error: "Método não permitido." }, 405);
-    if (!isStudy && !isJobs && !isConversation && !isGoogleToken && !isToolRuns && !isAutonomy && !["GET", "PUT", "DELETE"].includes(request.method)) {
+    if (!isStudy && !isJobs && !isConversation && !isChats && !isGoogleToken && !isToolRuns && !isAutonomy && !["GET", "PUT", "DELETE"].includes(request.method)) {
       return json({ error: "Método não permitido." }, 405);
     }
 
@@ -340,6 +351,58 @@ export class NashMemory {
       }
       await this.ctx.storage.put(GOOGLE_TOKEN_KEY, body.encrypted);
       return json({ stored: true, connected: true });
+    }
+
+    if (isChats) {
+      const chatId = url.pathname === "/chats" ? null : decodeURIComponent(url.pathname.slice("/chats/".length));
+      if (chatId !== null && !/^[a-f0-9-]{16,64}$/i.test(chatId)) return json({ error: "Identificador de conversa inválido." }, 400);
+      if (request.method === "GET" && chatId === null) {
+        const index = await this.ctx.storage.get(CHAT_INDEX_KEY) || { chats: [], updatedAt: null };
+        return json({ chats: index.chats || [], updatedAt: index.updatedAt || null });
+      }
+      if (chatId === null) return json({ error: "Informe o identificador da conversa." }, 400);
+      const key = chatRecordKey(chatId);
+      if (request.method === "GET") {
+        const chat = await this.ctx.storage.get(key);
+        return chat ? json(chat) : json({ error: "Conversa não encontrada." }, 404);
+      }
+      if (request.method === "DELETE") {
+        await this.ctx.storage.delete(key);
+        const index = await this.ctx.storage.get(CHAT_INDEX_KEY) || { chats: [] };
+        const next = { chats: (index.chats || []).filter(item => item.id !== chatId), updatedAt: new Date().toISOString() };
+        await this.ctx.storage.put(CHAT_INDEX_KEY, next);
+        return json({ deleted: true, chats: next.chats });
+      }
+      const length = Number(request.headers.get("content-length") || 0);
+      if (!Number.isSafeInteger(length) || length > 900000) return json({ error: "A conversa excede o limite permitido." }, 413);
+      const raw = await request.text();
+      if (new TextEncoder().encode(raw).byteLength > 900000) return json({ error: "A conversa excede o limite permitido." }, 413);
+      let body;
+      try { body = JSON.parse(raw); } catch { return json({ error: "JSON inválido." }, 400); }
+      if (!body || typeof body !== "object" || Array.isArray(body) || body.id !== chatId ||
+          typeof body.title !== "string" || !body.title.trim() || body.title.length > 48 ||
+          !Array.isArray(body.messages) || body.messages.length > 200) return json({ error: "Estrutura da conversa inválida." }, 400);
+      let total = 0;
+      const messages = [];
+      for (const item of body.messages) {
+        if (!item || !["user", "assistant"].includes(item.role) || typeof item.content !== "string" ||
+            !item.content.trim() || item.content.length > 4000 || redactSecrets(item.content) !== item.content) {
+          return json({ error: "Mensagem inválida, muito longa ou com possível credencial." }, 400);
+        }
+        total += item.content.length;
+        if (total > 800000) return json({ error: "A conversa excede o limite de conteúdo." }, 413);
+        messages.push({ role: item.role, content: item.content.trim() });
+      }
+      const record = { id: chatId, title: body.title.trim(), messages, updatedAt: new Date().toISOString() };
+      await this.ctx.storage.put(key, record);
+      const index = await this.ctx.storage.get(CHAT_INDEX_KEY) || { chats: [] };
+      const metadata = { id: chatId, title: record.title, updatedAt: record.updatedAt, messageCount: messages.length };
+      const chats = [metadata, ...(index.chats || []).filter(item => item.id !== chatId)]
+        .sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt))).slice(0, 60);
+      const retained = new Set(chats.map(item => item.id));
+      await this.ctx.storage.put(CHAT_INDEX_KEY, { chats, updatedAt: record.updatedAt });
+      for (const old of index.chats || []) if (!retained.has(old.id)) await this.ctx.storage.delete(chatRecordKey(old.id));
+      return json(record);
     }
 
     if (isConversation) {

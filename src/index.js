@@ -783,6 +783,33 @@ export default {
       }
     }
 
+    if (url.pathname === "/api/chats" || url.pathname.startsWith("/api/chats/")) {
+      if (!["GET", "PUT", "DELETE"].includes(request.method)) return json({ error: "Método não permitido." }, 405);
+      if (!configured(env)) return json({ error: "Autenticação ainda não está configurada neste ambiente." }, 503);
+      if (!(await validSession(request, env.NASH_SESSION_SECRET))) return json({ error: "Sessão expirada. Entre novamente." }, 401);
+      if (request.method !== "GET" && !sameOrigin(request, url)) return json({ error: "Origem não autorizada." }, 403);
+      if (!env.NASH_MEMORY) return json({ error: "Sincronização de conversas não está configurada neste ambiente." }, 503);
+      try {
+        const stub = await getMemoryStub(env);
+        const target = new URL("https://nash-memory.internal" + url.pathname.replace("/api", ""));
+        let body;
+        if (request.method === "PUT") {
+          const parsed = await readJson(request, 900000);
+          if (parsed.response) return parsed.response;
+          body = JSON.stringify(parsed.value);
+        }
+        const response = await stub.fetch(target.toString(), {
+          method: request.method,
+          headers: request.method === "PUT" ? { "content-type": "application/json" } : undefined,
+          body,
+        });
+        return json(await response.json(), response.status);
+      } catch (error) {
+        console.error("NASH multi-chat sync failed:", error);
+        return json({ error: "Não foi possível sincronizar as conversas com o servidor." }, 502);
+      }
+    }
+
     if (url.pathname === "/api/conversations") {
       if (!["GET", "DELETE"].includes(request.method)) return json({ error: "Método não permitido." }, 405);
       if (!configured(env)) return json({ error: "Autenticação ainda não está configurada neste ambiente." }, 503);
@@ -1661,10 +1688,54 @@ export default {
         return json({ reply: result.answer, model: result.model, provider, agents: result.agents, partial: result.partial, memory: memoryContext.status, conversationArchive, ...(commandMode ? { intent: commandIntent, status: "completed" } : {}) });
       }
       if (provider !== "cloudflare") {
-        const result = await callExternalProvider(provider, messages, env, systemPrompt, { googleSearch });
-        if (result.error) return json({ error: result.error }, result.status);
+        let result;
+        try {
+          result = await callExternalProvider(provider, messages, env, systemPrompt, { googleSearch });
+        } catch (error) {
+          console.warn("NASH primary provider transport failed:", provider, redactSecrets(String(error?.message || error)).slice(0, 180));
+          result = { error: "O provedor não respondeu dentro do tempo esperado.", status: 503 };
+        }
+        let routedProvider = provider;
+        let fallbackReason = null;
+        if (result.error && [408, 429, 500, 502, 503, 504].includes(result.status)) {
+          fallbackReason = result.status === 429 ? "quota_or_rate_limit" : "provider_unavailable";
+          const fallbackOrder = ["cloudflare", "openrouter", "groq", "gemini", "deepseek", "openai", "claude"];
+          for (const candidate of fallbackOrder) {
+            if (candidate === provider) continue;
+            if (candidate === "cloudflare") {
+              if (!env.AI || typeof env.AI.run !== "function") continue;
+              try {
+                const generated = await env.AI.run(MODEL, {
+                  messages: [{ role: "system", content: systemPrompt }, ...messages],
+                  max_tokens: 700,
+                });
+                const answer = typeof generated?.response === "string" ? generated.response.trim() : "";
+                if (answer) { result = { answer, model: MODEL }; routedProvider = "cloudflare"; break; }
+              } catch (error) {
+                console.error("NASH Cloudflare fallback failed:", redactSecrets(String(error?.message || error)).slice(0, 180));
+              }
+              continue;
+            }
+            const config = PROVIDER_CONFIG[candidate];
+            if (!config || typeof env[config.key] !== "string" || !env[config.key].trim()) continue;
+            if (candidate === "gemini" && env.NASH_ALLOW_GEMINI_FALLBACK !== "true") continue;
+            if (candidate === "groq" && env.NASH_ALLOW_GROQ_FALLBACK !== "true") continue;
+            if (["deepseek", "openai", "claude"].includes(candidate) && env.NASH_ALLOW_PAID_FALLBACK !== "true") continue;
+            let attempt;
+            try {
+              attempt = await callExternalProvider(candidate, messages, env, systemPrompt);
+            } catch (error) {
+              console.warn("NASH fallback transport failed:", candidate, redactSecrets(String(error?.message || error)).slice(0, 180));
+              continue;
+            }
+            if (!attempt.error) { result = attempt; routedProvider = candidate; break; }
+          }
+        }
+        if (result.error) return json({ error: result.status === 429
+          ? "O provedor atingiu sua cota ou limite de requisições. Nenhum fallback autorizado e disponível respondeu."
+          : result.error, provider, status: result.status, fallbackAttempted: Boolean(fallbackReason) }, result.status);
         const conversationArchive = await archiveConversationTurn(env, messages.at(-1).content, result.answer);
-        return json({ reply: result.answer, model: result.model, provider, memory: memoryContext.status, conversationArchive, ...(result.sources ? { sources: result.sources } : {}), ...(commandMode ? { intent: commandIntent, status: "completed" } : {}) });
+        return json({ reply: result.answer, model: result.model, provider: routedProvider, ...(routedProvider !== provider ? { fallback: { from: provider, reason: fallbackReason } } : {}), memory: memoryContext.status, conversationArchive, ...(result.sources ? { sources: result.sources } : {}), ...(commandMode ? { intent: commandIntent, status: "completed" } : {}) });
       }
       let result = null;
       let primaryFailure = null;
@@ -1694,7 +1765,13 @@ export default {
           if (fallbackProvider === "gemini" && env.NASH_ALLOW_GEMINI_FALLBACK !== "true") continue;
           if (fallbackProvider === "groq" && env.NASH_ALLOW_GROQ_FALLBACK !== "true") continue;
           if (["deepseek", "openai", "claude"].includes(fallbackProvider) && env.NASH_ALLOW_PAID_FALLBACK !== "true") continue;
-          const fallback = await callExternalProvider(fallbackProvider, messages, env, systemPrompt);
+          let fallback;
+          try {
+            fallback = await callExternalProvider(fallbackProvider, messages, env, systemPrompt);
+          } catch (error) {
+            console.warn("NASH inference fallback transport failed:", fallbackProvider, redactSecrets(String(error?.message || error)).slice(0, 180));
+            continue;
+          }
           if (fallback.error) {
             console.warn("NASH inference fallback unavailable:", fallbackProvider, fallback.status || "provider_error");
             continue;

@@ -42,6 +42,22 @@ test("OpenRouter adapter parses a valid chat completion", async () => {
   }
 });
 
+test("provider authorization and quota status codes remain distinguishable", async () => {
+  const originalFetch = globalThis.fetch;
+  try {
+    for (const status of [401, 403, 429, 503]) {
+      globalThis.fetch = async () => new Response("private provider detail", { status });
+      const result = await callExternalProvider("openrouter", [{ role: "user", content: "Teste" }], {
+        OPENROUTER_API_KEY: "test-key",
+      });
+      assert.equal(result.status, status);
+      assert.doesNotMatch(result.error, /private provider detail/);
+    }
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
 test("provider HTTP errors are normalized and do not expose response bodies", async () => {
   const originalFetch = globalThis.fetch;
   globalThis.fetch = async () => new Response("private provider detail", { status: 429 });

@@ -56,7 +56,7 @@ export async function callExternalProvider(provider, messages, env, systemPrompt
   });
   if (!response.ok) {
     console.error("NASH provider request failed:", provider, response.status);
-    return { error: "O provedor selecionado não conseguiu responder. Verifique a chave, o modelo e os limites da API.", status: response.status === 429 ? 429 : 502 };
+    return { error: "O provedor selecionado não conseguiu responder. Verifique a chave, o modelo e os limites da API.", status: [401, 403, 404, 408, 409, 429, 500, 502, 503, 504].includes(response.status) ? response.status : 502 };
   }
   const data = await response.json();
   let answer = "";
