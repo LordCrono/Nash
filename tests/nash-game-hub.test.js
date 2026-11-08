@@ -17,7 +17,8 @@ test("Game Hub lists the three selected browser game candidates", () => {
 });
 
 test("game launcher uses a fixed allowlist and exact target origins", () => {
-  assert.match(app, /"https:\/\/joncodeofficial\.github\.io\/gta-vice-city-wasm\//);
+  assert.match(app, /url: "\/games\/vice-city\//);
+  assert.match(app, /origin: window\.location\.origin/);
   assert.match(app, /"https:\/\/m1stermo\.github\.io\/gta2\//);
   assert.match(app, /"https:\/\/skate\.aaddpp\.lol\//);
   assert.match(app, /event\.origin !== activeNashGame\.origin/);
@@ -45,14 +46,16 @@ test("Game Hub has responsive touch controls and cache-busted assets", () => {
   assert.match(css, /touch-action:none/);
   assert.match(html, /App\.js\?v=nash-game-hub-1/);
   assert.match(html, /style\.css\?v=nash-game-hub-2/);
-  assert.match(serviceWorker, /nash-shell-v43/);
-  assert.match(serviceWorker, /App\.js\?v=nash-game-hub-1/);
+  assert.match(serviceWorker, /nash-shell-v44/);
+  assert.match(serviceWorker, /App\.js\?v=nash-game-hub-2/);
+  assert.match(serviceWorker, /games\/vice-city/);
 });
 
 test("Vice City uses its own origin instead of a cross-origin iframe", () => {
   assert.match(app, /gameId === "vice-city"/);
   assert.match(app, /nash-native-game-active/);
-  assert.match(app, /Do not embed it cross-origin/);
+  assert.match(app, /const runtimePath = "\/games\/vice-city\//);
+  assert.match(app, /gameFrame\.src = runtimePath/);
   assert.match(app, /gameFrame\.src = "about:blank"/);
   assert.match(app, /activeNashGame\.id === "vice-city"/);
   assert.match(app, /Pré-verificação básica OK/);
@@ -70,4 +73,24 @@ test("Vice City checks browser APIs and available storage before launch", () => 
   assert.match(app, /navigator\.serviceWorker/);
   assert.match(app, /navigator\.storage\.estimate/);
   assert.match(app, /Android\/iPhone ainda precisam de teste real/);
+});
+test("Vice City runtime is built into the NASH same-origin route with its MIT notice", async () => {
+  const runtimeHtml = await readFile(new URL("../public/games/vice-city/index.html", import.meta.url), "utf8");
+  const runtimeWorker = await readFile(new URL("../public/games/vice-city/sw.js", import.meta.url), "utf8");
+  const runtimeGame = await readFile(new URL("../public/games/vice-city/game.js", import.meta.url), "utf8");
+  const license = await readFile(new URL("../public/games/vice-city/UPSTREAM-LICENSE-MIT.txt", import.meta.url), "utf8");
+  assert.match(runtimeHtml, /\/games\/vice-city\//);
+  assert.match(runtimeWorker, /\/games\/vice-city\/vcbr\//);
+  assert.match(runtimeWorker, /\/games\/vice-city\/vcsky\//);
+  assert.match(runtimeGame, /\/games\/vice-city\/vcbr\//);
+  assert.match(runtimeGame, /\/games\/vice-city\/vcsky\//);
+  assert.match(license, /MIT License/);
+  assert.doesNotMatch(runtimeHtml, /https:\/\/joncodeofficial\.github\.io/);
+});
+
+test("runtime build script pins upstream and never packages the proprietary game archive", async () => {
+  const buildScript = await readFile(new URL("../scripts/build-vice-city.mjs", import.meta.url), "utf8");
+  assert.match(buildScript, /9f47c19862fcd04b0e185649c0122d21944f4bc5/);
+  assert.match(buildScript, /UPSTREAM-LICENSE-MIT\.txt/);
+  assert.match(buildScript, /Protected game archive was bundled unexpectedly/);
 });
