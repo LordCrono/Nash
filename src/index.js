@@ -1765,7 +1765,13 @@ export default {
           if (fallbackProvider === "gemini" && env.NASH_ALLOW_GEMINI_FALLBACK !== "true") continue;
           if (fallbackProvider === "groq" && env.NASH_ALLOW_GROQ_FALLBACK !== "true") continue;
           if (["deepseek", "openai", "claude"].includes(fallbackProvider) && env.NASH_ALLOW_PAID_FALLBACK !== "true") continue;
-          const fallback = await callExternalProvider(fallbackProvider, messages, env, systemPrompt);
+          let fallback;
+          try {
+            fallback = await callExternalProvider(fallbackProvider, messages, env, systemPrompt);
+          } catch (error) {
+            console.warn("NASH inference fallback transport failed:", fallbackProvider, redactSecrets(String(error?.message || error)).slice(0, 180));
+            continue;
+          }
           if (fallback.error) {
             console.warn("NASH inference fallback unavailable:", fallbackProvider, fallback.status || "provider_error");
             continue;
