@@ -46,8 +46,8 @@ test("Game Hub has responsive touch controls and cache-busted assets", () => {
   assert.match(css, /\.nash-game-library/);
   assert.match(css, /@media \(max-width:620px\)/);
   assert.match(css, /touch-action:none/);
-  assert.match(html, /App\.js\?v=nash-game-hub-1/);
-  assert.match(html, /style\.css\?v=nash-game-hub-2/);
+  assert.match(html, /App\.js\?v=nash-game-hub-2/);
+  assert.match(html, /style\.css\?v=nash-game-hub-3/);
   assert.match(serviceWorker, /nash-shell-v44/);
   assert.match(serviceWorker, /App\.js\?v=nash-game-hub-2/);
   assert.match(serviceWorker, /games\/vice-city/);
