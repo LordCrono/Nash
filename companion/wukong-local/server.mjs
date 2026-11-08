@@ -4,19 +4,64 @@ const HOST = "127.0.0.1";
 const DEFAULT_PORT = 43127;
 const PROTOCOL = "nash-wukong-local-v1";
 
-function json(response, status, payload) {
+function json(response, status, payload, headers = {}) {
   response.writeHead(status, {
     "content-type": "application/json; charset=utf-8",
     "cache-control": "no-store",
     "x-content-type-options": "nosniff",
+    ...headers,
   });
   response.end(JSON.stringify(payload));
 }
 
-export function createCompanionServer() {
+function corsHeaders(origin, allowedOrigin, privateNetwork = false) {
+  if (!origin) return {};
+  if (!allowedOrigin || origin !== allowedOrigin) return null;
+  return {
+    "access-control-allow-origin": allowedOrigin,
+    "access-control-allow-methods": "GET, OPTIONS",
+    "access-control-allow-headers": "content-type",
+    "access-control-max-age": "300",
+    "access-control-allow-private-network": privateNetwork ? "true" : "false",
+    vary: "Origin",
+  };
+}
+
+export function createCompanionServer(options = {}) {
+  const allowedOrigin = options.allowedOrigin ?? process.env.NASH_ALLOWED_ORIGIN ?? "";
   return createServer((request, response) => {
-    if (request.method !== "GET" || request.url !== "/health") {
-      json(response, 404, { error: "not_found" });
+    const origin = request.headers.origin || "";
+    const headers = corsHeaders(
+      origin,
+      allowedOrigin,
+      request.headers["access-control-request-private-network"] === "true",
+    );
+
+    if (origin && !headers) {
+      json(response, 403, { error: "origin_not_allowed" });
+      return;
+    }
+
+    if (request.url !== "/health") {
+      json(response, 404, { error: "not_found" }, headers || {});
+      return;
+    }
+
+    if (request.method === "OPTIONS") {
+      if (request.headers["access-control-request-method"] !== "GET") {
+        json(response, 405, { error: "method_not_allowed" }, headers || {});
+        return;
+      }
+      response.writeHead(204, {
+        "cache-control": "no-store",
+        ...(headers || {}),
+      });
+      response.end();
+      return;
+    }
+
+    if (request.method !== "GET") {
+      json(response, 405, { error: "method_not_allowed" }, headers || {});
       return;
     }
 
@@ -32,7 +77,7 @@ export function createCompanionServer() {
         autonomous: false,
       },
       message: "Health-only prototype. No game capture or control is available.",
-    });
+    }, headers || {});
   });
 }
 
