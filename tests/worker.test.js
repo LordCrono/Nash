@@ -2765,7 +2765,7 @@ test("continuous evolution stores a safe proposal without writing code when GitH
     assert.match(state.lastError, /GITHUB_EVOLUTION_TOKEN/);
     assert.equal(state.lastProposalBranch, undefined);
     assert.equal(aiCalls, 2);
-    const journal = await (await worker.fetch(req("/api/study"), autonomyEnv)).json();
+    const journal = await (await worker.fetch(req("/api/study", { headers: { cookie } }), autonomyEnv)).json();
     assert.ok(journal.entries.some(entry => entry.content.includes("Documentar o ciclo autônomo")));
   } finally {
     globalThis.fetch = originalFetch;
