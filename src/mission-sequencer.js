@@ -37,7 +37,9 @@ export function compactMissionCheckpointValue(value, depth = 0, seen = new WeakS
   if (Array.isArray(value)) {
     if (value.length > 2) return truncated();
     const items = value.map(item => compactMissionCheckpointValue(item, depth + 1, seen));
-    return items.some(item => item?.__nashCheckpointTruncated === true) ? truncated() : items;
+    if (items.some(item => item?.__nashCheckpointTruncated === true)) return truncated();
+    seen.delete(value);
+    return items;
   }
   if (depth >= 2) return truncated();
   const entries = Object.entries(value);
@@ -50,6 +52,7 @@ export function compactMissionCheckpointValue(value, depth = 0, seen = new WeakS
     if (compactedItem?.__nashCheckpointTruncated === true) return truncated();
     compacted[key] = compactedItem;
   }
+  seen.delete(value);
   return compacted;
 }
 
