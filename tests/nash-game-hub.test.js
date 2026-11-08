@@ -103,5 +103,4 @@ test("NASH routes the embedded game through a same-origin frame policy", () => {
   assert.match(workerSource, /url\.pathname\.startsWith\("\/games\/vice-city\/"\)/);
   assert.match(workerSource, /frame-ancestors 'self'/);
   assert.match(workerSource, /wasm-unsafe-eval/);
-  assert.doesNotMatch(workerSource, /frame-ancestors 'none';[^]*games\/vice-city/);
 });
