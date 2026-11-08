@@ -1,3 +1,4 @@
+import { isNashCheckpointTruncatedMarker } from "./checkpoints.js";
 import { canAdvanceMission, getNextMissionStep, hasMissionEvidence, isMissionStepCountValid } from "./mission-sequencer.js";
 import { fetchAuthorizedNetwork } from "./network.js";
 import { buildComfyTxt2ImgWorkflow, getComfyHistory, submitComfyWorkflow } from "./comfyui.js";
@@ -14,7 +15,7 @@ const MAX_COMMAND_CHARS = 4000;
 export const TOOL_CONTRACT_VERSION = 1;
 
 const isRecord = value => Boolean(value && typeof value === "object" && !Array.isArray(value));
-function resolveMissionReferences(value, results) {
+export function resolveMissionReferences(value, results) {
   if (Array.isArray(value)) return value.map(item => resolveMissionReferences(item, results));
   if (!isRecord(value)) return value;
   if (Object.keys(value).length === 1 && typeof value.$ref === "string") {
@@ -23,9 +24,11 @@ function resolveMissionReferences(value, results) {
     const index = Number(match[1]);
     if (index >= results.length) throw new Error("A missão tentou usar uma etapa que ainda não foi concluída.");
     let resolved = results[index];
+    if (isNashCheckpointTruncatedMarker(resolved)) throw new Error("O resultado da etapa foi truncado e não pode ser usado como referência.");
     for (const key of match[2].split(".")) {
       if (!resolved || typeof resolved !== "object" || !Object.prototype.hasOwnProperty.call(resolved, key)) throw new Error("A referência da etapa não existe no resultado anterior.");
       resolved = resolved[key];
+      if (isNashCheckpointTruncatedMarker(resolved)) throw new Error("O resultado da etapa foi truncado e não pode ser usado como referência.");
     }
     return resolved;
   }

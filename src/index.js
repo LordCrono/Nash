@@ -1,3 +1,4 @@
+import { compactCheckpointValue } from "./checkpoints.js";
 import { fetchAuthorizedNetwork, networkConfiguration } from "./network.js";
 import { buildToolRegistry } from "./tool-registry.js";
 import { buildNashArsenal } from "./arsenal.js";
@@ -356,18 +357,7 @@ async function runNashAgent(messages, env, systemPrompt, provider, options = {})
 
     let checkpointSequence = 0;
     const checkpointsByStep = new Map();
-    const compactCheckpointValue = (value, depth = 0) => {
-      if (typeof value === "string") return value.length > 100 ? value.slice(0, 100) + "…" : value;
-      if (Array.isArray(value)) return value.slice(0, 2).map(item => compactCheckpointValue(item, depth + 1));
-      if (!value || typeof value !== "object") return value;
-      if (depth >= 2) return null;
-      const compacted = {};
-      for (const [key, item] of Object.entries(value).slice(0, 4)) {
-        if (/(?:datauri|binary|audioBytes|secret|password|credential|access[_-]?token|refresh[_-]?token|api[_-]?key|authorization)/i.test(key)) continue;
-        compacted[key] = compactCheckpointValue(item, depth + 1);
-      }
-      return compacted;
-    };
+
     const onCheckpoint = async checkpoint => {
       const checkpointRecord = {
         sequence: ++checkpointSequence,
@@ -676,18 +666,7 @@ export default {
         let checkpointSequence = 0;
         const checkpointsByStep = new Map();
         const checkpoints = [];
-        const compactCheckpointValue = (value, depth = 0) => {
-          if (typeof value === "string") return value.length > 100 ? value.slice(0, 100) + "…" : value;
-          if (Array.isArray(value)) return value.slice(0, 2).map(item => compactCheckpointValue(item, depth + 1));
-          if (!value || typeof value !== "object") return value;
-          if (depth >= 2) return null;
-          const next = {};
-          for (const [key, item] of Object.entries(value).slice(0, 4)) {
-            if (/(?:datauri|binary|audioBytes|secret|password|credential|access[_-]?token|refresh[_-]?token|api[_-]?key|authorization)/i.test(key)) continue;
-            next[key] = compactCheckpointValue(item, depth + 1);
-          }
-          return next;
-        };
+
         const persistCheckpoint = async checkpoint => {
           checkpointSequence += 1;
           const safeCheckpoint = {

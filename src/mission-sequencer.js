@@ -1,3 +1,4 @@
+import { containsNashCheckpointTruncation } from "./checkpoints.js";
 export const MAX_MISSION_STEPS = 8;
 
 export const NASH_CONTINUOUS_EXECUTION_POLICY = [
@@ -14,17 +15,36 @@ export const NASH_CONTINUOUS_EXECUTION_POLICY = [
   "10. Nunca alegue execução em segundo plano sem worker/fila persistente ativo."
 ].join("\n");
 
-export function hasMissionEvidence(value) {
+const NEGATIVE_MISSION_STATES = new Set([
+  "blocked", "cancelled", "canceled", "error", "failed", "incomplete",
+  "pending", "queued", "running", "unknown",
+]);
+const NON_EVIDENCE_METADATA_KEYS = new Set([
+  "status", "state", "success", "ok", "completed", "verified",
+  "runId", "toolId", "contractVersion", "timestamps", "startedAt", "completedAt",
+]);
+
+function hasMissionEvidenceValue(value, seen) {
   if (value === null || value === undefined) return false;
   if (typeof value === "string") return value.trim().length > 0;
   if (typeof value === "number") return Number.isFinite(value);
   if (typeof value === "boolean") return true;
-  if (Array.isArray(value)) return value.some(hasMissionEvidence);
-  if (typeof value === "object") {
-    if (value.error) return false;
-    return Object.entries(value).some(([key, entry]) => key !== "error" && hasMissionEvidence(entry));
+  if (typeof value !== "object" || seen.has(value)) return false;
+  seen.add(value);
+  if (Array.isArray(value)) return value.some(entry => hasMissionEvidenceValue(entry, seen));
+  if (value.error || value.success === false || value.ok === false ||
+      value.completed === false || value.verified === false) return false;
+  for (const key of ["status", "state"]) {
+    if (typeof value[key] === "string" && NEGATIVE_MISSION_STATES.has(value[key].trim().toLowerCase())) return false;
   }
-  return false;
+  return Object.entries(value).some(([key, entry]) =>
+    key !== "error" && !NON_EVIDENCE_METADATA_KEYS.has(key) && hasMissionEvidenceValue(entry, seen)
+  );
+}
+
+export function hasMissionEvidence(value) {
+  if (value === null || value === undefined || containsNashCheckpointTruncation(value)) return false;
+  return hasMissionEvidenceValue(value, new WeakSet());
 }
 
 export function getNextMissionStep(steps) {
