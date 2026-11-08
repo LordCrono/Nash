@@ -39,8 +39,14 @@ try {
       .replaceAll("'/vcbr/", `'${prefix}/vcbr/`)
       .replaceAll('"/vcsky/', `"${prefix}/vcsky/`)
       .replaceAll("'/vcsky/", `'${prefix}/vcsky/`);
-    if (patched === source) throw new Error(`No runtime paths patched in ${file}`);
-    await writeFile(full, patched);
+    let finalSource = patched;
+    if (file === "public/sw.js") {
+      const originalServe = "serveFromOPFS(event.request, path)";
+      if (!finalSource.includes(originalServe)) throw new Error("Could not isolate OPFS paths in the nested Service Worker.");
+      finalSource = finalSource.replace(originalServe, 'serveFromOPFS(event.request, path.slice("/games/vice-city".length))');
+    }
+    if (finalSource === source) throw new Error(`No runtime paths patched in ${file}`);
+    await writeFile(full, finalSource);
   }
 
   run("corepack", ["pnpm", "install", "--frozen-lockfile"], { cwd: temp });
@@ -55,8 +61,9 @@ try {
   const builtWorker = await readFile(path.join(DEST, "sw.js"), "utf8");
   const builtGame = await readFile(path.join(DEST, "game.js"), "utf8");
   if (!builtHtml.includes("/games/vice-city/")) throw new Error("Vite output does not use the NASH runtime prefix.");
-  if (!builtWorker.includes("/games/vice-city/vcbr/") || !builtWorker.includes("/games/vice-city/vcsky/")) {
-    throw new Error("The nested Service Worker paths were not rewritten.");
+  if (!builtWorker.includes("/games/vice-city/vcbr/") || !builtWorker.includes("/games/vice-city/vcsky/") ||
+      !builtWorker.includes('path.slice("/games/vice-city".length)')) {
+    throw new Error("The nested Service Worker paths were not rewritten or OPFS prefix stripping is missing.");
   }
   if (!builtGame.includes("/games/vice-city/vcbr/") || !builtGame.includes("/games/vice-city/vcsky/")) {
     throw new Error("The WASM engine asset paths were not rewritten.");
