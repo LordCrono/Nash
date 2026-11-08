@@ -42,3 +42,49 @@ export async function pairWithNash({
     workerOrigin: origin.origin,
   });
 }
+
+
+function sessionEndpoint(session, action) {
+  if (!session || typeof session.workerOrigin !== "string" ||
+      typeof session.sessionId !== "string" || typeof session.companionToken !== "string") {
+    throw new Error("companion_session_unavailable");
+  }
+  return new URL(`/api/wukong/signaling/${session.sessionId}/${action}`, session.workerOrigin);
+}
+
+export async function pollNashSignals(session, fetchImpl = fetch) {
+  const response = await fetchImpl(sessionEndpoint(session, "poll"), {
+    method: "GET",
+    headers: { authorization: "Bearer " + session.companionToken, accept: "application/json" },
+    signal: AbortSignal.timeout(10000),
+    redirect: "error",
+    cache: "no-store",
+  });
+  let result;
+  try { result = await response.json(); } catch { throw new Error("invalid_worker_response"); }
+  if (!response.ok || !Array.isArray(result?.messages)) {
+    throw new Error(typeof result?.error === "string" ? result.error : "poll_failed");
+  }
+  return result.messages;
+}
+
+export async function sendNashSignal(session, message, fetchImpl = fetch) {
+  const response = await fetchImpl(sessionEndpoint(session, "send"), {
+    method: "POST",
+    headers: {
+      authorization: "Bearer " + session.companionToken,
+      "content-type": "application/json",
+      accept: "application/json",
+    },
+    body: JSON.stringify(message),
+    signal: AbortSignal.timeout(10000),
+    redirect: "error",
+    cache: "no-store",
+  });
+  let result;
+  try { result = await response.json(); } catch { throw new Error("invalid_worker_response"); }
+  if (!response.ok || result?.ok !== true) {
+    throw new Error(typeof result?.error === "string" ? result.error : "send_failed");
+  }
+  return result;
+}
