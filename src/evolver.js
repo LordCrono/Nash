@@ -19,7 +19,7 @@ const STUDY_ANCHORS = {
   "src/agent-orchestrator.js": ["export async function runAgentToolLoop"],
   "src/force-delta.js": ["export function buildForceDeltaPlan", "export function evaluateForceDeltaEvidence"],
   "src/mission-sequencer.js": ["export function hasMissionEvidence", "export function getNextMissionStep"],
-  "tests/mission-sequencer.test.js": ["test(\"mission starts", "test(\"empty, metadata-only"],
+  "tests/mission-sequencer.test.js": ["test(\"mission starts", "test(\"empty and metadata-only"],
   "src/capability-catalog.js": ["export function buildNashCapabilityPrompt"],
   "src/tool-runtime.js": ["export function validateToolRequest", "export async function dispatchTool"],
   "src/tool-registry.js": ["export function buildToolRegistry"],
