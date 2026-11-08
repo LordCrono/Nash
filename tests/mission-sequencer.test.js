@@ -89,3 +89,12 @@ test("checkpoint compaction safely rejects circular values", () => {
   circular.self = circular;
   assert.deepEqual(compactMissionCheckpointValue(circular), { __nashCheckpointTruncated: true });
 });
+
+
+test("checkpoint compaction preserves repeated non-circular values", () => {
+  const shared = { artifactId: "asset-1" };
+  assert.deepEqual(compactMissionCheckpointValue({ first: shared, second: shared }), {
+    first: { artifactId: "asset-1" },
+    second: { artifactId: "asset-1" },
+  });
+});
