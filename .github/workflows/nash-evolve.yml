@@ -112,7 +112,8 @@ jobs:
       - name: Verify Preview health and protected evolution route before requesting OIDC
         run: |
           node --input-type=module <<'NODE'
-          const baseUrl = (process.env.NASH_EVOLUTION_WORKER_URL || "").trim().replace(/\\/$/, "");
+          const rawBaseUrl = (process.env.NASH_EVOLUTION_WORKER_URL || "").trim();
+          const baseUrl = rawBaseUrl.endsWith("/") ? rawBaseUrl.slice(0, -1) : rawBaseUrl;
           if (!baseUrl || new URL(baseUrl).protocol !== "https:" || !new URL(baseUrl).hostname.endsWith(".workers.dev")) {
             throw new Error("The isolated NASH Preview URL is missing or outside workers.dev.");
           }
