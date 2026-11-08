@@ -598,6 +598,47 @@ export default {
       return json(getNashCapabilityCatalog());
     }
 
+    if (url.pathname === "/api/wukong/status") {
+      if (request.method !== "GET") return json({ error: "Método não permitido." }, 405);
+      if (!configured(env)) return json({ error: "Autenticação ainda não está configurada neste ambiente." }, 503);
+      if (!(await validSession(request, env.NASH_SESSION_SECRET))) return json({ error: "Sessão expirada. Entre novamente." }, 401);
+      const runtime = env.NASH_WUKONG_RUNTIME;
+      if (!runtime || typeof runtime.fetch !== "function") {
+        return json({
+          game: "black-myth-wukong",
+          status: "not_configured",
+          available: false,
+          controlsEnabled: false,
+          requiredBinding: "NASH_WUKONG_RUNTIME",
+          message: "Nenhum runtime de jogo foi conectado. Os controles permanecem bloqueados.",
+        });
+      }
+      try {
+        const health = await runtime.fetch(new Request("https://wukong-runtime.internal/health", { method: "GET" }));
+        if (!health.ok) throw new Error("Runtime respondeu com status " + health.status);
+        const payload = await health.json();
+        const compatible = payload?.game === "black-myth-wukong" &&
+          payload?.ready === true && payload?.controlProtocol === "nash-wukong-v1";
+        return json({
+          game: "black-myth-wukong",
+          status: compatible ? "runtime_ready" : "runtime_incompatible",
+          available: compatible,
+          controlsEnabled: false,
+          message: compatible
+            ? "Runtime identificado. Os comandos continuarão bloqueados até a API de controle ser validada."
+            : "O serviço conectado não confirmou o protocolo de runtime esperado.",
+        });
+      } catch {
+        return json({
+          game: "black-myth-wukong",
+          status: "runtime_unreachable",
+          available: false,
+          controlsEnabled: false,
+          message: "O runtime configurado não respondeu à verificação de saúde.",
+        }, 502);
+      }
+    }
+
     if (url.pathname === "/api/network/status") {
       if (request.method !== "GET") return json({ error: "Método não permitido." }, 405);
       if (!configured(env)) return json({ error: "Autenticação ainda não está configurada neste ambiente." }, 503);
