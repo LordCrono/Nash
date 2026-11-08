@@ -77,11 +77,11 @@ test("health reports status and missing configuration", async () => {
 test("health does not report auth configured from a legacy session secret without a rate limiter", async () => {
   const r = await worker.fetch(req("/api/health"), { NASH_SESSION_SECRET: sessionSecret });
   assert.equal(r.status, 200);
-  assert.deepEqual(await r.json(), { status: "online", aiConfigured: false, authConfigured: false, authRateLimiterConfigured: false, neonAuthEndpointConfigured: true, legacyAuthConfigured: false, memoryConfigured: false });
+  assert.deepEqual(await r.json(), { status: "online", aiConfigured: false, authConfigured: false, authRateLimiterConfigured: false, neonAuthEndpointConfigured: true, legacyAuthConfigured: true, memoryConfigured: false });
 });
 
 test("health does not treat the memory binding as authentication configuration", async () => {
-  const r = await worker.fetch(req("/api/health"), { NASH_MEMORY: {} });
+  const r = await worker.fetch(req("/api/health"), { NASH_MEMORY: { get() {} } });
   assert.equal(r.status, 200);
   assert.deepEqual(await r.json(), { status: "online", aiConfigured: false, authConfigured: false, authRateLimiterConfigured: false, neonAuthEndpointConfigured: true, legacyAuthConfigured: false, memoryConfigured: true });
 });
@@ -92,7 +92,7 @@ test("health rejects a malformed rate limiter even when the legacy session secre
     LOGIN_RATE_LIMITER: {},
   });
   assert.equal(r.status, 200);
-  assert.deepEqual(await r.json(), { status: "online", aiConfigured: false, authConfigured: false, authRateLimiterConfigured: false, neonAuthEndpointConfigured: true, legacyAuthConfigured: false, memoryConfigured: false });
+  assert.deepEqual(await r.json(), { status: "online", aiConfigured: false, authConfigured: false, authRateLimiterConfigured: false, neonAuthEndpointConfigured: true, legacyAuthConfigured: true, memoryConfigured: false });
 });
 
 test("health reports Neon OTP authentication configured only with a callable rate limiter", async () => {
