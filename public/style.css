@@ -1001,3 +1001,17 @@ body {
 button:not(.chat-session-item){transition:border-color .18s ease,box-shadow .18s ease,transform .18s ease}
 button:not(:disabled):hover{border-color:rgba(133,164,255,.65)}
 @media(max-width:600px){.chat-heading{align-items:flex-start;gap:10px;flex-direction:column}.chat-heading-actions{width:100%;justify-content:space-between}.chat-session-item{flex-basis:145px}}
+
+
+/* NASH 33-capability arsenal */
+#arsenal-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 270px), 1fr)); }
+.capability-card { min-width:0; padding:12px; border:1px solid var(--border); border-radius:11px; background:rgba(9,9,16,.72); }
+.capability-card-heading { display:flex; align-items:flex-start; justify-content:space-between; gap:10px; margin-bottom:8px; }
+.capability-card-heading strong { min-width:0; font-size:12px; line-height:1.4; }
+.capability-card > p { margin:6px 0 0; font-size:11px; line-height:1.45; overflow-wrap:anywhere; }
+.capability-card .evolver-description { font-size:10px; }
+@media(max-width:600px) {
+  #arsenal-grid { grid-template-columns:1fr; }
+  .capability-card-heading { flex-direction:column; gap:5px; }
+  .capability-card .capability-state { max-width:100%; text-align:left; }
+}

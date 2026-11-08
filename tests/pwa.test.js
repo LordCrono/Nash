@@ -49,7 +49,7 @@ test("service worker never caches API, MCP, or OAuth traffic", async () => {
 test("PWA shell cache is versioned so a fresh install receives the updated app shell", async () => {
   const sw = await read("../public/sw.js");
   const html = await read("../public/index.html");
-  assert.match(sw, /nash-shell-v31/);
+  assert.match(sw, /nash-shell-v33/);
   assert.ok(html.includes("Olá! Eu sou o <span>NASH.</span>"));
   assert.match(html, /Mais opções e ferramentas/);
   assert.match(html, /data-chat-prompt/);
@@ -94,6 +94,17 @@ test("every visible action control is wired to a real handler", async () => {
     assert.ok(html.includes('id="' + id + '"'), "missing expected control: " + id);
   }
   assert.match(app, /task-cancel[\s\S]{0,400}addEventListener\("click"/, "dynamic task cancellation must be actionable");
+});
+
+test("33-capability arsenal is present in the UI and loaded from the authenticated API", async () => {
+  const html = await read("../public/index.html");
+  const app = await read("../public/App.js");
+  assert.match(html, /id="arsenal-title"/);
+  assert.match(html, /id="arsenal-grid"/);
+  assert.match(app, /async function loadNashArsenal\(\)/);
+  assert.match(app, /fetch\("\/api\/arsenal"/);
+  assert.match(app, /loadNashArsenal\(\)/);
+  assert.match(app, /not_implemented/);
 });
 
 test("central tool runner and history controls are wired to authenticated execution routes", async () => {

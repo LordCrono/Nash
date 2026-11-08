@@ -83,7 +83,7 @@ export function buildComputePlan(env = {}) {
 }
 
 
-export async function probeComputePlan(env = {}) {
+async function probeComputePlanUncached(env = {}) {
   const plan = buildComputePlan(env);
   const configs = [
     {
@@ -140,4 +140,45 @@ export async function probeComputePlan(env = {}) {
   ];
   plan.generatedAt = new Date().toISOString();
   return plan;
+}
+
+
+const PROBE_CACHE_TTL_MS = 15000;
+let probeCache = null;
+let probeInFlight = null;
+
+async function computeProbeFingerprint(env) {
+  const input = [
+    normalizePublicHttpsBase(env.COMFYUI_BASE_URL) || "",
+    typeof env.COMFYUI_API_TOKEN === "string" ? env.COMFYUI_API_TOKEN : "",
+    normalizePublicHttpsBase(env.COMFYUI_SECONDARY_BASE_URL) || "",
+    typeof env.COMFYUI_SECONDARY_API_TOKEN === "string" ? env.COMFYUI_SECONDARY_API_TOKEN : "",
+    Boolean(env.AI && typeof env.AI.run === "function"),
+  ].join("\\0");
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(input));
+  return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
+}
+
+function clonePlan(plan) {
+  return JSON.parse(JSON.stringify(plan));
+}
+
+export async function probeComputePlan(env = {}) {
+  const key = await computeProbeFingerprint(env);
+  const now = Date.now();
+  if (probeCache?.key === key && now - probeCache.at < PROBE_CACHE_TTL_MS) {
+    return clonePlan(probeCache.plan);
+  }
+  if (probeInFlight?.key === key) return clonePlan(await probeInFlight.promise);
+
+  const promise = probeComputePlanUncached(env).then(plan => {
+    probeCache = { key, at: Date.now(), plan: clonePlan(plan) };
+    return plan;
+  });
+  probeInFlight = { key, promise };
+  try {
+    return await promise;
+  } finally {
+    if (probeInFlight?.promise === promise) probeInFlight = null;
+  }
 }

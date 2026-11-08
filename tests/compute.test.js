@@ -92,3 +92,24 @@ test("Compute Manager marks GPU failover ready only with two independent healthy
     assert.deepEqual(hosts.sort(), ["gpu-a.example.com", "gpu-b.example.com"]);
   } finally { globalThis.fetch = originalFetch; }
 });
+
+
+test("compute manager reuses a short-lived health probe instead of repeating network calls", async () => {
+  const originalFetch = globalThis.fetch;
+  let calls = 0;
+  globalThis.fetch = async () => {
+    calls += 1;
+    return new Response("{}", { status: 200 });
+  };
+  try {
+    const env = {
+      COMFYUI_BASE_URL: "https://cache-check.example.com",
+      COMFYUI_API_TOKEN: "cache-check-token-123456",
+    };
+    const first = await probeComputePlan(env);
+    const second = await probeComputePlan(env);
+    assert.equal(first.executors.find(item => item.id === "comfyui").status, "available");
+    assert.equal(second.executors.find(item => item.id === "comfyui").status, "available");
+    assert.equal(calls, 1);
+  } finally { globalThis.fetch = originalFetch; }
+});

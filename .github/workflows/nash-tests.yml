@@ -6,10 +6,12 @@ on:
       - feat/nash-clean-ui-and-provider-audit
       - feat/nash-console-inspired-dashboard
       - feat/nash-multichat-provider-resilience
+      - feat/nash-33-capability-arsenal
   pull_request:
     branches:
       - feat/nash-33-capabilities-runtime-v2
       - feat/nash-console-inspired-dashboard
+      - feat/nash-multichat-provider-resilience
 
 permissions:
   contents: read

@@ -22,7 +22,7 @@ NASH é um assistente pessoal em desenvolvimento, executado como PWA e Cloudflar
 - Diagnóstico e recuperação supervisionada de falhas.
 - Fila persistente de tarefas textuais, executor Workers AI, tentativas limitadas, lease e cancelamento.
 - NASH Compute Manager v1: inventário autenticado de executores e plano de seleção, com estados explícitos para Workers AI, ComfyUI e Colab.
-- Endpoint autenticado de capacidades para mostrar presença de bindings e credenciais sem revelar seus valores.
+- Endpoint autenticado de capacidades para mostrar presença de bindings e credenciais sem revelar seus valores.\n- Arsenal canônico das 33 capacidades originais em `src/arsenal.js`, exposto por `GET /api/arsenal` com estados honestos (`available`, `configured_unverified`, `partial`, `blocked` etc.).
 
 ## O que ainda não está concluído
 
@@ -82,6 +82,6 @@ O workflow `NASH CI` executa a suíte automatizada. O workflow `NASH Preview` pu
 - [Research Lab](docs/RESEARCH_LAB.md)
 
 
-## NASH Compute Manager v1
+## Arsenal das 33 capacidades\n\nO endpoint autenticado `GET /api/arsenal` lista as 33 capacidades escolhidas para o NASH, o executor associado, a situação real e o motivo de qualquer bloqueio. A lista distingue implementação, configuração não verificada, dependência do navegador, sessão manual, suporte parcial e recurso ainda não implementado. O registro não declara uma integração funcional só porque uma chave existe.\n\n## NASH Compute Manager v1
 
 A rota autenticada `GET /api/compute/plan` informa quais executores estão realmente disponíveis e quais ainda são apenas candidatos. Workers AI só é marcado disponível quando `AI.run` existe. Um `COMFYUI_BASE_URL` HTTPS válido é mostrado como configurado, mas não conectado. Colab permanece sessão manual. O plano não cria contas nem contorna cotas. Consulte [Compute Manager](docs/COMPUTE_MANAGER.md) para as fases seguintes.

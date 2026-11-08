@@ -28,7 +28,16 @@ test("navigation expands advanced tools before focusing a nested destination", (
 });
 
 test("PWA shell cache is versioned with the refreshed UI assets", () => {
-  assert.ok(serviceWorker.includes("nash-shell-v31"));
-  assert.ok(serviceWorker.includes("/style.css?v=nash-multichat-1"));
-  assert.ok(serviceWorker.includes("/App.js?v=nash-multichat-1"));
+  assert.ok(serviceWorker.includes("nash-shell-v33"));
+  assert.ok(serviceWorker.includes("/style.css?v=nash-poll-backoff-1"));
+  assert.ok(serviceWorker.includes("/App.js?v=nash-poll-backoff-1"));
+});
+
+
+test("ComfyUI status polling backs off to reduce network requests during long jobs", () => {
+  assert.ok(app.includes("attempt < 36"));
+  assert.ok(app.includes("Math.min(2000 + attempt * 200, 6000)"));
+  assert.ok(app.includes("attempt < 90"));
+  assert.ok(app.includes("Math.min(2000 + attempt * 120, 8000)"));
+  assert.ok(!app.includes("attempt < 300"));
 });

@@ -634,9 +634,10 @@ document.addEventListener("DOMContentLoaded", () => {
           if (job.fallback) modelLabel += " · fallback automático";
         } else {
         let output = null;
-        for (let attempt = 0; attempt < 90; attempt += 1) {
-          await new Promise(resolve => window.setTimeout(resolve, 2000));
-          status.textContent = "ComfyUI processando a imagem… (" + (attempt + 1) + "/90)";
+        for (let attempt = 0; attempt < 36; attempt += 1) {
+          const waitMs = Math.min(2000 + attempt * 200, 6000);
+          await new Promise(resolve => window.setTimeout(resolve, waitMs));
+          status.textContent = "ComfyUI processando a imagem… (" + (attempt + 1) + "/36)";
           const executorQuery = job.executor === "comfyui-secondary" ? "?executor=secondary" : "";
           const poll = await fetch("/api/comfyui/jobs/" + encodeURIComponent(job.promptId) + executorQuery, { credentials: "same-origin" });
           const state = await poll.json();
@@ -873,6 +874,74 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 
 
+  async function loadNashArsenal() {
+    const status = byId("arsenal-status");
+    const grid = byId("arsenal-grid");
+    const count = byId("arsenal-count");
+    if (!status || !grid) return;
+    status.textContent = "Consultando o estado real das 33 capacidades...";
+    try {
+      const response = await fetch("/api/arsenal", { credentials: "same-origin" });
+      const data = await response.json();
+      if (response.status === 401) { showLogin("Sua sessão expirou. Entre novamente."); return; }
+      if (!response.ok) throw new Error(data.error || "Não foi possível consultar o arsenal.");
+      const labels = {
+        available: "Disponível",
+        configured_unverified: "Configurado · testar",
+        browser_dependent: "Depende do aparelho",
+        manual_session_only: "Sessão manual",
+        partial: "Parcial",
+        blocked: "Bloqueado",
+        not_implemented: "Em desenvolvimento",
+      };
+      const colors = {
+        available: "ready",
+        configured_unverified: "unknown",
+        browser_dependent: "limited",
+        manual_session_only: "limited",
+        partial: "limited",
+        blocked: "missing",
+        not_implemented: "missing",
+      };
+      const fragment = document.createDocumentFragment();
+      for (const item of data.capabilities || []) {
+        const card = document.createElement("article");
+        card.className = "capability-card";
+        const heading = document.createElement("div");
+        heading.className = "capability-card-heading";
+        const name = document.createElement("strong");
+        name.textContent = item.number + " · " + item.name;
+        const state = document.createElement("span");
+        state.className = "capability-state";
+        state.dataset.state = colors[item.status] || "unknown";
+        state.textContent = labels[item.status] || "Não verificado";
+        heading.append(name, state);
+        const description = document.createElement("p");
+        description.textContent = item.description;
+        const executor = document.createElement("p");
+        executor.className = "evolver-description";
+        executor.textContent = "Executor: " + item.executor + " · " + item.id;
+        const reason = document.createElement("p");
+        reason.className = "evolver-description";
+        reason.textContent = item.reason;
+        card.append(heading, description, executor, reason);
+        fragment.append(card);
+      }
+      grid.replaceChildren(fragment);
+      const counts = data.counts || {};
+      if (count) count.textContent = data.total + " habilidades";
+      status.textContent =
+        (counts.available || 0) + " disponíveis · " +
+        (counts.configured_unverified || 0) + " configuradas para teste · " +
+        (counts.partial || 0) + " parciais · " +
+        (counts.blocked || 0) + " bloqueadas · " +
+        (counts.not_implemented || 0) + " ainda em desenvolvimento. " +
+        "A lista não confunde uma chave cadastrada com uma integração testada.";
+    } catch (error) {
+      status.textContent = error.message || "Falha ao consultar o arsenal.";
+    }
+  }
+
   async function loadToolRegistry() {
     const status = byId("tool-registry-status");
     const grid = byId("tool-registry-grid");
@@ -1074,6 +1143,7 @@ document.addEventListener("DOMContentLoaded", () => {
     loadMemory();
     loadStudyJournal();
     loadCapabilities();
+    loadNashArsenal();
     loadToolRegistry();
     loadToolRuns();
     loadTasks();
@@ -1135,8 +1205,9 @@ document.addEventListener("DOMContentLoaded", () => {
   async function monitorComfyJob(promptId) {
     if (typeof promptId !== "string" || !/^[a-f0-9-]{16,80}$/i.test(promptId)) return;
     if (notice) notice.textContent = "ComfyUI recebeu o workflow. Acompanhando sem bloquear novos comandos…";
-    for (let attempt = 0; attempt < 18; attempt += 1) {
-      await new Promise(resolve => setTimeout(resolve, 2500));
+    for (let attempt = 0; attempt < 12; attempt += 1) {
+      const waitMs = Math.min(2500 + attempt * 500, 8000);
+      await new Promise(resolve => setTimeout(resolve, waitMs));
       try {
         const response = await fetch("/api/comfyui/jobs/" + encodeURIComponent(promptId), {
           credentials: "same-origin", signal: AbortSignal.timeout(8000),
@@ -1233,8 +1304,9 @@ document.addEventListener("DOMContentLoaded", () => {
       if (!submitted.ok) throw new Error(job.error || "Não foi possível enviar o workflow.");
       status.textContent = "Workflow enviado. Aguardando geração... ID: " + job.promptId;
       let completed = null;
-      for (let attempt = 0; attempt < 300; attempt += 1) {
-        await new Promise(resolve => setTimeout(resolve, 2000));
+      for (let attempt = 0; attempt < 90; attempt += 1) {
+        const waitMs = Math.min(2000 + attempt * 120, 8000);
+        await new Promise(resolve => setTimeout(resolve, waitMs));
         const poll = await fetch("/api/comfyui/jobs/" + encodeURIComponent(job.promptId), { credentials: "same-origin" });
         const state = await poll.json();
         if (!poll.ok) throw new Error(state.error || "Falha ao consultar o workflow.");
