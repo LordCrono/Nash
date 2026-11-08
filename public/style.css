@@ -1310,3 +1310,14 @@ button:not(:disabled):hover{border-color:rgba(133,164,255,.65)}
 @media (prefers-reduced-motion: reduce) {
   .nash-game-card { transition:none; }
 }
+
+.nash-native-game-active #wukong-control .wukong-hero,
+.nash-native-game-active #wukong-control .wukong-browser-stage,
+.nash-native-game-active #wukong-control .wukong-mode-grid,
+.nash-native-game-active #wukong-control .wukong-controller,
+.nash-native-game-active #wukong-control .wukong-save-manager,
+.nash-native-game-active #wukong-control .wukong-footnote { display:none !important; }
+.nash-native-game-active #wukong-control .wukong-heading { margin-bottom:10px; }
+.nash-native-game-active #wukong-control .wukong-heading .eyebrow { margin-bottom:5px; }
+.nash-native-game-active #wukong-control .wukong-heading h2 { font-size:1.35rem; letter-spacing:-.04em; }
+.nash-native-game-active #wukong-control .wukong-status-badge { display:none; }
