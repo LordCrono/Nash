@@ -2,11 +2,12 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
-const [html, app, css, serviceWorker] = await Promise.all([
+const [html, app, css, serviceWorker, runtimeAdapter] = await Promise.all([
   readFile(new URL("../public/index.html", import.meta.url), "utf8"),
   readFile(new URL("../public/App.js", import.meta.url), "utf8"),
   readFile(new URL("../public/style.css", import.meta.url), "utf8"),
   readFile(new URL("../public/sw.js", import.meta.url), "utf8"),
+  readFile(new URL("../public/game-runtime-adapter.js", import.meta.url), "utf8"),
 ]);
 
 test("Game Hub lists the three selected browser game candidates", () => {
@@ -47,4 +48,14 @@ test("Game Hub has responsive touch controls and cache-busted assets", () => {
   assert.match(html, /style\.css\?v=nash-game-hub-1/);
   assert.match(serviceWorker, /nash-shell-v40/);
   assert.match(serviceWorker, /App\.js\?v=nash-game-hub-1/);
+});
+
+test("Vice City native runtime guidance preserves origin-owned storage and controls", () => {
+  assert.match(html, /game-runtime-adapter\.js\?v=vice-city-runtime-1/);
+  assert.match(serviceWorker, /nash-shell-v41/);
+  assert.match(serviceWorker, /game-runtime-adapter\.js\?v=vice-city-runtime-1/);
+  assert.match(runtimeAdapter, /USE OS CONTROLES NATIVOS DO JOGO/);
+  assert.match(runtimeAdapter, /OPFS, Service Worker e controles touch/);
+  assert.match(runtimeAdapter, /touchButtons\.forEach\(button => \{ button\.disabled = true; \}\)/);
+  assert.doesNotMatch(runtimeAdapter, /postMessage|dispatchEvent|KeyboardEvent/);
 });
