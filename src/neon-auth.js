@@ -78,17 +78,15 @@ export async function verifyNeonAccessToken(token) {
   }
 }
 
+export function isNeonAuthProviderConfigured() {
+  // This confirms the static Neon Auth endpoint and owner identity are wired.
+  // It does not claim the upstream is reachable; that requires a separate probe.
+  return Boolean(NEON_AUTH_BASE_URL && NEON_AUTH_JWKS_URL && NASH_OWNER_EMAIL && NASH_OWNER_AUTH_USER_ID);
+}
+
 export function isNeonAuthConfigured(env) {
   // The Durable Object is the NASH memory store, not an authentication dependency.
-  // OTP auth is configured only when its fixed Neon Auth identity/endpoint and
-  // the required per-IP rate limiter are available in this Worker environment.
-  return Boolean(
-    NEON_AUTH_BASE_URL &&
-    NEON_AUTH_JWKS_URL &&
-    NASH_OWNER_EMAIL &&
-    NASH_OWNER_AUTH_USER_ID &&
-    typeof env?.LOGIN_RATE_LIMITER?.limit === "function"
-  );
+  return isNeonAuthProviderConfigured() && typeof env?.LOGIN_RATE_LIMITER?.limit === "function";
 }
 
 const AUTH_ROUTES = new Map([
