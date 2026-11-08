@@ -1,5 +1,5 @@
 import { createServer } from "node:http";
-import { pairWithNash } from "./signaling-client.mjs";
+import { pairWithNash, pollNashSignals, sendNashSignal } from "./signaling-client.mjs";
 
 const HOST = "127.0.0.1";
 const DEFAULT_PORT = 43127;
@@ -143,6 +143,59 @@ export function createCompanionServer(options = {}) {
         json(response, 502, {
           error: typeof error?.message === "string" ? error.message.slice(0, 80) : "pairing_failed",
         }, headers || {});
+      }
+      return;
+    }
+
+    if (request.url === "/messages") {
+      if (request.method !== "GET") {
+        json(response, 405, { error: "method_not_allowed" }, headers || {});
+        return;
+      }
+      if (!origin || !allowedOrigin || origin !== allowedOrigin) {
+        json(response, 403, { error: "origin_not_allowed" }, headers || {});
+        return;
+      }
+      if (!pairedSession) {
+        json(response, 409, { error: "companion_not_paired" }, headers || {});
+        return;
+      }
+      try {
+        const messages = await pollNashSignals(pairedSession, options.fetchImpl ?? fetch);
+        json(response, 200, { messages }, headers || {});
+      } catch (error) {
+        json(response, 502, { error: typeof error?.message === "string" ? error.message.slice(0, 80) : "poll_failed" }, headers || {});
+      }
+      return;
+    }
+
+    if (request.url === "/signal") {
+      if (request.method !== "POST") {
+        json(response, 405, { error: "method_not_allowed" }, headers || {});
+        return;
+      }
+      if (!origin || !allowedOrigin || origin !== allowedOrigin) {
+        json(response, 403, { error: "origin_not_allowed" }, headers || {});
+        return;
+      }
+      if (!pairedSession) {
+        json(response, 409, { error: "companion_not_paired" }, headers || {});
+        return;
+      }
+      if (!(request.headers["content-type"] || "").toLowerCase().includes("application/json")) {
+        json(response, 415, { error: "content_type_must_be_json" }, headers || {});
+        return;
+      }
+      const body = await readJson(request, 16384);
+      if (body.error) {
+        json(response, body.error === "payload_too_large" ? 413 : 400, { error: body.error }, headers || {});
+        return;
+      }
+      try {
+        const result = await sendNashSignal(pairedSession, body.value, options.fetchImpl ?? fetch);
+        json(response, 202, result, headers || {});
+      } catch (error) {
+        json(response, 502, { error: typeof error?.message === "string" ? error.message.slice(0, 80) : "send_failed" }, headers || {});
       }
       return;
     }
