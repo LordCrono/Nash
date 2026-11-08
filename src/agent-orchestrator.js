@@ -192,7 +192,7 @@ export async function runAgentToolLoop({ messages, systemPrompt, generate, execu
     try { result = await execute({ toolId: validation.toolId, input: validation.input }); }
     catch { result = { status: "failed", error: "O executor falhou sem confirmar a operação." }; }
     const safeResult = compactToolResult(result);
-    const step = { toolId: validation.toolId, status: safeResult?.status || "unknown", result: safeResult };
+    const step = { toolId: validation.toolId, status: safeResult?.truncated === true ? "incomplete" : safeResult?.status || "unknown", result: safeResult };
     executed.push(step);
     transcript.push({ role: "assistant", content: raw });
     transcript.push({
