@@ -159,3 +159,18 @@ Foi criado um contrato `nash-game-bridge-v1`. Um jogo só ativa os botões de to
 
 - Antes de abrir Vice City, o NASH verifica HTTPS, WebAssembly, OPFS, Service Worker e estima o espaço livre do navegador; o resultado aparece no status do Game Hub. Isso detecta pré-requisitos ausentes, mas não prova que o motor iniciou.
 - Ao selecionar Vice City, o painel recolhe os módulos Wukong que não se aplicam àquele runtime e renomeia o cabeçalho para NASH GAME HUB. Ao fechar a seleção, o painel Wukong original é restaurado.
+
+
+## Atualização posterior — runtime interno do Vice City
+
+A seção antiga que descrevia abertura do Vice City em origem externa foi superada pela implementação na branch `feat/vice-city-native-runtime`.
+
+- O runtime web é compilado a partir do upstream MIT fixado em `9f47c19862fcd04b0e185649c0122d21944f4bc5`.
+- O bundle é preparado para a rota same-origin `/games/vice-city/` e carregado na área do Game Hub.
+- O Service Worker raiz do NASH ignora essa rota; o Service Worker do jogo usa escopo mais específico e remove o prefixo da URL ao consultar OPFS.
+- O Worker NASH aplica uma CSP específica para permitir que o runtime seja incorporado pelo próprio NASH e compile WebAssembly.
+- O vídeo de introdução usa preload none.
+- O código MIT e sua atribuição são mantidos; os dados proprietários do GTA nunca entram no build.
+- O upstream já tem 8 slots de save, importação/exportação e persistência local IndexedDB/IDBFS.
+
+**Estado de validação:** implementação e pipeline estão na branch/PR; os workflows do GitHub estão falhando antes de iniciar qualquer step (runner_id 0, steps vazios e logs indisponíveis). Portanto o build, o Preview e uma sessão real ainda não têm evidência de aprovação. Android/iPhone também exigem teste físico.
