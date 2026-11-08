@@ -12,6 +12,7 @@
   <main class="app">
     <header class="topbar">
       <div class="brand">NASH<span>.</span></div>
+      <nav class="nash-tabs" aria-label="Navegação principal"><a href="#nash-chat">Conversa</a><a href="#nash-games" aria-current="page">Jogos</a></nav>
       <div class="status"><span class="status-dot"></span>Sistema protegido</div>
     </header>
     <section id="login-panel" class="login-panel" hidden>
@@ -33,7 +34,8 @@
         <h1>Uma nova forma<br>de <span>evoluir.</span></h1>
         <p class="description">Conhecimento, criatividade e tecnologia trabalhando juntos. Este é o começo.</p>
       </section>
-      <section class="chat">
+      <section id="nash-chat" class="chat">
+
         <div class="chat-heading"><span>CONVERSA</span><span class="version">NASH 0.2</span></div>
         <div id="messages" class="messages" aria-live="polite" aria-relevant="additions">
           <div class="message nash-message">Olá! Sou o NASH. Agora minha interface está pronta para conversar com o modelo de IA. O que vamos construir hoje?</div>
@@ -87,6 +89,32 @@
         </form>
         <p id="voice-status" class="voice-status" aria-live="polite">Comando geral · texto ou voz</p>
         <p class="notice">Conectando ao NASH CORE...</p>
+      </section>
+      <section id="nash-games" class="games-panel" aria-labelledby="games-title">
+        <div class="games-heading">
+          <div>
+            <p class="eyebrow">NASH CORE · BROWSER GAMING</p>
+            <h2 id="games-title">Central de jogos</h2>
+          </div>
+          <span class="games-status">EM DESENVOLVIMENTO</span>
+        </div>
+        <p class="games-description">A experiência de jogos será integrada ao NASH. O primeiro alvo de compatibilidade é Black Myth: Wukong.</p>
+        <div class="game-stage" role="status" aria-live="polite">
+          <div class="game-stage-mark">N</div>
+          <strong>Wukong Runtime</strong>
+          <span>Runtime ainda não conectado</span>
+          <small>Esta área está preparada para receber uma sessão de jogo por navegador. Nenhum jogo está sendo executado ou transmitido neste momento.</small>
+        </div>
+        <div class="game-actions">
+          <button type="button" disabled aria-disabled="true">Iniciar jogo</button>
+          <button type="button" disabled aria-disabled="true">Salvar progresso</button>
+          <button type="button" disabled aria-disabled="true">Retomar sessão</button>
+        </div>
+        <div class="save-status">
+          <strong>Save Manager</strong>
+          <span>Armazenamento persistente ainda não conectado. Os botões permanecerão desativados até existir um runtime real e um fluxo de backup validado.</span>
+        </div>
+        <a class="games-back" href="#nash-chat">Voltar à conversa</a>
       </section>
       <button id="logout-button" class="logout-button" type="button">Encerrar sessão</button>
     </div>
