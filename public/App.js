@@ -2436,9 +2436,11 @@ document.addEventListener("DOMContentLoaded", () => {
         ". Mensagens de teste circularam nos dois sentidos. WebRTC, vídeo, captura e controles ainda não estão implementados.";
       if (wukongBadge) wukongBadge.textContent = "SINALIZAÇÃO OK";
     } catch (error) {
-      if (wukongStatus) wukongStatus.textContent =
-        "Não foi possível parear. Confirme que o Companion está aberto neste mesmo PC e que NASH_ALLOWED_ORIGIN e NASH_WORKER_ORIGIN correspondem a este Preview. " +
-        (error.message || "Falha de pareamento.");
+      if (wukongStatus) wukongStatus.textContent = wukongBrowserSession
+        ? "O pareamento foi concluído, mas o teste de ida e volta falhou. A sala permanece reservada até expirar; reinicie o Companion para uma nova tentativa. Detalhe: " + (error.message || "falha de sinalização.")
+        : "Não foi possível parear. Confirme que o Companion está aberto neste mesmo PC e que NASH_ALLOWED_ORIGIN e NASH_WORKER_ORIGIN correspondem a este Preview. " +
+          (error.message || "Falha de pareamento.");
+      if (wukongBrowserSession && wukongBadge) wukongBadge.textContent = "PAREADO · TESTE PENDENTE";
     } finally {
       wukongPairButton.disabled = Boolean(wukongBrowserSession);
     }
