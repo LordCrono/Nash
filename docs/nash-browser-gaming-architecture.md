@@ -110,3 +110,29 @@ Implementado no branch:
 - Testes adicionados em `tests/wukong-save-manager.test.js` e `tests/wukong-save-companion.test.js`.
 
 Limites: ainda não identificamos automaticamente o diretório real de save do Wukong, não conectamos o painel web a esses endpoints e não executamos os testes Node/Windows nesta sessão. O módulo trabalha somente sobre uma pasta que o proprietário configurar; não acessa a memória do jogo, não altera executáveis e não contorna sincronização/DRM. O backup não substitui a sincronização oficial do jogo.
+
+
+## Atualização — NASH Game Hub (2026-11-08)
+
+Foi adicionada uma primeira biblioteca de jogos web à seção Jogar:
+- **GTA: Vice City WASM** — https://joncodeofficial.github.io/gta-vice-city-wasm/ . O projeto requer que o usuário importe uma cópia legítima, informa controles touch e saves no armazenamento do navegador; o código-fonte do port está sob MIT, mas isso não licencia os dados do jogo.
+- **GTA2 Browser** — https://m1stermo.github.io/gta2/ . O mantenedor informa usar a versão oficial freeware de 2004 e declara que os arquivos do jogo não podem ser redistribuídos livremente. Desktop é o alvo inicial; Safari e celulares não foram testados pelo mantenedor.
+- **Skate 3 browser fan project** — https://skate.aaddpp.lol/ . Projeto comunitário não oficial. A documentação pública pede cópia legal do usuário e navegador com WebGPU; suporte móvel/controles touch não está confirmado. O projeto Rust/Bevy associado é GPL-3.0-only, sem licença sobre dados/ativos da EA.
+
+A UI usa uma allowlist fixa de URLs e origens, tenta carregar o jogo em iframe e oferece abertura em nova aba como alternativa. O frame não recebe permissões de câmera/microfone. A aplicação não injeta scripts em páginas externas nem tenta contornar CSP/X-Frame-Options.
+
+### Protocolo de controles touch
+
+Foi criado um contrato `nash-game-bridge-v1`. Um jogo só ativa os botões de toque depois de enviar, a partir do próprio iframe e da origem exata allowlisted, uma mensagem `{"protocol":"nash-game-bridge-v1","type":"ready","version":1,"capabilities":{"touchInput":true}}`. Os comandos `input` incluem ação, estado pressionado/liberado, sequência e timestamp. Eventos usam Pointer Events e enviam `postMessage` apenas à origem do jogo selecionado. Os controles permanecem desabilitados até um adaptador real confirmar suporte. Isso é intencional: o navegador não permite que o NASH injete teclas arbitrárias em um iframe cross-origin.
+
+### Limites de teste
+
+- A biblioteca, allowlist, iframe, fallback em nova aba e contrato de input foram adicionados ao código.
+- Ainda não há prova de que os sites externos permitam incorporação por iframe. Se bloquearem, usar o link de nova aba.
+- O GTA Vice City informa suporte touch dentro do próprio projeto; ainda precisa ser testado em Android e iPhone reais.
+- GTA2 informa Safari/celulares não testados.
+- Skate 3 exige WebGPU segundo o projeto e não tem suporte touch confirmado.
+- Nenhum jogo externo foi copiado para o repositório NASH; nenhum dado protegido foi hospedado.
+- O NASH ainda não sincroniza automaticamente saves desses projetos. O GTA Vice City mantém saves locais no seu próprio armazenamento e oferece importação/exportação.
+- O adaptador touch ainda não foi implementado dentro de nenhum desses projetos. Portanto os botões do NASH ficam corretamente desabilitados.
+- Testes estáticos adicionados em `tests/nash-game-hub.test.js`; execução de CI e testes em dispositivos físicos continuam pendentes.
