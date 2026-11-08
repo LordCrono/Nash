@@ -2368,15 +2368,73 @@ document.addEventListener("DOMContentLoaded", () => {
       throw error;
     }
   }
+  async function verifyWukongSignalRoundTrip(session) {
+    const base = "/api/wukong/signaling/" + session.sessionId;
+    const browserSignal = {
+      protocol: "nash-wukong-signal-v1",
+      sessionId: session.sessionId,
+      from: "browser",
+      sequence: 1,
+      sentAt: Date.now(),
+      expiresAt: Date.now() + 10000,
+      type: "candidate",
+      payload: { candidate: "candidate:1 1 udp 1 192.0.2.1 9 typ host" },
+    };
+    const sent = await fetch(base + "/send", {
+      method: "POST", credentials: "same-origin",
+      headers: { authorization: "Bearer " + session.browserToken, "content-type": "application/json" },
+      body: JSON.stringify(browserSignal), cache: "no-store",
+    });
+    if (!sent.ok) throw new Error("O Worker não aceitou a mensagem de teste do navegador.");
+    const receivedByCompanion = await fetch("http://127.0.0.1:43127/messages", {
+      method: "GET", mode: "cors", credentials: "omit", cache: "no-store",
+      signal: AbortSignal.timeout(10000),
+    });
+    const companionPayload = await receivedByCompanion.json().catch(() => ({}));
+    if (!receivedByCompanion.ok || !Array.isArray(companionPayload.messages) ||
+        !companionPayload.messages.some(message => message.sessionId === session.sessionId && message.from === "browser" && message.sequence === 1)) {
+      throw new Error("O Companion não recebeu a mensagem de teste.");
+    }
+    const companionSignal = {
+      protocol: "nash-wukong-signal-v1",
+      sessionId: session.sessionId,
+      from: "companion",
+      sequence: 1,
+      sentAt: Date.now(),
+      expiresAt: Date.now() + 10000,
+      type: "candidate",
+      payload: { candidate: "candidate:2 1 udp 1 192.0.2.2 9 typ host" },
+    };
+    const companionSent = await fetch("http://127.0.0.1:43127/signal", {
+      method: "POST", mode: "cors", credentials: "omit",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(companionSignal), cache: "no-store",
+      signal: AbortSignal.timeout(10000),
+    });
+    if (!companionSent.ok) throw new Error("O Companion não conseguiu enviar a resposta de teste.");
+    const receivedByBrowser = await fetch(base + "/poll", {
+      method: "GET", credentials: "same-origin",
+      headers: { authorization: "Bearer " + session.browserToken },
+      cache: "no-store",
+    });
+    const browserPayload = await receivedByBrowser.json().catch(() => ({}));
+    if (!receivedByBrowser.ok || !Array.isArray(browserPayload.messages) ||
+        !browserPayload.messages.some(message => message.sessionId === session.sessionId && message.from === "companion" && message.sequence === 1)) {
+      throw new Error("O navegador não recebeu a resposta de teste do Companion.");
+    }
+    return true;
+  }
   if (wukongPairButton) wukongPairButton.addEventListener("click", async () => {
     wukongPairButton.disabled = true;
     if (wukongStatus) wukongStatus.textContent = "Criando sala segura e pareando com o Companion neste mesmo PC...";
     try {
       const result = await pairWukongCompanionOnThisDevice();
+      if (wukongStatus) wukongStatus.textContent = "Pareamento aceito. Testando ida e volta das mensagens de sinalização...";
+      await verifyWukongSignalRoundTrip(wukongBrowserSession);
       if (wukongStatus) wukongStatus.textContent =
-        "PAREAMENTO DE SINALIZAÇÃO CONCLUÍDO. Sala " + result.sessionId +
-        ". Isso valida apenas o canal de pareamento; vídeo, captura e controles continuam indisponíveis.";
-      if (wukongBadge) wukongBadge.textContent = "PAREADO · SEM VÍDEO";
+        "PAREAMENTO + SINALIZAÇÃO BIDIRECIONAL APROVADOS. Sala " + result.sessionId +
+        ". Mensagens de teste circularam nos dois sentidos. WebRTC, vídeo, captura e controles ainda não estão implementados.";
+      if (wukongBadge) wukongBadge.textContent = "SINALIZAÇÃO OK";
     } catch (error) {
       if (wukongStatus) wukongStatus.textContent =
         "Não foi possível parear. Confirme que o Companion está aberto neste mesmo PC e que NASH_ALLOWED_ORIGIN e NASH_WORKER_ORIGIN correspondem a este Preview. " +
