@@ -80,6 +80,7 @@ O workflow `NASH CI` executa a suíte automatizada. O workflow `NASH Preview` pu
 - [Plano de evolução](docs/PLANO_DE_EVOLUCAO.md)
 - [Guia de validação do Preview](docs/GUIA_DE_TESTE_PREVIEW.md)
 - [Research Lab](docs/RESEARCH_LAB.md)
+- [NASH Cinema Studio — arquitetura e validação](docs/NASH_CINEMA_STUDIO.md)
 
 
 ## Arsenal das 33 capacidades\n\nO endpoint autenticado `GET /api/arsenal` lista as 33 capacidades escolhidas para o NASH, o executor associado, a situação real e o motivo de qualquer bloqueio. A lista distingue implementação, configuração não verificada, dependência do navegador, sessão manual, suporte parcial e recurso ainda não implementado. O registro não declara uma integração funcional só porque uma chave existe.\n\n## NASH Compute Manager v1
