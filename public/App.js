@@ -2314,6 +2314,77 @@ document.addEventListener("DOMContentLoaded", () => {
       "COMPANION ONLINE"
     );
   }
+  let wukongBrowserSession = null;
+  const wukongPairButton = byId("wukong-pair-companion");
+  function wukongRandomToken() {
+    const bytes = crypto.getRandomValues(new Uint8Array(32));
+    let binary = "";
+    for (const byte of bytes) binary += String.fromCharCode(byte);
+    return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
+  }
+  async function pairWukongCompanionOnThisDevice() {
+    if (!window.isSecureContext || !crypto.randomUUID || !crypto.getRandomValues) {
+      throw new Error("O pareamento exige navegador seguro com suporte a Web Crypto.");
+    }
+    const sessionId = crypto.randomUUID();
+    const browserToken = wukongRandomToken();
+    const pairingCode = wukongRandomToken();
+    const expiresAt = Date.now() + 15 * 60 * 1000;
+    const initialize = await fetch("/api/wukong/signaling/" + sessionId + "/initialize", {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ sessionId, browserToken, pairingCode, expiresAt }),
+      cache: "no-store",
+      signal: AbortSignal.timeout(10000),
+    });
+    if (!initialize.ok) {
+      const detail = await initialize.json().catch(() => ({}));
+      throw new Error(detail.error || "O NASH não conseguiu abrir a sala de pareamento (HTTP " + initialize.status + ").");
+    }
+    try {
+      const paired = await fetch("http://127.0.0.1:43127/pair", {
+        method: "POST",
+        mode: "cors",
+        credentials: "omit",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ sessionId, pairingCode }),
+        cache: "no-store",
+        signal: AbortSignal.timeout(12000),
+      });
+      const result = await paired.json().catch(() => ({}));
+      if (!paired.ok || result.ok !== true || result.sessionId !== sessionId) {
+        throw new Error(result.error || "O Companion não confirmou o pareamento (HTTP " + paired.status + ").");
+      }
+      wukongBrowserSession = { sessionId, browserToken, expiresAt };
+      return result;
+    } catch (error) {
+      await fetch("/api/wukong/signaling/" + sessionId + "/close", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { authorization: "Bearer " + browserToken },
+        cache: "no-store",
+      }).catch(() => {});
+      throw error;
+    }
+  }
+  if (wukongPairButton) wukongPairButton.addEventListener("click", async () => {
+    wukongPairButton.disabled = true;
+    if (wukongStatus) wukongStatus.textContent = "Criando sala segura e pareando com o Companion neste mesmo PC...";
+    try {
+      const result = await pairWukongCompanionOnThisDevice();
+      if (wukongStatus) wukongStatus.textContent =
+        "PAREAMENTO DE SINALIZAÇÃO CONCLUÍDO. Sala " + result.sessionId +
+        ". Isso valida apenas o canal de pareamento; vídeo, captura e controles continuam indisponíveis.";
+      if (wukongBadge) wukongBadge.textContent = "PAREADO · SEM VÍDEO";
+    } catch (error) {
+      if (wukongStatus) wukongStatus.textContent =
+        "Não foi possível parear. Confirme que o Companion está aberto neste mesmo PC e que NASH_ALLOWED_ORIGIN e NASH_WORKER_ORIGIN correspondem a este Preview. " +
+        (error.message || "Falha de pareamento.");
+    } finally {
+      wukongPairButton.disabled = false;
+    }
+  });
   if (wukongCheck) wukongCheck.addEventListener("click", async () => {
     wukongCheck.disabled = true;
     if (wukongStatus) wukongStatus.textContent = "Procurando NASH Wukong Companion neste dispositivo...";
