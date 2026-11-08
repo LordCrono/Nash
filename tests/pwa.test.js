@@ -27,7 +27,6 @@ test("PWA icons are valid PNG files with the required dimensions", async () => {
 
 test("PWA shell registers its service worker", async () => {
   const app = await read("../public/App.js");
-  const games = await read("../public/games.js");
   const html = await read("../public/index.html");
   assert.match(app, /serviceWorker\.register\("\/sw\.js"\)/);
   assert.match(html, /rel="manifest" href="\/manifest\.webmanifest"/);
@@ -49,6 +48,7 @@ test("service worker never caches API, MCP, or OAuth traffic", async () => {
 
 test("PWA shell cache is versioned so a fresh install receives the updated app shell", async () => {
   const sw = await read("../public/sw.js");
+  const games = await read("../public/games.js");
   const html = await read("../public/index.html");
   assert.match(sw, /nash-shell-v31/);
   assert.match(sw, /games\.js\?v=nash-games-1/);
