@@ -40,8 +40,8 @@ test("game frame has restricted browser permissions and a new-tab fallback", () 
   assert.match(html, /sandbox="allow-scripts allow-same-origin allow-pointer-lock"/);
   assert.match(html, /allow="autoplay; fullscreen; gamepad; pointer-lock"/);
   assert.match(app, /EXTERNAL_GAME_SANDBOX/);
-  assert.match(app, /gameFrame\\.removeAttribute\\("sandbox"\\)/);
-  assert.match(app, /gameFrame\\.setAttribute\\("sandbox", EXTERNAL_GAME_SANDBOX\\)/);
+  assert.ok(app.includes('gameFrame.removeAttribute("sandbox")'));
+  assert.ok(app.includes('gameFrame.setAttribute("sandbox", EXTERNAL_GAME_SANDBOX)'));
   assert.match(html, /rel="noopener noreferrer"/);
   assert.match(app, /gameOpen\.href = game\.url/);
 });
