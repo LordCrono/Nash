@@ -99,7 +99,9 @@ test("runtime build script pins upstream and never packages the proprietary game
   const buildScript = await readFile(new URL("../scripts/build-vice-city.mjs", import.meta.url), "utf8");
   assert.match(buildScript, /9f47c19862fcd04b0e185649c0122d21944f4bc5/);
   assert.match(buildScript, /UPSTREAM-LICENSE-MIT\.txt/);
-  assert.match(buildScript, /Protected game archive was bundled unexpectedly/);
+  const buildSafety = await readFile(new URL("../scripts/game-build-safety.mjs", import.meta.url), "utf8");
+  assert.match(buildScript, /assertNoProtectedGameData/);
+  assert.match(buildSafety, /Protected game data must not be included in the NASH bundle/);
   assert.match(buildScript, /preload="none"/);
   assert.match(buildScript, /run\("pnpm", \["build"\]/);
 });
