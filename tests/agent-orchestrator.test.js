@@ -212,3 +212,45 @@ test("large completed tool payloads are not treated as complete agent evidence a
   assert.equal(result.steps[0].status, "incomplete");
   assert.equal(getAgentExecutionStatus(result.steps), "incomplete");
 });
+
+
+test("agent availability accepts registry tool descriptors and fails closed for an empty list", async () => {
+  for (const availableTools of [
+    [{ id: "compute.inspect" }],
+    ["compute.inspect"],
+  ]) {
+    let executions = 0;
+    const prompts = [];
+    const result = await runAgentToolLoop({
+      messages: [{ role: "user", content: "Inspecione o executor." }],
+      systemPrompt: "NASH",
+      availableTools,
+      generate: async ({ systemPrompt }) => {
+        prompts.push(systemPrompt);
+        return { answer: JSON.stringify({ action: "tool", toolId: "compute.inspect", input: {} }) };
+      },
+      execute: async () => {
+        executions += 1;
+        return { status: "completed" };
+      },
+    });
+    assert.equal(executions, 1);
+    assert.equal(result.steps[0].status, "completed");
+    assert.match(prompts[0], /compute\\.inspect/);
+  }
+
+  let blockedExecutions = 0;
+  const blocked = await runAgentToolLoop({
+    messages: [{ role: "user", content: "Inspecione o executor." }],
+    systemPrompt: "NASH",
+    availableTools: [],
+    generate: async () => ({ answer: JSON.stringify({ action: "tool", toolId: "compute.inspect", input: {} }) }),
+    execute: async () => {
+      blockedExecutions += 1;
+      return { status: "completed" };
+    },
+  });
+  assert.equal(blockedExecutions, 0);
+  assert.equal(blocked.steps[0].status, "blocked");
+  assert.equal(blocked.stopped, "step_limit");
+});
