@@ -2,11 +2,13 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
-const [html, app, css, serviceWorker] = await Promise.all([
+const [html, app, css, serviceWorker, workerSource, wrangler] = await Promise.all([
   readFile(new URL("../public/index.html", import.meta.url), "utf8"),
   readFile(new URL("../public/App.js", import.meta.url), "utf8"),
   readFile(new URL("../public/style.css", import.meta.url), "utf8"),
   readFile(new URL("../public/sw.js", import.meta.url), "utf8"),
+  readFile(new URL("../src/index.js", import.meta.url), "utf8"),
+  readFile(new URL("../wrangler.jsonc", import.meta.url), "utf8"),
 ]);
 
 test("Game Hub lists the three selected browser game candidates", () => {
@@ -82,6 +84,7 @@ test("Vice City runtime is built into the NASH same-origin route with its MIT no
   assert.match(runtimeHtml, /\/games\/vice-city\//);
   assert.match(runtimeWorker, /\/games\/vice-city\/vcbr\//);
   assert.match(runtimeWorker, /\/games\/vice-city\/vcsky\//);
+  assert.match(runtimeWorker, /path\.slice\("\/games\/vice-city"\.length\)/);
   assert.match(runtimeGame, /\/games\/vice-city\/vcbr\//);
   assert.match(runtimeGame, /\/games\/vice-city\/vcsky\//);
   assert.match(license, /MIT License/);
@@ -93,4 +96,12 @@ test("runtime build script pins upstream and never packages the proprietary game
   assert.match(buildScript, /9f47c19862fcd04b0e185649c0122d21944f4bc5/);
   assert.match(buildScript, /UPSTREAM-LICENSE-MIT\.txt/);
   assert.match(buildScript, /Protected game archive was bundled unexpectedly/);
+});
+
+test("NASH routes the embedded game through a same-origin frame policy", () => {
+  assert.match(wrangler, /"\/games\/vice-city\/\*"/);
+  assert.match(workerSource, /url\.pathname\.startsWith\("\/games\/vice-city\/"\)/);
+  assert.match(workerSource, /frame-ancestors 'self'/);
+  assert.match(workerSource, /wasm-unsafe-eval/);
+  assert.doesNotMatch(workerSource, /frame-ancestors 'none';[^]*games\/vice-city/);
 });
