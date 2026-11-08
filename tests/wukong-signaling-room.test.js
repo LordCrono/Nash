@@ -7,6 +7,9 @@ class MemoryStorage {
   constructor() { this.data = new Map(); }
   async get(key) { return this.data.get(key) ?? undefined; }
   async put(key, value) { this.data.set(key, structuredClone(value)); }
+  async setAlarm() { this.alarmSet = true; }
+  async deleteAlarm() { this.alarmSet = false; }
+  async deleteAll() { this.data.clear(); this.alarmSet = false; }
   async transaction(callback) {
     // Tests exercise the Durable Object's transaction callback against an isolated store.
     return callback({
@@ -109,4 +112,14 @@ test("rejects unauthenticated polling and closes the room for both peers", async
   assert.equal((await room.fetch(request("/close", { method: "POST", token: data.companionToken }))).status, 401);
   assert.equal((await room.fetch(request("/close", { method: "POST", token: data.browserToken, body: {} }))).status, 200);
   assert.equal((await room.fetch(request("/status", { token: data.browserToken }))).status, 410);
+});
+
+test("schedules expiry cleanup and deletes ephemeral room state on alarm", async () => {
+  const room = makeRoom();
+  const data = session();
+  await room.fetch(request("/initialize", { method: "POST", body: init(data) }));
+  assert.equal(room.ctx.storage.alarmSet, true);
+  await room.alarm();
+  assert.equal(await room.ctx.storage.get("wukong:session:v1"), undefined);
+  assert.equal(room.ctx.storage.alarmSet, false);
 });
