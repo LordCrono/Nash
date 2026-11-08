@@ -36,5 +36,6 @@ test("the build validates a staging directory before replacing the previous runt
   const source = await readFile(new URL("../scripts/build-vice-city.mjs", import.meta.url), "utf8");
   assert.ok(source.includes('mkdtemp(path.join(gamesDir, ".vice-city-stage-"))'));
   assert.ok(source.includes("publishRuntime(staging, DEST)"));
+  assert.ok(source.includes("entry.isSymbolicLink()"));
   assert.equal(source.includes('await rm(DEST, { recursive: true, force: true })'), false);
 });
