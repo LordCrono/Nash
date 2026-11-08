@@ -18,7 +18,6 @@ async function scanFiles(root, current = root, result = [], totals = { bytes: 0 
   const entries = await readdir(current, { withFileTypes: true });
   entries.sort((a, b) => a.name.localeCompare(b.name));
   for (const entry of entries) {
-    if (current === root && entry.name === MANIFEST) continue;
     const absolute = path.join(current, entry.name);
     const info = await lstat(absolute);
     if (info.isSymbolicLink()) throw new Error("save_symlink_not_allowed");
@@ -114,16 +113,21 @@ export function createSaveManager({ saveRoot, backupRoot }) {
     if (manifest.format !== "nash-save-snapshot-v1" || manifest.id !== id ||
         !Array.isArray(manifest.files) || manifest.files.length > MAX_FILES) throw new Error("invalid_snapshot_manifest");
     let total = 0;
+    const seenPaths = new Set();
     for (const file of manifest.files) {
-      if (!safeRelative(file.path) || !Number.isSafeInteger(file.size) || file.size < 0 ||
+      if (!safeRelative(file.path) || seenPaths.has(file.path) ||
+          !Number.isSafeInteger(file.size) || file.size < 0 ||
           typeof file.sha256 !== "string" || !/^[a-f0-9]{64}$/.test(file.sha256)) throw new Error("invalid_snapshot_manifest");
+      seenPaths.add(file.path);
       total += file.size;
       if (total > MAX_BYTES) throw new Error("save_limit_exceeded");
       const absolute = path.join(snapshotRoot, "data", file.path);
-      if (!inside(path.join(snapshotRoot, "data"), absolute) || await sha256(absolute) !== file.sha256) {
-        throw new Error("snapshot_integrity_failed");
-      }
+      if (!inside(path.join(snapshotRoot, "data"), absolute)) throw new Error("unsafe_save_path");
+      const info = await lstat(absolute);
+      if (!info.isFile() || info.isSymbolicLink() || info.size !== file.size ||
+          await sha256(absolute) !== file.sha256) throw new Error("snapshot_integrity_failed");
     }
+    if (manifest.totalBytes !== total) throw new Error("invalid_snapshot_manifest");
     const before = await snapshot();
     const parent = path.dirname(sourceRoot);
     const staged = path.join(parent, ".nash-save-restore-" + randomUUID());
