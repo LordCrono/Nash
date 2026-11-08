@@ -176,3 +176,22 @@ Implementado em `src/wukong-signaling-room.js`, com cobertura em `tests/wukong-s
 ### Segurança e expiração — complemento
 
 A sala agenda um Durable Object alarm para o vencimento e apaga o armazenamento efêmero ao expirar. O encerramento pelo navegador também limpa a fila e cancela o alarm. Os testes de sala incluem o caminho de limpeza automática.
+
+
+## Atualização — registro e proxy da sala no Worker (2026-11-08)
+
+A classe `WukongSignalingRoom` foi registrada como Durable Object SQLite em `wrangler.jsonc`, com binding `NASH_WUKONG_SIGNALING` tanto na configuração principal quanto em Preview. A declaração existente de `NashMemory` foi preservada sem alteração.
+
+O Worker agora exporta a classe e encaminha os endpoints abaixo para uma sala determinística por UUID:
+- `/api/wukong/signaling/:sessionId/initialize`
+- `/api/wukong/signaling/:sessionId/pair`
+- `/api/wukong/signaling/:sessionId/status`
+- `/api/wukong/signaling/:sessionId/send`
+- `/api/wukong/signaling/:sessionId/poll`
+- `/api/wukong/signaling/:sessionId/close`
+
+A inicialização exige sessão NASH válida, POST, mesma origem e correspondência entre o UUID da rota e o UUID do corpo. Os demais endpoints continuam sujeitos aos tokens de papel e às regras de pareamento da sala. Se o binding não estiver provisionado, o Worker responde 503 e não simula conexão.
+
+Foi adicionado `tests/wukong-worker-config.test.js` para conferir exportação, binding em Preview/produção, preservação de `NASH_MEMORY` e os controles de autenticação/roteamento.
+
+**Estado de validação:** código e configuração registrados na branch; ainda sem evidência de deploy Preview, provisionamento real do namespace, execução dos novos testes ou pareamento entre dispositivos. Nenhum deploy de produção ou merge foi realizado.
