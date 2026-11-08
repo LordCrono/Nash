@@ -1015,7 +1015,7 @@ export default {
         return json({ error: "ComfyUI não está conectado. Configure endpoint HTTPS e token no Worker." }, 503);
       }
       const declaredLength = request.headers.get("content-length");
-      if (declaredLength !== null && (!/^\\d+$/.test(declaredLength) || Number(declaredLength) > 10 * 1024 * 1024 + 65536)) {
+      if (declaredLength !== null && (!/^\d+$/.test(declaredLength) || Number(declaredLength) > 10 * 1024 * 1024 + 65536)) {
         return json({ error: "Referência acima do limite de 10 MB." }, 413);
       }
       if (!env.LOGIN_RATE_LIMITER) return json({ error: "O controle de frequência não está configurado." }, 503);
