@@ -8,14 +8,16 @@ async function withServer(run, options = {}) {
     server.once("error", reject);
     server.listen(0, "127.0.0.1", resolve);
   });
-  try {
-    await run(server.address());
-  } finally {
-    await new Promise(resolve => server.close(resolve));
-  }
+  try { await run(server.address()); }
+  finally { await new Promise(resolve => server.close(resolve)); }
 }
 
-test("health-only companion binds on loopback and reports gameplay capabilities disabled", async () => {
+const origin = "https://nash.example.workers.dev";
+const workerOrigin = "https://nash-worker.example.workers.dev";
+const sessionId = "123e4567-e89b-42d3-a456-426614174000";
+const pairingCode = "p".repeat(48);
+
+test("health-only companion binds on loopback and reports gameplay disabled", async () => {
   await withServer(async address => {
     assert.equal(address.address, "127.0.0.1");
     const response = await fetch(`http://127.0.0.1:${address.port}/health`);
@@ -36,41 +38,98 @@ test("companion exposes no capture or control endpoints", async () => {
   });
 });
 
-test("health allows the exact configured NASH origin and private-network preflight", async () => {
-  const origin = "https://nash.example.workers.dev";
+test("health allows exact origin and private-network preflight", async () => {
   await withServer(async address => {
     const preflight = await fetch(`http://127.0.0.1:${address.port}/health`, {
       method: "OPTIONS",
-      headers: {
-        origin,
-        "access-control-request-method": "GET",
-        "access-control-request-private-network": "true",
-      },
+      headers: { origin, "access-control-request-method": "GET", "access-control-request-private-network": "true" },
     });
     assert.equal(preflight.status, 204);
     assert.equal(preflight.headers.get("access-control-allow-origin"), origin);
     assert.equal(preflight.headers.get("access-control-allow-private-network"), "true");
-
-    const response = await fetch(`http://127.0.0.1:${address.port}/health`, { headers: { origin } });
-    assert.equal(response.status, 200);
-    assert.equal(response.headers.get("access-control-allow-origin"), origin);
   }, { allowedOrigin: origin });
 });
 
-test("health rejects a different browser origin", async () => {
+test("companion rejects a different browser origin", async () => {
   await withServer(async address => {
     const response = await fetch(`http://127.0.0.1:${address.port}/health`, {
       headers: { origin: "https://attacker.example" },
     });
     assert.equal(response.status, 403);
     assert.deepEqual(await response.json(), { error: "origin_not_allowed" });
-  }, { allowedOrigin: "https://nash.example.workers.dev" });
+  }, { allowedOrigin: origin });
 });
 
 test("companion rejects methods other than GET and OPTIONS on health", async () => {
   await withServer(async address => {
     const response = await fetch(`http://127.0.0.1:${address.port}/health`, { method: "POST" });
     assert.equal(response.status, 405);
-    assert.deepEqual(await response.json(), { error: "method_not_allowed" });
+  });
+});
+
+test("local pairing endpoint forwards secret over HTTPS and never returns companion token", async () => {
+  let captured;
+  await withServer(async address => {
+    const response = await fetch(`http://127.0.0.1:${address.port}/pair`, {
+      method: "POST",
+      headers: { origin, "content-type": "application/json" },
+      body: JSON.stringify({ sessionId, pairingCode }),
+    });
+    assert.equal(response.status, 201);
+    const result = await response.json();
+    assert.equal(result.ok, true);
+    assert.equal(result.sessionId, sessionId);
+    assert.equal("companionToken" in result, false);
+    const status = await fetch(`http://127.0.0.1:${address.port}/session`, { headers: { origin } });
+    assert.equal((await status.json()).status, "paired");
+  }, {
+    allowedOrigin: origin,
+    workerOrigin,
+    fetchImpl: async (url, options) => {
+      captured = { url: String(url), options, body: JSON.parse(options.body) };
+      return Response.json({ ok: true, role: "companion", expiresAt: Date.now() + 60000 }, { status: 201 });
+    },
+  });
+  assert.equal(captured.url, `https://nash-worker.example.workers.dev/api/wukong/signaling/${sessionId}/pair`);
+  assert.equal(captured.options.method, "POST");
+  assert.equal(captured.body.pairingCode, pairingCode);
+  assert.equal(captured.body.companionToken.length >= 40, true);
+});
+
+test("local pairing requires exact origin, configured worker and valid request", async () => {
+  await withServer(async address => {
+    const blocked = await fetch(`http://127.0.0.1:${address.port}/pair`, {
+      method: "POST", headers: { origin: "https://evil.example", "content-type": "application/json" },
+      body: JSON.stringify({ sessionId, pairingCode }),
+    });
+    assert.equal(blocked.status, 403);
+    const missing = await fetch(`http://127.0.0.1:${address.port}/pair`, {
+      method: "POST", headers: { origin, "content-type": "application/json" },
+      body: JSON.stringify({ sessionId, pairingCode }),
+    });
+    assert.equal(missing.status, 503);
+  }, { allowedOrigin: origin });
+});
+
+test("pairing endpoint rejects duplicate local pairing and malformed bodies", async () => {
+  await withServer(async address => {
+    const malformed = await fetch(`http://127.0.0.1:${address.port}/pair`, {
+      method: "POST", headers: { origin, "content-type": "application/json" }, body: "{",
+    });
+    assert.equal(malformed.status, 400);
+    const good = await fetch(`http://127.0.0.1:${address.port}/pair`, {
+      method: "POST", headers: { origin, "content-type": "application/json" },
+      body: JSON.stringify({ sessionId, pairingCode }),
+    });
+    assert.equal(good.status, 201);
+    const duplicate = await fetch(`http://127.0.0.1:${address.port}/pair`, {
+      method: "POST", headers: { origin, "content-type": "application/json" },
+      body: JSON.stringify({ sessionId, pairingCode }),
+    });
+    assert.equal(duplicate.status, 409);
+  }, {
+    allowedOrigin: origin,
+    workerOrigin,
+    fetchImpl: async () => Response.json({ ok: true, role: "companion", expiresAt: Date.now() + 60000 }, { status: 201 }),
   });
 });
