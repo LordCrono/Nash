@@ -18,6 +18,17 @@ on:
       - feat/nash-audit-catalog-79
       - feat/nash-partial-capabilities-repair
   workflow_dispatch:
+    inputs:
+      allow_authenticated_preview_smoke:
+        description: "Autoriza login e testes que escrevem apenas no Preview isolado (memória, backup, fila e R2)."
+        required: true
+        type: boolean
+        default: false
+      allow_live_ai_smoke:
+        description: "Autoriza chamadas reais de FLUX, SWARM, voz e tarefas; podem consumir cota gratuita ou gerar cobrança."
+        required: true
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -146,9 +157,16 @@ jobs:
       - name: Smoke test deployed NASH and PWA
         env:
           NASH_LOGIN_PASSWORD: ${{ secrets.NASH_LOGIN_PASSWORD }}
+          NASH_ALLOW_AUTHENTICATED_PREVIEW_SMOKE: ${{ inputs.allow_authenticated_preview_smoke }}
+          NASH_ALLOW_LIVE_AI_SMOKE: ${{ inputs.allow_live_ai_smoke }}
         run: |
           node --input-type=module <<'NODE'
           const base = process.env.NASH_PREVIEW_URL;
+          const allowAuthenticatedPreviewSmoke = process.env.NASH_ALLOW_AUTHENTICATED_PREVIEW_SMOKE === "true";
+          const allowLiveAiSmoke = process.env.NASH_ALLOW_LIVE_AI_SMOKE === "true";
+          if (allowLiveAiSmoke && !allowAuthenticatedPreviewSmoke) {
+            throw new Error("Live AI smoke tests also require explicit authorization for the isolated authenticated Preview tests.");
+          }
           const healthResponse = await fetch(base + "/api/health");
           if (!healthResponse.ok) throw new Error("NASH health endpoint failed: " + healthResponse.status);
           const health = await healthResponse.json();
@@ -168,6 +186,16 @@ jobs:
           const worker = await workerResponse.text();
           for (const required of ['/api/', '/mcp', '/.well-known/']) {
             if (!worker.includes(required)) throw new Error("Service worker cache exclusion missing: " + required);
+          }
+
+          const appResponse = await fetch(base + "/");
+          if (!appResponse.ok || !(await appResponse.text()).includes("Central de capacidades")) {
+            throw new Error("NASH capability dashboard is not present in the deployed interface.");
+          }
+
+          if (!allowAuthenticatedPreviewSmoke) {
+            console.log("NASH public Preview smoke passed: health, manifest, service worker and public interface. Login, data writes and live AI tests were skipped; manual workflow_dispatch confirmation is required.");
+            process.exit(0);
           }
 
           const loginResponse = await fetch(base + "/api/login", {
@@ -267,54 +295,68 @@ jobs:
           if (capabilities.integrations.comfyuiVideoWorkflow && !capabilities.integrations.comfyui) {
             throw new Error("ComfyUI video workflow was reported available without a ComfyUI integration.");
           }
-          const imageGenerationResponse = await fetch(base + "/api/images/generate", {
-            method: "POST",
-            headers: { "content-type": "application/json", origin: base, cookie },
-            body: JSON.stringify({ prompt: "A peaceful landscape with green rolling hills, a blue sky and soft white clouds, digital illustration." })
-          });
-          const imageGenerationBody = await imageGenerationResponse.json().catch(() => ({}));
-          let fluxValidation = "passed";
-          if (!imageGenerationResponse.ok) {
-            const diagnostic = String(imageGenerationBody.diagnostic || imageGenerationBody.error || "");
-            const quotaBlocked = /daily free allocation|neurons.*allocation|quota.*exceeded/i.test(diagnostic);
-            if (quotaBlocked) {
-              fluxValidation = "blocked_by_daily_quota";
-              console.warn("FLUX validation blocked by exhausted Cloudflare free daily allocation; no retry will be attempted.");
+          let fluxValidation = "skipped_requires_explicit_live_ai_approval";
+          if (allowLiveAiSmoke) {
+            const imageGenerationResponse = await fetch(base + "/api/images/generate", {
+              method: "POST",
+              headers: { "content-type": "application/json", origin: base, cookie },
+              body: JSON.stringify({ prompt: "A peaceful landscape with green rolling hills, a blue sky and soft white clouds, digital illustration." })
+            });
+            const imageGenerationBody = await imageGenerationResponse.json().catch(() => ({}));
+            fluxValidation = "passed";
+            if (!imageGenerationResponse.ok) {
+              const diagnostic = String(imageGenerationBody.diagnostic || imageGenerationBody.error || "");
+              const quotaBlocked = /daily free allocation|neurons.*allocation|quota.*exceeded/i.test(diagnostic);
+              if (quotaBlocked) {
+                fluxValidation = "blocked_by_daily_quota";
+                console.warn("FLUX validation blocked by exhausted Cloudflare free daily allocation; no retry will be attempted.");
+              } else {
+                throw new Error("Real FLUX image generation failed: " + imageGenerationResponse.status + " — " +
+                  JSON.stringify(imageGenerationBody));
+              }
             } else {
-              throw new Error("Real FLUX image generation failed: " + imageGenerationResponse.status + " — " +
-                JSON.stringify(imageGenerationBody));
+              const generatedImage = imageGenerationBody;
+              if (generatedImage.model !== "@cf/black-forest-labs/flux-1-schnell" ||
+                  typeof generatedImage.dataUri !== "string" ||
+                  !generatedImage.dataUri.startsWith("data:image/jpeg;base64,")) {
+                throw new Error("FLUX image generation returned an invalid image result.");
+              }
             }
+
+
           } else {
-            const generatedImage = imageGenerationBody;
-            if (generatedImage.model !== "@cf/black-forest-labs/flux-1-schnell" ||
-                typeof generatedImage.dataUri !== "string" ||
-                !generatedImage.dataUri.startsWith("data:image/jpeg;base64,")) {
-              throw new Error("FLUX image generation returned an invalid image result.");
-            }
+            console.log("FLUX generation skipped; explicit live AI approval was not provided.");
           }
 
-          const swarmMarker = "NASH_SWARM_PREVIEW_" + crypto.randomUUID().replace(/-/g, "");
-          const swarmResponse = await fetch(base + "/api/chat", {
-            method: "POST",
-            headers: { "content-type": "application/json", origin: base, cookie },
-            body: JSON.stringify({
-              provider: "swarm",
-              agents: ["cloudflare"],
-              messages: [{ role: "user", content: "Responda exatamente com este identificador, sem aspas nem explicações: " + swarmMarker }],
-            }),
-          });
-          const swarmBody = await swarmResponse.json().catch(() => ({}));
-          let swarmValidation = "passed";
-          if (!swarmResponse.ok || typeof swarmBody.reply !== "string" ||
-              !Array.isArray(swarmBody.agents) || !swarmBody.agents.some(agent => agent.status === "completed")) {
-            const swarmError = String(swarmBody.error || "");
-            const quotaBlocked = /cota diária gratuita|daily free allocation|neurons.*allocation|quota.*exceeded/i.test(swarmError);
-            if (quotaBlocked) {
-              swarmValidation = "blocked_by_daily_quota";
-              console.warn("SWARM validation blocked by exhausted Cloudflare AI free daily allocation; no retry will be attempted.");
-            } else {
-              throw new Error("NASH SWARM Preview smoke test failed: " + swarmResponse.status);
+          let swarmValidation = "skipped_requires_explicit_live_ai_approval";
+          if (allowLiveAiSmoke) {
+            const swarmMarker = "NASH_SWARM_PREVIEW_" + crypto.randomUUID().replace(/-/g, "");
+            const swarmResponse = await fetch(base + "/api/chat", {
+              method: "POST",
+              headers: { "content-type": "application/json", origin: base, cookie },
+              body: JSON.stringify({
+                provider: "swarm",
+                agents: ["cloudflare"],
+                messages: [{ role: "user", content: "Responda exatamente com este identificador, sem aspas nem explicações: " + swarmMarker }],
+              }),
+            });
+            const swarmBody = await swarmResponse.json().catch(() => ({}));
+            swarmValidation = "passed";
+            if (!swarmResponse.ok || typeof swarmBody.reply !== "string" ||
+                !Array.isArray(swarmBody.agents) || !swarmBody.agents.some(agent => agent.status === "completed")) {
+              const swarmError = String(swarmBody.error || "");
+              const quotaBlocked = /cota diária gratuita|daily free allocation|neurons.*allocation|quota.*exceeded/i.test(swarmError);
+              if (quotaBlocked) {
+                swarmValidation = "blocked_by_daily_quota";
+                console.warn("SWARM validation blocked by exhausted Cloudflare AI free daily allocation; no retry will be attempted.");
+              } else {
+                throw new Error("NASH SWARM Preview smoke test failed: " + swarmResponse.status);
+              }
             }
+
+
+          } else {
+            console.log("SWARM inference skipped; explicit live AI approval was not provided.");
           }
 
           const computeResponse = await fetch(base + "/api/compute/plan", { headers: { cookie } });
@@ -344,19 +386,20 @@ jobs:
             }
           }
 
-          if (capabilities.voice.realtimeConversation) {
-            const realtime = await fetch(base + "/api/voice/realtime-token", {
-              method: "POST", headers: { origin: base, cookie },
-            });
-            const realtimeBody = await realtime.json().catch(() => ({}));
-            if (!realtime.ok || typeof realtimeBody.clientSecret !== "string" || !realtimeBody.clientSecret.startsWith("ek_")) {
-              throw new Error("Realtime voice token smoke test failed: " + realtime.status);
+          if (capabilities.voice.realtimeConversation && allowLiveAiSmoke) {
+            if (capabilities.voice.realtimeConversation) {
+              const realtime = await fetch(base + "/api/voice/realtime-token", {
+                method: "POST", headers: { origin: base, cookie },
+              });
+              const realtimeBody = await realtime.json().catch(() => ({}));
+              if (!realtime.ok || typeof realtimeBody.clientSecret !== "string" || !realtimeBody.clientSecret.startsWith("ek_")) {
+                throw new Error("Realtime voice token smoke test failed: " + realtime.status);
+              }
             }
-          }
 
-          const appResponse = await fetch(base + "/");
-          if (!appResponse.ok || !(await appResponse.text()).includes("Central de capacidades")) {
-            throw new Error("NASH capability dashboard is not present in the deployed interface.");
+
+          } else if (capabilities.voice.realtimeConversation) {
+            console.log("Realtime voice smoke skipped; explicit live AI approval was not provided.");
           }
 
           const taskQueueResponse = await fetch(base + "/api/jobs", { headers: { cookie } });
@@ -365,62 +408,69 @@ jobs:
           if (!Number.isSafeInteger(taskQueue.version) || !Array.isArray(taskQueue.jobs)) {
             throw new Error("Durable task queue returned an invalid record.");
           }
-          const taskMarker = "NASH_EXECUTOR_SMOKE_" + crypto.randomUUID().replace(/-/g, "");
-          const taskCreate = await fetch(base + "/api/jobs", {
-            method: "POST",
-            headers: { "content-type": "application/json", origin: base, cookie },
-            body: JSON.stringify({
-              expectedVersion: taskQueue.version,
-              task: { title: "Preview executor smoke test", input: "Responda exatamente com este identificador, sem aspas nem explicações: " + taskMarker }
-            })
-          });
-          if (!taskCreate.ok) throw new Error("Durable task enqueue failed: " + taskCreate.status);
-          const taskCreated = await taskCreate.json();
-          const taskId = taskCreated.jobs?.at(-1)?.id;
-          if (!taskId) throw new Error("Durable task enqueue returned no task ID.");
-          let taskCompleted = false;
-          let taskValidation = "passed";
-          let latestTaskRecord = taskQueue;
-          for (let attempt = 0; attempt < 30; attempt += 1) {
-            await new Promise(resolve => setTimeout(resolve, 2000));
-            const poll = await fetch(base + "/api/jobs", { headers: { cookie } });
-            if (!poll.ok) throw new Error("Durable task status poll failed: " + poll.status);
-            const record = await poll.json();
-            latestTaskRecord = record;
-            const task = record.jobs.find(item => item.id === taskId);
-            if (!task) throw new Error("Durable task disappeared from persistent storage.");
-            if (task.status === "completed") {
-              if (typeof task.result !== "string" || task.result.trim().length === 0) {
-                throw new Error("Durable executor completed without returning a non-empty text result.");
-              }
-              taskCompleted = true;
-              break;
-            }
-            if (task.status === "failed" || task.status === "cancelled") {
-              if (task.status === "failed" && /cota do provedor|daily free allocation|neurons.*allocation|quota.*exceeded|capacity.*exceeded|reject.*busy|429|rate.?limit/i.test(String(task.error || ""))) {
-                taskValidation = "blocked_by_provider_quota";
-                console.warn("Durable task execution blocked by provider quota; the failure was persisted and no retry was attempted.");
+          let taskValidation = "skipped_requires_explicit_live_ai_approval";
+          if (allowLiveAiSmoke) {
+            const taskMarker = "NASH_EXECUTOR_SMOKE_" + crypto.randomUUID().replace(/-/g, "");
+            const taskCreate = await fetch(base + "/api/jobs", {
+              method: "POST",
+              headers: { "content-type": "application/json", origin: base, cookie },
+              body: JSON.stringify({
+                expectedVersion: taskQueue.version,
+                task: { title: "Preview executor smoke test", input: "Responda exatamente com este identificador, sem aspas nem explicações: " + taskMarker }
+              })
+            });
+            if (!taskCreate.ok) throw new Error("Durable task enqueue failed: " + taskCreate.status);
+            const taskCreated = await taskCreate.json();
+            const taskId = taskCreated.jobs?.at(-1)?.id;
+            if (!taskId) throw new Error("Durable task enqueue returned no task ID.");
+            let taskCompleted = false;
+            taskValidation = "passed";
+            let latestTaskRecord = taskQueue;
+            for (let attempt = 0; attempt < 30; attempt += 1) {
+              await new Promise(resolve => setTimeout(resolve, 2000));
+              const poll = await fetch(base + "/api/jobs", { headers: { cookie } });
+              if (!poll.ok) throw new Error("Durable task status poll failed: " + poll.status);
+              const record = await poll.json();
+              latestTaskRecord = record;
+              const task = record.jobs.find(item => item.id === taskId);
+              if (!task) throw new Error("Durable task disappeared from persistent storage.");
+              if (task.status === "completed") {
+                if (typeof task.result !== "string" || task.result.trim().length === 0) {
+                  throw new Error("Durable executor completed without returning a non-empty text result.");
+                }
+                taskCompleted = true;
                 break;
               }
-              throw new Error("Durable task ended with status " + task.status + ": " + String(task.error || "no diagnostic"));
-            }
-          }
-          if (!taskCompleted && taskValidation === "passed") {
-            const pendingTask = latestTaskRecord.jobs.find(item => item.id === taskId);
-            if (pendingTask && ["queued", "running", "retrying", "checkpointed"].includes(pendingTask.status)) {
-              const cancelResponse = await fetch(base + "/api/jobs", {
-                method: "PATCH",
-                headers: { "content-type": "application/json", origin: base, cookie },
-                body: JSON.stringify({ expectedVersion: latestTaskRecord.version, id: taskId, status: "cancelled" })
-              });
-              if (!cancelResponse.ok && cancelResponse.status !== 409) {
-                throw new Error("Could not safely cancel the slow Preview task: " + cancelResponse.status);
+              if (task.status === "failed" || task.status === "cancelled") {
+                if (task.status === "failed" && /cota do provedor|daily free allocation|neurons.*allocation|quota.*exceeded|capacity.*exceeded|reject.*busy|429|rate.?limit/i.test(String(task.error || ""))) {
+                  taskValidation = "blocked_by_provider_quota";
+                  console.warn("Durable task execution blocked by provider quota; the failure was persisted and no retry was attempted.");
+                  break;
+                }
+                throw new Error("Durable task ended with status " + task.status + ": " + String(task.error || "no diagnostic"));
               }
-              taskValidation = "pending_or_slow_provider_cancelled";
-              console.warn("Durable task remained pending after 60 seconds; smoke test cancelled the isolated task and did not claim runtime completion.");
-            } else {
-              taskValidation = "pending_at_poll_deadline";
             }
+            if (!taskCompleted && taskValidation === "passed") {
+              const pendingTask = latestTaskRecord.jobs.find(item => item.id === taskId);
+              if (pendingTask && ["queued", "running", "retrying", "checkpointed"].includes(pendingTask.status)) {
+                const cancelResponse = await fetch(base + "/api/jobs", {
+                  method: "PATCH",
+                  headers: { "content-type": "application/json", origin: base, cookie },
+                  body: JSON.stringify({ expectedVersion: latestTaskRecord.version, id: taskId, status: "cancelled" })
+                });
+                if (!cancelResponse.ok && cancelResponse.status !== 409) {
+                  throw new Error("Could not safely cancel the slow Preview task: " + cancelResponse.status);
+                }
+                taskValidation = "pending_or_slow_provider_cancelled";
+                console.warn("Durable task remained pending after 60 seconds; smoke test cancelled the isolated task and did not claim runtime completion.");
+              } else {
+                taskValidation = "pending_at_poll_deadline";
+              }
+            }
+
+
+          } else {
+            console.log("Durable AI task smoke skipped; explicit live AI approval was not provided.");
           }
 
           const memoryResponse = await fetch(sessionBase + "/api/memory", { headers: { cookie } });
