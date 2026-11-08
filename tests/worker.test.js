@@ -1616,7 +1616,7 @@ test("image generation uses FLUX through Workers AI and returns a JPEG data URI"
       assert.equal(model, "@cf/black-forest-labs/flux-1-schnell");
       assert.equal(input.prompt, "Uma capa de álbum trap gótico.");
       assert.equal(input.steps, 4);
-      return { image: "aW1hZ2U=" };
+      return { image: "/9j/4AAQSkZJRgABAQAAAQABAAD/2Q==" };
     } },
   };
   const cookie = await login(imageEnv);
@@ -1630,11 +1630,11 @@ test("image generation uses FLUX through Workers AI and returns a JPEG data URI"
   assert.equal(called, true);
   assert.equal(body.model, "@cf/black-forest-labs/flux-1-schnell");
   assert.equal(body.mimeType, "image/jpeg");
-  assert.equal(body.dataUri, "data:image/jpeg;base64,aW1hZ2U=");
+  assert.equal(body.dataUri, "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2Q==");
 });
 
 test("image generation rejects anonymous, cross-origin, invalid and credential-bearing requests", async () => {
-  const imageEnv = { ...env, AI: { async run() { return { image: "aW1hZ2U=" }; } } };
+  const imageEnv = { ...env, AI: { async run() { return { image: "/9j/4AAQSkZJRgABAQAAAQABAAD/2Q==" }; } } };
   const anonymous = await worker.fetch(req("/api/images/generate", {
     method: "POST",
     headers: { origin: "https://nash.example", "content-type": "application/json" },
@@ -1894,6 +1894,7 @@ test("ComfyUI history returns only safe output file metadata", async () => {
   const originalFetch = globalThis.fetch;
   globalThis.fetch = async () => new Response(JSON.stringify({
     "12345678-1234-1234-1234-123456789abc": {
+      status: { status_str: "success", completed: true },
       outputs: { "9": { images: [
         { filename: "result.png", subfolder: "", type: "output", mediaKind: "image" },
         { filename: "../secret.png", subfolder: "", type: "output" },
@@ -1909,6 +1910,26 @@ test("ComfyUI history returns only safe output file metadata", async () => {
     assert.equal(result.state, "completed");
     assert.deepEqual(result.outputs, [{ filename: "result.png", subfolder: "", type: "output", mediaKind: "image" }]);
     assert.equal((await getComfyHistory({}, "invalid")).status, 400);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("ComfyUI history remains running when partial outputs exist before completion", async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => new Response(JSON.stringify({
+    "12345678-1234-1234-1234-123456789abc": {
+      status: { status_str: "in_progress", completed: false },
+      outputs: { "9": { images: [{ filename: "preview.png", subfolder: "", type: "temp" }] } },
+    },
+  }), { status: 200, headers: { "content-type": "application/json" } });
+  try {
+    const result = await getComfyHistory({
+      COMFYUI_BASE_URL: "https://comfy.example.com",
+      COMFYUI_API_TOKEN: "test-comfy-token-123456",
+    }, "12345678-1234-1234-1234-123456789abc");
+    assert.equal(result.state, "running");
+    assert.equal(result.outputs.length, 1);
   } finally {
     globalThis.fetch = originalFetch;
   }
@@ -2910,4 +2931,17 @@ test("recurring schedules require authentication and reject unsafe intervals or 
     }),
   }), scheduleEnv);
   assert.equal(stale.status, 409);
+});
+
+
+test("image generation rejects a base64 payload that is not an actual image", async () => {
+  const imageEnv = { ...env, AI: { async run() { return { image: "aGVsbG8=" }; } } };
+  const cookie = await login(imageEnv);
+  const response = await worker.fetch(req("/api/images/generate", {
+    method: "POST",
+    headers: { origin: "https://nash.example", cookie, "content-type": "application/json" },
+    body: JSON.stringify({ prompt: "A test image." }),
+  }), imageEnv);
+  assert.equal(response.status, 502);
+  assert.match((await response.json()).error, /não foi possível gerar/i);
 });
