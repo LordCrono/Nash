@@ -136,3 +136,13 @@ Foi criado um contrato `nash-game-bridge-v1`. Um jogo só ativa os botões de to
 - O NASH ainda não sincroniza automaticamente saves desses projetos. O GTA Vice City mantém saves locais no seu próprio armazenamento e oferece importação/exportação.
 - O adaptador touch ainda não foi implementado dentro de nenhum desses projetos. Portanto os botões do NASH ficam corretamente desabilitados.
 - Testes estáticos adicionados em `tests/nash-game-hub.test.js`; execução de CI e testes em dispositivos físicos continuam pendentes.
+
+
+## Atualização — Vice City native runtime adapter (2026-11-08)
+
+- Adicionado `public/game-runtime-adapter.js` para identificar a seleção do GTA Vice City e orientar a abertura do runtime na própria origem do projeto.
+- A ação de abertura deixa explícito que a página original é o ambiente recomendado para importar `game.tar.gz`, usar OPFS/Service Worker e aproveitar os controles touch/teclado fornecidos pelo próprio port.
+- O adaptador mantém os botões genéricos do NASH desabilitados. Não injeta teclas, não simula eventos e não tenta controlar um iframe cross-origin.
+- O jogo continua exigindo arquivos legítimos fornecidos pelo usuário; os arquivos permanecem no armazenamento local do navegador na origem do projeto, não no backend do NASH.
+- A incorporação em iframe permanece experimental. A abertura em origem própria é o caminho de compatibilidade recomendado até existir um runtime integrado/self-hosted com suporte comprovado.
+- Testes estáticos cobrem a inclusão do adaptador e a ausência de injeção de input; execução do CI e testes físicos Android/iOS continuam necessários.
