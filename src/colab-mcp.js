@@ -137,12 +137,16 @@ export function selectEligibleGpuSpec(specs, preference = ["T4", "L4", "A100"]) 
   return eligible.length ? { ...eligible[0].key } : null;
 }
 
+const COLAB_AUTHORIZATION_BRAND = Symbol("nash-colab-authorization");
+
 function requireColabAuthorization(authorization) {
-  if (!authorization?.allowed ||
+  if (authorization?.[COLAB_AUTHORIZATION_BRAND] !== true ||
+      authorization?.subscriptionVerified !== true ||
+      !authorization?.allowed ||
       !["SUBSCRIPTION_TIER_PRO", "SUBSCRIPTION_TIER_PRO_PLUS", "PRO", "PRO_PLUS"].includes(authorization.tier) ||
       authorization.positiveComputeUnitsConfirmed !== true ||
       authorization.userConfirmed !== true) {
-    throw new Error("A execução Colab exige plano Pro/Pro+, unidades de computação positivas e confirmação explícita por tarefa.");
+    throw new Error("A execução Colab exige assinatura verificada pelo MCP, plano Pro/Pro+, unidades positivas declaradas e confirmação explícita por tarefa.");
   }
 }
 
@@ -200,8 +204,30 @@ export function validateColabExecutionAuthorization({ tier, positiveComputeUnits
   };
 }
 
+export async function authorizeColabExecution(accessToken, {
+  positiveComputeUnitsConfirmed,
+  userConfirmed,
+} = {}, options = {}) {
+  const subscription = await getColabSubscription(accessToken, options);
+  const checked = validateColabExecutionAuthorization({
+    tier: subscription.tier,
+    positiveComputeUnitsConfirmed,
+    userConfirmed,
+  });
+  if (!checked.allowed) return { ...checked, subscription };
+  const authorization = {
+    ...checked,
+    subscriptionVerified: true,
+    subscription: subscription.structured?.subscription || { tier: subscription.tier },
+  };
+  Object.defineProperty(authorization, COLAB_AUTHORIZATION_BRAND, { value: true });
+  return authorization;
+}
+
 export function buildColabExecutionRequest({ code, session, executionId, authorization }) {
   if (!authorization?.allowed) return { error: "A execução Colab não foi autorizada.", reason: authorization?.reason || "not_authorized" };
+  try { requireColabAuthorization(authorization); }
+  catch (error) { return { error: error.message, reason: "authorization_unverified" }; }
   if (typeof code !== "string" || !code.trim() || code.length > COLAB_MAX_CODE_CHARS) {
     return { error: "Código vazio ou acima do limite de 12.000 caracteres." };
   }
@@ -210,12 +236,7 @@ export function buildColabExecutionRequest({ code, session, executionId, authori
   }
   if (!isUuid(executionId)) return { error: "executionId UUID v4 é obrigatório para permitir retomada." };
   return {
-    authorization: {
-      allowed: true,
-      tier: authorization.tier,
-      positiveComputeUnitsConfirmed: true,
-      userConfirmed: true,
-    },
+    authorization,
     request: {
       code,
       session,
