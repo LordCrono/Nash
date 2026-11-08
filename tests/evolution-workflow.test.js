@@ -37,3 +37,19 @@ test("NASH evolution uses the least-privilege dedicated token when present and d
   assert.match(workflow, /Allow GitHub Actions to create and approve pull requests/);
   assert.match(workflow, /Pull requests: Read and write/);
 });
+
+
+test("supervised evolution verifies the exact deployed Preview before requesting model inference", async () => {
+  const [worker, wrangler] = await Promise.all([
+    readFile(new URL("../src/index.js", import.meta.url), "utf8"),
+    readFile(new URL("../wrangler.jsonc", import.meta.url), "utf8"),
+  ]);
+  assert.match(workflow, /Verify Preview health and protected evolution route before requesting OIDC/);
+  assert.match(workflow, /baseUrl \+ "\/api\/health"/);
+  assert.match(workflow, /health\.aiConfigured !== true/);
+  assert.match(workflow, /Bearer invalid/);
+  assert.match(workflow, /probe\.status !== 403/);
+  assert.match(worker, /url\.pathname === "\/api\/internal\/evolution\/propose"/);
+  assert.match(wrangler, /"binding": "AI"/);
+  assert.match(wrangler, /"name": "LOGIN_RATE_LIMITER"/);
+});
