@@ -3361,3 +3361,31 @@ test("chat continues to the next authorized fallback when an earlier provider th
     globalThis.fetch = originalFetch;
   }
 });
+
+
+test("authenticated memory API survives Durable Object instance recreation", async () => {
+  const binding = memoryBinding();
+  const memoryEnv = { ...env, NASH_MEMORY: binding };
+  const cookie = await login();
+
+  const saved = await worker.fetch(req("/api/memory", {
+    method: "PUT",
+    headers: { origin: "https://nash.example", cookie, "content-type": "application/json" },
+    body: JSON.stringify({
+      content: "Persistência validada pela rota autenticada após reinício.",
+      expectedVersion: 0,
+    }),
+  }), memoryEnv);
+  assert.equal(saved.status, 200);
+  assert.equal((await saved.json()).version, 1);
+
+  binding.restart();
+
+  const restored = await worker.fetch(req("/api/memory", {
+    headers: { cookie },
+  }), memoryEnv);
+  assert.equal(restored.status, 200);
+  const record = await restored.json();
+  assert.equal(record.content, "Persistência validada pela rota autenticada após reinício.");
+  assert.equal(record.version, 1);
+});
