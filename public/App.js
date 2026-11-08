@@ -2285,36 +2285,54 @@ document.addEventListener("DOMContentLoaded", () => {
 
 
 
-  // Wukong controls remain safely disabled until a real game runtime bridge is connected.
+  // Discover the companion on this same device. Gameplay controls remain disabled.
   const wukongStatus = byId("wukong-runtime-status");
   const wukongBadge = byId("wukong-runtime-badge");
   const wukongCheck = byId("wukong-check-runtime");
   const wukongActions = document.querySelectorAll("[data-wukong-action]");
-  function setWukongUnavailable(message) {
+  function setWukongUnavailable(message, badge = "SEM COMPANION") {
     if (wukongStatus) wukongStatus.textContent = message;
-    if (wukongBadge) wukongBadge.textContent = "SEM RUNTIME";
+    if (wukongBadge) wukongBadge.textContent = badge;
     wukongActions.forEach(button => { button.disabled = true; });
+  }
+  async function checkLocalWukongCompanion() {
+    const response = await fetch("http://127.0.0.1:43127/health", {
+      method: "GET",
+      mode: "cors",
+      credentials: "omit",
+      cache: "no-store",
+      signal: AbortSignal.timeout(4000),
+    });
+    if (!response.ok) throw new Error("Companion local respondeu HTTP " + response.status + ".");
+    const data = await response.json();
+    if (data.companion !== "nash-wukong-local" || data.protocol !== "nash-wukong-local-v1") {
+      throw new Error("O serviço local respondeu, mas não reconheceu o protocolo do NASH Wukong.");
+    }
+    setWukongUnavailable(
+      "COMPANION CONECTADO neste dispositivo. Diagnóstico local aprovado; captura de tela, transmissão e controles ainda não foram implementados. " +
+      (data.message || ""),
+      "COMPANION ONLINE"
+    );
   }
   if (wukongCheck) wukongCheck.addEventListener("click", async () => {
     wukongCheck.disabled = true;
-    if (wukongStatus) wukongStatus.textContent = "Verificando o runtime de Black Myth: Wukong...";
+    if (wukongStatus) wukongStatus.textContent = "Procurando NASH Wukong Companion neste dispositivo...";
     try {
-      const response = await fetch("/api/wukong/status", { credentials: "same-origin" });
-      const data = await response.json();
-      if (response.status === 401) { showLogin("Sua sessão expirou. Entre novamente."); return; }
-      if (!response.ok) throw new Error(data.message || data.error || "Falha ao verificar o runtime.");
-      setWukongUnavailable(data.message || "Nenhum runtime conectado.");
-      if (wukongBadge) wukongBadge.textContent = data.status === "runtime_ready" ? "RUNTIME DETECTADO" : "SEM RUNTIME";
+      await checkLocalWukongCompanion();
     } catch (error) {
-      setWukongUnavailable(error.message || "Não foi possível verificar o runtime.");
+      setWukongUnavailable(
+        "Companion local não encontrado. No PC onde o NASH está aberto, inicie o Companion e configure NASH_ALLOWED_ORIGIN com a origem exata deste Preview. Detalhe: " +
+        (error.message || "conexão local indisponível") +
+        ". Em Android/iPhone, 127.0.0.1 aponta para o próprio celular, não para outro PC."
+      );
     } finally {
       wukongCheck.disabled = false;
     }
   });
   wukongActions.forEach(button => button.addEventListener("click", () => {
-    setWukongUnavailable("Comando não enviado: falta conectar e validar o runtime do jogo.");
+    setWukongUnavailable("Nenhum comando foi enviado: a conexão de diagnóstico não habilita captura nem controle de jogo.");
   }));
-  setWukongUnavailable("Interface pronta. A execução depende de uma máquina compatível com Wukong e de uma ponte segura de controle.");
+  setWukongUnavailable("Pronto para procurar o Companion local neste mesmo dispositivo. O diagnóstico não inicia nem controla o jogo.");
 
   if ("serviceWorker" in navigator && window.isSecureContext) {
     navigator.serviceWorker.register("/sw.js").catch(error => console.warn("NASH: instalação offline indisponível.", error));
