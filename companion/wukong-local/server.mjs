@@ -1,4 +1,5 @@
 import { createServer } from "node:http";
+import { createSaveManager } from "./save-manager.mjs";
 import { pairWithNash, pollNashSignals, sendNashSignal } from "./signaling-client.mjs";
 
 const HOST = "127.0.0.1";
@@ -51,6 +52,18 @@ export function createCompanionServer(options = {}) {
   const allowedOrigin = options.allowedOrigin ?? process.env.NASH_ALLOWED_ORIGIN ?? "";
   const workerOrigin = options.workerOrigin ?? process.env.NASH_WORKER_ORIGIN ?? "";
   let pairedSession = null;
+  let saveManager = options.saveManager ?? null;
+  let saveManagerError = null;
+  if (!saveManager && process.env.NASH_WUKONG_SAVE_ROOT && process.env.NASH_WUKONG_BACKUP_ROOT) {
+    try {
+      saveManager = createSaveManager({
+        saveRoot: process.env.NASH_WUKONG_SAVE_ROOT,
+        backupRoot: process.env.NASH_WUKONG_BACKUP_ROOT,
+      });
+    } catch (error) {
+      saveManagerError = typeof error?.message === "string" ? error.message.slice(0, 80) : "save_manager_configuration_invalid";
+    }
+  }
 
   return createServer(async (request, response) => {
     const origin = request.headers.origin || "";
@@ -208,6 +221,63 @@ export function createCompanionServer(options = {}) {
       json(response, 200, pairedSession
         ? { status: "paired", sessionId: pairedSession.sessionId, expiresAt: pairedSession.expiresAt }
         : { status: "not_paired" }, headers || {});
+      return;
+    }
+
+    if (request.url.startsWith("/save/")) {
+      if (!origin || !allowedOrigin || origin !== allowedOrigin) {
+        json(response, 403, { error: "origin_not_allowed" }, headers || {});
+        return;
+      }
+      if (!saveManager) {
+        json(response, 503, {
+          error: "save_manager_not_configured",
+          diagnostic: saveManagerError || "Configure NASH_WUKONG_SAVE_ROOT and NASH_WUKONG_BACKUP_ROOT no PC host.",
+        }, headers || {});
+        return;
+      }
+      try {
+        if (request.url === "/save/status" && request.method === "GET") {
+          json(response, 200, { configured: true, operations: ["list", "snapshot", "restore"] }, headers || {});
+          return;
+        }
+        if (request.url === "/save/list" && request.method === "GET") {
+          json(response, 200, { snapshots: await saveManager.list() }, headers || {});
+          return;
+        }
+        if (request.url === "/save/snapshot" && request.method === "POST") {
+          if (!(request.headers["content-type"] || "").toLowerCase().includes("application/json")) {
+            json(response, 415, { error: "content_type_must_be_json" }, headers || {});
+            return;
+          }
+          const body = await readJson(request, 256);
+          if (body.error || !body.value || Object.keys(body.value).length !== 0) {
+            json(response, 400, { error: body.error || "invalid_snapshot_request" }, headers || {});
+            return;
+          }
+          json(response, 201, { snapshot: await saveManager.snapshot() }, headers || {});
+          return;
+        }
+        if (request.url === "/save/restore" && request.method === "POST") {
+          if (!(request.headers["content-type"] || "").toLowerCase().includes("application/json")) {
+            json(response, 415, { error: "content_type_must_be_json" }, headers || {});
+            return;
+          }
+          const body = await readJson(request, 256);
+          if (body.error || !body.value || Object.keys(body.value).sort().join(",") !== "snapshotId" ||
+              typeof body.value.snapshotId !== "string") {
+            json(response, 400, { error: body.error || "invalid_restore_request" }, headers || {});
+            return;
+          }
+          json(response, 200, { result: await saveManager.restore(body.value.snapshotId) }, headers || {});
+          return;
+        }
+        json(response, 404, { error: "save_route_not_found" }, headers || {});
+      } catch (error) {
+        const message = typeof error?.message === "string" ? error.message.slice(0, 80) : "save_operation_failed";
+        const status = message === "invalid_snapshot_id" ? 400 : 409;
+        json(response, status, { error: message }, headers || {});
+      }
       return;
     }
 
