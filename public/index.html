@@ -131,8 +131,8 @@
           <div class="nash-game-hub-heading">
             <div>
               <p class="eyebrow">NASH GAME HUB · BROWSER LAB</p>
-              <h3 id="nash-game-hub-title">Biblioteca de jogos</h3>
-              <p>Selecione um projeto web. O jogo roda no navegador do seu dispositivo; o NASH organiza a experiência.</p>
+              <h3 id="nash-game-hub-title">Game Hub</h3>
+              <p>Escolha um jogo. O NASH mantém a interface leve e abre runtimes externos somente quando necessário.</p>
             </div>
             <span id="nash-game-device" class="nash-game-device">DETECTANDO DISPOSITIVO</span>
           </div>
@@ -159,8 +159,8 @@
               <button type="button" id="nash-game-fullscreen" class="evolver-button" disabled>⛶ Tela cheia</button>
             </div>
             <div class="nash-game-viewport">
-              <div id="nash-game-empty" class="nash-game-empty"><span>🎮</span><strong>Seu próximo jogo começa aqui</strong><small>O NASH tentará abrir o projeto dentro desta área. Se o site bloquear incorporação, use “Abrir em nova aba”.</small></div>
-              <iframe id="nash-game-frame" title="Jogo selecionado no NASH" hidden allow="autoplay; fullscreen; gamepad" allowfullscreen referrerpolicy="no-referrer"></iframe>
+              <div id="nash-game-empty" class="nash-game-empty"><span>🎮</span><strong>Seu próximo jogo começa aqui</strong><small>Selecione Vice City para abrir o runtime em tela própria. Isso evita carregar duas interfaces e reduz o uso de memória.</small></div>
+              <iframe id="nash-game-frame" title="Jogo selecionado no NASH" loading="lazy" hidden allow="autoplay; fullscreen; gamepad" allowfullscreen referrerpolicy="no-referrer"></iframe>
             </div>
             <div class="nash-game-actions">
               <a id="nash-game-open" class="evolver-button" href="about:blank" target="_blank" rel="noopener noreferrer" hidden>Abrir em nova aba ↗</a>
@@ -551,6 +551,5 @@
   </main>
   <script src="./neon-auth.js?v=nash-neon-auth-1" defer></script>
   <script src="./App.js?v=nash-game-hub-1" defer></script>
-  <script src="./game-runtime-adapter.js?v=vice-city-runtime-1" defer></script>
 </body>
 </html>
