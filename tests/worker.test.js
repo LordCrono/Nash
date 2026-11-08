@@ -2719,7 +2719,7 @@ test("background evolution can be enabled and disabled with version checks", asy
   assert.equal((await disabledResponse.json()).status, "disabled");
 });
 
-test("continuous evolution stores a safe proposal without writing code when GitHub write access is absent", async () => {
+test("continuous evolution stores a safe mission code-and-test proposal without GitHub write access", async () => {
   let aiCalls = 0;
   const report = [
     "RESUMO DO ESTUDO", "MAPA DO SISTEMA", "O QUE NASH JÁ SABE FAZER",
@@ -2734,9 +2734,12 @@ test("continuous evolution stores a safe proposal without writing code when GitH
     aiCalls += 1;
     if (aiCalls === 1) return { response: report };
     return { response: JSON.stringify({
-      title: "Documentar o ciclo autônomo",
-      summary: "Registrar os limites e o funcionamento da evolução contínua.",
-      files: [{ path: "README.md", reason: "Documentar o fluxo de evolução.", content: "# NASH\n\nEvolução contínua supervisionada.\n" }],
+      title: "Fortalecer o sequenciador de missões",
+      summary: "Corrigir a validação de evidências e cobrir estados de falha com testes.",
+      files: [
+        { path: "src/mission-sequencer.js", reason: "Corrigir a lógica determinística de avanço.", content: "export const missionEvidenceSafe = true;\\n" },
+        { path: "tests/mission-sequencer.test.js", reason: "Cobrir os estados de falha do sequenciador.", content: "import test from \\"node:test\\";\\n" },
+      ],
     }) };
   } };
   const binding = memoryBinding("", { AI: ai, GITHUB_READ_TOKEN: "test-github-read-token" });
@@ -2766,7 +2769,7 @@ test("continuous evolution stores a safe proposal without writing code when GitH
     assert.equal(state.lastProposalBranch, undefined);
     assert.equal(aiCalls, 2);
     const journal = await (await worker.fetch(req("/api/study", { headers: { cookie } }), autonomyEnv)).json();
-    assert.ok(journal.entries.some(entry => entry.content.includes("Documentar o ciclo autônomo")));
+    assert.ok(journal.entries.some(entry => entry.content.includes("Fortalecer o sequenciador de missões")));
   } finally {
     globalThis.fetch = originalFetch;
   }
