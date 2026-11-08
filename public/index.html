@@ -127,6 +127,66 @@
           </div>
           <p class="wukong-browser-note">Objetivo: jogar diretamente nesta área pelo navegador do NASH em Android, iPhone e PC, após validar um runtime e um transporte compatíveis.</p>
         </section>
+        <section id="nash-game-hub" class="nash-game-hub" aria-labelledby="nash-game-hub-title">
+          <div class="nash-game-hub-heading">
+            <div>
+              <p class="eyebrow">NASH GAME HUB · BROWSER LAB</p>
+              <h3 id="nash-game-hub-title">Biblioteca de jogos</h3>
+              <p>Selecione um projeto web. O jogo roda no navegador do seu dispositivo; o NASH organiza a experiência.</p>
+            </div>
+            <span id="nash-game-device" class="nash-game-device">DETECTANDO DISPOSITIVO</span>
+          </div>
+          <div class="nash-game-library" role="group" aria-label="Selecionar jogo">
+            <button type="button" class="nash-game-card" data-nash-game="vice-city" aria-pressed="false">
+              <span class="nash-game-card-icon">🌴</span><strong>GTA: Vice City</strong>
+              <small>WebAssembly · importar sua cópia · controles touch no próprio jogo</small>
+              <span class="nash-game-card-meta">MELHOR CANDIDATO MOBILE</span>
+            </button>
+            <button type="button" class="nash-game-card" data-nash-game="gta2" aria-pressed="false">
+              <span class="nash-game-card-icon">🚕</span><strong>GTA 2</strong>
+              <small>WebAssembly · freeware oficial informado pelo projeto · celular não verificado</small>
+              <span class="nash-game-card-meta">PRIMEIRO TESTE DESKTOP</span>
+            </button>
+            <button type="button" class="nash-game-card" data-nash-game="skate3" aria-pressed="false">
+              <span class="nash-game-card-icon">🛹</span><strong>Skate 3 — projeto web</strong>
+              <small>Projeto comunitário · WebGPU · dados originais por conta do usuário</small>
+              <span class="nash-game-card-meta">WEBGPU · MOBILE NÃO CONFIRMADO</span>
+            </button>
+          </div>
+          <div class="nash-game-player">
+            <div class="nash-game-player-heading">
+              <div><strong id="nash-game-active-title">Nenhum jogo selecionado</strong><span id="nash-game-active-status" role="status" aria-live="polite">Escolha um jogo para preparar o navegador.</span></div>
+              <button type="button" id="nash-game-fullscreen" class="evolver-button" disabled>⛶ Tela cheia</button>
+            </div>
+            <div class="nash-game-viewport">
+              <div id="nash-game-empty" class="nash-game-empty"><span>🎮</span><strong>Seu próximo jogo começa aqui</strong><small>O NASH tentará abrir o projeto dentro desta área. Se o site bloquear incorporação, use “Abrir em nova aba”.</small></div>
+              <iframe id="nash-game-frame" title="Jogo selecionado no NASH" hidden allow="autoplay; fullscreen; gamepad" allowfullscreen referrerpolicy="no-referrer"></iframe>
+            </div>
+            <div class="nash-game-actions">
+              <a id="nash-game-open" class="evolver-button" href="about:blank" target="_blank" rel="noopener noreferrer" hidden>Abrir em nova aba ↗</a>
+              <button type="button" id="nash-game-unload" class="evolver-button" disabled>Fechar jogo</button>
+            </div>
+            <p class="nash-game-security">Os jogos são projetos externos e executam em origem separada. O NASH não recebe senhas nem arquivos de jogo. Nunca envie uma cópia protegida para servidores públicos.</p>
+          </div>
+          <section class="nash-touch-panel" aria-labelledby="nash-touch-title">
+            <div class="nash-touch-heading"><div><p class="eyebrow">NASH INPUT BRIDGE</p><h4 id="nash-touch-title">Controles de toque</h4></div><span id="nash-touch-status">AGUARDANDO ADAPTADOR</span></div>
+            <div class="nash-touch-layout">
+              <div class="nash-touch-dpad" aria-label="Direção">
+                <button type="button" data-nash-input="up" disabled>▲</button>
+                <button type="button" data-nash-input="left" disabled>◀</button>
+                <button type="button" data-nash-input="down" disabled>▼</button>
+                <button type="button" data-nash-input="right" disabled>▶</button>
+              </div>
+              <div class="nash-touch-actions" aria-label="Ações">
+                <button type="button" data-nash-input="action-1" disabled>A</button>
+                <button type="button" data-nash-input="action-2" disabled>B</button>
+                <button type="button" data-nash-input="action-3" disabled>X</button>
+                <button type="button" data-nash-input="action-4" disabled>Y</button>
+              </div>
+            </div>
+            <p>Os botões estão preparados, mas só serão ativados quando o jogo confirmar o protocolo de controles do NASH. Controles genéricos não conseguem enviar teclas diretamente para um iframe de outro domínio.</p>
+          </section>
+        </section>
         <div class="wukong-mode-grid" aria-label="Modos de jogo">
           <button type="button" class="wukong-action primary" data-wukong-action="launch" disabled>▶ Iniciar jogo</button>
           <button type="button" class="wukong-action" data-wukong-action="manual" disabled>🎮 Jogar manualmente</button>
