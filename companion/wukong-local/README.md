@@ -73,3 +73,12 @@ node companion/wukong-local/server.mjs
 ```
 
 O endpoint local de pareamento exige POST JSON com Origin autorizado. Isso ainda é um teste de pareamento no mesmo dispositivo. O fluxo ainda não tem polling, WebRTC, vídeo ou entrada de jogo e não permite parear o celular com um PC separado.
+
+
+## Relay de sinalização
+
+Após o pareamento, o Companion também expõe, apenas para a origem NASH autorizada:
+- `GET /messages`: consulta a fila da sala usando o token do papel Companion.
+- `POST /signal`: envia uma mensagem JSON validada pelo Worker para o navegador.
+
+O painel executa um teste de ida e volta com candidatos ICE fictícios de documentação. O teste verifica o fluxo navegador → Worker → Companion e Companion → Worker → navegador. Não cria conexão ICE real, não troca SDP, não abre WebRTC e não transmite vídeo. Os tokens permanecem em memória e não são retornados nos endpoints locais.
