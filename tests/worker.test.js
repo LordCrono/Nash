@@ -1894,6 +1894,7 @@ test("ComfyUI history returns only safe output file metadata", async () => {
   const originalFetch = globalThis.fetch;
   globalThis.fetch = async () => new Response(JSON.stringify({
     "12345678-1234-1234-1234-123456789abc": {
+      status: { status_str: "success", completed: true },
       outputs: { "9": { images: [
         { filename: "result.png", subfolder: "", type: "output", mediaKind: "image" },
         { filename: "../secret.png", subfolder: "", type: "output" },
@@ -1909,6 +1910,26 @@ test("ComfyUI history returns only safe output file metadata", async () => {
     assert.equal(result.state, "completed");
     assert.deepEqual(result.outputs, [{ filename: "result.png", subfolder: "", type: "output", mediaKind: "image" }]);
     assert.equal((await getComfyHistory({}, "invalid")).status, 400);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("ComfyUI history remains running when partial outputs exist before completion", async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => new Response(JSON.stringify({
+    "12345678-1234-1234-1234-123456789abc": {
+      status: { status_str: "in_progress", completed: false },
+      outputs: { "9": { images: [{ filename: "preview.png", subfolder: "", type: "temp" }] } },
+    },
+  }), { status: 200, headers: { "content-type": "application/json" } });
+  try {
+    const result = await getComfyHistory({
+      COMFYUI_BASE_URL: "https://comfy.example.com",
+      COMFYUI_API_TOKEN: "test-comfy-token-123456",
+    }, "12345678-1234-1234-1234-123456789abc");
+    assert.equal(result.state, "running");
+    assert.equal(result.outputs.length, 1);
   } finally {
     globalThis.fetch = originalFetch;
   }
