@@ -96,6 +96,8 @@ test("runtime build script pins upstream and never packages the proprietary game
   assert.match(buildScript, /9f47c19862fcd04b0e185649c0122d21944f4bc5/);
   assert.match(buildScript, /UPSTREAM-LICENSE-MIT\.txt/);
   assert.match(buildScript, /Protected game archive was bundled unexpectedly/);
+  assert.match(buildScript, /preload="none"/);
+  assert.match(buildScript, /run\("pnpm", \["build"\]/);
 });
 
 test("NASH routes the embedded game through a same-origin frame policy", () => {
