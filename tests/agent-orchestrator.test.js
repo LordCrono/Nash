@@ -220,6 +220,7 @@ test("agent availability accepts registry tool descriptors and fails closed for 
     ["compute.inspect"],
   ]) {
     let executions = 0;
+    let generations = 0;
     const prompts = [];
     const result = await runAgentToolLoop({
       messages: [{ role: "user", content: "Inspecione o executor." }],
@@ -227,7 +228,10 @@ test("agent availability accepts registry tool descriptors and fails closed for 
       availableTools,
       generate: async ({ systemPrompt }) => {
         prompts.push(systemPrompt);
-        return { answer: JSON.stringify({ action: "tool", toolId: "compute.inspect", input: {} }) };
+        generations += 1;
+        return generations === 1
+          ? { answer: JSON.stringify({ action: "tool", toolId: "compute.inspect", input: {} }) }
+          : { answer: JSON.stringify({ action: "final", answer: "Executor verificado." }) };
       },
       execute: async () => {
         executions += 1;
@@ -236,7 +240,7 @@ test("agent availability accepts registry tool descriptors and fails closed for 
     });
     assert.equal(executions, 1);
     assert.equal(result.steps[0].status, "completed");
-    assert.match(prompts[0], /compute\\.inspect/);
+    assert.match(prompts[0], /compute\.inspect/);
   }
 
   let blockedExecutions = 0;
