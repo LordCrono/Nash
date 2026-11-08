@@ -139,9 +139,10 @@ function json(data, status = 200) {
 const emptyRecord = () => ({ content: "", version: 0, updatedAt: null });
 
 export class NashMemory {
-  constructor(ctx, env) {
+  constructor(ctx, env, dependencies = {}) {
     this.ctx = ctx;
     this.env = env;
+    this.runBackgroundAgentJob = dependencies.runBackgroundAgentJob || runBackgroundAgentJob;
   }
 
   async enqueueDueSchedules() {
@@ -240,7 +241,7 @@ export class NashMemory {
       let result = started.checkpoint?.stage === "result_ready" && typeof started.checkpoint.result === "string"
         ? started.checkpoint.result : "";
       if (!result) {
-        const execution = await runBackgroundAgentJob({
+        const execution = await this.runBackgroundAgentJob({
           input: started.input,
           env: this.env,
           onStep: async checkpoint => {
