@@ -35,6 +35,7 @@ O módulo `src/colab-mcp.js` encapsula somente ferramentas oficiais do Colab MCP
 
 - O acesso exige OAuth explícito com o escopo oficial do Colab; o token é fornecido ao adaptador em memória e não é persistido por ele.
 - A execução externa pelo NASH é bloqueada para Colab Free. O gate exige Pro/Pro+, confirmação positiva de unidades de computação e confirmação explícita por tarefa.
+- A ferramenta oficial `get_subscription` confirma apenas o tier (Free/Pro/Pro+); ela **não retorna saldo de Compute Units**. Portanto `positiveComputeUnitsConfirmed` é uma declaração explícita do usuário após conferir o saldo na interface do Colab, não uma verificação automática da API.
 - O adaptador consulta runtimes e sessões para reutilizar recursos; a criação é idempotente; saídas são recuperadas apenas de `content/nash-output/` por proxy HTTPS autenticado.
 - A exclusão de runtime exige solicitação explícita do usuário ou o erro oficial `TOO_MANY_ACTIVE_RUNTIMES`; a allowlist não inclui shells arbitrários.
 - A integração continua desativada até existir fluxo OAuth seguro e consentimento do usuário. Sem isso, o modo suportado é abrir manualmente o notebook no Colab e executar sob controle do usuário; não há túnel persistente nem serviço hospedado no plano gratuito.
