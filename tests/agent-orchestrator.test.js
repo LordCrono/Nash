@@ -134,6 +134,29 @@ test("bounds large tool results before returning them to the model", async () =>
 });
 
 
+test("large tool results preserve failed and pending execution states", async () => {
+  for (const status of ["failed", "pending"]) {
+    let calls = 0;
+    const result = await runAgentToolLoop({
+      messages: [{ role: "user", content: "Execute a ferramenta." }],
+      systemPrompt: "system",
+      generate: async () => {
+        calls += 1;
+        if (calls === 1) return { answer: JSON.stringify({ action: "tool", toolId: "compute.inspect", input: {} }) };
+        return { answer: JSON.stringify({ action: "final", answer: "A operação não foi concluída." }) };
+      },
+      execute: async () => ({
+        status,
+        runId: "12345678-1234-1234-1234-123456789012",
+        output: "x".repeat(MAX_AGENT_TOOL_RESULT_CHARS + 1000),
+      }),
+    });
+    assert.equal(result.steps[0].status, status);
+    assert.equal(result.steps[0].result.status, status);
+    assert.equal(result.steps[0].result.truncated, true);
+  }
+});
+
 test("agent loop does not advertise or execute the sandbox when the runtime binding is absent", async () => {
   let executions = 0;
   const prompts = [];
