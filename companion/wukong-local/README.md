@@ -45,3 +45,12 @@ If you use another NASH Preview origin, update `NASH_ALLOWED_ORIGIN` to that exa
 - The response deliberately reports ready=false and all gameplay capabilities=false.
 
 This prototype proves only local process discovery. It does not prove Wukong compatibility or playable integration.
+
+
+## Cliente de pareamento (protótipo)
+
+O módulo `signaling-client.mjs` implementa `pairWithNash({ workerOrigin, sessionId, pairingCode })`. Ele exige uma origem HTTPS, valida UUID e código antes de fazer rede, gera um token de 256 bits com `crypto.randomBytes` e chama o endpoint de pareamento do Worker. O token retornado deve permanecer apenas em memória do processo; não o registre em logs nem o grave em arquivos sem um desenho de armazenamento protegido.
+
+O módulo ainda não está ligado ao servidor HTTP local nem implementa polling, WebRTC, vídeo ou entrada de jogo. Teste isolado previsto: `node --test tests/wukong-companion-signaling.test.js`.
+
+**CI do checkpoint atual:** GitHub Actions criou os jobs, mas a API retorna `steps: null` e o download dos logs falha com `BlobNotFound` (404). Não há evidência de que o runner tenha iniciado; portanto, os testes permanecem não verificados.
