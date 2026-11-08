@@ -1,9 +1,17 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  parseAgentDecision, validateAgentToolDecision, runAgentToolLoop,
+  parseAgentDecision, validateAgentToolDecision, runAgentToolLoop, getAgentExecutionStatus,
   AUTONOMOUS_TOOL_ALLOWLIST, MAX_AGENT_TOOL_STEPS
 } from "../src/agent-orchestrator.js";
+
+test("agent execution is complete only when every tool step completed", () => {
+  assert.equal(getAgentExecutionStatus([]), "completed");
+  assert.equal(getAgentExecutionStatus([{ status: "completed" }]), "completed");
+  for (const status of ["failed", "pending", "blocked", "invalid", "unsupported", "unknown"]) {
+    assert.equal(getAgentExecutionStatus([{ status: "completed" }, { status }]), "incomplete");
+  }
+});
 
 test("parses strict final and tool decisions, including fenced JSON", () => {
   assert.deepEqual(parseAgentDecision('{"action":"final","answer":"Pronto"}'), { action: "final", answer: "Pronto" });
