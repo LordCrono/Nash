@@ -2440,7 +2440,7 @@ document.addEventListener("DOMContentLoaded", () => {
         "Não foi possível parear. Confirme que o Companion está aberto neste mesmo PC e que NASH_ALLOWED_ORIGIN e NASH_WORKER_ORIGIN correspondem a este Preview. " +
         (error.message || "Falha de pareamento.");
     } finally {
-      wukongPairButton.disabled = false;
+      wukongPairButton.disabled = Boolean(wukongBrowserSession);
     }
   });
   if (wukongCheck) wukongCheck.addEventListener("click", async () => {
