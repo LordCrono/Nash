@@ -1267,7 +1267,16 @@ document.addEventListener("DOMContentLoaded", () => {
           name.textContent = item.name || "Capacidade sem nome";
           const description = document.createElement("td");
           const evidenceNote = item.evidence && typeof item.evidence.note === "string" ? item.evidence.note : "";
-          description.textContent = [item.description, evidenceNote].filter(Boolean).join(" ");
+          const evidenceFiles = Array.isArray(item.evidence?.auditedFiles)
+            ? item.evidence.auditedFiles
+            : Array.isArray(item.evidence?.code) ? item.evidence.code : [];
+          const evidenceTests = Array.isArray(item.evidence?.tests) ? item.evidence.tests : [];
+          description.textContent = [
+            item.description,
+            evidenceNote,
+            evidenceFiles.length ? "Arquivos: " + evidenceFiles.join(", ") : "",
+            evidenceTests.length ? "Testes: " + evidenceTests.join(", ") : "",
+          ].filter(Boolean).join(" · ");
           const stateCell = document.createElement("td");
           const state = document.createElement("span");
           state.className = "capability-state";
@@ -1284,6 +1293,7 @@ document.addEventListener("DOMContentLoaded", () => {
         (summary.implementedAwaitingRuntime || 0) + " com código/testes aguardando validação em runtime · " +
         (summary.inDevelopment || 0) + " em desenvolvimento · " +
         (summary.notImplemented || 0) + " não implementadas · " +
+        (summary.needsAudit || 0) + " aguardando auditoria · " +
         (summary.liveRuntimeVerified || 0) + " validadas em runtime. " +
         "Código e testes não equivalem à validação no deployment.";
     } catch (error) {
