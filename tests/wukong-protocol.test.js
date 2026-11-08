@@ -25,6 +25,8 @@ test("accepts a bounded, fresh, allowlisted manual-control command", () => {
   assert.equal(result.ok, true);
   assert.equal(result.nextSequence, 5);
   assert.equal(result.command.action, "move_forward");
+  const special = validateWukongControlMessage(message({ action: "special", durationMs: 180 }), context);
+  assert.equal(special.ok, true);
 });
 
 test("rejects stale sequence, wrong session, and unsupported protocol", () => {
