@@ -22,6 +22,9 @@ async function listRelativeFiles(directory, prefix = "") {
   const files = [];
   for (const entry of entries) {
     const relative = prefix ? `${prefix}/${entry.name}` : entry.name;
+    if (entry.isSymbolicLink()) {
+      throw new Error(`Symbolic links are not allowed in runtime output: ${relative}`);
+    }
     if (entry.isDirectory()) {
       files.push(...await listRelativeFiles(path.join(directory, entry.name), relative));
     } else {
