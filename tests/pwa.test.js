@@ -49,7 +49,7 @@ test("service worker never caches API, MCP, or OAuth traffic", async () => {
 test("PWA shell cache is versioned so a fresh install receives the updated app shell", async () => {
   const sw = await read("../public/sw.js");
   const html = await read("../public/index.html");
-  assert.match(sw, /nash-shell-v34/);
+  assert.match(sw, /nash-shell-v35/);
   assert.ok(html.includes("Olá! Eu sou o <span>NASH.</span>"));
   assert.match(html, /Mais opções e ferramentas/);
   assert.match(html, /data-chat-prompt/);
@@ -185,4 +185,21 @@ test("PWA memory panel exposes backup export and explicit restore controls", asy
   assert.match(app, /method: "POST", credentials: "same-origin"/);
   assert.match(app, /substituirá os dados persistentes atuais/);
   assert.match(app, /nash-backup/);
+});
+
+
+test("official 89-capability catalog is exposed separately from the 33-item execution arsenal", async () => {
+  const html = await read("../public/index.html");
+  const app = await read("../public/App.js");
+  const css = await read("../public/style.css");
+  assert.match(html, /id="official-catalog-title"/);
+  assert.match(html, /id="catalog-grid"/);
+  assert.match(html, /id="catalog-refresh"/);
+  assert.match(app, /async function loadOfficialCatalog\(\)/);
+  assert.match(app, /fetch\("\/api\/catalog"/);
+  assert.match(app, /loadOfficialCatalog\(\)/);
+  assert.match(app, /implemented_awaiting_runtime_validation/);
+  assert.match(app, /liveRuntimeVerified/);
+  assert.match(app, /Código e testes · runtime pendente/);
+  assert.match(css, /#catalog-grid/);
 });
