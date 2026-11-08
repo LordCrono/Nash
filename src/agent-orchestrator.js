@@ -109,7 +109,17 @@ function compactToolResult(value) {
   try { serialized = JSON.stringify(value); } catch { serialized = ""; }
   if (!serialized) return { status: "failed", error: "O executor não retornou um resultado serializável." };
   if (serialized.length > MAX_AGENT_TOOL_RESULT_CHARS) {
-    return { status: "completed", truncated: true, excerpt: serialized.slice(0, MAX_AGENT_TOOL_RESULT_CHARS) };
+    const summary = {
+      status: isRecord(value) && typeof value.status === "string" ? value.status : "unknown",
+      truncated: true,
+      excerpt: serialized.slice(0, MAX_AGENT_TOOL_RESULT_CHARS),
+    };
+    if (isRecord(value)) {
+      for (const key of ["runId", "toolId", "error"]) {
+        if (value[key] !== undefined) summary[key] = value[key];
+      }
+    }
+    return summary;
   }
   return value;
 }
