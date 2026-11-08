@@ -1,65 +1,57 @@
-# NASH Game Hub — GTA Vice City integrado com gerenciamento de saves
+# NASH Game Hub — GTA Vice City integrado e saves
 
-## Visão do produto
-O NASH incorpora a experiência de jogo que hoje existe no navegador, usando o código aberto do runtime como base. O jogador entra no NASH, abre a página interna do jogo e joga na área do Game Hub. Não instala emulador, aplicativo, extensão ou launcher e não precisa sair para outro domínio.
+## Decisão de produto
+O NASH incorpora a experiência web existente de GTA Vice City. Não vamos reimplementar o jogo: vamos compilar e adaptar o runtime web de código aberto, exibi-lo na área de jogo do NASH e aproveitar o sistema de saves que já existe no projeto upstream.
 
-Não é necessário reconstruir o jogo do zero. O trabalho é integrar e adaptar o runtime web, a interface, os controles e o gerenciamento de dados.
+O usuário não instala emulador, aplicativo, extensão ou launcher e não sai do domínio NASH. O runtime é carregado sob demanda ao selecionar Vice City.
 
-## Limite de direitos autorais
-O código do port `joncodeofficial/gta-vice-city-wasm` está sob licença MIT (manter aviso e atribuição). A licença não concede direitos sobre os arquivos originais de GTA Vice City. O NASH não deve hospedar, empacotar ou redistribuir esses arquivos sem autorização. Os dados do jogo devem ser fornecidos pelo próprio usuário por uma fonte legítima, conforme permitido.
+## Código aberto e dados protegidos
+- Upstream: `joncodeofficial/gta-vice-city-wasm`.
+- Revisão fixada no build: `9f47c19862fcd04b0e185649c0122d21944f4bc5`.
+- Código do port sob MIT; o build copia o aviso para `UPSTREAM-LICENSE-MIT.txt`.
+- A licença MIT não cobre os arquivos originais do GTA. Não incluir, hospedar ou redistribuir `game.tar.gz` ou qualquer dado protegido.
+- O jogador precisa fornecer uma cópia legítima compatível, por importação dentro do próprio runtime NASH. Essa é uma importação de dados, não instalação de outro aplicativo.
 
-A meta de “sem instalação” significa sem instalar outro programa. Pode continuar existindo uma configuração/importação única dos dados do jogo, se necessária; ela deve acontecer dentro do NASH, com instruções e progresso claros.
+## Implementação no NASH
+- `scripts/build-vice-city.mjs` clona uma revisão fixa do upstream, altera o Vite base para `/games/vice-city/`, adapta os caminhos de `/vcbr/` e `/vcsky/`, compila e copia o resultado para `public/games/vice-city/`.
+- O build não inclui o arquivo de dados do jogo.
+- O vídeo de introdução recebe `preload="none"` para não pesar o carregamento inicial.
+- `public/App.js` abre a rota same-origin em iframe na área do Game Hub; não abre domínio externo para Vice City.
+- `wrangler.jsonc` encaminha `/games/vice-city/*` ao Worker para aplicar a política de segurança adequada.
+- `src/index.js` permite que o runtime seja incorporado pelo próprio NASH (`frame-ancestors 'self'`) e autoriza compilação WebAssembly (`wasm-unsafe-eval'`) apenas nessa rota.
+- O Service Worker raiz do NASH ignora a rota do jogo; o Service Worker do port tem escopo mais específico e traduz os caminhos com prefixo de volta para os diretórios OPFS originais.
+- O runtime mantém seus controles touch/teclado/gamepad nativos. Os botões genéricos do NASH continuam desabilitados até existir uma ponte de input real e validada.
 
-## Runtime interno
-- Fixar commit upstream e manter licença/atribuição.
-- Adaptar build para same-origin em `/games/vice-city/`, com carregamento sob demanda.
-- Adaptar caminhos absolutos `/vcbr/` e `/vcsky/` para o prefixo do jogo.
-- Isolar e testar o Service Worker do jogo em conjunto com o Service Worker raiz do NASH.
-- Corrigir paths de HTML/CSS/assets e worker para `BASE_URL=/games/vice-city/`.
-- O runtime deve preencher a área de jogo do NASH; não abrir domínio externo.
-- Controles nativos do port devem ser preservados inicialmente. Controles NASH adicionais só depois de uma ponte de eventos testada.
+## Saves — capacidade upstream reutilizada
+O upstream já contém `public/saves.js` e o motor usa IDBFS/IndexedDB:
+- 8 slots de saves.
+- Importar save de PC (.b ou .zip).
+- Exportar backup de slot.
+- Excluir com confirmação.
+- Validar tamanho/checksum e exibir nome/data.
+- O sistema de arquivos do jogo é sincronizado localmente pelo navegador; saves não precisam ser enviados ao servidor NASH.
 
-## Sistema de saves — descoberta importante
-O upstream já possui uma implementação de gerenciamento de saves em `public/saves.js`:
-- O motor monta IDBFS no diretório `/vc-assets/local/userfiles` e sincroniza com IndexedDB.
-- O gerenciador atual reconhece 8 slots de save.
-- Já oferece importação de arquivo de save, exportação, remoção, validação e leitura dos nomes/datas.
-- A estrutura de persistência usa IndexedDB/IDBFS; não depende de um servidor remoto para o save local.
+O NASH mantém os saves na mesma origem e no perfil do navegador. Limpar os dados do site pode apagá-los; exportar backups é a proteção recomendada. Sincronização em nuvem entre PC, Android e iPhone será uma fase separada, opcional, consentida e com resolução de conflitos. Não está implementada nem deve ser anunciada como disponível.
 
-### O que o NASH deve acrescentar
-1. Integrar o gerenciador de saves na interface NASH, sem duplicar a lógica do motor.
-2. Exibir os slots com nome, data/hora e estado (ocupado/vazio).
-3. Ações claras: continuar, importar, exportar backup e apagar com confirmação.
-4. Preservar os saves no mesmo perfil/origem do navegador e informar que limpar dados do site pode apagá-los.
-5. Criar exportação/importação de backup para o usuário transportar o progresso entre PC, Android e iPhone.
-6. Só depois, avaliar sincronização opcional entre dispositivos via conta NASH, com consentimento explícito, proteção adequada e sem enviar arquivos do jogo. A sincronização deve tratar conflitos e nunca sobrescrever o save mais recente sem confirmação.
-7. Não anunciar salvamento em nuvem ou multiplataforma até implementar e testar.
-
-## Privacidade e armazenamento
-- Saves locais permanecem no dispositivo, sob o armazenamento do navegador.
-- O NASH não envia save ou arquivos do jogo ao backend por padrão.
-- Backup/exportação é uma ação explícita do usuário.
-- Cloud sync, se implementado, será opcional, separado e com consentimento.
-- Nunca apagar saves ao atualizar o shell ou o runtime.
+## Testes adicionados
+- Workflow dedicado compila a revisão fixada, verifica sintaxe e roda testes de integração estáticos.
+- Workflow de Preview compila o runtime antes de publicar e faz smoke test da rota, do Service Worker, da licença e dos headers de CSP.
+- A execução real do jogo, criação de save, reinício, restauração e compatibilidade física continuam obrigatórios.
 
 ## Critérios de aceite
-- [ ] Jogo abre dentro do NASH, no mesmo domínio.
-- [ ] Nenhum app/emulador/extensão/launcher adicional é exigido.
-- [ ] Runtime é carregado sob demanda.
-- [ ] O usuário pode importar legalmente os dados necessários dentro da interface NASH.
-- [ ] O jogo consegue criar e carregar save local após reiniciar a página.
-- [ ] Os 8 slots são exibidos corretamente e ações import/export/remove funcionam.
-- [ ] Backup exportado pode ser importado novamente e validado.
-- [ ] Atualizar NASH não apaga saves.
-- [ ] PC, Android e iPhone são testados fisicamente; compatibilidade não é presumida.
-- [ ] CI, build e Preview são aprovados antes de merge/deploy de produção.
+- [ ] Build do runtime upstream passa no CI.
+- [ ] Preview serve `/games/vice-city/` no domínio NASH.
+- [ ] CSP permite iframe same-origin e WebAssembly sem abrir permissões amplas.
+- [ ] Service Workers não entram em conflito e o OPFS encontra `vcbr/` e `vcsky/` na raiz.
+- [ ] Usuário importa os próprios dados legítimos dentro do NASH.
+- [ ] O jogo inicia e aceita controles no PC.
+- [ ] Saves locais persistem após fechar/reabrir a página.
+- [ ] 8 slots, importação e exportação funcionam; backup pode ser restaurado.
+- [ ] Android e iPhone são testados fisicamente; suporte não é presumido.
+- [ ] Desempenho e memória são medidos em hardware real.
 
-## Bloqueios técnicos já identificados
-- O upstream usa Service Worker e OPFS para arquivos do jogo.
-- A página e o Service Worker usam caminhos absolutos `/vcbr/` e `/vcsky/`, que precisam ser adaptados para subrota.
-- O NASH já possui Service Worker próprio; o escopo e o comportamento de ambos precisam ser testados.
-- O port recomenda navegadores desktop; Android/iPhone precisam de teste real.
-- O shell NASH pode ser leve por carregar runtime sob demanda, mas isso não reduz automaticamente o tamanho nem a exigência de memória do próprio jogo.
-
-## Regra de honestidade
-Diferenciar: código integrado, build aprovado, Preview validado, save local validado, backup restaurado e teste físico por dispositivo. Não afirmar que o usuário já pode jogar até o fluxo completo estar demonstrado.
+## Limitações conhecidas
+- O upstream documenta um arquivo de dados de aproximadamente 668 MB e recomenda navegadores desktop modernos.
+- O shell do NASH fica leve ao carregar o motor sob demanda; isso não reduz automaticamente os requisitos do próprio GTA.
+- O build integrado e os smoke tests não equivalem a uma sessão de jogo validada.
+- Nenhum merge ou deploy de produção foi autorizado nesta etapa.
