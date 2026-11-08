@@ -260,3 +260,48 @@ test("agent availability accepts registry tool descriptors and fails closed for 
     assert.equal(blocked.stopped, "step_limit");
   }
 });
+
+
+test("agent receives only connected autonomous tools from the real registry", async () => {
+  const { buildToolRegistry } = await import("../src/tool-registry.js");
+  const env = {
+    AI: { run: async () => ({ response: "ok" }) },
+    NASH_MEMORY: { idFromName: () => "memory-id", get: () => ({ fetch: async () => new Response("{}") }) },
+  };
+  const registry = buildToolRegistry(env);
+  const availableTools = registry.tools.filter(tool =>
+    AUTONOMOUS_TOOL_ALLOWLIST.has(tool.id) &&
+    tool.dispatch === "connected" &&
+    tool.availability !== "blocked"
+  ).map(tool => ({ id: tool.id, name: tool.name, input: tool.input, availability: tool.availability }));
+
+  assert.ok(availableTools.some(tool => tool.id === "compute.inspect"));
+  assert.ok(availableTools.some(tool => tool.id === "mission.run"));
+  assert.ok(availableTools.some(tool => tool.id === "mission.resume"));
+  assert.ok(!availableTools.some(tool => tool.id === "image.generate"));
+  assert.ok(!availableTools.some(tool => tool.id === "library.delete"));
+
+  let executions = 0;
+  const result = await runAgentToolLoop({
+    messages: [{ role: "user", content: "Execute uma missão de diagnóstico." }],
+    systemPrompt: "NASH",
+    availableTools,
+    generate: async ({ messages }) => {
+      const toolResult = messages.some(item => item.content.includes("mission.run"));
+      return toolResult
+        ? { answer: JSON.stringify({ action: "final", answer: "Missão executada." }) }
+        : { answer: JSON.stringify({ action: "tool", toolId: "mission.run", input: {
+            steps: [{ toolId: "compute.inspect", input: {} }],
+          } }) };
+    },
+    execute: async request => {
+      executions += 1;
+      assert.equal(request.toolId, "mission.run");
+      return { status: "completed", output: { completed: true, runId: "mission-test-1" } };
+    },
+  });
+
+  assert.equal(executions, 1);
+  assert.equal(result.steps[0].toolId, "mission.run");
+  assert.equal(result.steps[0].status, "completed");
+});
