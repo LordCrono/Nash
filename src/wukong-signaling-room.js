@@ -39,16 +39,49 @@ export class WukongSignalingRoom {
     return json({ error: "not_found" }, 404);
   }
 
+  async readBody(request, maxBytes = 16384) {
+    const length = request.headers.get("content-length");
+    if (length !== null) {
+      if (!/^[0-9]+$/.test(length)) return { error: "invalid_body" };
+      const declared = Number(length);
+      if (!Number.isSafeInteger(declared)) return { error: "invalid_body" };
+      if (declared > maxBytes) return { error: "payload_too_large" };
+    }
+    if (!request.body) return { text: "" };
+    const reader = request.body.getReader();
+    const decoder = new TextDecoder("utf-8", { fatal: true });
+    let total = 0;
+    let raw = "";
+    try {
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        total += value.byteLength;
+        if (total > maxBytes) {
+          await reader.cancel();
+          return { error: "payload_too_large" };
+        }
+        raw += decoder.decode(value, { stream: true });
+      }
+      return { text: raw + decoder.decode() };
+    } catch {
+      try { await reader.cancel(); } catch {}
+      return { error: "invalid_body" };
+    } finally {
+      reader.releaseLock();
+    }
+  }
+
   async readJson(request, maxBytes = 16384) {
-    const raw = await request.text();
-    if (new TextEncoder().encode(raw).byteLength > maxBytes) return { error: "payload_too_large" };
-    try { return JSON.parse(raw); } catch { return { error: "invalid_json" }; }
+    const body = await this.readBody(request, maxBytes);
+    if (body.error) return { error: body.error };
+    try { return JSON.parse(body.text); } catch { return { error: "invalid_json" }; }
   }
 
   async initialize(request) {
     const body = await this.readJson(request, 2048);
     if (!isRecord(body) || Object.keys(body).sort().join(",") !== "browserToken,expiresAt,pairingCode,sessionId") ||
-        !/^[a-f0-9-]{36}$/i.test(body.sessionId) ||
+        !/^[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i.test(body.sessionId) ||
         typeof body.browserToken !== "string" || body.browserToken.length < 32 || body.browserToken.length > 128 ||
         typeof body.pairingCode !== "string" || body.pairingCode.length < 32 || body.pairingCode.length > 128 ||
         !Number.isSafeInteger(body.expiresAt)) return json({ error: "invalid_initialization" }, 400);
@@ -83,7 +116,7 @@ export class WukongSignalingRoom {
     const session = await this.ctx.storage.get(SESSION_KEY);
     if (!session || session.closedAt || session.expiresAt <= Date.now()) return { error: "session_expired", status: 410 };
     const bearer = /^Bearer\s+(.+)$/i.exec(request.headers.get("Authorization") || "");
-    if (!bearer) return { error: "unauthorized", status: 401 };
+    if (!bearer || bearer[1].length < 32 || bearer[1].length > 128) return { error: "unauthorized", status: 401 };
     const tokenHash = await digest(bearer[1]);
     let role = null;
     if (constantTimeEqual(tokenHash, session.browserTokenHash)) role = "browser";
@@ -95,7 +128,7 @@ export class WukongSignalingRoom {
   async pair(request) {
     const body = await this.readJson(request, 1024);
     if (!isRecord(body) || Object.keys(body).sort().join(",") !== "companionToken,pairingCode" ||
-        typeof body.pairingCode !== "string" || body.pairingCode.length < 32 ||
+        typeof body.pairingCode !== "string" || body.pairingCode.length < 32 || body.pairingCode.length > 128 ||
         typeof body.companionToken !== "string" || body.companionToken.length < 32 || body.companionToken.length > 128) {
       return json({ error: "invalid_pairing_request" }, 400);
     }
@@ -134,7 +167,9 @@ export class WukongSignalingRoom {
   async send(request) {
     const auth = await this.authorize(request);
     if (auth.error) return json({ error: auth.error }, auth.status);
-    const raw = await request.text();
+    const body = await this.readBody(request, 16384);
+    if (body.error) return json({ error: body.error }, body.error === "payload_too_large" ? 413 : 400);
+    const raw = body.text;
     let outcome;
     try {
       outcome = await this.ctx.storage.transaction(async transaction => {
