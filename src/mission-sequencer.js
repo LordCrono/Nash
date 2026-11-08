@@ -16,11 +16,20 @@ export const NASH_CONTINUOUS_EXECUTION_POLICY = [
 
 const NON_SUCCESS_STATES = new Set([
   "failed", "failure", "blocked", "error", "cancelled", "canceled",
-  "rejected", "pending", "queued", "running", "retrying", "not_started", "in_progress", "incomplete", "unknown",
+  "rejected", "pending", "queued", "running", "retrying", "not_started",
+  "in_progress", "incomplete", "unknown",
 ]);
 
+function containsTruncatedCheckpoint(value, seen = new WeakSet()) {
+  if (!value || typeof value !== "object") return false;
+  if (value.__nashCheckpointTruncated === true) return true;
+  if (seen.has(value)) return false;
+  seen.add(value);
+  return Object.values(value).some(entry => containsTruncatedCheckpoint(entry, seen));
+}
+
 export function hasMissionEvidence(value) {
-  if (value === null || value === undefined) return false;
+  if (value === null || value === undefined || containsTruncatedCheckpoint(value)) return false;
   if (typeof value === "string") {
     const normalized = value.trim().toLowerCase();
     return normalized.length > 0 && !NON_SUCCESS_STATES.has(normalized);
