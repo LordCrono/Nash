@@ -123,3 +123,32 @@ test("schedules expiry cleanup and deletes ephemeral room state on alarm", async
   assert.equal(await room.ctx.storage.get("wukong:session:v1"), undefined);
   assert.equal(room.ctx.storage.alarmSet, false);
 });
+
+
+test("rejects oversized initialization bodies before parsing", async () => {
+  const room = makeRoom();
+  const response = await room.fetch(new Request("https://room.internal/initialize", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ padding: "x".repeat(3000) }),
+  }));
+  assert.equal(response.status, 413);
+  assert.equal((await response.json()).error, "payload_too_large");
+});
+
+test("bounds bearer tokens and oversized signaling bodies", async () => {
+  const room = makeRoom();
+  const data = session();
+  await room.fetch(request("/initialize", { method: "POST", body: init(data) }));
+  assert.equal((await room.fetch(request("/status", { token: "x".repeat(5000) }))).status, 401);
+  const oversized = await room.fetch(new Request("https://room.internal/send", {
+    method: "POST",
+    headers: {
+      authorization: "Bearer " + data.browserToken,
+      "content-type": "application/json",
+    },
+    body: "x".repeat(20000),
+  }));
+  assert.equal(oversized.status, 413);
+  assert.equal((await oversized.json()).error, "payload_too_large");
+});
