@@ -119,3 +119,57 @@ test("durable task ledger rejects illegal transitions and stale queue writes", a
   const current = await instance.fetch(new Request("https://nash.internal/jobs"));
   assert.equal((await current.json()).jobs[0].status, "queued");
 });
+
+
+test("alarm resumes an expired running lease and records a bounded retry when inference is unavailable", async () => {
+  const storage = durableStorageHarness();
+  const id = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+  const old = Date.now() - 1000;
+  await storage.put("nash:durable-jobs:v1", {
+    version: 4,
+    updatedAt: new Date(old).toISOString(),
+    jobs: [{
+      id, title: "Expired worker", input: "Continue safely", status: "running",
+      attempts: 0, executionId: "old-execution", leaseUntil: old,
+      checkpoint: { stage: "started", resumed: true },
+      createdAt: new Date(old).toISOString(), updatedAt: new Date(old).toISOString(),
+    }],
+  });
+  let nextAlarm = null;
+  storage.setAlarm = async timestamp => { nextAlarm = timestamp; };
+  const instance = new NashMemory({ storage }, {});
+  await instance.alarm();
+  const record = await storage.get("nash:durable-jobs:v1");
+  const job = record.jobs.find(item => item.id === id);
+  assert.equal(job.status, "retrying");
+  assert.equal(job.attempts, 1);
+  assert.equal(job.checkpoint.stage, "retry_scheduled");
+  assert.ok(job.retryAt > Date.now());
+  assert.ok(nextAlarm >= job.retryAt);
+});
+
+test("alarm finalizes a saved result_ready checkpoint without invoking an inference provider", async () => {
+  const storage = durableStorageHarness();
+  const id = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+  await storage.put("nash:durable-jobs:v1", {
+    version: 2,
+    updatedAt: new Date().toISOString(),
+    jobs: [{
+      id, title: "Saved result", input: "This must not be re-executed",
+      status: "checkpointed", attempts: 0, executionId: null, leaseUntil: null,
+      checkpoint: { stage: "result_ready", result: "Resultado salvo e verificável.", steps: [] },
+      createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(),
+    }],
+  });
+  storage.setAlarm = async () => {};
+  const instance = new NashMemory({ storage }, {});
+  await instance.alarm();
+  const record = await storage.get("nash:durable-jobs:v1");
+  const job = record.jobs.find(item => item.id === id);
+  assert.equal(job.status, "completed");
+  assert.equal(job.result, "Resultado salvo e verificável.");
+  assert.equal(job.checkpoint.stage, "completed");
+  const notifications = await storage.get("nash:notifications:v1");
+  assert.equal(notifications.items[0].jobId, id);
+  assert.equal(notifications.items[0].type, "task_completed");
+});
