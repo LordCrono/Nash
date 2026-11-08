@@ -1,4 +1,4 @@
-import { buildComfyTxt2ImgWorkflow, getComfyHiggsfieldStatus, getComfyHistory, getComfyOutput, normalizeComfyBase, submitComfyWorkflow } from "../src/comfyui.js";
+import { buildComfyTxt2ImgWorkflow, getComfyHiggsfieldStatus, getComfyHistory, getComfyOutput, normalizeComfyBase, submitComfyWorkflow, uploadComfyInput } from "../src/comfyui.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import worker from "../src/index.js";
@@ -1993,6 +1993,40 @@ test("ComfyUI history returns only safe output file metadata", async () => {
     assert.equal(result.state, "completed");
     assert.deepEqual(result.outputs, [{ filename: "result.png", subfolder: "", type: "output", mediaKind: "image" }]);
     assert.equal((await getComfyHistory({}, "invalid")).status, 400);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("ComfyUI reference upload validates image bytes and returns a safe workflow path", async () => {
+  const originalFetch = globalThis.fetch;
+  let uploadedForm, authorization;
+  globalThis.fetch = async (url, init) => {
+    assert.equal(new URL(String(url)).pathname, "/upload/image");
+    authorization = init.headers.authorization;
+    uploadedForm = init.body;
+    return new Response(JSON.stringify({ name: "portrait.png", subfolder: "nash/input" }), {
+      status: 200, headers: { "content-type": "application/json" },
+    });
+  };
+  try {
+    const pngBytes = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 0]);
+    const file = Object.assign(new Blob([pngBytes], { type: "image/png" }), { name: "../../portrait.png" });
+    const result = await uploadComfyInput({
+      COMFYUI_BASE_URL: "https://comfy.example.com",
+      COMFYUI_API_TOKEN: "test-comfy-token-123456",
+    }, file);
+    assert.equal(result.workflowPath, "nash/input/portrait.png");
+    assert.equal(result.type, "input");
+    assert.equal(authorization, "Bearer test-comfy-token-123456");
+    assert.equal(uploadedForm.get("type"), "input");
+    assert.equal(uploadedForm.get("overwrite"), "false");
+    assert.equal(uploadedForm.get("image").name, "portrait.png");
+    const invalid = Object.assign(new Blob([pngBytes], { type: "image/jpeg" }), { name: "fake.jpg" });
+    assert.equal((await uploadComfyInput({
+      COMFYUI_BASE_URL: "https://comfy.example.com",
+      COMFYUI_API_TOKEN: "test-comfy-token-123456",
+    }, invalid)).status, 400);
   } finally {
     globalThis.fetch = originalFetch;
   }
