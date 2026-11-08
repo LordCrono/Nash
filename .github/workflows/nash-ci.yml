@@ -3,6 +3,7 @@ name: NASH CI
 on:
   push:
     branches:
+      - feat/nash-cinema-studio-unified
       - feat/nash90s-integrations-catalog
       - feat/nash-evolver-foundation
       - feat/nash-chatgpt-mcp
