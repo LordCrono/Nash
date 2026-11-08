@@ -2125,6 +2125,48 @@ test("ComfyUI workflow API requires explicit execution approval", async () => {
   } finally { globalThis.fetch = originalFetch; }
 });
 
+test("ComfyUI reference endpoint requires a session and forwards only same-origin image uploads", async () => {
+  const comfyEnv = {
+    ...env,
+    COMFYUI_BASE_URL: "https://comfy.example.com",
+    COMFYUI_API_TOKEN: "test-comfy-token-123456",
+  };
+  const anonymousForm = new FormData();
+  anonymousForm.append("file", new Blob([new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 0])], { type: "image/png" }), "reference.png");
+  const anonymous = await worker.fetch(req("/api/comfyui/references", {
+    method: "POST", headers: { origin: "https://nash.example" }, body: anonymousForm,
+  }), comfyEnv);
+  assert.equal(anonymous.status, 401);
+
+  const cookie = await login(comfyEnv);
+  const crossOriginForm = new FormData();
+  crossOriginForm.append("file", new Blob([new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 0])], { type: "image/png" }), "reference.png");
+  const crossOrigin = await worker.fetch(req("/api/comfyui/references", {
+    method: "POST", headers: { origin: "https://evil.example", cookie }, body: crossOriginForm,
+  }), comfyEnv);
+  assert.equal(crossOrigin.status, 403);
+
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (url, init) => {
+    assert.equal(new URL(String(url)).pathname, "/upload/image");
+    assert.equal(init.headers.authorization, "Bearer test-comfy-token-123456");
+    return new Response(JSON.stringify({ name: "reference.png", subfolder: "input" }), {
+      status: 200, headers: { "content-type": "application/json" },
+    });
+  };
+  try {
+    const form = new FormData();
+    form.append("file", new Blob([new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 0])], { type: "image/png" }), "reference.png");
+    const uploaded = await worker.fetch(req("/api/comfyui/references", {
+      method: "POST", headers: { origin: "https://nash.example", cookie }, body: form,
+    }), comfyEnv);
+    assert.equal(uploaded.status, 201);
+    assert.equal((await uploaded.json()).workflowPath, "input/reference.png");
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
 test("ComfyUI API requires a valid NASH session and same-origin submission", async () => {
   const anonymous = await worker.fetch(req("/api/comfyui/jobs", {
     method: "POST", headers: { origin: "https://nash.example", "content-type": "application/json" },
