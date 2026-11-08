@@ -146,6 +146,18 @@ function requireColabAuthorization(authorization) {
   }
 }
 
+function requireColabSessionCleanupAuthorization(authorization) {
+  if (authorization?.ownedSession !== true && authorization?.userConfirmedSessionDeletion !== true) {
+    throw new Error("O encerramento de sessão Colab exige sessão criada pelo NASH ou confirmação explícita do usuário.");
+  }
+}
+
+function requireColabRuntimeDeletionAuthorization(authorization) {
+  if (authorization?.userConfirmedRuntimeDeletion !== true && authorization?.runtimeLimitReached !== true) {
+    throw new Error("A exclusão de runtime exige solicitação explícita do usuário ou erro TOO_MANY_ACTIVE_RUNTIMES.");
+  }
+}
+
 export async function createColabRuntime(accessToken, runtimeSpec, authorization, options = {}) {
   requireColabAuthorization(authorization);
   if (!runtimeSpec || runtimeSpec.variant !== "VARIANT_GPU" ||
@@ -239,7 +251,7 @@ export async function createColabSession(accessToken, runtimeName, sessionId, au
 }
 
 export async function deleteColabSession(accessToken, sessionName, authorization, options = {}) {
-  requireColabAuthorization(authorization);
+  requireColabSessionCleanupAuthorization(authorization);
   if (typeof sessionName !== "string" || !/^runtimes\/[a-z0-9-]+\/sessions\/[a-z0-9-]+$/.test(sessionName)) {
     throw new Error("Sessão Colab inválida.");
   }
@@ -248,10 +260,7 @@ export async function deleteColabSession(accessToken, sessionName, authorization
 
 
 export async function deleteColabRuntime(accessToken, runtimeName, authorization, options = {}) {
-  requireColabAuthorization(authorization);
-  if (authorization.userConfirmedRuntimeDeletion !== true && authorization.runtimeLimitReached !== true) {
-    throw new Error("A exclusão de runtime exige solicitação explícita do usuário ou erro TOO_MANY_ACTIVE_RUNTIMES.");
-  }
+  requireColabRuntimeDeletionAuthorization(authorization);
   if (typeof runtimeName !== "string" || !/^runtimes\/[a-z0-9-]+$/.test(runtimeName)) {
     throw new Error("Runtime Colab inválido.");
   }
