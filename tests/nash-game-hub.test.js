@@ -61,3 +61,12 @@ test("Vice City uses its own origin instead of a cross-origin iframe", () => {
   assert.doesNotMatch(html, /game-runtime-adapter/);
   assert.doesNotMatch(serviceWorker, /game-runtime-adapter/);
 });
+
+test("Vice City checks browser APIs and available storage before launch", () => {
+  assert.match(app, /checkViceCityBrowser/);
+  assert.match(app, /WebAssembly/);
+  assert.match(app, /navigator\.storage\?\.getDirectory/);
+  assert.match(app, /navigator\.serviceWorker/);
+  assert.match(app, /navigator\.storage\.estimate/);
+  assert.match(app, /Android\/iPhone ainda precisam de teste real/);
+});
