@@ -2309,6 +2309,8 @@ document.addEventListener("DOMContentLoaded", () => {
   const gameFrame = byId("nash-game-frame");
   const gameEmpty = byId("nash-game-empty");
   const gameTitle = byId("nash-game-active-title");
+  const wukongTitle = byId("wukong-control-title");
+  const wukongSubtitle = document.querySelector("#wukong-control .wukong-subtitle");
   const gameStatus = byId("nash-game-active-status");
   const gameOpen = byId("nash-game-open");
   const gameUnload = byId("nash-game-unload");
@@ -2342,6 +2344,8 @@ document.addEventListener("DOMContentLoaded", () => {
     gameCards.forEach(card => card.setAttribute("aria-pressed", "false"));
     activeNashGame = null;
     document.body.classList.remove("nash-native-game-active");
+    if (wukongTitle) wukongTitle.textContent = "WUKONG CONTROL";
+    if (wukongSubtitle) wukongSubtitle.textContent = "Central para você jogar Black Myth: Wukong com assistência opcional do NASH.";
     resetNashTouchBridge();
   }
   async function checkViceCityBrowser() {
@@ -2372,6 +2376,8 @@ document.addEventListener("DOMContentLoaded", () => {
     if (!game || !gameFrame) return;
     activeNashGame = { id: gameId, ...game };
     document.body.classList.toggle("nash-native-game-active", gameId === "vice-city");
+    if (wukongTitle) wukongTitle.textContent = gameId === "vice-city" ? "NASH GAME HUB" : "WUKONG CONTROL";
+    if (wukongSubtitle) wukongSubtitle.textContent = gameId === "vice-city" ? "Jogos no navegador · interface leve" : "Central para você jogar Black Myth: Wukong com assistência opcional do NASH.";
     gameInputSequence = 0;
     resetNashTouchBridge();
     gameCards.forEach(card => card.setAttribute("aria-pressed", String(card.dataset.nashGame === gameId)));
