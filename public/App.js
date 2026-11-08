@@ -2341,12 +2341,14 @@ document.addEventListener("DOMContentLoaded", () => {
     if (gameFullscreen) gameFullscreen.disabled = true;
     gameCards.forEach(card => card.setAttribute("aria-pressed", "false"));
     activeNashGame = null;
+    document.body.classList.remove("nash-native-game-active");
     resetNashTouchBridge();
   }
   function selectNashGame(gameId) {
     const game = nashGames[gameId];
     if (!game || !gameFrame) return;
     activeNashGame = { id: gameId, ...game };
+    document.body.classList.toggle("nash-native-game-active", gameId === "vice-city");
     gameInputSequence = 0;
     resetNashTouchBridge();
     gameCards.forEach(card => card.setAttribute("aria-pressed", String(card.dataset.nashGame === gameId)));
@@ -2359,13 +2361,13 @@ document.addEventListener("DOMContentLoaded", () => {
     if (gameId === "vice-city") {
       // This port relies on its own origin for OPFS and Service Worker storage.
       // Do not embed it cross-origin: launch its native browser runtime instead.
-      if (gameStatus) gameStatus.textContent = game.note + " Abra o runtime na própria página para importar seus arquivos, iniciar o jogo e usar os controles touch nativos. O jogo ainda não está embutido nesta tela.";
+      if (gameStatus) gameStatus.textContent = "Runtime externo selecionado. Abra o jogo na própria página para melhor compatibilidade e menor consumo de memória no NASH.";
       if (gameEmpty) {
         gameEmpty.hidden = false;
         const title = gameEmpty.querySelector("strong");
         const hint = gameEmpty.querySelector("small");
-        if (title) title.textContent = "GTA Vice City pronto para abrir";
-        if (hint) hint.textContent = "Toque em “Abrir GTA Vice City”. Na página do jogo, importe sua cópia legítima e pressione Start.";
+        if (title) title.textContent = "GTA Vice City";
+        if (hint) hint.textContent = "Abra o jogo em tela própria, importe seus arquivos legítimos e use os controles nativos. O NASH não mantém outro motor de jogo carregado em segundo plano.";
       }
       gameFrame.src = "about:blank";
       gameFrame.hidden = true;
