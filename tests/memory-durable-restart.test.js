@@ -7,18 +7,25 @@ import { NashMemory } from "../src/memory.js";
 // This is not a substitute for a deployed Cloudflare SQLite integration test.
 function durableStorageHarness() {
   const records = new Map();
+  // Cloudflare Durable Object storage transactions are serialized. Keep the
+  // test double faithful when two alarm() calls overlap.
+  let transactionTail = Promise.resolve();
   const storage = {
     async get(key) { return structuredClone(records.get(key)); },
     async put(key, value) { records.set(key, structuredClone(value)); },
     async delete(key) { return records.delete(key); },
     async list() { return new Map([...records].map(([key, value]) => [key, structuredClone(value)])); },
     async transaction(callback) {
-      const transaction = {
-        get: async key => structuredClone(records.get(key)),
-        put: async (key, value) => records.set(key, structuredClone(value)),
-        delete: async key => records.delete(key),
-      };
-      return callback(transaction);
+      const run = transactionTail.then(async () => {
+        const transaction = {
+          get: async key => structuredClone(records.get(key)),
+          put: async (key, value) => records.set(key, structuredClone(value)),
+          delete: async key => records.delete(key),
+        };
+        return callback(transaction);
+      });
+      transactionTail = run.catch(() => {});
+      return run;
     },
   };
   return storage;
