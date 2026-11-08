@@ -2737,8 +2737,8 @@ test("continuous evolution stores a safe mission code-and-test proposal without 
       title: "Fortalecer o sequenciador de missões",
       summary: "Corrigir a validação de evidências e cobrir estados de falha com testes.",
       files: [
-        { path: "src/mission-sequencer.js", reason: "Corrigir a lógica determinística de avanço.", content: "export const missionEvidenceSafe = true;\\n" },
-        { path: "tests/mission-sequencer.test.js", reason: "Cobrir os estados de falha do sequenciador.", content: "import test from \\"node:test\\";\\n" },
+        { path: "src/mission-sequencer.js", reason: "Corrigir a lógica determinística de avanço.", content: "export const missionEvidenceSafe = true;\n" },
+        { path: "tests/mission-sequencer.test.js", reason: "Cobrir os estados de falha do sequenciador.", content: "import test from \"node:test\";\n" },
       ],
     }) };
   } };
