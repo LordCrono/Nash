@@ -37,5 +37,6 @@ test("the build validates a staging directory before replacing the previous runt
   assert.ok(source.includes('mkdtemp(path.join(gamesDir, ".vice-city-stage-"))'));
   assert.ok(source.includes("publishRuntime(staging, DEST)"));
   assert.ok(source.includes("entry.isSymbolicLink()"));
+  assert.ok(source.includes("patchViceCityServiceWorkerScope(source)"));
   assert.equal(source.includes('await rm(DEST, { recursive: true, force: true })'), false);
 });

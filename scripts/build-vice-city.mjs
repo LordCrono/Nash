@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { assertNoProtectedGameData } from "./game-build-safety.mjs";
+import { patchViceCityServiceWorkerScope } from "./vice-city-patches.mjs";
 
 const ROOT = process.cwd();
 const UPSTREAM = "https://github.com/joncodeofficial/gta-vice-city-wasm.git";
@@ -88,6 +89,7 @@ try {
   for (const file of ["src/main.js", "public/sw.js", "public/game.js"]) {
     const full = path.join(temp, file);
     let source = await readFile(full, "utf8");
+    if (file === "src/main.js") source = patchViceCityServiceWorkerScope(source);
     const patched = source
       .replaceAll('"/vcbr/', `"${prefix}/vcbr/`)
       .replaceAll("'/vcbr/", `'${prefix}/vcbr/`)
