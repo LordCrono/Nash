@@ -6,6 +6,7 @@ export const WUKONG_ACTIONS = Object.freeze({
   move_left: Object.freeze({ kind: "hold", maxDurationMs: 500 }),
   move_right: Object.freeze({ kind: "hold", maxDurationMs: 500 }),
   attack: Object.freeze({ kind: "press", maxDurationMs: 180 }),
+  special: Object.freeze({ kind: "press", maxDurationMs: 180 }),
   dodge: Object.freeze({ kind: "press", maxDurationMs: 180 }),
   jump: Object.freeze({ kind: "press", maxDurationMs: 180 }),
   interact: Object.freeze({ kind: "press", maxDurationMs: 180 }),
