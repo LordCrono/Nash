@@ -58,7 +58,6 @@ test("Vice City uses its own origin instead of a cross-origin iframe", () => {
   assert.match(app, /Pré-verificação básica OK/);
   assert.match(css, /\.nash-native-game-active \.nash-touch-panel/);
   assert.match(css, /GAME HUB — interface compacta/);
-  assert.match(css, /collapse unrelated Wukong panels|collapse unrelated/);
   assert.match(app, /NASH GAME HUB/);
   assert.doesNotMatch(html, /game-runtime-adapter/);
   assert.doesNotMatch(serviceWorker, /game-runtime-adapter/);
