@@ -12,6 +12,7 @@ import { dispatchPreviewDeployment } from "./control-plane.js";
 import { classifyFailure, buildRecoveryMission } from "./recovery.js";
 import { isNeonAuthConfigured, proxyNeonAuth, verifyNeonAccessToken } from "./neon-auth.js";
 import { NashMemory } from "./memory.js";
+import { WukongSignalingRoom } from "./wukong-signaling-room.js";
 import { handleMcp } from "./mcp.js";
 import { mcpResourceMetadata } from "./mcp-auth.js";
 import { probeComputePlan } from "./compute.js";
@@ -558,7 +559,7 @@ async function readStoredPassword(env) {
 const cookie = token => SESSION_COOKIE + "=" + token + "; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=" + SESSION_TTL_SECONDS;
 const expiredCookie = () => SESSION_COOKIE + "=; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=0";
 
-export { NashMemory };
+export { NashMemory, WukongSignalingRoom };
 
 export default {
   async fetch(request, env) {
