@@ -23,12 +23,23 @@ test("advancement requires evidence and completed predecessors", () => {
   assert.equal(canAdvanceMission([{ status: "in_progress" }, { status: "verified" }], 1, true), false);
 });
 
-test("empty and metadata-only nested outputs are not mission evidence", () => {
+test("empty, metadata-only and failed outputs are not mission evidence", () => {
   for (const value of [
-    null, undefined, "", "  ", [], {}, { error: "failed" },
+    null, undefined, "", "  ", "failed", "blocked", "pending", [], {}, { error: "failed" },
+    { status: "failed", result: { id: "partial-1" } },
+    { state: "error", output: "partial" },
+    { completed: false, result: { id: "partial-2" } },
+    { ok: false, result: "partial" },
+    { success: false, data: "partial" },
     { result: null }, { assets: [] }, { result: { items: [] } },
     [{ id: "" }], { result: { message: "  " } },
+    { status: "completed" }, { state: "success" },
   ]) assert.equal(hasMissionEvidence(value), false);
+});
+
+test("successful mission status counts only when it includes substantive output", () => {
+  assert.equal(hasMissionEvidence({ status: "completed", result: { id: "run-1" } }), true);
+  assert.equal(hasMissionEvidence({ state: "success", data: "artifact-1" }), true);
 });
 
 test("meaningful nested outputs count as mission evidence", () => {
