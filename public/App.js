@@ -2344,7 +2344,30 @@ document.addEventListener("DOMContentLoaded", () => {
     document.body.classList.remove("nash-native-game-active");
     resetNashTouchBridge();
   }
-  function selectNashGame(gameId) {
+  async function checkViceCityBrowser() {
+    const problems = [];
+    if (!window.isSecureContext) problems.push("abra em HTTPS");
+    if (typeof WebAssembly === "undefined") problems.push("WebAssembly indisponível");
+    if (!navigator.storage?.getDirectory) problems.push("OPFS indisponível neste navegador");
+    if (!("serviceWorker" in navigator)) problems.push("Service Worker indisponível");
+    let storageNote = "";
+    try {
+      const estimate = await navigator.storage.estimate();
+      const free = Math.max(0, (estimate.quota || 0) - (estimate.usage || 0));
+      if (estimate.quota && free < 800 * 1024 * 1024) {
+        storageNote = " Pouco espaço livre no navegador; a importação de 668 MB pode falhar.";
+      }
+    } catch {
+      storageNote = " Não foi possível medir o espaço disponível do navegador.";
+    }
+    if (problems.length) {
+      return "Pré-verificação: " + problems.join("; ") + "." + storageNote;
+    }
+    return "Pré-verificação básica OK." + storageNote +
+      " O port declara foco em navegadores desktop; Android/iPhone ainda precisam de teste real.";
+  }
+
+  async function selectNashGame(gameId) {
     const game = nashGames[gameId];
     if (!game || !gameFrame) return;
     activeNashGame = { id: gameId, ...game };
@@ -2361,7 +2384,7 @@ document.addEventListener("DOMContentLoaded", () => {
     if (gameId === "vice-city") {
       // This port relies on its own origin for OPFS and Service Worker storage.
       // Do not embed it cross-origin: launch its native browser runtime instead.
-      if (gameStatus) gameStatus.textContent = "Runtime externo selecionado. Abra o jogo na própria página para melhor compatibilidade e menor consumo de memória no NASH.";
+      if (gameStatus) gameStatus.textContent = "Verificando suporte do navegador…";
       if (gameEmpty) {
         gameEmpty.hidden = false;
         const title = gameEmpty.querySelector("strong");
@@ -2373,6 +2396,8 @@ document.addEventListener("DOMContentLoaded", () => {
       gameFrame.hidden = true;
       if (touchStatus) touchStatus.textContent = "USE OS CONTROLES NATIVOS DO JOGO";
       if (gameFullscreen) gameFullscreen.disabled = true;
+      const diagnostic = await checkViceCityBrowser();
+      if (activeNashGame?.id === "vice-city" && gameStatus) gameStatus.textContent = diagnostic + " Abra o runtime externo para importar seus arquivos legítimos.";
     } else {
       if (gameStatus) gameStatus.textContent = game.note + " Tentando carregar dentro do NASH; se a página impedir incorporação, abra em nova aba.";
       if (gameEmpty) gameEmpty.hidden = true;
