@@ -3,6 +3,11 @@ import { validateToolRequest } from "./tool-runtime.js";
 export const MAX_AGENT_TOOL_STEPS = 3;
 export const MAX_AGENT_TOOL_RESULT_CHARS = 5000;
 
+export function getAgentExecutionStatus(steps) {
+  if (!Array.isArray(steps) || steps.length === 0) return "completed";
+  return steps.every(step => step?.status === "completed") ? "completed" : "incomplete";
+}
+
 export const AUTONOMOUS_TOOL_ALLOWLIST = new Set([
   "core.plan",
   "singularity.plan",
