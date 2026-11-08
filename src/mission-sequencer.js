@@ -16,7 +16,7 @@ export const NASH_CONTINUOUS_EXECUTION_POLICY = [
 
 const NON_SUCCESS_STATES = new Set([
   "failed", "failure", "blocked", "error", "cancelled", "canceled",
-  "rejected", "pending", "queued", "running", "retrying", "not_started", "in_progress",
+  "rejected", "pending", "queued", "running", "retrying", "not_started", "in_progress", "incomplete", "unknown",
 ]);
 
 export function hasMissionEvidence(value) {
@@ -29,11 +29,11 @@ export function hasMissionEvidence(value) {
   if (typeof value === "boolean") return true;
   if (Array.isArray(value)) return value.some(hasMissionEvidence);
   if (typeof value === "object") {
-    if (value.error || value.completed === false || value.ok === false || value.success === false) return false;
+    if (value.error || value.completed === false || value.ok === false || value.success === false || value.verified === false) return false;
     const state = typeof value.status === "string" ? value.status : value.state;
     if (typeof state === "string" && NON_SUCCESS_STATES.has(state.trim().toLowerCase())) return false;
     return Object.entries(value).some(([key, entry]) =>
-      !["error", "status", "state", "completed", "ok", "success"].includes(key) && hasMissionEvidence(entry)
+      !["error", "status", "state", "completed", "ok", "success", "verified"].includes(key) && hasMissionEvidence(entry)
     );
   }
   return false;
