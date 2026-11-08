@@ -74,12 +74,13 @@ export class WukongSignalingRoom {
 
   async readJson(request, maxBytes = 16384) {
     const body = await this.readBody(request, maxBytes);
-    if (body.error) return { error: body.error };
-    try { return JSON.parse(body.text); } catch { return { error: "invalid_json" }; }
+    if (body.error) return { _readError: body.error };
+    try { return JSON.parse(body.text); } catch { return { _readError: "invalid_json" }; }
   }
 
   async initialize(request) {
     const body = await this.readJson(request, 2048);
+    if (body?._readError) return json({ error: body._readError }, body._readError === "payload_too_large" ? 413 : 400);
     if (!isRecord(body) || Object.keys(body).sort().join(",") !== "browserToken,expiresAt,pairingCode,sessionId") ||
         !/^[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i.test(body.sessionId) ||
         typeof body.browserToken !== "string" || body.browserToken.length < 32 || body.browserToken.length > 128 ||
@@ -127,6 +128,7 @@ export class WukongSignalingRoom {
 
   async pair(request) {
     const body = await this.readJson(request, 1024);
+    if (body?._readError) return json({ error: body._readError }, body._readError === "payload_too_large" ? 413 : 400);
     if (!isRecord(body) || Object.keys(body).sort().join(",") !== "companionToken,pairingCode" ||
         typeof body.pairingCode !== "string" || body.pairingCode.length < 32 || body.pairingCode.length > 128 ||
         typeof body.companionToken !== "string" || body.companionToken.length < 32 || body.companionToken.length > 128) {
