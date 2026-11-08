@@ -46,7 +46,7 @@ test("Game Hub has responsive touch controls and cache-busted assets", () => {
   assert.match(css, /touch-action:none/);
   assert.match(html, /App\.js\?v=nash-game-hub-1/);
   assert.match(html, /style\.css\?v=nash-game-hub-1/);
-  assert.match(serviceWorker, /nash-shell-v40/);
+  assert.match(serviceWorker, /nash-shell-v41/);
   assert.match(serviceWorker, /App\.js\?v=nash-game-hub-1/);
 });
 
@@ -58,4 +58,12 @@ test("Vice City native runtime guidance preserves origin-owned storage and contr
   assert.match(runtimeAdapter, /OPFS, Service Worker e controles touch/);
   assert.match(runtimeAdapter, /touchButtons\.forEach\(button => \{ button\.disabled = true; \}\)/);
   assert.doesNotMatch(runtimeAdapter, /postMessage|dispatchEvent|KeyboardEvent/);
+});
+
+test("Vice City uses its own origin instead of a cross-origin iframe", () => {
+  assert.match(app, /gameId === "vice-city"/);
+  assert.match(app, /Abra o runtime na própria página/);
+  assert.match(app, /gameFrame\.src = "about:blank"/);
+  assert.match(app, /activeNashGame\.id === "vice-city"/);
+  assert.match(app, /USE OS CONTROLES NATIVOS DO JOGO/);
 });
