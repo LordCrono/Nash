@@ -173,3 +173,65 @@ test("alarm finalizes a saved result_ready checkpoint without invoking an infere
   assert.equal(notifications.items[0].jobId, id);
   assert.equal(notifications.items[0].type, "task_completed");
 });
+
+
+test("alarm fences a slow worker after a newer lease owner completes", async () => {
+  const storage = durableStorageHarness();
+  const id = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
+  const now = Date.now();
+  await storage.put("nash:durable-jobs:v1", {
+    version: 1,
+    updatedAt: new Date(now).toISOString(),
+    jobs: [{
+      id, title: "Concurrent lease", input: "Run two overlapping workers",
+      status: "queued", attempts: 0, executionId: null, leaseUntil: null,
+      checkpoint: null, createdAt: new Date(now).toISOString(), updatedAt: new Date(now).toISOString(),
+    }],
+  });
+  storage.setAlarm = async () => {};
+
+  let releaseOldWorker;
+  let oldWorkerStarted;
+  const started = new Promise(resolve => { oldWorkerStarted = resolve; });
+  const oldWorkerGate = new Promise(resolve => { releaseOldWorker = resolve; });
+  let calls = 0;
+  const instance = new NashMemory({ storage }, {}, {
+    runBackgroundAgentJob: async ({ onStep }) => {
+      calls += 1;
+      if (calls === 1) {
+        oldWorkerStarted();
+        await oldWorkerGate;
+        await onStep({ stage: "tool_finished", toolId: "old-worker", status: "completed", result: "old" });
+        return { answer: "resultado antigo", steps: [] };
+      }
+      return { answer: "resultado novo", steps: [{ toolId: "new-worker", status: "completed" }] };
+    },
+  });
+
+  const oldAlarm = instance.alarm();
+  await started;
+  await storage.transaction(async transaction => {
+    const record = await transaction.get("nash:durable-jobs:v1");
+    const jobs = record.jobs.map(item => item.id === id ? { ...item, leaseUntil: Date.now() - 1 } : item);
+    await transaction.put("nash:durable-jobs:v1", { ...record, jobs, version: record.version + 1 });
+  });
+
+  await instance.alarm();
+  let record = await storage.get("nash:durable-jobs:v1");
+  let current = record.jobs.find(item => item.id === id);
+  assert.equal(current.status, "completed");
+  assert.equal(current.result, "resultado novo");
+  assert.equal(current.checkpoint.stage, "completed");
+
+  releaseOldWorker();
+  await oldAlarm;
+  record = await storage.get("nash:durable-jobs:v1");
+  current = record.jobs.find(item => item.id === id);
+  assert.equal(current.status, "completed");
+  assert.equal(current.result, "resultado novo");
+  assert.equal(current.checkpoint.stage, "completed");
+  const notifications = await storage.get("nash:notifications:v1");
+  assert.equal(notifications.items.filter(item => item.jobId === id).length, 1);
+  assert.equal(notifications.items[0].message, "resultado novo");
+  assert.equal(calls, 2);
+});
