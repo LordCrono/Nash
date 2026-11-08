@@ -28,7 +28,7 @@ function containsTruncatedCheckpoint(value, seen = new WeakSet()) {
   return Object.values(value).some(entry => containsTruncatedCheckpoint(entry, seen));
 }
 
-export function hasMissionEvidence(value) {
+export function hasMissionEvidence(value, seen = new WeakSet()) {
   if (value === null || value === undefined || containsTruncatedCheckpoint(value)) return false;
   if (typeof value === "string") {
     const normalized = value.trim().toLowerCase();
@@ -36,13 +36,15 @@ export function hasMissionEvidence(value) {
   }
   if (typeof value === "number") return Number.isFinite(value);
   if (typeof value === "boolean") return true;
-  if (Array.isArray(value)) return value.some(hasMissionEvidence);
   if (typeof value === "object") {
+    if (seen.has(value)) return false;
+    seen.add(value);
+    if (Array.isArray(value)) return value.some(entry => hasMissionEvidence(entry, seen));
     if (value.error || value.completed === false || value.ok === false || value.success === false || value.verified === false) return false;
     const state = typeof value.status === "string" ? value.status : value.state;
     if (typeof state === "string" && NON_SUCCESS_STATES.has(state.trim().toLowerCase())) return false;
     return Object.entries(value).some(([key, entry]) =>
-      !["error", "status", "state", "completed", "ok", "success", "verified"].includes(key) && hasMissionEvidence(entry)
+      !["error", "status", "state", "completed", "ok", "success", "verified"].includes(key) && hasMissionEvidence(entry, seen)
     );
   }
   return false;
