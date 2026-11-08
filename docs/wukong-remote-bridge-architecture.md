@@ -154,3 +154,20 @@ Foi criado `src/wukong-signaling.js` com validação estrita das mensagens de si
 - Campos extras, tipos não permitidos, JSON inválido e payloads fora do contrato são rejeitados.
 
 **Limite importante:** isso é apenas o contrato/validador e seus testes. Ainda não existe Durable Object de sinalização, pareamento por código, sala persistente, WebSocket, WebRTC conectado ou transporte de vídeo. O `wrangler.jsonc` atual declara somente o Durable Object `NASH_MEMORY`; não foi adicionada uma nova binding nem migration, evitando alterar configuração Cloudflare sem validar namespace/migration e impacto de deploy. Os controles continuam bloqueados.
+
+
+## Atualização — Durable Object de sala de sinalização (2026-11-08)
+
+Implementado em `src/wukong-signaling-room.js`, com cobertura em `tests/wukong-signaling-room.test.js`.
+
+- Inicialização de sala efêmera com UUID, token do navegador, código secreto de pareamento e expiração máxima de 30 minutos.
+- Código de pareamento de uso único; cinco tentativas inválidas bloqueiam novas tentativas.
+- O código e os tokens são armazenados como hashes SHA-256, não em texto puro.
+- O token do navegador e o token do Companion definem papéis distintos.
+- Mensagens são validadas pelo contrato de sinalização, com sequência crescente por remetente, fila limitada, descarte por expiração e entrega apenas ao outro par.
+- Atualizações críticas de pareamento, sequência e fila usam transações do armazenamento do Durable Object.
+- O navegador é o único papel autorizado a encerrar a sala.
+
+**Ainda não conectado ao Worker:** não foi alterado `wrangler.jsonc`, não foi criada binding/export/migration, e nenhuma rota pública chama essa classe. Isso é intencional: o arquivo atual não registra histórico de migrations para o Durable Object existente `NASH_MEMORY`; introduzir uma migration sem confirmar o estado Cloudflare poderia quebrar o deploy. A classe e os testes estão no branch, mas não são um serviço ativo.
+
+**Transporte atual:** a sala usa endpoints autenticados de envio/consulta (`/send` e `/poll`) como etapa de sinalização; não é streaming WebRTC, não transporta vídeo e não envia comandos ao jogo. A próxima etapa é verificar o histórico de migrations/namespace e, só então, ligar a classe ao Worker com uma migration compatível.
