@@ -6,6 +6,7 @@ const REPOSITORY_ID = "1444960242";
 const WORKFLOW_PATH = "LordCrono/Nash/.github/workflows/nash-evolve.yml@";
 const ALLOWED_DISPATCH_REFS = new Set([
   "refs/heads/feat/nash-multi-model-council",
+  "refs/heads/fix/nash-evolver-json-fallback-and-oidc-triggers",
   "refs/heads/main",
 ]);
 

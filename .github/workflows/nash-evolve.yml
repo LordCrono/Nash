@@ -1,8 +1,12 @@
 name: NASH Autonomous Evolution
-# Evolução supervisionada: a IA propõe; CI valida; uma pessoa revisa e decide.
-# Nenhuma execução faz merge ou deploy em produção.
+# The model proposes; the runner validates; a person reviews and decides.
+# No execution merges or deploys to production.
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - ".nash/evolution-mission.txt"
   workflow_dispatch:
     inputs:
       mission:
@@ -10,8 +14,9 @@ on:
         required: true
         type: string
       base_ref:
-        description: "Branch de desenvolvimento (deve ser a branch selecionada no dispatch)"
+        description: "Branch de desenvolvimento (vazio = branch atual no dispatch ou base autorizada padrão no push)"
         required: false
+        default: ""
         type: string
 
 permissions:
@@ -29,24 +34,53 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - name: Validate mission and base branch
+      - name: Check out mission source
+        if: github.event_name == 'push'
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          path: mission-source
+          persist-credentials: false
+
+      - name: Validate mission and authorized branch
+        id: validate
         env:
           MISSION: ${{ inputs.mission }}
-          BASE_REF: ${{ inputs.base_ref || github.ref_name }}
+          BASE_REF: ${{ inputs.base_ref }}
           DISPATCH_REF: ${{ github.ref_name }}
         run: |
           set -euo pipefail
+          if [ "$GITHUB_EVENT_NAME" = "push" ]; then
+            MISSION="$(cat mission-source/.nash/evolution-mission.txt)"
+          fi
           test -n "$MISSION"
           test "${#MISSION}" -le 500
-          if [ "$BASE_REF" != "$DISPATCH_REF" ]; then
-            echo "::error::base_ref must match the branch selected for workflow_dispatch."
+          printf 'NASH_MISSION=%s\n' "$MISSION" >> "$GITHUB_ENV"
+          if [ -z "$BASE_REF" ]; then
+            if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ] && [ "$DISPATCH_REF" != "main" ]; then
+              BASE_REF="$DISPATCH_REF"
+            else
+              BASE_REF="feat/nash-multi-model-council"
+            fi
+          fi
+          if [ "$BASE_REF" != "feat/nash-multi-model-council" ] && [ "$BASE_REF" != "fix/nash-evolver-json-fallback-and-oidc-triggers" ]; then
+            echo "::error::Only the authorized NASH development branches may receive evolution proposals."
             exit 1
           fi
+          if [ "$DISPATCH_REF" != "main" ] && [ "$DISPATCH_REF" != "feat/nash-multi-model-council" ] && [ "$DISPATCH_REF" != "fix/nash-evolver-json-fallback-and-oidc-triggers" ]; then
+            echo "::error::Dispatch is allowed only from main or an authorized NASH development branch."
+            exit 1
+          fi
+          if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ] && [ "$DISPATCH_REF" != "main" ] && [ "$BASE_REF" != "$DISPATCH_REF" ]; then
+            echo "::error::A development-branch dispatch must deploy the same branch that issued its OIDC identity."
+            exit 1
+          fi
+          echo "base_ref=$BASE_REF" >> "$GITHUB_OUTPUT"
 
       - name: Check out selected development branch
         uses: actions/checkout@v4
         with:
-          ref: ${{ inputs.base_ref || github.ref_name }}
+          ref: ${{ steps.validate.outputs.base_ref }}
           token: ${{ secrets.GITHUB_EVOLUTION_TOKEN || github.token }}
           persist-credentials: true
 
@@ -75,9 +109,37 @@ jobs:
           echo "NASH_EVOLUTION_WORKER_URL=$PREVIEW_URL" >> "$GITHUB_ENV"
           echo "NASH Preview endpoint discovered automatically: $PREVIEW_URL" >> "$GITHUB_STEP_SUMMARY"
 
+      - name: Verify Preview health and protected evolution route before requesting OIDC
+        run: |
+          node --input-type=module <<'NODE'
+          const rawBaseUrl = (process.env.NASH_EVOLUTION_WORKER_URL || "").trim();
+          const baseUrl = rawBaseUrl.endsWith("/") ? rawBaseUrl.slice(0, -1) : rawBaseUrl;
+          if (!baseUrl || new URL(baseUrl).protocol !== "https:" || !new URL(baseUrl).hostname.endsWith(".workers.dev")) {
+            throw new Error("The isolated NASH Preview URL is missing or outside workers.dev.");
+          }
+          const healthResponse = await fetch(baseUrl + "/api/health", { signal: AbortSignal.timeout(15000) });
+          const health = await healthResponse.json().catch(() => ({}));
+          if (!healthResponse.ok || health.status !== "online" || health.aiConfigured !== true) {
+            throw new Error("The deployed Preview health check failed: HTTP " + healthResponse.status +
+              " — " + JSON.stringify({ status: health.status, aiConfigured: health.aiConfigured }));
+          }
+          const probe = await fetch(baseUrl + "/api/internal/evolution/propose", {
+            method: "POST",
+            headers: { authorization: "Bearer invalid", "content-type": "application/json" },
+            body: "{}",
+            signal: AbortSignal.timeout(15000),
+          });
+          if (probe.status !== 403) {
+            throw new Error("The supervised evolution route was not found or did not reject an invalid identity (HTTP " + probe.status + ").");
+          }
+          console.log("Preview health is online; AI binding is present; evolution route exists and rejected an invalid OIDC identity (HTTP 403).");
+          console.log("Auth flags are reported for diagnostics only:", JSON.stringify({
+            authConfigured: health.authConfigured,
+            memoryConfigured: health.memoryConfigured,
+          }));
+          NODE
+
       - name: Ask NASH Worker to generate a bounded proposal
-        env:
-          NASH_MISSION: ${{ inputs.mission }}
         run: |
           set -euo pipefail
           node --input-type=module <<'NODE'
@@ -100,10 +162,7 @@ jobs:
           const identity = await identityResponse.json();
           if (typeof identity.value !== "string" || !identity.value) throw new Error("GitHub Actions returned no OIDC identity.");
 
-          const allowed = [
-            "public/style.css", "public/App.js", "public/index.html",
-            "README.md", "docs/ARQUITETURA.md", "docs/PLANO_DE_EVOLUCAO.md"
-          ];
+          const allowed = ["README.md", "docs/ARQUITETURA.md"];
           const files = [];
           let total = 0;
           for (const path of allowed) {
@@ -155,9 +214,9 @@ jobs:
             "", "## Motor", "- Provedor: " + (result.provider || "não informado"),
             "- Modelo: " + (result.model || "não informado"),
             "- Revisores: " + ((result.reviewers || []).join(", ") || "nenhum"),
-            "", "## Segurança", "- Proposta limitada à allowlist de interface/documentação.",
+            "", "## Segurança", "- Proposta limitada à documentação.",
             "- Nenhuma alteração de núcleo, autenticação, workflow, segredo ou deploy foi permitida.",
-            "- Testes ainda serão executados pelo GitHub Actions."
+            "- Testes serão executados antes da publicação da branch."
           ].join("\n");
           await fs.writeFile("/tmp/nash-evolution-summary.md", summary, "utf8");
           console.log("NASH generated a bounded proposal for " + proposal.files.length + " file(s).");
@@ -173,7 +232,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_EVOLUTION_TOKEN || github.token }}
           NASH_HAS_EVOLUTION_TOKEN: ${{ secrets.GITHUB_EVOLUTION_TOKEN != '' }}
-          BASE_REF: ${{ inputs.base_ref || github.ref_name }}
+          BASE_REF: ${{ steps.validate.outputs.base_ref }}
           RUN_ID: ${{ github.run_id }}
         run: |
           set -euo pipefail
@@ -181,17 +240,17 @@ jobs:
             echo "::error::NASH produced no repository changes."
             exit 1
           fi
-          BRANCH="nash/evolution-${RUN_ID}"
+          BRANCH="nash/evolution-$RUN_ID"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git switch -c "$BRANCH"
-          git add -- public/style.css public/App.js public/index.html README.md docs/ARQUITETURA.md docs/PLANO_DE_EVOLUCAO.md
+          git add -- README.md docs/ARQUITETURA.md
           git commit -m "NASH EVOLVER: supervised improvement"
           if ! git push origin "$BRANCH"; then
             if [ "$NASH_HAS_EVOLUTION_TOKEN" = "true" ]; then
-              echo "::error::GITHUB_EVOLUTION_TOKEN não conseguiu publicar a branch. Confira Contents: Read and write no escopo deste repositório."
+              echo "::error::GITHUB_EVOLUTION_TOKEN could not publish the branch; verify repository Contents: Read and write."
             else
-              echo "::error::A branch não pôde ser publicada. Verifique Contents: write no GITHUB_TOKEN ou configure GITHUB_EVOLUTION_TOKEN com Contents: Read and write."
+              echo "::error::Branch push failed. Check GITHUB_TOKEN Contents: write or configure GITHUB_EVOLUTION_TOKEN with repository-scoped Contents: Read and write."
             fi
             exit 1
           fi
@@ -200,16 +259,16 @@ jobs:
             echo
             cat /tmp/nash-evolution-summary.md
             echo
-            echo "## Resultado dos testes"
-            echo "- O PR só é criado após git diff --check e npm test concluírem com sucesso."
-            echo "- Alterações isoladas em branch própria; nenhum merge ou deploy foi realizado."
-            echo "- Revisão e aprovação humana continuam obrigatórias."
+            echo "## Resultados"
+            echo "- git diff --check e npm test passaram antes da publicação."
+            echo "- Branch isolada e PR draft; sem merge ou deploy de produção."
+            echo "- Revisão humana obrigatória."
           } > /tmp/nash-pr-body.md
           if ! gh pr create --draft --base "$BASE_REF" --head "$BRANCH" --title "[NASH EVOLVER] Supervised improvement" --body-file /tmp/nash-pr-body.md; then
             if [ "$NASH_HAS_EVOLUTION_TOKEN" = "true" ]; then
-              echo "::error::O token dedicado não conseguiu criar o PR. Ele precisa de Pull requests: Read and write e Contents: Read and write neste repositório."
+              echo "::error::GITHUB_EVOLUTION_TOKEN could not create the PR; verify repository-scoped Pull requests: Read and write."
             else
-              echo "::error::O GITHUB_TOKEN foi bloqueado pela configuração do repositório. Ação mínima: habilitar Settings > Actions > General > Workflow permissions > Allow GitHub Actions to create and approve pull requests, ou configurar o secret GITHUB_EVOLUTION_TOKEN com permissões de repositório Contents: Read and write e Pull requests: Read and write."
+              echo "::error::The repository blocks PR creation with GITHUB_TOKEN. Enable Settings > Actions > General > Workflow permissions > Allow GitHub Actions to create and approve pull requests, or configure a least-privilege repository-scoped GITHUB_EVOLUTION_TOKEN."
             fi
             exit 1
           fi

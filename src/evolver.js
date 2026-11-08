@@ -319,22 +319,24 @@ async function requestEvolutionProvider(provider, env, system, input, maxTokens)
   return { answer, model };
 }
 
-const EVOLUTION_JSON_MODEL = "@cf/google/gemma-4-26b-a4b-it";
+const EVOLUTION_JSON_MODEL = "@cf/meta/llama-3.3-70b-instruct-fp8-fast";
 
 async function generateStructuredWorkersProposal(env, goal, snapshot, system, maxTokens = 4500) {
-  if (!env.AI || typeof env.AI.run !== "function") throw new Error("Workers AI não está configurado para gerar uma proposta.");
+  if (!env.AI || typeof env.AI.run !== "function") {
+    throw new Error("Workers AI não está configurado para gerar JSON estruturado.");
+  }
+  // This model + response_format path was exercised successfully by the supervised
+  // evolution run before the newer Gemma adapter began returning HTTP 502.
   const result = await env.AI.run(EVOLUTION_JSON_MODEL, {
     messages: [
-      { role: "system", content: system + "\nA resposta deve ser somente JSON válido, sem bloco Markdown, com as chaves title, summary e files." },
+      { role: "system", content: system },
       { role: "user", content: "Missão: " + goal + "\n\nSnapshot do repositório:\n\n" + snapshot },
     ],
-    max_completion_tokens: maxTokens,
+    max_tokens: maxTokens,
     temperature: 0.1,
-    chat_template_kwargs: { enable_thinking: false },
-  }, { rejectIfBusy: true });
-  const response = extractWorkersAiText(result);
-  if (!response) throw new Error("Workers AI não retornou texto para a proposta.");
-  return { response, provider: "cloudflare-workers-ai-json", model: EVOLUTION_JSON_MODEL, reviewers: [] };
+    response_format: { type: "json_object" },
+  });
+  return { ...result, provider: "cloudflare-workers-ai-json", model: EVOLUTION_JSON_MODEL, reviewers: [] };
 }
 
 function parseProposalPayload(value) {
