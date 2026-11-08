@@ -195,3 +195,17 @@ A inicialização exige sessão NASH válida, POST, mesma origem e correspondên
 Foi adicionado `tests/wukong-worker-config.test.js` para conferir exportação, binding em Preview/produção, preservação de `NASH_MEMORY` e os controles de autenticação/roteamento.
 
 **Estado de validação:** código e configuração registrados na branch; ainda sem evidência de deploy Preview, provisionamento real do namespace, execução dos novos testes ou pareamento entre dispositivos. Nenhum deploy de produção ou merge foi realizado.
+
+
+## Atualização — integração local de pareamento e relay (2026-11-08)
+
+O Companion agora recebe `POST /pair` com UUID e código de uso único, gera o token de papel Companion localmente e o mantém apenas em memória. O token não é devolvido ao navegador nem persistido. A origem do navegador e a origem HTTPS do Worker são configuradas separadamente.
+
+Foram adicionados:
+- `GET /session`: estado resumido do pareamento, sem segredos.
+- `GET /messages`: polling da fila de sinalização como papel Companion.
+- `POST /signal`: envio de mensagens como papel Companion.
+- A interface NASH cria a sala com autenticação de sessão e tenta parear o Companion local no mesmo dispositivo.
+- Após parear, a interface executa um teste de ida e volta com candidatos ICE fictícios, confirmando a fila e autenticação de ambos os papéis.
+
+**Limites:** este checkpoint cobre somente sinalização via polling para teste no mesmo dispositivo. Não há WebRTC PeerConnection, SDP, ICE gathering real, streaming, captura de tela, input de jogo nem transporte celular-PC. O botão não habilita controles. O teste depende de Preview com o Durable Object provisionado e Companion executando no mesmo PC.
