@@ -40,3 +40,30 @@ test("rejects worker errors and invalid JSON responses", async () => {
   await assert.rejects(pairWithNash({ ...base, fetchImpl: async () => Response.json({ error: "already_paired" }, { status: 409 }) }), /already_paired/);
   await assert.rejects(pairWithNash({ ...base, fetchImpl: async () => new Response("not-json", { status: 200 }) }), /invalid_worker_response/);
 });
+
+
+test("Companion polling and sending use bearer auth, HTTPS, and the paired session", async () => {
+  const session = {
+    workerOrigin: "https://nash.example",
+    sessionId,
+    companionToken: "c".repeat(43),
+  };
+  let pollRequest, sendRequest;
+  const { pollNashSignals, sendNashSignal } = await import("../companion/wukong-local/signaling-client.mjs");
+  const messages = [{ protocol: "nash-wukong-signal-v1", sessionId, from: "browser", sequence: 1 }];
+  const fetchImpl = async (url, options) => {
+    if (String(url).endsWith("/poll")) {
+      pollRequest = { url: String(url), options };
+      return Response.json({ messages });
+    }
+    sendRequest = { url: String(url), options };
+    return Response.json({ ok: true, sequence: 1 }, { status: 202 });
+  };
+  assert.deepEqual(await pollNashSignals(session, fetchImpl), messages);
+  assert.deepEqual(await sendNashSignal(session, messages[0], fetchImpl), { ok: true, sequence: 1 });
+  assert.equal(pollRequest.url, `https://nash.example/api/wukong/signaling/${sessionId}/poll`);
+  assert.equal(pollRequest.options.headers.authorization, "Bearer " + session.companionToken);
+  assert.equal(sendRequest.url, `https://nash.example/api/wukong/signaling/${sessionId}/send`);
+  assert.equal(sendRequest.options.headers.authorization, "Bearer " + session.companionToken);
+  assert.equal(JSON.parse(sendRequest.options.body).sessionId, sessionId);
+});
