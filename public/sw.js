@@ -1,8 +1,8 @@
-const CACHE_NAME = "nash-shell-v42";
+const CACHE_NAME = "nash-shell-v43";
 const APP_SHELL = [
   "/",
   "/index.html",
-  "/style.css?v=nash-game-hub-1",
+  "/style.css?v=nash-game-hub-2",
   "/neon-auth.js?v=nash-neon-auth-1",
   "/App.js?v=nash-game-hub-1",
   "/manifest.webmanifest",
