@@ -110,6 +110,10 @@ export function createCompanionServer(options = {}) {
         json(response, 409, { error: "companion_already_paired" }, headers || {});
         return;
       }
+      if (!(request.headers["content-type"] || "").toLowerCase().includes("application/json")) {
+        json(response, 415, { error: "content_type_must_be_json" }, headers || {});
+        return;
+      }
       const body = await readJson(request);
       if (body.error) {
         json(response, body.error === "payload_too_large" ? 413 : 400, { error: body.error }, headers || {});
