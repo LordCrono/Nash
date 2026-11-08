@@ -134,9 +134,12 @@ export async function runAgentToolLoop({ messages, systemPrompt, generate, execu
     throw new TypeError("Configuração inválida do ciclo de ferramentas.");
   }
   const limit = Number.isInteger(maxSteps) ? Math.max(0, Math.min(MAX_AGENT_TOOL_STEPS, maxSteps)) : MAX_AGENT_TOOL_STEPS;
-  const allowedTools = availableTools instanceof Set
-    ? new Set([...AUTONOMOUS_TOOL_ALLOWLIST].filter(id => availableTools.has(id)))
-    : AUTONOMOUS_TOOL_ALLOWLIST;
+  const requestedToolIds = availableTools instanceof Set
+    ? [...availableTools]
+    : Array.isArray(availableTools)
+      ? availableTools.map(tool => typeof tool === "string" ? tool : tool?.id).filter(id => typeof id === "string")
+      : [...AUTONOMOUS_TOOL_ALLOWLIST];
+  const allowedTools = new Set([...AUTONOMOUS_TOOL_ALLOWLIST].filter(id => requestedToolIds.includes(id)));
   const transcript = messages.map(item => ({ role: item.role, content: item.content }));
   const executed = [];
   const toolInstructions = [
