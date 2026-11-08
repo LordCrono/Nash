@@ -1336,7 +1336,7 @@ body.nash-native-game-active #nash-game-hub .nash-touch-panel { display:none !im
 body.nash-native-game-active #wukong-control { margin-top:12px; }
 body.nash-native-game-active #wukong-control .wukong-heading { margin-bottom:8px; }
 body.nash-native-game-active #wukong-control .wukong-heading h2 { font-size:1.2rem; }
-body.nash-native-game-active #nash-game-hub-heading { display:none; }
+body.nash-native-game-active .nash-game-hub-heading { display:none; }
 body.nash-native-game-active .nash-game-hub { padding:10px; margin:8px 0; }
 body.nash-native-game-active .nash-game-library { margin:8px 0; }
 body.nash-native-game-active .nash-game-player { padding:8px; }
