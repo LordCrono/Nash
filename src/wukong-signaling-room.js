@@ -74,6 +74,7 @@ export class WukongSignalingRoom {
       await transaction.put(QUEUE_KEY, []);
       return true;
     });
+    if (initialized) await this.ctx.storage.setAlarm(body.expiresAt);
     return initialized ? json({ ok: true, expiresAt: body.expiresAt }, 201)
       : json({ error: "already_initialized" }, 409);
   }
@@ -192,6 +193,11 @@ export class WukongSignalingRoom {
       await transaction.put(SESSION_KEY, session);
       await transaction.put(QUEUE_KEY, []);
     });
+    await this.ctx.storage.deleteAlarm();
     return json({ ok: true, closed: true });
+  }
+
+  async alarm() {
+    await this.ctx.storage.deleteAll();
   }
 }
