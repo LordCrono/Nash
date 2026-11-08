@@ -156,3 +156,6 @@ Foi criado um contrato `nash-game-bridge-v1`. Um jogo só ativa os botões de to
 - O layout agora usa cartões compactos, superfícies simples, menos efeitos e controles touch genéricos ocultos para Vice City. Os controles nativos do port são a rota atual.
 - Limite importante: isso otimiza o shell do NASH, não reduz o tamanho do pacote WASM nem os requisitos de memória do próprio GTA. A otimização do motor/pacote exige auditar e possivelmente compilar o projeto externo; ainda não foi feita.
 - O runtime externo não foi corrigido por esta alteração e o novo fluxo ainda não foi publicado nem testado em dispositivo real. É necessário capturar a mensagem exata de erro para diagnosticar falhas de importação, WebAssembly, memória ou armazenamento.
+
+- Antes de abrir Vice City, o NASH verifica HTTPS, WebAssembly, OPFS, Service Worker e estima o espaço livre do navegador; o resultado aparece no status do Game Hub. Isso detecta pré-requisitos ausentes, mas não prova que o motor iniciou.
+- Ao selecionar Vice City, o painel recolhe os módulos Wukong que não se aplicam àquele runtime e renomeia o cabeçalho para NASH GAME HUB. Ao fechar a seleção, o painel Wukong original é restaurado.
