@@ -37,7 +37,11 @@ test("touch input stays disabled until a trusted game adapter handshakes", () =>
 });
 
 test("game frame has restricted browser permissions and a new-tab fallback", () => {
-  assert.match(html, /allow="autoplay; fullscreen; gamepad"/);
+  assert.match(html, /sandbox="allow-scripts allow-same-origin allow-pointer-lock"/);
+  assert.match(html, /allow="autoplay; fullscreen; gamepad; pointer-lock"/);
+  assert.match(app, /EXTERNAL_GAME_SANDBOX/);
+  assert.match(app, /gameFrame\\.removeAttribute\\("sandbox"\\)/);
+  assert.match(app, /gameFrame\\.setAttribute\\("sandbox", EXTERNAL_GAME_SANDBOX\\)/);
   assert.match(html, /rel="noopener noreferrer"/);
   assert.match(app, /gameOpen\.href = game\.url/);
 });
