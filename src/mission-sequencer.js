@@ -15,7 +15,7 @@ export const NASH_CONTINUOUS_EXECUTION_POLICY = [
 ].join("\n");
 
 export function hasMissionEvidence(value) {
-  if (value === null || value === undefined) return false;
+  if (value === null || value === undefined || value?.__nashCheckpointTruncated === true) return false;
   if (typeof value === "string") return value.trim().length > 0;
   if (typeof value === "number") return Number.isFinite(value);
   if (typeof value === "boolean") return true;
