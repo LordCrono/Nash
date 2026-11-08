@@ -171,3 +171,8 @@ Implementado em `src/wukong-signaling-room.js`, com cobertura em `tests/wukong-s
 **Ainda não conectado ao Worker:** não foi alterado `wrangler.jsonc`, não foi criada binding/export/migration, e nenhuma rota pública chama essa classe. Isso é intencional: o arquivo atual não registra histórico de migrations para o Durable Object existente `NASH_MEMORY`; introduzir uma migration sem confirmar o estado Cloudflare poderia quebrar o deploy. A classe e os testes estão no branch, mas não são um serviço ativo.
 
 **Transporte atual:** a sala usa endpoints autenticados de envio/consulta (`/send` e `/poll`) como etapa de sinalização; não é streaming WebRTC, não transporta vídeo e não envia comandos ao jogo. A próxima etapa é verificar o histórico de migrations/namespace e, só então, ligar a classe ao Worker com uma migration compatível.
+
+
+### Segurança e expiração — complemento
+
+A sala agenda um Durable Object alarm para o vencimento e apaga o armazenamento efêmero ao expirar. O encerramento pelo navegador também limpa a fila e cancela o alarm. Os testes de sala incluem o caminho de limpeza automática.
