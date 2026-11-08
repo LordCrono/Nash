@@ -106,3 +106,24 @@ Cada etapa precisa de testes negativos e evidência de execução real. Build ve
 ## Estado atual
 
 O Companion existente é apenas health-check local em `127.0.0.1:43127`. Ele não faz pareamento, WebRTC, captura ou input. O painel NASH continua fail-closed. Esta especificação define o próximo desenho, não afirma que o jogo já pode ser jogado pelo celular.
+
+
+## Atualização — protocolo de controle manual (2026-11-08)
+
+Foi adicionado um validador independente em `src/wukong-protocol.js` e testes em `tests/wukong-protocol.test.js`.
+
+O contrato atual:
+- Aceita somente oito ações enumeradas de movimento/combate; não aceita comandos arbitrários.
+- Vincula cada mensagem a um identificador de sessão.
+- Exige sequência monotônica para rejeitar duplicatas/replay.
+- Rejeita timestamps vencidos ou excessivamente futuros.
+- Limita payload a 1 KiB e duração por ação (movimento até 500 ms; ações pontuais até 180 ms).
+- Exige fase explícita `down/up`; liberações de movimento têm duração zero.
+- Rejeita campos adicionais, JSON inválido e ações não reconhecidas.
+
+### Evidência de teste
+- A suíte específica do protocolo foi executada isoladamente em Node.js no ambiente de trabalho: **6 testes passaram, 0 falharam**.
+- Os workflows GitHub Actions para o commit `8ff2e89` terminaram em falha com `steps=[]`; nenhum comando de CI foi executado. Isso não confirma nem reprova o restante da suíte do repositório.
+- O validador ainda não está conectado a um transporte WebRTC nem ao Companion; portanto, não envia inputs e não habilita os controles.
+
+Próximo marco: implementar sinalização/pareamento efêmero e testar WebRTC entre dois clientes de demonstração, sem captura de tela ou integração com o jogo.
