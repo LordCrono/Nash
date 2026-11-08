@@ -54,3 +54,22 @@ O módulo `signaling-client.mjs` implementa `pairWithNash({ workerOrigin, sessio
 O módulo ainda não está ligado ao servidor HTTP local nem implementa polling, WebRTC, vídeo ou entrada de jogo. Teste isolado previsto: `node --test tests/wukong-companion-signaling.test.js`.
 
 **CI do checkpoint atual:** GitHub Actions criou os jobs, mas a API retorna `steps: null` e o download dos logs falha com `BlobNotFound` (404). Não há evidência de que o runner tenha iniciado; portanto, os testes permanecem não verificados.
+
+
+## Pareamento local com o Worker
+
+Além do health-check, o Companion agora possui:
+- `POST /pair`: recebe apenas `sessionId` e `pairingCode`, exige o Origin exato de `NASH_ALLOWED_ORIGIN` e encaminha o pareamento ao Worker por HTTPS.
+- `GET /session`: informa apenas se existe sessão pareada, o UUID e a expiração.
+- O token secreto do Companion é gerado localmente e mantido somente em memória do processo; nunca é devolvido ao navegador, gravado em arquivo ou incluído na URL.
+- O Companion aceita apenas uma sessão por processo. Reiniciar o processo elimina o token em memória; a sala remota expira em até 30 minutos.
+
+Configure as duas origens sem caminho ou barra final:
+
+```powershell
+$env:NASH_ALLOWED_ORIGIN = "https://ORIGEM-EXATA-DO-NASH"
+$env:NASH_WORKER_ORIGIN = "https://ORIGEM-HTTPS-DO-WORKER"
+node companion/wukong-local/server.mjs
+```
+
+O endpoint local de pareamento exige POST JSON com Origin autorizado. Isso ainda é um teste de pareamento no mesmo dispositivo. O fluxo ainda não tem polling, WebRTC, vídeo ou entrada de jogo e não permite parear o celular com um PC separado.
