@@ -153,7 +153,7 @@ Foi criado `src/wukong-signaling.js` com validação estrita das mensagens de si
 - Validação de timestamps, expiração, tamanho máximo de 16 KiB, SDP máximo de 12 KiB e candidato máximo de 2 KiB.
 - Campos extras, tipos não permitidos, JSON inválido e payloads fora do contrato são rejeitados.
 
-**Limite importante:** isso é apenas o contrato/validador e seus testes. Ainda não existe Durable Object de sinalização, pareamento por código, sala persistente, WebSocket, WebRTC conectado ou transporte de vídeo. O `wrangler.jsonc` atual declara somente o Durable Object `NASH_MEMORY`; não foi adicionada uma nova binding nem migration, evitando alterar configuração Cloudflare sem validar namespace/migration e impacto de deploy. Os controles continuam bloqueados.
+**Limite importante:** isso é apenas o contrato/validador e seus testes. Ainda não existe Durable Object de sinalização, pareamento por código, sala persistente, WebSocket, WebRTC conectado ou transporte de vídeo. Naquele checkpoint, o `wrangler.jsonc` declarava somente `NASH_MEMORY`. Esse estado foi superado pela atualização posterior de registro e proxy descrita ao final deste documento. A classe ainda depende de provisionamento e validação em Preview; os controles continuam bloqueados.
 
 
 ## Atualização — Durable Object de sala de sinalização (2026-11-08)
