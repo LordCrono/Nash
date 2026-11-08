@@ -111,6 +111,19 @@ test("health reports legacy authentication configured when the rate limiter is c
   assert.equal(r.status, 200);
   assert.deepEqual(await r.json(), { status: "online", aiConfigured: false, authConfigured: true, authRateLimiterConfigured: true, neonAuthEndpointConfigured: true, legacyAuthConfigured: true, memoryConfigured: false });
 });
+test("protected arsenal stays unavailable when authentication dependencies are incomplete", async () => {
+  const cases = [
+    ["legacy session secret without a rate limiter", { NASH_SESSION_SECRET: sessionSecret }],
+    ["memory binding without a rate limiter", { NASH_MEMORY: { get() {} } }],
+    ["malformed rate limiter", { NASH_SESSION_SECRET: sessionSecret, LOGIN_RATE_LIMITER: {} }],
+  ];
+
+  for (const [name, incompleteEnv] of cases) {
+    const response = await worker.fetch(req("/api/arsenal"), incompleteEnv);
+    assert.equal(response.status, 503, name);
+  }
+});
+
 test("login refuses missing server secrets", async () => {
   const r = await worker.fetch(req("/api/login", { method: "POST", headers: { origin: "https://nash.example", "content-type": "application/json" }, body: JSON.stringify({ password }) }), {});
   assert.equal(r.status, 503);
