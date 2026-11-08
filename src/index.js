@@ -2,7 +2,7 @@ import { fetchAuthorizedNetwork, networkConfiguration } from "./network.js";
 import { buildToolRegistry } from "./tool-registry.js";
 import { buildNashArsenal } from "./arsenal.js";
 import { dispatchTool } from "./tool-runtime.js";
-import { runAgentToolLoop, AUTONOMOUS_TOOL_ALLOWLIST } from "./agent-orchestrator.js";
+import { runAgentToolLoop, getAgentExecutionStatus, AUTONOMOUS_TOOL_ALLOWLIST } from "./agent-orchestrator.js";
 import { buildNashCapabilityPrompt, getNashCapabilityCatalog } from "./capability-catalog.js";
 import { ASSET_LIMIT_BYTES, listAssets, normalizeAssetMime, readAssetBytes, normalizeAssetName, putAsset, readAsset, removeAsset } from "./assets.js";
 import { buildComfyTxt2ImgWorkflow, getComfyHistory, getComfyHiggsfieldStatus, getComfyOutput, normalizeComfyBase, submitComfyWorkflow } from "./comfyui.js";
@@ -2166,7 +2166,7 @@ export default {
           memory: memoryContext.status, conversationArchive,
           ...(result.sources ? { sources: result.sources } : {}),
           ...(result.steps?.length ? { toolExecutions: result.steps } : {}),
-          ...(commandMode ? { intent: commandIntent, status: "completed" } : {}),
+          ...(commandMode ? { intent: commandIntent, status: getAgentExecutionStatus(result.steps) } : {}),
         });
       }
       if (provider !== "cloudflare") {
@@ -2207,7 +2207,7 @@ export default {
           ? "O provedor atingiu sua cota ou limite de requisições. Nenhum fallback autorizado e disponível respondeu."
           : result.error, provider, status: result.status, fallbackAttempted: Boolean(fallbackReason) }, result.status);
         const conversationArchive = await archiveConversationTurn(env, messages.at(-1).content, result.answer);
-        return json({ reply: result.answer, model: result.model, provider: routedProvider, ...(routedProvider !== provider ? { fallback: { from: provider, reason: fallbackReason } } : {}), memory: memoryContext.status, conversationArchive, ...(result.sources ? { sources: result.sources } : {}), ...(result.steps?.length ? { toolExecutions: result.steps } : {}), ...(commandMode ? { intent: commandIntent, status: "completed" } : {}) });
+        return json({ reply: result.answer, model: result.model, provider: routedProvider, ...(routedProvider !== provider ? { fallback: { from: provider, reason: fallbackReason } } : {}), memory: memoryContext.status, conversationArchive, ...(result.sources ? { sources: result.sources } : {}), ...(result.steps?.length ? { toolExecutions: result.steps } : {}), ...(commandMode ? { intent: commandIntent, status: getAgentExecutionStatus(result.steps) } : {}) });
       }
       let result = null;
       let primaryFailure = null;
@@ -2221,7 +2221,7 @@ export default {
       const answer = typeof result?.answer === "string" ? result.answer.trim() : "";
       if (answer) {
         const conversationArchive = await archiveConversationTurn(env, messages.at(-1).content, answer);
-        return json({ reply: answer, model: result.model || MODEL, provider, memory: memoryContext.status, conversationArchive, ...(result.steps?.length ? { toolExecutions: result.steps } : {}), ...(commandMode ? { intent: commandIntent, status: "completed" } : {}) });
+        return json({ reply: answer, model: result.model || MODEL, provider, memory: memoryContext.status, conversationArchive, ...(result.steps?.length ? { toolExecutions: result.steps } : {}), ...(commandMode ? { intent: commandIntent, status: getAgentExecutionStatus(result.steps) } : {}) });
       }
       const failureText = String(result?.diagnostic || result?.error || primaryFailure?.message || "Workers AI returned no text");
       const dailyQuota = /daily free allocation|neurons.*allocation|quota.*exceeded|daily limit/i.test(failureText);
@@ -2246,7 +2246,7 @@ export default {
             memory: memoryContext.status, conversationArchive,
             ...(fallback.sources ? { sources: fallback.sources } : {}),
             ...(fallback.steps?.length ? { toolExecutions: fallback.steps } : {}),
-            ...(commandMode ? { intent: commandIntent, status: "completed" } : {}),
+            ...(commandMode ? { intent: commandIntent, status: getAgentExecutionStatus(fallback.steps) } : {}),
           });
         }
       }
