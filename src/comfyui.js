@@ -126,15 +126,19 @@ export async function getComfyHistory(env, promptId) {
   const item = data?.[promptId];
   if (!item || typeof item !== "object") return { promptId, state: "pending", outputs: [] };
   const statusString = typeof item.status?.status_str === "string" ? item.status.status_str.toLowerCase() : "";
-  if (statusString === "error") return { promptId, state: "failed", outputs: [], error: "ComfyUI workflow failed." };
+  if (["error", "failed"].includes(statusString)) {
+    return { promptId, state: "failed", outputs: [], error: "ComfyUI workflow failed." };
+  }
   const outputs = Object.values(item.outputs || {}).flatMap(output =>
     [...(output.images || []), ...(output.gifs || []), ...(output.videos || []), ...(output.audio || [])]
       .filter(file => file && typeof file.filename === "string" &&
         file.filename.length <= 240 && !file.filename.includes("/") && !file.filename.includes("\\") &&
         typeof file.type === "string" && ["output", "temp"].includes(file.type))
-      .map(file => ({ filename: file.filename, subfolder: typeof file.subfolder === "string" ? file.subfolder.slice(0, 240) : "", type: file.type, mediaKind: /\.(mp4|webm|mov)$/i.test(file.filename) ? "video" : /\.(mp3|wav|ogg|m4a)$/i.test(file.filename) ? "audio" : "image" }))
+      .map(file => ({ filename: file.filename, subfolder: typeof file.subfolder === "string" ? file.subfolder.slice(0, 240) : "", type: file.type, mediaKind: /\\.(mp4|webm|mov)$/i.test(file.filename) ? "video" : /\\.(mp3|wav|ogg|m4a)$/i.test(file.filename) ? "audio" : "image" }))
   ).slice(0, 30);
-  const state = outputs.length > 0 || item.status?.completed === true ? "completed" : "unknown";
+  const completed = item.status?.completed === true || ["success", "completed"].includes(statusString);
+  const running = ["pending", "queued", "running", "in_progress", "processing"].includes(statusString);
+  const state = completed ? "completed" : running || outputs.length > 0 ? "running" : "unknown";
   return { promptId, state, outputs };
 }
 
@@ -180,7 +184,7 @@ export async function getComfyOutput(env, file) {
       total += value.byteLength;
       if (total > 60000000) {
         await reader.cancel();
-        return { error: "Imagem acima do limite de 12 MB.", status: 502 };
+        return { error: "Mídia acima do limite de 60 MB.", status: 502 };
       }
       chunks.push(value);
     }
