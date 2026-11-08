@@ -29,11 +29,7 @@ export const AUTONOMOUS_TOOL_ALLOWLIST = new Set([
   "network.fetch",
   "comfyui.status",
   "video.status",
-  "library.list",
-  "library.read",
   "google.status",
-  "google.gmail.search",
-  "google.drive.search",
 ]);
 
 const isRecord = value => Boolean(value && typeof value === "object" && !Array.isArray(value));
@@ -138,7 +134,7 @@ export async function runAgentToolLoop({ messages, systemPrompt, generate, execu
     ? [...availableTools]
     : Array.isArray(availableTools)
       ? availableTools.map(tool => typeof tool === "string" ? tool : tool?.id).filter(id => typeof id === "string")
-      : [...AUTONOMOUS_TOOL_ALLOWLIST];
+      : [];
   const allowedTools = new Set([...AUTONOMOUS_TOOL_ALLOWLIST].filter(id => requestedToolIds.includes(id)));
   const transcript = messages.map(item => ({ role: item.role, content: item.content }));
   const executed = [];
