@@ -14,15 +14,27 @@ export const NASH_CONTINUOUS_EXECUTION_POLICY = [
   "10. Nunca alegue execução em segundo plano sem worker/fila persistente ativo."
 ].join("\n");
 
+const NON_SUCCESS_STATES = new Set([
+  "failed", "failure", "blocked", "error", "cancelled", "canceled",
+  "rejected", "pending", "queued", "running", "retrying", "not_started", "in_progress",
+]);
+
 export function hasMissionEvidence(value) {
   if (value === null || value === undefined) return false;
-  if (typeof value === "string") return value.trim().length > 0;
+  if (typeof value === "string") {
+    const normalized = value.trim().toLowerCase();
+    return normalized.length > 0 && !NON_SUCCESS_STATES.has(normalized);
+  }
   if (typeof value === "number") return Number.isFinite(value);
   if (typeof value === "boolean") return true;
   if (Array.isArray(value)) return value.some(hasMissionEvidence);
   if (typeof value === "object") {
-    if (value.error) return false;
-    return Object.entries(value).some(([key, entry]) => key !== "error" && hasMissionEvidence(entry));
+    if (value.error || value.completed === false || value.ok === false || value.success === false) return false;
+    const state = typeof value.status === "string" ? value.status : value.state;
+    if (typeof state === "string" && NON_SUCCESS_STATES.has(state.trim().toLowerCase())) return false;
+    return Object.entries(value).some(([key, entry]) =>
+      !["error", "status", "state", "completed", "ok", "success"].includes(key) && hasMissionEvidence(entry)
+    );
   }
   return false;
 }
