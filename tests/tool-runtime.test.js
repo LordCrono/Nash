@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { dispatchTool, normalizeToolResult, validateToolRequest, TOOL_CONTRACT_VERSION } from "../src/tool-runtime.js";
+import { dispatchTool, normalizeToolResult, validateToolRequest, TOOL_CONTRACT_VERSION, resolveMissionReferences } from "../src/tool-runtime.js";
 
 test("tool contracts reject malformed and oversized inputs", () => {
   assert.equal(validateToolRequest(null).valid, false);
@@ -676,4 +676,25 @@ test("mission.run advances when a completed executor returns structured evidence
   assert.equal(result.status, "completed");
   assert.equal(result.output.completed, true);
   assert.equal(result.output.steps[0].status, "completed");
+});
+
+
+test("mission references reject truncated checkpoint values at every referenced depth", () => {
+  const results = [{ runId: "run-1", status: "completed", output: { __nashCheckpointTruncated: true, partial: "artifact" } }];
+  assert.throws(
+    () => resolveMissionReferences({ source: { $ref: "steps.0.output" } }, results),
+    /truncado/,
+  );
+  assert.throws(
+    () => resolveMissionReferences({ source: { $ref: "steps.0.output.partial" } }, results),
+    /truncado/,
+  );
+});
+
+test("mission references continue to resolve complete checkpoint values", () => {
+  const results = [{ runId: "run-1", status: "completed", output: { artifactId: "asset-42" } }];
+  assert.deepEqual(
+    resolveMissionReferences({ asset: { $ref: "steps.0.output.artifactId" } }, results),
+    { asset: "asset-42" },
+  );
 });
