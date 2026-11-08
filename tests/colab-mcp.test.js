@@ -152,7 +152,7 @@ test("runtime creation and sessions require the confirmed paid-tier authorizatio
     variant: "VARIANT_GPU", accelerator: "T4", shape: "SHAPE_STANDARD",
   }, auth, { requestId: executionId, fetchImpl });
   await createColabSession(token, "runtimes/abc", "nash-job", auth, { fetchImpl });
-  await deleteColabSession(token, "runtimes/abc/sessions/nash-job", auth, { fetchImpl });
+  await deleteColabSession(token, "runtimes/abc/sessions/nash-job", { ...auth, ownedSession: true }, { fetchImpl });
   assert.deepEqual(calls.map(call => call.params.name), ["create_runtime", "create_session", "delete_session"]);
 });
 
@@ -183,9 +183,20 @@ test("Colab runtime deletion requires explicit user request or the official acti
   };
   await assert.rejects(deleteColabRuntime(token, "runtimes/abc", auth, { fetchImpl }), /solicitação explícita/);
   assert.equal(calls.length, 0);
-  await deleteColabRuntime(token, "runtimes/abc", { ...auth, userConfirmedRuntimeDeletion: true }, { fetchImpl });
+  await deleteColabRuntime(token, "runtimes/abc", { userConfirmedRuntimeDeletion: true }, { fetchImpl });
   assert.equal(calls[0].params.name, "delete_runtime");
   assert.deepEqual(calls[0].params.arguments, { name: "runtimes/abc" });
+  await deleteColabRuntime(token, "runtimes/abc", { runtimeLimitReached: true }, { fetchImpl });
+  assert.equal(calls[1].params.name, "delete_runtime");
+});
+
+test("Colab session cleanup requires an owned session or explicit deletion approval", async () => {
+  let calls = 0;
+  const fetchImpl = async () => { calls += 1; return { ok: true, text: async () => JSON.stringify({ result: { structuredContent: { closed: true } } }) }; };
+  await assert.rejects(deleteColabSession(token, "runtimes/abc/sessions/nash-job", auth, { requestId: "request-8", fetchImpl }), /sessão criada pelo NASH/);
+  assert.equal(calls, 0);
+  await deleteColabSession(token, "runtimes/abc/sessions/nash-job", { userConfirmedSessionDeletion: true }, { requestId: "request-9", fetchImpl });
+  assert.equal(calls, 1);
 });
 
 test("runtime proxy credentials are refreshed before expiry", () => {
