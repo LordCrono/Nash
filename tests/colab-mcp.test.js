@@ -7,6 +7,7 @@ import {
   callColabMcpTool,
   selectEligibleGpuSpec,
   validateColabExecutionAuthorization,
+  authorizeColabExecution,
   buildColabExecutionRequest,
   executeColabCode,
   createColabRuntime,
@@ -19,10 +20,14 @@ import {
 } from "../src/colab-mcp.js";
 
 const token = "a".repeat(40);
-const auth = validateColabExecutionAuthorization({
-  tier: "PRO",
+const auth = await authorizeColabExecution(token, {
   positiveComputeUnitsConfirmed: true,
   userConfirmed: true,
+}, {
+  fetchImpl: async () => ({
+    ok: true,
+    text: async () => JSON.stringify({ result: { structuredContent: { subscription: { name: "subscription", tier: "SUBSCRIPTION_TIER_PRO" } } } }),
+  }),
 });
 const executionId = "123e4567-e89b-42d3-a456-426614174000";
 
@@ -156,10 +161,38 @@ test("runtime creation and sessions require the confirmed paid-tier authorizatio
   assert.deepEqual(calls.map(call => call.params.name), ["create_runtime", "create_session", "delete_session"]);
 });
 
-test("Colab adapter refuses forged paid authorization without compute-unit and per-job confirmation", async () => {
+test("Colab adapter refuses forged paid authorization even when confirmation flags are copied", async () => {
   await assert.rejects(createColabRuntime(token, {
     variant: "VARIANT_GPU", accelerator: "T4", shape: "SHAPE_STANDARD",
-  }, { allowed: true, tier: "PRO" }, { fetchImpl: async () => { throw new Error("must not call"); } }), /unidades de computação positivas/);
+  }, { allowed: true, tier: "PRO", positiveComputeUnitsConfirmed: true, userConfirmed: true, subscriptionVerified: true }, { fetchImpl: async () => { throw new Error("must not call"); } }), /assinatura verificada pelo MCP/);
+});
+
+test("Colab execution authorization fetches the official subscription tier", async () => {
+  let payload;
+  const checked = await authorizeColabExecution(token, {
+    positiveComputeUnitsConfirmed: true,
+    userConfirmed: true,
+  }, {
+    requestId: "request-auth",
+    fetchImpl: async (_url, init) => {
+      payload = JSON.parse(init.body);
+      return { ok: true, text: async () => JSON.stringify({ result: { structuredContent: { subscription: { name: "subscription", tier: "SUBSCRIPTION_TIER_PRO_PLUS" } } } }) };
+    },
+  });
+  assert.equal(payload.params.name, "get_subscription");
+  assert.equal(checked.tier, "SUBSCRIPTION_TIER_PRO_PLUS");
+  assert.equal(checked.subscriptionVerified, true);
+});
+
+test("Colab execution authorization rejects Free based on the official subscription response", async () => {
+  const checked = await authorizeColabExecution(token, {
+    positiveComputeUnitsConfirmed: true,
+    userConfirmed: true,
+  }, {
+    requestId: "request-free",
+    fetchImpl: async () => ({ ok: true, text: async () => JSON.stringify({ result: { structuredContent: { subscription: { name: "subscription", tier: "SUBSCRIPTION_TIER_FREE" } } } }) }),
+  });
+  assert.equal(checked.allowed, false);
 });
 
 test("Colab session listing reuses existing sessions through the official MCP tool", async () => {
