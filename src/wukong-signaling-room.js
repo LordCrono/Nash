@@ -55,23 +55,27 @@ export class WukongSignalingRoom {
 
     const now = Date.now();
     if (body.expiresAt <= now || body.expiresAt > now + MAX_SESSION_MS) return json({ error: "invalid_expiry" }, 400);
-    const existing = await this.ctx.storage.get(SESSION_KEY);
-    if (existing) return json({ error: "already_initialized" }, 409);
-
-    await this.ctx.storage.put(SESSION_KEY, {
-      sessionId: body.sessionId,
-      browserTokenHash: await digest(body.browserToken),
-      pairingCodeHash: await digest(body.pairingCode),
-      companionTokenHash: null,
-      pairAttempts: 0,
-      pairedAt: null,
-      createdAt: now,
-      expiresAt: body.expiresAt,
-      closedAt: null,
-      lastSequence: { browser: 0, companion: 0 },
+    const browserTokenHash = await digest(body.browserToken);
+    const pairingCodeHash = await digest(body.pairingCode);
+    const initialized = await this.ctx.storage.transaction(async transaction => {
+      if (await transaction.get(SESSION_KEY)) return false;
+      await transaction.put(SESSION_KEY, {
+        sessionId: body.sessionId,
+        browserTokenHash,
+        pairingCodeHash,
+        companionTokenHash: null,
+        pairAttempts: 0,
+        pairedAt: null,
+        createdAt: now,
+        expiresAt: body.expiresAt,
+        closedAt: null,
+        lastSequence: { browser: 0, companion: 0 },
+      });
+      await transaction.put(QUEUE_KEY, []);
+      return true;
     });
-    await this.ctx.storage.put(QUEUE_KEY, []);
-    return json({ ok: true, expiresAt: body.expiresAt }, 201);
+    return initialized ? json({ ok: true, expiresAt: body.expiresAt }, 201)
+      : json({ error: "already_initialized" }, 409);
   }
 
   async authorize(request, requiredRole = null) {
@@ -158,30 +162,36 @@ export class WukongSignalingRoom {
   async poll(request) {
     const auth = await this.authorize(request);
     if (auth.error) return json({ error: auth.error }, auth.status);
-    const messages = await this.ctx.storage.transaction(async transaction => {
+    const outcome = await this.ctx.storage.transaction(async transaction => {
+      const session = await transaction.get(SESSION_KEY);
+      if (!session || session.closedAt || session.expiresAt <= Date.now()) return { error: "session_expired" };
       const queue = await transaction.get(QUEUE_KEY) || [];
-      const selected = [];
+      const messages = [];
       const remaining = [];
       for (const item of queue) {
         if (item.expiresAt <= Date.now()) continue;
-        if (item.to === auth.role && selected.length < MAX_POLL_MESSAGES) selected.push(item.message);
+        if (item.to === auth.role && messages.length < MAX_POLL_MESSAGES) messages.push(item.message);
         else remaining.push(item);
       }
       await transaction.put(QUEUE_KEY, remaining);
-      return selected;
+      return { messages };
     });
-    return json({ messages });
+    return outcome.error ? json({ error: outcome.error }, 410) : json({ messages: outcome.messages });
   }
 
   async close(request) {
     const auth = await this.authorize(request, "browser");
     if (auth.error) return json({ error: auth.error }, auth.status);
-    auth.session.closedAt = Date.now();
-    auth.session.browserTokenHash = null;
-    auth.session.companionTokenHash = null;
-    auth.session.pairingCodeHash = null;
-    await this.ctx.storage.put(SESSION_KEY, auth.session);
-    await this.ctx.storage.put(QUEUE_KEY, []);
+    await this.ctx.storage.transaction(async transaction => {
+      const session = await transaction.get(SESSION_KEY);
+      if (!session || session.closedAt) return;
+      session.closedAt = Date.now();
+      session.browserTokenHash = null;
+      session.companionTokenHash = null;
+      session.pairingCodeHash = null;
+      await transaction.put(SESSION_KEY, session);
+      await transaction.put(QUEUE_KEY, []);
+    });
     return json({ ok: true, closed: true });
   }
 }
