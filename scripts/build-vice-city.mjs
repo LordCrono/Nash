@@ -19,7 +19,11 @@ try {
   run("git", ["checkout", "--detach", REVISION], { cwd: temp });
 
   const viteConfig = path.join(temp, "vite.config.js");
-  await replace(viteConfig, [['base: "/gta-vice-city-wasm/"', 'base: "/games/vice-city/"']]);
+  let viteSource = await readFile(viteConfig, "utf8");
+  const upstreamBase = 'base: "/gta-vice-city-wasm/"';
+  if (!viteSource.includes(upstreamBase)) throw new Error("Expected upstream Vite base path not found.");
+  viteSource = viteSource.replace(upstreamBase, 'base: "/games/vice-city/"');
+  await writeFile(viteConfig, viteSource);
 
   const htmlFile = path.join(temp, "index.html");
   let html = await readFile(htmlFile, "utf8");
