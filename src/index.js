@@ -704,6 +704,29 @@ export default {
           }
           return compacted;
         };
+        const persistCheckpoint = async checkpoint => {
+          checkpointSequence += 1;
+          const safeCheckpoint = {
+            sequence: checkpointSequence,
+            stage: checkpoint.stage,
+            stepIndex: checkpoint.stepIndex,
+            totalSteps: checkpoint.totalSteps,
+            toolId: checkpoint.toolId,
+            status: checkpoint.status,
+            runId: checkpoint.runId || null,
+            result: checkpoint.result === undefined ? null : compactCheckpointValue(checkpoint.result),
+            error: typeof checkpoint.error === "string" ? checkpoint.error.slice(0, 120) : null,
+            savedAt: new Date().toISOString(),
+          };
+          if (Number.isInteger(safeCheckpoint.stepIndex)) checkpointsByStep.set(safeCheckpoint.stepIndex, safeCheckpoint);
+          checkpoints.splice(0, checkpoints.length, ...Array.from(checkpointsByStep.values()).slice(-8));
+          const record = { ...initialRecord, checkpoints, output: { checkpoint: { sequence: checkpointSequence, stage: safeCheckpoint.stage, stepIndex: safeCheckpoint.stepIndex } } };
+          const saved = await stub.fetch("https://nash-memory.internal/tool-runs", {
+            method: "POST", headers: { "content-type": "application/json" },
+            body: JSON.stringify({ run: record }),
+          });
+          if (!saved.ok) throw new Error("Mission checkpoint could not be persisted");
+        };
         let primaryDispatchIdUsed = false;
         const result = await dispatchTool(parsedValue, {
           env, buildNashPlan, probeComputePlan,
