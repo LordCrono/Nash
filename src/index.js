@@ -685,47 +685,24 @@ export default {
         const checkpointsByStep = new Map();
         const checkpoints = [];
         const compactCheckpointValue = (value, depth = 0) => {
-                const truncated = () => ({ __nashCheckpointTruncated: true });
-            if (typeof value === "string") return value.length > 100 ? truncated() : value;
-            if (Array.isArray(value)) {
-              if (value.length > 2) return truncated();
-                  const items = value.map(item => compactCheckpointValue(item, depth + 1));
-              return items.some(item => item?.__nashCheckpointTruncated === true) ? truncated() : items;
-            }
-            if (!value || typeof value !== "object") return value;
-            if (depth >= 2) return truncated();
-                const entries = Object.entries(value);
-            if (entries.length > 4 || entries.some(([key]) => /(?:datauri|binary|audioBytes|secret|password|credential|access[_-]?token|refresh[_-]?token|api[_-]?key|authorization)/i.test(key))) return truncated();
-                const compacted = {};
-            for (const [key, item] of entries) {
-                  const compactedItem = compactCheckpointValue(item, depth + 1);
-              if (compactedItem?.__nashCheckpointTruncated === true) return truncated();
-              compacted[key] = compactedItem;
-            }
-            return compacted;
-    };
-        const persistCheckpoint = async checkpoint => {
-          checkpointSequence += 1;
-          const safeCheckpoint = {
-            sequence: checkpointSequence,
-            stage: checkpoint.stage,
-            stepIndex: checkpoint.stepIndex,
-            totalSteps: checkpoint.totalSteps,
-            toolId: checkpoint.toolId,
-            status: checkpoint.status,
-            runId: checkpoint.runId || null,
-            result: checkpoint.result === undefined ? null : compactCheckpointValue(checkpoint.result),
-            error: typeof checkpoint.error === "string" ? checkpoint.error.slice(0, 120) : null,
-            savedAt: new Date().toISOString(),
-          };
-          if (Number.isInteger(safeCheckpoint.stepIndex)) checkpointsByStep.set(safeCheckpoint.stepIndex, safeCheckpoint);
-          checkpoints.splice(0, checkpoints.length, ...Array.from(checkpointsByStep.values()).slice(-8));
-          const record = { ...initialRecord, checkpoints, output: { checkpoint: { sequence: checkpointSequence, stage: safeCheckpoint.stage, stepIndex: safeCheckpoint.stepIndex } } };
-          const saved = await stub.fetch("https://nash-memory.internal/tool-runs", {
-            method: "POST", headers: { "content-type": "application/json" },
-            body: JSON.stringify({ run: record }),
-          });
-          if (!saved.ok) throw new Error("Mission checkpoint could not be persisted");
+          const truncated = () => ({ __nashCheckpointTruncated: true });
+          if (typeof value === "string") return value.length > 100 ? truncated() : value;
+          if (Array.isArray(value)) {
+            if (value.length > 2) return truncated();
+            const items = value.map(item => compactCheckpointValue(item, depth + 1));
+            return items.some(item => item?.__nashCheckpointTruncated === true) ? truncated() : items;
+          }
+          if (!value || typeof value !== "object") return value;
+          if (depth >= 2) return truncated();
+          const entries = Object.entries(value);
+          if (entries.length > 4 || entries.some(([key]) => /(?:datauri|binary|audioBytes|secret|password|credential|access[_-]?token|refresh[_-]?token|api[_-]?key|authorization)/i.test(key))) return truncated();
+          const compacted = {};
+          for (const [key, item] of entries) {
+            const compactedItem = compactCheckpointValue(item, depth + 1);
+            if (compactedItem?.__nashCheckpointTruncated === true) return truncated();
+            compacted[key] = compactedItem;
+          }
+          return compacted;
         };
         let primaryDispatchIdUsed = false;
         const result = await dispatchTool(parsedValue, {
