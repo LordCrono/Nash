@@ -1423,7 +1423,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
   function collectCinemaReferenceIndices(value, found = new Set()) {
     if (typeof value === "string") {
-      for (const match of value.matchAll(/\\{\\{NASH_REFERENCE_(\\d+)\\}\\}/g)) found.add(Number(match[1]));
+      for (const match of value.matchAll(/\{\{NASH_REFERENCE_(\d+)\}\}/g)) found.add(Number(match[1]));
     } else if (Array.isArray(value)) {
       value.forEach(item => collectCinemaReferenceIndices(item, found));
     } else if (value && typeof value === "object") {
@@ -1433,7 +1433,7 @@ document.addEventListener("DOMContentLoaded", () => {
   }
   function injectVideoPrompt(value, prompt, references = []) {
     if (typeof value === "string") {
-      return value.replaceAll("{{NASH_PROMPT}}", prompt).replace(/\\{\\{NASH_REFERENCE_(\\d+)\\}\\}/g, (token, index) => references[Number(index)] || token);
+      return value.replaceAll("{{NASH_PROMPT}}", prompt).replace(/\{\{NASH_REFERENCE_(\d+)\}\}/g, (token, index) => references[Number(index)] || token);
     }
     if (Array.isArray(value)) return value.map(item => injectVideoPrompt(item, prompt, references));
     if (value && typeof value === "object") {
