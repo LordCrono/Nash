@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
+import { Script } from "node:vm";
 
 const read = path => readFile(new URL(path, import.meta.url), "utf8");
 const readBytes = path => readFile(new URL(path, import.meta.url));
@@ -202,4 +203,10 @@ test("official 89-capability catalog is exposed separately from the 33-item exec
   assert.match(app, /liveRuntimeVerified/);
   assert.match(app, /Código e testes · runtime pendente/);
   assert.match(css, /#catalog-grid/);
+});
+
+
+test("public app JavaScript parses after catalog UI changes", async () => {
+  const app = await read("../public/App.js");
+  assert.doesNotThrow(() => new Script(app, { filename: "public/App.js" }));
 });
