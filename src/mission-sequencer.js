@@ -21,7 +21,15 @@ export function hasMissionEvidence(value) {
   if (typeof value === "boolean") return true;
   if (Array.isArray(value)) return value.some(hasMissionEvidence);
   if (typeof value === "object") {
-    if (value.error) return false;
+    if (value.error || value.success === false || value.ok === false ||
+        value.completed === false || value.verified === false) return false;
+    const negativeStates = new Set([
+      "blocked", "cancelled", "canceled", "error", "failed", "incomplete",
+      "pending", "queued", "running", "unknown",
+    ]);
+    for (const key of ["status", "state"]) {
+      if (typeof value[key] === "string" && negativeStates.has(value[key].trim().toLowerCase())) return false;
+    }
     return Object.entries(value).some(([key, entry]) => key !== "error" && hasMissionEvidence(entry));
   }
   return false;
