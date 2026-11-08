@@ -31,6 +31,28 @@ test("empty and metadata-only nested outputs are not mission evidence", () => {
   ]) assert.equal(hasMissionEvidence(value), false);
 });
 
+test("negative execution flags and states never count as mission evidence", () => {
+  for (const value of [
+    { success: false, message: "operation rejected" },
+    { ok: false, result: "response body exists" },
+    { completed: false, output: "partial output" },
+    { verified: false, artifact: "artifact-id" },
+    { status: "failed", message: "provider failed" },
+    { state: "pending", promptId: "prompt-123" },
+    { status: "running", output: "partial" },
+    { state: "blocked", reason: "not authorized" },
+    { status: "cancelled", result: "cancelled" },
+  ]) assert.equal(hasMissionEvidence(value), false);
+});
+
+test("explicit successful state with meaningful output remains valid evidence", () => {
+  for (const value of [
+    { success: true, output: "done" },
+    { ok: true, status: "completed", result: { id: "run-1" } },
+    { state: "ready", artifact: "artifact-1" },
+  ]) assert.equal(hasMissionEvidence(value), true);
+});
+
 test("meaningful nested outputs count as mission evidence", () => {
   for (const value of ["ok", 0, false, [1], [{ id: "run-1" }], { result: { id: "run-1" } }]) {
     assert.equal(hasMissionEvidence(value), true);
