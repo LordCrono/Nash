@@ -2333,6 +2333,7 @@ document.addEventListener("DOMContentLoaded", () => {
   function unloadNashGame() {
     if (gameFrame) {
       gameFrame.src = "about:blank";
+      delete gameFrame.dataset.runtimeLoaded;
       gameFrame.hidden = true;
     }
     if (gameEmpty) gameEmpty.hidden = false;
@@ -2396,7 +2397,7 @@ document.addEventListener("DOMContentLoaded", () => {
       if (gameEmpty) gameEmpty.hidden = true;
       gameFrame.hidden = false;
       const runtimePath = "/games/vice-city/";
-      if (gameFrame.dataset.runtimeLoaded !== "vice-city") {
+      if (gameFrame.dataset.runtimeLoaded !== "vice-city" || gameFrame.src.endsWith("about:blank")) {
         gameFrame.src = runtimePath;
         gameFrame.dataset.runtimeLoaded = "vice-city";
       }
