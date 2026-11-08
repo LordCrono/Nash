@@ -2351,16 +2351,34 @@ document.addEventListener("DOMContentLoaded", () => {
     resetNashTouchBridge();
     gameCards.forEach(card => card.setAttribute("aria-pressed", String(card.dataset.nashGame === gameId)));
     if (gameTitle) gameTitle.textContent = game.title;
-    if (gameStatus) gameStatus.textContent = game.note + " Tentando carregar dentro do NASH; se a página impedir incorporação, abra em nova aba.";
     if (gameOpen) {
       gameOpen.href = game.url;
+      gameOpen.textContent = gameId === "vice-city" ? "Abrir GTA Vice City ↗" : "Abrir em nova aba ↗";
       gameOpen.hidden = false;
     }
-    if (gameEmpty) gameEmpty.hidden = true;
-    gameFrame.hidden = false;
-    gameFrame.src = game.url;
+    if (gameId === "vice-city") {
+      // This port relies on its own origin for OPFS and Service Worker storage.
+      // Do not embed it cross-origin: launch its native browser runtime instead.
+      if (gameStatus) gameStatus.textContent = game.note + " Abra o runtime na própria página para importar seus arquivos, iniciar o jogo e usar os controles touch nativos. O jogo ainda não está embutido nesta tela.";
+      if (gameEmpty) {
+        gameEmpty.hidden = false;
+        const title = gameEmpty.querySelector("strong");
+        const hint = gameEmpty.querySelector("small");
+        if (title) title.textContent = "GTA Vice City pronto para abrir";
+        if (hint) hint.textContent = "Toque em “Abrir GTA Vice City”. Na página do jogo, importe sua cópia legítima e pressione Start.";
+      }
+      gameFrame.src = "about:blank";
+      gameFrame.hidden = true;
+      if (touchStatus) touchStatus.textContent = "USE OS CONTROLES NATIVOS DO JOGO";
+      if (gameFullscreen) gameFullscreen.disabled = true;
+    } else {
+      if (gameStatus) gameStatus.textContent = game.note + " Tentando carregar dentro do NASH; se a página impedir incorporação, abra em nova aba.";
+      if (gameEmpty) gameEmpty.hidden = true;
+      gameFrame.hidden = false;
+      gameFrame.src = game.url;
+      if (gameFullscreen) gameFullscreen.disabled = false;
+    }
     if (gameUnload) gameUnload.disabled = false;
-    if (gameFullscreen) gameFullscreen.disabled = false;
   }
   gameCards.forEach(card => card.addEventListener("click", () => selectNashGame(card.dataset.nashGame)));
   if (gameUnload) gameUnload.addEventListener("click", unloadNashGame);
