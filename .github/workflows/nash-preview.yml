@@ -180,6 +180,10 @@ jobs:
 
           const viceCityResponse = await fetch(base + "/games/vice-city/");
           if (!viceCityResponse.ok) throw new Error("Embedded Vice City runtime failed: " + viceCityResponse.status);
+          const viceCityCsp = viceCityResponse.headers.get("content-security-policy") || "";
+          if (!viceCityCsp.includes("frame-ancestors 'self'") || !viceCityCsp.includes("wasm-unsafe-eval")) {
+            throw new Error("Embedded Vice City frame/WASM security policy is not configured.");
+          }
           const viceCityHtml = await viceCityResponse.text();
           if (!viceCityHtml.includes("GTA: Vice City") || !viceCityHtml.includes("/games/vice-city/")) {
             throw new Error("Embedded Vice City HTML is missing or has incorrect base paths.");
