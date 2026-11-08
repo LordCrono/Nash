@@ -4,9 +4,9 @@ const REPOSITORY = "LordCrono/Nash";
 const DEFAULT_REF = "feat/nash90s-integrations-catalog";
 const MODEL = "@cf/google/gemma-4-26b-a4b-it";
 const FILES = [
-  "src/index.js", "src/agent-orchestrator.js", "src/force-delta.js", "src/capability-catalog.js",
+  "src/index.js", "src/agent-orchestrator.js", "src/force-delta.js", "src/mission-sequencer.js", "src/capability-catalog.js",
   "src/tool-runtime.js", "src/tool-registry.js", "src/network.js", "src/memory.js",
-  "src/evolver.js", "src/inference.js", "tests/agent-integration.test.js", "tests/force-delta.test.js",
+  "src/evolver.js", "src/inference.js", "tests/agent-integration.test.js", "tests/force-delta.test.js", "tests/mission-sequencer.test.js",
   "tests/agent-orchestrator.test.js", "tests/worker.test.js", "src/control-plane.js", "src/mcp.js", "src/mcp-auth.js",
   "package.json", "wrangler.jsonc", "docs/33_CAPABILITIES_LIVE_AUDIT.md", "NASH_MEMORY.md",
   "public/App.js", "public/style.css", ".github/workflows/nash-agent-tool-loop.yml",
@@ -18,6 +18,8 @@ const STUDY_ANCHORS = {
   "src/index.js": ["async function runNashAgent", "/api/chat"],
   "src/agent-orchestrator.js": ["export async function runAgentToolLoop"],
   "src/force-delta.js": ["export function buildForceDeltaPlan", "export function evaluateForceDeltaEvidence"],
+  "src/mission-sequencer.js": ["export function hasMissionEvidence", "export function getNextMissionStep"],
+  "tests/mission-sequencer.test.js": ["test(\"mission starts", "test(\"empty and metadata-only"],
   "src/capability-catalog.js": ["export function buildNashCapabilityPrompt"],
   "src/tool-runtime.js": ["export function validateToolRequest", "export async function dispatchTool"],
   "src/tool-registry.js": ["export function buildToolRegistry"],
@@ -238,6 +240,8 @@ const PROPOSABLE_FILES = new Set([
   "public/style.css",
   "public/App.js",
   "public/index.html",
+  "src/mission-sequencer.js",
+  "tests/mission-sequencer.test.js",
   "src/memory.js",
   "src/index.js",
   "README.md",

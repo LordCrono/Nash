@@ -456,6 +456,7 @@ export class NashMemory {
 
       const autonomousSafePaths = new Set([
         "public/style.css", "README.md", "docs/ARQUITETURA.md", "docs/PLANO_DE_EVOLUCAO.md",
+        "src/mission-sequencer.js", "tests/mission-sequencer.test.js",
       ]);
       if (!proposal.files.every(file => autonomousSafePaths.has(file.path))) {
         report += "\n\nIMPLEMENTAÇÃO BLOQUEADA: a proposta tentou alterar arquivos fora da allowlist autônoma de baixo risco. Nenhum arquivo foi gravado.\nArquivos propostos: " +
