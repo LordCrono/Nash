@@ -14,21 +14,19 @@ function run(command, args, options = {}) {
   if (result.status !== 0) throw new Error(`${command} ${args.join(" ")} failed (${result.status ?? result.signal})`);
 }
 
-async function replace(file, replacements) {
-  let source = await readFile(file, "utf8");
-  for (const [from, to] of replacements) {
-    if (!source.includes(from)) throw new Error(`Expected upstream marker not found in ${path.relative(temp, file)}: ${from}`);
-    source = source.replaceAll(from, to);
-  }
-  await writeFile(file, source);
-}
-
 try {
   run("git", ["clone", "--filter=blob:none", "--no-checkout", UPSTREAM, temp]);
   run("git", ["checkout", "--detach", REVISION], { cwd: temp });
 
   const viteConfig = path.join(temp, "vite.config.js");
   await replace(viteConfig, [['base: "/gta-vice-city-wasm/"', 'base: "/games/vice-city/"']]);
+
+  const htmlFile = path.join(temp, "index.html");
+  let html = await readFile(htmlFile, "utf8");
+  const videoTag = '<video class="intro" src="/intro.mp4"></video>';
+  if (!html.includes(videoTag)) throw new Error("Expected intro video tag not found.");
+  html = html.replace(videoTag, '<video class="intro" preload="none" src="/intro.mp4"></video>');
+  await writeFile(htmlFile, html);
 
   const prefix = "/games/vice-city";
   for (const file of ["src/main.js", "public/sw.js", "public/game.js"]) {
@@ -49,8 +47,8 @@ try {
     await writeFile(full, finalSource);
   }
 
-  run("corepack", ["pnpm", "install", "--frozen-lockfile"], { cwd: temp });
-  run("corepack", ["pnpm", "build"], { cwd: temp });
+  run("pnpm", ["install", "--frozen-lockfile"], { cwd: temp });
+  run("pnpm", ["build"], { cwd: temp });
 
   await rm(DEST, { recursive: true, force: true });
   await mkdir(path.dirname(DEST), { recursive: true });
