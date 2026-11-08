@@ -98,3 +98,15 @@ A rota prioritária de investigação é executar uma cópia legitimamente adqui
 ## Situação atual
 
 A PR #116 contém sinalização experimental e documentação Sunshine/Moonlight, mas não contém streaming de vídeo, input real ou runtime do jogo. O companion local é relay de mensagens e não executa Wukong. A implementação desta arquitetura começa pela UI/contrato e não deve ser confundida com jogabilidade concluída.
+
+
+## Atualização — Save Manager local no Companion (2026-11-08)
+
+Implementado no branch:
+- `companion/wukong-local/save-manager.mjs`: snapshots versionados de uma pasta de saves explicitamente configurada; manifesto com SHA-256 por arquivo; limites de 2.000 arquivos e 512 MiB; rejeição de symlinks, caminhos inseguros, arquivos especiais, snapshots adulterados e diretórios de backup sobrepostos.
+- Restauração cria automaticamente um snapshot do estado atual antes de substituir os arquivos. Se a troca da pasta falhar, tenta reverter a movimentação.
+- `companion/wukong-local/server.mjs`: endpoints locais `GET /save/status`, `GET /save/list`, `POST /save/snapshot` e `POST /save/restore`; operações exigem Origin exata configurada e pedidos POST JSON estritos.
+- Configuração por `NASH_WUKONG_SAVE_ROOT` e `NASH_WUKONG_BACKUP_ROOT`. Sem ambas as pastas configuradas, endpoints falham fechados com 503.
+- Testes adicionados em `tests/wukong-save-manager.test.js` e `tests/wukong-save-companion.test.js`.
+
+Limites: ainda não identificamos automaticamente o diretório real de save do Wukong, não conectamos o painel web a esses endpoints e não executamos os testes Node/Windows nesta sessão. O módulo trabalha somente sobre uma pasta que o proprietário configurar; não acessa a memória do jogo, não altera executáveis e não contorna sincronização/DRM. O backup não substitui a sincronização oficial do jogo.
