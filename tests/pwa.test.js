@@ -201,6 +201,9 @@ test("official 89-capability catalog is exposed separately from the 33-item exec
   assert.match(app, /loadOfficialCatalog\(\)/);
   assert.match(app, /implemented_awaiting_runtime_validation/);
   assert.match(app, /liveRuntimeVerified/);
+  assert.match(app, /summary\.needsAudit/);
+  assert.match(app, /Arquivos: /);
+  assert.match(app, /Testes: /);
   assert.match(app, /Código e testes · runtime pendente/);
   assert.match(css, /#catalog-grid/);
 });
