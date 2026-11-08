@@ -2,8 +2,10 @@ const PROTECTED_GAME_DATA_FILENAMES = new Set(["game.tar.gz"]);
 
 export function findProtectedGameDataFiles(paths) {
   return Array.from(paths || []).filter(value => {
-    const normalized = String(value).replace(/\\\\/g, "/");
-    const basename = normalized.slice(normalized.lastIndexOf("/") + 1).toLowerCase();
+    const basename = String(value)
+      .split("/").pop()
+      .split(String.fromCharCode(92)).pop()
+      .toLowerCase();
     return PROTECTED_GAME_DATA_FILENAMES.has(basename);
   });
 }
