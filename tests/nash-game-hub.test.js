@@ -44,7 +44,7 @@ test("Game Hub has responsive touch controls and cache-busted assets", () => {
   assert.match(css, /@media \(max-width:620px\)/);
   assert.match(css, /touch-action:none/);
   assert.match(html, /App\.js\?v=nash-game-hub-1/);
-  assert.match(html, /style\.css\?v=nash-game-hub-1/);
+  assert.match(html, /style\.css\?v=nash-game-hub-2/);
   assert.match(serviceWorker, /nash-shell-v43/);
   assert.match(serviceWorker, /App\.js\?v=nash-game-hub-1/);
 });
@@ -52,7 +52,7 @@ test("Game Hub has responsive touch controls and cache-busted assets", () => {
 test("Vice City uses its own origin instead of a cross-origin iframe", () => {
   assert.match(app, /gameId === "vice-city"/);
   assert.match(app, /nash-native-game-active/);
-  assert.match(app, /Abra o runtime na própria página/);
+  assert.match(app, /Do not embed it cross-origin/);
   assert.match(app, /gameFrame\.src = "about:blank"/);
   assert.match(app, /activeNashGame\.id === "vice-city"/);
   assert.match(app, /Runtime externo selecionado/);
