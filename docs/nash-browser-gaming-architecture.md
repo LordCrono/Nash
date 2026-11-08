@@ -119,7 +119,7 @@ Foi adicionada uma primeira biblioteca de jogos web à seção Jogar:
 - **GTA2 Browser** — https://m1stermo.github.io/gta2/ . O mantenedor informa usar a versão oficial freeware de 2004 e declara que os arquivos do jogo não podem ser redistribuídos livremente. Desktop é o alvo inicial; Safari e celulares não foram testados pelo mantenedor.
 - **Skate 3 browser fan project** — https://skate.aaddpp.lol/ . Projeto comunitário não oficial. A documentação pública pede cópia legal do usuário e navegador com WebGPU; suporte móvel/controles touch não está confirmado. O projeto Rust/Bevy associado é GPL-3.0-only, sem licença sobre dados/ativos da EA.
 
-A UI usa uma allowlist fixa de URLs e origens, tenta carregar o jogo em iframe e oferece abertura em nova aba como alternativa. O frame não recebe permissões de câmera/microfone. A aplicação não injeta scripts em páginas externas nem tenta contornar CSP/X-Frame-Options.
+A UI usa uma allowlist fixa de URLs e origens. Para GTA Vice City, o build do runtime é servido em rota same-origin e carregado no iframe do próprio Game Hub; assim OPFS, IndexedDB e Service Worker operam sob a origem NASH. GTA2 e Skate 3 continuam usando os endereços externos allowlisted. O frame não recebe permissões de câmera/microfone. A aplicação não injeta scripts em páginas externas nem tenta contornar CSP/X-Frame-Options.
 
 ### Protocolo de controles touch
 
@@ -136,3 +136,41 @@ Foi criado um contrato `nash-game-bridge-v1`. Um jogo só ativa os botões de to
 - O NASH ainda não sincroniza automaticamente saves desses projetos. O GTA Vice City mantém saves locais no seu próprio armazenamento e oferece importação/exportação.
 - O adaptador touch ainda não foi implementado dentro de nenhum desses projetos. Portanto os botões do NASH ficam corretamente desabilitados.
 - Testes estáticos adicionados em `tests/nash-game-hub.test.js`; execução de CI e testes em dispositivos físicos continuam pendentes.
+
+
+## Atualização — Vice City native runtime (2026-11-08)
+
+- A lógica de seleção fica no `public/App.js`; o adaptador JS separado foi removido por ser redundante.
+- A rota interna `/games/vice-city/` é o ambiente de importação do `game.tar.gz`; OPFS, Service Worker, controles touch/teclado e o painel de saves do port executam dentro do iframe same-origin do NASH.
+- O adaptador mantém os botões genéricos do NASH desabilitados. Não injeta teclas, não simula eventos e não tenta controlar um iframe cross-origin.
+- O jogo continua exigindo arquivos legítimos fornecidos pelo usuário; os arquivos permanecem no armazenamento local do navegador na origem NASH, não no backend do NASH.
+- A UI do Game Hub foi compactada para reduzir altura, superfícies e efeitos visuais. O shell carrega o iframe same-origin do Vice City somente quando o jogo é selecionado e descarrega o runtime ao fechar.
+- Testes estáticos cobrem a inclusão do adaptador e a ausência de injeção de input; execução do CI e testes físicos Android/iOS continuam necessários.
+
+
+### Otimização e correção de interface
+
+- O GTA Vice City recebe `src=/games/vice-city/` no iframe same-origin do NASH quando selecionado. Isso mantém a interface do jogo dentro do Game Hub e preserva o armazenamento sob a origem NASH.
+- O JavaScript adaptador separado foi removido; a seleção e o estado ficam centralizados em `App.js`.
+- O Service Worker foi atualizado para `nash-shell-v43`; o CSS do Game Hub usa cache key `nash-game-hub-2`.
+- O layout agora usa cartões compactos, superfícies simples, menos efeitos e controles touch genéricos ocultos para Vice City. Os controles nativos do port são a rota atual.
+- Limite importante: isso otimiza o shell do NASH, não reduz o tamanho do pacote WASM nem os requisitos de memória do próprio GTA. A otimização do motor/pacote exige auditar e possivelmente compilar o projeto externo; ainda não foi feita.
+- O runtime é preparado pelo build fixado descrito em `docs/nash-game-hub-internal-runtime.md`; a execução ainda não foi validada em dispositivo real. É necessário testar importação, WebAssembly, memória e armazenamento no Preview.
+
+- Antes de abrir Vice City, o NASH verifica HTTPS, WebAssembly, OPFS, Service Worker e estima o espaço livre do navegador; o resultado aparece no status do Game Hub. Isso detecta pré-requisitos ausentes, mas não prova que o motor iniciou.
+- Ao selecionar Vice City, o painel recolhe os módulos Wukong que não se aplicam àquele runtime e renomeia o cabeçalho para NASH GAME HUB. Ao fechar a seleção, o painel Wukong original é restaurado.
+
+
+## Atualização posterior — runtime interno do Vice City
+
+A seção antiga que descrevia abertura do Vice City em origem externa foi superada pela implementação na branch `feat/vice-city-native-runtime`.
+
+- O runtime web é compilado a partir do upstream MIT fixado em `9f47c19862fcd04b0e185649c0122d21944f4bc5`.
+- O bundle é preparado para a rota same-origin `/games/vice-city/` e carregado na área do Game Hub.
+- O Service Worker raiz do NASH ignora essa rota; o Service Worker do jogo usa escopo mais específico e remove o prefixo da URL ao consultar OPFS.
+- O Worker NASH aplica uma CSP específica para permitir que o runtime seja incorporado pelo próprio NASH e compile WebAssembly.
+- O vídeo de introdução usa preload none.
+- O código MIT e sua atribuição são mantidos; os dados proprietários do GTA nunca entram no build.
+- O upstream já tem 8 slots de save, importação/exportação e persistência local IndexedDB/IDBFS.
+
+**Estado de validação:** implementação e pipeline estão na branch/PR; os workflows do GitHub estão falhando antes de iniciar qualquer step (runner_id 0, steps vazios e logs indisponíveis). Portanto o build, o Preview e uma sessão real ainda não têm evidência de aprovação. Android/iPhone também exigem teste físico.

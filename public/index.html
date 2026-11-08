@@ -12,7 +12,7 @@
   <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png">
   <meta name="description" content="NASH — inteligência pessoal, criatividade e tecnologia em evolução.">
   <title>NASH — Sua inteligência, sua evolução</title>
-  <link rel="stylesheet" href="./style.css?v=nash-game-hub-1">
+  <link rel="stylesheet" href="./style.css?v=nash-game-hub-3">
 </head>
 <body>
   <main class="app">
@@ -131,8 +131,8 @@
           <div class="nash-game-hub-heading">
             <div>
               <p class="eyebrow">NASH GAME HUB · BROWSER LAB</p>
-              <h3 id="nash-game-hub-title">Biblioteca de jogos</h3>
-              <p>Selecione um projeto web. O jogo roda no navegador do seu dispositivo; o NASH organiza a experiência.</p>
+              <h3 id="nash-game-hub-title">Game Hub</h3>
+              <p>Escolha um jogo e jogue dentro do NASH. O motor só é carregado quando você seleciona a partida.</p>
             </div>
             <span id="nash-game-device" class="nash-game-device">DETECTANDO DISPOSITIVO</span>
           </div>
@@ -159,14 +159,14 @@
               <button type="button" id="nash-game-fullscreen" class="evolver-button" disabled>⛶ Tela cheia</button>
             </div>
             <div class="nash-game-viewport">
-              <div id="nash-game-empty" class="nash-game-empty"><span>🎮</span><strong>Seu próximo jogo começa aqui</strong><small>O NASH tentará abrir o projeto dentro desta área. Se o site bloquear incorporação, use “Abrir em nova aba”.</small></div>
-              <iframe id="nash-game-frame" title="Jogo selecionado no NASH" hidden allow="autoplay; fullscreen; gamepad" allowfullscreen referrerpolicy="no-referrer"></iframe>
+              <div id="nash-game-empty" class="nash-game-empty"><span>🎮</span><strong>Seu próximo jogo começa aqui</strong><small>Selecione Vice City para carregar o motor dentro desta área. Importe sua cópia legítima uma única vez.</small></div>
+              <iframe id="nash-game-frame" title="Jogo selecionado no NASH" loading="lazy" hidden allow="autoplay; fullscreen; gamepad" allowfullscreen referrerpolicy="no-referrer"></iframe>
             </div>
             <div class="nash-game-actions">
               <a id="nash-game-open" class="evolver-button" href="about:blank" target="_blank" rel="noopener noreferrer" hidden>Abrir em nova aba ↗</a>
               <button type="button" id="nash-game-unload" class="evolver-button" disabled>Fechar jogo</button>
             </div>
-            <p class="nash-game-security">Os jogos são projetos externos e executam em origem separada. O NASH não recebe senhas nem arquivos de jogo. Nunca envie uma cópia protegida para servidores públicos.</p>
+            <p class="nash-game-security">Vice City executa dentro do NASH; os dados do jogo e os saves permanecem no armazenamento local do navegador. O NASH não recebe nem distribui arquivos protegidos.</p>
           </div>
           <section class="nash-touch-panel" aria-labelledby="nash-touch-title">
             <div class="nash-touch-heading"><div><p class="eyebrow">NASH INPUT BRIDGE</p><h4 id="nash-touch-title">Controles de toque</h4></div><span id="nash-touch-status">AGUARDANDO ADAPTADOR</span></div>
@@ -550,6 +550,6 @@
     <footer>NASH · SIMPLES DE USAR, PRONTO PARA AJUDAR</footer>
   </main>
   <script src="./neon-auth.js?v=nash-neon-auth-1" defer></script>
-  <script src="./App.js?v=nash-game-hub-1" defer></script>
+  <script src="./App.js?v=nash-game-hub-2" defer></script>
 </body>
 </html>

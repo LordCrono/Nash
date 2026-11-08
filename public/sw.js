@@ -1,10 +1,10 @@
-const CACHE_NAME = "nash-shell-v40";
+const CACHE_NAME = "nash-shell-v44";
 const APP_SHELL = [
   "/",
   "/index.html",
-  "/style.css?v=nash-game-hub-1",
+  "/style.css?v=nash-game-hub-3",
   "/neon-auth.js?v=nash-neon-auth-1",
-  "/App.js?v=nash-game-hub-1",
+  "/App.js?v=nash-game-hub-2",
   "/manifest.webmanifest",
   "/icons/nash.svg",
   "/icons/apple-touch-icon.png",
@@ -28,6 +28,9 @@ self.addEventListener("fetch", event => {
   if (request.method !== "GET") return;
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
+  // Vice City owns a narrower Service Worker scope and its own OPFS paths.
+  // Let its initial navigation and runtime requests bypass the NASH shell cache.
+  if (url.pathname.startsWith("/games/vice-city/")) return;
   if (url.pathname.startsWith("/api/") || url.pathname === "/mcp" || url.pathname.startsWith("/.well-known/")) return;
 
   if (request.mode === "navigate") {

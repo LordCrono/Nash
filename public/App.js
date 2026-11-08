@@ -2289,9 +2289,9 @@ document.addEventListener("DOMContentLoaded", () => {
   const nashGames = {
     "vice-city": {
       title: "GTA: Vice City (WebAssembly)",
-      url: "https://joncodeofficial.github.io/gta-vice-city-wasm/",
-      origin: "https://joncodeofficial.github.io",
-      note: "O projeto exige que você importe sua cópia legítima. Ele informa suporte a controles touch e saves no navegador.",
+      url: "/games/vice-city/",
+      origin: window.location.origin,
+      note: "Runtime WebAssembly integrado ao NASH. Importe sua cópia legítima uma única vez; saves locais ficam no navegador.",
     },
     "gta2": {
       title: "GTA 2 (WebAssembly)",
@@ -2309,6 +2309,8 @@ document.addEventListener("DOMContentLoaded", () => {
   const gameFrame = byId("nash-game-frame");
   const gameEmpty = byId("nash-game-empty");
   const gameTitle = byId("nash-game-active-title");
+  const wukongTitle = byId("wukong-control-title");
+  const wukongSubtitle = document.querySelector("#wukong-control .wukong-subtitle");
   const gameStatus = byId("nash-game-active-status");
   const gameOpen = byId("nash-game-open");
   const gameUnload = byId("nash-game-unload");
@@ -2331,6 +2333,7 @@ document.addEventListener("DOMContentLoaded", () => {
   function unloadNashGame() {
     if (gameFrame) {
       gameFrame.src = "about:blank";
+      delete gameFrame.dataset.runtimeLoaded;
       gameFrame.hidden = true;
     }
     if (gameEmpty) gameEmpty.hidden = false;
@@ -2341,26 +2344,77 @@ document.addEventListener("DOMContentLoaded", () => {
     if (gameFullscreen) gameFullscreen.disabled = true;
     gameCards.forEach(card => card.setAttribute("aria-pressed", "false"));
     activeNashGame = null;
+    document.body.classList.remove("nash-native-game-active");
+    if (wukongTitle) wukongTitle.textContent = "WUKONG CONTROL";
+    if (wukongSubtitle) wukongSubtitle.textContent = "Central para você jogar Black Myth: Wukong com assistência opcional do NASH.";
     resetNashTouchBridge();
   }
-  function selectNashGame(gameId) {
+  async function checkViceCityBrowser() {
+    const problems = [];
+    if (!window.isSecureContext) problems.push("abra em HTTPS");
+    if (typeof WebAssembly === "undefined") problems.push("WebAssembly indisponível");
+    if (!navigator.storage?.getDirectory) problems.push("OPFS indisponível neste navegador");
+    if (!("serviceWorker" in navigator)) problems.push("Service Worker indisponível");
+    let storageNote = "";
+    try {
+      const estimate = await navigator.storage.estimate();
+      const free = Math.max(0, (estimate.quota || 0) - (estimate.usage || 0));
+      if (estimate.quota && free < 800 * 1024 * 1024) {
+        storageNote = " Pouco espaço livre no navegador; a importação de 668 MB pode falhar.";
+      }
+    } catch {
+      storageNote = " Não foi possível medir o espaço disponível do navegador.";
+    }
+    if (problems.length) {
+      return "Pré-verificação: " + problems.join("; ") + "." + storageNote;
+    }
+    return "Pré-verificação básica OK." + storageNote +
+      " O port declara foco em navegadores desktop; Android/iPhone ainda precisam de teste real.";
+  }
+
+  async function selectNashGame(gameId) {
     const game = nashGames[gameId];
     if (!game || !gameFrame) return;
     activeNashGame = { id: gameId, ...game };
+    document.body.classList.toggle("nash-native-game-active", gameId === "vice-city");
+    if (wukongTitle) wukongTitle.textContent = gameId === "vice-city" ? "NASH GAME HUB" : "WUKONG CONTROL";
+    if (wukongSubtitle) wukongSubtitle.textContent = gameId === "vice-city" ? "Jogos no navegador · interface leve" : "Central para você jogar Black Myth: Wukong com assistência opcional do NASH.";
     gameInputSequence = 0;
     resetNashTouchBridge();
     gameCards.forEach(card => card.setAttribute("aria-pressed", String(card.dataset.nashGame === gameId)));
     if (gameTitle) gameTitle.textContent = game.title;
-    if (gameStatus) gameStatus.textContent = game.note + " Tentando carregar dentro do NASH; se a página impedir incorporação, abra em nova aba.";
     if (gameOpen) {
-      gameOpen.href = game.url;
-      gameOpen.hidden = false;
+      if (gameId === "vice-city") {
+        gameOpen.hidden = true;
+      } else {
+        gameOpen.href = game.url;
+        gameOpen.textContent = "Abrir em nova aba ↗";
+        gameOpen.hidden = false;
+      }
     }
-    if (gameEmpty) gameEmpty.hidden = true;
-    gameFrame.hidden = false;
-    gameFrame.src = game.url;
+    if (gameId === "vice-city") {
+      if (gameStatus) gameStatus.textContent = "Preparando o runtime integrado do NASH…";
+      if (gameEmpty) gameEmpty.hidden = true;
+      gameFrame.hidden = false;
+      const runtimePath = "/games/vice-city/";
+      if (gameFrame.dataset.runtimeLoaded !== "vice-city" || gameFrame.src.endsWith("about:blank")) {
+        gameFrame.src = runtimePath;
+        gameFrame.dataset.runtimeLoaded = "vice-city";
+      }
+      if (touchStatus) touchStatus.textContent = "CONTROLES NATIVOS DO VICE CITY";
+      if (gameFullscreen) gameFullscreen.disabled = false;
+      const diagnostic = await checkViceCityBrowser();
+      if (activeNashGame?.id === "vice-city" && gameStatus) {
+        gameStatus.textContent = diagnostic + " O jogo está dentro do NASH. Importe sua cópia legítima na tela inicial do runtime.";
+      }
+    } else {
+      if (gameStatus) gameStatus.textContent = game.note + " Tentando carregar dentro do NASH; se a página impedir incorporação, abra em nova aba.";
+      if (gameEmpty) gameEmpty.hidden = true;
+      gameFrame.hidden = false;
+      gameFrame.src = game.url;
+      if (gameFullscreen) gameFullscreen.disabled = false;
+    }
     if (gameUnload) gameUnload.disabled = false;
-    if (gameFullscreen) gameFullscreen.disabled = false;
   }
   gameCards.forEach(card => card.addEventListener("click", () => selectNashGame(card.dataset.nashGame)));
   if (gameUnload) gameUnload.addEventListener("click", unloadNashGame);
@@ -2375,7 +2429,7 @@ document.addEventListener("DOMContentLoaded", () => {
     }
   });
   if (gameFrame) gameFrame.addEventListener("load", () => {
-    if (!activeNashGame) return;
+    if (!activeNashGame || activeNashGame.id === "vice-city") return;
     if (gameStatus) gameStatus.textContent = activeNashGame.note + " O frame respondeu ao carregamento; isso não confirma que o jogo terminou de iniciar. Se aparecer tela vazia, abra em nova aba.";
   });
 

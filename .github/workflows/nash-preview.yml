@@ -16,6 +16,7 @@ on:
       - feat/nash-agent-tool-loop
       - feat/nash-audit-catalog-79
       - feat/nash-partial-capabilities-repair
+      - feat/vice-city-native-runtime
   workflow_dispatch:
 
 permissions:
@@ -37,6 +38,14 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 22
+
+      - name: Set up pnpm for the pinned game runtime
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10.8.1
+
+      - name: Build embedded Vice City runtime
+        run: node scripts/build-vice-city.mjs
 
       - name: Install Wrangler
         run: npm install --no-audit --no-fund
@@ -167,6 +176,27 @@ jobs:
           const worker = await workerResponse.text();
           for (const required of ['/api/', '/mcp', '/.well-known/']) {
             if (!worker.includes(required)) throw new Error("Service worker cache exclusion missing: " + required);
+          }
+
+          const viceCityResponse = await fetch(base + "/games/vice-city/");
+          if (!viceCityResponse.ok) throw new Error("Embedded Vice City runtime failed: " + viceCityResponse.status);
+          const viceCityCsp = viceCityResponse.headers.get("content-security-policy") || "";
+          if (!viceCityCsp.includes("frame-ancestors 'self'") || !viceCityCsp.includes("wasm-unsafe-eval")) {
+            throw new Error("Embedded Vice City frame/WASM security policy is not configured.");
+          }
+          const viceCityHtml = await viceCityResponse.text();
+          if (!viceCityHtml.includes("GTA: Vice City") || !viceCityHtml.includes("/games/vice-city/")) {
+            throw new Error("Embedded Vice City HTML is missing or has incorrect base paths.");
+          }
+          const viceCityWorkerResponse = await fetch(base + "/games/vice-city/sw.js");
+          if (!viceCityWorkerResponse.ok) throw new Error("Embedded Vice City Service Worker failed: " + viceCityWorkerResponse.status);
+          const viceCityWorker = await viceCityWorkerResponse.text();
+          if (!viceCityWorker.includes("/games/vice-city/vcbr/") || !viceCityWorker.includes("/games/vice-city/vcsky/")) {
+            throw new Error("Embedded Vice City Service Worker paths were not namespaced.");
+          }
+          const viceCityLicense = await fetch(base + "/games/vice-city/UPSTREAM-LICENSE-MIT.txt");
+          if (!viceCityLicense.ok || !(await viceCityLicense.text()).includes("MIT License")) {
+            throw new Error("Upstream MIT license notice is missing from the Preview.");
           }
 
           const loginResponse = await fetch(base + "/api/login", {
