@@ -46,6 +46,7 @@
         <a href="#image-studio-title" data-nash-target="image-studio-title"><span aria-hidden="true">✧</span><small>Criativo</small></a>
         <a href="#task-title" data-nash-target="task-title"><span aria-hidden="true">✓</span><small>Tarefas</small></a>
         <a href="#asset-library-title" data-nash-target="asset-library-title"><span aria-hidden="true">▤</span><small>Biblioteca</small></a>
+        <a href="#wukong-control-title" data-nash-target="wukong-control-title"><span aria-hidden="true">🎮</span><small>Jogar</small></a>
         <a href="#advanced-tools" data-nash-target="advanced-tools"><span aria-hidden="true">⋯</span><small>Sistema</small></a>
       </nav>
       <section class="welcome">
@@ -89,6 +90,49 @@
           <div class="hub-tip"><span aria-hidden="true">✦</span><div><strong>Um passo de cada vez.</strong><small>Peça ao NASH para planejar, criar ou executar uma tarefa.</small></div></div>
           <a class="hub-system-link" href="#advanced-tools" data-nash-destination="advanced-tools">Central do sistema <span aria-hidden="true">→</span></a>
         </div>
+      </section>
+      <section id="wukong-control" class="wukong-panel" aria-labelledby="wukong-control-title">
+        <div class="wukong-heading">
+          <div>
+            <p class="eyebrow">NASH GAME LAB · PROJETO EXCLUSIVO</p>
+            <h2 id="wukong-control-title">WUKONG CONTROL</h2>
+            <p class="wukong-subtitle">Central de controle planejada para Black Myth: Wukong.</p>
+          </div>
+          <span class="wukong-status-badge" id="wukong-runtime-badge">SEM RUNTIME</span>
+        </div>
+        <div class="wukong-hero">
+          <div class="wukong-art" role="img" aria-label="Arte temática de Black Myth: Wukong"></div>
+          <div class="wukong-runtime-copy">
+            <strong>Black Myth: Wukong</strong>
+            <p id="wukong-runtime-status" role="status" aria-live="polite">O painel está criado, mas ainda não existe uma máquina de jogo conectada. Nenhum comando será enviado até existir um runtime compatível.</p>
+            <button id="wukong-check-runtime" class="evolver-button" type="button">Verificar conexão</button>
+          </div>
+        </div>
+        <div class="wukong-mode-grid" aria-label="Modos de jogo">
+          <button type="button" class="wukong-action primary" data-wukong-action="launch" disabled>▶ Iniciar jogo</button>
+          <button type="button" class="wukong-action" data-wukong-action="manual" disabled>🎮 Jogar manualmente</button>
+          <button type="button" class="wukong-action" data-wukong-action="autoplay" disabled>✦ IA jogar sozinha</button>
+          <button type="button" class="wukong-action danger" data-wukong-action="pause" disabled>Ⅱ Pausar IA</button>
+        </div>
+        <div class="wukong-controller">
+          <div>
+            <p class="eyebrow">MOVIMENTAÇÃO</p>
+            <div class="wukong-dpad" aria-label="Direção do personagem">
+              <span></span><button type="button" data-wukong-action="move_forward" disabled>W</button><span></span>
+              <button type="button" data-wukong-action="move_left" disabled>A</button><button type="button" data-wukong-action="move_back" disabled>S</button><button type="button" data-wukong-action="move_right" disabled>D</button>
+            </div>
+          </div>
+          <div>
+            <p class="eyebrow">COMBATE</p>
+            <div class="wukong-combat">
+              <button type="button" data-wukong-action="attack" disabled>ATACAR <kbd>J</kbd></button>
+              <button type="button" data-wukong-action="dodge" disabled>ESQUIVAR <kbd>K</kbd></button>
+              <button type="button" data-wukong-action="special" disabled>ESPECIAL <kbd>L</kbd></button>
+              <button type="button" data-wukong-action="jump" disabled>PULAR <kbd>ESPAÇO</kbd></button>
+            </div>
+          </div>
+        </div>
+        <p class="wukong-footnote">Controles exibidos como projeto de interface. Permanecem bloqueados até conectarmos um runtime de jogo real; Google Colab gratuito não é tratado como máquina gamer garantida.</p>
       </section>
       <section class="chat" id="chat-section">
         <div class="chat-heading"><span>Conversa</span><div class="chat-heading-actions"><span class="version">Estou aqui para ajudar</span><button id="new-chat-button" class="new-chat-button" type="button">＋ Novo chat</button></div></div>
