@@ -6,6 +6,7 @@ on:
       - feat/vice-city-native-runtime
       - fix/vice-city-build-artifact-safety
       - fix/vice-city-service-worker-scope
+      - fix/game-hub-external-iframe-sandbox
   pull_request:
     branches:
       - feat/wukong-control-panel
@@ -40,5 +41,6 @@ jobs:
           node --check tests/nash-game-hub.test.js
           node --check tests/game-build-safety.test.js
           node --check tests/vice-city-patches.test.js
+          node --check tests/game-frame-sandbox.test.js
       - name: Run Game Hub and runtime integration tests
-        run: node --test tests/nash-game-hub.test.js tests/game-build-safety.test.js tests/vice-city-patches.test.js
+        run: node --test tests/nash-game-hub.test.js tests/game-build-safety.test.js tests/vice-city-patches.test.js tests/game-frame-sandbox.test.js

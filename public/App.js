@@ -2307,6 +2307,13 @@ document.addEventListener("DOMContentLoaded", () => {
     },
   };
   const gameFrame = byId("nash-game-frame");
+  // Third-party origins stay sandboxed. The pinned same-origin Vice City runtime needs its own OPFS and nested Service Worker, so it is the only unsandboxed game.
+  const EXTERNAL_GAME_SANDBOX = "allow-scripts allow-same-origin allow-pointer-lock";
+  function configureGameFrameSandbox(gameId) {
+    if (!gameFrame) return;
+    if (gameId === "vice-city") gameFrame.removeAttribute("sandbox");
+    else gameFrame.setAttribute("sandbox", EXTERNAL_GAME_SANDBOX);
+  }
   const gameEmpty = byId("nash-game-empty");
   const gameTitle = byId("nash-game-active-title");
   const wukongTitle = byId("wukong-control-title");
@@ -2332,6 +2339,7 @@ document.addEventListener("DOMContentLoaded", () => {
   }
   function unloadNashGame() {
     if (gameFrame) {
+      configureGameFrameSandbox("external");
       gameFrame.src = "about:blank";
       delete gameFrame.dataset.runtimeLoaded;
       gameFrame.hidden = true;
@@ -2375,6 +2383,7 @@ document.addEventListener("DOMContentLoaded", () => {
   async function selectNashGame(gameId) {
     const game = nashGames[gameId];
     if (!game || !gameFrame) return;
+    configureGameFrameSandbox(gameId);
     activeNashGame = { id: gameId, ...game };
     document.body.classList.toggle("nash-native-game-active", gameId === "vice-city");
     if (wukongTitle) wukongTitle.textContent = gameId === "vice-city" ? "NASH GAME HUB" : "WUKONG CONTROL";
