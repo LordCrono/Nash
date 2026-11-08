@@ -1,0 +1,72 @@
+import { mkdtemp, mkdir, readFile, rm, cp, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { spawnSync } from "node:child_process";
+
+const ROOT = process.cwd();
+const UPSTREAM = "https://github.com/joncodeofficial/gta-vice-city-wasm.git";
+const REVISION = "9f47c19862fcd04b0e185649c0122d21944f4bc5";
+const DEST = path.join(ROOT, "public", "games", "vice-city");
+const temp = await mkdtemp(path.join(tmpdir(), "nash-vice-city-"));
+
+function run(command, args, options = {}) {
+  const result = spawnSync(command, args, { stdio: "inherit", ...options });
+  if (result.status !== 0) throw new Error(`${command} ${args.join(" ")} failed (${result.status ?? result.signal})`);
+}
+
+async function replace(file, replacements) {
+  let source = await readFile(file, "utf8");
+  for (const [from, to] of replacements) {
+    if (!source.includes(from)) throw new Error(`Expected upstream marker not found in ${path.relative(temp, file)}: ${from}`);
+    source = source.replaceAll(from, to);
+  }
+  await writeFile(file, source);
+}
+
+try {
+  run("git", ["clone", "--filter=blob:none", "--no-checkout", UPSTREAM, temp]);
+  run("git", ["checkout", "--detach", REVISION], { cwd: temp });
+
+  const viteConfig = path.join(temp, "vite.config.js");
+  await replace(viteConfig, [['base: "/gta-vice-city-wasm/"', 'base: "/games/vice-city/"']]);
+
+  const prefix = "/games/vice-city";
+  for (const file of ["src/main.js", "public/sw.js", "public/game.js"]) {
+    const full = path.join(temp, file);
+    let source = await readFile(full, "utf8");
+    const patched = source
+      .replaceAll('"/vcbr/', `"${prefix}/vcbr/`)
+      .replaceAll("'/vcbr/", `'${prefix}/vcbr/`)
+      .replaceAll('"/vcsky/', `"${prefix}/vcsky/`)
+      .replaceAll("'/vcsky/", `'${prefix}/vcsky/`);
+    if (patched === source) throw new Error(`No runtime paths patched in ${file}`);
+    await writeFile(full, patched);
+  }
+
+  run("corepack", ["pnpm", "install", "--frozen-lockfile"], { cwd: temp });
+  run("corepack", ["pnpm", "build"], { cwd: temp });
+
+  await rm(DEST, { recursive: true, force: true });
+  await mkdir(path.dirname(DEST), { recursive: true });
+  await cp(path.join(temp, "dist"), DEST, { recursive: true });
+  await cp(path.join(temp, "LICENSE"), path.join(DEST, "UPSTREAM-LICENSE-MIT.txt"));
+
+  const builtHtml = await readFile(path.join(DEST, "index.html"), "utf8");
+  const builtWorker = await readFile(path.join(DEST, "sw.js"), "utf8");
+  const builtGame = await readFile(path.join(DEST, "game.js"), "utf8");
+  if (!builtHtml.includes("/games/vice-city/")) throw new Error("Vite output does not use the NASH runtime prefix.");
+  if (!builtWorker.includes("/games/vice-city/vcbr/") || !builtWorker.includes("/games/vice-city/vcsky/")) {
+    throw new Error("The nested Service Worker paths were not rewritten.");
+  }
+  if (!builtGame.includes("/games/vice-city/vcbr/") || !builtGame.includes("/games/vice-city/vcsky/")) {
+    throw new Error("The WASM engine asset paths were not rewritten.");
+  }
+  if (builtHtml.includes("game.tar.gz")) {
+    // Setup instructions and file picker are expected; game data itself must never be bundled.
+    const entries = await (await import("node:fs/promises")).readdir(DEST, { recursive: true });
+    if (entries.some(name => /game\.tar\.gz$/i.test(name))) throw new Error("Protected game archive was bundled unexpectedly.");
+  }
+  console.log(`Vice City runtime built from ${REVISION} into public/games/vice-city (no game data archive included).`);
+} finally {
+  await rm(temp, { recursive: true, force: true });
+}
