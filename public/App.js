@@ -2289,9 +2289,9 @@ document.addEventListener("DOMContentLoaded", () => {
   const nashGames = {
     "vice-city": {
       title: "GTA: Vice City (WebAssembly)",
-      url: "https://joncodeofficial.github.io/gta-vice-city-wasm/",
-      origin: "https://joncodeofficial.github.io",
-      note: "O projeto exige que você importe sua cópia legítima. Ele informa suporte a controles touch e saves no navegador.",
+      url: "/games/vice-city/",
+      origin: window.location.origin,
+      note: "Runtime WebAssembly integrado ao NASH. Importe sua cópia legítima uma única vez; saves locais ficam no navegador.",
     },
     "gta2": {
       title: "GTA 2 (WebAssembly)",
@@ -2383,27 +2383,29 @@ document.addEventListener("DOMContentLoaded", () => {
     gameCards.forEach(card => card.setAttribute("aria-pressed", String(card.dataset.nashGame === gameId)));
     if (gameTitle) gameTitle.textContent = game.title;
     if (gameOpen) {
-      gameOpen.href = game.url;
-      gameOpen.textContent = gameId === "vice-city" ? "Abrir GTA Vice City ↗" : "Abrir em nova aba ↗";
-      gameOpen.hidden = false;
+      if (gameId === "vice-city") {
+        gameOpen.hidden = true;
+      } else {
+        gameOpen.href = game.url;
+        gameOpen.textContent = "Abrir em nova aba ↗";
+        gameOpen.hidden = false;
+      }
     }
     if (gameId === "vice-city") {
-      // This port relies on its own origin for OPFS and Service Worker storage.
-      // Do not embed it cross-origin: launch its native browser runtime instead.
-      if (gameStatus) gameStatus.textContent = "Verificando suporte do navegador…";
-      if (gameEmpty) {
-        gameEmpty.hidden = false;
-        const title = gameEmpty.querySelector("strong");
-        const hint = gameEmpty.querySelector("small");
-        if (title) title.textContent = "GTA Vice City";
-        if (hint) hint.textContent = "Abra o jogo em tela própria, importe seus arquivos legítimos e use os controles nativos. O NASH não mantém outro motor de jogo carregado em segundo plano.";
+      if (gameStatus) gameStatus.textContent = "Preparando o runtime integrado do NASH…";
+      if (gameEmpty) gameEmpty.hidden = true;
+      gameFrame.hidden = false;
+      const runtimePath = "/games/vice-city/";
+      if (gameFrame.dataset.runtimeLoaded !== "vice-city") {
+        gameFrame.src = runtimePath;
+        gameFrame.dataset.runtimeLoaded = "vice-city";
       }
-      gameFrame.src = "about:blank";
-      gameFrame.hidden = true;
-      if (touchStatus) touchStatus.textContent = "USE OS CONTROLES NATIVOS DO JOGO";
-      if (gameFullscreen) gameFullscreen.disabled = true;
+      if (touchStatus) touchStatus.textContent = "CONTROLES NATIVOS DO VICE CITY";
+      if (gameFullscreen) gameFullscreen.disabled = false;
       const diagnostic = await checkViceCityBrowser();
-      if (activeNashGame?.id === "vice-city" && gameStatus) gameStatus.textContent = diagnostic + " Abra o runtime externo para importar seus arquivos legítimos.";
+      if (activeNashGame?.id === "vice-city" && gameStatus) {
+        gameStatus.textContent = diagnostic + " O jogo está dentro do NASH. Importe sua cópia legítima na tela inicial do runtime.";
+      }
     } else {
       if (gameStatus) gameStatus.textContent = game.note + " Tentando carregar dentro do NASH; se a página impedir incorporação, abra em nova aba.";
       if (gameEmpty) gameEmpty.hidden = true;
