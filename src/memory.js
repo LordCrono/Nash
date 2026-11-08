@@ -114,12 +114,19 @@ export class NashMemory {
           const failures = [];
           for (const fallback of fallbacks) {
             if (!fallback.enabled) continue;
-            const fallbackResult = await callExternalProvider(
-              fallback.name,
-              [{ role: "user", content: started.input }],
-              this.env,
-              taskMessages[0].content,
-            );
+            let fallbackResult;
+            try {
+              fallbackResult = await callExternalProvider(
+                fallback.name,
+                [{ role: "user", content: started.input }],
+                this.env,
+                taskMessages[0].content,
+              );
+            } catch (error) {
+              failures.push(fallback.name + " transport_error");
+              console.warn("NASH durable task fallback transport failed:", fallback.name, redactSecrets(String(error?.message || error)).slice(0, 180));
+              continue;
+            }
             if (fallbackResult.error) {
               failures.push(fallback.name + " HTTP " + (fallbackResult.status || "error"));
               continue;
