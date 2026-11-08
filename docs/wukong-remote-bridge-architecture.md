@@ -1,0 +1,108 @@
+# Wukong Remote Bridge — arquitetura para controle entre celular e PC
+
+Status: proposta técnica; não implementa streaming, conexão remota ou envio de comandos. Não habilita os controles da interface.
+
+## Objetivo do próximo marco
+
+Permitir que o usuário abra o NASH no Android ou iPhone e controle manualmente uma cópia legítima de Black Myth: Wukong executada em um PC Windows que ele possui ou administra. O jogo continua rodando no PC. O celular recebe vídeo e envia somente comandos de controle explicitamente autorizados pelo usuário.
+
+A ponte não deve transformar Colab, Workers ou um serviço de cloud gaming em uma máquina Windows improvisada. Também não deve permitir que a IA jogue sozinha.
+
+## Arquitetura recomendada
+
+Separar sinalização, mídia e comandos:
+
+1. **NASH PWA (celular/PC):** interface autenticada, pareamento, visualização do estado, controles manuais e botão de parada.
+2. **NASH Worker + Durable Object de sessão:** sinalização WebRTC, criação de sala efêmera, autorização e coordenação do ciclo de vida. O Worker não deve transportar vídeo bruto.
+3. **Companion Windows:** processo local iniciado pelo usuário no PC que executa o jogo. Mantém conexão de saída com o serviço de sinalização; não abre porta pública nem exige port forwarding.
+4. **WebRTC:** conexão peer-to-peer entre navegador e Companion. Usar uma faixa de vídeo para a imagem do jogo e um DataChannel separado para mensagens de controle.
+5. **STUN/TURN:** STUN tenta descobrir caminhos diretos através de NAT. TURN é fallback quando a conexão direta falha; requer serviço de relay e pode gerar custos/limites. Não prometer conectividade universal nem custo zero sem medir e testar o provedor escolhido.
+
+### Por que não fazer proxy de vídeo pelo Worker
+
+Vídeo interativo exige largura de banda contínua e baixa latência. Encaminhar cada frame pelo Worker adicionaria custo, consumo de tráfego e latência. O Worker/DO deve cuidar apenas de sinalização, autorização e metadados mínimos; mídia e DataChannel devem usar WebRTC.
+
+## Fluxo de pareamento
+
+1. O usuário inicia o Companion no PC e escolhe **Permitir conexão remota**.
+2. O Companion cria um código aleatório de uso único, com validade curta, exibido localmente.
+3. O usuário entra no NASH autenticado no celular e digita/escaneia esse código.
+4. O serviço valida o código, vincula celular e Companion a uma sala efêmera e consome o código.
+5. Os pares trocam offer/answer e ICE candidates via sinalização autenticada.
+6. O Companion exibe que existe uma sessão remota ativa; o usuário confirma **Iniciar transmissão** no PC.
+7. O celular mostra o vídeo e habilita controles apenas após handshake completo e confirmação explícita.
+8. **Encerrar sessão** em qualquer ponta revoga a sessão, fecha DataChannels/peer connection, para a captura e libera todos os botões/teclas pressionados.
+
+Códigos de pareamento nunca devem ser reutilizáveis. Não usar credenciais de loja, senhas ou tokens permanentes para parear.
+
+## Protocolo mínimo
+
+Mensagens de controle em JSON estrito, versionadas e pequenas. Exemplo conceitual:
+
+- `protocol`: versão fixa e validada.
+- `sessionId`: identificador aleatório da sessão atual.
+- `sequence`: contador monotônico para rejeitar replay e duplicatas.
+- `expiresAt`: prazo curto; mensagens vencidas são descartadas.
+- `action`: enumeração fechada (ex.: `move_forward`, `move_back`, `move_left`, `move_right`, `attack`, `dodge`, `jump`, `interact`).
+- `phase`: `down` ou `up` para controles contínuos, quando aplicável.
+
+Não aceitar texto arbitrário, shell, comandos de sistema, atalhos globais, scripts, macros ou payloads que selecionem teclas arbitrárias. Validar no Companion, mesmo que o Worker também valide.
+
+## Segurança obrigatória
+
+- Companion escuta apenas em loopback para administração local; conexão remota é sempre iniciada de saída pelo Companion.
+- TLS para sinalização; WebRTC fornece DTLS-SRTP/DTLS para mídia e DataChannel.
+- Pareamento de uso único, expiração curta, autorização por sessão e revogação imediata.
+- Limites de tamanho, frequência, duração de botão pressionado e número de mensagens.
+- Verificar foco da janela do jogo antes de encaminhar input; nunca enviar input se o jogo perder foco.
+- Ao perder heartbeat, fechar conexão, cancelar fila e enviar release para todos os botões/teclas mantidos.
+- Botão de emergência sempre visível no celular e no PC.
+- Captura limitada à janela do jogo quando o sistema permitir; indicador visível; nenhuma gravação ou upload persistente por padrão.
+- Não registrar frames, teclas ou credenciais em logs.
+- Não expor endpoint de controle público, não abrir porta no roteador e não usar túnel genérico para publicar o Companion.
+- Modo autônomo da IA permanece fora do escopo e desabilitado.
+
+## Limites reais de custo e conectividade
+
+- WebRTC direto pode funcionar sem relay em algumas redes, mas não em todas.
+- STUN não substitui TURN. Redes corporativas, CGNAT e NATs restritivos podem impedir conexão direta.
+- Um TURN gratuito público não é uma dependência confiável para produto; cotas, disponibilidade, privacidade e limites podem mudar.
+- Portanto, a primeira versão deve mostrar estados distintos: **pareado**, **conectando**, **conectado direto**, **conectado via relay**, **bloqueado pela rede** e **desconectado**.
+- Se não houver rota WebRTC válida, falhar com mensagem clara. Não simular vídeo nem habilitar botões.
+- O modo local no mesmo PC continua sendo o caminho de menor complexidade; o remoto é uma camada opcional posterior.
+
+## Compatibilidade a verificar antes de implementar
+
+- Windows 10/11 e API de captura de janela suportada.
+- Captura de janela com consentimento e comportamento com jogo em fullscreen/borderless.
+- Navegadores Android Chrome e iOS Safari/PWA: WebRTC, DataChannel, reprodução de vídeo e reconexão.
+- Latência de ida e volta, taxa de quadros, resolução adaptativa, consumo de dados móveis e aquecimento do telefone.
+- Controle de gamepad virtual versus input de teclado: escolher somente após teste real e revisão das regras aplicáveis ao jogo. Não usar injeção no processo, leitura de memória ou bypass de anti-cheat.
+- Regras do jogo, launcher e eventuais serviços intermediários sobre input remoto. Se proibido, limitar a experiência a vídeo/guia sem encaminhamento de input.
+
+## Plano de implementação incremental
+
+1. **Sinalização sem controle:** criar sala efêmera e parear dois navegadores de teste; nenhum acesso ao jogo.
+2. **WebRTC data-only:** testar conexão direta, reconexão, expiração, replay e encerramento entre Companion e navegador.
+3. **Vídeo de teste:** transmitir uma fonte de teste/desktop autorizado; medir latência e consumo; não capturar o jogo ainda.
+4. **Captura do jogo:** adicionar captura de janela com indicador e consentimento local.
+5. **Input manual limitado:** implementar allowlist, foco, limites, release automático e emergência; testar primeiro em aplicativo de teste, nunca diretamente em Wukong.
+6. **Integração com Wukong:** somente após compatibilidade e permissões verificadas, e teste físico no Windows.
+7. **Android/iOS:** validar em aparelhos reais e redes Wi-Fi/móvel distintas.
+
+Cada etapa precisa de testes negativos e evidência de execução real. Build verde ou teste unitário isolado não comprova streaming nem jogabilidade.
+
+## Critérios de aceite para a primeira demonstração remota
+
+- Celular e PC pareiam com código único e expiração.
+- A sessão é encerrada e revogada de ambos os lados.
+- Conexão direta e falha de conectividade são exibidas corretamente.
+- Vídeo de teste chega ao navegador sem passar pelo Worker.
+- Nenhum comando é aceito antes da autorização explícita.
+- Perda de conexão libera todos os controles e bloqueia novos inputs.
+- Não há porta pública, port forwarding, credenciais de loja ou gravação oculta.
+- Controles Wukong permanecem desabilitados até a integração real ser aprovada.
+
+## Estado atual
+
+O Companion existente é apenas health-check local em `127.0.0.1:43127`. Ele não faz pareamento, WebRTC, captura ou input. O painel NASH continua fail-closed. Esta especificação define o próximo desenho, não afirma que o jogo já pode ser jogado pelo celular.
