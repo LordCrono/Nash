@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-11-04",
+  "updatedAt": "2026-11-08",
   "note": "Catalog entries describe documented model routes; they do not imply credentials, billing, or live generation are configured in NASH.",
   "statuses": {
     "connected_in_nash": "A route already used by the current NASH application.",
@@ -1269,6 +1269,183 @@
       ],
       "nashStatus": "catalog_only",
       "source": "https://open.higgsfield.ai/explore"
+    },
+    {
+      "id": "gpt-image-2-6-flare",
+      "name": "GPT Image 2.6 Flare",
+      "family": "GPT Image 2.6",
+      "modality": "image",
+      "provider": "runway_dev",
+      "modelId": "gpt_image_2_6_flare",
+      "inputs": [
+        "text",
+        "image"
+      ],
+      "outputs": [
+        "image"
+      ],
+      "capabilities": [
+        "text-to-image",
+        "image-editing",
+        "reference-images",
+        "up-to-4k",
+        "transparent-background"
+      ],
+      "nashStatus": "catalog_only",
+      "source": "https://docs.dev.runwayml.com/guides/models/",
+      "modelIdVerifiedAt": "2026-11-08",
+      "apiSchemaVerified": false,
+      "pricingHint": "A partir de USD 0,01/imagem; varia por qualidade e resolução."
+    },
+    {
+      "id": "gpt-image-2-6-sunburst",
+      "name": "GPT Image 2.6 Sunburst",
+      "family": "GPT Image 2.6",
+      "modality": "image",
+      "provider": "runway_dev",
+      "modelId": "gpt_image_2_6_sunburst",
+      "inputs": [
+        "text",
+        "image"
+      ],
+      "outputs": [
+        "image"
+      ],
+      "capabilities": [
+        "text-to-image",
+        "image-editing",
+        "reference-images",
+        "up-to-4k",
+        "transparent-background"
+      ],
+      "nashStatus": "catalog_only",
+      "source": "https://docs.dev.runwayml.com/guides/models/",
+      "modelIdVerifiedAt": "2026-11-08",
+      "apiSchemaVerified": false,
+      "pricingHint": "A partir de USD 0,01/imagem; varia por qualidade e resolução."
+    },
+    {
+      "id": "nano-banana-2-1-runway",
+      "name": "Nano Banana 2.1 (Runway Dev route)",
+      "family": "Gemini Image",
+      "modality": "image",
+      "provider": "runway_dev",
+      "modelId": "nano_banana_2.1",
+      "inputs": [
+        "text",
+        "image"
+      ],
+      "outputs": [
+        "image"
+      ],
+      "capabilities": [
+        "text-to-image",
+        "image-editing",
+        "reference-images",
+        "1k-to-4k"
+      ],
+      "nashStatus": "catalog_only",
+      "source": "https://docs.dev.runwayml.com/guides/models/",
+      "modelIdVerifiedAt": "2026-11-08",
+      "apiSchemaVerified": false,
+      "pricingHint": "A partir de USD 0,04/imagem; varia por resolução."
+    },
+    {
+      "id": "ideogram-vector-runway",
+      "name": "Ideogram Vector",
+      "family": "Ideogram",
+      "modality": "image",
+      "provider": "runway_dev",
+      "modelId": "ideogram_vector",
+      "inputs": [
+        "text",
+        "image"
+      ],
+      "outputs": [
+        "vector",
+        "image"
+      ],
+      "capabilities": [
+        "text-to-vector",
+        "image-to-vector",
+        "svg-output"
+      ],
+      "nashStatus": "catalog_only",
+      "source": "https://docs.dev.runwayml.com/api/",
+      "modelIdVerifiedAt": "2026-11-08",
+      "apiSchemaVerified": false,
+      "pricingHint": "A partir de USD 0,11/SVG."
+    },
+    {
+      "id": "gemini-omni-flash-1-2",
+      "name": "Gemini Omni Flash 1.2",
+      "family": "Google Gemini Omni",
+      "modality": "video",
+      "provider": "runway_dev",
+      "modelId": "gemini_omni_flash_1.2",
+      "inputs": [
+        "text",
+        "image",
+        "video"
+      ],
+      "outputs": [
+        "video",
+        "audio"
+      ],
+      "capabilities": [
+        "text-to-video",
+        "image-to-video",
+        "reference-video",
+        "keyframes",
+        "video-editing",
+        "video-extension",
+        "native-audio",
+        "360p-to-4k"
+      ],
+      "nashStatus": "catalog_only",
+      "source": "https://docs.dev.runwayml.com/guides/models/",
+      "modelIdVerifiedAt": "2026-11-08",
+      "apiSchemaVerified": false,
+      "pricingHint": "A partir de USD 0,02/segundo; varia por resolução e duração."
+    },
+    {
+      "id": "kling-4-flash",
+      "name": "Kling 4.0 Flash",
+      "family": "Kling",
+      "modality": "video",
+      "provider": "runway_dev",
+      "modelId": "kling_4_flash",
+      "inputs": [
+        "text",
+        "image",
+        "video"
+      ],
+      "outputs": [
+        "video"
+      ],
+      "capabilities": [
+        "text-to-video",
+        "image-to-video",
+        "video-to-video",
+        "reference-video",
+        "video-editing",
+        "720p",
+        "3-to-20-seconds"
+      ],
+      "nashStatus": "catalog_only",
+      "source": "https://docs.dev.runwayml.com/guides/models/",
+      "modelIdVerifiedAt": "2026-11-08",
+      "apiSchemaVerified": false,
+      "pricingHint": "A partir de USD 0,094/segundo; varia por duração e opções."
     }
-  ]
+  ],
+  "providerCatalogVerification": {
+    "runway_dev": {
+      "checkedAt": "2026-11-08",
+      "officialModelCatalogCount": 64,
+      "source": "https://docs.dev.runwayml.com/guides/models/",
+      "apiReference": "https://docs.dev.runwayml.com/api/",
+      "note": "Six selected model IDs were checked against the official Runway Dev catalog. Request schemas, account entitlements and live generation remain unverified; all six routes stay catalog_only."
+    }
+  }
 }
