@@ -1204,3 +1204,53 @@ button:not(:disabled):hover{border-color:rgba(133,164,255,.65)}
 .wukong-save-manager > p { margin:10px 0; color:var(--muted); font-size:.78rem; line-height:1.6; }
 .wukong-save-meta { display:flex; flex-wrap:wrap; gap:8px; }
 .wukong-save-meta span { padding:6px 8px; border:1px solid var(--border); border-radius:8px; color:var(--muted); font-size:.68rem; }
+
+
+/* NASH Game Hub — responsive browser game library and touch bridge */
+.nash-game-hub { margin:18px 0; padding:16px; border:1px solid var(--border); border-radius:16px; background:rgba(9,10,17,.82); }
+.nash-game-hub-heading,.nash-game-player-heading,.nash-touch-heading { display:flex; justify-content:space-between; align-items:flex-start; gap:12px; flex-wrap:wrap; }
+.nash-game-hub-heading .eyebrow,.nash-touch-heading .eyebrow { margin-bottom:6px; }
+.nash-game-hub-heading h3 { font-size:1.1rem; }
+.nash-game-hub-heading p:not(.eyebrow) { max-width:520px; margin-top:7px; color:var(--muted); font-size:.78rem; line-height:1.55; }
+.nash-game-device,.nash-game-card-meta,.nash-touch-heading > span { padding:6px 8px; border:1px solid var(--border); border-radius:999px; color:var(--muted); font-size:.61rem; font-weight:800; letter-spacing:.05em; }
+.nash-game-library { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:9px; margin:15px 0; }
+.nash-game-card { min-width:0; min-height:148px; padding:12px; display:flex; flex-direction:column; align-items:flex-start; gap:8px; border:1px solid var(--border); border-radius:12px; background:var(--surface); color:var(--text); text-align:left; cursor:pointer; }
+.nash-game-card[aria-pressed="true"] { border-color:var(--accent); background:#1c1830; box-shadow:inset 0 0 0 1px #a78bfa33; }
+.nash-game-card-icon { font-size:22px; }
+.nash-game-card strong { font-size:.82rem; line-height:1.25; }
+.nash-game-card small { color:var(--muted); font-size:.68rem; line-height:1.45; }
+.nash-game-card-meta { margin-top:auto; font-size:.54rem; }
+.nash-game-player { padding:12px; border:1px solid var(--border); border-radius:13px; background:#080910; }
+.nash-game-player-heading { align-items:center; margin-bottom:10px; }
+.nash-game-player-heading > div { display:flex; flex-direction:column; gap:5px; min-width:0; }
+.nash-game-player-heading strong { font-size:.86rem; }
+.nash-game-player-heading span { color:var(--muted); font-size:.69rem; line-height:1.45; }
+.nash-game-viewport { position:relative; width:100%; aspect-ratio:16/9; min-height:190px; overflow:hidden; border:1px solid #343447; border-radius:10px; background:radial-gradient(ellipse at center,#1a1930,#06070c 72%); }
+.nash-game-viewport iframe { display:block; width:100%; height:100%; min-height:300px; border:0; background:#05060a; }
+.nash-game-empty { position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:9px; padding:20px; text-align:center; }
+.nash-game-empty > span { font-size:32px; }
+.nash-game-empty strong { font-size:.9rem; }
+.nash-game-empty small { max-width:420px; color:var(--muted); font-size:.69rem; line-height:1.5; }
+.nash-game-actions { display:flex; gap:8px; flex-wrap:wrap; margin-top:10px; }
+.nash-game-security { margin-top:10px; color:var(--muted); font-size:.64rem; line-height:1.55; }
+.nash-touch-panel { margin-top:14px; padding:13px; border:1px solid var(--border); border-radius:12px; background:rgba(22,22,34,.65); }
+.nash-touch-heading h4 { font-size:.9rem; }
+.nash-touch-layout { display:flex; align-items:center; justify-content:space-between; gap:18px; max-width:420px; margin:14px auto; }
+.nash-touch-dpad { display:grid; grid-template-columns:repeat(3,48px); grid-template-rows:repeat(2,48px); gap:5px; }
+.nash-touch-dpad button,.nash-touch-actions button { min-width:44px; min-height:44px; border:1px solid #57506d; border-radius:13px; background:#242035; color:var(--text); font-size:1rem; font-weight:800; touch-action:none; user-select:none; -webkit-user-select:none; }
+.nash-touch-dpad button:nth-child(1) { grid-column:2; grid-row:1; }
+.nash-touch-dpad button:nth-child(2) { grid-column:1; grid-row:2; }
+.nash-touch-dpad button:nth-child(3) { grid-column:2; grid-row:2; }
+.nash-touch-dpad button:nth-child(4) { grid-column:3; grid-row:2; }
+.nash-touch-actions { display:grid; grid-template-columns:repeat(2,52px); gap:8px; }
+.nash-touch-actions button { border-radius:50%; background:#302544; }
+.nash-touch-dpad button:disabled,.nash-touch-actions button:disabled { opacity:.38; cursor:not-allowed; }
+.nash-touch-dpad button:not(:disabled):active,.nash-touch-actions button:not(:disabled):active { transform:scale(.94); background:#514477; }
+.nash-touch-panel > p { color:var(--muted); font-size:.67rem; line-height:1.55; text-align:center; }
+@media (max-width:620px) {
+  .nash-game-library { grid-template-columns:1fr; }
+  .nash-game-card { min-height:112px; }
+  .nash-game-viewport { aspect-ratio:4/3; min-height:240px; }
+  .nash-game-viewport iframe { min-height:240px; }
+  .nash-touch-layout { max-width:330px; }
+}
