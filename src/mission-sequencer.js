@@ -28,6 +28,31 @@ function containsTruncatedCheckpoint(value, seen = new WeakSet()) {
   return Object.values(value).some(entry => containsTruncatedCheckpoint(entry, seen));
 }
 
+export function compactMissionCheckpointValue(value, depth = 0, seen = new WeakSet()) {
+  const truncated = () => ({ __nashCheckpointTruncated: true });
+  if (typeof value === "string") return value.length > 100 ? truncated() : value;
+  if (value === null || typeof value !== "object") return value;
+  if (seen.has(value)) return truncated();
+  seen.add(value);
+  if (Array.isArray(value)) {
+    if (value.length > 2) return truncated();
+    const items = value.map(item => compactMissionCheckpointValue(item, depth + 1, seen));
+    return items.some(item => item?.__nashCheckpointTruncated === true) ? truncated() : items;
+  }
+  if (depth >= 2) return truncated();
+  const entries = Object.entries(value);
+  if (entries.length > 4 || entries.some(([key]) =>
+    /(?:datauri|binary|audioBytes|secret|password|credential|access[_-]?token|refresh[_-]?token|api[_-]?key|authorization)/i.test(key)
+  )) return truncated();
+  const compacted = {};
+  for (const [key, item] of entries) {
+    const compactedItem = compactMissionCheckpointValue(item, depth + 1, seen);
+    if (compactedItem?.__nashCheckpointTruncated === true) return truncated();
+    compacted[key] = compactedItem;
+  }
+  return compacted;
+}
+
 export function hasMissionEvidence(value, seen = new WeakSet()) {
   if (value === null || value === undefined || containsTruncatedCheckpoint(value)) return false;
   if (typeof value === "string") {
