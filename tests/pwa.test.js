@@ -213,3 +213,19 @@ test("public app JavaScript parses after catalog UI changes", async () => {
   const app = await read("../public/App.js");
   assert.doesNotThrow(() => new Script(app, { filename: "public/App.js" }));
 });
+
+
+test("Wukong control panel exposes honest disabled controls until a game runtime exists", async () => {
+  const html = await read("../public/index.html");
+  const app = await read("../public/App.js");
+  const css = await read("../public/style.css");
+  assert.match(html, /id="wukong-control-title"/);
+  assert.match(html, /Black Myth: Wukong/);
+  assert.match(html, /data-wukong-action="launch" disabled/);
+  assert.match(html, /data-wukong-action="autoplay" disabled/);
+  assert.match(html, /data-wukong-action="attack" disabled/);
+  assert.match(html, /Google Colab gratuito não é tratado como máquina gamer garantida/);
+  assert.match(app, /function setWukongUnavailable/);
+  assert.match(app, /Comando não enviado: falta conectar/);
+  assert.match(css, /Wukong Control/);
+});
