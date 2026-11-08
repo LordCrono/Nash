@@ -25,3 +25,25 @@ test("catalog does not overstate unconfigured providers as connected", () => {
   assert.ok(catalog.models.some(model => model.id === "higgsfield-genjutsu" && model.nashStatus === "catalog_only"));
   assert.ok(catalog.models.some(model => model.id === "comfyui-workflows" && model.nashStatus === "backend_in_progress"));
 });
+
+test("Runway Dev model IDs checked on 2026-11-08 remain catalog-only until schema and account validation", () => {
+  const expected = [
+    ["gpt-image-2-6-flare", "gpt_image_2_6_flare"],
+    ["gpt-image-2-6-sunburst", "gpt_image_2_6_sunburst"],
+    ["nano-banana-2-1-runway", "nano_banana_2.1"],
+    ["ideogram-vector-runway", "ideogram_vector"],
+    ["gemini-omni-flash-1-2", "gemini_omni_flash_1.2"],
+    ["kling-4-flash", "kling_4_flash"],
+  ];
+  assert.equal(catalog.updatedAt, "2026-11-08");
+  assert.equal(catalog.models.length, 61);
+  for (const [id, modelId] of expected) {
+    const model = catalog.models.find(item => item.id === id);
+    assert.ok(model, "missing " + id);
+    assert.equal(model.modelId, modelId);
+    assert.equal(model.nashStatus, "catalog_only");
+    assert.equal(model.modelIdVerifiedAt, "2026-11-08");
+    assert.equal(model.apiSchemaVerified, false);
+  }
+  assert.equal(catalog.providerCatalogVerification.runway_dev.officialModelCatalogCount, 64);
+});
