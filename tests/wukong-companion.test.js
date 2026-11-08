@@ -133,3 +133,41 @@ test("pairing endpoint rejects duplicate local pairing and malformed bodies", as
     fetchImpl: async () => Response.json({ ok: true, role: "companion", expiresAt: Date.now() + 60000 }, { status: 201 }),
   });
 });
+
+
+test("local signaling relay requires pairing and forwards messages without exposing its token", async () => {
+  let calls = [];
+  await withServer(async address => {
+    const noSession = await fetch(`http://127.0.0.1:${address.port}/messages`, { headers: { origin } });
+    assert.equal(noSession.status, 409);
+    const paired = await fetch(`http://127.0.0.1:${address.port}/pair`, {
+      method: "POST", headers: { origin, "content-type": "application/json" },
+      body: JSON.stringify({ sessionId, pairingCode }),
+    });
+    assert.equal(paired.status, 201);
+    const poll = await fetch(`http://127.0.0.1:${address.port}/messages`, { headers: { origin } });
+    assert.equal(poll.status, 200);
+    assert.deepEqual((await poll.json()).messages, []);
+    const signal = {
+      protocol: "nash-wukong-signal-v1", sessionId, from: "companion", sequence: 1,
+      sentAt: Date.now(), expiresAt: Date.now() + 10000,
+      type: "candidate", payload: { candidate: "candidate:1 1 udp 1 127.0.0.1 9 typ host" },
+    };
+    const sent = await fetch(`http://127.0.0.1:${address.port}/signal`, {
+      method: "POST", headers: { origin, "content-type": "application/json" }, body: JSON.stringify(signal),
+    });
+    assert.equal(sent.status, 202);
+    assert.equal((await sent.json()).sequence, 1);
+  }, {
+    allowedOrigin: origin, workerOrigin,
+    fetchImpl: async (url, options) => {
+      calls.push({ url: String(url), options });
+      if (String(url).endsWith("/pair")) return Response.json({ ok: true, role: "companion", expiresAt: Date.now() + 60000 }, { status: 201 });
+      if (String(url).endsWith("/poll")) return Response.json({ messages: [] });
+      return Response.json({ ok: true, sequence: 1 }, { status: 202 });
+    },
+  });
+  assert.equal(calls.length, 3);
+  assert.equal(calls[1].options.headers.authorization.startsWith("Bearer "), true);
+  assert.equal(calls[2].options.headers.authorization.startsWith("Bearer "), true);
+});
