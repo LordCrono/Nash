@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { getNextMissionStep, canAdvanceMission, hasMissionEvidence, MAX_MISSION_STEPS, isMissionStepCountValid } from "../src/mission-sequencer.js";
+import { getNextMissionStep, canAdvanceMission, hasMissionEvidence, compactMissionCheckpointValue, MAX_MISSION_STEPS, isMissionStepCountValid } from "../src/mission-sequencer.js";
 
 test("mission starts at the first unfinished step and never skips ahead", () => {
   const steps = [{ status: "verified" }, { status: "in_progress" }, { status: "not_started" }];
@@ -71,4 +71,21 @@ test("complete checkpoints remain eligible and circular values do not recurse fo
   const circular = { artifactId: "artifact-2" };
   circular.self = circular;
   assert.equal(hasMissionEvidence(circular), true);
+});
+
+
+test("checkpoint compaction uses explicit truncation markers instead of silently dropping data", () => {
+  const marker = { __nashCheckpointTruncated: true };
+  assert.deepEqual(compactMissionCheckpointValue({ id: "run-1", output: "ok" }), { id: "run-1", output: "ok" });
+  assert.deepEqual(compactMissionCheckpointValue("x".repeat(101)), marker);
+  assert.deepEqual(compactMissionCheckpointValue([1, 2, 3]), marker);
+  assert.deepEqual(compactMissionCheckpointValue({ token: "secret-value" }), marker);
+  assert.deepEqual(compactMissionCheckpointValue({ a: { b: { c: "too deep" } } }), marker);
+  assert.deepEqual(compactMissionCheckpointValue({ a: "1", b: "2", c: "3", d: "4", e: "5" }), marker);
+});
+
+test("checkpoint compaction safely rejects circular values", () => {
+  const circular = { artifactId: "asset-1" };
+  circular.self = circular;
+  assert.deepEqual(compactMissionCheckpointValue(circular), { __nashCheckpointTruncated: true });
 });
