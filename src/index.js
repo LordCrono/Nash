@@ -1688,10 +1688,16 @@ export default {
         return json({ reply: result.answer, model: result.model, provider, agents: result.agents, partial: result.partial, memory: memoryContext.status, conversationArchive, ...(commandMode ? { intent: commandIntent, status: "completed" } : {}) });
       }
       if (provider !== "cloudflare") {
-        let result = await callExternalProvider(provider, messages, env, systemPrompt, { googleSearch });
+        let result;
+        try {
+          result = await callExternalProvider(provider, messages, env, systemPrompt, { googleSearch });
+        } catch (error) {
+          console.warn("NASH primary provider transport failed:", provider, redactSecrets(String(error?.message || error)).slice(0, 180));
+          result = { error: "O provedor não respondeu dentro do tempo esperado.", status: 503 };
+        }
         let routedProvider = provider;
         let fallbackReason = null;
-        if (result.error && [429, 502, 503].includes(result.status)) {
+        if (result.error && [408, 429, 500, 502, 503, 504].includes(result.status)) {
           fallbackReason = result.status === 429 ? "quota_or_rate_limit" : "provider_unavailable";
           const fallbackOrder = ["cloudflare", "openrouter", "groq", "gemini", "deepseek", "openai", "claude"];
           for (const candidate of fallbackOrder) {
@@ -1715,7 +1721,13 @@ export default {
             if (candidate === "gemini" && env.NASH_ALLOW_GEMINI_FALLBACK !== "true") continue;
             if (candidate === "groq" && env.NASH_ALLOW_GROQ_FALLBACK !== "true") continue;
             if (["deepseek", "openai", "claude"].includes(candidate) && env.NASH_ALLOW_PAID_FALLBACK !== "true") continue;
-            const attempt = await callExternalProvider(candidate, messages, env, systemPrompt);
+            let attempt;
+            try {
+              attempt = await callExternalProvider(candidate, messages, env, systemPrompt);
+            } catch (error) {
+              console.warn("NASH fallback transport failed:", candidate, redactSecrets(String(error?.message || error)).slice(0, 180));
+              continue;
+            }
             if (!attempt.error) { result = attempt; routedProvider = candidate; break; }
           }
         }
