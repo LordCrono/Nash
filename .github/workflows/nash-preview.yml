@@ -9,6 +9,7 @@ on:
       - feat/nash-33-capabilities-runtime-v2
       - feat/nash-clean-ui-and-provider-audit
       - feat/nash-console-inspired-dashboard
+      - feat/nash-games-arcade-v1
   workflow_dispatch:
 
 permissions:
