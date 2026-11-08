@@ -429,7 +429,7 @@ async function runNashAgent(messages, env, systemPrompt, provider, options = {})
   };
 
   try {
-    const loopResult = await runAgentToolLoop({ messages, systemPrompt: agentSystemPrompt, generate, execute, maxSteps: Number.isInteger(options.maxSteps) ? options.maxSteps : 3 });
+    const loopResult = await runAgentToolLoop({ messages, systemPrompt: agentSystemPrompt, generate, execute, availableTools: availableAgentTools, maxSteps: Number.isInteger(options.maxSteps) ? options.maxSteps : 3 });
     const sources = observedSources.filter((item, index, all) => all.findIndex(other => other.url === item.url) === index).slice(0, 8);
     return { ...loopResult, ...(sources.length ? { sources } : {}), ...(observedAgents.length ? { agents: observedAgents.slice(0, 21) } : {}) };
   } catch (error) {
