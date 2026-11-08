@@ -1,0 +1,27 @@
+name: NASH Network tests
+
+on:
+  pull_request:
+    paths:
+      - "nash-network.js"
+      - "tests/nash-network.test.js"
+      - "package.json"
+      - ".github/workflows/nash-network-tests.yml"
+  push:
+    branches:
+      - feat/nash-network-auto-connectivity
+    paths:
+      - "nash-network.js"
+      - "tests/nash-network.test.js"
+      - "package.json"
+      - ".github/workflows/nash-network-tests.yml"
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: npm test
