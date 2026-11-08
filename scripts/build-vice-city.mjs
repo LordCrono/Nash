@@ -1,17 +1,69 @@
-import { mkdtemp, mkdir, readFile, rm, cp, writeFile } from "node:fs/promises";
+import { mkdtemp, mkdir, readFile, rm, cp, writeFile, readdir, rename } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
+import { assertNoProtectedGameData } from "./game-build-safety.mjs";
 
 const ROOT = process.cwd();
 const UPSTREAM = "https://github.com/joncodeofficial/gta-vice-city-wasm.git";
 const REVISION = "9f47c19862fcd04b0e185649c0122d21944f4bc5";
 const DEST = path.join(ROOT, "public", "games", "vice-city");
 const temp = await mkdtemp(path.join(tmpdir(), "nash-vice-city-"));
+let staging = null;
 
 function run(command, args, options = {}) {
   const result = spawnSync(command, args, { stdio: "inherit", ...options });
+  if (result.error) throw result.error;
   if (result.status !== 0) throw new Error(`${command} ${args.join(" ")} failed (${result.status ?? result.signal})`);
+}
+
+async function listRelativeFiles(directory, prefix = "") {
+  const entries = await readdir(directory, { withFileTypes: true });
+  const files = [];
+  for (const entry of entries) {
+    const relative = prefix ? `${prefix}/${entry.name}` : entry.name;
+    if (entry.isSymbolicLink()) {
+      throw new Error(`Symbolic links are not allowed in runtime output: ${relative}`);
+    }
+    if (entry.isDirectory()) {
+      files.push(...await listRelativeFiles(path.join(directory, entry.name), relative));
+    } else {
+      files.push(relative);
+    }
+  }
+  return files;
+}
+
+async function publishRuntime(source, destination) {
+  const backup = `${destination}.backup-${process.pid}-${Date.now()}`;
+  let movedPrevious = false;
+  try {
+    await rename(destination, backup);
+    movedPrevious = true;
+  } catch (error) {
+    if (error.code !== "ENOENT") throw error;
+  }
+
+  try {
+    await rename(source, destination);
+  } catch (error) {
+    if (movedPrevious) {
+      try {
+        await rename(backup, destination);
+      } catch (restoreError) {
+        error.message += `; previous runtime could not be restored automatically and remains at ${backup}: ${restoreError.message}`;
+      }
+    }
+    throw error;
+  }
+
+  if (movedPrevious) {
+    try {
+      await rm(backup, { recursive: true, force: true });
+    } catch (error) {
+      console.warn(`Could not remove previous runtime backup ${backup}: ${error.message}`);
+    }
+  }
 }
 
 try {
@@ -54,14 +106,15 @@ try {
   run("pnpm", ["install", "--frozen-lockfile"], { cwd: temp });
   run("pnpm", ["build"], { cwd: temp });
 
-  await rm(DEST, { recursive: true, force: true });
-  await mkdir(path.dirname(DEST), { recursive: true });
-  await cp(path.join(temp, "dist"), DEST, { recursive: true });
-  await cp(path.join(temp, "LICENSE"), path.join(DEST, "UPSTREAM-LICENSE-MIT.txt"));
+  const gamesDir = path.dirname(DEST);
+  await mkdir(gamesDir, { recursive: true });
+  staging = await mkdtemp(path.join(gamesDir, ".vice-city-stage-"));
+  await cp(path.join(temp, "dist"), staging, { recursive: true });
+  await cp(path.join(temp, "LICENSE"), path.join(staging, "UPSTREAM-LICENSE-MIT.txt"));
 
-  const builtHtml = await readFile(path.join(DEST, "index.html"), "utf8");
-  const builtWorker = await readFile(path.join(DEST, "sw.js"), "utf8");
-  const builtGame = await readFile(path.join(DEST, "game.js"), "utf8");
+  const builtHtml = await readFile(path.join(staging, "index.html"), "utf8");
+  const builtWorker = await readFile(path.join(staging, "sw.js"), "utf8");
+  const builtGame = await readFile(path.join(staging, "game.js"), "utf8");
   if (!builtHtml.includes("/games/vice-city/")) throw new Error("Vite output does not use the NASH runtime prefix.");
   if (!builtWorker.includes("/games/vice-city/vcbr/") || !builtWorker.includes("/games/vice-city/vcsky/") ||
       !builtWorker.includes('path.slice("/games/vice-city".length)')) {
@@ -70,12 +123,11 @@ try {
   if (!builtGame.includes("/games/vice-city/vcbr/") || !builtGame.includes("/games/vice-city/vcsky/")) {
     throw new Error("The WASM engine asset paths were not rewritten.");
   }
-  if (builtHtml.includes("game.tar.gz")) {
-    // Setup instructions and file picker are expected; game data itself must never be bundled.
-    const entries = await (await import("node:fs/promises")).readdir(DEST, { recursive: true });
-    if (entries.some(name => /game\.tar\.gz$/i.test(name))) throw new Error("Protected game archive was bundled unexpectedly.");
-  }
+
+  assertNoProtectedGameData(await listRelativeFiles(staging));
+  await publishRuntime(staging, DEST);
   console.log(`Vice City runtime built from ${REVISION} into public/games/vice-city (no game data archive included).`);
 } finally {
+  if (staging) await rm(staging, { recursive: true, force: true });
   await rm(temp, { recursive: true, force: true });
 }
