@@ -56,3 +56,19 @@ test("execution and recovery share the eight-step mission limit", () => {
   assert.equal(isMissionStepCountValid(9), false);
   assert.equal(isMissionStepCountValid(1.5), false);
 });
+
+test("truncated checkpoints are never accepted as mission evidence", () => {
+  for (const value of [
+    { __nashCheckpointTruncated: true, partial: "artifact-1" },
+    { result: { nested: { __nashCheckpointTruncated: true, value: "partial" } } },
+    [{ output: { __nashCheckpointTruncated: true } }],
+  ]) assert.equal(hasMissionEvidence(value), false);
+});
+
+test("complete checkpoints remain eligible and circular values do not recurse forever", () => {
+  const complete = { result: { artifactId: "artifact-1" } };
+  assert.equal(hasMissionEvidence(complete), true);
+  const circular = { artifactId: "artifact-2" };
+  circular.self = circular;
+  assert.equal(hasMissionEvidence(circular), true);
+});
