@@ -109,6 +109,35 @@ jobs:
           echo "NASH_EVOLUTION_WORKER_URL=$PREVIEW_URL" >> "$GITHUB_ENV"
           echo "NASH Preview endpoint discovered automatically: $PREVIEW_URL" >> "$GITHUB_STEP_SUMMARY"
 
+      - name: Verify Preview health and protected evolution route before requesting OIDC
+        run: |
+          node --input-type=module <<'NODE'
+          const baseUrl = (process.env.NASH_EVOLUTION_WORKER_URL || "").trim().replace(/\\/$/, "");
+          if (!baseUrl || new URL(baseUrl).protocol !== "https:" || !new URL(baseUrl).hostname.endsWith(".workers.dev")) {
+            throw new Error("The isolated NASH Preview URL is missing or outside workers.dev.");
+          }
+          const healthResponse = await fetch(baseUrl + "/api/health", { signal: AbortSignal.timeout(15000) });
+          const health = await healthResponse.json().catch(() => ({}));
+          if (!healthResponse.ok || health.status !== "online" || health.aiConfigured !== true) {
+            throw new Error("The deployed Preview health check failed: HTTP " + healthResponse.status +
+              " — " + JSON.stringify({ status: health.status, aiConfigured: health.aiConfigured }));
+          }
+          const probe = await fetch(baseUrl + "/api/internal/evolution/propose", {
+            method: "POST",
+            headers: { authorization: "Bearer invalid", "content-type": "application/json" },
+            body: "{}",
+            signal: AbortSignal.timeout(15000),
+          });
+          if (probe.status !== 403) {
+            throw new Error("The supervised evolution route was not found or did not reject an invalid identity (HTTP " + probe.status + ").");
+          }
+          console.log("Preview health is online; AI binding is present; evolution route exists and rejected an invalid OIDC identity (HTTP 403).");
+          console.log("Auth flags are reported for diagnostics only:", JSON.stringify({
+            authConfigured: health.authConfigured,
+            memoryConfigured: health.memoryConfigured,
+          }));
+          NODE
+
       - name: Ask NASH Worker to generate a bounded proposal
         run: |
           set -euo pipefail
