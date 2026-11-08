@@ -2307,6 +2307,7 @@ document.addEventListener("DOMContentLoaded", () => {
     },
   };
   const gameFrame = byId("nash-game-frame");
+  // Third-party origins stay sandboxed. The pinned same-origin Vice City runtime needs its own OPFS and nested Service Worker, so it is the only unsandboxed game.
   const EXTERNAL_GAME_SANDBOX = "allow-scripts allow-same-origin allow-pointer-lock";
   function configureGameFrameSandbox(gameId) {
     if (!gameFrame) return;
