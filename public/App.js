@@ -2393,7 +2393,7 @@ document.addEventListener("DOMContentLoaded", () => {
     }
   });
   if (gameFrame) gameFrame.addEventListener("load", () => {
-    if (!activeNashGame) return;
+    if (!activeNashGame || activeNashGame.id === "vice-city") return;
     if (gameStatus) gameStatus.textContent = activeNashGame.note + " O frame respondeu ao carregamento; isso não confirma que o jogo terminou de iniciar. Se aparecer tela vazia, abra em nova aba.";
   });
 
