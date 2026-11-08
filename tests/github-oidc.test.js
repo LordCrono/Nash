@@ -141,3 +141,28 @@ test("GitHub OIDC rejects a main push with a workflow_ref from another branch", 
   });
   assert.equal((await verifyGitHubActionsToken(token)).valid, false);
 });
+
+
+test("GitHub OIDC accepts only the dedicated smoke workflow on its exact test branch", async t => {
+  const ref = "refs/heads/test/nash-evolver-oidc-smoke";
+  const { token, jwk } = await signedToken({
+    event_name: "push",
+    ref,
+    workflow_ref: "LordCrono/Nash/.github/workflows/nash-evolve-smoke.yml@" + ref,
+  });
+  t.mock.method(globalThis, "fetch", async () => Response.json({ keys: [jwk] }));
+  const result = await verifyGitHubActionsToken(token);
+  assert.equal(result.valid, true);
+  assert.equal(result.claims.ref, ref);
+  assert.equal(result.claims.workflowRef, "LordCrono/Nash/.github/workflows/nash-evolve-smoke.yml@" + ref);
+});
+
+test("GitHub OIDC rejects the smoke branch when the workflow path or event differs", async () => {
+  const ref = "refs/heads/test/nash-evolver-oidc-smoke";
+  const { token } = await signedToken({
+    event_name: "push",
+    ref,
+    workflow_ref: "LordCrono/Nash/.github/workflows/nash-evolve.yml@" + ref,
+  });
+  assert.equal((await verifyGitHubActionsToken(token)).valid, false);
+});
