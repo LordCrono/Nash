@@ -119,7 +119,7 @@ Foi adicionada uma primeira biblioteca de jogos web à seção Jogar:
 - **GTA2 Browser** — https://m1stermo.github.io/gta2/ . O mantenedor informa usar a versão oficial freeware de 2004 e declara que os arquivos do jogo não podem ser redistribuídos livremente. Desktop é o alvo inicial; Safari e celulares não foram testados pelo mantenedor.
 - **Skate 3 browser fan project** — https://skate.aaddpp.lol/ . Projeto comunitário não oficial. A documentação pública pede cópia legal do usuário e navegador com WebGPU; suporte móvel/controles touch não está confirmado. O projeto Rust/Bevy associado é GPL-3.0-only, sem licença sobre dados/ativos da EA.
 
-A UI usa uma allowlist fixa de URLs e origens, tenta carregar o jogo em iframe e oferece abertura em nova aba como alternativa. O frame não recebe permissões de câmera/microfone. A aplicação não injeta scripts em páginas externas nem tenta contornar CSP/X-Frame-Options.
+A UI usa uma allowlist fixa de URLs e origens. Para GTA Vice City, a UI abre o runtime na própria origem do projeto e não cria iframe, pois o port depende de OPFS e Service Worker dessa origem. GTA2 e Skate 3 ainda podem ser carregados em iframe, com abertura externa como alternativa. O frame não recebe permissões de câmera/microfone. A aplicação não injeta scripts em páginas externas nem tenta contornar CSP/X-Frame-Options.
 
 ### Protocolo de controles touch
 
@@ -138,11 +138,21 @@ Foi criado um contrato `nash-game-bridge-v1`. Um jogo só ativa os botões de to
 - Testes estáticos adicionados em `tests/nash-game-hub.test.js`; execução de CI e testes em dispositivos físicos continuam pendentes.
 
 
-## Atualização — Vice City native runtime adapter (2026-11-08)
+## Atualização — Vice City native runtime (2026-11-08)
 
-- Adicionado `public/game-runtime-adapter.js` para identificar a seleção do GTA Vice City e orientar a abertura do runtime na própria origem do projeto.
+- A lógica de seleção fica no `public/App.js`; o adaptador JS separado foi removido por ser redundante.
 - A ação de abertura deixa explícito que a página original é o ambiente recomendado para importar `game.tar.gz`, usar OPFS/Service Worker e aproveitar os controles touch/teclado fornecidos pelo próprio port.
 - O adaptador mantém os botões genéricos do NASH desabilitados. Não injeta teclas, não simula eventos e não tenta controlar um iframe cross-origin.
 - O jogo continua exigindo arquivos legítimos fornecidos pelo usuário; os arquivos permanecem no armazenamento local do navegador na origem do projeto, não no backend do NASH.
-- A incorporação em iframe permanece experimental. A abertura em origem própria é o caminho de compatibilidade recomendado até existir um runtime integrado/self-hosted com suporte comprovado.
+- A UI do Game Hub foi compactada para reduzir altura, superfícies e efeitos visuais. O shell não carrega o iframe do Vice City nem mantém um segundo runtime em memória; o jogo é aberto em sua origem própria.
 - Testes estáticos cobrem a inclusão do adaptador e a ausência de injeção de input; execução do CI e testes físicos Android/iOS continuam necessários.
+
+
+### Otimização e correção de interface
+
+- O GTA Vice City não recebe mais `src` no iframe do NASH; a seleção usa `about:blank` e oferece link direto para o runtime original. Isso evita tentar inicializar o mesmo jogo em duas origens e evita uma cópia de interface/runtime na memória.
+- O JavaScript adaptador separado foi removido; a seleção e o estado ficam centralizados em `App.js`.
+- O Service Worker foi atualizado para `nash-shell-v43`; o CSS do Game Hub usa cache key `nash-game-hub-2`.
+- O layout agora usa cartões compactos, superfícies simples, menos efeitos e controles touch genéricos ocultos para Vice City. Os controles nativos do port são a rota atual.
+- Limite importante: isso otimiza o shell do NASH, não reduz o tamanho do pacote WASM nem os requisitos de memória do próprio GTA. A otimização do motor/pacote exige auditar e possivelmente compilar o projeto externo; ainda não foi feita.
+- O runtime externo não foi corrigido por esta alteração e o novo fluxo ainda não foi publicado nem testado em dispositivo real. É necessário capturar a mensagem exata de erro para diagnosticar falhas de importação, WebAssembly, memória ou armazenamento.
