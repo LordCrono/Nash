@@ -50,4 +50,5 @@ test("execution and recovery share the eight-step mission limit", () => {
 test("truncated checkpoint markers are never accepted as mission evidence", () => {
   assert.equal(hasMissionEvidence({ __nashCheckpointTruncated: true }), false);
   assert.equal(hasMissionEvidence({ result: { __nashCheckpointTruncated: true } }), false);
+  assert.equal(hasMissionEvidence({ result: { __nashCheckpointTruncated: true }, other: "looks useful" }), false);
 });
