@@ -1,4 +1,4 @@
-import { redactSecrets, inspectRepository, evaluateStudyReport } from "./evolver.js";
+import { redactSecrets, inspectRepository, evaluateStudyReport, proposeRepositoryChange, applyRepositoryProposal } from "./evolver.js";
 import { callExternalProvider } from "./inference.js";
 import { NASH_PERSONALITY_PROMPT } from "./personality.js";
 import { runBackgroundAgentJob } from "./background-agent.js";
@@ -375,7 +375,7 @@ export class NashMemory {
       return;
     }
     const startedAt = new Date(now).toISOString();
-    const running = { ...config, status: "running", lastStartedAt: startedAt, lastError: null, version: config.version + 1 };
+    const running = { ...config, status: "running", stage: "inspection", lastStartedAt: startedAt, lastError: null, version: config.version + 1 };
     await this.ctx.storage.put(AUTONOMY_KEY, running);
     const finish = async (patch, report = null) => {
       await this.ctx.storage.transaction(async transaction => {
@@ -383,9 +383,9 @@ export class NashMemory {
           const current = await transaction.get(STUDY_KEY) || { entries: [], version: 0, updatedAt: null };
           const entry = {
             id: crypto.randomUUID(),
-            title: "Evolução autônoma NASH · " + new Date().toISOString().slice(0, 10),
+            title: "Ciclo de evolução NASH · " + new Date().toISOString().slice(0, 10),
             content: report.slice(0, MAX_STUDY_ENTRY_CHARS),
-            source: "study-engine",
+            source: "autonomous-evolution",
             createdAt: new Date().toISOString(),
           };
           await transaction.put(STUDY_KEY, {
@@ -400,40 +400,109 @@ export class NashMemory {
       const updated = await this.ctx.storage.get(AUTONOMY_KEY);
       if (updated?.enabled && updated.nextRunAt) await this.ctx.storage.setAlarm(Date.parse(updated.nextRunAt));
     };
+    const nextDailyRun = () => new Date(Date.now() + AUTONOMY_INTERVAL_MS).toISOString();
     if (!this.env.AI || typeof this.env.AI.run !== "function" || typeof this.env.GITHUB_READ_TOKEN !== "string" || !this.env.GITHUB_READ_TOKEN) {
       await finish({
         status: "blocked",
-        lastError: !this.env.AI ? "Workers AI indisponível; ciclo gratuito não executado." : "GITHUB_READ_TOKEN não configurado; análise do repositório bloqueada.",
-        nextRunAt: new Date(now + AUTONOMY_INTERVAL_MS).toISOString(),
+        stage: "waiting_for_resources",
+        lastError: !this.env.AI ? "Workers AI indisponível; ciclo não executado." : "GITHUB_READ_TOKEN não configurado; análise do repositório bloqueada.",
+        nextRunAt: nextDailyRun(),
       });
       return;
     }
     try {
-      const result = await inspectRepository(this.env, "Ciclo autônomo diário: estude o código atual, identifique lacunas comprovadas, riscos e uma próxima melhoria pequena, reversível e testável. Não aplique mudanças nem publique código.");
+      const focus = "Ciclo contínuo de evolução NASH: audite o código atual, identifique a próxima lacuna comprovada, proponha uma melhoria pequena, reversível e testável. Nunca faça merge, deploy, alteração de secrets, permissões ou autenticação. Qualquer mudança deve ser entregue somente em branch isolada e Pull Request draft para revisão humana.";
+      const result = await inspectRepository(this.env, focus);
       if (result.error || typeof result.report !== "string" || !result.report.trim()) {
         throw new Error(result.error || "O motor de estudo não retornou um relatório válido.");
       }
       const evaluation = evaluateStudyReport(result.report);
-      const report = result.report + "\n\nCICLO AUTÔNOMO\nExecutado em: " + startedAt +
+      let report = result.report + "\n\nCICLO DE EVOLUÇÃO CONTÍNUA\nExecutado em: " + startedAt +
         "\nBranch analisada: " + (result.branch || "não informada") +
         "\nArquivos analisados: " + (result.filesAnalyzed || 0) +
-        "\nCompletude estrutural: " + evaluation.score + "% (não verifica veracidade)." +
-        "\nLimite: estudo e planejamento somente; nenhuma alteração de código, commit, PR ou deploy foi realizado.";
-      await finish({
+        "\nCompletude estrutural: " + evaluation.score + "% (não verifica veracidade).";
+      const patch = {
         status: "completed",
+        stage: "study_completed",
         lastCompletedAt: new Date().toISOString(),
         lastError: null,
         lastEvaluation: { score: evaluation.score, passed: evaluation.passed, total: evaluation.total },
-        nextRunAt: new Date(Date.now() + AUTONOMY_INTERVAL_MS).toISOString(),
-      }, redactSecrets(report));
+        nextRunAt: nextDailyRun(),
+      };
+
+      const proposalCooldownMs = 7 * 24 * 60 * 60 * 1000;
+      const lastProposalAt = Date.parse(config.lastProposalAt || "");
+      if (Number.isFinite(lastProposalAt) && now - lastProposalAt < proposalCooldownMs) {
+        report += "\n\nIMPLEMENTAÇÃO: aguardando revisão da última proposta para evitar gerar PRs duplicadas. A auditoria e o diário continuam ativos.";
+        patch.stage = "awaiting_previous_review";
+        await finish(patch, redactSecrets(report));
+        return;
+      }
+
+      const proposalResult = await proposeRepositoryChange(
+        this.env,
+        "Implemente a próxima melhoria de maior impacto identificada na auditoria. Mantenha a alteração mínima, preserve compatibilidade e inclua evidência/testes quando possível. O resultado será revisado por uma pessoa antes de qualquer integração.",
+      );
+      if (proposalResult.error || !proposalResult.proposal) {
+        throw new Error(proposalResult.error || "O motor não retornou uma proposta estruturada.");
+      }
+      const proposal = proposalResult.proposal;
+      if (!Array.isArray(proposal.files) || proposal.files.length === 0) {
+        report += "\n\nIMPLEMENTAÇÃO: nenhuma alteração segura foi identificada nesta rodada.\nMotivo: " + String(proposal.summary || "Sem proposta segura.").slice(0, 700);
+        patch.stage = "no_safe_change";
+        await finish(patch, redactSecrets(report));
+        return;
+      }
+
+      const autonomousSafePaths = new Set([
+        "public/style.css", "README.md", "docs/ARQUITETURA.md", "docs/PLANO_DE_EVOLUCAO.md",
+      ]);
+      if (!proposal.files.every(file => autonomousSafePaths.has(file.path))) {
+        report += "\n\nIMPLEMENTAÇÃO BLOQUEADA: a proposta tentou alterar arquivos fora da allowlist autônoma de baixo risco. Nenhum arquivo foi gravado.\nArquivos propostos: " +
+          proposal.files.map(file => String(file.path)).join(", ");
+        patch.status = "blocked";
+        patch.stage = "unsafe_proposal_rejected";
+        patch.lastError = "Proposta fora da allowlist autônoma. Revisão humana necessária.";
+        await finish(patch, redactSecrets(report));
+        return;
+      }
+
+      report += "\n\nPROPOSTA DE EVOLUÇÃO\nTítulo: " + String(proposal.title).slice(0, 120) +
+        "\nResumo: " + String(proposal.summary).slice(0, 700) +
+        "\nArquivos: " + proposal.files.map(file => file.path).join(", ");
+
+      if (typeof this.env.GITHUB_EVOLUTION_TOKEN !== "string" || this.env.GITHUB_EVOLUTION_TOKEN.length < 20) {
+        report += "\n\nSTATUS: proposta gerada, mas não aplicada. GITHUB_EVOLUTION_TOKEN não está configurado; nenhuma alteração foi gravada.";
+        patch.status = "proposal_ready";
+        patch.stage = "waiting_for_github_write_access";
+        patch.lastError = "GITHUB_EVOLUTION_TOKEN não configurado. A proposta permanece apenas no diário.";
+        await finish(patch, redactSecrets(report));
+        return;
+      }
+
+      const applied = await applyRepositoryProposal(this.env, proposal);
+      if (applied.error || applied.applied !== true) {
+        throw new Error(applied.error || "O GitHub não confirmou a criação da branch de evolução.");
+      }
+      patch.status = applied.pullRequest ? "proposal_created" : "branch_created_review_required";
+      patch.stage = "awaiting_human_review";
+      patch.lastProposalAt = new Date().toISOString();
+      patch.lastProposalBranch = applied.branch;
+      patch.lastProposalPullRequest = applied.pullRequest || null;
+      patch.lastError = null;
+      report += "\n\nENTREGA: branch isolada " + applied.branch +
+        (applied.pullRequest ? "\nPull Request draft: " + applied.pullRequest.url : "\nBranch criada; abertura da PR não foi confirmada.") +
+        "\nNenhum merge ou deploy foi realizado. Revisão humana e CI continuam obrigatórios.";
+      await finish(patch, redactSecrets(report));
     } catch (error) {
-      const message = redactSecrets(String(error?.message || error || "Falha desconhecida no ciclo autônomo.")).slice(0, 320);
+      const message = redactSecrets(String(error?.message || error || "Falha desconhecida no ciclo de evolução.")).slice(0, 320);
       await finish({
         status: "blocked",
+        stage: "recoverable_failure",
         lastError: message,
-        nextRunAt: new Date(Date.now() + AUTONOMY_INTERVAL_MS).toISOString(),
+        nextRunAt: nextDailyRun(),
       });
-      console.error("NASH autonomous evolution cycle failed:", message);
+      console.error("NASH continuous evolution cycle failed:", message);
     }
   }
 
