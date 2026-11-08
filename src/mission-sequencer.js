@@ -19,6 +19,10 @@ const NEGATIVE_MISSION_STATES = new Set([
   "blocked", "cancelled", "canceled", "error", "failed", "incomplete",
   "pending", "queued", "running", "unknown",
 ]);
+const NON_EVIDENCE_METADATA_KEYS = new Set([
+  "status", "state", "success", "ok", "completed", "verified",
+  "runId", "toolId", "contractVersion", "timestamps", "startedAt", "completedAt",
+]);
 
 function hasMissionEvidenceValue(value, seen) {
   if (value === null || value === undefined) return false;
@@ -33,7 +37,9 @@ function hasMissionEvidenceValue(value, seen) {
   for (const key of ["status", "state"]) {
     if (typeof value[key] === "string" && NEGATIVE_MISSION_STATES.has(value[key].trim().toLowerCase())) return false;
   }
-  return Object.entries(value).some(([key, entry]) => key !== "error" && hasMissionEvidenceValue(entry, seen));
+  return Object.entries(value).some(([key, entry]) =>
+    key !== "error" && !NON_EVIDENCE_METADATA_KEYS.has(key) && hasMissionEvidenceValue(entry, seen)
+  );
 }
 
 export function hasMissionEvidence(value) {
