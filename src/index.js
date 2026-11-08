@@ -599,6 +599,36 @@ export default {
       return json(getNashCapabilityCatalog());
     }
 
+    const wukongSignalMatch = /^\/api\/wukong\/signaling\/([a-f0-9-]{36})\/(initialize|pair|status|send|poll|close)$/i.exec(url.pathname);
+    if (wukongSignalMatch) {
+      const [, sessionId, action] = wukongSignalMatch;
+      if (!/^[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i.test(sessionId)) {
+        return json({ error: "Identificador de sessão inválido." }, 400);
+      }
+      const namespace = env.NASH_WUKONG_SIGNALING;
+      if (!namespace || typeof namespace.idFromName !== "function" || typeof namespace.get !== "function") {
+        return json({ error: "A sinalização remota do Wukong ainda não está provisionada neste ambiente." }, 503);
+      }
+      if (action === "initialize") {
+        if (request.method !== "POST") return json({ error: "Método não permitido." }, 405);
+        if (!configured(env)) return json({ error: "Autenticação ainda não está configurada neste ambiente." }, 503);
+        if (!(await validSession(request, env.NASH_SESSION_SECRET))) return json({ error: "Sessão NASH expirada." }, 401);
+        if (!sameOrigin(request, url)) return json({ error: "Origem não autorizada." }, 403);
+        const parsed = await readJson(request.clone(), 2048);
+        if (parsed.response) return parsed.response;
+        if (!parsed.value || parsed.value.sessionId !== sessionId) {
+          return json({ error: "A sessão do corpo deve corresponder à sessão da rota." }, 400);
+        }
+      }
+      try {
+        const id = namespace.idFromName(sessionId);
+        const stub = namespace.get(id);
+        return await stub.fetch(new Request("https://wukong-signaling.internal/" + action, request));
+      } catch {
+        return json({ error: "Não foi possível acessar a sala de sinalização do Wukong." }, 503);
+      }
+    }
+
     if (url.pathname === "/api/wukong/status") {
       if (request.method !== "GET") return json({ error: "Método não permitido." }, 405);
       if (!configured(env)) return json({ error: "Autenticação ainda não está configurada neste ambiente." }, 503);
