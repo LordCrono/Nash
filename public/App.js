@@ -2285,6 +2285,152 @@ document.addEventListener("DOMContentLoaded", () => {
 
 
 
+  // NASH Browser Game Hub: strict game allowlist and opt-in input bridge.
+  const nashGames = {
+    "vice-city": {
+      title: "GTA: Vice City (WebAssembly)",
+      url: "https://joncodeofficial.github.io/gta-vice-city-wasm/",
+      origin: "https://joncodeofficial.github.io",
+      note: "O projeto exige que você importe sua cópia legítima. Ele informa suporte a controles touch e saves no navegador.",
+    },
+    "gta2": {
+      title: "GTA 2 (WebAssembly)",
+      url: "https://m1stermo.github.io/gta2/",
+      origin: "https://m1stermo.github.io",
+      note: "O projeto informa usar a versão freeware oficial. Safari e celulares ainda não foram testados pelo mantenedor.",
+    },
+    "skate3": {
+      title: "Skate 3 — projeto web comunitário",
+      url: "https://skate.aaddpp.lol/",
+      origin: "https://skate.aaddpp.lol",
+      note: "Projeto de fãs; exige WebGPU e dados do jogo obtidos legalmente. Controles touch não foram confirmados.",
+    },
+  };
+  const gameFrame = byId("nash-game-frame");
+  const gameEmpty = byId("nash-game-empty");
+  const gameTitle = byId("nash-game-active-title");
+  const gameStatus = byId("nash-game-active-status");
+  const gameOpen = byId("nash-game-open");
+  const gameUnload = byId("nash-game-unload");
+  const gameFullscreen = byId("nash-game-fullscreen");
+  const touchStatus = byId("nash-touch-status");
+  const gameCards = document.querySelectorAll("[data-nash-game]");
+  const touchButtons = document.querySelectorAll("[data-nash-input]");
+  const deviceLabel = byId("nash-game-device");
+  const mobileDevice = /android|iphone|ipad|ipod/i.test(navigator.userAgent);
+  if (deviceLabel) deviceLabel.textContent = mobileDevice ? "DISPOSITIVO TOUCH" : "TECLADO / GAMEPAD";
+  let activeNashGame = null;
+  let gameInputReady = false;
+  let gameInputSequence = 0;
+
+  function resetNashTouchBridge(message = "AGUARDANDO ADAPTADOR") {
+    gameInputReady = false;
+    if (touchStatus) touchStatus.textContent = message;
+    touchButtons.forEach(button => { button.disabled = true; });
+  }
+  function unloadNashGame() {
+    if (gameFrame) {
+      gameFrame.src = "about:blank";
+      gameFrame.hidden = true;
+    }
+    if (gameEmpty) gameEmpty.hidden = false;
+    if (gameTitle) gameTitle.textContent = "Nenhum jogo selecionado";
+    if (gameStatus) gameStatus.textContent = "Escolha um jogo para preparar o navegador.";
+    if (gameOpen) gameOpen.hidden = true;
+    if (gameUnload) gameUnload.disabled = true;
+    if (gameFullscreen) gameFullscreen.disabled = true;
+    gameCards.forEach(card => card.setAttribute("aria-pressed", "false"));
+    activeNashGame = null;
+    resetNashTouchBridge();
+  }
+  function selectNashGame(gameId) {
+    const game = nashGames[gameId];
+    if (!game || !gameFrame) return;
+    activeNashGame = { id: gameId, ...game };
+    gameInputSequence = 0;
+    resetNashTouchBridge();
+    gameCards.forEach(card => card.setAttribute("aria-pressed", String(card.dataset.nashGame === gameId)));
+    if (gameTitle) gameTitle.textContent = game.title;
+    if (gameStatus) gameStatus.textContent = game.note + " Tentando carregar dentro do NASH; se a página impedir incorporação, abra em nova aba.";
+    if (gameOpen) {
+      gameOpen.href = game.url;
+      gameOpen.hidden = false;
+    }
+    if (gameEmpty) gameEmpty.hidden = true;
+    gameFrame.hidden = false;
+    gameFrame.src = game.url;
+    if (gameUnload) gameUnload.disabled = false;
+    if (gameFullscreen) gameFullscreen.disabled = false;
+  }
+  gameCards.forEach(card => card.addEventListener("click", () => selectNashGame(card.dataset.nashGame)));
+  if (gameUnload) gameUnload.addEventListener("click", unloadNashGame);
+  if (gameFullscreen) gameFullscreen.addEventListener("click", async () => {
+    if (!gameFrame || gameFrame.hidden) return;
+    try {
+      if (gameFrame.requestFullscreen) await gameFrame.requestFullscreen();
+      else if (gameFrame.webkitRequestFullscreen) gameFrame.webkitRequestFullscreen();
+      else if (gameStatus) gameStatus.textContent = "Tela cheia não é suportada neste navegador.";
+    } catch {
+      if (gameStatus) gameStatus.textContent = "O navegador não permitiu tela cheia. Use o botão de tela cheia do próprio jogo ou abra em nova aba.";
+    }
+  });
+  if (gameFrame) gameFrame.addEventListener("load", () => {
+    if (!activeNashGame) return;
+    if (gameStatus) gameStatus.textContent = activeNashGame.note + " O frame respondeu ao carregamento; isso não confirma que o jogo terminou de iniciar. Se aparecer tela vazia, abra em nova aba.";
+  });
+
+  window.addEventListener("message", event => {
+    if (!activeNashGame || !gameFrame || event.source !== gameFrame.contentWindow ||
+        event.origin !== activeNashGame.origin) return;
+    const data = event.data;
+    if (!data || data.protocol !== "nash-game-bridge-v1" || data.type !== "ready" ||
+        data.version !== 1 || !data.capabilities || data.capabilities.touchInput !== true) return;
+    gameInputReady = true;
+    if (touchStatus) touchStatus.textContent = "ADAPTADOR CONECTADO";
+    touchButtons.forEach(button => { button.disabled = false; });
+    if (gameStatus) gameStatus.textContent = activeNashGame.title + " confirmou o adaptador de controles do NASH.";
+  });
+
+  function sendNashTouchInput(button, pressed) {
+    if (!gameInputReady || !activeNashGame || !gameFrame?.contentWindow) return;
+    const payload = {
+      protocol: "nash-game-bridge-v1",
+      type: "input",
+      version: 1,
+      gameId: activeNashGame.id,
+      action: button.dataset.nashInput,
+      pressed,
+      sequence: ++gameInputSequence,
+      sentAt: Date.now(),
+    };
+    gameFrame.contentWindow.postMessage(payload, activeNashGame.origin);
+  }
+  touchButtons.forEach(button => {
+    button.addEventListener("pointerdown", event => {
+      if (button.disabled) return;
+      event.preventDefault();
+      try { button.setPointerCapture(event.pointerId); } catch {}
+      sendNashTouchInput(button, true);
+    });
+    const release = event => {
+      if (button.disabled) return;
+      event.preventDefault();
+      sendNashTouchInput(button, false);
+    };
+    button.addEventListener("pointerup", release);
+    button.addEventListener("pointercancel", release);
+    button.addEventListener("lostpointercapture", () => {
+      if (!button.disabled) sendNashTouchInput(button, false);
+    });
+    button.addEventListener("contextmenu", event => event.preventDefault());
+  });
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) touchButtons.forEach(button => {
+      if (!button.disabled) sendNashTouchInput(button, false);
+    });
+  });
+  unloadNashGame();
+
   // Discover the companion on this same device. Gameplay controls remain disabled.
   const wukongStatus = byId("wukong-runtime-status");
   const wukongBadge = byId("wukong-runtime-badge");
