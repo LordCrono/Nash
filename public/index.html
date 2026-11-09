@@ -12,7 +12,7 @@
   <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png">
   <meta name="description" content="NASH — inteligência pessoal, criatividade e tecnologia em evolução.">
   <title>NASH — Sua inteligência, sua evolução</title>
-  <link rel="stylesheet" href="./style.css?v=nash-console-ui-1">
+  <link rel="stylesheet" href="./style.css?v=nash-games-2">
 </head>
 <body>
   <main class="app">
@@ -41,6 +41,7 @@
       <nav class="primary-nav" aria-label="Navegação principal do NASH">
         <a href="#messages" data-nash-target="messages" aria-current="page"><span aria-hidden="true">⌂</span><small>Início</small></a>
         <a href="#image-studio-title" data-nash-target="image-studio-title"><span aria-hidden="true">✧</span><small>Criativo</small></a>
+        <a href="#games-section" data-nash-target="games-section"><span aria-hidden="true">▰</span><small>Games</small></a>
         <a href="#task-title" data-nash-target="task-title"><span aria-hidden="true">✓</span><small>Tarefas</small></a>
         <a href="#asset-library-title" data-nash-target="asset-library-title"><span aria-hidden="true">▤</span><small>Biblioteca</small></a>
         <a href="#advanced-tools" data-nash-target="advanced-tools"><span aria-hidden="true">⋯</span><small>Sistema</small></a>
@@ -82,12 +83,13 @@
             <strong>Biblioteca</strong><small>Seus arquivos e criações</small><span class="hub-card-arrow" aria-hidden="true">↗</span>
           </a>
         </div>
+          <a class="hub-card hub-card-games" href="#games-section" data-nash-destination="games-section"><span class="hub-card-icon" aria-hidden="true">▰</span><span class="hub-card-kicker">NASH ARCADE</span><strong>Jogar agora</strong><small>Arcade de skate · teclado e toque</small><span class="hub-card-arrow" aria-hidden="true">↗</span></a>
         <div class="hub-lower-row">
           <div class="hub-tip"><span aria-hidden="true">✦</span><div><strong>Um passo de cada vez.</strong><small>Peça ao NASH para planejar, criar ou executar uma tarefa.</small></div></div>
           <a class="hub-system-link" href="#advanced-tools" data-nash-destination="advanced-tools">Central do sistema <span aria-hidden="true">→</span></a>
         </div>
       </section>
-      <section class="chat" id="chat-section">
+      <section id="games-section" class="games-section"><h2 id="games-title">NASH Arcade · Street Session</h2><canvas id="skate-game" width="900" height="360" aria-label="Jogo de skate" aria-describedby="game-save-status"></canvas><div class="game-controls"><strong>Pontos: <span id="game-score">0</span> · Recorde: <span id="game-best">0</span></strong><button id="game-start" type="button">Jogar</button><button id="game-pause" type="button" disabled>Pausar</button><button id="game-save" type="button" disabled>Salvar sessão</button><button id="game-resume" type="button" disabled>Continuar</button><button id="game-jump" type="button">PULAR ↑</button></div><p>PC: Espaço ou seta para cima. Celular: toque em PULAR ou na tela. Use Salvar sessão para continuar depois neste aparelho.</p><p id="game-save-status" class="game-save-status" role="status" aria-live="polite">Recorde e sessão são salvos somente neste aparelho; não há sincronização na nuvem.</p></section><section class="chat" id="chat-section">
         <div class="chat-heading"><span>Conversa</span><span class="version">Estou aqui para ajudar</span></div>
         <div id="messages" class="messages" aria-live="polite" aria-relevant="additions">
           <div class="message nash-message">Olá! 😊 Eu sou o NASH. Pode me perguntar qualquer coisa, pedir uma explicação ou conversar comigo. Como posso ajudar?</div>
@@ -374,5 +376,6 @@
     <footer>NASH · SIMPLES DE USAR, PRONTO PARA AJUDAR</footer>
   </main>
   <script src="./App.js?v=nash-console-ui-1" defer></script>
+  <script type="module" src="./games.js?v=nash-games-2"></script>
 </body>
 </html>

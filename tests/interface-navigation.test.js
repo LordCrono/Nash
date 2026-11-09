@@ -12,7 +12,7 @@ test("primary navigation points to real NASH destinations", () => {
   const allIds = [...html.matchAll(/id=["']([^"']+)["']/g)].map(match => match[1]);
   const ids = new Set(allIds);
   const targets = [...html.matchAll(/data-nash-target=["']([^"']+)["']/g)].map(match => match[1]);
-  assert.deepEqual(targets, ["messages", "image-studio-title", "task-title", "asset-library-title", "advanced-tools"]);
+  assert.deepEqual(targets, ["messages", "image-studio-title", "games-section", "task-title", "asset-library-title", "advanced-tools"]);
   for (const target of targets) assert.ok(ids.has(target), `missing navigation target: ${target}`);
   assert.equal(ids.size, allIds.length, "HTML ids must be unique");
 });
@@ -28,7 +28,9 @@ test("navigation expands advanced tools before focusing a nested destination", (
 });
 
 test("PWA shell cache is versioned with the refreshed UI assets", () => {
-  assert.ok(serviceWorker.includes("nash-shell-v30"));
-  assert.ok(serviceWorker.includes("/style.css?v=nash-console-ui-1"));
+  assert.ok(serviceWorker.includes("nash-shell-v32"));
+  assert.ok(serviceWorker.includes("/style.css?v=nash-games-2"));
   assert.ok(serviceWorker.includes("/App.js?v=nash-console-ui-1"));
+  assert.ok(serviceWorker.includes("/games.js?v=nash-games-2"));
+  assert.ok(serviceWorker.includes("/street-session-engine.js?v=nash-games-2"));
 });
