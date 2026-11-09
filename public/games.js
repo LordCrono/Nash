@@ -74,6 +74,8 @@ document.addEventListener("DOMContentLoaded", () => {
   function resumeSession() {
     const saved = readSave();
     if (!saved) { setStatus("Nenhuma sessão válida foi encontrada neste aparelho."); savedAvailable = false; updateControls(); return; }
+    best = Math.max(best, saved.best);
+    try { localStorage.setItem(STREET_SESSION_BEST_KEY, String(best)); } catch { /* storage may be disabled */ }
     state = { ...saved, running: true, paused: false, best }; try { localStorage.removeItem(STREET_SESSION_SAVE_KEY); } catch { /* storage may be disabled */ }
     savedAvailable = false; last = performance.now(); setStatus("Sessão restaurada. Bom rolê!"); draw(); raf = requestAnimationFrame(tick);
   }
@@ -87,5 +89,9 @@ document.addEventListener("DOMContentLoaded", () => {
     if (!editing && (event.code === "Space" || event.code === "ArrowUp")) { event.preventDefault(); jump(); }
   });
   const saved = readSave(); savedAvailable = Boolean(saved);
+  if (saved && saved.best > best) {
+    best = saved.best;
+    try { localStorage.setItem(STREET_SESSION_BEST_KEY, String(best)); } catch { /* storage may be disabled */ }
+  }
   setStatus(saved ? "Há uma sessão salva neste aparelho. Toque em Continuar." : "Recorde e sessão são salvos somente neste aparelho; não há sincronização na nuvem."); draw();
 });
