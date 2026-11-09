@@ -23,7 +23,7 @@ document.addEventListener("DOMContentLoaded", () => {
   function updateControls() {
     scoreElement.textContent = String(Math.floor(state.score)); bestElement.textContent = String(best);
     pauseButton.disabled = !state.running; pauseButton.textContent = state.paused ? "Continuar" : "Pausar";
-    saveButton.disabled = !state.running || state.gameOver; resumeButton.disabled = !savedAvailable;
+    saveButton.disabled = !state.running || state.gameOver; resumeButton.disabled = !savedAvailable || state.running;
     startButton.textContent = state.gameOver ? "Jogar de novo" : state.running ? "Reiniciar" : "Jogar";
   }
   function drawOverlay(title, subtitle) {
@@ -47,9 +47,14 @@ document.addEventListener("DOMContentLoaded", () => {
   }
   function persistBest() { if (state.score <= best) return; best = Math.floor(state.score); try { localStorage.setItem(STREET_SESSION_BEST_KEY, String(best)); } catch { /* storage may be disabled */ } }
   function endSession() {
-    cancelAnimationFrame(raf); persistBest(); try { localStorage.removeItem(STREET_SESSION_SAVE_KEY); } catch { /* storage may be disabled */ }
-    savedAvailable = false; state = { ...state, running: false, paused: false, gameOver: true, best };
-    setStatus("Sessão encerrada. O recorde fica salvo neste aparelho."); draw();
+    cancelAnimationFrame(raf);
+    persistBest();
+    savedAvailable = Boolean(readSave());
+    state = { ...state, running: false, paused: false, gameOver: true, best };
+    setStatus(savedAvailable
+      ? "Sessão encerrada. O recorde fica salvo e seu último checkpoint continua disponível."
+      : "Sessão encerrada. O recorde fica salvo neste aparelho.");
+    draw();
   }
   function tick(now) {
     if (!state.running || state.paused) return;
@@ -76,8 +81,9 @@ document.addEventListener("DOMContentLoaded", () => {
     if (!saved) { setStatus("Nenhuma sessão válida foi encontrada neste aparelho."); savedAvailable = false; updateControls(); return; }
     best = Math.max(best, saved.best);
     try { localStorage.setItem(STREET_SESSION_BEST_KEY, String(best)); } catch { /* storage may be disabled */ }
-    state = { ...saved, running: true, paused: false, best }; try { localStorage.removeItem(STREET_SESSION_SAVE_KEY); } catch { /* storage may be disabled */ }
-    savedAvailable = false; last = performance.now(); setStatus("Sessão restaurada. Bom rolê!"); draw(); raf = requestAnimationFrame(tick);
+    state = { ...saved, running: true, paused: false, best };
+    savedAvailable = true;
+    last = performance.now(); setStatus("Sessão restaurada. O checkpoint original continua protegido até você salvar outro ou iniciar uma nova sessão."); draw(); raf = requestAnimationFrame(tick);
   }
   function jump() { const next = jumpPlayer(state); if (next !== state) { state = next; draw(); } }
   startButton.addEventListener("click", beginSession); pauseButton.addEventListener("click", togglePause);
@@ -85,8 +91,12 @@ document.addEventListener("DOMContentLoaded", () => {
   jumpButton.addEventListener("pointerdown", event => { event.preventDefault(); jump(); });
   canvas.addEventListener("pointerdown", event => { event.preventDefault(); jump(); });
   document.addEventListener("keydown", event => {
-    const target = document.activeElement, editing = target && (target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName));
-    if (!editing && (event.code === "Space" || event.code === "ArrowUp")) { event.preventDefault(); jump(); }
+    const target = document.activeElement;
+    const interactive = target && (target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT", "BUTTON", "A"].includes(target.tagName));
+    if (!interactive && (event.code === "Space" || event.code === "ArrowUp")) {
+      event.preventDefault();
+      jump();
+    }
   });
   const saved = readSave(); savedAvailable = Boolean(saved);
   if (saved && saved.best > best) {
