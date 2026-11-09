@@ -50,19 +50,21 @@ test("keyboard jump does not hijack focused buttons, links or form fields", () =
 
 
 test("guest Arcade route exposes only the original game, not private NASH APIs", () => {
-  assert.match(html, /href="\\/arcade\\.html"/);
-  assert.match(arcadeHtml, /id="games-section"/);
-  assert.match(arcadeHtml, /id="skate-game"/);
-  assert.match(arcadeHtml, /type="module" src="\\/games\\.js\\?v=nash-games-2"/);
-  assert.match(arcadeHtml, /MODO VISITANTE/);
-  assert.match(arcadeHtml, /não acessa a área privada do NASH/i);
-  assert.doesNotMatch(arcadeHtml, /App\\.js|\\/api\\/|login-form|NASH_LOGIN_PASSWORD/);
+  assert.ok(html.includes('href="/arcade.html"'));
+  assert.ok(arcadeHtml.includes('id="games-section"'));
+  assert.ok(arcadeHtml.includes('id="skate-game"'));
+  assert.ok(arcadeHtml.includes('type="module" src="/games.js?v=nash-games-2"'));
+  assert.ok(arcadeHtml.includes("MODO VISITANTE"));
+  assert.ok(arcadeHtml.includes("sem acessar a área privada do NASH"));
+  for (const privateReference of ["App.js", "/api/", "login-form", "NASH_LOGIN_PASSWORD"]) {
+    assert.ok(!arcadeHtml.includes(privateReference), "guest Arcade must not expose " + privateReference);
+  }
 });
 
 test("PWA caches the guest Arcade page and restores the requested route offline", () => {
-  assert.match(serviceWorker, /nash-shell-v16/);
-  assert.match(serviceWorker, /"\\/arcade\\.html"/);
-  assert.match(serviceWorker, /const cacheKey = url\\.pathname === "\\/" \\? "\\/index\\.html" : url\\.pathname/);
-  assert.match(serviceWorker, /cache\\.put\\(cacheKey, response\\.clone\\(\\)\\)/);
-  assert.match(serviceWorker, /caches\\.match\\(cacheKey\\)/);
+  assert.ok(serviceWorker.includes("nash-shell-v16"));
+  assert.ok(serviceWorker.includes('"/arcade.html"'));
+  assert.ok(serviceWorker.includes('const cacheKey = url.pathname === "/" ? "/index.html" : url.pathname;'));
+  assert.ok(serviceWorker.includes("cache.put(cacheKey, response.clone())"));
+  assert.ok(serviceWorker.includes("caches.match(cacheKey)"));
 });

@@ -101,10 +101,12 @@ test("guest Arcade is included in the PWA shell without opening private APIs", a
   const arcade = await read("../public/arcade.html");
   const html = await read("../public/index.html");
   const sw = await read("../public/sw.js");
-  assert.match(html, /href="\\/arcade\\.html"/);
-  assert.match(arcade, /id="skate-game"/);
-  assert.match(arcade, /games\\.js\\?v=nash-games-2/);
-  assert.doesNotMatch(arcade, /App\\.js|\\/api\\/|login-form|NASH_LOGIN_PASSWORD/);
-  assert.match(sw, /"\\/arcade\\.html"/);
-  assert.match(sw, /cacheKey = url\\.pathname/);
+  assert.ok(html.includes('href="/arcade.html"'));
+  assert.ok(arcade.includes('id="skate-game"'));
+  assert.ok(arcade.includes("games.js?v=nash-games-2"));
+  for (const privateReference of ["App.js", "/api/", "login-form", "NASH_LOGIN_PASSWORD"]) {
+    assert.ok(!arcade.includes(privateReference), "guest Arcade must not expose " + privateReference);
+  }
+  assert.ok(sw.includes('"/arcade.html"'));
+  assert.ok(sw.includes("cacheKey = url.pathname"));
 });
