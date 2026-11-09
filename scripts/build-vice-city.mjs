@@ -1,8 +1,12 @@
-import { mkdtemp, mkdir, readFile, rm, cp, writeFile, readdir, rename } from "node:fs/promises";
+import { mkdtemp, mkdir, readFile, rm, cp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
-import { assertNoProtectedGameData } from "./game-build-safety.mjs";
+import {
+  assertNoProtectedGameData,
+  listRelativeFiles,
+  publishRuntime,
+} from "./game-build-safety.mjs";
 import { patchViceCityServiceWorkerScope } from "./vice-city-patches.mjs";
 
 const ROOT = process.cwd();
@@ -16,55 +20,6 @@ function run(command, args, options = {}) {
   const result = spawnSync(command, args, { stdio: "inherit", ...options });
   if (result.error) throw result.error;
   if (result.status !== 0) throw new Error(`${command} ${args.join(" ")} failed (${result.status ?? result.signal})`);
-}
-
-async function listRelativeFiles(directory, prefix = "") {
-  const entries = await readdir(directory, { withFileTypes: true });
-  const files = [];
-  for (const entry of entries) {
-    const relative = prefix ? `${prefix}/${entry.name}` : entry.name;
-    if (entry.isSymbolicLink()) {
-      throw new Error(`Symbolic links are not allowed in runtime output: ${relative}`);
-    }
-    if (entry.isDirectory()) {
-      files.push(...await listRelativeFiles(path.join(directory, entry.name), relative));
-    } else {
-      files.push(relative);
-    }
-  }
-  return files;
-}
-
-async function publishRuntime(source, destination) {
-  const backup = `${destination}.backup-${process.pid}-${Date.now()}`;
-  let movedPrevious = false;
-  try {
-    await rename(destination, backup);
-    movedPrevious = true;
-  } catch (error) {
-    if (error.code !== "ENOENT") throw error;
-  }
-
-  try {
-    await rename(source, destination);
-  } catch (error) {
-    if (movedPrevious) {
-      try {
-        await rename(backup, destination);
-      } catch (restoreError) {
-        error.message += `; previous runtime could not be restored automatically and remains at ${backup}: ${restoreError.message}`;
-      }
-    }
-    throw error;
-  }
-
-  if (movedPrevious) {
-    try {
-      await rm(backup, { recursive: true, force: true });
-    } catch (error) {
-      console.warn(`Could not remove previous runtime backup ${backup}: ${error.message}`);
-    }
-  }
 }
 
 try {
