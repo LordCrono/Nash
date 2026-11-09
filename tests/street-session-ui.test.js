@@ -31,3 +31,18 @@ test("the arcade communicates local-only save behavior honestly", () => {
   assert.match(gameModule, /localStorage\.setItem\(STREET_SESSION_SAVE_KEY/);
   assert.match(gameModule, /localStorage\.setItem\(STREET_SESSION_BEST_KEY/);
 });
+
+test("game over and resume preserve the last saved checkpoint", () => {
+  const endSession = gameModule.slice(gameModule.indexOf("function endSession()"), gameModule.indexOf("function tick", gameModule.indexOf("function endSession()")));
+  const resumeSession = gameModule.slice(gameModule.indexOf("function resumeSession()"), gameModule.indexOf("function jump()", gameModule.indexOf("function resumeSession()")));
+  assert.doesNotMatch(endSession, /removeItem\(STREET_SESSION_SAVE_KEY\)/);
+  assert.match(endSession, /savedAvailable = Boolean\(readSave\(\)\)/);
+  assert.doesNotMatch(resumeSession, /removeItem\(STREET_SESSION_SAVE_KEY\)/);
+  assert.match(gameModule, /resumeButton\.disabled = !savedAvailable \|\| state\.running/);
+});
+
+test("keyboard jump does not hijack focused buttons, links or form fields", () => {
+  const keyboard = gameModule.slice(gameModule.indexOf('document.addEventListener("keydown"'));
+  assert.match(keyboard, /"INPUT", "TEXTAREA", "SELECT", "BUTTON", "A"/);
+  assert.match(keyboard, /event\.code === "Space" \|\| event\.code === "ArrowUp"/);
+});
