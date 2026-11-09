@@ -637,3 +637,115 @@ footer { opacity: .82; }
 @media (prefers-reduced-motion: reduce) {
   button, .image-result a, .advanced-tools > summary { transition: none; }
 }
+
+/* NASH Arcade — Street Session */
+.arcade-launch-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  margin: 12px 0 4px;
+  padding: 10px 14px;
+  border: 1px solid var(--border);
+  border-radius: 11px;
+  color: var(--accent-light);
+  background: var(--surface-light);
+  font-size: 12px;
+  font-weight: 700;
+  text-decoration: none;
+}
+.arcade-launch-link:focus-visible,
+.game-controls button:focus-visible,
+#skate-game:focus-visible {
+  outline: 2px solid var(--accent-light);
+  outline-offset: 3px;
+}
+.games-section {
+  margin: 18px 0;
+  padding: 18px;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: linear-gradient(145deg, #141d32, #0a0f1b);
+  scroll-margin-top: 90px;
+}
+.games-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+.games-heading .eyebrow { margin-bottom: 8px; }
+.games-heading h2 { font-size: 22px; }
+.games-heading p:not(.eyebrow) {
+  margin-top: 6px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+.games-local-badge {
+  flex: 0 0 auto;
+  padding: 6px 8px;
+  border: 1px solid #514477;
+  border-radius: 8px;
+  color: var(--accent-light);
+  font-size: 9px;
+  letter-spacing: 1px;
+}
+#skate-game {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 5 / 2;
+  border: 1px solid #50628a;
+  border-radius: 12px;
+  background: #11182a;
+  touch-action: manipulation;
+}
+.game-controls {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 9px;
+  margin-top: 12px;
+}
+.game-controls strong {
+  margin-right: auto;
+  color: #b9caff;
+  font-size: 12px;
+}
+.game-controls button {
+  min-height: 44px;
+  padding: 10px 13px;
+  border: 1px solid #506aa0;
+  border-radius: 10px;
+  background: #243c70;
+  color: white;
+  font-size: 12px;
+  font-weight: 800;
+  touch-action: manipulation;
+}
+.game-controls button:disabled { opacity: .4; }
+.games-section > p {
+  margin-top: 10px;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.5;
+}
+.game-save-status {
+  min-height: 18px;
+  padding: 9px 11px;
+  border: 1px solid rgba(127,154,212,.18);
+  border-radius: 9px;
+  background: rgba(12,20,36,.72);
+  color: #b9caff !important;
+  font-size: 12px !important;
+  line-height: 1.5;
+}
+@media (max-width: 600px) {
+  .games-section { padding: 13px; }
+  #skate-game { aspect-ratio: 4 / 3; }
+  .game-controls { display: grid; grid-template-columns: 1fr 1fr; }
+  .game-controls strong { grid-column: 1 / -1; }
+  .games-heading { flex-direction: column; }
+}
