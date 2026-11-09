@@ -1,1 +1,91 @@
-document.addEventListener("DOMContentLoaded",()=>{const c=document.getElementById("skate-game");if(!c)return;const x=c.getContext("2d"),start=document.getElementById("game-start"),pause=document.getElementById("game-pause"),jumpBtn=document.getElementById("game-jump"),scoreEl=document.getElementById("game-score"),bestEl=document.getElementById("game-best"),W=c.width,H=c.height,floor=292,p={x:115,y:234,vy:0,j:false};let best=0,score=0,speed=5,frame=0,obs=[],run=false,paused=false,raf=0,last=0;const key="nash:street-session:best:v1";try{best=Number(localStorage.getItem(key))||0}catch{}bestEl.textContent=best;function draw(){const g=x.createLinearGradient(0,0,0,H);g.addColorStop(0,"#172a49");g.addColorStop(1,"#34415a");x.fillStyle=g;x.fillRect(0,0,W,H);x.fillStyle="#101827";x.fillRect(0,floor,W,H-floor);x.fillStyle="#7ca8ff";x.fillRect(0,floor,W,3);x.strokeStyle="#596b8a";for(let a=-(frame*speed)%90;a<W;a+=90){x.beginPath();x.moveTo(a,330);x.lineTo(a+42,330);x.stroke()}x.fillStyle="#d7e6ff";x.fillRect(p.x+8,p.y+15,20,30);x.fillStyle="#9ec8ff";x.beginPath();x.arc(p.x+18,p.y+8,9,0,7);x.fill();x.fillStyle="#8caeff";x.fillRect(p.x-4,floor-4,46,5);for(const o of obs){x.fillStyle="#ff9b71";x.fillRect(o.x,o.y,o.w,o.h)}}function jump(){if(run&&!paused&&!p.j){p.vy=-13.5;p.j=true}}function reset(){score=0;speed=5;frame=0;obs=[];p.y=floor-58;p.vy=0;p.j=false;scoreEl.textContent="0"}function end(){run=false;cancelAnimationFrame(raf);pause.disabled=true;start.textContent="Jogar de novo";if(score>best){best=Math.floor(score);bestEl.textContent=best;try{localStorage.setItem(key,best)}catch{}}draw();x.fillStyle="#07101dcc";x.fillRect(0,0,W,H);x.fillStyle="white";x.textAlign="center";x.font="bold 34px sans-serif";x.fillText("FIM DE SESSÃO",W/2,H/2);x.font="18px sans-serif";x.fillText("Pontuação "+Math.floor(score)+" · Jogar de novo",W/2,H/2+32)}function tick(now){if(!run||paused)return;const dt=Math.min(2,(now-last)/16.67||1);last=now;frame+=dt;score+=dt;speed=Math.min(10,5+score/500);scoreEl.textContent=Math.floor(score);if(Math.random()<.018*dt)obs.push({x:W,y:floor-34,w:30,h:34});obs.forEach(o=>o.x-=speed*dt);obs=obs.filter(o=>o.x+o.w>0);p.vy+=.72*dt;p.y+=p.vy*dt;if(p.y>=floor-58){p.y=floor-58;p.vy=0;p.j=false}for(const o of obs)if(p.x+29>o.x&&p.x+7<o.x+o.w&&p.y+53>o.y){end();return}draw();raf=requestAnimationFrame(tick)}function begin(){reset();run=true;paused=false;pause.disabled=false;pause.textContent="Pausar";start.textContent="Reiniciar";last=performance.now();draw();raf=requestAnimationFrame(tick)}function toggle(){if(!run)return;paused=!paused;pause.textContent=paused?"Continuar":"Pausar";if(paused){cancelAnimationFrame(raf);x.fillStyle="#07101d99";x.fillRect(0,0,W,H);x.fillStyle="white";x.textAlign="center";x.font="bold 32px sans-serif";x.fillText("PAUSADO",W/2,H/2)}else{last=performance.now();raf=requestAnimationFrame(tick)}}start.addEventListener("click",begin);pause.addEventListener("click",toggle);jumpBtn.addEventListener("pointerdown",e=>{e.preventDefault();jump()});c.addEventListener("pointerdown",jump);document.addEventListener("keydown",e=>{if((e.code==="Space"||e.code==="ArrowUp")&&!["INPUT","TEXTAREA"].includes(document.activeElement?.tagName)){e.preventDefault();jump()}});draw()});
+import {
+  STREET_SESSION_BEST_KEY, STREET_SESSION_SAVE_KEY, createGameState, jumpPlayer,
+  parseGameSave, serializeGameSave, stepGame,
+} from "./street-session-engine.js?v=nash-games-2";
+
+document.addEventListener("DOMContentLoaded", () => {
+  const section = document.getElementById("games-section"), canvas = document.getElementById("skate-game");
+  if (!section || !canvas) return;
+  const context = canvas.getContext("2d");
+  const startButton = document.getElementById("game-start"), pauseButton = document.getElementById("game-pause");
+  const saveButton = document.getElementById("game-save"), resumeButton = document.getElementById("game-resume");
+  const jumpButton = document.getElementById("game-jump"), scoreElement = document.getElementById("game-score");
+  const bestElement = document.getElementById("game-best"), statusElement = document.getElementById("game-save-status");
+  if (!context || !startButton || !pauseButton || !saveButton || !resumeButton || !jumpButton || !scoreElement || !bestElement || !statusElement) return;
+  const width = canvas.width, height = canvas.height, floor = 292;
+  let best = readBest(), state = createGameState({ best, floor }), savedAvailable = false, raf = 0, last = 0;
+  function readBest() { try { const value = Number(localStorage.getItem(STREET_SESSION_BEST_KEY)); return Number.isFinite(value) ? Math.max(0, Math.floor(value)) : 0; } catch { return 0; } }
+  function readSave() {
+    try { const raw = localStorage.getItem(STREET_SESSION_SAVE_KEY); if (!raw) return null; const saved = parseGameSave(raw, { best }); if (!saved) localStorage.removeItem(STREET_SESSION_SAVE_KEY); return saved; }
+    catch { return null; }
+  }
+  function setStatus(message) { statusElement.textContent = message; }
+  function updateControls() {
+    scoreElement.textContent = String(Math.floor(state.score)); bestElement.textContent = String(best);
+    pauseButton.disabled = !state.running; pauseButton.textContent = state.paused ? "Continuar" : "Pausar";
+    saveButton.disabled = !state.running || state.gameOver; resumeButton.disabled = !savedAvailable;
+    startButton.textContent = state.gameOver ? "Jogar de novo" : state.running ? "Reiniciar" : "Jogar";
+  }
+  function drawOverlay(title, subtitle) {
+    context.fillStyle = "#07101dcc"; context.fillRect(0, 0, width, height); context.fillStyle = "white"; context.textAlign = "center";
+    context.font = "bold 32px sans-serif"; context.fillText(title, width / 2, height / 2);
+    context.font = "17px sans-serif"; context.fillText(subtitle, width / 2, height / 2 + 31);
+  }
+  function draw() {
+    const gradient = context.createLinearGradient(0, 0, 0, height); gradient.addColorStop(0, "#172a49"); gradient.addColorStop(1, "#34415a");
+    context.fillStyle = gradient; context.fillRect(0, 0, width, height); context.fillStyle = "#101827"; context.fillRect(0, floor, width, height - floor);
+    context.fillStyle = "#7ca8ff"; context.fillRect(0, floor, width, 3); context.strokeStyle = "#596b8a";
+    for (let x = -(state.frame * state.speed) % 90; x < width; x += 90) { context.beginPath(); context.moveTo(x, 330); context.lineTo(x + 42, 330); context.stroke(); }
+    const player = state.player; context.fillStyle = "#d7e6ff"; context.fillRect(player.x + 8, player.y + 15, 20, 30);
+    context.fillStyle = "#9ec8ff"; context.beginPath(); context.arc(player.x + 18, player.y + 8, 9, 0, Math.PI * 2); context.fill();
+    context.fillStyle = "#8caeff"; context.fillRect(player.x - 4, floor - 4, 46, 5);
+    for (const obstacle of state.obstacles) { context.fillStyle = "#ff9b71"; context.fillRect(obstacle.x, obstacle.y, obstacle.w, obstacle.h); }
+    if (!state.running && !state.gameOver) drawOverlay("STREET SESSION", "Toque em Jogar para começar");
+    if (state.paused) drawOverlay("PAUSADO", "Toque em Continuar para voltar");
+    if (state.gameOver) drawOverlay("FIM DE SESSÃO", `Pontuação ${Math.floor(state.score)} · Jogar de novo`);
+    updateControls();
+  }
+  function persistBest() { if (state.score <= best) return; best = Math.floor(state.score); try { localStorage.setItem(STREET_SESSION_BEST_KEY, String(best)); } catch { /* storage may be disabled */ } }
+  function endSession() {
+    cancelAnimationFrame(raf); persistBest(); try { localStorage.removeItem(STREET_SESSION_SAVE_KEY); } catch { /* storage may be disabled */ }
+    savedAvailable = false; state = { ...state, running: false, paused: false, gameOver: true, best };
+    setStatus("Sessão encerrada. O recorde fica salvo neste aparelho."); draw();
+  }
+  function tick(now) {
+    if (!state.running || state.paused) return;
+    const delta = Math.min(2, (now - last) / 16.67 || 1); last = now; state = stepGame(state, delta, Math.random, { floor, width });
+    if (state.gameOver) { endSession(); return; } draw(); raf = requestAnimationFrame(tick);
+  }
+  function beginSession() {
+    cancelAnimationFrame(raf); try { localStorage.removeItem(STREET_SESSION_SAVE_KEY); } catch { /* storage may be disabled */ }
+    savedAvailable = false; state = { ...createGameState({ best, floor }), running: true }; last = performance.now();
+    setStatus("Sessão em andamento. Use Salvar sessão para continuar depois."); draw(); raf = requestAnimationFrame(tick);
+  }
+  function togglePause() {
+    if (!state.running) return; state = { ...state, paused: !state.paused };
+    if (state.paused) { cancelAnimationFrame(raf); setStatus("Jogo pausado. Você pode salvar a sessão neste aparelho."); draw(); }
+    else { last = performance.now(); setStatus("Sessão retomada."); draw(); raf = requestAnimationFrame(tick); }
+  }
+  function saveSession() {
+    if (!state.running || state.gameOver) return;
+    try { localStorage.setItem(STREET_SESSION_SAVE_KEY, serializeGameSave(state)); savedAvailable = true; setStatus("Sessão salva neste aparelho. Toque em Continuar para restaurá-la depois."); updateControls(); }
+    catch { setStatus("Não foi possível salvar. Verifique o espaço disponível no navegador."); }
+  }
+  function resumeSession() {
+    const saved = readSave();
+    if (!saved) { setStatus("Nenhuma sessão válida foi encontrada neste aparelho."); savedAvailable = false; updateControls(); return; }
+    state = { ...saved, running: true, paused: false, best }; try { localStorage.removeItem(STREET_SESSION_SAVE_KEY); } catch { /* storage may be disabled */ }
+    savedAvailable = false; last = performance.now(); setStatus("Sessão restaurada. Bom rolê!"); draw(); raf = requestAnimationFrame(tick);
+  }
+  function jump() { const next = jumpPlayer(state); if (next !== state) { state = next; draw(); } }
+  startButton.addEventListener("click", beginSession); pauseButton.addEventListener("click", togglePause);
+  saveButton.addEventListener("click", saveSession); resumeButton.addEventListener("click", resumeSession);
+  jumpButton.addEventListener("pointerdown", event => { event.preventDefault(); jump(); });
+  canvas.addEventListener("pointerdown", event => { event.preventDefault(); jump(); });
+  document.addEventListener("keydown", event => {
+    const target = document.activeElement, editing = target && (target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName));
+    if (!editing && (event.code === "Space" || event.code === "ArrowUp")) { event.preventDefault(); jump(); }
+  });
+  const saved = readSave(); savedAvailable = Boolean(saved);
+  setStatus(saved ? "Há uma sessão salva neste aparelho. Toque em Continuar." : "Recorde e sessão são salvos somente neste aparelho; não há sincronização na nuvem."); draw();
+});
