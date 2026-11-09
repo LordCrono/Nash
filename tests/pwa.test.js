@@ -50,8 +50,8 @@ test("PWA shell cache is versioned so a fresh install receives the updated app s
   const sw = await read("../public/sw.js");
   const games = await read("../public/games.js");
   const html = await read("../public/index.html");
-  assert.match(sw, /nash-shell-v31/);
-  assert.match(sw, /games\.js\?v=nash-games-1/);
+  assert.match(sw, /nash-shell-v32/);
+  assert.match(sw, /games\.js\?v=nash-games-2/);
   assert.match(games, /game-start/);
   assert.match(games, /game-jump/);
   assert.match(games, /requestAnimationFrame/);
@@ -139,4 +139,18 @@ test("central runner exposes audio video library Google and multi-step mission t
   assert.match(app, /new FormData\(\)/);
   assert.match(app, /tool-execute-file/);
   assert.match(app, /data:audio\//);
+});
+
+
+test("Street Session exposes safe local save and resume controls in the PWA shell", async () => {
+  const html = await read("../public/index.html");
+  const game = await read("../public/games.js");
+  const engine = await read("../public/street-session-engine.js");
+  const sw = await read("../public/sw.js");
+  for (const id of ["game-save", "game-resume", "game-save-status"]) assert.ok(html.includes('id="' + id + '"'), "missing game save control: " + id);
+  assert.ok(html.includes('type="module" src="./games.js?v=nash-games-2"'));
+  assert.match(game, /serializeGameSave/);
+  assert.match(game, /parseGameSave/);
+  assert.match(engine, /STREET_SESSION_SAVE_KEY/);
+  assert.ok(sw.includes("/street-session-engine.js?v=nash-games-2"));
 });
