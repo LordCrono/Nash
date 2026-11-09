@@ -49,7 +49,7 @@ test("service worker never caches API, MCP, or OAuth traffic", async () => {
 test("PWA shell cache is versioned so a fresh install receives the updated app shell", async () => {
   const sw = await read("../public/sw.js");
   const html = await read("../public/index.html");
-  assert.match(sw, /nash-shell-v14/);
+  assert.match(sw, /nash-shell-v16/);
   assert.ok(html.includes("Olá! Eu sou o <span>NASH.</span>"));
   assert.match(html, /Mais opções e ferramentas/);
   assert.match(html, /data-chat-prompt/);
@@ -94,4 +94,17 @@ test("every visible action control is wired to a real handler", async () => {
     assert.ok(html.includes('id="' + id + '"'), "missing expected control: " + id);
   }
   assert.match(app, /task-cancel[\s\S]{0,400}addEventListener\("click"/, "dynamic task cancellation must be actionable");
+});
+
+
+test("guest Arcade is included in the PWA shell without opening private APIs", async () => {
+  const arcade = await read("../public/arcade.html");
+  const html = await read("../public/index.html");
+  const sw = await read("../public/sw.js");
+  assert.match(html, /href="\\/arcade\\.html"/);
+  assert.match(arcade, /id="skate-game"/);
+  assert.match(arcade, /games\\.js\\?v=nash-games-2/);
+  assert.doesNotMatch(arcade, /App\\.js|\\/api\\/|login-form|NASH_LOGIN_PASSWORD/);
+  assert.match(sw, /"\\/arcade\\.html"/);
+  assert.match(sw, /cacheKey = url\\.pathname/);
 });

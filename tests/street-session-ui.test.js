@@ -2,8 +2,9 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
-const [html, serviceWorker, gameModule, engine] = await Promise.all([
+const [html, arcadeHtml, serviceWorker, gameModule, engine] = await Promise.all([
   readFile(new URL("../public/index.html", import.meta.url), "utf8"),
+  readFile(new URL("../public/arcade.html", import.meta.url), "utf8"),
   readFile(new URL("../public/sw.js", import.meta.url), "utf8"),
   readFile(new URL("../public/games.js", import.meta.url), "utf8"),
   readFile(new URL("../public/street-session-engine.js", import.meta.url), "utf8"),
@@ -18,7 +19,7 @@ test("Street Session is embedded in the NASH page without an external game ifram
 });
 
 test("Street Session module and engine are pre-cached for the installable PWA", () => {
-  assert.match(serviceWorker, /nash-shell-v15/);
+  assert.match(serviceWorker, /nash-shell-v16/);
   assert.match(serviceWorker, /games\.js\?v=nash-games-2/);
   assert.match(serviceWorker, /street-session-engine\.js\?v=nash-games-2/);
   assert.match(gameModule, /street-session-engine\.js\?v=nash-games-2/);
@@ -45,4 +46,23 @@ test("keyboard jump does not hijack focused buttons, links or form fields", () =
   const keyboard = gameModule.slice(gameModule.indexOf('document.addEventListener("keydown"'));
   assert.match(keyboard, /"INPUT", "TEXTAREA", "SELECT", "BUTTON", "A"/);
   assert.match(keyboard, /event\.code === "Space" \|\| event\.code === "ArrowUp"/);
+});
+
+
+test("guest Arcade route exposes only the original game, not private NASH APIs", () => {
+  assert.match(html, /href="\\/arcade\\.html"/);
+  assert.match(arcadeHtml, /id="games-section"/);
+  assert.match(arcadeHtml, /id="skate-game"/);
+  assert.match(arcadeHtml, /type="module" src="\\/games\\.js\\?v=nash-games-2"/);
+  assert.match(arcadeHtml, /MODO VISITANTE/);
+  assert.match(arcadeHtml, /não acessa a área privada do NASH/i);
+  assert.doesNotMatch(arcadeHtml, /App\\.js|\\/api\\/|login-form|NASH_LOGIN_PASSWORD/);
+});
+
+test("PWA caches the guest Arcade page and restores the requested route offline", () => {
+  assert.match(serviceWorker, /nash-shell-v16/);
+  assert.match(serviceWorker, /"\\/arcade\\.html"/);
+  assert.match(serviceWorker, /const cacheKey = url\\.pathname === "\\/" \\? "\\/index\\.html" : url\\.pathname/);
+  assert.match(serviceWorker, /cache\\.put\\(cacheKey, response\\.clone\\(\\)\\)/);
+  assert.match(serviceWorker, /caches\\.match\\(cacheKey\\)/);
 });
