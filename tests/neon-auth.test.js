@@ -4,6 +4,7 @@ import {
   NASH_OWNER_EMAIL,
   NASH_OWNER_AUTH_USER_ID,
   isNeonAuthEndpointConfigured,
+  isMemoryBindingConfigured,
   isLoginRateLimiterConfigured,
   isNeonAuthConfigured,
   proxyNeonAuth,
@@ -12,10 +13,16 @@ import {
 } from "../src/neon-auth.js";
 
 const origin = "https://nash-preview.example";
-const testEnv = { NASH_MEMORY: {}, LOGIN_RATE_LIMITER: { limit: async () => ({ success: true }) } };
+const testMemoryBinding = {
+  idFromName(name) { return name; },
+  get(id) { return { id }; },
+};
+const testEnv = { NASH_MEMORY: testMemoryBinding, LOGIN_RATE_LIMITER: { limit: async () => ({ success: true }) } };
 
 test("Neon Auth readiness requires the fixed HTTPS endpoint, memory and a callable rate limiter", () => {
   assert.equal(isNeonAuthEndpointConfigured(), true);
+  assert.equal(isMemoryBindingConfigured({ NASH_MEMORY: testMemoryBinding }), true);
+  assert.equal(isMemoryBindingConfigured({ NASH_MEMORY: {} }), false);
   assert.equal(isLoginRateLimiterConfigured({ LOGIN_RATE_LIMITER: { limit() {} } }), true);
   assert.equal(isLoginRateLimiterConfigured({ LOGIN_RATE_LIMITER: {} }), false);
   assert.equal(isNeonAuthConfigured({ NASH_MEMORY: {} }), false);
