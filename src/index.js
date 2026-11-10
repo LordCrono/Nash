@@ -12,6 +12,7 @@ import { dispatchPreviewDeployment } from "./control-plane.js";
 import { classifyFailure, buildRecoveryMission } from "./recovery.js";
 import { isNeonAuthConfigured, proxyNeonAuth, verifyNeonAccessToken } from "./neon-auth.js";
 import { NashMemory } from "./memory.js";
+import { WukongSignalingRoom } from "./wukong-signaling-room.js";
 import { handleMcp } from "./mcp.js";
 import { mcpResourceMetadata } from "./mcp-auth.js";
 import { probeComputePlan } from "./compute.js";
@@ -106,7 +107,7 @@ const SECURITY_HEADERS = {
   "x-content-type-options": "nosniff",
   "referrer-policy": "no-referrer",
   "permissions-policy": "camera=(), microphone=(self), geolocation=()",
-  "content-security-policy": "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'",
+  "content-security-policy": "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self' http://127.0.0.1:43127",
 };
 
 function json(data, status = 200, headers = {}) {
@@ -558,7 +559,7 @@ async function readStoredPassword(env) {
 const cookie = token => SESSION_COOKIE + "=" + token + "; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=" + SESSION_TTL_SECONDS;
 const expiredCookie = () => SESSION_COOKIE + "=; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=0";
 
-export { NashMemory };
+export { NashMemory, WukongSignalingRoom };
 
 export default {
   async fetch(request, env) {
@@ -596,6 +597,77 @@ export default {
       if (!configured(env)) return json({ error: "Autenticação ainda não está configurada neste ambiente." }, 503);
       if (!(await validSession(request, env.NASH_SESSION_SECRET))) return json({ error: "Sessão expirada. Entre novamente." }, 401);
       return json(getNashCapabilityCatalog());
+    }
+
+    const wukongSignalMatch = /^\/api\/wukong\/signaling\/([a-f0-9-]{36})\/(initialize|pair|status|send|poll|close)$/i.exec(url.pathname);
+    if (wukongSignalMatch) {
+      const [, sessionId, action] = wukongSignalMatch;
+      if (!/^[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i.test(sessionId)) {
+        return json({ error: "Identificador de sessão inválido." }, 400);
+      }
+      const namespace = env.NASH_WUKONG_SIGNALING;
+      if (!namespace || typeof namespace.idFromName !== "function" || typeof namespace.get !== "function") {
+        return json({ error: "A sinalização remota do Wukong ainda não está provisionada neste ambiente." }, 503);
+      }
+      if (action === "initialize") {
+        if (request.method !== "POST") return json({ error: "Método não permitido." }, 405);
+        if (!configured(env)) return json({ error: "Autenticação ainda não está configurada neste ambiente." }, 503);
+        if (!(await validSession(request, env.NASH_SESSION_SECRET))) return json({ error: "Sessão NASH expirada." }, 401);
+        if (!sameOrigin(request, url)) return json({ error: "Origem não autorizada." }, 403);
+        const parsed = await readJson(request.clone(), 2048);
+        if (parsed.response) return parsed.response;
+        if (!parsed.value || parsed.value.sessionId !== sessionId) {
+          return json({ error: "A sessão do corpo deve corresponder à sessão da rota." }, 400);
+        }
+      }
+      try {
+        const id = namespace.idFromName(sessionId);
+        const stub = namespace.get(id);
+        return await stub.fetch(new Request("https://wukong-signaling.internal/" + action, request));
+      } catch {
+        return json({ error: "Não foi possível acessar a sala de sinalização do Wukong." }, 503);
+      }
+    }
+
+    if (url.pathname === "/api/wukong/status") {
+      if (request.method !== "GET") return json({ error: "Método não permitido." }, 405);
+      if (!configured(env)) return json({ error: "Autenticação ainda não está configurada neste ambiente." }, 503);
+      if (!(await validSession(request, env.NASH_SESSION_SECRET))) return json({ error: "Sessão expirada. Entre novamente." }, 401);
+      const runtime = env.NASH_WUKONG_RUNTIME;
+      if (!runtime || typeof runtime.fetch !== "function") {
+        return json({
+          game: "black-myth-wukong",
+          status: "not_configured",
+          available: false,
+          controlsEnabled: false,
+          requiredBinding: "NASH_WUKONG_RUNTIME",
+          message: "Nenhum runtime de jogo foi conectado. Os controles permanecem bloqueados.",
+        });
+      }
+      try {
+        const health = await runtime.fetch(new Request("https://wukong-runtime.internal/health", { method: "GET" }));
+        if (!health.ok) throw new Error("Runtime respondeu com status " + health.status);
+        const payload = await health.json();
+        const compatible = payload?.game === "black-myth-wukong" &&
+          payload?.ready === true && payload?.controlProtocol === "nash-wukong-v1";
+        return json({
+          game: "black-myth-wukong",
+          status: compatible ? "runtime_ready" : "runtime_incompatible",
+          available: compatible,
+          controlsEnabled: false,
+          message: compatible
+            ? "Runtime identificado. Os comandos continuarão bloqueados até a API de controle ser validada."
+            : "O serviço conectado não confirmou o protocolo de runtime esperado.",
+        });
+      } catch {
+        return json({
+          game: "black-myth-wukong",
+          status: "runtime_unreachable",
+          available: false,
+          controlsEnabled: false,
+          message: "O runtime configurado não respondeu à verificação de saúde.",
+        }, 502);
+      }
     }
 
     if (url.pathname === "/api/network/status") {

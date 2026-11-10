@@ -12,7 +12,7 @@
   <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png">
   <meta name="description" content="NASH — inteligência pessoal, criatividade e tecnologia em evolução.">
   <title>NASH — Sua inteligência, sua evolução</title>
-  <link rel="stylesheet" href="./style.css?v=nash-compact-chat-2">
+  <link rel="stylesheet" href="./style.css?v=nash-game-hub-1">
 </head>
 <body>
   <main class="app">
@@ -46,6 +46,7 @@
         <a href="#image-studio-title" data-nash-target="image-studio-title"><span aria-hidden="true">✧</span><small>Criativo</small></a>
         <a href="#task-title" data-nash-target="task-title"><span aria-hidden="true">✓</span><small>Tarefas</small></a>
         <a href="#asset-library-title" data-nash-target="asset-library-title"><span aria-hidden="true">▤</span><small>Biblioteca</small></a>
+        <a href="#wukong-control-title" data-nash-target="wukong-control-title"><span aria-hidden="true">🎮</span><small>Jogar</small></a>
         <a href="#advanced-tools" data-nash-target="advanced-tools"><span aria-hidden="true">⋯</span><small>Sistema</small></a>
       </nav>
       <section class="welcome">
@@ -90,6 +91,137 @@
           <a class="hub-system-link" href="#advanced-tools" data-nash-destination="advanced-tools">Central do sistema <span aria-hidden="true">→</span></a>
         </div>
       </section>
+      <section id="wukong-control" class="wukong-panel" aria-labelledby="wukong-control-title">
+        <div class="wukong-heading">
+          <div>
+            <p class="eyebrow">NASH GAME LAB · PROJETO EXCLUSIVO</p>
+            <h2 id="wukong-control-title">WUKONG CONTROL</h2>
+            <p class="wukong-subtitle">Central para você jogar Black Myth: Wukong com assistência opcional do NASH.</p>
+          </div>
+          <span class="wukong-status-badge" id="wukong-runtime-badge">SEM RUNTIME</span>
+        </div>
+        <div class="wukong-hero">
+          <div class="wukong-art" role="img" aria-label="Arte temática de Black Myth: Wukong"></div>
+          <div class="wukong-runtime-copy">
+            <strong>Black Myth: Wukong</strong>
+            <p id="wukong-runtime-status" role="status" aria-live="polite">O painel está criado, mas ainda não existe uma máquina de jogo conectada. Nenhum comando será enviado até existir um runtime compatível.</p>
+            <div class="memory-actions">
+              <button id="wukong-check-runtime" class="evolver-button" type="button">Verificar conexão</button>
+              <button id="wukong-pair-companion" class="evolver-button" type="button">Parear Companion neste PC</button>
+            </div>
+          </div>
+        </div>
+        <section id="wukong-browser-stage" class="wukong-browser-stage" aria-labelledby="wukong-browser-title">
+          <div class="wukong-browser-heading">
+            <div>
+              <p class="eyebrow">NASH BROWSER GAMING</p>
+              <h3 id="wukong-browser-title">Área de jogo integrada</h3>
+            </div>
+            <span class="wukong-browser-state">AGUARDANDO RUNTIME</span>
+          </div>
+          <div class="wukong-browser-viewport" role="status" aria-live="polite">
+            <div class="wukong-browser-symbol" aria-hidden="true">悟</div>
+            <strong>Black Myth: Wukong</strong>
+            <span>O espaço de exibição está preparado.</span>
+            <small>Vídeo, áudio e controles do jogo ainda não estão conectados. Esta tela não simula uma sessão ativa.</small>
+          </div>
+          <p class="wukong-browser-note">Objetivo: jogar diretamente nesta área pelo navegador do NASH em Android, iPhone e PC, após validar um runtime e um transporte compatíveis.</p>
+        </section>
+        <section id="nash-game-hub" class="nash-game-hub" aria-labelledby="nash-game-hub-title">
+          <div class="nash-game-hub-heading">
+            <div>
+              <p class="eyebrow">NASH GAME HUB · BROWSER LAB</p>
+              <h3 id="nash-game-hub-title">Biblioteca de jogos</h3>
+              <p>Selecione um projeto web. O jogo roda no navegador do seu dispositivo; o NASH organiza a experiência.</p>
+            </div>
+            <span id="nash-game-device" class="nash-game-device">DETECTANDO DISPOSITIVO</span>
+          </div>
+          <div class="nash-game-library" role="group" aria-label="Selecionar jogo">
+            <button type="button" class="nash-game-card" data-nash-game="vice-city" aria-pressed="false">
+              <span class="nash-game-card-icon">🌴</span><strong>GTA: Vice City</strong>
+              <small>WebAssembly · importar sua cópia · controles touch no próprio jogo</small>
+              <span class="nash-game-card-meta">MELHOR CANDIDATO MOBILE</span>
+            </button>
+            <button type="button" class="nash-game-card" data-nash-game="gta2" aria-pressed="false">
+              <span class="nash-game-card-icon">🚕</span><strong>GTA 2</strong>
+              <small>WebAssembly · freeware oficial informado pelo projeto · celular não verificado</small>
+              <span class="nash-game-card-meta">PRIMEIRO TESTE DESKTOP</span>
+            </button>
+            <button type="button" class="nash-game-card" data-nash-game="skate3" aria-pressed="false">
+              <span class="nash-game-card-icon">🛹</span><strong>Skate 3 — projeto web</strong>
+              <small>Projeto comunitário · WebGPU · dados originais por conta do usuário</small>
+              <span class="nash-game-card-meta">WEBGPU · MOBILE NÃO CONFIRMADO</span>
+            </button>
+          </div>
+          <div class="nash-game-player">
+            <div class="nash-game-player-heading">
+              <div><strong id="nash-game-active-title">Nenhum jogo selecionado</strong><span id="nash-game-active-status" role="status" aria-live="polite">Escolha um jogo para preparar o navegador.</span></div>
+              <button type="button" id="nash-game-fullscreen" class="evolver-button" disabled>⛶ Tela cheia</button>
+            </div>
+            <div class="nash-game-viewport">
+              <div id="nash-game-empty" class="nash-game-empty"><span>🎮</span><strong>Seu próximo jogo começa aqui</strong><small>O NASH tentará abrir o projeto dentro desta área. Se o site bloquear incorporação, use “Abrir em nova aba”.</small></div>
+              <iframe id="nash-game-frame" title="Jogo selecionado no NASH" hidden allow="autoplay; fullscreen; gamepad" allowfullscreen referrerpolicy="no-referrer"></iframe>
+            </div>
+            <div class="nash-game-actions">
+              <a id="nash-game-open" class="evolver-button" href="about:blank" target="_blank" rel="noopener noreferrer" hidden>Abrir em nova aba ↗</a>
+              <button type="button" id="nash-game-unload" class="evolver-button" disabled>Fechar jogo</button>
+            </div>
+            <p class="nash-game-security">Os jogos são projetos externos e executam em origem separada. O NASH não recebe senhas nem arquivos de jogo. Nunca envie uma cópia protegida para servidores públicos.</p>
+          </div>
+          <section class="nash-touch-panel" aria-labelledby="nash-touch-title">
+            <div class="nash-touch-heading"><div><p class="eyebrow">NASH INPUT BRIDGE</p><h4 id="nash-touch-title">Controles de toque</h4></div><span id="nash-touch-status">AGUARDANDO ADAPTADOR</span></div>
+            <div class="nash-touch-layout">
+              <div class="nash-touch-dpad" aria-label="Direção">
+                <button type="button" data-nash-input="up" disabled>▲</button>
+                <button type="button" data-nash-input="left" disabled>◀</button>
+                <button type="button" data-nash-input="down" disabled>▼</button>
+                <button type="button" data-nash-input="right" disabled>▶</button>
+              </div>
+              <div class="nash-touch-actions" aria-label="Ações">
+                <button type="button" data-nash-input="action-1" disabled>A</button>
+                <button type="button" data-nash-input="action-2" disabled>B</button>
+                <button type="button" data-nash-input="action-3" disabled>X</button>
+                <button type="button" data-nash-input="action-4" disabled>Y</button>
+              </div>
+            </div>
+            <p>Os botões estão preparados, mas só serão ativados quando o jogo confirmar o protocolo de controles do NASH. Controles genéricos não conseguem enviar teclas diretamente para um iframe de outro domínio.</p>
+          </section>
+        </section>
+        <div class="wukong-mode-grid" aria-label="Modos de jogo">
+          <button type="button" class="wukong-action primary" data-wukong-action="launch" disabled>▶ Iniciar jogo</button>
+          <button type="button" class="wukong-action" data-wukong-action="manual" disabled>🎮 Jogar manualmente</button>
+          <button type="button" class="wukong-action" data-wukong-action="coach" disabled>✦ Dicas da IA</button>
+          <button type="button" class="wukong-action danger" data-wukong-action="stop" disabled>Ⅱ Encerrar sessão</button>
+        </div>
+        <div class="wukong-controller">
+          <div>
+            <p class="eyebrow">MOVIMENTAÇÃO</p>
+            <div class="wukong-dpad" aria-label="Direção do personagem">
+              <span></span><button type="button" data-wukong-action="move_forward" disabled>W</button><span></span>
+              <button type="button" data-wukong-action="move_left" disabled>A</button><button type="button" data-wukong-action="move_back" disabled>S</button><button type="button" data-wukong-action="move_right" disabled>D</button>
+            </div>
+          </div>
+          <div>
+            <p class="eyebrow">COMBATE</p>
+            <div class="wukong-combat">
+              <button type="button" data-wukong-action="attack" disabled>ATACAR <kbd>J</kbd></button>
+              <button type="button" data-wukong-action="dodge" disabled>ESQUIVAR <kbd>K</kbd></button>
+              <button type="button" data-wukong-action="special" disabled>ESPECIAL <kbd>L</kbd></button>
+              <button type="button" data-wukong-action="jump" disabled>PULAR <kbd>ESPAÇO</kbd></button>
+            </div>
+          </div>
+        </div>
+        <section id="wukong-save-manager" class="wukong-save-manager" aria-labelledby="wukong-save-title">
+          <div>
+            <p class="eyebrow">NASH PERSISTENCE</p>
+            <h3 id="wukong-save-title">Save Manager</h3>
+            <span class="wukong-save-state">BACKUP NÃO CONFIGURADO</span>
+          </div>
+          <p>O NASH ainda não está conectado aos arquivos de salvamento. Quando o runtime for validado, este módulo fará backups versionados, verificará integridade e permitirá restauração com rollback.</p>
+          <div class="wukong-save-meta"><span>Último backup: —</span><span>Integridade: não verificada</span><span>Restauração: indisponível</span></div>
+        </section>
+        <p class="wukong-footnote">Você mantém o controle do jogo. A IA pode oferecer dicas, mas não joga por você. Os comandos permanecem bloqueados até existir uma conexão real e validada.</p>
+      </section>
       <section class="chat" id="chat-section">
         <div class="chat-heading"><span>Conversa</span><div class="chat-heading-actions"><span class="version">Estou aqui para ajudar</span><button id="new-chat-button" class="new-chat-button" type="button">＋ Novo chat</button></div></div>
         <div class="chat-session-shell"><p class="chat-session-label">SUAS CONVERSAS</p><div id="chat-session-list" class="chat-session-list" aria-label="Conversas salvas"></div></div>
@@ -131,6 +263,20 @@
           </div>
           <p id="capability-status" class="evolver-description" role="status" aria-live="polite">Verificando conexões reais do servidor...</p>
           <div id="capability-grid" class="capability-grid"></div>
+          <section class="evolver-panel capability-panel" aria-labelledby="official-catalog-title">
+            <div class="evolver-heading">
+              <div>
+                <p class="eyebrow">NASH SINGULARITY · CATÁLOGO OFICIAL</p>
+                <h2 id="official-catalog-title">Catálogo oficial de capacidades</h2>
+              </div>
+              <div class="catalog-actions">
+                <span id="catalog-count" class="evolver-description">89 capacidades-alvo</span>
+                <button id="catalog-refresh" class="evolver-button capability-refresh" type="button">Atualizar</button>
+              </div>
+            </div>
+            <p id="catalog-status" class="evolver-description" role="status" aria-live="polite">O catálogo separa código aguardando validação em runtime, implementação parcial e itens ainda não implementados.</p>
+            <div id="catalog-grid" class="capability-grid"></div>
+          </section>
           <section class="evolver-panel capability-panel" aria-labelledby="arsenal-title">
             <div class="evolver-heading">
               <div><p class="eyebrow">NASH ARSENAL · 33 CAPACIDADES</p><h2 id="arsenal-title">Arsenal de habilidades</h2></div>
@@ -404,6 +550,6 @@
     <footer>NASH · SIMPLES DE USAR, PRONTO PARA AJUDAR</footer>
   </main>
   <script src="./neon-auth.js?v=nash-neon-auth-1" defer></script>
-  <script src="./App.js?v=nash-neon-auth-1" defer></script>
+  <script src="./App.js?v=nash-game-hub-1" defer></script>
 </body>
 </html>

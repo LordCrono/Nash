@@ -1,0 +1,138 @@
+# NASH Browser Gaming — arquitetura inicial
+
+Status: proposta técnica / não implementada. Escopo: criar uma área de jogos dentro da PWA do NASH e investigar a compatibilidade do Black Myth: Wukong original. Este documento não afirma que o jogo já executa no navegador.
+
+## Objetivo do produto
+
+O usuário abre NASH > Jogos > Wukong e joga pessoalmente em uma área de visualização integrada, usando controles de toque, teclado ou gamepad conforme o dispositivo. A sessão deve poder ser encerrada e retomada sem perder progresso, desde que o runtime e o jogo ofereçam um mecanismo legítimo de salvamento recuperável.
+
+## Decisão de arquitetura
+
+Separar quatro responsabilidades:
+
+1. **Game Library / UI** — catálogo, tela de jogo, estados, controles de interface e instruções.
+2. **Game Runtime Adapter** — conecta a UI a um runtime compatível. A UI não deve presumir que uma página web consegue executar um binário Windows/Unreal.
+3. **Stream Transport** — entrega vídeo/áudio e encaminha input autorizado. Para uma experiência dentro da PWA, o transporte precisa ser suportado por navegador (por exemplo, WebRTC com mídia e canal de dados) e por um host que permita esse uso. O protocolo Moonlight nativo não é um cliente web; Sunshine + Moonlight continua sendo alternativa de aplicativos nativos, não prova de streaming dentro da PWA.
+4. **Save Manager** — faz backup/restauração dos arquivos de save por mecanismos suportados pelo jogo/runtime, com validação, versões, checksum e confirmação do usuário. Não inventar nem alterar formatos protegidos.
+
+## Alvo Wukong
+
+Black Myth: Wukong é um jogo Windows/Unreal Engine 5 com requisitos gráficos elevados. Uma versão de navegador não pode ser presumida a partir da existência de outros jogos portados para WebAssembly/WebGPU. Um port completo exigiria código-fonte/licenças e adaptação substancial da engine e de dependências; não se deve copiar ou redistribuir código, assets ou executáveis protegidos.
+
+A rota prioritária de investigação é executar uma cópia legitimamente adquirida em um host Windows/Linux compatível (conforme suporte real do jogo) e transmitir a sessão por um transporte web autorizado. A viabilidade do host precisa ser comprovada separadamente. Google Colab gratuito não deve ser tratado como VM gamer, Windows persistente ou endpoint de desktop remoto; respeitar os termos do serviço.
+
+## Persistência
+
+- Identificar o local de save documentado/observável em uma instalação autorizada.
+- Fazer backup somente após encerramento seguro do jogo ou checkpoint consistente.
+- Armazenar cópias versionadas em armazenamento persistente autorizado.
+- Validar tamanho, checksum e metadados antes de restaurar.
+- Nunca sobrescrever o único save válido; manter rollback.
+- Diferenciar save local, sincronização oficial de nuvem e backup NASH.
+- Não prometer cross-platform save se o jogo não suportar compatibilidade entre plataformas/versões.
+
+## Estados de produto
+
+- `unconfigured`: nenhum runtime configurado.
+- `host_check_required`: host/runtime precisa ser validado.
+- `host_ready_user_confirmed`: usuário confirmou pré-requisitos; ainda não é telemetria.
+- `connecting`: handshake em andamento.
+- `streaming`: vídeo e input foram comprovados em sessão real.
+- `paused`: jogo pausado; não implica save confirmado.
+- `save_backup_pending`: backup solicitado, ainda não confirmado.
+- `save_backed_up`: backup validado por checksum.
+- `disconnected`: conexão encerrada.
+- `unsupported`: runtime ou dispositivo não compatível.
+
+## Segurança e limites
+
+- Não contornar DRM, licenças, anti-cheat, proteções de cópia ou termos de provedores.
+- Não aceitar executáveis de origem desconhecida nem pedir credenciais de loja ao NASH.
+- Não expor painel administrativo do host à internet.
+- Autenticar sessões, limitar tamanho/frequência de comandos e permitir desconexão imediata.
+- Input é sempre iniciado pelo usuário; não implementar botting ou gameplay autônomo.
+- Segredos e tokens nunca devem ser gravados em logs ou armazenamento do browser.
+
+## Plano incremental
+
+### Etapa 1 — UI sem runtime
+- Criar entrada Jogos e página Wukong.
+- Exibir claramente o estado não configurado e os requisitos.
+- Adicionar checklist, área de visualização vazia e painel de status.
+- Não exibir botões de jogar funcionais antes de existir runtime real.
+
+### Etapa 2 — contrato de runtime
+- Definir endpoints autenticados de health, session, stream negotiation, input e save operations.
+- Validar schemas, autorização, limites, cancelamento e timeout.
+- Criar adaptador fake apenas para testes de UI, sempre identificado como simulação.
+
+### Etapa 3 — prova de streaming web
+- Selecionar um host autorizado e compatível com o uso.
+- Testar vídeo/áudio WebRTC em navegador Android, iOS e desktop.
+- Testar input com usuário presente, latência e reconexão.
+- Não usar Colab gratuito como desktop remoto; selecionar outro host se os termos ou a compatibilidade impedirem.
+
+### Etapa 4 — Save Manager
+- Primeiro comprovar backup/restauração em ambiente de teste com arquivos de save de propriedade do usuário.
+- Testar cópia, checksum, versionamento, rollback e recuperação após reinício do host.
+- Só então integrar o caminho real de save do jogo.
+
+### Etapa 5 — compatibilidade Wukong
+- Validar execução local do jogo original em host compatível.
+- Validar stream web e controles em sessão real.
+- Validar backup e restauração sem perda de progresso.
+- Declarar suporte apenas após testes reproduzíveis nos dispositivos-alvo.
+
+## Critérios de aceite
+
+- [ ] A aba Jogos abre na PWA e funciona em telas pequenas.
+- [ ] Estados simulados são claramente identificados e nunca apresentados como sessão real.
+- [ ] Um runtime real autentica e negocia sessão.
+- [ ] Vídeo/áudio e input funcionam dentro do navegador sem cliente nativo obrigatório.
+- [ ] O usuário pode desconectar com segurança.
+- [ ] Backup e restauração são testados com checksums e rollback.
+- [ ] A execução do Wukong original é demonstrada em host compatível e licenciado.
+- [ ] Android, iOS e desktop são testados separadamente.
+- [ ] Nenhuma regra do Colab ou de outro provedor é contornada.
+
+## Situação atual
+
+A PR #116 contém sinalização experimental e documentação Sunshine/Moonlight, mas não contém streaming de vídeo, input real ou runtime do jogo. O companion local é relay de mensagens e não executa Wukong. A implementação desta arquitetura começa pela UI/contrato e não deve ser confundida com jogabilidade concluída.
+
+
+## Atualização — Save Manager local no Companion (2026-11-08)
+
+Implementado no branch:
+- `companion/wukong-local/save-manager.mjs`: snapshots versionados de uma pasta de saves explicitamente configurada; manifesto com SHA-256 por arquivo; limites de 2.000 arquivos e 512 MiB; rejeição de symlinks, caminhos inseguros, arquivos especiais, snapshots adulterados e diretórios de backup sobrepostos.
+- Restauração cria automaticamente um snapshot do estado atual antes de substituir os arquivos. Se a troca da pasta falhar, tenta reverter a movimentação.
+- `companion/wukong-local/server.mjs`: endpoints locais `GET /save/status`, `GET /save/list`, `POST /save/snapshot` e `POST /save/restore`; operações exigem Origin exata configurada e pedidos POST JSON estritos.
+- Configuração por `NASH_WUKONG_SAVE_ROOT` e `NASH_WUKONG_BACKUP_ROOT`. Sem ambas as pastas configuradas, endpoints falham fechados com 503.
+- Testes adicionados em `tests/wukong-save-manager.test.js` e `tests/wukong-save-companion.test.js`.
+
+Limites: ainda não identificamos automaticamente o diretório real de save do Wukong, não conectamos o painel web a esses endpoints e não executamos os testes Node/Windows nesta sessão. O módulo trabalha somente sobre uma pasta que o proprietário configurar; não acessa a memória do jogo, não altera executáveis e não contorna sincronização/DRM. O backup não substitui a sincronização oficial do jogo.
+
+
+## Atualização — NASH Game Hub (2026-11-08)
+
+Foi adicionada uma primeira biblioteca de jogos web à seção Jogar:
+- **GTA: Vice City WASM** — https://joncodeofficial.github.io/gta-vice-city-wasm/ . O projeto requer que o usuário importe uma cópia legítima, informa controles touch e saves no armazenamento do navegador; o código-fonte do port está sob MIT, mas isso não licencia os dados do jogo.
+- **GTA2 Browser** — https://m1stermo.github.io/gta2/ . O mantenedor informa usar a versão oficial freeware de 2004 e declara que os arquivos do jogo não podem ser redistribuídos livremente. Desktop é o alvo inicial; Safari e celulares não foram testados pelo mantenedor.
+- **Skate 3 browser fan project** — https://skate.aaddpp.lol/ . Projeto comunitário não oficial. A documentação pública pede cópia legal do usuário e navegador com WebGPU; suporte móvel/controles touch não está confirmado. O projeto Rust/Bevy associado é GPL-3.0-only, sem licença sobre dados/ativos da EA.
+
+A UI usa uma allowlist fixa de URLs e origens, tenta carregar o jogo em iframe e oferece abertura em nova aba como alternativa. O frame não recebe permissões de câmera/microfone. A aplicação não injeta scripts em páginas externas nem tenta contornar CSP/X-Frame-Options.
+
+### Protocolo de controles touch
+
+Foi criado um contrato `nash-game-bridge-v1`. Um jogo só ativa os botões de toque depois de enviar, a partir do próprio iframe e da origem exata allowlisted, uma mensagem `{"protocol":"nash-game-bridge-v1","type":"ready","version":1,"capabilities":{"touchInput":true}}`. Os comandos `input` incluem ação, estado pressionado/liberado, sequência e timestamp. Eventos usam Pointer Events e enviam `postMessage` apenas à origem do jogo selecionado. Os controles permanecem desabilitados até um adaptador real confirmar suporte. Isso é intencional: o navegador não permite que o NASH injete teclas arbitrárias em um iframe cross-origin.
+
+### Limites de teste
+
+- A biblioteca, allowlist, iframe, fallback em nova aba e contrato de input foram adicionados ao código.
+- Ainda não há prova de que os sites externos permitam incorporação por iframe. Se bloquearem, usar o link de nova aba.
+- O GTA Vice City informa suporte touch dentro do próprio projeto; ainda precisa ser testado em Android e iPhone reais.
+- GTA2 informa Safari/celulares não testados.
+- Skate 3 exige WebGPU segundo o projeto e não tem suporte touch confirmado.
+- Nenhum jogo externo foi copiado para o repositório NASH; nenhum dado protegido foi hospedado.
+- O NASH ainda não sincroniza automaticamente saves desses projetos. O GTA Vice City mantém saves locais no seu próprio armazenamento e oferece importação/exportação.
+- O adaptador touch ainda não foi implementado dentro de nenhum desses projetos. Portanto os botões do NASH ficam corretamente desabilitados.
+- Testes estáticos adicionados em `tests/nash-game-hub.test.js`; execução de CI e testes em dispositivos físicos continuam pendentes.

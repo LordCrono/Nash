@@ -1209,6 +1209,101 @@ document.addEventListener("DOMContentLoaded", () => {
   const refreshCapabilities = byId("capability-refresh");
   if (refreshCapabilities) refreshCapabilities.addEventListener("click", loadCapabilities);
 
+  async function loadOfficialCatalog() {
+    const status = byId("catalog-status");
+    const grid = byId("catalog-grid");
+    const count = byId("catalog-count");
+    if (!status || !grid) return;
+    status.textContent = "Consultando o catálogo oficial de capacidades...";
+    try {
+      const response = await fetch("/api/catalog", { credentials: "same-origin" });
+      const data = await response.json();
+      if (response.status === 401) { showLogin("Sua sessão expirou. Entre novamente."); return; }
+      if (!response.ok) throw new Error(data.error || "Não foi possível consultar o catálogo oficial.");
+      const summary = data.auditSummary || {};
+      if (count) count.textContent = data.total + " capacidades-alvo · versão " + data.version;
+      const labels = {
+        implemented_awaiting_runtime_validation: "Código e testes · runtime pendente",
+        in_development: "Em desenvolvimento",
+        not_implemented: "Não implementada",
+        needs_audit: "Auditoria pendente",
+      };
+      const states = {
+        implemented_awaiting_runtime_validation: "limited",
+        in_development: "limited",
+        not_implemented: "missing",
+        needs_audit: "unknown",
+      };
+      const table = document.createElement("table");
+      table.className = "capability-table official-capability-table";
+      const thead = document.createElement("thead");
+      const header = document.createElement("tr");
+      for (const label of ["Nº", "Capacidade", "Descrição e evidência", "Situação"]) {
+        const cell = document.createElement("th");
+        cell.scope = "col";
+        cell.textContent = label;
+        header.append(cell);
+      }
+      thead.append(header);
+      table.append(thead);
+      const tbody = document.createElement("tbody");
+      const capabilities = Array.isArray(data.capabilities) ? data.capabilities : [];
+      for (const group of Array.isArray(data.groups) ? data.groups : []) {
+        const groupItems = capabilities.filter(item => item.groupId === group.id);
+        const groupRow = document.createElement("tr");
+        groupRow.className = "capability-section-row";
+        const groupCell = document.createElement("th");
+        groupCell.colSpan = 4;
+        groupCell.scope = "colgroup";
+        groupCell.textContent = group.name + " · " + groupItems.length + " capacidades";
+        groupRow.append(groupCell);
+        tbody.append(groupRow);
+        for (const item of groupItems) {
+          const row = document.createElement("tr");
+          const number = document.createElement("td");
+          number.textContent = String(item.number ?? "");
+          const name = document.createElement("th");
+          name.scope = "row";
+          name.textContent = item.name || "Capacidade sem nome";
+          const description = document.createElement("td");
+          const evidenceNote = item.evidence && typeof item.evidence.note === "string" ? item.evidence.note : "";
+          const evidenceFiles = Array.isArray(item.evidence?.auditedFiles)
+            ? item.evidence.auditedFiles
+            : Array.isArray(item.evidence?.code) ? item.evidence.code : [];
+          const evidenceTests = Array.isArray(item.evidence?.tests) ? item.evidence.tests : [];
+          description.textContent = [
+            item.description,
+            evidenceNote,
+            evidenceFiles.length ? "Arquivos: " + evidenceFiles.join(", ") : "",
+            evidenceTests.length ? "Testes: " + evidenceTests.join(", ") : "",
+          ].filter(Boolean).join(" · ");
+          const stateCell = document.createElement("td");
+          const state = document.createElement("span");
+          state.className = "capability-state";
+          state.dataset.state = states[item.status] || "unknown";
+          state.textContent = labels[item.status] || item.statusLabel || "Não verificado";
+          stateCell.append(state);
+          row.append(number, name, description, stateCell);
+          tbody.append(row);
+        }
+      }
+      table.append(tbody);
+      grid.replaceChildren(table);
+      status.textContent =
+        (summary.implementedAwaitingRuntime || 0) + " com código/testes aguardando validação em runtime · " +
+        (summary.inDevelopment || 0) + " em desenvolvimento · " +
+        (summary.notImplemented || 0) + " não implementadas · " +
+        (summary.needsAudit || 0) + " aguardando auditoria · " +
+        (summary.liveRuntimeVerified || 0) + " validadas em runtime. " +
+        "Código e testes não equivalem à validação no deployment.";
+    } catch (error) {
+      status.textContent = error.message || "Falha ao carregar o catálogo oficial.";
+    }
+  }
+
+  const refreshCatalog = byId("catalog-refresh");
+  if (refreshCatalog) refreshCatalog.addEventListener("click", loadOfficialCatalog);
+
   async function loadStudyJournal() {
     const status = byId("study-journal-status");
     const entriesNode = byId("study-journal-entries");
@@ -1261,6 +1356,7 @@ document.addEventListener("DOMContentLoaded", () => {
     loadMemory();
     loadStudyJournal();
     loadCapabilities();
+    loadOfficialCatalog();
     loadNashArsenal();
     loadToolRegistry();
     loadToolRuns();
@@ -2186,6 +2282,334 @@ document.addEventListener("DOMContentLoaded", () => {
       }
     });
   }
+
+
+
+  // NASH Browser Game Hub: strict game allowlist and opt-in input bridge.
+  const nashGames = {
+    "vice-city": {
+      title: "GTA: Vice City (WebAssembly)",
+      url: "https://joncodeofficial.github.io/gta-vice-city-wasm/",
+      origin: "https://joncodeofficial.github.io",
+      note: "O projeto exige que você importe sua cópia legítima. Ele informa suporte a controles touch e saves no navegador.",
+    },
+    "gta2": {
+      title: "GTA 2 (WebAssembly)",
+      url: "https://m1stermo.github.io/gta2/",
+      origin: "https://m1stermo.github.io",
+      note: "O projeto informa usar a versão freeware oficial. Safari e celulares ainda não foram testados pelo mantenedor.",
+    },
+    "skate3": {
+      title: "Skate 3 — projeto web comunitário",
+      url: "https://skate.aaddpp.lol/",
+      origin: "https://skate.aaddpp.lol",
+      note: "Projeto de fãs; exige WebGPU e dados do jogo obtidos legalmente. Controles touch não foram confirmados.",
+    },
+  };
+  const gameFrame = byId("nash-game-frame");
+  const gameEmpty = byId("nash-game-empty");
+  const gameTitle = byId("nash-game-active-title");
+  const gameStatus = byId("nash-game-active-status");
+  const gameOpen = byId("nash-game-open");
+  const gameUnload = byId("nash-game-unload");
+  const gameFullscreen = byId("nash-game-fullscreen");
+  const touchStatus = byId("nash-touch-status");
+  const gameCards = document.querySelectorAll("[data-nash-game]");
+  const touchButtons = document.querySelectorAll("[data-nash-input]");
+  const deviceLabel = byId("nash-game-device");
+  const mobileDevice = /android|iphone|ipad|ipod/i.test(navigator.userAgent);
+  if (deviceLabel) deviceLabel.textContent = mobileDevice ? "DISPOSITIVO TOUCH" : "TECLADO / GAMEPAD";
+  let activeNashGame = null;
+  let gameInputReady = false;
+  let gameInputSequence = 0;
+
+  function resetNashTouchBridge(message = "AGUARDANDO ADAPTADOR") {
+    gameInputReady = false;
+    if (touchStatus) touchStatus.textContent = message;
+    touchButtons.forEach(button => { button.disabled = true; });
+  }
+  function unloadNashGame() {
+    if (gameFrame) {
+      gameFrame.src = "about:blank";
+      gameFrame.hidden = true;
+    }
+    if (gameEmpty) gameEmpty.hidden = false;
+    if (gameTitle) gameTitle.textContent = "Nenhum jogo selecionado";
+    if (gameStatus) gameStatus.textContent = "Escolha um jogo para preparar o navegador.";
+    if (gameOpen) gameOpen.hidden = true;
+    if (gameUnload) gameUnload.disabled = true;
+    if (gameFullscreen) gameFullscreen.disabled = true;
+    gameCards.forEach(card => card.setAttribute("aria-pressed", "false"));
+    activeNashGame = null;
+    resetNashTouchBridge();
+  }
+  function selectNashGame(gameId) {
+    const game = nashGames[gameId];
+    if (!game || !gameFrame) return;
+    activeNashGame = { id: gameId, ...game };
+    gameInputSequence = 0;
+    resetNashTouchBridge();
+    gameCards.forEach(card => card.setAttribute("aria-pressed", String(card.dataset.nashGame === gameId)));
+    if (gameTitle) gameTitle.textContent = game.title;
+    if (gameStatus) gameStatus.textContent = game.note + " Tentando carregar dentro do NASH; se a página impedir incorporação, abra em nova aba.";
+    if (gameOpen) {
+      gameOpen.href = game.url;
+      gameOpen.hidden = false;
+    }
+    if (gameEmpty) gameEmpty.hidden = true;
+    gameFrame.hidden = false;
+    gameFrame.src = game.url;
+    if (gameUnload) gameUnload.disabled = false;
+    if (gameFullscreen) gameFullscreen.disabled = false;
+  }
+  gameCards.forEach(card => card.addEventListener("click", () => selectNashGame(card.dataset.nashGame)));
+  if (gameUnload) gameUnload.addEventListener("click", unloadNashGame);
+  if (gameFullscreen) gameFullscreen.addEventListener("click", async () => {
+    if (!gameFrame || gameFrame.hidden) return;
+    try {
+      if (gameFrame.requestFullscreen) await gameFrame.requestFullscreen();
+      else if (gameFrame.webkitRequestFullscreen) gameFrame.webkitRequestFullscreen();
+      else if (gameStatus) gameStatus.textContent = "Tela cheia não é suportada neste navegador.";
+    } catch {
+      if (gameStatus) gameStatus.textContent = "O navegador não permitiu tela cheia. Use o botão de tela cheia do próprio jogo ou abra em nova aba.";
+    }
+  });
+  if (gameFrame) gameFrame.addEventListener("load", () => {
+    if (!activeNashGame) return;
+    if (gameStatus) gameStatus.textContent = activeNashGame.note + " O frame respondeu ao carregamento; isso não confirma que o jogo terminou de iniciar. Se aparecer tela vazia, abra em nova aba.";
+  });
+
+  window.addEventListener("message", event => {
+    if (!activeNashGame || !gameFrame || event.source !== gameFrame.contentWindow ||
+        event.origin !== activeNashGame.origin) return;
+    const data = event.data;
+    if (!data || data.protocol !== "nash-game-bridge-v1" || data.type !== "ready" ||
+        data.version !== 1 || !data.capabilities || data.capabilities.touchInput !== true) return;
+    gameInputReady = true;
+    if (touchStatus) touchStatus.textContent = "ADAPTADOR CONECTADO";
+    touchButtons.forEach(button => { button.disabled = false; });
+    if (gameStatus) gameStatus.textContent = activeNashGame.title + " confirmou o adaptador de controles do NASH.";
+  });
+
+  function sendNashTouchInput(button, pressed) {
+    if (!gameInputReady || !activeNashGame || !gameFrame?.contentWindow) return;
+    const payload = {
+      protocol: "nash-game-bridge-v1",
+      type: "input",
+      version: 1,
+      gameId: activeNashGame.id,
+      action: button.dataset.nashInput,
+      pressed,
+      sequence: ++gameInputSequence,
+      sentAt: Date.now(),
+    };
+    gameFrame.contentWindow.postMessage(payload, activeNashGame.origin);
+  }
+  touchButtons.forEach(button => {
+    button.addEventListener("pointerdown", event => {
+      if (button.disabled) return;
+      event.preventDefault();
+      try { button.setPointerCapture(event.pointerId); } catch {}
+      sendNashTouchInput(button, true);
+    });
+    const release = event => {
+      if (button.disabled) return;
+      event.preventDefault();
+      sendNashTouchInput(button, false);
+    };
+    button.addEventListener("pointerup", release);
+    button.addEventListener("pointercancel", release);
+    button.addEventListener("lostpointercapture", () => {
+      if (!button.disabled) sendNashTouchInput(button, false);
+    });
+    button.addEventListener("contextmenu", event => event.preventDefault());
+  });
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) touchButtons.forEach(button => {
+      if (!button.disabled) sendNashTouchInput(button, false);
+    });
+  });
+  unloadNashGame();
+
+  // Discover the companion on this same device. Gameplay controls remain disabled.
+  const wukongStatus = byId("wukong-runtime-status");
+  const wukongBadge = byId("wukong-runtime-badge");
+  const wukongCheck = byId("wukong-check-runtime");
+  const wukongActions = document.querySelectorAll("[data-wukong-action]");
+  function setWukongUnavailable(message, badge = "SEM COMPANION") {
+    if (wukongStatus) wukongStatus.textContent = message;
+    if (wukongBadge) wukongBadge.textContent = badge;
+    wukongActions.forEach(button => { button.disabled = true; });
+  }
+  async function checkLocalWukongCompanion() {
+    const response = await fetch("http://127.0.0.1:43127/health", {
+      method: "GET",
+      mode: "cors",
+      credentials: "omit",
+      cache: "no-store",
+      signal: AbortSignal.timeout(4000),
+    });
+    if (!response.ok) throw new Error("Companion local respondeu HTTP " + response.status + ".");
+    const data = await response.json();
+    if (data.companion !== "nash-wukong-local" || data.protocol !== "nash-wukong-local-v1") {
+      throw new Error("O serviço local respondeu, mas não reconheceu o protocolo do NASH Wukong.");
+    }
+    setWukongUnavailable(
+      "COMPANION CONECTADO neste dispositivo. Diagnóstico local aprovado; captura de tela, transmissão e controles ainda não foram implementados. " +
+      (data.message || ""),
+      "COMPANION ONLINE"
+    );
+  }
+  let wukongBrowserSession = null;
+  const wukongPairButton = byId("wukong-pair-companion");
+  function wukongRandomToken() {
+    const bytes = crypto.getRandomValues(new Uint8Array(32));
+    let binary = "";
+    for (const byte of bytes) binary += String.fromCharCode(byte);
+    return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
+  }
+  async function pairWukongCompanionOnThisDevice() {
+    if (!window.isSecureContext || !crypto.randomUUID || !crypto.getRandomValues) {
+      throw new Error("O pareamento exige navegador seguro com suporte a Web Crypto.");
+    }
+    const sessionId = crypto.randomUUID();
+    const browserToken = wukongRandomToken();
+    const pairingCode = wukongRandomToken();
+    const expiresAt = Date.now() + 15 * 60 * 1000;
+    const initialize = await fetch("/api/wukong/signaling/" + sessionId + "/initialize", {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ sessionId, browserToken, pairingCode, expiresAt }),
+      cache: "no-store",
+      signal: AbortSignal.timeout(10000),
+    });
+    if (!initialize.ok) {
+      const detail = await initialize.json().catch(() => ({}));
+      throw new Error(detail.error || "O NASH não conseguiu abrir a sala de pareamento (HTTP " + initialize.status + ").");
+    }
+    try {
+      const paired = await fetch("http://127.0.0.1:43127/pair", {
+        method: "POST",
+        mode: "cors",
+        credentials: "omit",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ sessionId, pairingCode }),
+        cache: "no-store",
+        signal: AbortSignal.timeout(12000),
+      });
+      const result = await paired.json().catch(() => ({}));
+      if (!paired.ok || result.ok !== true || result.sessionId !== sessionId) {
+        throw new Error(result.error || "O Companion não confirmou o pareamento (HTTP " + paired.status + ").");
+      }
+      wukongBrowserSession = { sessionId, browserToken, expiresAt };
+      return result;
+    } catch (error) {
+      await fetch("/api/wukong/signaling/" + sessionId + "/close", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { authorization: "Bearer " + browserToken },
+        cache: "no-store",
+      }).catch(() => {});
+      throw error;
+    }
+  }
+  async function verifyWukongSignalRoundTrip(session) {
+    const base = "/api/wukong/signaling/" + session.sessionId;
+    const browserSignal = {
+      protocol: "nash-wukong-signal-v1",
+      sessionId: session.sessionId,
+      from: "browser",
+      sequence: 1,
+      sentAt: Date.now(),
+      expiresAt: Date.now() + 10000,
+      type: "candidate",
+      payload: { candidate: "candidate:1 1 udp 1 192.0.2.1 9 typ host" },
+    };
+    const sent = await fetch(base + "/send", {
+      method: "POST", credentials: "same-origin",
+      headers: { authorization: "Bearer " + session.browserToken, "content-type": "application/json" },
+      body: JSON.stringify(browserSignal), cache: "no-store",
+    });
+    if (!sent.ok) throw new Error("O Worker não aceitou a mensagem de teste do navegador.");
+    const receivedByCompanion = await fetch("http://127.0.0.1:43127/messages", {
+      method: "GET", mode: "cors", credentials: "omit", cache: "no-store",
+      signal: AbortSignal.timeout(10000),
+    });
+    const companionPayload = await receivedByCompanion.json().catch(() => ({}));
+    if (!receivedByCompanion.ok || !Array.isArray(companionPayload.messages) ||
+        !companionPayload.messages.some(message => message.sessionId === session.sessionId && message.from === "browser" && message.sequence === 1)) {
+      throw new Error("O Companion não recebeu a mensagem de teste.");
+    }
+    const companionSignal = {
+      protocol: "nash-wukong-signal-v1",
+      sessionId: session.sessionId,
+      from: "companion",
+      sequence: 1,
+      sentAt: Date.now(),
+      expiresAt: Date.now() + 10000,
+      type: "candidate",
+      payload: { candidate: "candidate:2 1 udp 1 192.0.2.2 9 typ host" },
+    };
+    const companionSent = await fetch("http://127.0.0.1:43127/signal", {
+      method: "POST", mode: "cors", credentials: "omit",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(companionSignal), cache: "no-store",
+      signal: AbortSignal.timeout(10000),
+    });
+    if (!companionSent.ok) throw new Error("O Companion não conseguiu enviar a resposta de teste.");
+    const receivedByBrowser = await fetch(base + "/poll", {
+      method: "GET", credentials: "same-origin",
+      headers: { authorization: "Bearer " + session.browserToken },
+      cache: "no-store",
+    });
+    const browserPayload = await receivedByBrowser.json().catch(() => ({}));
+    if (!receivedByBrowser.ok || !Array.isArray(browserPayload.messages) ||
+        !browserPayload.messages.some(message => message.sessionId === session.sessionId && message.from === "companion" && message.sequence === 1)) {
+      throw new Error("O navegador não recebeu a resposta de teste do Companion.");
+    }
+    return true;
+  }
+  if (wukongPairButton) wukongPairButton.addEventListener("click", async () => {
+    wukongPairButton.disabled = true;
+    if (wukongStatus) wukongStatus.textContent = "Criando sala segura e pareando com o Companion neste mesmo PC...";
+    try {
+      const result = await pairWukongCompanionOnThisDevice();
+      if (wukongStatus) wukongStatus.textContent = "Pareamento aceito. Testando ida e volta das mensagens de sinalização...";
+      await verifyWukongSignalRoundTrip(wukongBrowserSession);
+      if (wukongStatus) wukongStatus.textContent =
+        "PAREAMENTO + SINALIZAÇÃO BIDIRECIONAL APROVADOS. Sala " + result.sessionId +
+        ". Mensagens de teste circularam nos dois sentidos. WebRTC, vídeo, captura e controles ainda não estão implementados.";
+      if (wukongBadge) wukongBadge.textContent = "SINALIZAÇÃO OK";
+    } catch (error) {
+      if (wukongStatus) wukongStatus.textContent = wukongBrowserSession
+        ? "O pareamento foi concluído, mas o teste de ida e volta falhou. A sala permanece reservada até expirar; reinicie o Companion para uma nova tentativa. Detalhe: " + (error.message || "falha de sinalização.")
+        : "Não foi possível parear. Confirme que o Companion está aberto neste mesmo PC e que NASH_ALLOWED_ORIGIN e NASH_WORKER_ORIGIN correspondem a este Preview. " +
+          (error.message || "Falha de pareamento.");
+      if (wukongBrowserSession && wukongBadge) wukongBadge.textContent = "PAREADO · TESTE PENDENTE";
+    } finally {
+      wukongPairButton.disabled = Boolean(wukongBrowserSession);
+    }
+  });
+  if (wukongCheck) wukongCheck.addEventListener("click", async () => {
+    wukongCheck.disabled = true;
+    if (wukongStatus) wukongStatus.textContent = "Procurando NASH Wukong Companion neste dispositivo...";
+    try {
+      await checkLocalWukongCompanion();
+    } catch (error) {
+      setWukongUnavailable(
+        "Companion local não encontrado. No PC onde o NASH está aberto, inicie o Companion e configure NASH_ALLOWED_ORIGIN com a origem exata deste Preview. Detalhe: " +
+        (error.message || "conexão local indisponível") +
+        ". Em Android/iPhone, 127.0.0.1 aponta para o próprio celular, não para outro PC."
+      );
+    } finally {
+      wukongCheck.disabled = false;
+    }
+  });
+  wukongActions.forEach(button => button.addEventListener("click", () => {
+    setWukongUnavailable("Nenhum comando foi enviado: a conexão de diagnóstico não habilita captura nem controle de jogo.");
+  }));
+  setWukongUnavailable("Pronto para procurar o Companion local neste mesmo dispositivo. O diagnóstico não inicia nem controla o jogo.");
 
   if ("serviceWorker" in navigator && window.isSecureContext) {
     navigator.serviceWorker.register("/sw.js").catch(error => console.warn("NASH: instalação offline indisponível.", error));
