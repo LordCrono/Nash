@@ -76,7 +76,7 @@ Manter um catálogo único de jogos individuais, projetos de desenvolvedores ind
 - Cards separados por jogo e pack.
 - Ação de execução apenas quando o método correspondente existe.
 - Runtime GeneralsX carregado sob demanda; about:blank por padrão.
-- O iframe recebe somente as permissões necessárias para fullscreen, gamepad, pointer lock, autoplay e encrypted media.
+- O iframe usa sandbox sem permissão de navegação do topo e recebe somente as permissões necessárias para fullscreen, gamepad, pointer lock, autoplay, encrypted media e WebGPU.
 - CSP da rota permite apenas o domínio generals.wasm.ltd como frame externo; Xbox e Boosteroid não são liberados para incorporação.
 - Service worker nash-shell-v20 inclui rota, JS e CSS do catálogo.
 
