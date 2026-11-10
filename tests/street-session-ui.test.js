@@ -14,15 +14,15 @@ test("Street Session is embedded in the NASH page without an external game ifram
   assert.match(html, /id="games-section"/);
   assert.match(html, /id="skate-game"/);
   assert.match(html, /Street Session/);
-  assert.match(html, /games\.js\?v=nash-games-2/);
+  assert.match(html, /games\.js\?v=nash-games-3/);
   assert.doesNotMatch(html, /iframe[^>]+(?:street-session|skate-game)/i);
 });
 
 test("Street Session module and engine are pre-cached for the installable PWA", () => {
-  assert.match(serviceWorker, /nash-shell-v16/);
-  assert.match(serviceWorker, /games\.js\?v=nash-games-2/);
-  assert.match(serviceWorker, /street-session-engine\.js\?v=nash-games-2/);
-  assert.match(gameModule, /street-session-engine\.js\?v=nash-games-2/);
+  assert.match(serviceWorker, /nash-shell-v23/);
+  assert.match(serviceWorker, /games\.js\?v=nash-games-3/);
+  assert.match(serviceWorker, /street-session-engine\.js\?v=nash-games-3/);
+  assert.match(gameModule, /street-session-engine\.js\?v=nash-games-3/);
   assert.match(engine, /export function stepGame/);
 });
 
@@ -42,6 +42,14 @@ test("game over and resume preserve the last saved checkpoint", () => {
   assert.match(gameModule, /resumeButton\.disabled = !savedAvailable \|\| state\.running/);
 });
 
+test("standard gamepad input is polled with edge-triggered jump and safe fallback", () => {
+  assert.match(engine, /export function isGamepadJumpPressed/);
+  assert.match(gameModule, /navigator\.getGamepads/);
+  assert.match(gameModule, /pressed && !gamepadJumpHeld/);
+  assert.match(arcadeHtml, /controle padrão \(A\/Cross ou ↑\)/);
+  assert.match(html, /controle padrão \(A\/Cross ou ↑\)/);
+});
+
 test("keyboard jump does not hijack focused buttons, links or form fields", () => {
   const keyboard = gameModule.slice(gameModule.indexOf('document.addEventListener("keydown"'));
   assert.match(keyboard, /"INPUT", "TEXTAREA", "SELECT", "BUTTON", "A"/);
@@ -53,7 +61,7 @@ test("guest Arcade route exposes only the original game, not private NASH APIs",
   assert.ok(html.includes('href="/arcade.html"'));
   assert.ok(arcadeHtml.includes('id="games-section"'));
   assert.ok(arcadeHtml.includes('id="skate-game"'));
-  assert.ok(arcadeHtml.includes('type="module" src="/games.js?v=nash-games-2"'));
+  assert.ok(arcadeHtml.includes('type="module" src="/games.js?v=nash-games-3"'));
   assert.ok(arcadeHtml.includes("MODO VISITANTE"));
   assert.ok(arcadeHtml.includes("sem acessar a área privada do NASH"));
   for (const privateReference of ["App.js", "/api/", "login-form", "NASH_LOGIN_PASSWORD"]) {
@@ -62,7 +70,7 @@ test("guest Arcade route exposes only the original game, not private NASH APIs",
 });
 
 test("PWA caches the guest Arcade page and restores the requested route offline", () => {
-  assert.ok(serviceWorker.includes("nash-shell-v16"));
+  assert.ok(serviceWorker.includes("nash-shell-v23"));
   assert.ok(serviceWorker.includes('"/arcade.html"'));
   assert.ok(serviceWorker.includes('const cacheKey = url.pathname === "/" ? "/index.html" : url.pathname;'));
   assert.ok(serviceWorker.includes("cache.put(cacheKey, response.clone())"));
