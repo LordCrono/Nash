@@ -135,3 +135,15 @@ test("Workers AI proposal blocks model attempts to edit workflows", async () => 
   ]);
   assert.equal(result.status, 422);
 });
+
+
+import { readFile } from "node:fs/promises";
+const evolutionWorkflow = await readFile(new URL("../.github/workflows/nash-evolve.yml", import.meta.url), "utf8");
+
+test("supervised OIDC workflow defaults to a no-inference validation path", () => {
+  assert.match(evolutionWorkflow, /validate_only:[\s\S]*?default: true[\s\S]*?type: boolean/);
+  assert.match(evolutionWorkflow, /process\.env\.VALIDATE_ONLY === "true"/);
+  assert.match(evolutionWorkflow, /OIDC identity accepted by NASH Worker/);
+  assert.match(evolutionWorkflow, /GITHUB_EVOLUTION_TOKEN/);
+  assert.match(evolutionWorkflow, /id-token:\s*write/);
+});
