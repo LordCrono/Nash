@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import { proposeFromSnapshot } from "../src/evolver.js";
 
 test("Workers AI proposal accepts only a bounded UI/docs snapshot", async () => {
@@ -137,7 +138,6 @@ test("Workers AI proposal blocks model attempts to edit workflows", async () => 
 });
 
 
-import { readFile } from "node:fs/promises";
 const evolutionWorkflow = await readFile(new URL("../.github/workflows/nash-evolve.yml", import.meta.url), "utf8");
 
 test("supervised OIDC workflow defaults to a no-inference validation path", () => {
@@ -146,4 +146,5 @@ test("supervised OIDC workflow defaults to a no-inference validation path", () =
   assert.match(evolutionWorkflow, /OIDC identity accepted by NASH Worker/);
   assert.match(evolutionWorkflow, /GITHUB_EVOLUTION_TOKEN/);
   assert.match(evolutionWorkflow, /id-token:\s*write/);
+  assert.equal((evolutionWorkflow.match(/if:\s+\$\{\{\s*inputs\.validate_only != true\s*\}\}/g) || []).length, 3);
 });
