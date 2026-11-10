@@ -103,8 +103,6 @@ const SECURITY_HEADERS = {
   "permissions-policy": "camera=(), microphone=(self), geolocation=()",
   "content-security-policy": "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'",
 };
-const GAME_BRIDGE_CSP = "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; frame-src https://cloud.boosteroid.com";
-const GAME_BRIDGE_PERMISSIONS_POLICY = 'camera=(), microphone=(self), geolocation=(), gamepad=(self "https://cloud.boosteroid.com"), fullscreen=(self "https://cloud.boosteroid.com"), autoplay=(self "https://cloud.boosteroid.com"), pointer-lock=(self "https://cloud.boosteroid.com"), encrypted-media=(self "https://cloud.boosteroid.com")';
 
 function json(data, status = 200, headers = {}) {
   return new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", ...SECURITY_HEADERS, ...headers } });
@@ -241,10 +239,6 @@ export default {
       const response = await env.ASSETS.fetch(request);
       const headers = new Headers(response.headers);
       for (const [name, value] of Object.entries(SECURITY_HEADERS)) headers.set(name, value);
-      if (url.pathname === "/game-bridge.html") {
-        headers.set("content-security-policy", GAME_BRIDGE_CSP);
-        headers.set("permissions-policy", GAME_BRIDGE_PERMISSIONS_POLICY);
-      }
       return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
     }
     if (request.headers.has("Origin") && request.headers.get("Origin") !== url.origin) return json({ error: "Origem não autorizada." }, 403);
