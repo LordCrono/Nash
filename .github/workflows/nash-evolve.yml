@@ -205,12 +205,15 @@ jobs:
           NODE
 
       - name: Check patch formatting
+        if: ${{ inputs.validate_only != true }}
         run: git diff --check
 
       - name: Run full test suite
+        if: ${{ inputs.validate_only != true }}
         run: npm test
 
       - name: Create isolated branch and draft pull request
+        if: ${{ inputs.validate_only != true }}
         env:
           GH_TOKEN: ${{ secrets.GITHUB_EVOLUTION_TOKEN || github.token }}
           NASH_HAS_EVOLUTION_TOKEN: ${{ secrets.GITHUB_EVOLUTION_TOKEN != '' }}
