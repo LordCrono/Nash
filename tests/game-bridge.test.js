@@ -27,7 +27,8 @@ test("Boosteroid is loaded only after an explicit user click", () => {
 });
 
 test("Boosteroid frame receives only the permissions needed for browser streaming", () => {
-  assert.match(html, /allow="autoplay; fullscreen; gamepad; pointer-lock; encrypted-media/);
+  assert.match(html, /sandbox="allow-forms allow-scripts allow-same-origin allow-popups/);
+  assert.match(html, /allow="autoplay; fullscreen; gamepad; pointer-lock; encrypted-media"/);
   assert.match(html, /referrerpolicy="no-referrer"/);
   assert.match(worker, /url\.pathname === "\/game-bridge\.html"/);
   assert.match(worker, /frame-src https:\/\/cloud\.boosteroid\.com/);
