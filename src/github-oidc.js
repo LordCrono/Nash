@@ -27,9 +27,10 @@ export async function verifyGitHubActionsToken(token, now = Math.floor(Date.now(
   try {
     const header = decodePart(parts[0]);
     const claims = decodePart(parts[1]);
+    // nash-evolve.yml declares workflow_dispatch only. Do not accept push claims
+    // until the workflow trigger and permissions are deliberately changed together.
     const authorizedEvent =
-      (claims.event_name === "workflow_dispatch" && ALLOWED_DISPATCH_REFS.has(claims.ref)) ||
-      (claims.event_name === "push" && claims.ref === "refs/heads/main");
+      claims.event_name === "workflow_dispatch" && ALLOWED_DISPATCH_REFS.has(claims.ref);
 
     if (header.alg !== "RS256" || typeof header.kid !== "string") {
       return { valid: false, reason: "Algoritmo ou chave JWT não permitido." };
