@@ -132,3 +132,14 @@ test("GitHub OIDC rejects expired tokens and tokens from other refs", async () =
   const token = encode({ alg: "RS256", kid: "unused" }) + "." + encode(claims) + ".signature";
   assert.equal((await verifyGitHubActionsToken(token)).valid, false);
 });
+
+
+test("GitHub OIDC accepts a manual dispatch from the exact branch carrying this verifier", async t => {
+  const ref = "refs/heads/fix/nash-oidc-preview-branch-claims";
+  const { token, jwk } = await signedToken({ ref });
+  t.mock.method(globalThis, "fetch", async () => Response.json({ keys: [jwk] }));
+  const result = await verifyGitHubActionsToken(token);
+  assert.equal(result.valid, true);
+  assert.equal(result.claims.ref, ref);
+  assert.equal(result.claims.eventName, "workflow_dispatch");
+});
