@@ -3,12 +3,13 @@ import assert from "node:assert/strict";
 
 test("Street Session restores a saved checkpoint after a page reload", async () => {
   const originalDescriptors = Object.fromEntries(
-    ["document", "localStorage", "requestAnimationFrame", "cancelAnimationFrame"].map(name => [name, Object.getOwnPropertyDescriptor(globalThis, name)])
+    ["document", "localStorage", "navigator", "requestAnimationFrame", "cancelAnimationFrame"].map(name => [name, Object.getOwnPropertyDescriptor(globalThis, name)])
   );
   const originalRandom = Math.random;
   const storage = new Map();
   let rafQueue = [];
   let nextFrameId = 1;
+  let gamepads = [];
 
   function button() {
     const listeners = new Map();
@@ -23,18 +24,42 @@ test("Street Session restores a saved checkpoint after a page reload", async () 
   function environment() {
     const ids = ["games-section", "skate-game", "game-start", "game-pause", "game-save", "game-resume", "game-jump", "game-fullscreen", "game-score", "game-best", "game-save-status"];
     const elements = new Map(ids.map(id => [id, id === "skate-game" ? null : button()]));
+    const sectionClasses = new Set(), bodyClasses = new Set(), fillRects = [];
+    const section = {
+      ...button(),
+      classList: {
+        contains(name) { return sectionClasses.has(name); },
+        add(name) { sectionClasses.add(name); },
+        remove(name) { sectionClasses.delete(name); },
+      },
+    };
+    elements.set("games-section", section);
     const context = {
       createLinearGradient() { return { addColorStop() {} }; },
-      fillRect() {}, fillText() {}, beginPath() {}, moveTo() {}, lineTo() {}, stroke() {}, arc() {}, fill() {},
+      fillRect(...args) { fillRects.push(args); }, fillText() {}, beginPath() {}, moveTo() {}, lineTo() {}, stroke() {}, arc() {}, fill() {},
     };
     elements.set("skate-game", { width: 900, height: 360, getContext: () => context, addEventListener() {} });
+    const listeners = new Map();
     let ready;
     const document = {
       activeElement: null,
+      fullscreenElement: null,
+      body: { classList: {
+        add(name) { bodyClasses.add(name); },
+        remove(name) { bodyClasses.delete(name); },
+      } },
       getElementById(id) { return elements.get(id) ?? null; },
-      addEventListener(type, callback) { if (type === "DOMContentLoaded") ready = callback; },
+      addEventListener(type, callback) {
+        if (type === "DOMContentLoaded") ready = callback;
+        else {
+          const callbacks = listeners.get(type) || [];
+          callbacks.push(callback);
+          listeners.set(type, callbacks);
+        }
+      },
+      dispatch(type, event) { for (const callback of listeners.get(type) || []) callback(event); },
     };
-    return { document, elements, ready: () => ready() };
+    return { document, elements, ready: () => ready(), dispatch: (type, event) => document.dispatch(type, event), sectionClasses, bodyClasses, fillRects };
   }
 
   try {
@@ -45,6 +70,10 @@ test("Street Session restores a saved checkpoint after a page reload", async () 
         setItem(key, value) { storage.set(key, String(value)); },
         removeItem(key) { storage.delete(key); },
       },
+    });
+    Object.defineProperty(globalThis, "navigator", {
+      configurable: true,
+      value: { getGamepads() { return gamepads; } },
     });
     Object.defineProperty(globalThis, "requestAnimationFrame", {
       configurable: true,
@@ -60,10 +89,25 @@ test("Street Session restores a saved checkpoint after a page reload", async () 
     Object.defineProperty(globalThis, "document", { configurable: true, value: firstPage.document });
     await import("../public/games.js?reload-regression=first");
     firstPage.ready();
+    firstPage.elements.get("game-fullscreen").click();
+    assert.ok(firstPage.sectionClasses.has("is-expanded"), "unsupported native fullscreen should activate the local immersive mode");
+    assert.ok(firstPage.bodyClasses.has("game-immersive-open"), "immersive mode should lock page scrolling");
+    assert.match(firstPage.elements.get("game-fullscreen").textContent, /Sair da tela cheia/);
+    firstPage.dispatch("keydown", { key: "Escape", preventDefault() {} });
+    assert.ok(!firstPage.sectionClasses.has("is-expanded"), "Escape should close the local immersive mode");
+    assert.ok(!firstPage.bodyClasses.has("game-immersive-open"), "closing immersive mode should restore page scrolling");
+
+    gamepads = [{
+      connected: true,
+      buttons: Array.from({ length: 16 }, (_, index) => ({ pressed: index === 0 })),
+    }];
     firstPage.elements.get("game-start").click();
     const firstFrame = rafQueue.shift();
     assert.ok(firstFrame, "starting a game should schedule an animation frame");
     firstFrame.callback(performance.now() + 17);
+    assert.ok(firstPage.fillRects.some(([x, y, width, height]) => x === 123 && y < 249 && width === 20 && height === 30),
+      "a connected controller's primary button should trigger a jump during the animation loop");
+    gamepads = [];
     firstPage.elements.get("game-pause").click();
     firstPage.elements.get("game-save").click();
 
