@@ -6,9 +6,14 @@ on:
   workflow_dispatch:
     inputs:
       mission:
-        description: "Missão de melhoria que o NASH deve executar"
-        required: true
+        description: "Missão de melhoria que o NASH deve executar quando validate_only=false"
+        required: false
         type: string
+      validate_only:
+        description: "Validar Preview e identidade OIDC sem chamar nenhum modelo"
+        required: false
+        default: true
+        type: boolean
       base_ref:
         description: "Branch de desenvolvimento (deve ser a branch selecionada no dispatch)"
         required: false
@@ -32,12 +37,15 @@ jobs:
       - name: Validate mission and base branch
         env:
           MISSION: ${{ inputs.mission }}
+          VALIDATE_ONLY: ${{ inputs.validate_only }}
           BASE_REF: ${{ inputs.base_ref || github.ref_name }}
           DISPATCH_REF: ${{ github.ref_name }}
         run: |
           set -euo pipefail
-          test -n "$MISSION"
-          test "${#MISSION}" -le 500
+          if [ "$VALIDATE_ONLY" != "true" ]; then
+            test -n "$MISSION" || { echo "::error::Informe mission quando validate_only=false."; exit 1; }
+            test "${#MISSION}" -le 500 || { echo "::error::Mission deve ter no máximo 500 caracteres."; exit 1; }
+          fi
           if [ "$BASE_REF" != "$DISPATCH_REF" ]; then
             echo "::error::base_ref must match the branch selected for workflow_dispatch."
             exit 1
@@ -77,6 +85,7 @@ jobs:
       - name: Ask NASH Worker to generate a bounded proposal
         env:
           NASH_MISSION: ${{ inputs.mission }}
+          VALIDATE_ONLY: ${{ inputs.validate_only }}
         run: |
           set -euo pipefail
           node --input-type=module <<'NODE'
@@ -112,6 +121,25 @@ jobs:
           if (!identityResponse.ok) throw new Error("Could not obtain GitHub Actions OIDC identity: HTTP " + identityResponse.status);
           const identity = await identityResponse.json();
           if (typeof identity.value !== "string" || !identity.value) throw new Error("GitHub Actions returned no OIDC identity.");
+
+          if (process.env.VALIDATE_ONLY === "true") {
+            const validationResponse = await fetch(baseUrl + "/api/internal/evolution/propose", {
+              method: "POST",
+              headers: {
+                "content-type": "application/json",
+                authorization: "Bearer " + identity.value,
+              },
+              body: JSON.stringify({ goal: "", files: [] }),
+              signal: AbortSignal.timeout(15000),
+            });
+            const validationBody = await validationResponse.json().catch(() => ({}));
+            if (validationResponse.status !== 400 ||
+                validationBody.error !== "Descreva a missão em até 500 caracteres.") {
+              throw new Error("OIDC validation failed or the endpoint did not reject the empty mission before inference (HTTP " + validationResponse.status + ").");
+            }
+            console.log("OIDC identity accepted by NASH Worker; validation-only mode exited before inference and before rate-limit consumption.");
+            process.exit(0);
+          }
 
           const allowed = [
             "public/style.css", "public/App.js", "public/index.html",
@@ -184,7 +212,8 @@ jobs:
 
       - name: Create isolated branch and draft pull request
         env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ secrets.GITHUB_EVOLUTION_TOKEN || github.token }}
+          NASH_HAS_EVOLUTION_TOKEN: ${{ secrets.GITHUB_EVOLUTION_TOKEN != '' }}
           BASE_REF: ${{ inputs.base_ref || github.ref_name }}
           RUN_ID: ${{ github.run_id }}
         run: |
@@ -199,7 +228,14 @@ jobs:
           git switch -c "$BRANCH"
           git add -- public/style.css public/App.js public/index.html README.md docs/ARQUITETURA.md docs/PLANO_DE_EVOLUCAO.md
           git commit -m "NASH EVOLVER: supervised improvement"
-          git push origin "$BRANCH"
+          if ! git push origin "$BRANCH"; then
+            if [ "$NASH_HAS_EVOLUTION_TOKEN" = "true" ]; then
+              echo "::error::GITHUB_EVOLUTION_TOKEN não conseguiu publicar a branch. Confira Contents: Read and write no escopo deste repositório."
+            else
+              echo "::error::GITHUB_TOKEN não conseguiu publicar a branch. Se o repositório bloquear escrita do GITHUB_TOKEN, configure GITHUB_EVOLUTION_TOKEN com Contents: Read and write e Pull requests: Read and write; não altere permissões globais."
+            fi
+            exit 1
+          fi
           {
             echo "## NASH EVOLVER"
             echo
@@ -210,4 +246,11 @@ jobs:
             echo "- Alterações isoladas em branch própria; nenhum merge ou deploy foi realizado."
             echo "- Revisão e aprovação humana continuam obrigatórias."
           } > /tmp/nash-pr-body.md
-          gh pr create --draft --base "$BASE_REF" --head "$BRANCH" --title "[NASH EVOLVER] Supervised improvement" --body-file /tmp/nash-pr-body.md
+          if ! gh pr create --draft --base "$BASE_REF" --head "$BRANCH" --title "[NASH EVOLVER] Supervised improvement" --body-file /tmp/nash-pr-body.md; then
+            if [ "$NASH_HAS_EVOLUTION_TOKEN" = "true" ]; then
+              echo "::error::O token configurado não conseguiu abrir o PR. Confira Pull requests: Read and write."
+            else
+              echo "::error::O GitHub pode bloquear PRs criados pelo GITHUB_TOKEN. Configure GITHUB_EVOLUTION_TOKEN com Contents: Read and write e Pull requests: Read and write no repositório."
+            fi
+            exit 1
+          fi
