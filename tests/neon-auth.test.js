@@ -3,6 +3,9 @@ import assert from "node:assert/strict";
 import {
   NASH_OWNER_EMAIL,
   NASH_OWNER_AUTH_USER_ID,
+  isNeonAuthEndpointConfigured,
+  isLoginRateLimiterConfigured,
+  isNeonAuthConfigured,
   proxyNeonAuth,
   verifyNeonAccessToken,
   resetNeonJwksCacheForTests,
@@ -10,6 +13,15 @@ import {
 
 const origin = "https://nash-preview.example";
 const testEnv = { NASH_MEMORY: {}, LOGIN_RATE_LIMITER: { limit: async () => ({ success: true }) } };
+
+test("Neon Auth readiness requires the fixed HTTPS endpoint, memory and a callable rate limiter", () => {
+  assert.equal(isNeonAuthEndpointConfigured(), true);
+  assert.equal(isLoginRateLimiterConfigured({ LOGIN_RATE_LIMITER: { limit() {} } }), true);
+  assert.equal(isLoginRateLimiterConfigured({ LOGIN_RATE_LIMITER: {} }), false);
+  assert.equal(isNeonAuthConfigured({ NASH_MEMORY: {} }), false);
+  assert.equal(isNeonAuthConfigured({ LOGIN_RATE_LIMITER: { limit() {} } }), false);
+  assert.equal(isNeonAuthConfigured(testEnv), true);
+});
 
 function base64url(value) {
   return Buffer.from(value).toString("base64url");
