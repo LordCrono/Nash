@@ -50,7 +50,7 @@ test("the NASH bridge keeps credentials, streaming and saves with the provider",
 });
 
 test("PWA caches the browser-launch route and current bridge module", () => {
-  assert.match(serviceWorker, /nash-shell-v18/);
+  assert.match(serviceWorker, /nash-shell-v20/);
   assert.match(serviceWorker, /"\/game-bridge\.html"/);
   assert.match(serviceWorker, /game-bridge\.js\?v=nash-game-bridge-2/);
 });
