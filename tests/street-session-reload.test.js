@@ -21,20 +21,44 @@ test("Street Session restores a saved checkpoint after a page reload", async () 
   }
 
   function environment() {
-    const ids = ["games-section", "skate-game", "game-start", "game-pause", "game-save", "game-resume", "game-jump", "game-score", "game-best", "game-save-status"];
+    const ids = ["games-section", "skate-game", "game-start", "game-pause", "game-save", "game-resume", "game-jump", "game-fullscreen", "game-score", "game-best", "game-save-status"];
     const elements = new Map(ids.map(id => [id, id === "skate-game" ? null : button()]));
+    const sectionClasses = new Set(), bodyClasses = new Set();
+    const section = {
+      ...button(),
+      classList: {
+        contains(name) { return sectionClasses.has(name); },
+        add(name) { sectionClasses.add(name); },
+        remove(name) { sectionClasses.delete(name); },
+      },
+    };
+    elements.set("games-section", section);
     const context = {
       createLinearGradient() { return { addColorStop() {} }; },
       fillRect() {}, fillText() {}, beginPath() {}, moveTo() {}, lineTo() {}, stroke() {}, arc() {}, fill() {},
     };
     elements.set("skate-game", { width: 900, height: 360, getContext: () => context, addEventListener() {} });
+    const listeners = new Map();
     let ready;
     const document = {
       activeElement: null,
+      fullscreenElement: null,
+      body: { classList: {
+        add(name) { bodyClasses.add(name); },
+        remove(name) { bodyClasses.delete(name); },
+      } },
       getElementById(id) { return elements.get(id) ?? null; },
-      addEventListener(type, callback) { if (type === "DOMContentLoaded") ready = callback; },
+      addEventListener(type, callback) {
+        if (type === "DOMContentLoaded") ready = callback;
+        else {
+          const callbacks = listeners.get(type) || [];
+          callbacks.push(callback);
+          listeners.set(type, callbacks);
+        }
+      },
+      dispatch(type, event) { for (const callback of listeners.get(type) || []) callback(event); },
     };
-    return { document, elements, ready: () => ready() };
+    return { document, elements, ready: () => ready(), dispatch: (type, event) => document.dispatch(type, event), sectionClasses, bodyClasses };
   }
 
   try {
@@ -60,6 +84,13 @@ test("Street Session restores a saved checkpoint after a page reload", async () 
     Object.defineProperty(globalThis, "document", { configurable: true, value: firstPage.document });
     await import("../public/games.js?reload-regression=first");
     firstPage.ready();
+    firstPage.elements.get("game-fullscreen").click();
+    assert.ok(firstPage.sectionClasses.has("is-expanded"), "unsupported native fullscreen should activate the local immersive mode");
+    assert.ok(firstPage.bodyClasses.has("game-immersive-open"), "immersive mode should lock page scrolling");
+    assert.match(firstPage.elements.get("game-fullscreen").textContent, /Sair da tela cheia/);
+    firstPage.dispatch("keydown", { key: "Escape", preventDefault() {} });
+    assert.ok(!firstPage.sectionClasses.has("is-expanded"), "Escape should close the local immersive mode");
+    assert.ok(!firstPage.bodyClasses.has("game-immersive-open"), "closing immersive mode should restore page scrolling");
     firstPage.elements.get("game-start").click();
     const firstFrame = rafQueue.shift();
     assert.ok(firstFrame, "starting a game should schedule an animation frame");
