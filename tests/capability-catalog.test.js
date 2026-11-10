@@ -2,12 +2,12 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { NASH_CAPABILITY_CATALOG, getNashCapabilityCatalog, buildNashCapabilityPrompt } from "../src/capability-catalog.js";
 
-test("official NASH capability catalog contains 80 unique numbered capabilities", () => {
+test("official NASH capability catalog contains 89 unique numbered capabilities", () => {
   const catalog = getNashCapabilityCatalog();
-  assert.equal(catalog.total, 80);
-  assert.equal(catalog.version, 3);
-  assert.deepEqual(catalog.capabilities.map(item => item.number), Array.from({ length: 80 }, (_, index) => index + 1));
-  assert.equal(new Set(catalog.capabilities.map(item => item.id)).size, 80);
+  assert.equal(catalog.total, 89);
+  assert.equal(catalog.version, 4);
+  assert.deepEqual(catalog.capabilities.map(item => item.number), Array.from({ length: 89 }, (_, index) => index + 1));
+  assert.equal(new Set(catalog.capabilities.map(item => item.id)).size, 89);
   assert.equal(catalog.capabilities[78].name, "Motor Força Delta");
   assert.equal(catalog.capabilities[79].name, "Protocolo Ômega de Convergência");
 });
@@ -27,7 +27,7 @@ test("catalog audit separates code-and-test evidence from live runtime verificat
   const catalog = getNashCapabilityCatalog();
   assert.equal(catalog.auditSummary.implementedAwaitingRuntime, 46);
   assert.equal(catalog.auditSummary.inDevelopment, 31);
-  assert.equal(catalog.auditSummary.notImplemented, 3);
+  assert.equal(catalog.auditSummary.notImplemented, 12);
   assert.equal(catalog.auditSummary.needsAudit, 0);
   assert.equal(catalog.auditSummary.liveRuntimeVerified, 0);
   const chat = catalog.capabilities.find(item => item.id === "intelligence.01");
@@ -64,12 +64,13 @@ test("agent capability prompt includes honest evidence status for all targets", 
   assert.match(prompt, /implemented_awaiting_runtime_validation/);
   assert.match(prompt, /src\/agent-orchestrator.js/);
   assert.match(prompt, /não significa validação em produção/);
+  assert.match(prompt, /NASH SINGULARITY \(HABILIDADE 90\)/);
 });
 
 
 test("Singularity is the mother function and enforces deterministic priority", async () => {
   const catalog = getNashCapabilityCatalog();
-  assert.equal(catalog.policy.singularity.id, "nash-singularity-81");
+  assert.equal(catalog.policy.singularity.id, "nash-singularity-90");
   assert.equal(catalog.policy.singularity.priority, "absolute");
   assert.match(catalog.policy.singularity.law, /Nada é escolhido aleatoriamente/);
   const { rankNashWorkItems } = await import("../src/capability-catalog.js");
@@ -99,4 +100,26 @@ test("catalog ranking rejects ambiguous critical blocker flags", async () => {
   assert.throws(() => rankNashWorkItems([
     { id: "ambiguous", impact: 1, unblocks: 1, riskReduction: 1, effort: 1, criticalBlocker: "true" },
   ]), /criticalBlocker must be boolean/);
+});
+
+
+test("engineering connectors are catalogued without pretending they are runtime integrations", () => {
+  const catalog = getNashCapabilityCatalog();
+  const expected = [
+    "GitHub — engenharia de repositório",
+    "TinyFish — pesquisa e auditoria web",
+    "Neon — PostgreSQL e backend",
+    "PostHog — observabilidade",
+    "Vercel — hospedagem e deploy",
+    "Railway — serviços e execução",
+    "Render — APIs e hospedagem",
+    "Replit — desenvolvimento assistido",
+    "Higgsfield — geração audiovisual",
+  ];
+  const integrations = catalog.capabilities.filter(item => item.groupId === "engineering-integrations");
+  assert.deepEqual(integrations.map(item => item.name), expected);
+  assert.ok(integrations.every(item => item.status === "not_implemented"));
+  assert.ok(integrations.every(item => item.proofRequired));
+  assert.equal(catalog.policy.singularity.role, "função mãe das 89 capacidades");
+  assert.match(buildNashCapabilityPrompt(), /NASH SINGULARITY \(HABILIDADE 90\)/);
 });
