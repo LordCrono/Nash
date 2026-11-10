@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#09090f">
+  <meta name="robots" content="noindex,nofollow">
+  <meta name="description" content="NASH Game Bridge — acesso por streaming a jogos licenciados.">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" href="/icons/nash.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/style.css">
+  <title>NASH GAME BRIDGE</title>
+</head>
+<body>
+  <main class="app game-bridge-app">
+    <header class="topbar">
+      <div class="brand" aria-label="NASH">NASH<span>.</span></div>
+      <nav class="game-bridge-nav" aria-label="Navegação do Game Bridge">
+        <a href="/">← Voltar ao NASH</a>
+        <a href="/arcade.html">Street Session</a>
+      </nav>
+    </header>
+
+    <section class="game-bridge-shell" aria-labelledby="game-bridge-title">
+      <div class="game-bridge-heading">
+        <div>
+          <p class="eyebrow">NASH GAME LAB · CLOUD BRIDGE</p>
+          <h1 id="game-bridge-title">NASH GAME BRIDGE</h1>
+          <p class="description">Uma entrada única para jogar por streaming no navegador. O jogo roda no serviço autorizado; o NASH organiza o acesso e mantém sua sessão privada separada.</p>
+        </div>
+        <span class="games-local-badge">SEM INSTALAÇÃO LOCAL</span>
+      </div>
+
+      <p id="bridge-global-status" class="game-bridge-status" role="status" aria-live="polite">
+        Escolha um jogo. Nenhuma conta ou credencial é enviada ao NASH.
+      </p>
+
+      <div class="game-bridge-grid">
+        <article class="game-bridge-card" aria-labelledby="gta-title">
+          <p class="eyebrow">PC · STREAMING INCORPORADO EM TESTE</p>
+          <h2 id="gta-title">Grand Theft Auto V</h2>
+          <p>O cliente web do Boosteroid pode ser exibido dentro desta página. O login e a execução do jogo ainda precisam ser validados no Preview do NASH.</p>
+          <ul class="game-bridge-requirements">
+            <li>Assinatura ativa do Boosteroid.</li>
+            <li>Cópia de PC do GTA V em uma loja compatível, como Steam, Epic ou Rockstar.</li>
+            <li>Conta da loja vinculada ao serviço.</li>
+          </ul>
+          <div class="game-bridge-actions">
+            <button id="bridge-gta-connect" class="game-bridge-button" type="button">Conectar Boosteroid dentro do NASH</button>
+            <a href="https://cloud.boosteroid.com/" target="_blank" rel="noopener noreferrer">Abrir em nova aba</a>
+          </div>
+          <p class="game-bridge-note">O catálogo do serviço e a licença do jogo são independentes. Uma cópia de console, sozinha, não substitui a versão de PC exigida pelo Boosteroid.</p>
+        </article>
+
+        <article class="game-bridge-card" aria-labelledby="skate-title">
+          <p class="eyebrow">XBOX CLOUD · ABERTURA EXTERNA</p>
+          <h2 id="skate-title">Skate 3</h2>
+          <p>O Xbox Cloud Gaming bloqueia a incorporação por iframe. Por isso, este jogo precisa abrir como página própria do Xbox, em outra aba.</p>
+          <ul class="game-bridge-requirements">
+            <li>Xbox Game Pass Ultimate.</li>
+            <li>Compra/licença de Skate 3 na conta Xbox, conforme a página oficial brasileira.</li>
+            <li>Navegador compatível e controle suportado.</li>
+          </ul>
+          <div class="game-bridge-actions">
+            <a class="game-bridge-button" href="https://www.xbox.com/pt-BR/play/games/skate-3/BNKDKQXMXRR2" target="_blank" rel="noopener noreferrer">Abrir Skate 3 no Xbox Cloud</a>
+          </div>
+          <p class="game-bridge-note">O NASH permanece disponível nesta aba. A autenticação, transmissão e gravação do progresso são controladas pelo Xbox.</p>
+        </article>
+      </div>
+
+      <section id="bridge-runtime" class="game-bridge-runtime" aria-labelledby="bridge-runtime-title" hidden>
+        <div class="game-bridge-runtime-heading">
+          <div>
+            <p class="eyebrow">SESSÃO DE TERCEIRO · BOOSTEROID</p>
+            <h2 id="bridge-runtime-title">Cliente de streaming</h2>
+          </div>
+          <button id="bridge-close" class="game-bridge-secondary" type="button">Encerrar cliente</button>
+        </div>
+        <p id="bridge-runtime-status" class="game-bridge-status" role="status" aria-live="polite">
+          Abrindo o cliente web do Boosteroid.
+        </p>
+        <div class="game-bridge-frame">
+          <iframe
+            id="boosteroid-frame"
+            src="about:blank"
+            title="Cliente web do Boosteroid"
+            allow="autoplay; fullscreen; gamepad; pointer-lock; encrypted-media; clipboard-read; clipboard-write"
+            allowfullscreen
+            referrerpolicy="no-referrer">
+          </iframe>
+        </div>
+        <div class="game-bridge-actions">
+          <a href="https://cloud.boosteroid.com/" target="_blank" rel="noopener noreferrer">Se não carregar, abrir o Boosteroid em nova aba</a>
+        </div>
+        <p class="game-bridge-note">Faça login diretamente no provedor. O NASH não solicita, lê, armazena ou transmite sua senha. Se o navegador bloquear cookies ou autenticação dentro do quadro, use a abertura externa.</p>
+      </section>
+
+      <section class="game-bridge-explainer" aria-labelledby="bridge-control-title">
+        <h2 id="bridge-control-title">O que o NASH controla nesta fase?</h2>
+        <p>O NASH abre o cliente de streaming quando você solicita. O provedor continua responsável pela conta, vídeo, áudio, comandos do jogo e saves. O NASH não captura credenciais, não copia arquivos protegidos e ainda não sincroniza o progresso dos jogos.</p>
+        <p>Esta é a primeira camada executável do Bridge. A integração só será considerada concluída depois de validar login, inicialização real do jogo, controles, áudio, tela cheia e retomada do progresso.</p>
+      </section>
+    </section>
+  </main>
+  <script type="module" src="/game-bridge.js?v=nash-game-bridge-1"></script>
+</body>
+</html>
