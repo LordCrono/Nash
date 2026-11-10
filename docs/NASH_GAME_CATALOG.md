@@ -48,25 +48,39 @@ Manter um catálogo único de jogos individuais, projetos de desenvolvedores ind
 ## Packs e coleções
 
 ### NASH Browser Pack 01
+- Curadoria do NASH: Street Session (jogo original) + GeneralsX Web (port comunitário experimental).
+- Não representa redistribuição de arquivos comerciais nem inclui os dados protegidos dos jogos.
 
-- Coleção de curadoria NASH.
-- Street Session (jogável) + GeneralsX Web (experimental).
-- Não representa redistribuição de arquivos dos terceiros.
+### OpenGames Browser Pack — 6 jogos
+- Fonte oficial: https://opengames-dev.github.io/
+- Títulos: Labyrinth, Snake, Memory, Whac-A-Mole, Flap e Blocks.
+- A página oficial declara que código, desenhos e sons são compartilhados sob MIT; os jogos são gratuitos, sem conta e sem serviços externos.
+- O NASH mantém um link para a fonte original. A incorporação individual de cada título continua condicionada a testes de gameplay, input, áudio e fullscreen no Preview.
 
-### Arcade Starter Kit — 3 HTML5 Games
+### Retro Homebrew — catálogo externo
+- Fonte: https://fredygames.com/pt-br/platforms/browser/
+- A página consultada em 2026-11-10 lista 561 jogos de navegador em HTML5, JavaScript e WebGL e informa que os títulos são publicados sob licenças livres.
+- A licença deve ser conferida individualmente antes de incorporar qualquer jogo. O NASH não copia nem hospeda os arquivos.
 
-- Página do criador: https://nullkornett.itch.io/arcade-starter-kit
-- Títulos: Dash Runner, Neon Arena e Brick Storm.
-- A página informa demos jogáveis no navegador e kit-fonte comercial separado.
-- A página informa licença MIT para o código e sons royalty-free, mas proíbe revender ou redistribuir o kit como está.
-- O NASH lista o pack como referência externa; não copia nem hospeda os arquivos.
+### 7 HTML5 Games — Full Source Code Bundle
+- Fonte do criador: https://chiarly6.itch.io/html5-games-source-code-bundle
+- Títulos: Star Forge, Neon Dash, Sky Stack, Color Sort, Swarm Survivor, Putt Party e Trap Step Classic.
+- A página declara sete jogos completos em JavaScript + Canvas 2D. A licença permite usar cada jogo em um projeto próprio, gratuito ou comercial, mas proíbe revender ou compartilhar o código-fonte.
+- O NASH mantém apenas o link externo; não inclui o bundle nem publica cópias dos arquivos.
+
+### Neon Arcade Mega Pack — 14 jogos
+- Fonte do criador: https://cjlucky2026.itch.io/neon-arcade-mega-pack-14-browser-games
+- Títulos: Neon Breaker, Zombie Gunner, Warzone Ops: 3D Tactical Battle, Slingshot Siege, Merge Watermelon, Journey to the West: Adventure Island, Pixel Pal, Rift Kings, Cute Pet Paradise, Star Drift, Sushi Slash, Crystal Siege: Neon Tower Defense, Neon Pinball e Vine Rush: Jungle Run.
+- O download offline é pago. O autor também informa que os jogos podem ser jogados gratuitamente no próprio site. O NASH não baixa, copia nem hospeda o ZIP.
 
 ### Complete Collection — 12 Games
-
-- Página do criador: https://cyberlab.itch.io/complete-collection
+- Fonte do criador: https://cyberlab.itch.io/complete-collection
 - Títulos anunciados: Sector-9, Nexus Defense, Hush, Descent, Night Shift, Route 9, Foglight, Static, Chess, Solitaire, 3D Checkers e Breaker.
-- A página anuncia um pack comercial para download, com jogos offline em uma aba de navegador.
-- A licença de hospedagem e incorporação no NASH não foi confirmada. Por isso, o pack permanece como link externo, não integrado.
+- A página anuncia um bundle comercial. Não foi localizada permissão de redistribuição ou incorporação em plataformas de terceiros; por isso, o NASH mantém somente o link externo.
+
+### Referência removida — antigo Arcade Starter Kit de NullKornett
+- O endereço antigo https://nullkornett.itch.io/arcade-starter-kit agora apresenta “Hacking Terminal Kit”, um asset pack para Godot 4, e não os três jogos de navegador anteriormente anunciados.
+- O novo kit informa que o export web não foi testado. Ele não é listado como pack de jogos jogáveis no NASH.
 
 ## Arquitetura implementada
 
@@ -78,7 +92,7 @@ Manter um catálogo único de jogos individuais, projetos de desenvolvedores ind
 - Runtime GeneralsX carregado sob demanda; about:blank por padrão.
 - O iframe usa sandbox sem permissão de navegação do topo e recebe somente as permissões necessárias para fullscreen, gamepad, pointer lock, autoplay, encrypted media e WebGPU.
 - CSP da rota permite apenas o domínio generals.wasm.ltd como frame externo; Xbox e Boosteroid não são liberados para incorporação.
-- Service worker nash-shell-v20 inclui rota, JS e CSS do catálogo.
+- Service worker nash-shell-v21 inclui rota, JS e CSS do catálogo.
 
 ## Critérios para adicionar novos jogos/packs
 
