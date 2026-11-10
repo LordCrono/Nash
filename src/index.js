@@ -10,7 +10,7 @@ import { inspectRepository, proposeRepositoryChange, proposeFromSnapshot, applyR
 import { verifyGitHubActionsToken } from "./github-oidc.js";
 import { dispatchPreviewDeployment } from "./control-plane.js";
 import { classifyFailure, buildRecoveryMission } from "./recovery.js";
-import { isNeonAuthConfigured, isNeonAuthEndpointConfigured, isLoginRateLimiterConfigured, proxyNeonAuth, verifyNeonAccessToken } from "./neon-auth.js";
+import { isNeonAuthConfigured, isNeonAuthEndpointConfigured, isMemoryBindingConfigured, isLoginRateLimiterConfigured, proxyNeonAuth, verifyNeonAccessToken } from "./neon-auth.js";
 import { NashMemory } from "./memory.js";
 import { handleMcp } from "./mcp.js";
 import { mcpResourceMetadata } from "./mcp-auth.js";
@@ -584,7 +584,7 @@ export default {
       const authDependencies = {
         neonAuthEndpointConfigured: isNeonAuthEndpointConfigured(),
         loginRateLimiterConfigured: isLoginRateLimiterConfigured(env),
-        memoryBindingConfigured: Boolean(env.NASH_MEMORY),
+        memoryBindingConfigured: isMemoryBindingConfigured(env),
       };
       return json({
         status: "online",
