@@ -7,6 +7,7 @@ const WORKFLOW_PATH = "LordCrono/Nash/.github/workflows/nash-evolve.yml@";
 const ALLOWED_DISPATCH_REFS = new Set([
   "refs/heads/feat/nash-multi-model-council",
   "refs/heads/fix/nash-password-recovery-route-wiring-v2",
+  "refs/heads/fix/nash-oidc-preview-branch-claims",
   "refs/heads/main",
 ]);
 
