@@ -9,6 +9,7 @@ on:
       - feat/nash-oidc-evolution
       - feat/nash-multi-model-council
       - feat/nash-street-session-native-port
+      - feat/nash-game-bridge-launcher
       - "nash/evolution/**"
   pull_request:
     branches:
@@ -18,6 +19,8 @@ on:
       - feat/nash-actions-evolver
       - feat/nash-oidc-evolution
       - feat/nash-multi-model-council
+      - feat/nash-street-session-native-port
+      - feat/nash-game-bridge-launcher
   workflow_dispatch:
 
 permissions:

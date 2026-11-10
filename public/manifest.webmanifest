@@ -28,5 +28,29 @@
       "type": "image/png",
       "purpose": "maskable"
     }
+  ],
+  "shortcuts": [
+    {
+      "name": "Catálogo de jogos",
+      "short_name": "Jogos",
+      "url": "/game-catalog.html",
+      "icons": [
+        {
+          "src": "/icons/nash-192.png",
+          "sizes": "192x192"
+        }
+      ]
+    },
+    {
+      "name": "Street Session",
+      "short_name": "Arcade",
+      "url": "/arcade.html",
+      "icons": [
+        {
+          "src": "/icons/nash-192.png",
+          "sizes": "192x192"
+        }
+      ]
+    }
   ]
 }
