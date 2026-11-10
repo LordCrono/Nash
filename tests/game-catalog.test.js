@@ -83,3 +83,19 @@ test("catalog explains commercial licensing and does not package protected game 
   assert.match(script, /Licença comercial necessária/);
   assert.match(html, /Licenças e origem são exibidas em cada cartão/);
 });
+
+
+test("independent multi-game bundles are listed as external links with titles and license boundaries", () => {
+  assert.match(html, /href="https:\/\/nullkornett\.itch\.io\/arcade-starter-kit" target="_blank" rel="noopener noreferrer"/);
+  for (const title of ["Dash Runner", "Neon Arena", "Brick Storm"]) {
+    assert.ok(html.includes(title), "missing Arcade Starter Kit title: " + title);
+  }
+  assert.match(html, /href="https:\/\/cyberlab\.itch\.io\/complete-collection" target="_blank" rel="noopener noreferrer"/);
+  for (const title of ["Sector-9", "Nexus Defense", "Hush", "Descent", "Night Shift", "Route 9", "Foglight", "Static", "Chess", "Solitaire", "3D Checkers", "Breaker"]) {
+    assert.ok(html.includes(title), "missing Complete Collection title: " + title);
+  }
+  assert.match(html, /código MIT e sons royalty-free/);
+  assert.match(html, /licença de hospedagem ou incorporação desses dois kits no NASH não foi confirmada/);
+  assert.match(html, /NASH não baixa, hospeda nem distribui os ZIPs/);
+  assert.doesNotMatch(html, /<iframe[^>]+src="https:\/\/(?:nullkornett|cyberlab)\.itch\.io/);
+});
