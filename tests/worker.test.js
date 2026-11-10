@@ -68,6 +68,27 @@ async function login(loginEnv = env) {
   return response.headers.get("set-cookie").split(";")[0];
 }
 
+test("official capability catalog API stays private without an owner session", async () => {
+  const response = await worker.fetch(req("/api/catalog"), env);
+  assert.equal(response.status, 401);
+});
+
+test("authenticated capability catalog reports engineering connectors as not integrated", async () => {
+  const cookie = await login();
+  const response = await worker.fetch(req("/api/catalog", { headers: { cookie } }), env);
+  assert.equal(response.status, 200);
+  const catalog = await response.json();
+  assert.equal(catalog.total, 89);
+  assert.equal(catalog.auditSummary.liveRuntimeVerified, 0);
+  const integrations = catalog.capabilities.filter(item => item.groupId === "engineering-integrations");
+  assert.equal(integrations.length, 9);
+  assert.ok(integrations.every(item =>
+    item.status === "not_implemented" &&
+    item.integration?.runtimeStatus === "not_integrated" &&
+    item.statusLabel === "Não integrado ao runtime NASH"
+  ));
+});
+
 test("health reports status and missing configuration", async () => {
   const r = await worker.fetch(req("/api/health"), {});
   assert.equal(r.status, 200);

@@ -1304,6 +1304,53 @@ document.addEventListener("DOMContentLoaded", () => {
   const refreshCatalog = byId("catalog-refresh");
   if (refreshCatalog) refreshCatalog.addEventListener("click", loadOfficialCatalog);
 
+  async function loadEngineeringIntegrations() {
+    const status = byId("engineering-integrations-status");
+    const grid = byId("engineering-integrations-grid");
+    if (!status || !grid) return;
+    status.textContent = "Consultando o catálogo NASH90s e a situação real dos adaptadores...";
+    try {
+      const response = await fetch("/api/catalog", { credentials: "same-origin" });
+      const data = await response.json();
+      if (response.status === 401) { showLogin("Sua sessão expirou. Entre novamente."); return; }
+      if (!response.ok) throw new Error(data.error || "Não foi possível consultar o catálogo NASH90s.");
+      const integrations = (data.capabilities || []).filter(item => item.groupId === "engineering-integrations");
+      const fragment = document.createDocumentFragment();
+      for (const item of integrations) {
+        const card = document.createElement("article");
+        card.className = "capability-card";
+        const heading = document.createElement("div");
+        heading.className = "capability-card-heading";
+        const name = document.createElement("strong");
+        name.textContent = item.number + " · " + item.name;
+        const state = document.createElement("span");
+        state.className = "capability-state";
+        state.dataset.state = item.integration?.runtimeStatus === "integrated_verified" ? "ready" : "missing";
+        state.textContent = item.integration?.runtimeStatusLabel || item.statusLabel || "Não verificado";
+        heading.append(name, state);
+        const description = document.createElement("p");
+        description.textContent = item.description;
+        const scope = document.createElement("p");
+        scope.className = "evolver-description";
+        scope.textContent = "Escopo: conector do ambiente de engenharia; não é uma conexão automática do produto.";
+        const evidence = document.createElement("p");
+        evidence.className = "evolver-description";
+        evidence.textContent = item.evidence?.note || "Ainda não há evidência de adaptador conectado ao runtime.";
+        card.append(heading, description, scope, evidence);
+        fragment.append(card);
+      }
+      grid.replaceChildren(fragment);
+      const integrated = integrations.filter(item => item.integration?.runtimeStatus === "integrated_verified").length;
+      status.textContent = integrations.length + " conectores catalogados · " + integrated +
+        " integrados e verificados no runtime · " + (integrations.length - integrated) + " não integrados.";
+    } catch (error) {
+      status.textContent = error.message || "Falha ao consultar os conectores NASH90s.";
+    }
+  }
+
+  const refreshEngineeringIntegrations = byId("engineering-integrations-refresh");
+  if (refreshEngineeringIntegrations) refreshEngineeringIntegrations.addEventListener("click", loadEngineeringIntegrations);
+
   async function loadStudyJournal() {
     const status = byId("study-journal-status");
     const entriesNode = byId("study-journal-entries");
@@ -1357,6 +1404,7 @@ document.addEventListener("DOMContentLoaded", () => {
     loadStudyJournal();
     loadCapabilities();
     loadOfficialCatalog();
+    loadEngineeringIntegrations();
     loadNashArsenal();
     loadToolRegistry();
     loadToolRuns();

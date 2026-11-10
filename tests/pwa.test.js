@@ -50,7 +50,7 @@ test("service worker never caches API, MCP, or OAuth traffic", async () => {
 test("PWA shell cache is versioned so a fresh install receives the updated app shell", async () => {
   const sw = await read("../public/sw.js");
   const html = await read("../public/index.html");
-  assert.match(sw, /nash-shell-v36/);
+  assert.match(sw, /nash-shell-v38/);
   assert.ok(html.includes("Olá! Eu sou o <span>NASH.</span>"));
   assert.match(html, /Mais opções e ferramentas/);
   assert.match(html, /data-chat-prompt/);
@@ -58,7 +58,7 @@ test("PWA shell cache is versioned so a fresh install receives the updated app s
   assert.match(html, /text-size-toggle/);
   assert.ok(sw.includes("/style.css?v=nash-compact-chat-2"));
   assert.ok(sw.includes("/neon-auth.js?v=nash-neon-auth-1"));
-  assert.ok(sw.includes("/App.js?v=nash-neon-auth-1"));
+  assert.ok(sw.includes("/App.js?v=nash-catalog-90-1"));
   assert.ok(sw.includes("/icons/apple-touch-icon.png"));
   assert.ok(sw.includes("/icons/nash-192.png"));
   assert.ok(sw.includes("/icons/nash-512.png"));
@@ -206,6 +206,8 @@ test("official 89-capability catalog is exposed separately from the 33-item exec
   assert.match(app, /Testes: /);
   assert.match(app, /Código e testes · runtime pendente/);
   assert.match(css, /#catalog-grid/);
+  assert.match(html, /id="engineering-integrations-title"/);
+  assert.match(app, /loadEngineeringIntegrations\(\)/);
 });
 
 

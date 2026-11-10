@@ -144,7 +144,7 @@ const groups = [
   }
 ];
 
-export const NASH_CAPABILITY_CATALOG_VERSION = 4;
+export const NASH_CAPABILITY_CATALOG_VERSION = 5;
 
 export function rankNashWorkItems(items) {
   if (!Array.isArray(items)) throw new TypeError("items must be an array");
@@ -179,7 +179,15 @@ export const NASH_CAPABILITY_CATALOG = groups.flatMap(group =>
     name,
     description,
     status: "needs_audit",
-    proofRequired: true
+    proofRequired: true,
+    ...(group.id === "engineering-integrations" ? {
+      integration: {
+        scope: "chatgpt_engineering_environment",
+        runtimeStatus: "not_integrated",
+        runtimeStatusLabel: "Não integrado ao runtime NASH",
+        evidenceSource: "docs/PLUGIN_INTEGRATION_MATRIX.md",
+      }
+    } : {})
   }))
 ).map((item, index) => ({ ...item, number: index + 1 }));
 
@@ -281,7 +289,9 @@ export function getNashCapabilityCatalog() {
     return evidence ? {
       ...item,
       status: evidence.notImplemented ? "not_implemented" : evidence.partial ? "in_development" : "implemented_awaiting_runtime_validation",
-      statusLabel: evidence.notImplemented ? "Auditada; ainda não implementada" : evidence.partial ? "Implementação parcial; validação pendente" : "Implementada; aguardando validação em runtime",
+      statusLabel: item.integration?.runtimeStatus === "not_integrated"
+        ? item.integration.runtimeStatusLabel
+        : evidence.notImplemented ? "Auditada; ainda não implementada" : evidence.partial ? "Implementação parcial; validação pendente" : "Implementada; aguardando validação em runtime",
       evidenceLevel: evidence.notImplemented ? "audited_absent" : evidence.partial ? "partial_code_and_tests" : "code_and_automated_tests",
       proofRequired: true,
       evidence,
