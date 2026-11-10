@@ -14,8 +14,14 @@ export const NASH_CONTINUOUS_EXECUTION_POLICY = [
   "10. Nunca alegue execução em segundo plano sem worker/fila persistente ativo."
 ].join("\n");
 
+function containsTruncatedCheckpoint(value) {
+  if (!value || typeof value !== "object") return false;
+  if (value.__nashCheckpointTruncated === true) return true;
+  return Object.values(value).some(containsTruncatedCheckpoint);
+}
+
 export function hasMissionEvidence(value) {
-  if (value === null || value === undefined) return false;
+  if (value === null || value === undefined || containsTruncatedCheckpoint(value)) return false;
   if (typeof value === "string") return value.trim().length > 0;
   if (typeof value === "number") return Number.isFinite(value);
   if (typeof value === "boolean") return true;
