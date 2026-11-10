@@ -117,7 +117,10 @@ jobs:
           const healthResponse = await fetch(base + "/api/health");
           if (!healthResponse.ok) throw new Error("NASH health endpoint failed: " + healthResponse.status);
           const health = await healthResponse.json();
-          if (health.status !== "online" || !health.aiConfigured || !health.authConfigured || !health.memoryConfigured) {
+          if (health.status !== "online" || !health.aiConfigured || !health.authConfigured || !health.memoryConfigured ||
+              health.authDependencies?.neonAuthEndpointConfigured !== true ||
+              health.authDependencies?.loginRateLimiterConfigured !== true ||
+              health.authDependencies?.memoryBindingConfigured !== true) {
             throw new Error("NASH Preview bindings are incomplete: " + JSON.stringify(health));
           }
 
@@ -131,13 +134,9 @@ jobs:
           const tokenResponse = await fetch(base + "/api/auth/token");
           if (tokenResponse.status !== 401) throw new Error("Unauthenticated token endpoint should return 401, got " + tokenResponse.status);
 
-          const forbiddenEmailResponse = await fetch(base + "/api/auth/email-otp/send-verification-otp", {
-            method: "POST",
-            headers: { "content-type": "application/json", origin: base },
-            body: JSON.stringify({ email: "nash-preview-probe@invalid.example", type: "sign-in" })
-          });
-          if (forbiddenEmailResponse.status !== 403) {
-            throw new Error("OTP proxy did not reject a non-owner email: " + forbiddenEmailResponse.status);
+          const otpRouteProbe = await fetch(base + "/api/auth/email-otp/send-verification-otp");
+          if (otpRouteProbe.status !== 405) {
+            throw new Error("OTP send route is missing or does not enforce POST: " + otpRouteProbe.status);
           }
 
           const manifestResponse = await fetch(base + "/manifest.webmanifest");

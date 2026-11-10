@@ -10,7 +10,7 @@ import { inspectRepository, proposeRepositoryChange, proposeFromSnapshot, applyR
 import { verifyGitHubActionsToken } from "./github-oidc.js";
 import { dispatchPreviewDeployment } from "./control-plane.js";
 import { classifyFailure, buildRecoveryMission } from "./recovery.js";
-import { isNeonAuthConfigured, proxyNeonAuth, verifyNeonAccessToken } from "./neon-auth.js";
+import { isNeonAuthConfigured, isNeonAuthEndpointConfigured, isMemoryBindingConfigured, isLoginRateLimiterConfigured, proxyNeonAuth, verifyNeonAccessToken } from "./neon-auth.js";
 import { NashMemory } from "./memory.js";
 import { handleMcp } from "./mcp.js";
 import { mcpResourceMetadata } from "./mcp-auth.js";
@@ -579,9 +579,21 @@ export default {
 
     if (url.pathname.startsWith("/api/auth/")) return proxyNeonAuth(request, url, env);
 
-    if (url.pathname === "/api/health") return request.method === "GET"
-      ? json({ status: "online", aiConfigured: Boolean(env.AI), authConfigured: configured(env), memoryConfigured: Boolean(env.NASH_MEMORY) })
-      : json({ error: "Método não permitido." }, 405);
+    if (url.pathname === "/api/health") {
+      if (request.method !== "GET") return json({ error: "Método não permitido." }, 405);
+      const authDependencies = {
+        neonAuthEndpointConfigured: isNeonAuthEndpointConfigured(),
+        loginRateLimiterConfigured: isLoginRateLimiterConfigured(env),
+        memoryBindingConfigured: isMemoryBindingConfigured(env),
+      };
+      return json({
+        status: "online",
+        aiConfigured: typeof env.AI?.run === "function",
+        authConfigured: isNeonAuthConfigured(env),
+        memoryConfigured: authDependencies.memoryBindingConfigured,
+        authDependencies,
+      });
+    }
 
     if (url.pathname === "/api/arsenal") {
       if (request.method !== "GET") return json({ error: "Método não permitido." }, 405);
@@ -756,16 +768,17 @@ export default {
       if (!(await validSession(request, env.NASH_SESSION_SECRET))) return json({ error: "Sessão expirada. Entre novamente." }, 401);
       const comfyHiggsfield = await getComfyHiggsfieldStatus(env);
       const computePlan = await probeComputePlan(env);
+      const workersAiConfigured = typeof env.AI?.run === "function";
       return json({
         providers: {
-          cloudflare: Boolean(env.AI),
+          cloudflare: workersAiConfigured,
           groq: Boolean(env.GROQ_API_KEY),
           openrouter: Boolean(env.OPENROUTER_API_KEY),
           openai: Boolean(env.OPENAI_API_KEY),
           gemini: Boolean(env.GEMINI_API_KEY),
           claude: Boolean(env.ANTHROPIC_API_KEY),
           deepseek: Boolean(env.DEEPSEEK_API_KEY),
-          swarm: Boolean(env.AI || env.GROQ_API_KEY || env.OPENAI_API_KEY || env.ANTHROPIC_API_KEY || env.GEMINI_API_KEY || env.DEEPSEEK_API_KEY || env.OPENROUTER_API_KEY),
+          swarm: Boolean(workersAiConfigured || env.GROQ_API_KEY || env.OPENAI_API_KEY || env.ANTHROPIC_API_KEY || env.GEMINI_API_KEY || env.DEEPSEEK_API_KEY || env.OPENROUTER_API_KEY),
         },
         integrations: {
           githubEvolution: Boolean(env.GITHUB_EVOLUTION_TOKEN),
@@ -783,7 +796,7 @@ export default {
           comfyuiVideoWorkflow: Boolean(normalizeComfyBase(env.COMFYUI_BASE_URL) && typeof env.COMFYUI_API_TOKEN === "string" && env.COMFYUI_API_TOKEN.length >= 16 && comfyHiggsfield.installed),
           comfyuiSecondaryConfigured: Boolean(normalizeComfyBase(env.COMFYUI_SECONDARY_BASE_URL) && typeof env.COMFYUI_SECONDARY_API_TOKEN === "string" && env.COMFYUI_SECONDARY_API_TOKEN.length >= 16),
           comfyuiSecondaryHealthy: computePlan.executors.some(item => item.id === "comfyui-secondary" && item.canExecuteNow),
-          imageGeneration: Boolean(env.AI),
+          imageGeneration: workersAiConfigured,
           videoGeneration: false,
           r2Storage: Boolean(env.NASH_R2 && typeof env.NASH_R2.put === "function" && typeof env.NASH_R2.get === "function" && typeof env.NASH_R2.list === "function" && typeof env.NASH_R2.delete === "function"),
         },
@@ -793,8 +806,8 @@ export default {
           realtimeConversation: Boolean(env.OPENAI_API_KEY),
         },
         operations: {
-          persistentJobQueue: Boolean(env.NASH_MEMORY && (env.AI || env.OPENROUTER_API_KEY || (env.GEMINI_API_KEY && env.NASH_ALLOW_GEMINI_FALLBACK === "true") || (env.GROQ_API_KEY && env.NASH_ALLOW_GROQ_FALLBACK === "true"))),
-          taskExecutor: Boolean(env.AI || env.OPENROUTER_API_KEY || (env.GEMINI_API_KEY && env.NASH_ALLOW_GEMINI_FALLBACK === "true") || (env.GROQ_API_KEY && env.NASH_ALLOW_GROQ_FALLBACK === "true")),
+          persistentJobQueue: Boolean(env.NASH_MEMORY && (workersAiConfigured || env.OPENROUTER_API_KEY || (env.GEMINI_API_KEY && env.NASH_ALLOW_GEMINI_FALLBACK === "true") || (env.GROQ_API_KEY && env.NASH_ALLOW_GROQ_FALLBACK === "true"))),
+          taskExecutor: Boolean(workersAiConfigured || env.OPENROUTER_API_KEY || (env.GEMINI_API_KEY && env.NASH_ALLOW_GEMINI_FALLBACK === "true") || (env.GROQ_API_KEY && env.NASH_ALLOW_GROQ_FALLBACK === "true")),
           inferenceFailover: {
             openrouterFree: Boolean(env.OPENROUTER_API_KEY),
             geminiOptIn: Boolean(env.GEMINI_API_KEY && env.NASH_ALLOW_GEMINI_FALLBACK === "true"),

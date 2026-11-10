@@ -71,7 +71,63 @@ async function login(loginEnv = env) {
 test("health reports status and missing configuration", async () => {
   const r = await worker.fetch(req("/api/health"), {});
   assert.equal(r.status, 200);
-  assert.deepEqual(await r.json(), { status: "online", aiConfigured: false, authConfigured: false, memoryConfigured: false });
+  assert.deepEqual(await r.json(), {
+    status: "online",
+    aiConfigured: false,
+    authConfigured: false,
+    memoryConfigured: false,
+    authDependencies: {
+      neonAuthEndpointConfigured: true,
+      loginRateLimiterConfigured: false,
+      memoryBindingConfigured: false,
+    },
+  });
+});
+
+test("health does not mistake a legacy session secret for configured Neon Auth", async () => {
+  const r = await worker.fetch(req("/api/health"), {
+    NASH_SESSION_SECRET: sessionSecret,
+    NASH_LOGIN_PASSWORD: password,
+    NASH_MEMORY: memoryBinding(),
+  });
+  const health = await r.json();
+  assert.equal(health.authConfigured, false);
+  assert.deepEqual(health.authDependencies, {
+    neonAuthEndpointConfigured: true,
+    loginRateLimiterConfigured: false,
+    memoryBindingConfigured: true,
+  });
+});
+
+test("health separates auth readiness from an incomplete memory Durable Object binding", async () => {
+  const r = await worker.fetch(req("/api/health"), {
+    NASH_MEMORY: {},
+    LOGIN_RATE_LIMITER: { async limit() { return { success: true }; } },
+  });
+  const health = await r.json();
+  assert.equal(health.authConfigured, true);
+  assert.equal(health.memoryConfigured, false);
+  assert.deepEqual(health.authDependencies, {
+    neonAuthEndpointConfigured: true,
+    loginRateLimiterConfigured: true,
+    memoryBindingConfigured: false,
+  });
+});
+
+test("health reports Neon Auth configured with endpoint and rate limiter independently of memory", async () => {
+  const r = await worker.fetch(req("/api/health"), {
+    AI: { async run() { return { response: "ok" }; } },
+    LOGIN_RATE_LIMITER: { async limit() { return { success: true }; } },
+  });
+  const health = await r.json();
+  assert.equal(health.aiConfigured, true);
+  assert.equal(health.authConfigured, true);
+  assert.equal(health.memoryConfigured, false);
+  assert.deepEqual(health.authDependencies, {
+    neonAuthEndpointConfigured: true,
+    loginRateLimiterConfigured: true,
+    memoryBindingConfigured: false,
+  });
 });
 test("login refuses missing server secrets", async () => {
   const r = await worker.fetch(req("/api/login", { method: "POST", headers: { origin: "https://nash.example", "content-type": "application/json" }, body: JSON.stringify({ password }) }), {});
@@ -1435,6 +1491,19 @@ test("capabilities endpoint is authenticated and reports integration readiness w
   assert.equal(body.memory.fullConversationArchive, true);
   assert.equal(JSON.stringify(body).includes("test-openai-secret-value"), false);
   assert.equal(JSON.stringify(body).includes("test-github-evolution-secret-value"), false);
+});
+
+test("capabilities endpoint does not treat a truthy but non-callable AI binding as an executor", async () => {
+  const invalidAiEnv = { ...env, AI: {}, NASH_MEMORY: memoryBinding() };
+  const cookie = await login(invalidAiEnv);
+  const response = await worker.fetch(req("/api/capabilities", { headers: { cookie } }), invalidAiEnv);
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.equal(body.providers.cloudflare, false);
+  assert.equal(body.integrations.imageGeneration, false);
+  assert.equal(body.operations.persistentJobQueue, false);
+  assert.equal(body.operations.taskExecutor, false);
+  assert.equal(body.memory.durableObject, true);
 });
 
 test("capabilities endpoint rejects cross-origin and unsupported methods", async () => {
