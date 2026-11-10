@@ -26,13 +26,20 @@ Link externo para a coleção de navegador do FredyGames: https://fredygames.com
 
 O catálogo informa 85 jogos de navegador publicados pelos autores sob licenças livres e lista licenças por jogo. O NASH apenas encaminha o usuário ao catálogo original; não baixa nem redistribui ROMs ou jogos de terceiros nesta fase.
 
-### Arcade Starter Kit — NullKornett
+### 7 HTML5 Games — Chiarly6
 
-- Página oficial: https://nullkornett.itch.io/arcade-starter-kit
-- Três jogos HTML5: Dash Runner, Neon Arena e Brick Storm.
-- A página informa que as três demos podem ser jogadas no navegador; o pacote com código-fonte é vendido separadamente.
-- A página declara o código sob licença MIT e os sons incluídos como royalty-free.
-- O NASH mantém apenas o link para a página do criador. Antes de hospedar ou incorporar os arquivos, é necessário adquirir o pacote e revisar os termos/licenças de todos os arquivos e assets incluídos.
+- Página oficial: https://chiarly6.itch.io/html5-games-source-code-bundle
+- Bundle com Star Forge, Neon Dash, Sky Stack, Color Sort, Swarm Survivor, Putt Party e Trap Step Classic.
+- A página descreve jogos em JavaScript + Canvas 2D, sem engine ou build step, e oferece demonstrações no navegador para parte dos títulos.
+- A licença declarada permite usar cada jogo em um projeto próprio, gratuito ou comercial, mas proíbe revender ou compartilhar o código-fonte.
+- O NASH mantém o link externo; não baixa nem hospeda o código-fonte.
+
+### Neon Arcade Mega Pack — cjlucky2026
+
+- Página oficial: https://cjlucky2026.itch.io/neon-arcade-mega-pack-14-browser-games
+- Bundle com 14 jogos completos: Neon Breaker, Zombie Gunner, Warzone Ops: 3D Tactical Battle, Slingshot Siege, Merge Watermelon, Journey to the West: Adventure Island, Pixel Pal, Rift Kings, Cute Pet Paradise, Star Drift, Sushi Slash, Crystal Siege: Neon Tower Defense, Neon Pinball e Vine Rush: Jungle Run.
+- A página anuncia cópias offline em um download e afirma que os 14 jogos também podem ser jogados gratuitamente no navegador do criador.
+- A página não apresenta termos explícitos de redistribuição, modificação ou incorporação. O NASH mantém apenas o link externo.
 
 ### Complete Collection — cyberlab
 
@@ -40,6 +47,8 @@ O catálogo informa 85 jogos de navegador publicados pelos autores sob licenças
 - Bundle comercial com 12 jogos: Sector-9, Nexus Defense, Hush, Descent, Night Shift, Route 9, Foglight, Static, Chess, Solitaire, 3D Checkers e Breaker.
 - A página anuncia jogos autocontidos, executáveis offline em uma aba de navegador, sem instalação.
 - A página de venda não confirma uma licença de redistribuição ou incorporação em plataformas de terceiros. O NASH mantém apenas o link externo e não baixa, hospeda ou distribui o ZIP.
+
+O link antigo do Arcade Starter Kit de NullKornett foi removido: o criador substituiu o produto naquela página por outro kit, então os três títulos antigos não devem ser tratados como disponíveis nesse endereço.
 
 ### Cloud Streaming
 

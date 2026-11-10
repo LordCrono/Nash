@@ -85,17 +85,24 @@ test("catalog explains commercial licensing and does not package protected game 
 });
 
 
-test("independent multi-game bundles are listed as external links with titles and license boundaries", () => {
-  assert.match(html, /href="https:\/\/nullkornett\.itch\.io\/arcade-starter-kit" target="_blank" rel="noopener noreferrer"/);
-  for (const title of ["Dash Runner", "Neon Arena", "Brick Storm"]) {
-    assert.ok(html.includes(title), "missing Arcade Starter Kit title: " + title);
+
+test("independent multi-game bundles are current, external-only, and carry their license boundaries", () => {
+  assert.match(html, /href="https:\/\/chiarly6\.itch\.io\/html5-games-source-code-bundle" target="_blank" rel="noopener noreferrer"/);
+  for (const title of ["Star Forge", "Neon Dash", "Sky Stack", "Color Sort", "Swarm Survivor", "Putt Party", "Trap Step Classic"]) {
+    assert.ok(html.includes(title), "missing Chiarly6 bundle title: " + title);
+  }
+  assert.match(html, /href="https:\/\/cjlucky2026\.itch\.io\/neon-arcade-mega-pack-14-browser-games" target="_blank" rel="noopener noreferrer"/);
+  for (const title of ["Neon Breaker", "Zombie Gunner", "Warzone Ops", "Slingshot Siege", "Merge Watermelon", "Journey to the West", "Pixel Pal", "Rift Kings", "Cute Pet Paradise", "Star Drift", "Sushi Slash", "Crystal Siege", "Neon Pinball", "Vine Rush"]) {
+    assert.ok(html.includes(title), "missing Neon Arcade Mega Pack title: " + title);
   }
   assert.match(html, /href="https:\/\/cyberlab\.itch\.io\/complete-collection" target="_blank" rel="noopener noreferrer"/);
   for (const title of ["Sector-9", "Nexus Defense", "Hush", "Descent", "Night Shift", "Route 9", "Foglight", "Static", "Chess", "Solitaire", "3D Checkers", "Breaker"]) {
     assert.ok(html.includes(title), "missing Complete Collection title: " + title);
   }
-  assert.match(html, /código MIT e sons royalty-free/);
-  assert.match(html, /licença de hospedagem ou incorporação desses dois kits no NASH não foi confirmada/);
+  assert.match(html, /proíbe revender ou compartilhar o código-fonte/);
+  assert.match(html, /a página não apresenta licença de redistribuição/);
+  assert.match(html, /licença de hospedagem ou incorporação não foi confirmada/);
   assert.match(html, /NASH não baixa, hospeda nem distribui os ZIPs/);
-  assert.doesNotMatch(html, /<iframe[^>]+src="https:\/\/(?:nullkornett|cyberlab)\.itch\.io/);
+  assert.doesNotMatch(html, /href="https:\/\/nullkornett\.itch\.io\/arcade-starter-kit"/);
+  assert.doesNotMatch(html, /<iframe[^>]+src="https:\/\/(?:chiarly6|cjlucky2026|cyberlab)\.itch\.io/);
 });
