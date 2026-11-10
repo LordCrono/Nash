@@ -114,7 +114,7 @@ Se você optar por VPC Network em vez de VPC Service, use o binding `NASH_PRIVAT
 
 ## Auditoria do catálogo oficial de capacidades
 
-O catálogo oficial contém 79 capacidades e usa quatro estados distintos:
+O catálogo oficial contém 89 capacidades-alvo (catálogo v4) e usa quatro estados distintos:
 
 | Estado | Significado |
 | --- | --- |
@@ -123,7 +123,7 @@ O catálogo oficial contém 79 capacidades e usa quatro estados distintos:
 | `not_implemented` | Auditoria confirmou que a implementação ainda não existe. |
 | `needs_audit` | Evidência insuficiente; não foi possível concluir a auditoria. |
 
-Na versão 2, a auditoria registra 46 capacidades com código/testes, 30 parciais, 3 explicitamente não implementadas e nenhuma sem auditoria. As capacidades com código/testes ainda aguardam validação em runtime. Nenhuma capacidade é considerada validada em produção sem evidência de runtime.
+Na versão 4, a auditoria registra 46 capacidades com código/testes aguardando validação em runtime, 31 em desenvolvimento parcial, 12 explicitamente não implementadas e nenhuma sem auditoria. Até a validação atual, 0 das 89 capacidades têm comprovação de runtime real. Portanto, código e testes automatizados não devem ser apresentados como integração operacional concluída.
 
 A Força Delta permanece como método central de engenharia direta, reversa e inversa. O catálogo não transforma documentação ou presença de arquivos em prova de execução.
 
