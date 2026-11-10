@@ -239,6 +239,10 @@ export default {
       const response = await env.ASSETS.fetch(request);
       const headers = new Headers(response.headers);
       for (const [name, value] of Object.entries(SECURITY_HEADERS)) headers.set(name, value);
+      if (url.pathname === "/games-catalog.html") {
+        headers.set("content-security-policy", "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; frame-src 'self' https://generals.wasm.ltd");
+        headers.set("permissions-policy", 'camera=(), microphone=(self), geolocation=(), gamepad=(self "https://generals.wasm.ltd"), fullscreen=(self "https://generals.wasm.ltd"), autoplay=(self "https://generals.wasm.ltd"), pointer-lock=(self "https://generals.wasm.ltd")');
+      }
       return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
     }
     if (request.headers.has("Origin") && request.headers.get("Origin") !== url.origin) return json({ error: "Origem não autorizada." }, 403);
