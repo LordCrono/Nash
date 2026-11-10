@@ -24,7 +24,7 @@ Um GET em `/api/auth/token` sem sessão deve retornar 401. Um GET na rota de env
 
 O repositório ainda contém as rotas legadas `POST /api/password/recovery/request` e `POST /api/password/recover`. Elas usam Resend para enviar um código de oito dígitos, guardam apenas o hash no Durable Object, limitam tentativas e expiram o código em dez minutos.
 
-Essas rotas exigem `NASH_SESSION_SECRET`, `NASH_MEMORY`, `LOGIN_RATE_LIMITER`, `RESEND_API_KEY`, `NASH_OWNER_EMAIL` e `NASH_FROM_EMAIL`. O script `public/password-recovery.js` existe no repositório, mas não é carregado por `public/index.html` e não há formulário de recuperação na interface atual. Portanto, esse fluxo não deve ser anunciado como disponível ao usuário.
+Essas rotas exigem `NASH_SESSION_SECRET`, `NASH_MEMORY`, `LOGIN_RATE_LIMITER`, `RESEND_API_KEY`, `NASH_OWNER_EMAIL` e `NASH_FROM_EMAIL`. O script `public/password-recovery.js` existe no repositório, mas não é carregado por `public/index.html` e não há formulário de recuperação na interface atual; a recuperação legada não está conectada à interface atual. Portanto, esse fluxo não deve ser anunciado como disponível ao usuário.
 
 A recuperação legada grava uma senha no armazenamento do NASH; ela **não redefine a identidade Neon Auth** e não substitui o OTP usado pela tela atual. `NASH_LOGIN_PASSWORD` é apenas fallback do login legado quando ainda não existe um registro de senha no Durable Object. `NASH_SESSION_SECRET` assina cookies legados e participa do hash do código de recuperação; não o rotacione como tentativa de corrigir o Neon Auth.
 
