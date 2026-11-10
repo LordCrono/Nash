@@ -105,6 +105,17 @@ jobs:
           if (!baseUrl || !baseUrl.startsWith("https://")) {
             throw new Error("The NASH Preview URL was not discovered from the current deployment.");
           }
+          const routeProbe = await fetch(baseUrl + "/api/internal/evolution/propose", {
+            method: "GET",
+            headers: { accept: "application/json" },
+            signal: AbortSignal.timeout(15000),
+          });
+          const routeProbeBody = await routeProbe.json().catch(() => ({}));
+          if (routeProbe.status !== 405 || routeProbeBody.error !== "Método não permitido.") {
+            throw new Error("The current NASH Preview does not expose the expected OIDC evolution route (GET must return 405).");
+          }
+          console.log("NASH Preview OIDC evolution route is present (GET returned 405).");
+
           const requestUrl = process.env.ACTIONS_ID_TOKEN_REQUEST_URL;
           const requestToken = process.env.ACTIONS_ID_TOKEN_REQUEST_TOKEN;
           if (!requestUrl || !requestToken) throw new Error("GitHub Actions OIDC is unavailable.");
