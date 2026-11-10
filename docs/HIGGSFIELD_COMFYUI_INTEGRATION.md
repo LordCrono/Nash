@@ -51,9 +51,13 @@ O Quick Tunnel é temporário: se ele for reiniciado, a URL pode mudar e as duas
 - O pacote não repete automaticamente um POST de geração após timeout ambíguo.
 - Estimativa não é recibo final; cobranças reais podem variar conforme o serviço.
 
-## Colab gratuito
+## Colab gerenciado
 
-O notebook `colab/NASH_ComfyUI_Colab.ipynb` instala ComfyUI e PRYX e permite testar geração interativa pelo próprio notebook. Não crie túnel público nem transforme o runtime gratuito em servidor web: as regras oficiais do Colab proíbem hospedar interfaces/serviços web e usar a VM para contornar esse limite. Consulte a [FAQ oficial do Colab](https://research.google.com/colaboratory/intl/pt-BR/faq.html).
+O notebook `colab/NASH_ComfyUI_Colab.ipynb` é uma sessão manual interativa para chamar a API remota Higgsfield; a geração não usa a GPU do Colab. Ele não inicia servidor ComfyUI, túnel ou executor remoto. As células de estimativa enviam prompts ao provedor, mas os botões de geração paga permanecem desativados por padrão.
+
+O fluxo Genjutsu/motion transfer foi removido do notebook porque a FAQ oficial do Colab proíbe criar deepfakes em runtimes gerenciados. Não use Colab Free ou Enterprise para esse fluxo. Use somente ambiente próprio ou serviço que permita expressamente esse uso, com direitos e consentimento adequados.
+
+O Colab gratuito não pode ser transformado em servidor web, endpoint remoto, worker persistente ou interface de geração acessada por túnel. A alternativa suportada é abrir o `.ipynb` manualmente, executar células interativas e baixar o resultado pelo próprio notebook. Consulte a [FAQ oficial do Colab](https://research.google.com/colaboratory/intl/en-GB/faq.html) e a [documentação REST do Colab Enterprise](https://docs.cloud.google.com/colab/docs/reference/rest) para distinguir o produto gratuito do serviço Enterprise.
 
 ## Conexão ao NASH no iPhone
 
