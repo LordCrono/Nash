@@ -90,13 +90,18 @@ export function isNeonAuthEndpointConfigured() {
   }
 }
 
+export function isMemoryBindingConfigured(env) {
+  return typeof env?.NASH_MEMORY?.idFromName === "function" &&
+    typeof env?.NASH_MEMORY?.get === "function";
+}
+
 export function isLoginRateLimiterConfigured(env) {
   return typeof env?.LOGIN_RATE_LIMITER?.limit === "function";
 }
 
 export function isNeonAuthConfigured(env) {
   return isNeonAuthEndpointConfigured() &&
-    Boolean(env?.NASH_MEMORY) &&
+    isMemoryBindingConfigured(env) &&
     isLoginRateLimiterConfigured(env);
 }
 
