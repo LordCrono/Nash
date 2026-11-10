@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#09090f">
+  <meta name="robots" content="noindex,nofollow">
+  <meta name="description" content="Street Session — jogo arcade original de skate do NASH.">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" href="/icons/nash.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png">
+  <link rel="stylesheet" href="/style.css">
+  <title>NASH Arcade — Street Session</title>
+</head>
+<body>
+  <main class="app">
+    <header class="topbar">
+      <div class="brand" aria-label="NASH">NASH<span>.</span></div>
+      <a class="arcade-launch-link" href="/" aria-label="Voltar à tela principal do NASH">← Voltar ao NASH</a>
+    </header>
+    <section id="games-section" class="games-section" aria-labelledby="games-title">
+      <div class="games-heading">
+        <div>
+          <p class="eyebrow">NASH GAME LAB · MODO VISITANTE</p>
+          <h2 id="games-title">Street Session</h2>
+          <p>Jogo arcade original de skate. Roda direto no navegador, sem instalação e sem acessar a área privada do NASH.</p>
+        </div>
+        <span class="games-local-badge">SEM INSTALAÇÃO</span>
+      </div>
+      <canvas id="skate-game" width="900" height="360" tabindex="0" aria-label="Jogo Street Session de skate" aria-describedby="game-save-status">Seu navegador não oferece suporte ao Canvas.</canvas>
+      <div class="game-controls">
+        <strong>Pontos: <span id="game-score">0</span> · Recorde: <span id="game-best">0</span></strong>
+        <button id="game-start" type="button">Jogar</button>
+        <button id="game-pause" type="button" disabled>Pausar</button>
+        <button id="game-save" type="button" disabled>Salvar sessão</button>
+        <button id="game-resume" type="button" disabled>Continuar</button>
+        <button id="game-jump" type="button">PULAR ↑</button>
+      </div>
+      <p>PC: Espaço ou seta para cima. Celular: toque em PULAR ou na tela. Use “Salvar sessão” para continuar depois neste aparelho.</p>
+      <p id="game-save-status" class="game-save-status" role="status" aria-live="polite">Recorde e sessão são salvos somente neste aparelho; não há sincronização na nuvem.</p>
+      <p class="evolver-description">Este modo visitante contém apenas o jogo original. Conversas, memória, autenticação e ferramentas do NASH continuam protegidas.</p>
+    </section>
+  </main>
+  <script type="module" src="/games.js?v=nash-games-2"></script>
+  <script>
+    if ("serviceWorker" in navigator) {
+      window.addEventListener("load", () => navigator.serviceWorker.register("/sw.js").catch(() => {}));
+    }
+  </script>
+</body>
+</html>
