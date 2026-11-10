@@ -241,7 +241,7 @@ export default {
       for (const [name, value] of Object.entries(SECURITY_HEADERS)) headers.set(name, value);
       if (url.pathname === "/games-catalog.html") {
         headers.set("content-security-policy", "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; frame-src 'self' https://generals.wasm.ltd");
-        headers.set("permissions-policy", 'camera=(), microphone=(self), geolocation=(), gamepad=(self "https://generals.wasm.ltd"), fullscreen=(self "https://generals.wasm.ltd"), autoplay=(self "https://generals.wasm.ltd"), pointer-lock=(self "https://generals.wasm.ltd")');
+        headers.set("permissions-policy", 'camera=(), microphone=(self), geolocation=(), gamepad=(self "https://generals.wasm.ltd"), fullscreen=(self "https://generals.wasm.ltd"), autoplay=(self "https://generals.wasm.ltd"), pointer-lock=(self "https://generals.wasm.ltd"), webgpu=(self "https://generals.wasm.ltd")');
       }
       return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
     }
