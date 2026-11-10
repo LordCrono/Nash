@@ -1,4 +1,4 @@
-const BOOSTEROID_URL = "https://cloud.boosteroid.com/";
+const BOOSTEROID_URL = "https://cloud.boosteroid.com/auth/start";
 
 const connectButton = document.getElementById("bridge-gta-connect");
 const closeButton = document.getElementById("bridge-close");
