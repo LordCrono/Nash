@@ -104,6 +104,13 @@ const SECURITY_HEADERS = {
   "content-security-policy": "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'",
 };
 
+const GAME_CATALOG_SECURITY_HEADERS = {
+  "x-content-type-options": "nosniff",
+  "referrer-policy": "no-referrer",
+  "permissions-policy": 'camera=(), microphone=(), geolocation=(), gamepad=(self "https://opengames-dev.github.io"), fullscreen=(self "https://opengames-dev.github.io"), autoplay=(self "https://opengames-dev.github.io")',
+  "content-security-policy": "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; frame-src https://opengames-dev.github.io",
+};
+
 function json(data, status = 200, headers = {}) {
   return new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", ...SECURITY_HEADERS, ...headers } });
 }
@@ -238,7 +245,8 @@ export default {
       if (!env.ASSETS) return new Response("NASH assets are not configured.", { status: 503, headers: SECURITY_HEADERS });
       const response = await env.ASSETS.fetch(request);
       const headers = new Headers(response.headers);
-      for (const [name, value] of Object.entries(SECURITY_HEADERS)) headers.set(name, value);
+      const routeSecurityHeaders = url.pathname === "/game-catalog.html" ? GAME_CATALOG_SECURITY_HEADERS : SECURITY_HEADERS;
+      for (const [name, value] of Object.entries(routeSecurityHeaders)) headers.set(name, value);
       return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
     }
     if (request.headers.has("Origin") && request.headers.get("Origin") !== url.origin) return json({ error: "Origem não autorizada." }, 403);
