@@ -68,6 +68,12 @@ async function login(loginEnv = env) {
   return response.headers.get("set-cookie").split(";")[0];
 }
 
+test("OIDC evolution endpoint is present and rejects GET without authentication or inference", async () => {
+  const response = await worker.fetch(req("/api/internal/evolution/propose"), {});
+  assert.equal(response.status, 405);
+  assert.deepEqual(await response.json(), { error: "Método não permitido." });
+});
+
 test("health reports status and missing configuration", async () => {
   const r = await worker.fetch(req("/api/health"), {});
   assert.equal(r.status, 200);
