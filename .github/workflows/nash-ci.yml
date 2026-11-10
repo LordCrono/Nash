@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - feat/nash-official-capability-catalog-ui
+      - feat/nash90s-unified-catalog-ui
       - feat/nash90s-integrations-catalog
       - feat/nash-evolver-foundation
       - feat/nash-chatgpt-mcp
@@ -22,6 +23,7 @@ on:
   pull_request:
     branches:
       - feat/nash90s-integrations-catalog
+      - feat/nash-official-capability-catalog-ui
       - feat/session-auth
       - feat/nash-evolver-foundation
       - feat/nash-chatgpt-mcp
