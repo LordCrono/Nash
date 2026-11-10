@@ -24,6 +24,7 @@ test("Boosteroid is loaded only after an explicit user click", () => {
   assert.match(script, /connectButton\?\.addEventListener\("click", openBoosteroid\)/);
   assert.match(script, /frame\.src = providerUrl\.href/);
   assert.match(script, /providerUrl\.hostname !== "cloud\.boosteroid\.com"/);
+  assert.match(script, /https:\/\/cloud\.boosteroid\.com\/auth\/start/);
   assert.doesNotMatch(script, /fetch\(|XMLHttpRequest|WebSocket\(/);
 });
 
