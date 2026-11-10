@@ -82,14 +82,14 @@ jobs:
           if (csp.includes("cloud.boosteroid.com") || csp.includes("xbox.com")) {
             throw new Error("External game providers must open as top-level pages, not embedded frames.");
           }
-          const scriptResponse = await fetch(base + "/game-bridge.js?v=nash-game-bridge-2");
+          const scriptResponse = await fetch(base + "/game-bridge.js?v=nash-game-bridge-3");
           if (!scriptResponse.ok) throw new Error("Game Bridge script failed: " + scriptResponse.status);
           const script = await scriptResponse.text();
           if (!script.includes("data-game-launch") || !script.includes('addEventListener("click"')) {
             throw new Error("Game Bridge launch feedback is not wired.");
           }
           const serviceWorker = await fetch(base + "/sw.js");
-          if (!serviceWorker.ok || !(await serviceWorker.text()).includes("nash-shell-v18")) {
+          if (!serviceWorker.ok || !(await serviceWorker.text()).includes("nash-shell-v19")) {
             throw new Error("PWA shell cache does not contain the Game Bridge version.");
           }
           console.log("Game Bridge Preview smoke test passed.");
