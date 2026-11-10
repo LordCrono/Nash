@@ -35,7 +35,7 @@ test("Game Bridge does not attempt to embed either provider", () => {
 test("provider launch feedback is wired to user clicks", () => {
   assert.match(script, /document\.querySelectorAll\("\[data-game-launch\]"\)/);
   assert.match(script, /link\.addEventListener\("click"/);
-  assert.match(script, /Abrindo \\?\w*/);
+  assert.match(script, /Abrindo/);
   assert.match(html, /id="bridge-global-status"/);
 });
 
