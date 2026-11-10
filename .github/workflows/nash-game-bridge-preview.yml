@@ -95,8 +95,30 @@ jobs:
             throw new Error("Game Bridge launch feedback is not wired.");
           }
           const serviceWorker = await fetch(base + "/sw.js");
-          if (!serviceWorker.ok || !(await serviceWorker.text()).includes("nash-shell-v19")) {
+          if (!serviceWorker.ok || !(await serviceWorker.text()).includes("nash-shell-v20")) {
             throw new Error("PWA shell cache does not contain the Game Bridge version.");
           }
-          console.log("Game Bridge Preview smoke test passed.");
+          const catalogResponse = await fetch(base + "/game-catalog.html");
+          if (!catalogResponse.ok) throw new Error("Game Catalog route failed: " + catalogResponse.status);
+          const catalogHtml = await catalogResponse.text();
+          if (!catalogHtml.includes("Browser Starter Pack") || !catalogHtml.includes("Retro Homebrew")) {
+            throw new Error("Game Catalog packs are incomplete.");
+          }
+          if (catalogHtml.includes("App.js") || catalogHtml.includes("/api/")) {
+            throw new Error("Guest Game Catalog must not load private NASH modules or APIs.");
+          }
+          const catalogCsp = catalogResponse.headers.get("content-security-policy") || "";
+          if (!catalogCsp.includes("frame-src https://opengames-dev.github.io")) {
+            throw new Error("Game Catalog CSP does not allow the verified OpenGames browser source.");
+          }
+          if (catalogCsp.includes("xbox.com") || catalogCsp.includes("boosteroid.com")) {
+            throw new Error("Commercial streaming services must not be embedded in the catalog.");
+          }
+          const catalogScript = await fetch(base + "/game-catalog.js?v=nash-game-catalog-1");
+          if (!catalogScript.ok || !(await catalogScript.text()).includes("launchEmbeddedGame")) {
+            throw new Error("Game Catalog player is not wired.");
+          }
+          const catalogCss = await fetch(base + "/game-catalog.css?v=nash-game-catalog-1");
+          if (!catalogCss.ok) throw new Error("Game Catalog stylesheet failed.");
+          console.log("Game Bridge and Game Catalog Preview smoke tests passed.");
           NODE
