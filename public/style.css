@@ -749,3 +749,32 @@ footer { opacity: .82; }
   .game-controls strong { grid-column: 1 / -1; }
   .games-heading { flex-direction: column; }
 }
+
+
+/* Street Session — fullscreen and touch-safe immersive mode */
+.games-section:fullscreen,
+.games-section.is-expanded {
+  position: fixed;
+  inset: 0;
+  z-index: 10000;
+  width: 100vw;
+  height: 100vh;
+  height: 100dvh;
+  max-width: none;
+  margin: 0;
+  padding: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+  overflow: auto;
+  border: 0;
+  border-radius: 0;
+  background: #070b14;
+  display: flex;
+  flex-direction: column;
+}
+.games-section:fullscreen #skate-game,
+.games-section.is-expanded #skate-game {
+  flex: 1 1 auto;
+  min-height: 180px;
+  max-height: calc(100dvh - 210px);
+  object-fit: contain;
+}
+body.game-immersive-open { overflow: hidden; }
