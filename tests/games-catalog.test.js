@@ -101,5 +101,7 @@ test("PWA caches the catalog route, stylesheet and script under a new shell vers
   assert.match(serviceWorker, /nash-shell-v21/);
   assert.match(serviceWorker, /"\/games-catalog\.html"/);
   assert.match(serviceWorker, /games-catalog\.css\?v=nash-catalog-1/);
-  assert.match(serviceWorker, /games-catalog\.js\?v=nash-catalog-1/);
+  assert.match(serviceWorker, /games-catalog\\.js\\?v=nash-catalog-2/);
+  assert.match(script, /const count = Number\\.isSafeInteger\\(pack\\.gameCount\\)/);
+  assert.match(script, /count \\+ " títulos no catálogo externo/);
 });
