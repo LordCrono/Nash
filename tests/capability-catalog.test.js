@@ -5,7 +5,7 @@ import { NASH_CAPABILITY_CATALOG, getNashCapabilityCatalog, buildNashCapabilityP
 test("official NASH capability catalog contains 89 unique numbered capabilities", () => {
   const catalog = getNashCapabilityCatalog();
   assert.equal(catalog.total, 89);
-  assert.equal(catalog.version, 4);
+  assert.equal(catalog.version, 5);
   assert.deepEqual(catalog.capabilities.map(item => item.number), Array.from({ length: 89 }, (_, index) => index + 1));
   assert.equal(new Set(catalog.capabilities.map(item => item.id)).size, 89);
   assert.equal(catalog.capabilities[78].name, "Motor Força Delta");
@@ -120,6 +120,9 @@ test("engineering connectors are catalogued without pretending they are runtime 
   assert.deepEqual(integrations.map(item => item.name), expected);
   assert.ok(integrations.every(item => item.status === "not_implemented"));
   assert.ok(integrations.every(item => item.proofRequired));
+  assert.ok(integrations.every(item => item.integration?.scope === "chatgpt_engineering_environment"));
+  assert.ok(integrations.every(item => item.integration?.runtimeStatus === "not_integrated"));
+  assert.ok(integrations.every(item => item.statusLabel === "Não integrado ao runtime NASH"));
   assert.equal(catalog.policy.singularity.role, "função mãe das 89 capacidades");
   assert.match(buildNashCapabilityPrompt(), /NASH SINGULARITY \(HABILIDADE 90\)/);
 });
