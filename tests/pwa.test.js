@@ -49,7 +49,7 @@ test("service worker never caches API, MCP, or OAuth traffic", async () => {
 test("PWA shell cache is versioned so a fresh install receives the updated app shell", async () => {
   const sw = await read("../public/sw.js");
   const html = await read("../public/index.html");
-  assert.match(sw, /nash-shell-v22/);
+  assert.match(sw, /nash-shell-v23/);
   assert.ok(html.includes("Olá! Eu sou o <span>NASH.</span>"));
   assert.match(html, /Mais opções e ferramentas/);
   assert.match(html, /data-chat-prompt/);
@@ -103,7 +103,7 @@ test("guest Arcade is included in the PWA shell without opening private APIs", a
   const sw = await read("../public/sw.js");
   assert.ok(html.includes('href="/arcade.html"'));
   assert.ok(arcade.includes('id="skate-game"'));
-  assert.ok(arcade.includes("games.js?v=nash-games-2"));
+  assert.ok(arcade.includes("games.js?v=nash-games-3"));
   for (const privateReference of ["App.js", "/api/", "login-form", "NASH_LOGIN_PASSWORD"]) {
     assert.ok(!arcade.includes(privateReference), "guest Arcade must not expose " + privateReference);
   }

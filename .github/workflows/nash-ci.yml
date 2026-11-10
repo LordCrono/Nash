@@ -10,6 +10,7 @@ on:
       - feat/nash-multi-model-council
       - feat/nash-street-session-native-port
       - feat/nash-game-bridge-launcher
+      - feat/street-session-gamepad-support
       - "nash/evolution/**"
   pull_request:
     branches:

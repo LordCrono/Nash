@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createGameState, hasCollision, jumpPlayer, parseGameSave, serializeGameSave, stepGame } from "../public/street-session-engine.js";
+import { createGameState, hasCollision, isGamepadJumpPressed, jumpPlayer, parseGameSave, serializeGameSave, stepGame } from "../public/street-session-engine.js";
 
 const runningState = () => ({ ...createGameState(), running: true });
 
@@ -66,4 +66,36 @@ test("save parser rejects malformed, oversized and unsafe snapshots", () => {
   const tooMany = { version: 1, score: 1, speed: 5, frame: 1, player: { x: 1, y: 1, vy: 0, jumping: false }, obstacles: Array(101).fill({ x: 1, y: 1, w: 1, h: 1 }) };
   assert.equal(parseGameSave(JSON.stringify(tooMany)), null);
   assert.throws(() => serializeGameSave(createGameState()), /Só é possível salvar/);
+});
+
+test("standard gamepad A/Cross, D-pad up and left-stick up trigger jump input", () => {
+  const makePad = () => ({
+    connected: true,
+    mapping: "standard",
+    buttons: Array.from({ length: 17 }, () => ({ pressed: false, value: 0 })),
+    axes: [0, 0],
+  });
+  const aButton = makePad();
+  aButton.buttons[0].pressed = true;
+  assert.equal(isGamepadJumpPressed(aButton), true);
+
+  const analogA = makePad();
+  analogA.buttons[0].value = 0.6;
+  assert.equal(isGamepadJumpPressed(analogA), true);
+
+  const dpad = makePad();
+  dpad.buttons[12].pressed = true;
+  assert.equal(isGamepadJumpPressed(dpad), true);
+
+  const stick = makePad();
+  stick.axes[1] = -0.7;
+  assert.equal(isGamepadJumpPressed(stick), true);
+});
+
+test("gamepad jump ignores neutral, disconnected and non-standard mappings", () => {
+  const pad = { connected: true, mapping: "standard", buttons: [], axes: [0, 0] };
+  assert.equal(isGamepadJumpPressed(pad), false);
+  assert.equal(isGamepadJumpPressed({ ...pad, connected: false, buttons: [{ pressed: true }] }), false);
+  assert.equal(isGamepadJumpPressed({ ...pad, mapping: "unknown", buttons: [{ pressed: true }] }), false);
+  assert.equal(isGamepadJumpPressed(null), false);
 });

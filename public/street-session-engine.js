@@ -71,3 +71,14 @@ export function parseGameSave(raw, { best = 0 } = {}) {
     best: Math.max(0, Math.floor(Number(best) || 0), storedBest),
   };
 }
+
+
+export function isGamepadJumpPressed(gamepad) {
+  if (!gamepad || gamepad.connected === false || gamepad.mapping !== "standard") return false;
+  const buttons = gamepad.buttons || [];
+  const jumpButton = buttons[0];
+  const dpadUp = buttons[12];
+  const axisY = Number(gamepad.axes?.[1]);
+  const buttonPressed = button => Boolean(button && (button.pressed === true || Number(button.value) >= 0.5));
+  return buttonPressed(jumpButton) || buttonPressed(dpadUp) || (Number.isFinite(axisY) && axisY <= -0.65);
+}
