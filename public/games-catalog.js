@@ -76,34 +76,69 @@ const packs = [
     id: "nash-browser-pack-01",
     title: "NASH Browser Pack 01",
     developer: "NASH Game Lab · curadoria",
-    status: "Coleção inicial",
+    status: "Curadoria NASH · 2 jogos",
+    gameCount: 2,
     gameNames: ["Street Session", "GeneralsX Web · Zero Hour"],
-    description: "Primeira coleção de jogos de navegador: um título original pronto para jogar e um port comunitário experimental que requer arquivos próprios.",
+    description: "Coleção inicial do NASH: um jogo original jogável e um port comunitário experimental que exige arquivos próprios. Não inclui arquivos comerciais.",
     access: "Coleção NASH",
     url: ""
   },
   {
-    id: "arcade-starter-kit",
-    title: "Arcade Starter Kit · 3 HTML5 Games",
-    developer: "NullKornett · itch.io",
-    status: "Pack externo · licença a adquirir",
-    gameNames: ["Dash Runner", "Neon Arena", "Brick Storm"],
-    description: "Três demos jogáveis no navegador. O kit-fonte é vendido separadamente; a página informa código MIT e sons royalty-free. A licença permite usar o código, mas proíbe revender ou redistribuir o kit como está.",
-    access: "Abrir página do criador",
-    url: "https://nullkornett.itch.io/arcade-starter-kit"
+    id: "opengames-browser-pack",
+    title: "OpenGames Browser Pack · 6 jogos",
+    developer: "OpenGames · projeto open source",
+    status: "Gratuito · código, arte e sons MIT",
+    gameCount: 6,
+    gameNames: ["Labyrinth", "Snake", "Memory", "Whac-A-Mole", "Flap", "Blocks"],
+    description: "Seis jogos pequenos, gratuitos e sem conta. O autor declara código, desenhos e sons sob MIT. O NASH mantém o link para a fonte original; não copia nem hospeda os arquivos nesta fase.",
+    access: "Abrir catálogo oficial",
+    url: "https://opengames-dev.github.io/"
+  },
+  {
+    id: "retro-homebrew",
+    title: "Retro Homebrew · 561 jogos de navegador",
+    developer: "FredyGames · catálogo independente",
+    status: "Catálogo externo · licença por título",
+    gameCount: 561,
+    gameNames: [],
+    description: "Catálogo de 561 jogos HTML5, JavaScript e WebGL. O site informa que os jogos são publicados sob licenças livres; confirme a licença e os direitos de cada título antes de incorporar qualquer jogo ao NASH.",
+    access: "Explorar catálogo externo",
+    url: "https://fredygames.com/pt-br/platforms/browser/"
+  },
+  {
+    id: "chiarly6-html5-bundle",
+    title: "7 HTML5 Games · Full Source Code Bundle",
+    developer: "Chiarly6 · itch.io",
+    status: "Pack externo pago · licença limitada a um projeto",
+    gameCount: 7,
+    gameNames: ["Star Forge", "Neon Dash", "Sky Stack", "Color Sort", "Swarm Survivor", "Putt Party", "Trap Step Classic"],
+    description: "Sete jogos completos em JavaScript + Canvas 2D. A licença permite usar cada jogo em um projeto próprio, gratuito ou comercial, mas proíbe revender ou compartilhar o código-fonte. O NASH mantém apenas o link externo.",
+    access: "Ver pack do criador",
+    url: "https://chiarly6.itch.io/html5-games-source-code-bundle"
+  },
+  {
+    id: "neon-arcade-mega-pack-14",
+    title: "Neon Arcade Mega Pack · 14 jogos",
+    developer: "cjlucky2026 · itch.io",
+    status: "Pack externo pago · download offline",
+    gameCount: 14,
+    gameNames: ["Neon Breaker", "Zombie Gunner", "Warzone Ops: 3D Tactical Battle", "Slingshot Siege", "Merge Watermelon", "Journey to the West: Adventure Island", "Pixel Pal", "Rift Kings", "Cute Pet Paradise", "Star Drift", "Sushi Slash", "Crystal Siege: Neon Tower Defense", "Neon Pinball", "Vine Rush: Jungle Run"],
+    description: "Quatorze jogos completos em um bundle para download offline. O autor também informa que os jogos podem ser jogados gratuitamente no próprio site. O NASH não baixa, copia nem hospeda o ZIP.",
+    access: "Ver pack do criador",
+    url: "https://cjlucky2026.itch.io/neon-arcade-mega-pack-14-browser-games"
   },
   {
     id: "complete-collection-12",
-    title: "Complete Collection · 12 Games",
+    title: "Complete Collection · 12 jogos",
     developer: "cyberlab · itch.io",
-    status: "Pack externo pago · não integrado",
+    status: "Pack externo pago · sem licença de incorporação confirmada",
+    gameCount: 12,
     gameNames: ["Sector-9", "Nexus Defense", "Hush", "Descent", "Night Shift", "Route 9", "Foglight", "Static", "Chess", "Solitaire", "3D Checkers", "Breaker"],
-    description: "Coleção comercial anunciada com 12 jogos independentes, executáveis offline em uma aba do navegador. É um download externo; os direitos de hospedagem e incorporação precisam ser confirmados antes de integrar ao NASH.",
+    description: "Doze jogos anunciados para execução offline no navegador. A página é comercial e não confirma direitos de redistribuição ou incorporação por terceiros; o NASH mantém somente o link externo.",
     access: "Ver coleção externa",
     url: "https://cyberlab.itch.io/complete-collection"
   }
 ];
-
 const gameGrid = document.getElementById("catalog-game-grid");
 const packGrid = document.getElementById("catalog-pack-grid");
 const gamesSection = document.getElementById("catalog-games-section");
@@ -168,13 +203,20 @@ function createPackCard(pack) {
   card.append(create("h3", "game-catalog-card-title", pack.title));
   card.append(create("p", "game-catalog-developer", pack.developer));
   card.append(create("p", "game-catalog-card-summary", pack.description));
-  const details = create("details", "game-catalog-pack-details");
-  const summary = create("summary", "", "Ver os " + pack.gameNames.length + " jogos do pack");
-  details.append(summary);
-  const list = create("ul", "game-catalog-pack-list");
-  pack.gameNames.forEach(name => list.append(create("li", "", name)));
-  details.append(list);
-  card.append(details);
+  const count = Number.isSafeInteger(pack.gameCount) && pack.gameCount >= 0 ? pack.gameCount : pack.gameNames.length;
+  if (pack.gameNames.length) {
+    const details = create("details", "game-catalog-pack-details");
+    const summaryText = pack.sampleOnly
+      ? "Ver amostra de " + pack.gameNames.length + " de " + count + " jogos"
+      : "Ver os " + count + " jogos do pack";
+    details.append(create("summary", "", summaryText));
+    const list = create("ul", "game-catalog-pack-list");
+    pack.gameNames.forEach(name => list.append(create("li", "", name)));
+    details.append(list);
+    card.append(details);
+  } else if (count > 0) {
+    card.append(create("p", "game-catalog-pack-count", count + " títulos no catálogo externo; a lista completa está no site do autor."));
+  }
   const actions = create("div", "game-catalog-actions");
   if (pack.url) {
     const link = create("a", "game-catalog-secondary", pack.access);
@@ -188,7 +230,6 @@ function createPackCard(pack) {
   card.append(actions);
   return card;
 }
-
 function render() {
   const query = (searchInput?.value || "").trim().toLocaleLowerCase("pt-BR");
   const filteredGames = games.filter(game => {
