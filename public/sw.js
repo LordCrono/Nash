@@ -1,5 +1,5 @@
-const CACHE_NAME = "nash-shell-v20";
-const APP_SHELL = ["/", "/index.html", "/style.css", "/App.js", "/games.js?v=nash-games-2", "/street-session-engine.js?v=nash-games-2", "/arcade.html", "/game-bridge.html", "/game-bridge.js?v=nash-game-bridge-3", "/games-catalog.html", "/games-catalog.css?v=nash-catalog-1", "/games-catalog.js?v=nash-catalog-1", "/manifest.webmanifest", "/icons/nash.svg"];
+const CACHE_NAME = "nash-shell-v21";
+const APP_SHELL = ["/", "/index.html", "/style.css", "/App.js", "/games.js?v=nash-games-2", "/street-session-engine.js?v=nash-games-2", "/arcade.html", "/game-bridge.html", "/game-bridge.js?v=nash-game-bridge-3", "/games-catalog.html", "/games-catalog.css?v=nash-catalog-1", "/games-catalog.js?v=nash-catalog-2", "/manifest.webmanifest", "/icons/nash.svg"];
 
 self.addEventListener("install", event => {
   event.waitUntil(caches.open(CACHE_NAME).then(cache => cache.addAll(APP_SHELL)).then(() => self.skipWaiting()));

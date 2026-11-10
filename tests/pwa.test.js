@@ -49,7 +49,9 @@ test("service worker never caches API, MCP, or OAuth traffic", async () => {
 test("PWA shell cache is versioned so a fresh install receives the updated app shell", async () => {
   const sw = await read("../public/sw.js");
   const html = await read("../public/index.html");
-  assert.match(sw, /nash-shell-v19/);
+  assert.match(sw, /nash-shell-v21/);
+  assert.ok(sw.includes('\"/games-catalog.html\"'));
+  assert.ok(sw.includes('/games-catalog.js?v=nash-catalog-2'));
   assert.ok(html.includes("Olá! Eu sou o <span>NASH.</span>"));
   assert.match(html, /Mais opções e ferramentas/);
   assert.match(html, /data-chat-prompt/);

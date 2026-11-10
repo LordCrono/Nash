@@ -11,6 +11,7 @@ on:
       - feat/nash-street-session-native-port
       - feat/nash-game-bridge-launcher
       - feat/nash-indie-game-catalog
+      - fix/game-catalog-pack-accuracy
       - "nash/evolution/**"
   pull_request:
     branches:
@@ -22,6 +23,8 @@ on:
       - feat/nash-multi-model-council
       - feat/nash-street-session-native-port
       - feat/nash-game-bridge-launcher
+      - feat/nash-indie-game-catalog
+      - fix/game-catalog-pack-accuracy
   workflow_dispatch:
 
 permissions:
