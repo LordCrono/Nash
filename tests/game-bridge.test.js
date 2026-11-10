@@ -15,6 +15,7 @@ test("Game Bridge is a guest route and does not load private NASH modules or API
   assert.match(html, /SEM INSTALAÇÃO LOCAL/);
   assert.doesNotMatch(html, /App\.js|\/api\/|\/mcp|NASH_LOGIN_PASSWORD|login-form/);
   assert.match(html, /meta name="robots" content="noindex,nofollow"/);
+  assert.match(html, /game-bridge\.js\?v=nash-game-bridge-3/);
 });
 
 test("GTA V and Skate 3 launch through explicit top-level provider links", () => {
