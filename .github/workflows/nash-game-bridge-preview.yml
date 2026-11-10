@@ -114,6 +114,13 @@ jobs:
           if (catalogCsp.includes("cloud.boosteroid.com") || catalogCsp.includes("xbox.com")) {
             throw new Error("Cloud providers must not be embedded from the catalog.");
           }
+          const catalogPermissions = catalogResponse.headers.get("permissions-policy") || "";
+          if (!catalogPermissions.includes('webgpu=(self "https://generals.wasm.ltd")')) {
+            throw new Error("WebGPU permission must be scoped to the GeneralsX catalog frame.");
+          }
+          if (!catalogHtml.includes('sandbox="allow-scripts allow-same-origin allow-forms allow-pointer-lock allow-downloads allow-presentation"')) {
+            throw new Error("Third-party game frame must remain sandboxed.");
+          }
           const catalogScript = await fetch(base + "/games-catalog.js?v=nash-catalog-1");
           if (!catalogScript.ok || !(await catalogScript.text()).includes("openGeneralsX")) {
             throw new Error("Game Catalog launch controls are not wired.");
