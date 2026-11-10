@@ -364,7 +364,7 @@ function parseProposalPayload(value) {
 async function generateEvolutionResponse(env, goal, snapshot, system, maxTokens = 4500) {
   const providers = configuredEvolutionProviders(env);
   if (!providers.length) {
-    if (!env.AI) throw new Error("Nenhum provedor de evolução está configurado.");
+    if (typeof env.AI?.run !== "function") throw new Error("Nenhum provedor de evolução está configurado.");
     if (env.NASH_ALLOW_PAID_EVOLUTION !== "true") throw paidEvolutionConsentError();
     return generateStructuredWorkersProposal(env, goal, snapshot, system, maxTokens);
   }
@@ -391,7 +391,7 @@ async function generateEvolutionResponse(env, goal, snapshot, system, maxTokens 
     }
   }
   if (!candidate) {
-    if (!env.AI) throw new Error("Nenhum provedor externo conseguiu gerar a proposta.");
+    if (typeof env.AI?.run !== "function") throw new Error("Nenhum provedor externo conseguiu gerar a proposta.");
     if (env.NASH_ALLOW_PAID_EVOLUTION !== "true") throw paidEvolutionConsentError();
     return generateStructuredWorkersProposal(env, goal, snapshot, system, maxTokens);
   }
@@ -521,10 +521,11 @@ export async function proposeFromSnapshot(env, goal, inputFiles) {
   }
   const snapshot = files.map(file => "===== " + file.path + " =====\n" + file.content).join("\n\n");
   const providers = configuredEvolutionProviders(env);
-  if (!env.AI && !providers.length) {
+  const workersAiAvailable = typeof env.AI?.run === "function";
+  if (!workersAiAvailable && !providers.length) {
     return { error: "Nenhum motor de evolução está configurado neste ambiente.", status: 503 };
   }
-  if (!providers.length && env.AI && env.NASH_ALLOW_PAID_EVOLUTION !== "true") {
+  if (!providers.length && workersAiAvailable && env.NASH_ALLOW_PAID_EVOLUTION !== "true") {
     return {
       error: "A evolução supervisionada está pausada para evitar uso pago. Configure um provedor gratuito autorizado ou obtenha aprovação explícita para Workers AI.",
       status: 402,
@@ -548,7 +549,7 @@ export async function proposeFromSnapshot(env, goal, inputFiles) {
     try {
       parsed = parseProposalPayload(result?.response);
     } catch (primaryError) {
-      if (!env.AI || result?.provider === "cloudflare-workers-ai-json") {
+      if (!workersAiAvailable || result?.provider === "cloudflare-workers-ai-json") {
         return { error: "O motor de evolução não retornou uma proposta JSON válida.", status: 502 };
       }
       if (env.NASH_ALLOW_PAID_EVOLUTION !== "true") {
