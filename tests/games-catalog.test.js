@@ -25,7 +25,9 @@ test("catalog contains the original game, the independent browser port, cloud ti
   for (const title of ["Street Session", "GeneralsX Web", "Grand Theft Auto V", "Skate 3", "Black Myth: Wukong"]) {
     assert.ok(script.includes(title), "missing catalog entry: " + title);
   }
-  const streetSession = script.match(/id: "street-session"[\\s\\S]*?\\n  \\},/)?.[0] ?? "";
+  const streetStart = script.indexOf('id: "street-session"');
+  const streetEnd = script.indexOf('  },', streetStart);
+  const streetSession = streetStart >= 0 && streetEnd >= 0 ? script.slice(streetStart, streetEnd) : "";
   assert.ok(streetSession, "Street Session entry must exist");
   assert.match(streetSession, /status: "experimental"/);
   assert.match(streetSession, /TESTES LOCAIS · E2E PENDENTE/);
