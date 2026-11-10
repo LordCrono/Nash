@@ -996,29 +996,23 @@ document.addEventListener("DOMContentLoaded", () => {
     const grid = byId("arsenal-grid");
     const count = byId("arsenal-count");
     if (!status || !grid) return;
-    status.textContent = "Consultando o estado real das 33 capacidades...";
+    status.textContent = "Consultando o catálogo oficial e as evidências...";
     try {
-      const response = await fetch("/api/arsenal", { credentials: "same-origin" });
+      const response = await fetch("/api/catalog", { credentials: "same-origin" });
       const data = await response.json();
       if (response.status === 401) { showLogin("Sua sessão expirou. Entre novamente."); return; }
-      if (!response.ok) throw new Error(data.error || "Não foi possível consultar o arsenal.");
+      if (!response.ok) throw new Error(data.error || "Não foi possível consultar o catálogo oficial.");
       const labels = {
-        available: "Disponível",
-        configured_unverified: "Configurado · testar",
-        browser_dependent: "Depende do aparelho",
-        manual_session_only: "Sessão manual",
-        partial: "Parcial",
-        blocked: "Bloqueado",
+        implemented_awaiting_runtime_validation: "Código e testes · validar em runtime",
+        in_development: "Em desenvolvimento",
         not_implemented: "Não implementada",
+        needs_audit: "Auditoria pendente",
       };
       const colors = {
-        available: "ready",
-        configured_unverified: "unknown",
-        browser_dependent: "limited",
-        manual_session_only: "limited",
-        partial: "limited",
-        blocked: "missing",
+        implemented_awaiting_runtime_validation: "unknown",
+        in_development: "limited",
         not_implemented: "missing",
+        needs_audit: "missing",
       };
       const fragment = document.createDocumentFragment();
       for (const item of data.capabilities || []) {
@@ -1031,31 +1025,40 @@ document.addEventListener("DOMContentLoaded", () => {
         const state = document.createElement("span");
         state.className = "capability-state";
         state.dataset.state = colors[item.status] || "unknown";
-        state.textContent = labels[item.status] || "Não verificado";
+        state.textContent = labels[item.status] || item.statusLabel || "Não verificado";
         heading.append(name, state);
         const description = document.createElement("p");
-        description.textContent = item.description;
-        const executor = document.createElement("p");
-        executor.className = "evolver-description";
-        executor.textContent = "Executor: " + item.executor + " · " + item.id;
-        const reason = document.createElement("p");
-        reason.className = "evolver-description";
-        reason.textContent = item.reason;
-        card.append(heading, description, executor, reason);
+        description.textContent = item.description || "";
+        const group = document.createElement("p");
+        group.className = "evolver-description";
+        group.textContent = "Grupo: " + (item.group || item.groupId || "Não classificado") + " · " + item.id;
+        card.append(heading, description, group);
+        if (item.evidence) {
+          const evidence = document.createElement("p");
+          evidence.className = "evolver-description";
+          const code = Array.isArray(item.evidence.code) ? item.evidence.code : item.evidence.auditedFiles || [];
+          const tests = Array.isArray(item.evidence.tests) ? item.evidence.tests : [];
+          evidence.textContent = [
+            item.evidence.note || "",
+            code.length ? "Código: " + code.join(", ") : "",
+            tests.length ? "Testes: " + tests.join(", ") : "",
+          ].filter(Boolean).join(" · ");
+          card.append(evidence);
+        }
         fragment.append(card);
       }
       grid.replaceChildren(fragment);
-      const counts = data.counts || {};
-      if (count) count.textContent = data.total + " habilidades";
+      const audit = data.auditSummary || {};
+      if (count) count.textContent = data.total + " capacidades · NASH SINGULARITY " + (data.total + 1);
       status.textContent =
-        (counts.available || 0) + " disponíveis · " +
-        (counts.configured_unverified || 0) + " configuradas para teste · " +
-        (counts.partial || 0) + " parciais · " +
-        (counts.blocked || 0) + " bloqueadas · " +
-        (counts.not_implemented || 0) + " ainda não implementadas. " +
-        "A lista não confunde uma chave cadastrada com uma integração testada.";
+        (audit.implementedAwaitingRuntime || 0) + " com código/testes aguardando validação em runtime · " +
+        (audit.inDevelopment || 0) + " parciais · " +
+        (audit.notImplemented || 0) + " não implementadas · " +
+        (audit.needsAudit || 0) + " aguardando auditoria · " +
+        (audit.liveRuntimeVerified || 0) + " verificadas em runtime. " +
+        "Testes automatizados não são apresentados como prova de execução no Preview.";
     } catch (error) {
-      status.textContent = error.message || "Falha ao consultar o arsenal.";
+      status.textContent = error.message || "Falha ao consultar o catálogo do NASH.";
     }
   }
 
