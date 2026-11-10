@@ -1172,3 +1172,11 @@ button:not(:disabled):hover{border-color:rgba(133,164,255,.65)}
 #app-content > .chat {
   margin-top: 16px;
 }
+
+/* Official 89-capability catalog: separate target inventory from runtime integrations and the 33-item execution arsenal. */
+#catalog-grid { width:100%; overflow-x:auto; border:1px solid var(--border); border-radius:12px; }
+#catalog-grid .official-capability-table { min-width:720px; }
+.catalog-actions { display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
+@media(max-width:600px) {
+  .catalog-actions { align-items:flex-start; flex-direction:column; }
+}

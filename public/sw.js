@@ -1,4 +1,4 @@
-const CACHE_NAME = "nash-shell-v34";
+const CACHE_NAME = "nash-shell-v37";
 const APP_SHELL = [
   "/",
   "/index.html",

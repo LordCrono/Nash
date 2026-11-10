@@ -1209,6 +1209,101 @@ document.addEventListener("DOMContentLoaded", () => {
   const refreshCapabilities = byId("capability-refresh");
   if (refreshCapabilities) refreshCapabilities.addEventListener("click", loadCapabilities);
 
+  async function loadOfficialCatalog() {
+    const status = byId("catalog-status");
+    const grid = byId("catalog-grid");
+    const count = byId("catalog-count");
+    if (!status || !grid) return;
+    status.textContent = "Consultando o catálogo oficial de capacidades...";
+    try {
+      const response = await fetch("/api/catalog", { credentials: "same-origin" });
+      const data = await response.json();
+      if (response.status === 401) { showLogin("Sua sessão expirou. Entre novamente."); return; }
+      if (!response.ok) throw new Error(data.error || "Não foi possível consultar o catálogo oficial.");
+      const summary = data.auditSummary || {};
+      if (count) count.textContent = data.total + " capacidades-alvo · versão " + data.version;
+      const labels = {
+        implemented_awaiting_runtime_validation: "Código e testes · runtime pendente",
+        in_development: "Em desenvolvimento",
+        not_implemented: "Não implementada",
+        needs_audit: "Auditoria pendente",
+      };
+      const states = {
+        implemented_awaiting_runtime_validation: "limited",
+        in_development: "limited",
+        not_implemented: "missing",
+        needs_audit: "unknown",
+      };
+      const table = document.createElement("table");
+      table.className = "capability-table official-capability-table";
+      const thead = document.createElement("thead");
+      const header = document.createElement("tr");
+      for (const label of ["Nº", "Capacidade", "Descrição e evidência", "Situação"]) {
+        const cell = document.createElement("th");
+        cell.scope = "col";
+        cell.textContent = label;
+        header.append(cell);
+      }
+      thead.append(header);
+      table.append(thead);
+      const tbody = document.createElement("tbody");
+      const capabilities = Array.isArray(data.capabilities) ? data.capabilities : [];
+      for (const group of Array.isArray(data.groups) ? data.groups : []) {
+        const groupItems = capabilities.filter(item => item.groupId === group.id);
+        const groupRow = document.createElement("tr");
+        groupRow.className = "capability-section-row";
+        const groupCell = document.createElement("th");
+        groupCell.colSpan = 4;
+        groupCell.scope = "colgroup";
+        groupCell.textContent = group.name + " · " + groupItems.length + " capacidades";
+        groupRow.append(groupCell);
+        tbody.append(groupRow);
+        for (const item of groupItems) {
+          const row = document.createElement("tr");
+          const number = document.createElement("td");
+          number.textContent = String(item.number ?? "");
+          const name = document.createElement("th");
+          name.scope = "row";
+          name.textContent = item.name || "Capacidade sem nome";
+          const description = document.createElement("td");
+          const evidenceNote = item.evidence && typeof item.evidence.note === "string" ? item.evidence.note : "";
+          const evidenceFiles = Array.isArray(item.evidence?.auditedFiles)
+            ? item.evidence.auditedFiles
+            : Array.isArray(item.evidence?.code) ? item.evidence.code : [];
+          const evidenceTests = Array.isArray(item.evidence?.tests) ? item.evidence.tests : [];
+          description.textContent = [
+            item.description,
+            evidenceNote,
+            evidenceFiles.length ? "Arquivos: " + evidenceFiles.join(", ") : "",
+            evidenceTests.length ? "Testes: " + evidenceTests.join(", ") : "",
+          ].filter(Boolean).join(" · ");
+          const stateCell = document.createElement("td");
+          const state = document.createElement("span");
+          state.className = "capability-state";
+          state.dataset.state = states[item.status] || "unknown";
+          state.textContent = labels[item.status] || item.statusLabel || "Não verificado";
+          stateCell.append(state);
+          row.append(number, name, description, stateCell);
+          tbody.append(row);
+        }
+      }
+      table.append(tbody);
+      grid.replaceChildren(table);
+      status.textContent =
+        (summary.implementedAwaitingRuntime || 0) + " com código/testes aguardando validação em runtime · " +
+        (summary.inDevelopment || 0) + " em desenvolvimento · " +
+        (summary.notImplemented || 0) + " não implementadas · " +
+        (summary.needsAudit || 0) + " aguardando auditoria · " +
+        (summary.liveRuntimeVerified || 0) + " validadas em runtime. " +
+        "Código e testes não equivalem à validação no deployment.";
+    } catch (error) {
+      status.textContent = error.message || "Falha ao carregar o catálogo oficial.";
+    }
+  }
+
+  const refreshCatalog = byId("catalog-refresh");
+  if (refreshCatalog) refreshCatalog.addEventListener("click", loadOfficialCatalog);
+
   async function loadStudyJournal() {
     const status = byId("study-journal-status");
     const entriesNode = byId("study-journal-entries");
@@ -1261,6 +1356,7 @@ document.addEventListener("DOMContentLoaded", () => {
     loadMemory();
     loadStudyJournal();
     loadCapabilities();
+    loadOfficialCatalog();
     loadNashArsenal();
     loadToolRegistry();
     loadToolRuns();
