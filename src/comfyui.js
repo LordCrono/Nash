@@ -90,6 +90,52 @@ export async function submitComfyWorkflow(env, workflow) {
   return { promptId: data.prompt_id, number: Number.isSafeInteger(data.number) ? data.number : null, state: "submitted" };
 }
 
+export async function uploadComfyInput(env, file) {
+  if (!configured(env)) return { error: "ComfyUI não está configurado com endpoint HTTPS e token válidos.", status: 503 };
+  if (!file || typeof file.arrayBuffer !== "function" || !Number.isSafeInteger(file.size) ||
+      file.size < 12 || file.size > 10 * 1024 * 1024 ||
+      !["image/png", "image/jpeg", "image/webp"].includes(String(file.type || "").toLowerCase())) {
+    return { error: "Referência inválida. Envie PNG, JPEG ou WebP de até 10 MB.", status: 400 };
+  }
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  const isJpeg = bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff;
+  const isPng = bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47 &&
+    bytes[4] === 0x0d && bytes[5] === 0x0a && bytes[6] === 0x1a && bytes[7] === 0x0a;
+  const isWebp = bytes[0] === 0x52 && bytes[1] === 0x49 && bytes[2] === 0x46 && bytes[3] === 0x46 &&
+    bytes[8] === 0x57 && bytes[9] === 0x45 && bytes[10] === 0x42 && bytes[11] === 0x50;
+  if ((file.type === "image/jpeg" && !isJpeg) || (file.type === "image/png" && !isPng) ||
+      (file.type === "image/webp" && !isWebp)) {
+    return { error: "O conteúdo do arquivo não corresponde ao formato declarado.", status: 400 };
+  }
+  const safeName = String(file.name || "nash-reference").normalize("NFKD")
+    .replace(/[^A-Za-z0-9._-]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 100) || "nash-reference";
+  const form = new FormData();
+  form.append("image", new Blob([bytes], { type: file.type }), safeName);
+  form.append("type", "input");
+  form.append("overwrite", "false");
+  try {
+    const response = await fetch(apiUrl(normalizeComfyBase(env.COMFYUI_BASE_URL), "upload/image"), {
+      method: "POST",
+      redirect: "manual",
+      headers: { authorization: "Bearer " + env.COMFYUI_API_TOKEN },
+      body: form,
+      signal: AbortSignal.timeout(30000),
+    });
+    if (response.status >= 300 && response.status < 400) return { error: "Redirecionamento ComfyUI bloqueado.", status: 502 };
+    if (!response.ok) return { error: "ComfyUI recusou o upload da imagem de referência.", status: response.status === 429 ? 429 : 502 };
+    const data = await response.json();
+    const filename = typeof data?.name === "string" ? data.name : "";
+    const subfolder = typeof data?.subfolder === "string" ? data.subfolder : "";
+    if (!/^[A-Za-z0-9._-]{1,240}$/.test(filename) || filename === "." || filename === ".." ||
+        subfolder.length > 240 || (subfolder && !subfolder.split("/").every(part => /^[A-Za-z0-9._-]{1,80}$/.test(part) && part !== "." && part !== ".."))) {
+      return { error: "ComfyUI retornou metadados inválidos para a referência.", status: 502 };
+    }
+    return { filename, subfolder, type: "input", workflowPath: subfolder ? subfolder + "/" + filename : filename };
+  } catch {
+    return { error: "Não foi possível enviar a referência ao ComfyUI.", status: 502 };
+  }
+}
+
 export async function getComfyHiggsfieldStatus(env) {
   if (!configured(env)) return { installed: false, seedance20: false, seedance25: false, genjutsu: false };
   const [textResult, editResult] = await Promise.all([

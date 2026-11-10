@@ -1421,12 +1421,24 @@ document.addEventListener("DOMContentLoaded", () => {
   const historyLoadButton = byId("conversation-history-load");
   if (historyLoadButton) historyLoadButton.addEventListener("click", loadConversationHistory);
 
-  function injectVideoPrompt(value, prompt) {
-    if (typeof value === "string") return value.replaceAll("{{NASH_PROMPT}}", prompt);
-    if (Array.isArray(value)) return value.map(item => injectVideoPrompt(item, prompt));
+  function collectCinemaReferenceIndices(value, found = new Set()) {
+    if (typeof value === "string") {
+      for (const match of value.matchAll(/\{\{NASH_REFERENCE_(\d+)\}\}/g)) found.add(Number(match[1]));
+    } else if (Array.isArray(value)) {
+      value.forEach(item => collectCinemaReferenceIndices(item, found));
+    } else if (value && typeof value === "object") {
+      Object.values(value).forEach(item => collectCinemaReferenceIndices(item, found));
+    }
+    return [...found].sort((a, b) => a - b);
+  }
+  function injectVideoPrompt(value, prompt, references = []) {
+    if (typeof value === "string") {
+      return value.replaceAll("{{NASH_PROMPT}}", prompt).replace(/\{\{NASH_REFERENCE_(\d+)\}\}/g, (token, index) => references[Number(index)] || token);
+    }
+    if (Array.isArray(value)) return value.map(item => injectVideoPrompt(item, prompt, references));
     if (value && typeof value === "object") {
       const result = {};
-      for (const [key, item] of Object.entries(value)) result[key] = injectVideoPrompt(item, prompt);
+      for (const [key, item] of Object.entries(value)) result[key] = injectVideoPrompt(item, prompt, references);
       return result;
     }
     return value;
@@ -1445,7 +1457,31 @@ document.addEventListener("DOMContentLoaded", () => {
     try {
       const parsed = JSON.parse(await file.text());
       if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error("O arquivo não contém um workflow API válido.");
-      const workflow = injectVideoPrompt(parsed, prompt);
+      const referenceFiles = [...(byId("cinema-reference-files")?.files || [])];
+      if (referenceFiles.length > 3) throw new Error("Envie no máximo 3 imagens de referência por cena.");
+      if (referenceFiles.some(file => file.size > 10 * 1024 * 1024 || !["image/png", "image/jpeg", "image/webp"].includes(file.type))) {
+        throw new Error("Cada referência deve ser PNG, JPEG ou WebP de até 10 MB.");
+      }
+      const referenceIndices = collectCinemaReferenceIndices(parsed);
+      if (referenceFiles.length !== referenceIndices.length || referenceIndices.some((index, position) => index !== position)) {
+        throw new Error("A quantidade de referências deve corresponder aos marcadores sequenciais {{NASH_REFERENCE_0}}, {{NASH_REFERENCE_1}} e {{NASH_REFERENCE_2}} do workflow.");
+      }
+      const referencePaths = [];
+      for (let index = 0; index < referenceFiles.length; index += 1) {
+        status.textContent = "Enviando referência " + (index + 1) + "/" + referenceFiles.length + " ao ComfyUI...";
+        const form = new FormData();
+        form.append("file", referenceFiles[index]);
+        const uploaded = await fetch("/api/comfyui/references", {
+          method: "POST", credentials: "same-origin", body: form,
+        });
+        const reference = await uploaded.json();
+        if (uploaded.status === 401) { showLogin("Sua sessão expirou. Entre novamente."); return; }
+        if (!uploaded.ok || typeof reference.workflowPath !== "string") {
+          throw new Error(reference.error || "Não foi possível enviar a imagem de referência.");
+        }
+        referencePaths.push(reference.workflowPath);
+      }
+      const workflow = injectVideoPrompt(parsed, prompt, referencePaths);
       const submitted = await fetch("/api/comfyui/jobs", {
         method: "POST", credentials: "same-origin",
         headers: { "content-type": "application/json" },

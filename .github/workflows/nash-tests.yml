@@ -3,6 +3,7 @@ name: NASH Tests
 on:
   push:
     branches:
+      - feat/nash-cinema-studio-unified
       - feat/nash90s-integrations-catalog
       - feat/nash-clean-ui-and-provider-audit
       - feat/nash-console-inspired-dashboard
