@@ -1,31 +1,35 @@
-# Recuperação de acesso ao NASH
+# Acesso e recuperação do NASH
 
-## Modelo de autenticação atual
+## Login principal: Neon Auth por e-mail
 
-O Worker autentica o usuário comparando a senha enviada em `POST /api/login` com o secret `NASH_LOGIN_PASSWORD`. A sessão é assinada separadamente com `NASH_SESSION_SECRET`.
+A tela atual do NASH usa autenticação sem senha por código de uso único (OTP), fornecida pelo Neon Auth:
 
-Não existe, neste momento, provedor de e-mail verificado, cadastro de identidade ou canal independente de recuperação. Portanto, um formulário público que aceitasse apenas um e-mail ou uma nova senha permitiria tomada de conta e não deve ser implementado.
+1. O navegador solicita o código em `POST /api/auth/email-otp/send-verification-otp`.
+2. O Worker aceita somente o endereço de proprietário configurado no código e aplica o binding `LOGIN_RATE_LIMITER`.
+3. O navegador envia o código em `POST /api/auth/sign-in/email-otp`.
+4. O cliente recupera a sessão por `GET /api/auth/token` e anexa o token Bearer às chamadas protegidas do NASH.
+5. O Worker valida assinatura EdDSA, emissor, audiência, proprietário e expiração usando o JWKS público do Neon Auth.
 
-## Procedimento seguro para o proprietário
+O cliente `public/neon-auth.js` é carregado antes de `public/App.js`. Ele mantém o token apenas em memória do navegador e não o grava no armazenamento local.
 
-1. Acesse o painel oficial: https://dash.cloudflare.com/
-2. Abra **Workers & Pages**.
-3. Selecione o Worker e o ambiente exatos que servem a URL do NASH que você utiliza (Preview e produção podem ter secrets separados).
-4. Abra **Settings → Variables and Secrets**.
-5. Atualize o secret **`NASH_LOGIN_PASSWORD`** para uma senha nova e forte, com pelo menos 12 caracteres.
-6. Salve a alteração e publique a nova versão caso o painel solicite.
-7. Volte ao NASH e entre usando a nova senha.
+### O que o health check significa
 
-## O que não alterar
+- `authConfigured`: endpoint Neon Auth estático válido e binding `LOGIN_RATE_LIMITER.limit` disponível.
+- `memoryConfigured`: binding Durable Object de memória disponível; é uma dependência separada da autenticação.
+- `neonAuthEndpointConfigured` não significa que a entrega de e-mail foi testada. O envio real de OTP e o login só podem ser comprovados com uma operação autorizada do proprietário.
 
-- **Não altere `NASH_SESSION_SECRET`** como parte da troca normal da senha. Ele assina as sessões e sua rotação pode encerrar sessões ativas.
-- Não apague nem recrie o Durable Object `NASH_MEMORY`.
-- Não compartilhe o valor de nenhum secret no chat, em issues, commits ou logs.
+Um GET em `/api/auth/token` sem sessão deve retornar 401. Um GET na rota de envio OTP deve retornar 405; esse teste confirma apenas o método permitido e não envia código.
 
-A senha de login é uma configuração separada do armazenamento de conversas e memória. Atualizar `NASH_LOGIN_PASSWORD` não exige apagar os dados persistentes.
+## Recuperação legada por senha (não integrada à tela atual)
 
-## Limitação conhecida e evolução segura
+O repositório ainda contém as rotas legadas `POST /api/password/recovery/request` e `POST /api/password/recover`. Elas usam Resend para enviar um código de oito dígitos, guardam apenas o hash no Durable Object, limitam tentativas e expiram o código em dez minutos.
 
-A tela de login apresenta este procedimento porque é o único caminho de recuperação atualmente sustentado pela arquitetura e pelo controle de identidade existente. Uma recuperação realmente autônoma exigirá primeiro configurar e verificar um canal independente do proprietário (por exemplo, e-mail verificado) ou um código de recuperação de alta entropia, armazenado como secret e provisionado fora do próprio fluxo de login. Só então deverá ser adicionada uma rota de redefinição com rate limiting, expiração, uso único, proteção contra enumeração e invalidação de sessões.
+Essas rotas exigem `NASH_SESSION_SECRET`, `NASH_MEMORY`, `LOGIN_RATE_LIMITER`, `RESEND_API_KEY`, `NASH_OWNER_EMAIL` e `NASH_FROM_EMAIL`. O script `public/password-recovery.js` existe no repositório, mas não é carregado por `public/index.html` e não há formulário de recuperação na interface atual. Portanto, esse fluxo não deve ser anunciado como disponível ao usuário.
 
-Até essa infraestrutura existir, o NASH não deve fingir que enviou um e-mail, gerar um link de reset não verificado ou aceitar uma nova senha sem comprovar a posse da conta.
+A recuperação legada grava uma senha no armazenamento do NASH; ela **não redefine a identidade Neon Auth** e não substitui o OTP usado pela tela atual. `NASH_LOGIN_PASSWORD` é apenas fallback do login legado quando ainda não existe um registro de senha no Durable Object. `NASH_SESSION_SECRET` assina cookies legados e participa do hash do código de recuperação; não o rotacione como tentativa de corrigir o Neon Auth.
+
+## Se o proprietário não consegue receber o OTP
+
+A interface atual não oferece um segundo canal de recuperação para a identidade Neon Auth. É necessário recuperar o acesso ao e-mail de proprietário cadastrado ou autorizar explicitamente a configuração de outro canal verificado. Não tente redefinir a senha legada esperando que isso altere a conta Neon Auth.
+
+Nenhum código OTP deve ser enviado, nenhuma conta deve ser acessada e nenhum dado deve ser alterado sem autorização operacional específica do proprietário. Nunca compartilhe senhas, tokens ou secrets no chat, em issues ou em logs.
