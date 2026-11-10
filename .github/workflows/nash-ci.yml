@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - feat/nash90s-integrations-catalog
+      - feat/nash90s-catalog-runtime-ui
       - feat/nash-evolver-foundation
       - feat/nash-chatgpt-mcp
       - feat/deepseek-provider
