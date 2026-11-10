@@ -19,4 +19,6 @@ test("NASH90s UI reads audited catalog metadata and does not infer runtime readi
   assert.match(app, /runtimeStatusLabel/);
   assert.match(app, /evidence\?\.note/);
   assert.match(app, /loadEngineeringIntegrations\(\)/);
+  assert.match(app, /refreshEngineeringIntegrations\.addEventListener\("click", loadEngineeringIntegrations\)/);
+  assert.match(app, /status\.textContent = integrations\.length/);
 });
