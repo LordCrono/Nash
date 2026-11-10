@@ -12,6 +12,7 @@ on:
       - feat/nash-game-bridge-launcher
       - feat/nash-indie-game-catalog
       - fix/game-catalog-pack-accuracy
+      - fix/catalog-street-session-e2e-status
       - "nash/evolution/**"
   pull_request:
     branches:
