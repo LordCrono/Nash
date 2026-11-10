@@ -13,6 +13,8 @@ on:
       - feat/nash-authorized-network-layer-v2
   pull_request:
     branches:
+      - feat/nash90s-integrations-catalog
+      - feat/nash90s-catalog-runtime-ui
       - feat/nash-33-capabilities-runtime-v2
       - feat/nash-console-inspired-dashboard
       - feat/nash-multichat-provider-resilience
