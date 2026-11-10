@@ -45,7 +45,7 @@ jobs:
         run: |
           set -euo pipefail
           npx wrangler preview --config wrangler.jsonc --name nash-preview-game-bridge --worker-name nash --ignore-base-config --json | tee preview-output.json
-          PREVIEW_URL="$(grep -Eo 'https://[A-Za-z0-9.-]+\\.workers\\.dev' preview-output.json | head -n 1 || true)"
+          PREVIEW_URL="$(grep -Eo 'https://[A-Za-z0-9.-]+\.workers\.dev' preview-output.json | head -n 1 || true)"
           if [ -z "$PREVIEW_URL" ]; then
             echo "::error::Wrangler did not return a recognizable Game Bridge Preview URL."
             exit 1
