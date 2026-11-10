@@ -23,6 +23,8 @@ Criar uma entrada única no NASH para jogos licenciados executados por streaming
 - Teste direto: `https://cloud.boosteroid.com/auth/start` abriu a tela de login quando visitado como página própria do navegador.
 - Preview atualizado do NASH, commit `0bcba5b`: o link abriu a tela “Ready to play?” do Boosteroid em nova aba; a página do NASH permaneceu aberta.
 - Decisão: abrir o fluxo de autenticação do Boosteroid em uma nova aba. Não fazer proxy de autenticação, não copiar cookies e não contornar o mecanismo de sessão.
+- Preview branch-stable atual: https://feat-nash-game-bridge-launcher-nash.craftg131.workers.dev/game-bridge.html. O teste de navegador confirmou os requisitos Android e de banda, ausência de iframe, abertura dos dois provedores em abas separadas e permanência da página NASH.
+- O service worker servido pelo Preview confirma `nash-shell-v19` e o módulo `game-bridge.js?v=nash-game-bridge-3`. Nenhuma conta foi autenticada nem partida paga iniciada.
 
 ## Implementação atual
 
