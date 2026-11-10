@@ -67,6 +67,37 @@ test("GitHub OIDC accepts a signed manual dispatch from the authorized developme
   assert.equal(result.claims.eventName, "workflow_dispatch");
 });
 
+test("GitHub OIDC accepts manual dispatch from the password-recovery Preview branch", async t => {
+  const ref = "refs/heads/fix/nash-password-recovery-route-wiring-v2";
+  const { token, jwk } = await signedToken({ ref });
+  t.mock.method(globalThis, "fetch", async () => Response.json({ keys: [jwk] }));
+  const result = await verifyGitHubActionsToken(token);
+  assert.equal(result.valid, true);
+  assert.equal(result.claims.ref, ref);
+  assert.equal(result.claims.eventName, "workflow_dispatch");
+});
+
+test("GitHub OIDC rejects push events on branches that only declare workflow_dispatch", async () => {
+  const ref = "refs/heads/fix/nash-password-recovery-route-wiring-v2";
+  const { token } = await signedToken({
+    event_name: "push",
+    ref,
+    workflow_ref: "LordCrono/Nash/.github/workflows/nash-evolve.yml@" + ref,
+  });
+  const result = await verifyGitHubActionsToken(token);
+  assert.equal(result.valid, false);
+});
+
+test("GitHub OIDC rejects a workflow_ref that does not match the signed ref", async () => {
+  const ref = "refs/heads/feat/nash-multi-model-council";
+  const { token } = await signedToken({
+    ref,
+    workflow_ref: "LordCrono/Nash/.github/workflows/other-workflow.yml@" + ref,
+  });
+  const result = await verifyGitHubActionsToken(token);
+  assert.equal(result.valid, false);
+});
+
 test("GitHub OIDC accepts automatic mission pushes only from main", async t => {
   const { token, jwk } = await signedToken({
     event_name: "push",
