@@ -99,13 +99,13 @@ test("health does not mistake a legacy session secret for configured Neon Auth",
   });
 });
 
-test("health rejects a truthy but incomplete Durable Object binding", async () => {
+test("health separates auth readiness from an incomplete memory Durable Object binding", async () => {
   const r = await worker.fetch(req("/api/health"), {
     NASH_MEMORY: {},
     LOGIN_RATE_LIMITER: { async limit() { return { success: true }; } },
   });
   const health = await r.json();
-  assert.equal(health.authConfigured, false);
+  assert.equal(health.authConfigured, true);
   assert.equal(health.memoryConfigured, false);
   assert.deepEqual(health.authDependencies, {
     neonAuthEndpointConfigured: true,
@@ -114,20 +114,19 @@ test("health rejects a truthy but incomplete Durable Object binding", async () =
   });
 });
 
-test("health reports Neon Auth configured only when memory and rate limiter bindings exist", async () => {
+test("health reports Neon Auth configured with endpoint and rate limiter independently of memory", async () => {
   const r = await worker.fetch(req("/api/health"), {
     AI: { async run() { return { response: "ok" }; } },
-    NASH_MEMORY: memoryBinding(),
     LOGIN_RATE_LIMITER: { async limit() { return { success: true }; } },
   });
   const health = await r.json();
   assert.equal(health.aiConfigured, true);
   assert.equal(health.authConfigured, true);
-  assert.equal(health.memoryConfigured, true);
+  assert.equal(health.memoryConfigured, false);
   assert.deepEqual(health.authDependencies, {
     neonAuthEndpointConfigured: true,
     loginRateLimiterConfigured: true,
-    memoryBindingConfigured: true,
+    memoryBindingConfigured: false,
   });
 });
 test("login refuses missing server secrets", async () => {
