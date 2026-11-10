@@ -19,6 +19,8 @@ test("Game Bridge is a guest route and does not load private NASH modules or API
 
 test("GTA V and Skate 3 launch through explicit top-level provider links", () => {
   assert.match(html, /data-game-launch="gta-v"/);
+  assert.match(html, /Chrome atualizado, WebRTC, H\.264 por hardware e pelo menos 2 GB de RAM/);
+  assert.match(html, /14 Mbps no mínimo para 1080p\/60; 24 Mbps recomendado/);
   assert.match(html, /https:\/\/cloud\.boosteroid\.com\/auth\/start/);
   assert.match(html, /data-game-launch="skate-3"/);
   assert.match(html, /https:\/\/www\.xbox\.com\/pt-BR\/play\/games\/skate-3\/BNKDKQXMXRR2/);
