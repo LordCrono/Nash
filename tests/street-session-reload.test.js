@@ -21,7 +21,7 @@ test("Street Session restores a saved checkpoint after a page reload", async () 
   }
 
   function environment() {
-    const ids = ["games-section", "skate-game", "game-start", "game-pause", "game-save", "game-resume", "game-jump", "game-score", "game-best", "game-save-status"];
+    const ids = ["games-section", "skate-game", "game-start", "game-pause", "game-save", "game-resume", "game-jump", "game-fullscreen", "game-score", "game-best", "game-save-status"];
     const elements = new Map(ids.map(id => [id, id === "skate-game" ? null : button()]));
     const context = {
       createLinearGradient() { return { addColorStop() {} }; },
