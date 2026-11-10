@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
-const [html, arcadeHtml, serviceWorker, gameModule, engine] = await Promise.all([
+const [html, arcadeHtml, serviceWorker, gameModule, engine, gamepadControls] = await Promise.all([
   readFile(new URL("../public/index.html", import.meta.url), "utf8"),
   readFile(new URL("../public/arcade.html", import.meta.url), "utf8"),
   readFile(new URL("../public/sw.js", import.meta.url), "utf8"),
@@ -21,7 +21,7 @@ test("Street Session is embedded in the NASH page without an external game ifram
 
 test("Street Session module and engine are pre-cached for the installable PWA", () => {
   assert.match(serviceWorker, /nash-shell-v17/);
-  assert.match(serviceWorker, /games\.js\?v=nash-games-2/);
+  assert.match(serviceWorker, /games\.js\?v=nash-games-3/);
   assert.match(serviceWorker, /street-session-engine\.js\?v=nash-games-2/);
   assert.match(gameModule, /street-session-engine\.js\?v=nash-games-2/);
   assert.match(engine, /export function stepGame/);
