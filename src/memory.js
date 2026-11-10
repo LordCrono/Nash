@@ -2,6 +2,7 @@ import { redactSecrets, inspectRepository, evaluateStudyReport } from "./evolver
 import { callExternalProvider } from "./inference.js";
 import { NASH_PERSONALITY_PROMPT } from "./personality.js";
 import { runBackgroundAgentJob } from "./background-agent.js";
+import { ownsBackgroundLease } from "./background-lease.js";
 const MEMORY_KEY = "nash:owner-memory:v1";
 const STUDY_KEY = "nash:study-journal:v1";
 const JOBS_KEY = "nash:durable-jobs:v1";
@@ -138,9 +139,10 @@ function json(data, status = 200) {
 const emptyRecord = () => ({ content: "", version: 0, updatedAt: null });
 
 export class NashMemory {
-  constructor(ctx, env) {
+  constructor(ctx, env, dependencies = {}) {
     this.ctx = ctx;
     this.env = env;
+    this.runBackgroundAgentJob = dependencies.runBackgroundAgentJob || runBackgroundAgentJob;
   }
 
   async enqueueDueSchedules() {
@@ -239,7 +241,7 @@ export class NashMemory {
       let result = started.checkpoint?.stage === "result_ready" && typeof started.checkpoint.result === "string"
         ? started.checkpoint.result : "";
       if (!result) {
-        const execution = await runBackgroundAgentJob({
+        const execution = await this.runBackgroundAgentJob({
           input: started.input,
           env: this.env,
           onStep: async checkpoint => {
@@ -249,7 +251,7 @@ export class NashMemory {
             await this.ctx.storage.transaction(async transaction => {
               const record = await transaction.get(JOBS_KEY) || { jobs: [], version: 0, updatedAt: null };
               const currentJob = record.jobs.find(item => item.id === job.id);
-              if (!currentJob || currentJob.status !== "running" || currentJob.executionId !== executionId) {
+              if (!currentJob || !ownsBackgroundLease(currentJob, executionId)) {
                 throw new Error("NASH_BACKGROUND_LEASE_LOST: execução substituída; checkpoint antigo bloqueado.");
               }
               const jobs = record.jobs.map(item => item.id === job.id ? {
@@ -274,7 +276,7 @@ export class NashMemory {
         await this.ctx.storage.transaction(async transaction => {
           const record = await transaction.get(JOBS_KEY) || { jobs: [], version: 0, updatedAt: null };
           const currentJob = record.jobs.find(item => item.id === job.id);
-          if (!currentJob || currentJob.status !== "running" || currentJob.executionId !== executionId) {
+          if (!currentJob || !ownsBackgroundLease(currentJob, executionId)) {
             throw new Error("NASH_BACKGROUND_LEASE_LOST: execução substituída antes de salvar o resultado.");
           }
           const jobs = record.jobs.map(item => item.id === job.id ? {
@@ -293,7 +295,7 @@ export class NashMemory {
       await this.ctx.storage.transaction(async transaction => {
         const record = await transaction.get(JOBS_KEY) || { jobs: [], version: 0, updatedAt: null };
         const currentJob = record.jobs.find(item => item.id === job.id);
-        if (!currentJob || currentJob.status !== "running" || currentJob.executionId !== executionId) return;
+        if (!currentJob || !ownsBackgroundLease(currentJob, executionId)) return;
         const jobs = record.jobs.map(item => item.id === job.id ? {
           ...item,
           status: "completed",
@@ -317,7 +319,7 @@ export class NashMemory {
       const outcome = await this.ctx.storage.transaction(async transaction => {
         const record = await transaction.get(JOBS_KEY) || { jobs: [], version: 0, updatedAt: null };
         const currentJob = record.jobs.find(item => item.id === job.id);
-        if (!currentJob || currentJob.status !== "running" || currentJob.executionId !== executionId) return null;
+        if (!currentJob || !ownsBackgroundLease(currentJob, executionId)) return null;
         const attempts = (currentJob.attempts || 0) + 1;
         const safeError = redactSecrets(String(error?.message || error || "Falha desconhecida no executor.")).slice(0, 320);
         const quotaBlocked = /daily free allocation|neurons.*allocation|quota.*exceeded|capacity.*exceeded|reject.*busy|cota diária|no authorized inference fallback|429|rate.?limit/i.test(safeError);

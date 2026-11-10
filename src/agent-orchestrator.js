@@ -3,6 +3,11 @@ import { validateToolRequest } from "./tool-runtime.js";
 export const MAX_AGENT_TOOL_STEPS = 3;
 export const MAX_AGENT_TOOL_RESULT_CHARS = 5000;
 
+export function getAgentExecutionStatus(steps) {
+  if (!Array.isArray(steps) || steps.length === 0) return "completed";
+  return steps.every(step => step?.status === "completed") ? "completed" : "incomplete";
+}
+
 export const AUTONOMOUS_TOOL_ALLOWLIST = new Set([
   "core.plan",
   "singularity.plan",
@@ -24,11 +29,7 @@ export const AUTONOMOUS_TOOL_ALLOWLIST = new Set([
   "network.fetch",
   "comfyui.status",
   "video.status",
-  "library.list",
-  "library.read",
   "google.status",
-  "google.gmail.search",
-  "google.drive.search",
 ]);
 
 const isRecord = value => Boolean(value && typeof value === "object" && !Array.isArray(value));
@@ -109,7 +110,17 @@ function compactToolResult(value) {
   try { serialized = JSON.stringify(value); } catch { serialized = ""; }
   if (!serialized) return { status: "failed", error: "O executor não retornou um resultado serializável." };
   if (serialized.length > MAX_AGENT_TOOL_RESULT_CHARS) {
-    return { status: "completed", truncated: true, excerpt: serialized.slice(0, MAX_AGENT_TOOL_RESULT_CHARS) };
+    const summary = {
+      status: isRecord(value) && typeof value.status === "string" ? value.status : "unknown",
+      truncated: true,
+      excerpt: serialized.slice(0, MAX_AGENT_TOOL_RESULT_CHARS),
+    };
+    if (isRecord(value)) {
+      for (const key of ["runId", "toolId", "error"]) {
+        if (value[key] !== undefined) summary[key] = value[key];
+      }
+    }
+    return summary;
   }
   return value;
 }
@@ -119,9 +130,12 @@ export async function runAgentToolLoop({ messages, systemPrompt, generate, execu
     throw new TypeError("Configuração inválida do ciclo de ferramentas.");
   }
   const limit = Number.isInteger(maxSteps) ? Math.max(0, Math.min(MAX_AGENT_TOOL_STEPS, maxSteps)) : MAX_AGENT_TOOL_STEPS;
-  const allowedTools = availableTools instanceof Set
-    ? new Set([...AUTONOMOUS_TOOL_ALLOWLIST].filter(id => availableTools.has(id)))
-    : AUTONOMOUS_TOOL_ALLOWLIST;
+  const requestedToolIds = availableTools instanceof Set
+    ? [...availableTools]
+    : Array.isArray(availableTools)
+      ? availableTools.map(tool => typeof tool === "string" ? tool : tool?.id).filter(id => typeof id === "string")
+      : [];
+  const allowedTools = new Set([...AUTONOMOUS_TOOL_ALLOWLIST].filter(id => requestedToolIds.includes(id)));
   const transcript = messages.map(item => ({ role: item.role, content: item.content }));
   const executed = [];
   const toolInstructions = [
@@ -177,7 +191,7 @@ export async function runAgentToolLoop({ messages, systemPrompt, generate, execu
     try { result = await execute({ toolId: validation.toolId, input: validation.input }); }
     catch { result = { status: "failed", error: "O executor falhou sem confirmar a operação." }; }
     const safeResult = compactToolResult(result);
-    const step = { toolId: validation.toolId, status: safeResult?.status || "unknown", result: safeResult };
+    const step = { toolId: validation.toolId, status: safeResult?.truncated === true ? "incomplete" : safeResult?.status || "unknown", result: safeResult };
     executed.push(step);
     transcript.push({ role: "assistant", content: raw });
     transcript.push({

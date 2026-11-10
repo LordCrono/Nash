@@ -1,9 +1,17 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  parseAgentDecision, validateAgentToolDecision, runAgentToolLoop,
+  parseAgentDecision, validateAgentToolDecision, runAgentToolLoop, getAgentExecutionStatus,
   AUTONOMOUS_TOOL_ALLOWLIST, MAX_AGENT_TOOL_STEPS
 } from "../src/agent-orchestrator.js";
+
+test("agent execution is complete only when every tool step completed", () => {
+  assert.equal(getAgentExecutionStatus([]), "completed");
+  assert.equal(getAgentExecutionStatus([{ status: "completed" }]), "completed");
+  for (const status of ["failed", "pending", "blocked", "invalid", "unsupported", "unknown"]) {
+    assert.equal(getAgentExecutionStatus([{ status: "completed" }, { status }]), "incomplete");
+  }
+});
 
 test("parses strict final and tool decisions, including fenced JSON", () => {
   assert.deepEqual(parseAgentDecision('{"action":"final","answer":"Pronto"}'), { action: "final", answer: "Pronto" });
@@ -134,6 +142,29 @@ test("bounds large tool results before returning them to the model", async () =>
 });
 
 
+test("large tool results preserve failed and pending execution states", async () => {
+  for (const status of ["failed", "pending"]) {
+    let calls = 0;
+    const result = await runAgentToolLoop({
+      messages: [{ role: "user", content: "Execute a ferramenta." }],
+      systemPrompt: "system",
+      generate: async () => {
+        calls += 1;
+        if (calls === 1) return { answer: JSON.stringify({ action: "tool", toolId: "compute.inspect", input: {} }) };
+        return { answer: JSON.stringify({ action: "final", answer: "A operação não foi concluída." }) };
+      },
+      execute: async () => ({
+        status,
+        runId: "12345678-1234-1234-1234-123456789012",
+        output: "x".repeat(MAX_AGENT_TOOL_RESULT_CHARS + 1000),
+      }),
+    });
+    assert.equal(result.steps[0].status, status);
+    assert.equal(result.steps[0].result.status, status);
+    assert.equal(result.steps[0].result.truncated, true);
+  }
+});
+
 test("agent loop does not advertise or execute the sandbox when the runtime binding is absent", async () => {
   let executions = 0;
   const prompts = [];
@@ -157,4 +188,120 @@ test("agent loop does not advertise or execute the sandbox when the runtime bind
   assert.equal(executions, 0);
   assert.equal(result.steps[0].status, "blocked");
   assert.doesNotMatch(prompts[0], /code\.sandbox/);
+});
+
+
+test("large completed tool payloads are not treated as complete agent evidence after truncation", async () => {
+  let calls = 0;
+  const result = await runAgentToolLoop({
+    messages: [{ role: "user", content: "Analise o resultado completo." }],
+    systemPrompt: "system",
+    generate: async () => {
+      calls += 1;
+      if (calls === 1) return { answer: JSON.stringify({ action: "tool", toolId: "compute.inspect", input: {} }) };
+      return { answer: JSON.stringify({ action: "final", answer: "O resultado exige recuperação do conteúdo completo." }) };
+    },
+    execute: async () => ({
+      status: "completed",
+      runId: "12345678-1234-1234-1234-123456789012",
+      output: "x".repeat(MAX_AGENT_TOOL_RESULT_CHARS + 1000),
+    }),
+  });
+  assert.equal(result.steps[0].result.status, "completed");
+  assert.equal(result.steps[0].result.truncated, true);
+  assert.equal(result.steps[0].status, "incomplete");
+  assert.equal(getAgentExecutionStatus(result.steps), "incomplete");
+});
+
+
+test("agent availability accepts registry tool descriptors and fails closed for an empty list", async () => {
+  for (const availableTools of [
+    [{ id: "compute.inspect" }],
+    ["compute.inspect"],
+  ]) {
+    let executions = 0;
+    let generations = 0;
+    const prompts = [];
+    const result = await runAgentToolLoop({
+      messages: [{ role: "user", content: "Inspecione o executor." }],
+      systemPrompt: "NASH",
+      availableTools,
+      generate: async ({ systemPrompt }) => {
+        prompts.push(systemPrompt);
+        generations += 1;
+        return generations === 1
+          ? { answer: JSON.stringify({ action: "tool", toolId: "compute.inspect", input: {} }) }
+          : { answer: JSON.stringify({ action: "final", answer: "Executor verificado." }) };
+      },
+      execute: async () => {
+        executions += 1;
+        return { status: "completed" };
+      },
+    });
+    assert.equal(executions, 1);
+    assert.equal(result.steps[0].status, "completed");
+    assert.match(prompts[0], /compute\.inspect/);
+  }
+
+  for (const availableTools of [[], null, {}]) {
+    let blockedExecutions = 0;
+    const blocked = await runAgentToolLoop({
+      messages: [{ role: "user", content: "Inspecione o executor." }],
+      systemPrompt: "NASH",
+      availableTools,
+      generate: async () => ({ answer: JSON.stringify({ action: "tool", toolId: "compute.inspect", input: {} }) }),
+      execute: async () => {
+        blockedExecutions += 1;
+        return { status: "completed" };
+      },
+    });
+    assert.equal(blockedExecutions, 0);
+    assert.equal(blocked.steps[0].status, "blocked");
+    assert.equal(blocked.stopped, "step_limit");
+  }
+});
+
+
+test("agent receives only connected autonomous tools from the real registry", async () => {
+  const { buildToolRegistry } = await import("../src/tool-registry.js");
+  const env = {
+    AI: { run: async () => ({ response: "ok" }) },
+    NASH_MEMORY: { idFromName: () => "memory-id", get: () => ({ fetch: async () => new Response("{}") }) },
+  };
+  const registry = buildToolRegistry(env);
+  const availableTools = registry.tools.filter(tool =>
+    AUTONOMOUS_TOOL_ALLOWLIST.has(tool.id) &&
+    tool.dispatch === "connected" &&
+    tool.availability !== "blocked"
+  ).map(tool => ({ id: tool.id, name: tool.name, input: tool.input, availability: tool.availability }));
+
+  assert.ok(availableTools.some(tool => tool.id === "compute.inspect"));
+  assert.ok(availableTools.some(tool => tool.id === "mission.run"));
+  assert.ok(availableTools.some(tool => tool.id === "mission.resume"));
+  assert.ok(!availableTools.some(tool => tool.id === "image.generate"));
+  assert.ok(!availableTools.some(tool => tool.id === "library.delete"));
+
+  let executions = 0;
+  const result = await runAgentToolLoop({
+    messages: [{ role: "user", content: "Execute uma missão de diagnóstico." }],
+    systemPrompt: "NASH",
+    availableTools,
+    generate: async ({ messages }) => {
+      const toolResult = messages.some(item => item.content.includes("mission.run"));
+      return toolResult
+        ? { answer: JSON.stringify({ action: "final", answer: "Missão executada." }) }
+        : { answer: JSON.stringify({ action: "tool", toolId: "mission.run", input: {
+            steps: [{ toolId: "compute.inspect", input: {} }],
+          } }) };
+    },
+    execute: async request => {
+      executions += 1;
+      assert.equal(request.toolId, "mission.run");
+      return { status: "completed", output: { completed: true, runId: "mission-test-1" } };
+    },
+  });
+
+  assert.equal(executions, 1);
+  assert.equal(result.steps[0].toolId, "mission.run");
+  assert.equal(result.steps[0].status, "completed");
 });
