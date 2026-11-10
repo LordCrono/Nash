@@ -1,7 +1,7 @@
 import {
-  STREET_SESSION_BEST_KEY, STREET_SESSION_SAVE_KEY, createGameState, jumpPlayer,
+  STREET_SESSION_BEST_KEY, STREET_SESSION_SAVE_KEY, createGameState, isGamepadJumpPressed, jumpPlayer,
   parseGameSave, serializeGameSave, stepGame,
-} from "./street-session-engine.js?v=nash-games-2";
+} from "./street-session-engine.js?v=nash-games-3";
 
 document.addEventListener("DOMContentLoaded", () => {
   const section = document.getElementById("games-section"), canvas = document.getElementById("skate-game");
@@ -13,7 +13,7 @@ document.addEventListener("DOMContentLoaded", () => {
   const bestElement = document.getElementById("game-best"), statusElement = document.getElementById("game-save-status");
   if (!context || !startButton || !pauseButton || !saveButton || !resumeButton || !jumpButton || !scoreElement || !bestElement || !statusElement) return;
   const width = canvas.width, height = canvas.height, floor = 292;
-  let best = readBest(), state = createGameState({ best, floor }), savedAvailable = false, raf = 0, last = 0;
+  let best = readBest(), state = createGameState({ best, floor }), savedAvailable = false, raf = 0, last = 0, gamepadJumpHeld = false;
   function readBest() { try { const value = Number(localStorage.getItem(STREET_SESSION_BEST_KEY)); return Number.isFinite(value) ? Math.max(0, Math.floor(value)) : 0; } catch { return 0; } }
   function readSave() {
     try { const raw = localStorage.getItem(STREET_SESSION_SAVE_KEY); if (!raw) return null; const saved = parseGameSave(raw, { best }); if (!saved) localStorage.removeItem(STREET_SESSION_SAVE_KEY); return saved; }
@@ -58,6 +58,7 @@ document.addEventListener("DOMContentLoaded", () => {
   }
   function tick(now) {
     if (!state.running || state.paused) return;
+    pollGamepadJump();
     const delta = Math.min(2, (now - last) / 16.67 || 1); last = now; state = stepGame(state, delta, Math.random, { floor, width });
     if (state.gameOver) { endSession(); return; } draw(); raf = requestAnimationFrame(tick);
   }
@@ -86,6 +87,19 @@ document.addEventListener("DOMContentLoaded", () => {
     last = performance.now(); setStatus("Sessão restaurada. O checkpoint original continua protegido até você salvar outro ou iniciar uma nova sessão."); draw(); raf = requestAnimationFrame(tick);
   }
   function jump() { const next = jumpPlayer(state); if (next !== state) { state = next; draw(); } }
+  function pollGamepadJump() {
+    let pressed = false;
+    try {
+      const pads = typeof navigator.getGamepads === "function" ? navigator.getGamepads() : [];
+      for (const pad of pads || []) {
+        if (isGamepadJumpPressed(pad)) { pressed = true; break; }
+      }
+    } catch { pressed = false; }
+    if (pressed && !gamepadJumpHeld) jump();
+    gamepadJumpHeld = pressed;
+  }
+  window.addEventListener("gamepadconnected", () => setStatus("Controle padrão conectado. A/Cross ou ↑ para pular."));
+  window.addEventListener("gamepaddisconnected", () => { gamepadJumpHeld = false; });
   startButton.addEventListener("click", beginSession); pauseButton.addEventListener("click", togglePause);
   saveButton.addEventListener("click", saveSession); resumeButton.addEventListener("click", resumeSession);
   jumpButton.addEventListener("pointerdown", event => { event.preventDefault(); jump(); });
