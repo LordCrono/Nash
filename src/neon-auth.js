@@ -102,9 +102,9 @@ export function isLoginRateLimiterConfigured(env) {
 }
 
 export function isNeonAuthConfigured(env) {
-  return isNeonAuthEndpointConfigured() &&
-    isMemoryBindingConfigured(env) &&
-    isLoginRateLimiterConfigured(env);
+  // Authentication depends on the fixed Neon endpoint and rate limiter.
+  // Durable Object memory is a separate subsystem and is reported independently.
+  return isNeonAuthEndpointConfigured() && isLoginRateLimiterConfigured(env);
 }
 
 const AUTH_ROUTES = new Map([
