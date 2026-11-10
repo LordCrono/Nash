@@ -257,7 +257,7 @@ function configuredEvolutionProviders(env) {
     if (provider === "openrouter") return true;
     if (provider === "groq") return env.NASH_ALLOW_GROQ_FALLBACK === "true";
     if (provider === "gemini") return env.NASH_ALLOW_GEMINI_FALLBACK === "true";
-    return env.NASH_ALLOW_PAID_FALLBACK === "true";
+    return env.NASH_ALLOW_PAID_FALLBACK === "true" && env.NASH_ALLOW_PAID_EVOLUTION === "true";
   });
 }
 
