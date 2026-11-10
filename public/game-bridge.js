@@ -9,7 +9,7 @@ const globalStatus = document.getElementById("bridge-global-status");
 const runtimeStatus = document.getElementById("bridge-runtime-status");
 
 function openBoosteroid() {
-  if (!connectButton || !runtime || !frame || !runtimeStatus) return;
+  if (!connectButton || !runtime || !frameContainer || !runtimeStatus) return;
   const providerUrl = new URL(BOOSTEROID_URL);
   if (providerUrl.protocol !== "https:" || providerUrl.hostname !== "cloud.boosteroid.com") {
     if (globalStatus) globalStatus.textContent = "O endereço do provedor não passou pela validação de segurança.";
