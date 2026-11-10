@@ -49,7 +49,8 @@ test("multi-game packs list their titles and distinguish external packs from NAS
 test("GeneralsX Web is loaded only after user interaction and from the verified origin", () => {
   assert.match(html, /id="catalog-game-frame"/);
   assert.match(html, /src="about:blank"/);
-  assert.match(html, /allow="fullscreen; gamepad; pointer-lock; autoplay; encrypted-media"/);
+  assert.match(html, /sandbox="allow-scripts allow-same-origin allow-forms allow-pointer-lock allow-downloads allow-presentation"/);
+  assert.match(html, /allow="fullscreen; gamepad; pointer-lock; autoplay; encrypted-media; webgpu"/);
   assert.match(script, /new URL\("https:\/\/generals\.wasm\.ltd\/"\)/);
   assert.match(script, /trustedUrl\.hostname !== "generals\.wasm\.ltd"/);
   assert.match(script, /button\.addEventListener\("click"/);
@@ -62,6 +63,7 @@ test("the catalog CSP allows only GeneralsX Web as a framed third-party runtime 
   assert.match(worker, /frame-src 'self' https:\/\/generals\.wasm\.ltd/);
   assert.match(worker, /gamepad=\(self "https:\/\/generals\.wasm\.ltd"\)/);
   assert.match(worker, /fullscreen=\(self "https:\/\/generals\.wasm\.ltd"\)/);
+  assert.ok(worker.includes('webgpu=(self "https://generals.wasm.ltd")'));
   assert.match(worker, /frame-ancestors 'none'/);
   assert.doesNotMatch(worker, /frame-src[^;]*boosteroid|frame-src[^;]*xbox\.com/);
 });
