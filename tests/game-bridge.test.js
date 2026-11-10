@@ -18,7 +18,8 @@ test("Game Bridge is a guest route and does not load private NASH modules or API
 
 test("Boosteroid is loaded only after an explicit user click", () => {
   assert.match(html, /id="boosteroid-frame"/);
-  assert.match(html, /src="about:blank"/);
+  assert.doesNotMatch(html, /<iframe/i, "the third-party frame must not load before user action");
+  assert.match(script, /document\.createElement\("iframe"\)/);
   assert.match(html, /id="bridge-gta-connect"/);
   assert.match(script, /connectButton\?\.addEventListener\("click", openBoosteroid\)/);
   assert.match(script, /frame\.src = providerUrl\.href/);
@@ -27,9 +28,9 @@ test("Boosteroid is loaded only after an explicit user click", () => {
 });
 
 test("Boosteroid frame receives only the permissions needed for browser streaming", () => {
-  assert.match(html, /sandbox="allow-forms allow-scripts allow-same-origin allow-popups/);
-  assert.match(html, /allow="autoplay; fullscreen; gamepad; pointer-lock; encrypted-media"/);
-  assert.match(html, /referrerpolicy="no-referrer"/);
+  assert.match(script, /setAttribute\("sandbox", "allow-forms allow-scripts allow-same-origin allow-popups/);
+  assert.match(script, /setAttribute\("allow", "autoplay; fullscreen; gamepad; pointer-lock; encrypted-media"/);
+  assert.match(script, /setAttribute\("referrerpolicy", "no-referrer"\)/);
   assert.match(worker, /url\.pathname === "\/game-bridge\.html"/);
   assert.match(worker, /frame-src https:\/\/cloud\.boosteroid\.com/);
   assert.match(worker, /gamepad=\(self "https:\/\/cloud\.boosteroid\.com"\)/);
@@ -46,7 +47,8 @@ test("Skate 3 uses a top-level Xbox Cloud link instead of a blocked iframe", () 
 test("the NASH bridge can explicitly stop the embedded provider frame", () => {
   assert.match(html, /id="bridge-close"/);
   assert.match(script, /function closeBoosteroid\(\)/);
-  assert.match(script, /frame\.src = "about:blank"/);
+  assert.match(script, /frame\?\.remove\(\)/);
+  assert.match(script, /frameContainer\?\.replaceChildren\(\)/);
   assert.match(script, /pagehide/);
 });
 
