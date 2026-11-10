@@ -19,6 +19,7 @@ Criar uma entrada única no NASH para jogos licenciados executados por streaming
 - O Boosteroid informa suporte a navegador e servidores no Brasil: https://boosteroid.com/blog/2025/01/31/boosteroid-launches-innovative-game-streaming-servers-in-brazil/
 - Teste no Preview real do NASH, commit `565f0d1`: a página e o botão funcionaram; o iframe foi criado e carregou o domínio do Boosteroid, mas o conteúdo retornou `ERR_TOO_MANY_REDIRECTS`. Não houve mensagem de CSP, frame-ancestors ou CORS. A hipótese mais provável é conflito de cookies/sessão em contexto incorporado, mas a causa interna do provedor não foi confirmada.
 - Teste direto: `https://cloud.boosteroid.com/auth/start` abriu a tela de login quando visitado como página própria do navegador.
+- Preview atualizado do NASH, commit `0bcba5b`: o link abriu a tela “Ready to play?” do Boosteroid em nova aba; a página do NASH permaneceu aberta.
 - Decisão: abrir o fluxo de autenticação do Boosteroid em uma nova aba. Não fazer proxy de autenticação, não copiar cookies e não contornar o mecanismo de sessão.
 
 ## Implementação atual
