@@ -18,7 +18,8 @@ Oferecer uma entrada única no NASH para jogos licenciados executados por stream
 - O catálogo independente Cloudbase lista GTA V no Boosteroid e informa suporte a cópias de PC das lojas Steam, Epic Games, Rockstar e Microsoft Store: https://cloudbase.gg/g/grand-theft-auto-v/
 - A pesquisa de catálogo Cloudplay atualizada em setembro de 2026 também lista GTA V no Boosteroid e explica que o usuário precisa possuir a cópia de PC: https://cloudplay.now/guides/gta-5-geforce-now
 - O Boosteroid informa que o serviço funciona em navegador e possui servidores locais no Brasil: https://boosteroid.com/blog/2025/01/31/boosteroid-launches-innovative-game-streaming-servers-in-brazil/
-- Teste de navegador: a tela de login/início do cliente web em https://cloud.boosteroid.com/ apareceu dentro de um iframe. Isso confirma apenas que a tela inicial aceita incorporação; ainda não comprova autenticação dentro do NASH, lançamento do GTA V, controles, áudio, vídeo ou saves.
+- Teste de navegador isolado: a tela de login/início do cliente web em https://cloud.boosteroid.com/ apareceu dentro de um iframe hospedado em uma página de teste externa. Isso confirma apenas que o provedor não bloqueou aquele carregamento; ainda não comprova a incorporação na origem real do NASH, autenticação, lançamento do GTA V, controles, áudio, vídeo ou saves.
+- Uma segunda tentativa com atributos sandbox não pôde ser inspecionada de forma conclusiva pelo ambiente de automação. O comportamento com sandbox será validado no Preview do NASH.
 - Decisão: carregar o cliente Boosteroid sob demanda, somente depois do clique do usuário, dentro de um iframe restrito ao domínio https://cloud.boosteroid.com/. Manter a abertura externa como fallback.
 
 ## Implementação nesta fase
