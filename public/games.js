@@ -1,7 +1,7 @@
 import {
   STREET_SESSION_BEST_KEY, STREET_SESSION_SAVE_KEY, createGameState, isGamepadJumpPressed, jumpPlayer,
   parseGameSave, serializeGameSave, stepGame,
-} from "./street-session-engine.js?v=nash-games-3";
+} from "./street-session-engine.js?v=nash-games-4";
 
 document.addEventListener("DOMContentLoaded", () => {
   const section = document.getElementById("games-section"), canvas = document.getElementById("skate-game");
@@ -10,8 +10,9 @@ document.addEventListener("DOMContentLoaded", () => {
   const startButton = document.getElementById("game-start"), pauseButton = document.getElementById("game-pause");
   const saveButton = document.getElementById("game-save"), resumeButton = document.getElementById("game-resume");
   const jumpButton = document.getElementById("game-jump"), scoreElement = document.getElementById("game-score");
+  const fullscreenButton = document.getElementById("game-fullscreen");
   const bestElement = document.getElementById("game-best"), statusElement = document.getElementById("game-save-status");
-  if (!context || !startButton || !pauseButton || !saveButton || !resumeButton || !jumpButton || !scoreElement || !bestElement || !statusElement) return;
+  if (!context || !startButton || !pauseButton || !saveButton || !resumeButton || !jumpButton || !fullscreenButton || !scoreElement || !bestElement || !statusElement) return;
   const width = canvas.width, height = canvas.height, floor = 292;
   let best = readBest(), state = createGameState({ best, floor }), savedAvailable = false, raf = 0, last = 0, gamepadJumpHeld = false;
   function readBest() { try { const value = Number(localStorage.getItem(STREET_SESSION_BEST_KEY)); return Number.isFinite(value) ? Math.max(0, Math.floor(value)) : 0; } catch { return 0; } }
@@ -20,6 +21,45 @@ document.addEventListener("DOMContentLoaded", () => {
     catch { return null; }
   }
   function setStatus(message) { statusElement.textContent = message; }
+  function isFullscreenActive() {
+    return document.fullscreenElement === section || Boolean(section.classList?.contains?.("is-expanded"));
+  }
+  function updateFullscreenButton() {
+    const active = isFullscreenActive();
+    fullscreenButton.textContent = active ? "Sair da tela cheia" : "Tela cheia";
+    fullscreenButton.setAttribute?.("aria-pressed", String(active));
+  }
+  function enterExpandedMode() {
+    section.classList?.add?.("is-expanded");
+    document.body?.classList?.add?.("game-immersive-open");
+    setStatus("Tela cheia nativa indisponível ou bloqueada; modo imersivo local ativado.");
+    updateFullscreenButton();
+  }
+  function leaveExpandedMode() {
+    section.classList?.remove?.("is-expanded");
+    document.body?.classList?.remove?.("game-immersive-open");
+    updateFullscreenButton();
+  }
+  async function toggleFullscreen() {
+    if (document.fullscreenElement === section) {
+      try { await document.exitFullscreen?.(); }
+      catch { setStatus("O navegador não permitiu sair da tela cheia."); }
+      updateFullscreenButton();
+      return;
+    }
+    if (section.classList?.contains?.("is-expanded")) {
+      leaveExpandedMode();
+      return;
+    }
+    if (typeof section.requestFullscreen === "function") {
+      try {
+        await section.requestFullscreen({ navigationUI: "hide" });
+        updateFullscreenButton();
+        return;
+      } catch { /* Mobile Safari and restricted contexts use the local immersive fallback. */ }
+    }
+    enterExpandedMode();
+  }
   function updateControls() {
     scoreElement.textContent = String(Math.floor(state.score)); bestElement.textContent = String(best);
     pauseButton.disabled = !state.running; pauseButton.textContent = state.paused ? "Continuar" : "Pausar";
@@ -98,12 +138,20 @@ document.addEventListener("DOMContentLoaded", () => {
     if (pressed && !gamepadJumpHeld) jump();
     gamepadJumpHeld = pressed;
   }
-  window.addEventListener("gamepadconnected", () => setStatus("Controle padrão conectado. A/Cross ou ↑ para pular."));
-  window.addEventListener("gamepaddisconnected", () => { gamepadJumpHeld = false; });
+  globalThis.addEventListener?.("gamepadconnected", () => setStatus("Controle padrão conectado. A/Cross ou ↑ para pular."));
+  globalThis.addEventListener?.("gamepaddisconnected", () => { gamepadJumpHeld = false; });
   startButton.addEventListener("click", beginSession); pauseButton.addEventListener("click", togglePause);
   saveButton.addEventListener("click", saveSession); resumeButton.addEventListener("click", resumeSession);
   jumpButton.addEventListener("pointerdown", event => { event.preventDefault(); jump(); });
   canvas.addEventListener("pointerdown", event => { event.preventDefault(); jump(); });
+  fullscreenButton.addEventListener("click", toggleFullscreen);
+  document.addEventListener("fullscreenchange", updateFullscreenButton);
+  document.addEventListener("keydown", event => {
+    if (event.key === "Escape" && section.classList?.contains?.("is-expanded")) {
+      event.preventDefault();
+      leaveExpandedMode();
+    }
+  });
   document.addEventListener("keydown", event => {
     const target = document.activeElement;
     const interactive = target && (target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT", "BUTTON", "A"].includes(target.tagName));
@@ -117,5 +165,7 @@ document.addEventListener("DOMContentLoaded", () => {
     best = saved.best;
     try { localStorage.setItem(STREET_SESSION_BEST_KEY, String(best)); } catch { /* storage may be disabled */ }
   }
-  setStatus(saved ? "Há uma sessão salva neste aparelho. Toque em Continuar." : "Recorde e sessão são salvos somente neste aparelho; não há sincronização na nuvem."); draw();
+  setStatus(saved ? "Há uma sessão salva neste aparelho. Toque em Continuar." : "Recorde e sessão são salvos somente neste aparelho; não há sincronização na nuvem.");
+  updateFullscreenButton();
+  draw();
 });
