@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#09090f">
+  <meta name="robots" content="noindex,nofollow">
+  <meta name="description" content="NASH Game Lab — catálogo de jogos de navegador, homebrew e streaming.">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" href="/icons/nash.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/game-catalog.css?v=nash-game-catalog-1">
+  <title>NASH GAME LAB — Catálogo</title>
+</head>
+<body>
+  <main class="app game-catalog-app">
+    <header class="topbar">
+      <div class="brand" aria-label="NASH">NASH<span>.</span></div>
+      <nav class="game-bridge-nav" aria-label="Navegação do Game Lab">
+        <a href="/">← NASH</a>
+        <a href="/arcade.html">Street Session</a>
+        <a href="/game-bridge.html">Cloud Bridge</a>
+      </nav>
+    </header>
+
+    <section class="game-catalog-hero" aria-labelledby="catalog-title">
+      <p class="eyebrow">NASH GAME LAB · BIBLIOTECA DE JOGOS</p>
+      <h1 id="catalog-title">Escolha. Abra. <span>Jogue.</span></h1>
+      <p>Um catálogo único para jogos originais, coleções independentes e streaming autorizado. Os jogos compatíveis abrem dentro do NASH, direto no navegador.</p>
+      <div class="game-catalog-stats" aria-label="Resumo do catálogo">
+        <span><strong id="game-catalog-count">9</strong> jogos listados</span>
+        <span><strong>7</strong> no Browser Starter Pack</span>
+        <span><strong>2</strong> opções de cloud gaming</span>
+      </div>
+    </section>
+
+    <section class="game-pack-section" aria-labelledby="packs-title">
+      <div class="game-catalog-section-heading">
+        <div>
+          <p class="eyebrow">COLEÇÕES</p>
+          <h2 id="packs-title">Escolha um pack</h2>
+        </div>
+      </div>
+      <div class="game-pack-grid">
+        <button class="game-pack-button is-active" type="button" data-pack-filter="all">
+          <span class="game-pack-icon">🎮</span>
+          <strong>Catálogo completo</strong>
+          <small>Todos os jogos disponíveis</small>
+        </button>
+        <button class="game-pack-button" type="button" data-pack-filter="browser">
+          <span class="game-pack-icon">🕹️</span>
+          <strong>Browser Starter Pack</strong>
+          <small>7 jogos · abrem no navegador</small>
+        </button>
+        <a class="game-pack-button game-pack-link" href="https://fredygames.com/pt-br/platforms/browser/" target="_blank" rel="noopener noreferrer">
+          <span class="game-pack-icon">👾</span>
+          <strong>Retro Homebrew</strong>
+          <small>85 jogos de navegador com licenças livres</small>
+          <span class="game-pack-link-label">Abrir catálogo parceiro ↗</span>
+        </a>
+        <button class="game-pack-button" type="button" data-pack-filter="streaming">
+          <span class="game-pack-icon">☁️</span>
+          <strong>Cloud Streaming</strong>
+          <small>2 jogos · exige conta e licença</small>
+        </button>
+      </div>
+      <p class="game-catalog-source-note">Os jogos do pack OpenGames são criados por seus autores e publicados sob licença MIT. O pack Retro Homebrew abre um catálogo externo que verifica as permissões de cada título; o NASH não copia ROMs comerciais.</p>
+    </section>
+
+    <section class="game-catalog-browser" aria-labelledby="library-title">
+      <div class="game-catalog-section-heading">
+        <div>
+          <p class="eyebrow">BIBLIOTECA</p>
+          <h2 id="library-title">Todos os jogos</h2>
+        </div>
+        <button id="game-catalog-clear" class="game-catalog-clear" type="button">Limpar filtros</button>
+      </div>
+      <form id="game-catalog-filters" class="game-catalog-filters">
+        <label class="game-catalog-search-label" for="game-catalog-search">Buscar jogo</label>
+        <input id="game-catalog-search" type="search" placeholder="Ex.: Snake, skate, puzzle..." autocomplete="off">
+        <label class="game-catalog-genre-label" for="game-catalog-genre">Gênero</label>
+        <select id="game-catalog-genre">
+          <option value="">Todos os gêneros</option>
+          <option value="Ação">Ação</option>
+          <option value="Arcade">Arcade</option>
+          <option value="Esportes">Esportes</option>
+          <option value="Mundo aberto">Mundo aberto</option>
+          <option value="Puzzle">Puzzle</option>
+          <option value="Skate">Skate</option>
+        </select>
+      </form>
+      <p id="game-catalog-status" class="game-catalog-status" role="status" aria-live="polite">Carregando catálogo...</p>
+      <div id="game-catalog-grid" class="game-catalog-grid"></div>
+      <p id="game-catalog-empty" class="game-catalog-empty" hidden>Nenhum jogo encontrado com esses filtros.</p>
+    </section>
+
+    <section id="game-player" class="game-player" aria-labelledby="game-player-title" hidden>
+      <div class="game-player-heading">
+        <div>
+          <p class="eyebrow">NASH GAME LAB · PLAYER</p>
+          <h2 id="game-player-title">Jogo</h2>
+          <p id="game-player-description">O jogo é carregado somente depois do seu clique.</p>
+        </div>
+        <button id="game-player-close" class="game-player-close" type="button">Fechar jogo</button>
+      </div>
+      <div class="game-player-frame-wrap">
+        <iframe
+          id="game-player-frame"
+          src="about:blank"
+          title="Jogo de navegador"
+          sandbox="allow-scripts allow-same-origin allow-forms allow-pointer-lock"
+          allow="autoplay; fullscreen; gamepad; pointer-lock"
+          allowfullscreen
+          referrerpolicy="no-referrer">
+        </iframe>
+      </div>
+      <div class="game-player-footer">
+        <p id="game-player-status" role="status" aria-live="polite">Aguardando o jogo carregar.</p>
+        <a id="game-player-source" href="https://opengames-dev.github.io/" target="_blank" rel="noopener noreferrer">Abrir fonte original ↗</a>
+      </div>
+      <p class="game-catalog-source-note">O jogo é servido pelo projeto original. O NASH não recebe senhas nem controla os dados internos do jogo. Progresso e recordes dependem do próprio jogo e do armazenamento do navegador.</p>
+    </section>
+
+    <footer class="game-catalog-footer">
+      <p>Licenças e origem são exibidas em cada cartão. Jogos comerciais permanecem nos serviços oficiais; jogos livres só entram no catálogo após verificação de licença e atribuição.</p>
+      <p><a href="https://opengames-dev.github.io/source.html" target="_blank" rel="noopener noreferrer">OpenGames · MIT ↗</a> · <a href="https://fredygames.com/pt-br/" target="_blank" rel="noopener noreferrer">FredyGames · jogos com permissão ↗</a></p>
+    </footer>
+  </main>
+  <script type="module" src="/game-catalog.js?v=nash-game-catalog-1"></script>
+</body>
+</html>
