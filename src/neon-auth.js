@@ -82,6 +82,8 @@ export function isNeonAuthEndpointConfigured() {
   try {
     const endpoint = new URL(NEON_AUTH_BASE_URL);
     return endpoint.protocol === "https:" &&
+      endpoint.username === "" && endpoint.password === "" &&
+      endpoint.pathname === "/neondb/auth" &&
       endpoint.hostname.endsWith(".neonauth.c-9.us-east-2.aws.neon.tech") &&
       NASH_OWNER_EMAIL.includes("@") &&
       /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(NASH_OWNER_AUTH_USER_ID);
