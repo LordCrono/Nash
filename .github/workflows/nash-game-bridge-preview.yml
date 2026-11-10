@@ -72,6 +72,12 @@ jobs:
             throw new Error("Game Bridge provider launch links are incomplete.");
           }
           if (html.includes("<iframe")) throw new Error("Game Bridge must not embed provider pages that failed browser validation.");
+          if (!html.includes("Chrome atualizado, WebRTC") || !html.includes("2 GB de RAM")) {
+            throw new Error("Android browser prerequisites are missing.");
+          }
+          if (!html.includes("14 Mbps") || !html.includes("24 Mbps recomendado")) {
+            throw new Error("Cloud streaming bandwidth guidance is missing.");
+          }
           if (html.includes("App.js") || html.includes("/api/")) {
             throw new Error("Guest Game Bridge must not load private NASH modules or APIs.");
           }
