@@ -35,13 +35,15 @@
         <button id="game-save" type="button" disabled>Salvar sessão</button>
         <button id="game-resume" type="button" disabled>Continuar</button>
         <button id="game-jump" type="button">PULAR ↑</button>
+        <button id="game-fullscreen" type="button" aria-pressed="false">Tela cheia</button>
       </div>
-      <p>PC: Espaço ou seta para cima. Celular: toque em PULAR ou na tela. Use “Salvar sessão” para continuar depois neste aparelho.</p>
+      <p>PC: Espaço ou seta para cima. Controle: botão A ou direcional ↑. Celular: toque em PULAR ou na tela. Use Tela cheia para ampliar o jogo.</p>
+      <p>Use “Salvar sessão” para continuar depois neste aparelho.</p>
       <p id="game-save-status" class="game-save-status" role="status" aria-live="polite">Recorde e sessão são salvos somente neste aparelho; não há sincronização na nuvem.</p>
       <p class="evolver-description">Este modo visitante contém apenas o jogo original. Conversas, memória, autenticação e ferramentas do NASH continuam protegidas.</p>
     </section>
   </main>
-  <script type="module" src="/games.js?v=nash-games-2"></script>
+  <script type="module" src="/games.js?v=nash-games-3"></script>
   <script>
     if ("serviceWorker" in navigator) {
       window.addEventListener("load", () => navigator.serviceWorker.register("/sw.js").catch(() => {}));
