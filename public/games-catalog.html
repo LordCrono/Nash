@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#09090f">
+  <meta name="robots" content="noindex,nofollow">
+  <meta name="description" content="NASH Game Catalog — jogos de navegador, projetos independentes e packs de jogos.">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" href="/icons/nash.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/games-catalog.css?v=nash-catalog-1">
+  <title>NASH GAME CATALOG</title>
+</head>
+<body>
+  <main class="app game-catalog-app">
+    <header class="topbar">
+      <div class="brand" aria-label="NASH">NASH<span>.</span></div>
+      <nav class="game-catalog-nav" aria-label="Navegação do catálogo">
+        <a href="/">← NASH</a>
+        <a href="/game-bridge.html">Game Bridge</a>
+        <a href="/arcade.html">Street Session</a>
+      </nav>
+    </header>
+
+    <section class="game-catalog-hero" aria-labelledby="catalog-title">
+      <p class="eyebrow">NASH GAME LAB · BIBLIOTECA</p>
+      <h1 id="catalog-title">GAME <span>CATALOG</span></h1>
+      <p class="description">Jogos independentes, experiências de navegador e coleções multi-jogos em uma biblioteca só. Cada ficha informa como jogar, de onde vem o jogo e o que é necessário para executá-lo.</p>
+      <div class="game-catalog-stats" aria-label="Resumo do catálogo">
+        <div><strong id="catalog-game-count">0</strong><span>jogos</span></div>
+        <div><strong id="catalog-pack-count">0</strong><span>packs</span></div>
+        <div><strong>0</strong><span>arquivos protegidos distribuídos</span></div>
+      </div>
+    </section>
+
+    <section class="game-catalog-controls" aria-label="Busca e filtros do catálogo">
+      <label class="game-catalog-search-label" for="catalog-search">Buscar no catálogo</label>
+      <input id="catalog-search" class="game-catalog-search" type="search" placeholder="Nome, gênero, estúdio ou pack..." autocomplete="off">
+      <div class="game-catalog-filters" role="group" aria-label="Filtrar catálogo">
+        <button type="button" data-catalog-filter="all" aria-pressed="true">Tudo</button>
+        <button type="button" data-catalog-filter="playable" aria-pressed="false">Jogáveis</button>
+        <button type="button" data-catalog-filter="packs" aria-pressed="false">Packs</button>
+        <button type="button" data-catalog-filter="cloud" aria-pressed="false">Cloud</button>
+        <button type="button" data-catalog-filter="experimental" aria-pressed="false">Em teste</button>
+      </div>
+    </section>
+
+    <p id="catalog-status" class="game-catalog-status" role="status" aria-live="polite">Carregando catálogo...</p>
+
+    <section id="catalog-games-section" class="game-catalog-section" aria-labelledby="catalog-games-title">
+      <div class="game-catalog-section-heading">
+        <div>
+          <p class="eyebrow">TÍTULOS INDIVIDUAIS</p>
+          <h2 id="catalog-games-title">Jogos</h2>
+        </div>
+        <span id="catalog-visible-games" class="game-catalog-count">0 títulos</span>
+      </div>
+      <div id="catalog-game-grid" class="game-catalog-grid"></div>
+    </section>
+
+    <section id="catalog-packs-section" class="game-catalog-section" aria-labelledby="catalog-packs-title">
+      <div class="game-catalog-section-heading">
+        <div>
+          <p class="eyebrow">COLEÇÕES E BUNDLES</p>
+          <h2 id="catalog-packs-title">Packs de jogos</h2>
+        </div>
+        <span id="catalog-visible-packs" class="game-catalog-count">0 packs</span>
+      </div>
+      <div id="catalog-pack-grid" class="game-catalog-grid game-catalog-pack-grid"></div>
+    </section>
+
+    <section id="catalog-player" class="game-catalog-player" aria-labelledby="catalog-player-title" hidden>
+      <div class="game-catalog-player-heading">
+        <div>
+          <p class="eyebrow">RUNTIME WEB EXTERNO · ISOLADO</p>
+          <h2 id="catalog-player-title">Jogo no navegador do NASH</h2>
+        </div>
+        <button id="catalog-player-close" class="game-catalog-close" type="button">Fechar jogo</button>
+      </div>
+      <p id="catalog-player-status" class="game-catalog-status" role="status" aria-live="polite">O jogo está carregando em um quadro isolado.</p>
+      <div class="game-catalog-frame-wrap">
+        <iframe
+          id="catalog-game-frame"
+          src="about:blank"
+          title="GeneralsX Web — jogo independente em WebAssembly"
+          allow="fullscreen; gamepad; pointer-lock; autoplay; encrypted-media"
+          allowfullscreen
+          referrerpolicy="no-referrer"
+          loading="lazy"></iframe>
+      </div>
+      <p class="game-catalog-disclaimer">O NASH não recebe nem distribui os arquivos originais do jogo. Use somente uma cópia legítima que você possua, quando o runtime solicitar. Esta versão comunitária é experimental; áudio, multiplayer e salvamento podem estar incompletos.</p>
+    </section>
+
+    <footer class="game-catalog-footer">
+      <p>O catálogo separa jogos executáveis, demos experimentais, packs externos e serviços de cloud gaming. Uma ficha não significa que o NASH possui a licença ou que o jogo já foi validado por completo.</p>
+    </footer>
+  </main>
+  <script type="module" src="/games-catalog.js?v=nash-catalog-1"></script>
+</body>
+</html>
