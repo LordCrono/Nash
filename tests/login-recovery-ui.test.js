@@ -22,6 +22,9 @@ test("NASH UI sends and verifies OTP through the Neon Auth client", () => {
   assert.match(authClient, /\/api\/auth\/sign-in\/email-otp/);
   assert.match(authClient, /\/api\/auth\/token/);
   assert.match(authClient, /headers\.set\("authorization", "Bearer " \+ token\)/);
+  const authScript = loginPage.indexOf('src="./neon-auth.js');
+  const appScript = loginPage.indexOf('src="./App.js');
+  assert.ok(authScript >= 0 && appScript > authScript, "Neon Auth client must load before the application");
 });
 
 test("legacy password recovery is not presented as an active login UI", () => {
