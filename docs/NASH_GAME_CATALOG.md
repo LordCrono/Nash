@@ -26,7 +26,7 @@ Manter um catálogo único de jogos individuais, projetos de desenvolvedores ind
 - Port comunitário em WebAssembly, baseado no projeto GeneralsX.
 - Página do runtime: https://generals.wasm.ltd/
 - Código do port: https://github.com/meerzulee/GeneralsXWeb
-- A página de runtime foi testada dentro de um iframe no navegador e a tela inicial apareceu sem bloqueio de frame.
+- A página de runtime foi testada dentro de um iframe no navegador e a tela inicial apareceu sem bloqueio de frame. Uma segunda prova repetiu o teste com sandbox e permissões de WebGPU/gamepad; a tela inicial continuou carregando.
 - **Limite da validação:** somente a tela inicial e os controles da página foram observados. Uma partida completa, carregamento de arquivos do jogo, áudio, controles e saves ainda não foram validados.
 - O projeto informa que exige os arquivos originais de uma cópia legítima do jogo; os arquivos protegidos não são incluídos nem distribuídos.
 - O port é experimental. A documentação do projeto relata limitações em áudio, multiplayer e salvamentos.
