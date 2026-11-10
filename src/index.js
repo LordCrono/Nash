@@ -530,7 +530,9 @@ function legacyConfigured(env) {
   return typeof env.NASH_SESSION_SECRET === "string" && env.NASH_SESSION_SECRET.length >= 32;
 }
 function configured(env) {
-  return legacyConfigured(env) || isNeonAuthConfigured(env);
+  // A legacy session secret is not usable without the same per-IP rate limiter.
+  return isLoginRateLimiterConfigured(env) &&
+    (legacyConfigured(env) || isNeonAuthConfigured(env));
 }
 async function hashRecoveryCode(code, secret) {
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(code + ":" + secret));
