@@ -19,15 +19,39 @@ const testMemoryBinding = {
 };
 const testEnv = { NASH_MEMORY: testMemoryBinding, LOGIN_RATE_LIMITER: { limit: async () => ({ success: true }) } };
 
-test("Neon Auth readiness requires the fixed HTTPS endpoint, memory and a callable rate limiter", () => {
+test("Neon Auth readiness requires its fixed HTTPS endpoint and rate limiter, independently of memory", () => {
   assert.equal(isNeonAuthEndpointConfigured(), true);
   assert.equal(isMemoryBindingConfigured({ NASH_MEMORY: testMemoryBinding }), true);
   assert.equal(isMemoryBindingConfigured({ NASH_MEMORY: {} }), false);
   assert.equal(isLoginRateLimiterConfigured({ LOGIN_RATE_LIMITER: { limit() {} } }), true);
   assert.equal(isLoginRateLimiterConfigured({ LOGIN_RATE_LIMITER: {} }), false);
   assert.equal(isNeonAuthConfigured({ NASH_MEMORY: {} }), false);
-  assert.equal(isNeonAuthConfigured({ LOGIN_RATE_LIMITER: { limit() {} } }), false);
+  assert.equal(isNeonAuthConfigured({ LOGIN_RATE_LIMITER: {} }), false);
+  assert.equal(isNeonAuthConfigured({ LOGIN_RATE_LIMITER: { limit() {} } }), true);
   assert.equal(isNeonAuthConfigured(testEnv), true);
+});
+
+test("Neon Auth token route does not depend on the memory Durable Object", async () => {
+  const originalFetch = globalThis.fetch;
+  let called = false;
+  globalThis.fetch = async url => {
+    called = true;
+    assert.equal(String(url), "https://ep-old-tooth-beb599px.neonauth.c-9.us-east-2.aws.neon.tech/neondb/auth/token");
+    return new Response(JSON.stringify({ error: "no active session" }), {
+      status: 401,
+      headers: { "content-type": "application/json" },
+    });
+  };
+  try {
+    const request = new Request(origin + "/api/auth/token");
+    const response = await proxyNeonAuth(request, new URL(request.url), {
+      LOGIN_RATE_LIMITER: { limit: async () => ({ success: true }) },
+    });
+    assert.equal(response.status, 401);
+    assert.equal(called, true);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
 });
 
 function base64url(value) {
