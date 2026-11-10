@@ -26,75 +26,55 @@
         <div>
           <p class="eyebrow">NASH GAME LAB · CLOUD BRIDGE</p>
           <h1 id="game-bridge-title">NASH GAME BRIDGE</h1>
-          <p class="description">Uma entrada única para jogar por streaming no navegador. O jogo roda no serviço autorizado; o NASH organiza o acesso e mantém sua sessão privada separada.</p>
+          <p class="description">Um ponto de entrada para jogar por streaming no navegador, sem instalar o jogo no celular. O NASH mantém a página aberta; a execução e a conta ficam no serviço autorizado.</p>
         </div>
         <span class="games-local-badge">SEM INSTALAÇÃO LOCAL</span>
       </div>
 
       <p id="bridge-global-status" class="game-bridge-status" role="status" aria-live="polite">
-        Escolha um jogo. Nenhuma conta ou credencial é enviada ao NASH.
+        Escolha um jogo. Os serviços serão abertos em outra aba; nenhuma senha é enviada ao NASH.
       </p>
 
       <div class="game-bridge-grid">
         <article class="game-bridge-card" aria-labelledby="gta-title">
-          <p class="eyebrow">PC · STREAMING INCORPORADO EM TESTE</p>
+          <p class="eyebrow">PC · BOOSTEROID</p>
           <h2 id="gta-title">Grand Theft Auto V</h2>
-          <p>O cliente web do Boosteroid pode ser exibido dentro desta página. O login e a execução do jogo ainda precisam ser validados no Preview do NASH.</p>
+          <p>O cliente Boosteroid funciona no navegador, mas a tentativa de incorporá-lo no NASH terminou em <strong>ERR_TOO_MANY_REDIRECTS</strong>. Para preservar a autenticação do provedor, o acesso será aberto em uma aba própria.</p>
           <ul class="game-bridge-requirements">
             <li>Assinatura ativa do Boosteroid.</li>
             <li>Cópia de PC do GTA V em uma loja compatível, como Steam, Epic ou Rockstar.</li>
             <li>Conta da loja vinculada ao serviço.</li>
           </ul>
           <div class="game-bridge-actions">
-            <button id="bridge-gta-connect" class="game-bridge-button" type="button">Conectar Boosteroid dentro do NASH</button>
-            <a href="https://cloud.boosteroid.com/auth/start" target="_blank" rel="noopener noreferrer">Abrir em nova aba</a>
+            <a class="game-bridge-button" data-game-launch="gta-v" href="https://cloud.boosteroid.com/auth/start" target="_blank" rel="noopener noreferrer">Abrir Boosteroid para jogar GTA V</a>
           </div>
-          <p class="game-bridge-note">O catálogo do serviço e a licença do jogo são independentes. Uma cópia de console, sozinha, não substitui a versão de PC exigida pelo Boosteroid.</p>
+          <p class="game-bridge-note">Uma cópia de console, sozinha, não substitui a versão de PC exigida pelo Boosteroid. O catálogo pode variar por região e loja.</p>
         </article>
 
         <article class="game-bridge-card" aria-labelledby="skate-title">
-          <p class="eyebrow">XBOX CLOUD · ABERTURA EXTERNA</p>
+          <p class="eyebrow">XBOX CLOUD</p>
           <h2 id="skate-title">Skate 3</h2>
-          <p>O Xbox Cloud Gaming bloqueia a incorporação por iframe. Por isso, este jogo precisa abrir como página própria do Xbox, em outra aba.</p>
+          <p>O Xbox Cloud Gaming bloqueia a incorporação por iframe. O NASH abre a página oficial do Xbox em outra aba, sem tentar contornar essa proteção.</p>
           <ul class="game-bridge-requirements">
             <li>Xbox Game Pass Ultimate.</li>
             <li>Compra/licença de Skate 3 na conta Xbox, conforme a página oficial brasileira.</li>
             <li>Navegador compatível e controle suportado.</li>
           </ul>
           <div class="game-bridge-actions">
-            <a class="game-bridge-button" href="https://www.xbox.com/pt-BR/play/games/skate-3/BNKDKQXMXRR2" target="_blank" rel="noopener noreferrer">Abrir Skate 3 no Xbox Cloud</a>
+            <a class="game-bridge-button" data-game-launch="skate-3" href="https://www.xbox.com/pt-BR/play/games/skate-3/BNKDKQXMXRR2" target="_blank" rel="noopener noreferrer">Abrir Skate 3 no Xbox Cloud</a>
           </div>
           <p class="game-bridge-note">O NASH permanece disponível nesta aba. A autenticação, transmissão e gravação do progresso são controladas pelo Xbox.</p>
         </article>
       </div>
 
-      <section id="bridge-runtime" class="game-bridge-runtime" aria-labelledby="bridge-runtime-title" hidden>
-        <div class="game-bridge-runtime-heading">
-          <div>
-            <p class="eyebrow">SESSÃO DE TERCEIRO · BOOSTEROID</p>
-            <h2 id="bridge-runtime-title">Cliente de streaming</h2>
-          </div>
-          <button id="bridge-close" class="game-bridge-secondary" type="button">Encerrar cliente</button>
-        </div>
-        <p id="bridge-runtime-status" class="game-bridge-status" role="status" aria-live="polite">
-          Abrindo o cliente web do Boosteroid.
-        </p>
-        <div class="game-bridge-frame">
-          <div id="boosteroid-frame" aria-live="polite"></div>
-        </div>
-        <div class="game-bridge-actions">
-          <a href="https://cloud.boosteroid.com/auth/start" target="_blank" rel="noopener noreferrer">Se não carregar, abrir o Boosteroid em nova aba</a>
-        </div>
-        <p class="game-bridge-note">Faça login diretamente no provedor. O NASH não solicita, lê, armazena ou transmite sua senha. Se o navegador bloquear cookies ou autenticação dentro do quadro, use a abertura externa.</p>
-      </section>
-
       <section class="game-bridge-explainer" aria-labelledby="bridge-control-title">
-        <h2 id="bridge-control-title">O que o NASH controla nesta fase?</h2>
-        <p>O NASH abre o cliente de streaming quando você solicita. O provedor continua responsável pela conta, vídeo, áudio, comandos do jogo e saves. O NASH não captura credenciais, não copia arquivos protegidos e ainda não sincroniza o progresso dos jogos.</p>
-        <p>Esta é a primeira camada executável do Bridge. A integração só será considerada concluída depois de validar login, inicialização real do jogo, controles, áudio, tela cheia e retomada do progresso.</p>
+        <h2 id="bridge-control-title">Estado real da integração</h2>
+        <p><strong>Esta versão é um lançador de streaming, não uma transmissão incorporada.</strong> Os testes confirmaram que o Xbox bloqueia iframe e que o Boosteroid entra em loop de redirecionamento quando incorporado na origem Preview do NASH.</p>
+        <p>Para executar o jogo realmente dentro da interface do NASH, será necessário um runtime de nuvem autorizado com GPU e transmissão WebRTC própria, ou um provedor que ofereça uma integração oficial incorporável. O Cloudflare Worker atual não executa jogos 3D nem fornece GPU.</p>
+        <p>O NASH não captura credenciais, não copia arquivos protegidos, não faz proxy do stream e não sincroniza saves. O progresso continua na conta do serviço/jogo.</p>
       </section>
     </section>
   </main>
-  <script type="module" src="/game-bridge.js?v=nash-game-bridge-1"></script>
+  <script type="module" src="/game-bridge.js?v=nash-game-bridge-2"></script>
 </body>
 </html>
