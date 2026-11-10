@@ -99,6 +99,28 @@ test("health does not mistake a legacy session secret for configured Neon Auth",
   });
 });
 
+test("protected routes require a callable rate limiter even with a legacy session secret", async () => {
+  const baseEnv = {
+    NASH_SESSION_SECRET: sessionSecret,
+    NASH_LOGIN_PASSWORD: password,
+    NASH_MEMORY: memoryBinding(),
+  };
+  const missingLimiter = await worker.fetch(req("/api/arsenal"), baseEnv);
+  assert.equal(missingLimiter.status, 503);
+
+  const malformedLimiter = await worker.fetch(req("/api/arsenal"), {
+    ...baseEnv,
+    LOGIN_RATE_LIMITER: {},
+  });
+  assert.equal(malformedLimiter.status, 503);
+
+  const configuredButUnauthenticated = await worker.fetch(req("/api/arsenal"), {
+    ...baseEnv,
+    LOGIN_RATE_LIMITER: { async limit() { return { success: true }; } },
+  });
+  assert.equal(configuredButUnauthenticated.status, 401);
+});
+
 test("health separates auth readiness from an incomplete memory Durable Object binding", async () => {
   const r = await worker.fetch(req("/api/health"), {
     NASH_MEMORY: {},
