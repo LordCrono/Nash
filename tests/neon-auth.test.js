@@ -52,7 +52,7 @@ test("Neon OTP proxy fails closed when the rate limiter is missing", async () =>
     headers: { origin, "content-type": "application/json" },
     body: JSON.stringify({ email: NASH_OWNER_EMAIL, type: "sign-in" }),
   });
-  const response = await proxyNeonAuth(request, new URL(request.url), { NASH_MEMORY: {} });
+  const response = await proxyNeonAuth(request, new URL(request.url), { NASH_MEMORY: testMemoryBinding });
   assert.equal(response.status, 503);
 });
 
