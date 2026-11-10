@@ -40,7 +40,7 @@ test("OpenGames embeds are loaded only after user interaction and from the appro
   assert.match(html, /sandbox="allow-scripts allow-same-origin allow-forms allow-pointer-lock"/);
   assert.match(html, /allow="autoplay; fullscreen; gamepad; pointer-lock"/);
   assert.match(script, /launchEmbeddedGame\(game\)/);
-  assert.match(script, /frame\.src/);
+  assert.match(script, /playerFrame\.src/);
   assert.match(script, /url\.hostname !== "opengames-dev\.github\.io"/);
   assert.match(script, /game\.launch === "embed"/);
   assert.doesNotMatch(script, /fetch\(|XMLHttpRequest|WebSocket\(/);
