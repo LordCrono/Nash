@@ -53,7 +53,7 @@ test("free OpenRouter route can propose without enabling paid Workers AI", async
     return Response.json({ choices: [{ message: { content: JSON.stringify({
       title: "Melhorar documentação",
       summary: "Clarificar o fluxo de contribuição.",
-      files: [{ path: "README.md", reason: "Documentar o fluxo.", content: "# NASH\\n\\nContribuições são revisadas." }],
+      files: [{ path: "README.md", reason: "Documentar o fluxo.", content: "# NASH\n\nContribuições são revisadas." }],
     }) } }] });
   };
   try {
@@ -63,6 +63,28 @@ test("free OpenRouter route can propose without enabling paid Workers AI", async
     assert.equal(result.error, undefined);
     assert.equal(result.provider, "openrouter");
     assert.equal(result.requiresHumanReview, true);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("paid external providers remain disabled without operation-specific evolution consent", async () => {
+  let networkCalled = false;
+  let aiCalled = false;
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => { networkCalled = true; throw new Error("must not call paid provider"); };
+  try {
+    const result = await proposeFromSnapshot({
+      OPENAI_API_KEY: "test-openai-key",
+      NASH_ALLOW_PAID_FALLBACK: "true",
+      AI: { async run() { aiCalled = true; return { response: "{}" }; } },
+    }, "Melhorar documentação", [
+      { path: "README.md", content: "# NASH" },
+    ]);
+    assert.equal(result.status, 402);
+    assert.equal(result.blockedBy, "paid_inference_consent");
+    assert.equal(networkCalled, false);
+    assert.equal(aiCalled, false);
   } finally {
     globalThis.fetch = originalFetch;
   }
@@ -97,7 +119,7 @@ test("Workers AI proposal rejects core files and oversized snapshots before infe
   const oversized = await proposeFromSnapshot(env, "Ajustar UI", [
     { path: "public/App.js", content: "x".repeat(26001) },
   ]);
-  assert.equal(oversized.status, 400);
+  assert.equal(oversized.status, 413);
   assert.equal(called, false);
 });
 
