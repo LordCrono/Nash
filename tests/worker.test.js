@@ -1493,6 +1493,19 @@ test("capabilities endpoint is authenticated and reports integration readiness w
   assert.equal(JSON.stringify(body).includes("test-github-evolution-secret-value"), false);
 });
 
+test("capabilities endpoint does not treat a truthy but non-callable AI binding as an executor", async () => {
+  const invalidAiEnv = { ...env, AI: {}, NASH_MEMORY: memoryBinding() };
+  const cookie = await login(invalidAiEnv);
+  const response = await worker.fetch(req("/api/capabilities", { headers: { cookie } }), invalidAiEnv);
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.equal(body.providers.cloudflare, false);
+  assert.equal(body.integrations.imageGeneration, false);
+  assert.equal(body.operations.persistentJobQueue, false);
+  assert.equal(body.operations.taskExecutor, false);
+  assert.equal(body.memory.durableObject, true);
+});
+
 test("capabilities endpoint rejects cross-origin and unsupported methods", async () => {
   const cookie = await login();
   const crossOrigin = await worker.fetch(req("/api/capabilities", {
