@@ -18,7 +18,8 @@ Manter um catálogo único de jogos individuais, projetos de desenvolvedores ind
 
 - Jogo original do NASH.
 - Abre na rota /arcade.html.
-- Já possui controles de teclado/toque, pausa e checkpoint local.
+- O motor e o harness local têm testes isolados, mas ainda não houve validação E2E em Preview, navegador desktop ou dispositivo físico.
+- Até a comprovação em browser real (teclado, touch, gamepad, fullscreen e reload dos saves), o catálogo mantém o status **experimental**, não “jogável”.
 - A persistência atual é local ao navegador/aparelho; não há sincronização de nuvem.
 
 ### GeneralsX Web — Zero Hour

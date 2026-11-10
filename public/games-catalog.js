@@ -5,12 +5,12 @@ const games = [
     kind: "game",
     genre: "Skate · Arcade",
     developer: "NASH Game Lab",
-    status: "playable",
-    statusLabel: "JOGÁVEL NO NASH",
+    status: "experimental",
+    statusLabel: "TESTES LOCAIS · E2E PENDENTE",
     access: "internal",
     url: "/arcade.html",
-    summary: "Arcade original de skate, com teclado e toque, pausa e checkpoint salvo no navegador.",
-    requirements: "Abre diretamente no NASH. O recorde e o checkpoint ficam neste aparelho.",
+    summary: "Arcade original de skate integrado ao NASH. Motor e harness local testados; a experiência ainda não passou por validação E2E em Preview, navegador e dispositivo físico.",
+    requirements: "Antes de marcar como jogável, validar teclado, toque, gamepad, fullscreen e saves após reload em browser real. Recorde e checkpoint ficam neste aparelho; sem sincronização em nuvem.",
     tags: ["skate", "arcade", "original", "mobile", "offline"]
   },
   {
