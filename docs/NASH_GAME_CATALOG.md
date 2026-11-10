@@ -55,11 +55,11 @@ Esses jogos não fazem parte de um pack de ROMs nem são executados pelo Worker.
 
 ## Validação pendente
 
-1. Executar o teste completo do Node em CI.
-2. Confirmar que a rota do catálogo envia a CSP específica e que nenhuma outra rota recebe permissão de iframe externo.
-3. Validar os seis jogos OpenGames no Preview real, em Android e desktop, com toque, teclado, gamepad, áudio e tela cheia.
-4. Verificar que o fechamento do player remove o iframe e que o filtro/pesquisa funcionam.
-5. Testar o cache PWA e confirmar que o catálogo abre offline, deixando claro que os jogos externos exigem conexão.
+1. Executar o teste completo do Node em CI funcional; o job atual falhou antes dos steps e não produziu logs.
+2. A CSP do catálogo e a incorporação dos jogos foram validadas no Preview; manter a permissão de iframe restrita ao domínio OpenGames e somente à rota do catálogo.
+3. Os seis jogos foram abertos individualmente dentro do player do NASH e tiveram suas interfaces visuais confirmadas. Ainda faltam testes de jogabilidade com toque, teclado, gamepad, áudio e tela cheia.
+4. O fechamento do player foi testado; busca, filtros e packs também passaram na inspeção de navegador.
+5. Testar o cache PWA em instalação/atualização e confirmar o comportamento offline, deixando claro que os jogos externos exigem conexão.
 6. Confirmar que os saves de cada jogo pertencem ao provedor; não declarar sincronização de saves pelo NASH.
 
 ## Critério de conclusão
