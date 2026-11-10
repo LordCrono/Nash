@@ -16,10 +16,12 @@ on:
       - feat/nash-interface-polish-v1
       - feat/nash-partial-capabilities-repair
       - feat/nash-audit-catalog-79
+      - fix/colab-managed-runtime-compliance
       - "nash/evolution/**"
   pull_request:
     branches:
       - feat/session-auth
+      - fix/nash-password-recovery-route-wiring-v2
       - feat/nash-evolver-foundation
       - feat/nash-chatgpt-mcp
       - feat/nash-actions-evolver
