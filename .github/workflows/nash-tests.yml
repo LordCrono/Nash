@@ -3,6 +3,7 @@ name: NASH Tests
 on:
   push:
     branches:
+      - chore/update-runway-model-catalog-2026-11-08
       - feat/nash90s-integrations-catalog
       - feat/nash-clean-ui-and-provider-audit
       - feat/nash-console-inspired-dashboard
@@ -12,6 +13,7 @@ on:
       - feat/nash-authorized-network-layer-v2
   pull_request:
     branches:
+      - feat/nash90s-integrations-catalog
       - feat/nash-33-capabilities-runtime-v2
       - feat/nash-console-inspired-dashboard
       - feat/nash-multichat-provider-resilience

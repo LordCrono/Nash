@@ -25,3 +25,35 @@ test("catalog does not overstate unconfigured providers as connected", () => {
   assert.ok(catalog.models.some(model => model.id === "higgsfield-genjutsu" && model.nashStatus === "catalog_only"));
   assert.ok(catalog.models.some(model => model.id === "comfyui-workflows" && model.nashStatus === "backend_in_progress"));
 });
+
+test("Runway Dev model IDs checked on 2026-11-11 remain catalog-only until schema and account validation", () => {
+  const expected = [
+    ["gpt-image-2-6-flare", "gpt_image_2_6_flare", "GPT Image 2.6 Flare"],
+    ["gpt-image-2-6-sunburst", "gpt_image_2_6_sunburst", "GPT Image 2.6 Sunburst"],
+    ["nano-banana-2-1-runway", "nano_banana_2.1", "Nano Banana 2.1"],
+    ["ideogram-vector-runway", "ideogram_vector", "Ideogram Vector"],
+    ["gemini-omni-flash-1-2", "gemini_omni_flash_1.2", "Gemini Omni 1.2 Flash"],
+    ["kling-4-flash", "kling_4_flash", "Kling 4.0 Flash"],
+  ];
+  assert.equal(catalog.updatedAt, "2026-11-11");
+  assert.equal(catalog.models.length, 61);
+  for (const [id, modelId, name] of expected) {
+    const model = catalog.models.find(item => item.id === id);
+    assert.ok(model, "missing " + id);
+    assert.equal(model.modelId, modelId);
+    assert.equal(model.name, name);
+    assert.equal(model.nashStatus, "catalog_only");
+    assert.equal(model.modelIdVerifiedAt, "2026-11-11");
+    assert.equal(model.apiSchemaVerified, false);
+  }
+  assert.equal(catalog.providerCatalogVerification.runway_dev.officialModelCatalogCount, 64);
+});
+
+
+test("catalog marks only the verified FLUX route as connected", () => {
+  assert.equal(catalog.models.filter(model => model.nashStatus === "connected_in_nash").length, 1);
+  assert.equal(catalog.models.find(model => model.nashStatus === "connected_in_nash")?.id, "flux-1-schnell-cloudflare");
+  assert.equal(catalog.models.filter(model => model.nashStatus === "catalog_only").length, 58);
+  assert.equal(catalog.models.filter(model => model.nashStatus === "investigate").length, 1);
+  assert.equal(catalog.models.filter(model => model.nashStatus === "backend_in_progress").length, 1);
+});
