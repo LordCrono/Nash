@@ -155,24 +155,56 @@ export class NashMemory {
       const jobsRecord = await transaction.get(JOBS_KEY) || { jobs: [], version: 0, updatedAt: null };
       let changed = false;
       let jobs = [...jobsRecord.jobs];
-      const schedules = schedulesRecord.schedules.map(schedule => {
-        if (!schedule.enabled || Date.parse(schedule.nextRunAt) > now) return schedule;
+      const schedules = [];
+      for (const schedule of schedulesRecord.schedules) {
+        if (!schedule.enabled || Date.parse(schedule.nextRunAt) > now) {
+          schedules.push(schedule);
+          continue;
+        }
         if (jobs.length >= MAX_JOBS) {
           const terminal = jobs.filter(item => ["completed", "failed", "cancelled"].includes(item.status));
           const removeCount = Math.min(terminal.length, jobs.length - MAX_JOBS + 1);
           const removeIds = new Set(terminal.slice(0, removeCount).map(item => item.id));
           jobs = jobs.filter(item => !removeIds.has(item.id));
         }
-        if (jobs.length >= MAX_JOBS) return { ...schedule, status: "capacity_blocked",
-          nextRunAt: new Date(now + schedule.intervalMs).toISOString(), updatedAt: new Date(now).toISOString() };
-        jobs.push({ id: crypto.randomUUID(), title: schedule.title, input: schedule.input,
-          scheduleId: schedule.id, status: "queued", checkpoint: null, attempts: 0,
-          createdAt: new Date(now).toISOString(), updatedAt: new Date(now).toISOString() });
+        if (jobs.length >= MAX_JOBS) {
+          schedules.push({ ...schedule, status: "capacity_blocked",
+            nextRunAt: new Date(now + schedule.intervalMs).toISOString(), updatedAt: new Date(now).toISOString() });
+          continue;
+        }
+        const scheduledFor = schedule.nextRunAt;
+        const id = crypto.randomUUID();
+        const createdAt = new Date(now).toISOString();
+        const fingerprint = await buildTaskFingerprint({
+          title: schedule.title,
+          input: schedule.input,
+          idempotencyKey: schedule.id + ":" + scheduledFor,
+        });
+        jobs.push({
+          id,
+          missionId: crypto.randomUUID(),
+          fingerprint,
+          title: schedule.title,
+          input: schedule.input,
+          scheduleId: schedule.id,
+          status: "queued",
+          steps: [],
+          cursor: 0,
+          completedResults: [],
+          retryCount: 0,
+          attempts: 0,
+          checkpoint: null,
+          nextAttemptAt: null,
+          revision: typeof this.env.CF_VERSION_METADATA?.id === "string"
+            ? this.env.CF_VERSION_METADATA.id
+            : typeof this.env.NASH_BUILD_REVISION === "string" ? this.env.NASH_BUILD_REVISION : null,
+          createdAt,
+          updatedAt: createdAt,
+        });
         changed = true;
-        return { ...schedule, status: "scheduled", runs: (schedule.runs || 0) + 1,
-          lastRunAt: new Date(now).toISOString(), nextRunAt: new Date(now + schedule.intervalMs).toISOString(),
-          updatedAt: new Date(now).toISOString() };
-      });
+        schedules.push({ ...schedule, status: "scheduled", runs: (schedule.runs || 0) + 1,
+          lastRunAt: createdAt, nextRunAt: new Date(now + schedule.intervalMs).toISOString(), updatedAt: createdAt });
+      }
       if (changed) {
         await transaction.put(JOBS_KEY, { jobs, version: jobsRecord.version + 1, updatedAt: new Date(now).toISOString() });
         await transaction.put(SCHEDULES_KEY, { schedules, version: schedulesRecord.version + 1, updatedAt: new Date(now).toISOString() });
