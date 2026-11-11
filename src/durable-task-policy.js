@@ -31,7 +31,7 @@ export async function buildStableFingerprint(value) {
 export function buildTaskFingerprint({ title, input, idempotencyKey = null } = {}) {
   if (typeof title !== "string" || !title.trim() || title.trim().length > 120 ||
       typeof input !== "string" || !input.trim() || input.trim().length > 2000 ||
-      (idempotencyKey !== null && (typeof idempotencyKey !== "string" || idempotencyKey.length < 8 || idempotencyKey.length > 120))) {
+      (idempotencyKey !== null && (typeof idempotencyKey !== "string" || !/^[A-Za-z0-9._:-]{8,120}$/.test(idempotencyKey)))) {
     throw new TypeError("Dados inválidos para fingerprint da tarefa.");
   }
   return buildStableFingerprint({
