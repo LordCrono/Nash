@@ -1243,7 +1243,7 @@ export default {
               typeof body.task.input !== "string" || !body.task.input.trim() || body.task.input.trim().length > 2000 ||
               redactSecrets(body.task.input) !== body.task.input ||
               (body.task.idempotencyKey !== undefined &&
-                (typeof body.task.idempotencyKey !== "string" || body.task.idempotencyKey.length < 8 || body.task.idempotencyKey.length > 120))) {
+                (typeof body.task.idempotencyKey !== "string" || !/^[A-Za-z0-9._:-]{8,120}$/.test(body.task.idempotencyKey)))) {
             return json({ error: "Tarefa inválida, vazia, muito longa, com chave de idempotência inválida ou possível credencial." }, 400);
           }
         }
