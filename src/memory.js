@@ -219,6 +219,9 @@ export class NashMemory {
     const jobs = await this.ctx.storage.get(JOBS_KEY) || { jobs: [] };
     const schedules = await this.ctx.storage.get(SCHEDULES_KEY) || { schedules: [] };
     const autonomy = await this.ctx.storage.get(AUTONOMY_KEY) || emptyAutonomy();
+    const taskExecutionPending = jobs.jobs.some(job =>
+      ["queued", "running", "checkpointed", "retrying"].includes(job.status)
+    );
     const candidates = [];
     for (const job of jobs.jobs) {
       if (["queued", "checkpointed"].includes(job.status)) candidates.push(now + 1000);
@@ -229,7 +232,11 @@ export class NashMemory {
       else if (job.status === "running") candidates.push(Number.isFinite(job.leaseUntil) ? job.leaseUntil : now + 1000);
     }
     for (const item of schedules.schedules) if (item.enabled && Number.isFinite(Date.parse(item.nextRunAt))) candidates.push(Date.parse(item.nextRunAt));
-    if (autonomy.enabled && Number.isFinite(Date.parse(autonomy.nextRunAt))) candidates.push(Date.parse(autonomy.nextRunAt));
+    // Mission queue and retry deadlines take precedence over background study.
+    // Do not wake every 250 ms for an overdue study cycle while a task is in backoff.
+    if (!taskExecutionPending && autonomy.enabled && Number.isFinite(Date.parse(autonomy.nextRunAt))) {
+      candidates.push(Date.parse(autonomy.nextRunAt));
+    }
     if (candidates.length) await this.ctx.storage.setAlarm(Math.max(now + 250, Math.min(...candidates)));
     else if (typeof this.ctx.storage.deleteAlarm === "function") await this.ctx.storage.deleteAlarm();
   }
@@ -243,7 +250,8 @@ export class NashMemory {
       (job.status === "running" && (!Number.isFinite(job.leaseUntil) || job.leaseUntil <= now)));
     if (index < 0) {
       const active = current.jobs.find(job => job.status === "running" && Number.isFinite(job.leaseUntil));
-      if (active) {
+      const waitingRetry = current.jobs.some(job => job.status === "retrying");
+      if (active || waitingRetry) {
         await this.scheduleNextAlarm();
         return;
       }
@@ -497,7 +505,7 @@ export class NashMemory {
 
     await this.enqueueDueSchedules();
     const latest = await this.ctx.storage.get(JOBS_KEY) || { jobs: [] };
-    if (!latest.jobs.some(item => ["queued", "retrying", "checkpointed"].includes(item.status))) {
+    if (!latest.jobs.some(item => ["queued", "running", "retrying", "checkpointed"].includes(item.status))) {
       await this.runAutonomousEvolution();
     }
     await this.scheduleNextAlarm();
