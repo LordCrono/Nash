@@ -226,7 +226,9 @@ export class NashMemory {
     for (const job of jobs.jobs) {
       if (["queued", "checkpointed"].includes(job.status)) candidates.push(now + 1000);
       else if (job.status === "retrying") {
-        const next = typeof job.nextAttemptAt === "string" ? Date.parse(job.nextAttemptAt) : Number(job.retryAt);
+        const parsedNextAttempt = typeof job.nextAttemptAt === "string" ? Date.parse(job.nextAttemptAt) : Number.NaN;
+        const retryAt = Number(job.retryAt);
+        const next = Number.isFinite(parsedNextAttempt) ? parsedNextAttempt : retryAt;
         candidates.push(Number.isFinite(next) ? next : now + 1000);
       }
       else if (job.status === "running") candidates.push(Number.isFinite(job.leaseUntil) ? job.leaseUntil : now + 1000);
