@@ -147,6 +147,19 @@
     }
   }
 
+  function createSyncQueue() {
+    const queues = new Map();
+    return function enqueue(key, operation) {
+      if (typeof key !== "string" || !key || typeof operation !== "function") return Promise.resolve(false);
+      const previous = queues.get(key) || Promise.resolve();
+      const pending = previous.catch(() => false).then(operation);
+      queues.set(key, pending);
+      const cleanup = () => { if (queues.get(key) === pending) queues.delete(key); };
+      void pending.then(cleanup, cleanup);
+      return pending;
+    };
+  }
+
   root.NashChatStorage = Object.freeze({
     key: STORAGE_KEY,
     maxChats: MAX_CHATS,
@@ -154,6 +167,7 @@
     normalize: input => normalizeChat(input)?.chat || null,
     read,
     write,
+    createSyncQueue,
     redactSecrets,
   });
 })(globalThis);
