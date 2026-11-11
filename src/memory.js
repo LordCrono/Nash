@@ -253,6 +253,13 @@ export class NashMemory {
     try {
       let result = started.checkpoint?.stage === "result_ready" && typeof started.checkpoint.result === "string"
         ? started.checkpoint.result : "";
+      let resultHash = started.checkpoint?.resultHash || null;
+      if (result && (!Array.isArray(started.checkpoint.steps) ||
+          started.checkpoint.steps.some(step => step?.status !== "completed") ||
+          started.checkpoint.truncated === true)) {
+        throw new Error("NASH_BACKGROUND_EXECUTION_UNVERIFIED: result_ready não contém evidência completa de todas as etapas.");
+      }
+      if (result && !resultHash) resultHash = await buildStableFingerprint({ missionId: started.missionId || started.id, result });
       if (!result) {
         const execution = await this.runBackgroundAgentJob({
           input: started.input,
@@ -345,7 +352,7 @@ export class NashMemory {
         }
         result = redactSecrets(execution.answer).slice(0, 6000);
         if (!result) throw new Error("O agente de tarefas não retornou um resultado textual válido.");
-        const resultHash = await buildStableFingerprint({ missionId: started.missionId || started.id, result });
+        resultHash = await buildStableFingerprint({ missionId: started.missionId || started.id, result });
         await this.ctx.storage.transaction(async transaction => {
           const record = await transaction.get(JOBS_KEY) || { jobs: [], version: 0, updatedAt: null };
           const currentJob = record.jobs.find(item => item.id === job.id);
@@ -383,7 +390,7 @@ export class NashMemory {
           leaseUntil: null,
           error: null,
           checkpoint: { stage: "completed", missionId: currentJob.missionId || currentJob.id,
-            cursor: currentJob.cursor || 0, resultHash: currentJob.checkpoint?.resultHash || null, completedAt: new Date().toISOString() },
+            cursor: currentJob.cursor || 0, resultHash, completedAt: new Date().toISOString() },
           updatedAt: new Date().toISOString(),
         } : item);
         const updatedAt = new Date().toISOString();
@@ -1130,7 +1137,10 @@ export class NashMemory {
             if (!task || typeof task !== "object" || Array.isArray(task) ||
                 typeof task.title !== "string" || !task.title.trim() || task.title.trim().length > 120 ||
                 typeof task.input !== "string" || !task.input.trim() || task.input.trim().length > 2000 ||
-                redactSecrets(task.input) !== task.input) {
+                redactSecrets(task.input) !== task.input ||
+                (task.idempotencyKey !== undefined &&
+                  (typeof task.idempotencyKey !== "string" || !/^[A-Za-z0-9._:-]{8,120}$/.test(task.idempotencyKey) ||
+                    redactSecrets(task.idempotencyKey) !== task.idempotencyKey))) {
               return { invalid: true };
             }
             const fingerprint = await buildTaskFingerprint({
