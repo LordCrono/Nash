@@ -71,7 +71,7 @@ export function classifyDurableTaskFailure(error) {
     if (!hasTransientProviderFailure) return { kind: "blocked", reason: "configuration" };
   }
   if (error?.retryable === true || /NASH_BACKGROUND_TRANSIENT/.test(message) || [408, 425, 500, 502, 503, 504].includes(status) ||
-      /timed? ?out|timeout|ECONNRESET|ECONNREFUSED|EAI_AGAIN|fetch failed|socket hang up|temporarily unavailable|overloaded|upstream.*5\d\d/i.test(message)) {
+      /timed? ?out|timeout|ECONNRESET|ECONNREFUSED|EAI_AGAIN|fetch failed|socket hang up|temporarily unavailable|overloaded|HTTP (?:408|425|5\d\d)\b|upstream.*5\d\d/i.test(message)) {
     return { kind: "transient", reason: "temporary_provider_or_network_failure" };
   }
   return { kind: "permanent", reason: "non_retryable_execution_failure" };
