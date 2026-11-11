@@ -29,6 +29,7 @@ export async function runBackgroundAgentJob({ input, env, onStep, completedResul
   }
   const generate = async ({ messages, systemPrompt }) => {
     const prompt = BACKGROUND_SYSTEM_PROMPT + "\n\n" + systemPrompt;
+    let primaryFailure = null;
     if (env.AI && typeof env.AI.run === "function") {
       try {
         const response = await env.AI.run("@cf/meta/llama-3.2-3b-instruct", {
@@ -39,9 +40,12 @@ export async function runBackgroundAgentJob({ input, env, onStep, completedResul
           return { answer: response.response.trim(), model: "@cf/meta/llama-3.2-3b-instruct" };
         }
       } catch (error) {
+        primaryFailure = error;
         const message = String(error?.message || error);
         if (!/daily free allocation|neurons.*allocation|quota.*exceeded|capacity.*exceeded|reject.*busy|429|rate.?limit|temporarily unavailable|timeout|overloaded|5\d\d/i.test(message)) throw error;
       }
+    } else {
+      primaryFailure = new Error("Workers AI binding unavailable");
     }
     const fallbacks = [
       { name: "openrouter", enabled: true },
@@ -67,19 +71,30 @@ export async function runBackgroundAgentJob({ input, env, onStep, completedResul
       }
     }
     const configuredFailures = failures.filter(item => !item.configurationMissing);
-    if (configuredFailures.some(item => item.status === 429 || item.status === 402)) {
+    const primaryMessage = String(primaryFailure?.message || "");
+    const primaryStatus = Number(primaryFailure?.status ?? primaryFailure?.statusCode) || 0;
+    const primaryQuota = primaryStatus === 402 || primaryStatus === 429 ||
+      /daily free allocation|neurons.*allocation|quota.*exceeded|rate.?limit|cota diária/i.test(primaryMessage);
+    const primaryAuthorization = primaryStatus === 401 || primaryStatus === 403 ||
+      /unauthori[sz]ed|forbidden|invalid (?:api )?key/i.test(primaryMessage);
+    const primaryTransient = [408, 425, 500, 502, 503, 504].includes(primaryStatus) ||
+      /reject.*busy|temporarily unavailable|timeout|overloaded|5\d\d|ECONNRESET|fetch failed/i.test(primaryMessage);
+    if (primaryQuota || configuredFailures.some(item => item.status === 429 || item.status === 402)) {
       throw new Error("NASH_BACKGROUND_BLOCKED_QUOTA: nenhum motor autorizado possui cota disponível.");
     }
-    if (configuredFailures.some(item => item.status === 401 || item.status === 403)) {
+    if (primaryAuthorization || configuredFailures.some(item => item.status === 401 || item.status === 403)) {
       throw new Error("NASH_BACKGROUND_BLOCKED_AUTHORIZATION: um provedor recusou a credencial ou autorização.");
     }
     if (configuredFailures.some(item => [400, 404, 422].includes(item.status))) {
       throw new Error("NASH_BACKGROUND_BLOCKED_CONFIGURATION: modelo ou configuração de provedor inválidos.");
     }
-    if (configuredFailures.some(item => [408, 425, 500, 502, 503, 504].includes(item.status))) {
+    if (configuredFailures.some(item => [408, 425, 500, 502, 503, 504].includes(item.status)) || primaryTransient) {
       throw Object.assign(new Error("NASH_BACKGROUND_TRANSIENT: provedores configurados estão temporariamente indisponíveis."), { status: 503, retryable: true });
     }
-    throw new Error("NASH_BACKGROUND_BLOCKED_CONFIGURATION: nenhum motor de inferência autorizado está configurado ou disponível.");
+    if (!configuredFailures.length || /binding unavailable|not configured|model.*not found|invalid model/i.test(primaryMessage)) {
+      throw new Error("NASH_BACKGROUND_BLOCKED_CONFIGURATION: nenhum motor de inferência autorizado está configurado ou disponível.");
+    }
+    throw new Error("NASH_BACKGROUND_EXECUTION_UNVERIFIED: os motores disponíveis não produziram uma resposta verificável.");
   };
 
   const verifiedResults = Array.isArray(completedResults)
