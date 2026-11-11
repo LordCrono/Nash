@@ -3,6 +3,7 @@ name: NASH CI
 on:
   push:
     branches:
+      - feat/nash-authenticated-multichat-local-persistence
       - feat/nash-evolver-foundation
       - feat/nash-chatgpt-mcp
       - feat/deepseek-provider
@@ -20,6 +21,7 @@ on:
       - "nash/evolution/**"
   pull_request:
     branches:
+      - fix/nash-auth-configured-requires-limiter
       - fix/nash-auth-health-readiness
       - feat/session-auth
       - feat/nash-evolver-foundation
