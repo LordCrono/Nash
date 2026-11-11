@@ -15,6 +15,7 @@ function durableStorageHarness() {
     async put(key, value) { records.set(key, structuredClone(value)); },
     async delete(key) { return records.delete(key); },
     async list() { return new Map([...records].map(([key, value]) => [key, structuredClone(value)])); },
+    async deleteAlarm() {},
     async transaction(callback) {
       const run = transactionTail.then(async () => {
         const transaction = {
@@ -128,7 +129,7 @@ test("durable task ledger rejects illegal transitions and stale queue writes", a
 });
 
 
-test("alarm resumes an expired running lease and records a bounded retry when inference is unavailable", async () => {
+test("alarm blocks missing inference configuration without retrying", async () => {
   const storage = durableStorageHarness();
   const id = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
   const old = Date.now() - 1000;
@@ -148,11 +149,12 @@ test("alarm resumes an expired running lease and records a bounded retry when in
   await instance.alarm();
   const record = await storage.get("nash:durable-jobs:v1");
   const job = record.jobs.find(item => item.id === id);
-  assert.equal(job.status, "retrying");
+  assert.equal(job.status, "blocked");
+  assert.equal(job.blockedReason, "configuration");
   assert.equal(job.attempts, 1);
-  assert.equal(job.checkpoint.stage, "retry_scheduled");
-  assert.ok(job.retryAt > Date.now());
-  assert.ok(nextAlarm >= job.retryAt);
+  assert.equal(job.retryCount, 0);
+  assert.equal(job.nextAttemptAt, null);
+  assert.match(job.error, /bloqueada/i);
 });
 
 test("alarm finalizes a saved result_ready checkpoint without invoking an inference provider", async () => {
@@ -208,10 +210,12 @@ test("alarm fences a slow worker after a newer lease owner completes", async () 
       if (calls === 1) {
         oldWorkerStarted();
         await oldWorkerGate;
-        await onStep({ stage: "tool_finished", toolId: "old-worker", status: "completed", result: "old" });
-        return { answer: "resultado antigo", steps: [] };
+        await onStep({ stage: "tool_finished", toolId: "old-worker", inputFingerprint: "sha256:old-worker", status: "completed", result: { evidence: "old" } });
+        return { answer: "resultado antigo", steps: [{ toolId: "old-worker", status: "completed", result: { evidence: "old" } }], stopped: "final" };
       }
-      return { answer: "resultado novo", steps: [{ toolId: "new-worker", status: "completed" }] };
+      await onStep({ stage: "tool_started", toolId: "new-worker", inputFingerprint: "sha256:new-worker", status: "running" });
+      await onStep({ stage: "tool_finished", toolId: "new-worker", inputFingerprint: "sha256:new-worker", status: "completed", result: { evidence: "new" } });
+      return { answer: "resultado novo", steps: [{ toolId: "new-worker", status: "completed", result: { evidence: "new" } }], stopped: "final" };
     },
   });
 
@@ -241,4 +245,120 @@ test("alarm fences a slow worker after a newer lease owner completes", async () 
   assert.equal(notifications.items.filter(item => item.jobId === id).length, 1);
   assert.equal(notifications.items[0].message, "resultado novo");
   assert.equal(calls, 2);
+});
+
+
+test("durable task creation stores mission fields and deduplicates an identical fingerprint", async () => {
+  const storage = durableStorageHarness();
+  storage.setAlarm = async () => {};
+  const instance = new NashMemory({ storage }, {});
+  const task = { title: "Auditar a fila", input: "Verificar estados persistentes" };
+  const first = await instance.fetch(new Request("https://nash.internal/jobs", {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ expectedVersion: 0, task }),
+  }));
+  assert.equal(first.status, 200);
+  const created = await first.json();
+  const job = created.jobs[0];
+  assert.ok(job.missionId);
+  assert.match(job.fingerprint, /^sha256:[a-f0-9]{64}$/);
+  assert.equal(job.cursor, 0);
+  assert.deepEqual(job.steps, []);
+  assert.deepEqual(job.completedResults, []);
+  assert.equal(job.retryCount, 0);
+  assert.equal(job.nextAttemptAt, null);
+
+  const duplicate = await instance.fetch(new Request("https://nash.internal/jobs", {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ expectedVersion: 1, task }),
+  }));
+  assert.equal(duplicate.status, 200);
+  const duplicateRecord = await duplicate.json();
+  assert.equal(duplicateRecord.deduplicated, true);
+  assert.equal(duplicateRecord.existingJobId, job.id);
+  assert.equal(duplicateRecord.jobs.length, 1);
+
+  const intentionalRepeat = await instance.fetch(new Request("https://nash.internal/jobs", {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ expectedVersion: 1, task: { ...task, idempotencyKey: "repeat-0001" } }),
+  }));
+  assert.equal(intentionalRepeat.status, 200);
+  assert.equal((await intentionalRepeat.json()).jobs.length, 2);
+});
+
+test("durable task pause and resume preserve completed checkpoints", async () => {
+  const storage = durableStorageHarness();
+  storage.setAlarm = async () => {};
+  const instance = new NashMemory({ storage }, {});
+  const created = await instance.fetch(new Request("https://nash.internal/jobs", {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ expectedVersion: 0, task: { title: "Pause test", input: "Preserve progress" } }),
+  }));
+  const record = await created.json();
+  const id = record.jobs[0].id;
+
+  const paused = await instance.fetch(new Request("https://nash.internal/jobs", {
+    method: "PATCH", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ expectedVersion: 1, id, action: "pause" }),
+  }));
+  assert.equal(paused.status, 200);
+  assert.equal((await paused.json()).jobs[0].status, "paused");
+
+  const resumed = await instance.fetch(new Request("https://nash.internal/jobs", {
+    method: "PATCH", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ expectedVersion: 2, id, action: "resume" }),
+  }));
+  assert.equal(resumed.status, 200);
+  const resumedJob = (await resumed.json()).jobs[0];
+  assert.equal(resumedJob.status, "queued");
+  assert.equal(resumedJob.checkpoint.stage, "resume_requested");
+});
+
+test("transient provider failures use bounded backoff and persist nextAttemptAt", async () => {
+  const storage = durableStorageHarness();
+  let nextAlarm = null;
+  storage.setAlarm = async timestamp => { nextAlarm = timestamp; };
+  storage.deleteAlarm = async () => { nextAlarm = null; };
+  const createdAt = Date.now();
+  await storage.put("nash:durable-jobs:v1", {
+    version: 1, updatedAt: new Date(createdAt).toISOString(),
+    jobs: [{ id: "dddddddd-dddd-4ddd-8ddd-dddddddddddd", title: "Transient", input: "Retry safely",
+      status: "queued", attempts: 0, retryCount: 0, checkpoint: null, createdAt: new Date(createdAt).toISOString(), updatedAt: new Date(createdAt).toISOString() }],
+  });
+  const instance = new NashMemory({ storage }, {}, {
+    runBackgroundAgentJob: async () => { throw Object.assign(new Error("Upstream temporarily unavailable"), { status: 503 }); },
+  });
+  await instance.alarm();
+  const job = (await storage.get("nash:durable-jobs:v1")).jobs[0];
+  assert.equal(job.status, "retrying");
+  assert.equal(job.retryCount, 1);
+  assert.ok(Date.parse(job.nextAttemptAt) > Date.now());
+  assert.equal(nextAlarm, job.retryAt);
+});
+
+test("alarm persists per-step evidence, cursor and result hash before completion", async () => {
+  const storage = durableStorageHarness();
+  storage.setAlarm = async () => {};
+  const createdAt = Date.now();
+  await storage.put("nash:durable-jobs:v1", {
+    version: 1, updatedAt: new Date(createdAt).toISOString(),
+    jobs: [{ id: "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee", title: "Evidence", input: "Run one verified step",
+      status: "queued", attempts: 0, retryCount: 0, checkpoint: null, createdAt: new Date(createdAt).toISOString(), updatedAt: new Date(createdAt).toISOString() }],
+  });
+  const instance = new NashMemory({ storage }, {}, {
+    runBackgroundAgentJob: async ({ onStep }) => {
+      const inputFingerprint = "sha256:verified-step";
+      await onStep({ stage: "tool_started", toolId: "core.plan", inputFingerprint, status: "running" });
+      await onStep({ stage: "tool_finished", toolId: "core.plan", inputFingerprint, status: "completed", result: { plan: "etapa validada" } });
+      return { answer: "Plano produzido e persistido.", steps: [{ toolId: "core.plan", status: "completed", result: { status: "completed", output: { plan: "etapa validada" } } }], stopped: "final" };
+    },
+  });
+  await instance.alarm();
+  const job = (await storage.get("nash:durable-jobs:v1")).jobs[0];
+  assert.equal(job.status, "completed");
+  assert.equal(job.cursor, 1);
+  assert.equal(job.steps[0].status, "completed");
+  assert.equal(job.completedResults[0].verified, true);
+  assert.match(job.completedResults[0].resultHash, /^sha256:[a-f0-9]{64}$/);
+  assert.match(job.checkpoint.resultHash, /^sha256:[a-f0-9]{64}$/);
 });
