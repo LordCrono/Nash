@@ -63,7 +63,7 @@ export function classifyDurableTaskFailure(error) {
   if (status === 401 || status === 403 || /unauthori[sz]ed|forbidden|invalid (?:api )?key|credential rejected|authentication failed|access denied/i.test(message)) {
     return { kind: "blocked", reason: "authorization" };
   }
-  if (status === 429 || /quota|daily free allocation|neurons?.*allocation|rate.?limit|cota diária|too many requests/i.test(message)) {
+  if (status === 402 || status === 429 || /quota|daily free allocation|neurons?.*allocation|rate.?limit|cota diária|too many requests/i.test(message)) {
     return { kind: "blocked", reason: "quota" };
   }
   if ([400, 404, 422].includes(status) || /binding unavailable|not configured|no authorized inference fallback|unsupported provider|missing .*configuration|invalid configuration/i.test(message)) {
