@@ -362,3 +362,23 @@ test("alarm persists per-step evidence, cursor and result hash before completion
   assert.match(job.completedResults[0].resultHash, /^sha256:[a-f0-9]{64}$/);
   assert.match(job.checkpoint.resultHash, /^sha256:[a-f0-9]{64}$/);
 });
+
+
+test("alarm recovers a legacy running job that has no lease metadata", async () => {
+  const storage = durableStorageHarness();
+  storage.setAlarm = async () => {};
+  const now = Date.now();
+  await storage.put("nash:durable-jobs:v1", {
+    version: 1, updatedAt: new Date(now).toISOString(),
+    jobs: [{ id: "ffffffff-ffff-4fff-8fff-ffffffffffff", title: "Legacy orphan", input: "Recover after missing lease",
+      status: "running", attempts: 0, checkpoint: { stage: "started" }, createdAt: new Date(now).toISOString(), updatedAt: new Date(now).toISOString() }],
+  });
+  const instance = new NashMemory({ storage }, {}, {
+    runBackgroundAgentJob: async () => ({ answer: "Tarefa retomada.", steps: [], stopped: "final" }),
+  });
+  await instance.alarm();
+  const job = (await storage.get("nash:durable-jobs:v1")).jobs[0];
+  assert.equal(job.status, "completed");
+  assert.equal(job.missionId, job.id);
+  assert.match(job.checkpoint.resultHash, /^sha256:[a-f0-9]{64}$/);
+});
