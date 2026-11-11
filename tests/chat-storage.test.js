@@ -117,3 +117,33 @@ test("local chat archive treats malformed stored JSON as an empty archive", () =
   const storage = createStorage("{broken json");
   assert.deepEqual(chatStorage.read(storage), []);
 });
+
+
+test("per-conversation sync queue serializes updates for one chat while allowing other chats concurrently", async () => {
+  const queue = chatStorage.createSyncQueue();
+  const events = [];
+  let releaseFirst;
+  const gate = new Promise(resolve => { releaseFirst = resolve; });
+  const first = queue("chat-a", async () => {
+    events.push("a:first-start");
+    await gate;
+    events.push("a:first-end");
+  });
+  const second = queue("chat-a", async () => { events.push("a:second"); });
+  const independent = queue("chat-b", async () => { events.push("b:independent"); });
+
+  await new Promise(resolve => setTimeout(resolve, 0));
+  assert.ok(events.includes("a:first-start"));
+  assert.ok(events.includes("b:independent"));
+  assert.equal(events.includes("a:second"), false);
+
+  releaseFirst();
+  await Promise.all([first, second, independent]);
+  assert.ok(events.indexOf("a:first-end") < events.indexOf("a:second"));
+});
+
+test("per-conversation sync queue continues after a rejected operation", async () => {
+  const queue = chatStorage.createSyncQueue();
+  await assert.rejects(queue("chat-a", async () => { throw new Error("temporary network failure"); }), /temporary network failure/);
+  assert.equal(await queue("chat-a", async () => "synced"), "synced");
+});
