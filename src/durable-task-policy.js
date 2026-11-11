@@ -60,17 +60,17 @@ export function classifyDurableTaskFailure(error) {
   if (code.includes("EXECUTION_UNVERIFIED") || /NASH_BACKGROUND_EXECUTION_UNVERIFIED|checkpoint evidence truncated/i.test(message)) {
     return { kind: "unverified", reason: "execution_unverified" };
   }
-  if (status === 401 || status === 403 || /unauthori[sz]ed|forbidden|invalid (?:api )?key|credential rejected|authentication failed|access denied/i.test(message)) {
+  if (status === 401 || status === 403 || /NASH_BACKGROUND_BLOCKED_AUTHORIZATION|unauthori[sz]ed|forbidden|invalid (?:api )?key|credential rejected|authentication failed|access denied/i.test(message)) {
     return { kind: "blocked", reason: "authorization" };
   }
-  if (status === 402 || status === 429 || /quota|daily free allocation|neurons?.*allocation|rate.?limit|cota diária|too many requests/i.test(message)) {
+  if (status === 402 || status === 429 || /NASH_BACKGROUND_BLOCKED_QUOTA|quota|daily free allocation|neurons?.*allocation|rate.?limit|cota diária|too many requests/i.test(message)) {
     return { kind: "blocked", reason: "quota" };
   }
-  if ([400, 404, 422].includes(status) || /binding unavailable|not configured|no authorized inference fallback|unsupported provider|missing .*configuration|invalid configuration/i.test(message)) {
+  if ([400, 404, 422].includes(status) || /NASH_BACKGROUND_BLOCKED_CONFIGURATION|binding unavailable|not configured|no authorized inference fallback|unsupported provider|missing .*configuration|invalid configuration|não está configurado/i.test(message)) {
     const hasTransientProviderFailure = /HTTP (?:408|425|5\d\d)\\b/i.test(message);
     if (!hasTransientProviderFailure) return { kind: "blocked", reason: "configuration" };
   }
-  if (error?.retryable === true || [408, 425, 500, 502, 503, 504].includes(status) ||
+  if (error?.retryable === true || /NASH_BACKGROUND_TRANSIENT/.test(message) || [408, 425, 500, 502, 503, 504].includes(status) ||
       /timed? ?out|timeout|ECONNRESET|ECONNREFUSED|EAI_AGAIN|fetch failed|socket hang up|temporarily unavailable|overloaded|upstream.*5\d\d/i.test(message)) {
     return { kind: "transient", reason: "temporary_provider_or_network_failure" };
   }
