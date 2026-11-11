@@ -78,8 +78,9 @@ test("local chat archive rejects malformed records and enforces chat/message lim
   const saved = chatStorage.write(chats, storage);
   assert.equal(saved.ok, true);
   assert.equal(saved.chats.length, 60);
-  assert.equal(saved.trimmedChats, 6);
-  assert.equal(saved.trimmedMessages, 300);
+  assert.equal(saved.trimmedChats, 5);
+  assert.equal(saved.trimmedMessages, 325);
+  assert.equal(saved.invalidChats, 1);
   assert.ok(saved.chats.every(chat => chat.messages.length === 200));
   assert.equal(chatStorage.read(storage).length, 60);
 });
