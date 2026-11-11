@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - fix/mission-checkpoint-evidence-guards
+      - feat/nash-durable-task-state-machine-v1
       - feat/nash90s-integrations-catalog
       - feat/nash-evolver-foundation
       - feat/nash-chatgpt-mcp
@@ -21,6 +22,7 @@ on:
       - "nash/evolution/**"
   pull_request:
     branches:
+      - fix/mission-checkpoint-evidence-guards
       - feat/nash90s-integrations-catalog
       - feat/session-auth
       - feat/nash-evolver-foundation
