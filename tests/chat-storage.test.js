@@ -147,3 +147,18 @@ test("per-conversation sync queue continues after a rejected operation", async (
   await assert.rejects(queue("chat-a", async () => { throw new Error("temporary network failure"); }), /temporary network failure/);
   assert.equal(await queue("chat-a", async () => "synced"), "synced");
 });
+
+
+test("reading a legacy local archive redacts secrets in-place before returning it", () => {
+  const token = "ghp_" + "D".repeat(32);
+  const legacy = makeChat(
+    "77777777-7777-4777-8777-777777777777",
+    "2026-11-10T13:00:00.000Z",
+    [{ role: "user", content: "Legacy token " + token }],
+  );
+  const storage = createStorage(JSON.stringify([legacy]));
+  const restored = chatStorage.read(storage);
+  assert.equal(restored[0].messages[0].content.includes(token), false);
+  assert.equal(storage.getItem(chatStorage.key).includes(token), false);
+  assert.match(storage.getItem(chatStorage.key), /REDACTED GITHUB TOKEN/);
+});
