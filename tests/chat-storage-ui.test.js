@@ -24,7 +24,7 @@ const testsWorkflow = await readFile(new URL("../.github/workflows/nash-tests.ym
 
 test("multi-chat branch and pull request base are covered by both GitHub Actions workflows", () => {
   assert.match(ciWorkflow, /fix\/nash-multichat-local-persistence/);
-  assert.match(ciWorkflow, /pull_request:[\\s\\S]*feat\/nash-multichat-provider-resilience/);
+  assert.match(ciWorkflow, /pull_request:[\s\\S]*feat\/nash-multichat-provider-resilience/);
   assert.match(testsWorkflow, /fix\/nash-multichat-local-persistence/);
-  assert.match(testsWorkflow, /pull_request:[\\s\\S]*feat\/nash-multichat-provider-resilience/);
+  assert.match(testsWorkflow, /pull_request:[\s\\S]*feat\/nash-multichat-provider-resilience/);
 });
