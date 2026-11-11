@@ -8,6 +8,7 @@ on:
       - feat/deepseek-provider
       - feat/nash-oidc-evolution
       - feat/nash-multi-model-council
+      - fix/nash-multichat-local-persistence
       - feat/nash-interface-capability-table-v1
       - feat/nash-comfyui-higgsfield-bridge-v1
       - feat/nash-comfyui-higgsfield-final-v1
@@ -17,6 +18,7 @@ on:
       - "nash/evolution/**"
   pull_request:
     branches:
+      - feat/nash-multichat-provider-resilience
       - feat/session-auth
       - feat/nash-evolver-foundation
       - feat/nash-chatgpt-mcp
