@@ -96,7 +96,12 @@
       if (!raw) return [];
       const parsed = JSON.parse(raw);
       if (!Array.isArray(parsed)) return [];
-      return normalizeSessions(parsed).chats;
+      const normalized = normalizeSessions(parsed);
+      const sanitized = JSON.stringify(normalized.chats);
+      if (typeof target.setItem === "function" && sanitized !== raw) {
+        try { target.setItem(STORAGE_KEY, sanitized); } catch {}
+      }
+      return normalized.chats;
     } catch {
       return [];
     }
