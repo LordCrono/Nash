@@ -43,7 +43,7 @@ export function buildTaskFingerprint({ title, input, idempotencyKey = null } = {
 }
 
 export function buildToolFingerprint(toolId, input = {}) {
-  if (typeof toolId !== "string" || !/^[a-z][a-z0-9]*(?:\\.[a-z][a-z0-9]*){1,3}$/.test(toolId) || !isRecord(input)) {
+  if (typeof toolId !== "string" || !/^[a-z][a-z0-9]*(?:\.[a-z][a-z0-9]*){1,3}$/.test(toolId) || !isRecord(input)) {
     throw new TypeError("Ferramenta e entrada inválidas para fingerprint da etapa.");
   }
   return buildStableFingerprint({ kind: "nash-tool-step-v1", toolId, input });
@@ -67,11 +67,11 @@ export function classifyDurableTaskFailure(error) {
     return { kind: "blocked", reason: "quota" };
   }
   if ([400, 404, 422].includes(status) || /binding unavailable|not configured|no authorized inference fallback|unsupported provider|missing .*configuration|invalid configuration/i.test(message)) {
-    const hasTransientProviderFailure = /HTTP (?:408|425|5\\d\\d)\\b/i.test(message);
+    const hasTransientProviderFailure = /HTTP (?:408|425|5\d\d)\\b/i.test(message);
     if (!hasTransientProviderFailure) return { kind: "blocked", reason: "configuration" };
   }
   if (error?.retryable === true || [408, 425, 500, 502, 503, 504].includes(status) ||
-      /timed? ?out|timeout|ECONNRESET|ECONNREFUSED|EAI_AGAIN|fetch failed|socket hang up|temporarily unavailable|overloaded|upstream.*5\\d\\d/i.test(message)) {
+      /timed? ?out|timeout|ECONNRESET|ECONNREFUSED|EAI_AGAIN|fetch failed|socket hang up|temporarily unavailable|overloaded|upstream.*5\d\d/i.test(message)) {
     return { kind: "transient", reason: "temporary_provider_or_network_failure" };
   }
   return { kind: "permanent", reason: "non_retryable_execution_failure" };
