@@ -199,6 +199,7 @@ export class NashMemory {
     for (const item of schedules.schedules) if (item.enabled && Number.isFinite(Date.parse(item.nextRunAt))) candidates.push(Date.parse(item.nextRunAt));
     if (autonomy.enabled && Number.isFinite(Date.parse(autonomy.nextRunAt))) candidates.push(Date.parse(autonomy.nextRunAt));
     if (candidates.length) await this.ctx.storage.setAlarm(Math.max(now + 250, Math.min(...candidates)));
+    else if (typeof this.ctx.storage.deleteAlarm === "function") await this.ctx.storage.deleteAlarm();
   }
 
   async alarm() {
@@ -1201,9 +1202,10 @@ export class NashMemory {
         if (outcome.missing) return json({ error: "Tarefa não encontrada." }, 404);
         if (outcome.invalidTransition) return json({ error: outcome.message || "Transição de estado não permitida." }, 409);
         if (outcome.invalid) return json({ error: "Tarefa ou ação inválida." }, 400);
-        if ((request.method === "POST" && !outcome.duplicate) ||
-            (request.method === "PATCH" && ["resume", "retry"].includes(body.action))) {
+        if (request.method === "POST" && !outcome.duplicate) {
           if (typeof this.ctx.storage.setAlarm === "function") await this.ctx.storage.setAlarm(Date.now() + 1000);
+        } else if (request.method === "PATCH") {
+          await this.scheduleNextAlarm();
         }
         return json(outcome.record);
       }
