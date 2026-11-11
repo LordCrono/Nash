@@ -75,3 +75,12 @@ test("pause, resume, retry and cancel transitions preserve checkpoint state", ()
   assert.equal(cancelled.job.status, "cancelled");
   assert.equal(transitionDurableTask(cancelled.job, "resume").ok, false);
 });
+
+
+test("explicit provider classifications distinguish blocked configuration, quota and transient outages", () => {
+  assert.equal(classifyDurableTaskFailure(new Error("NASH_BACKGROUND_BLOCKED_CONFIGURATION: no provider configured")).kind, "blocked");
+  assert.equal(classifyDurableTaskFailure(new Error("NASH_BACKGROUND_BLOCKED_QUOTA: quota exhausted")).reason, "quota");
+  assert.equal(classifyDurableTaskFailure(Object.assign(new Error("NASH_BACKGROUND_TRANSIENT: HTTP 503"), { retryable: true })).kind, "transient");
+  assert.equal(classifyDurableTaskFailure(new Error("No authorized inference fallback; openrouter HTTP 503")).kind, "transient");
+  assert.equal(classifyDurableTaskFailure(Object.assign(new Error("Payment required"), { status: 402 })).reason, "quota");
+});
