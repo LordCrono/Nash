@@ -22,7 +22,7 @@ A API autenticada aceita ações explícitas `cancel`, `pause`, `resume` e `retr
 
 Cada execução recebe um `executionId` exclusivo e lease de 120 segundos. Checkpoints, resultado terminal e tratamento de falha exigem que o worker ainda possua o lease e que ele não esteja expirado. Um worker antigo não pode sobrescrever a execução que retomou a tarefa.
 
-O `alarm()` recupera tarefas `running` com lease expirado ou ausente, tarefas `checkpointed` e tentativas `retrying` cujo `nextAttemptAt` venceu. O alarme é removido quando não há tarefa, agenda ou ciclo de estudo pendente.
+O `alarm()` recupera tarefas `running` com lease expirado ou ausente, tarefas `checkpointed` e tentativas `retrying` cujo `nextAttemptAt` venceu. Enquanto existir tarefa `queued`, `running`, `checkpointed` ou `retrying`, a fila tem prioridade sobre o ciclo de estudo autônomo: a evolução não disputa a janela de inferência e o alarme aguarda o próximo prazo de execução/retry, evitando despertares repetidos durante backoff. O alarme é removido quando não há tarefa, agenda ou ciclo de estudo pendente.
 
 ## Work Ledger e evidência
 
