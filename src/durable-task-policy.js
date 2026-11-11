@@ -66,7 +66,7 @@ export function classifyDurableTaskFailure(error) {
   if (status === 402 || status === 429 || /NASH_BACKGROUND_BLOCKED_QUOTA|quota|daily free allocation|neurons?.*allocation|rate.?limit|cota diária|too many requests/i.test(message)) {
     return { kind: "blocked", reason: "quota" };
   }
-  if ([400, 404, 422].includes(status) || /NASH_BACKGROUND_BLOCKED_CONFIGURATION|binding unavailable|not configured|no authorized inference fallback|unsupported provider|missing .*configuration|invalid configuration|não está configurado/i.test(message)) {
+  if ([400, 404, 422].includes(status) || /NASH_BACKGROUND_BLOCKED_CONFIGURATION|binding unavailable|not configured|no authorized inference fallback|unsupported provider|missing .*configuration|invalid configuration|invalid model|model.*not found|não está configurado/i.test(message)) {
     const hasTransientProviderFailure = /HTTP (?:408|425|5\d\d)\\b/i.test(message);
     if (!hasTransientProviderFailure) return { kind: "blocked", reason: "configuration" };
   }
