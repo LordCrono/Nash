@@ -30,7 +30,7 @@ const testsWorkflow = await readFile(new URL("../.github/workflows/nash-tests.ym
 
 test("multi-chat branch and pull request base are covered by both GitHub Actions workflows", () => {
   assert.ok(ciWorkflow.includes("      - feat/nash-authenticated-multichat-local-persistence"));
-  assert.ok(ciWorkflow.includes("pull_request:\\n    branches:\\n      - fix/nash-auth-configured-requires-limiter"));
+  assert.ok(ciWorkflow.includes("pull_request:\n    branches:\n      - fix/nash-auth-configured-requires-limiter"));
   assert.ok(testsWorkflow.includes("      - feat/nash-authenticated-multichat-local-persistence"));
-  assert.ok(testsWorkflow.includes("pull_request:\\n    branches:\\n      - fix/nash-auth-configured-requires-limiter"));
+  assert.ok(testsWorkflow.includes("pull_request:\n    branches:\n      - fix/nash-auth-configured-requires-limiter"));
 });
