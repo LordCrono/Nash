@@ -39,6 +39,7 @@ export async function runBackgroundAgentJob({ input, env, onStep, completedResul
         if (typeof response?.response === "string" && response.response.trim()) {
           return { answer: response.response.trim(), model: "@cf/meta/llama-3.2-3b-instruct" };
         }
+        primaryFailure = new Error("Workers AI returned no text");
       } catch (error) {
         primaryFailure = error;
         const message = String(error?.message || error);
