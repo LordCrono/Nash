@@ -394,7 +394,7 @@ document.addEventListener("DOMContentLoaded", () => {
   let chatSessions = [];
   let activeChatId = null;
   const chatStorage = window.NashChatStorage;
-  const chatSyncQueues = new Map();
+  const enqueueChatSync = chatStorage?.createSyncQueue ? chatStorage.createSyncQueue() : null;
 
   function readChatSessions() {
     return chatStorage?.read ? chatStorage.read() : [];
@@ -430,34 +430,42 @@ document.addEventListener("DOMContentLoaded", () => {
 
   function syncChatToServer(chat) {
     const snapshot = chatStorage?.normalize ? chatStorage.normalize(chat) : null;
-    if (!snapshot) return Promise.resolve(false);
+    if (!snapshot || !enqueueChatSync) return Promise.resolve(false);
 
-    const previous = chatSyncQueues.get(snapshot.id) || Promise.resolve();
-    const pending = previous.catch(() => false).then(async () => {
+    return enqueueChatSync(snapshot.id, async () => {
+      const status = byId("conversation-history-status");
+      const controller = typeof globalThis.AbortController === "function"
+        ? new globalThis.AbortController() : null;
+      if (!controller) {
+        if (status) status.textContent = "Sincronização segura indisponível neste navegador · conversa preservada localmente.";
+        return false;
+      }
+      const timeoutId = globalThis.setTimeout(() => controller.abort(), 15000);
       try {
         const response = await fetch("/api/chats/" + encodeURIComponent(snapshot.id), {
           method: "PUT", credentials: "same-origin",
           headers: { "content-type": "application/json" },
           body: JSON.stringify(snapshot),
+          signal: controller.signal,
         });
-        if (!response.ok && response.status !== 401) {
-          const status = byId("conversation-history-status");
+        if (response.status === 401) {
+          if (status) status.textContent = "Sessão expirada · conversa preservada neste aparelho; entre novamente para sincronizar.";
+          return false;
+        }
+        if (!response.ok) {
           if (status) status.textContent = "Sincronização pendente · tente novamente quando a conexão voltar.";
         }
         return response.ok;
       } catch {
-        const status = byId("conversation-history-status");
-        if (status) status.textContent = "Sem conexão com o servidor · seus chats locais continuam disponíveis.";
+        if (status) status.textContent = controller.signal.aborted
+          ? "Sincronização excedeu 15 segundos · conversa continua salva neste aparelho."
+          : "Sem conexão com o servidor · seus chats locais continuam disponíveis.";
         return false;
+      } finally {
+        globalThis.clearTimeout(timeoutId);
       }
     });
-    chatSyncQueues.set(snapshot.id, pending);
-    void pending.finally(() => {
-      if (chatSyncQueues.get(snapshot.id) === pending) chatSyncQueues.delete(snapshot.id);
-    });
-    return pending;
   }
-
   async function loadSyncedChats() {
     try {
       const response = await fetch("/api/chats", { credentials: "same-origin", cache: "no-store" });
