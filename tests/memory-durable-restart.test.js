@@ -382,3 +382,27 @@ test("alarm recovers a legacy running job that has no lease metadata", async () 
   assert.equal(job.missionId, job.id);
   assert.match(job.checkpoint.resultHash, /^sha256:[a-f0-9]{64}$/);
 });
+
+
+test("recurring schedule occurrences create fingerprinted durable missions", async () => {
+  const storage = durableStorageHarness();
+  storage.setAlarm = async () => {};
+  const now = Date.now();
+  await storage.put("nash:recurring-schedules:v1", {
+    version: 1, updatedAt: new Date(now).toISOString(),
+    schedules: [{ id: "schedule-0001", title: "Auditoria recorrente", input: "Verificar estado do NASH",
+      intervalMs: 900000, enabled: true, status: "scheduled", runs: 0,
+      nextRunAt: new Date(now - 1000).toISOString(), createdAt: new Date(now).toISOString(), updatedAt: new Date(now).toISOString() }],
+  });
+  const instance = new NashMemory({ storage }, {}, {
+    runBackgroundAgentJob: async () => ({ answer: "Auditoria registrada.", steps: [], stopped: "final" }),
+  });
+  await instance.alarm();
+  const jobs = await storage.get("nash:durable-jobs:v1");
+  const schedule = await storage.get("nash:recurring-schedules:v1");
+  assert.equal(jobs.jobs.length, 1);
+  assert.ok(jobs.jobs[0].missionId);
+  assert.match(jobs.jobs[0].fingerprint, /^sha256:[a-f0-9]{64}$/);
+  assert.equal(jobs.jobs[0].scheduleId, "schedule-0001");
+  assert.equal(schedule.schedules[0].runs, 1);
+});
