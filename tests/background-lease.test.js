@@ -47,3 +47,9 @@ test("new execution can complete while old execution is fenced out", () => {
   assert.equal(ownsBackgroundLease(current, "execution-new"), false);
   assert.equal(current.result, "resultado novo");
 });
+
+
+test("expired lease cannot write even before another execution takes ownership", () => {
+  const expired = job({ leaseUntil: Date.now() - 1 });
+  assert.equal(ownsBackgroundLease(expired, "execution-new"), false);
+});
