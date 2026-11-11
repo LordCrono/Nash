@@ -47,3 +47,12 @@ test("Runway Dev model IDs checked on 2026-11-08 remain catalog-only until schem
   }
   assert.equal(catalog.providerCatalogVerification.runway_dev.officialModelCatalogCount, 64);
 });
+
+
+test("catalog marks only the verified FLUX route as connected", () => {
+  assert.equal(catalog.models.filter(model => model.nashStatus === "connected_in_nash").length, 1);
+  assert.equal(catalog.models.find(model => model.nashStatus === "connected_in_nash")?.id, "flux-1-schnell-cloudflare");
+  assert.equal(catalog.models.filter(model => model.nashStatus === "catalog_only").length, 58);
+  assert.equal(catalog.models.filter(model => model.nashStatus === "investigate").length, 1);
+  assert.equal(catalog.models.filter(model => model.nashStatus === "backend_in_progress").length, 1);
+});
