@@ -36,7 +36,7 @@ test("PWA shell registers its service worker", async () => {
   const chatStorage = await read("../public/chat-storage.js");
   assert.doesNotMatch(app, /localStorage|sessionStorage|indexedDB/, "the UI delegates local chat storage to its bounded module");
   assert.match(chatStorage, /MAX_CHATS = 60/);
-  assert.match(chatStorage, /root\\.localStorage/);
+  assert.match(chatStorage, /root\.localStorage/);
   assert.match(html, /chat-storage-privacy-note/);
 });
 
