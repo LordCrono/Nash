@@ -18,3 +18,13 @@ test("chat sync is serialized per conversation and bounded by an abortable timeo
   assert.match(app, /signal: controller\.signal/);
   assert.match(app, /globalThis\.clearTimeout\(timeoutId\)/);
 });
+
+const ciWorkflow = await readFile(new URL("../.github/workflows/nash-ci.yml", import.meta.url), "utf8");
+const testsWorkflow = await readFile(new URL("../.github/workflows/nash-tests.yml", import.meta.url), "utf8");
+
+test("multi-chat branch and pull request base are covered by both GitHub Actions workflows", () => {
+  assert.match(ciWorkflow, /fix\/nash-multichat-local-persistence/);
+  assert.match(ciWorkflow, /pull_request:[\\s\\S]*feat\/nash-multichat-provider-resilience/);
+  assert.match(testsWorkflow, /fix\/nash-multichat-local-persistence/);
+  assert.match(testsWorkflow, /pull_request:[\\s\\S]*feat\/nash-multichat-provider-resilience/);
+});
