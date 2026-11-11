@@ -14,15 +14,66 @@ export const NASH_CONTINUOUS_EXECUTION_POLICY = [
   "10. Nunca alegue execução em segundo plano sem worker/fila persistente ativo."
 ].join("\n");
 
-export function hasMissionEvidence(value) {
-  if (value === null || value === undefined) return false;
-  if (typeof value === "string") return value.trim().length > 0;
+const NON_SUCCESS_STATES = new Set([
+  "failed", "failure", "blocked", "error", "cancelled", "canceled",
+  "rejected", "pending", "queued", "running", "retrying", "not_started",
+  "in_progress", "incomplete", "unknown",
+]);
+
+function containsTruncatedCheckpoint(value, seen = new WeakSet()) {
+  if (!value || typeof value !== "object") return false;
+  if (value.__nashCheckpointTruncated === true) return true;
+  if (seen.has(value)) return false;
+  seen.add(value);
+  return Object.values(value).some(entry => containsTruncatedCheckpoint(entry, seen));
+}
+
+export function compactMissionCheckpointValue(value, depth = 0, seen = new WeakSet()) {
+  const truncated = () => ({ __nashCheckpointTruncated: true });
+  if (typeof value === "string") return value.length > 100 ? truncated() : value;
+  if (value === null || typeof value !== "object") return value;
+  if (seen.has(value)) return truncated();
+  seen.add(value);
+  if (Array.isArray(value)) {
+    if (value.length > 2) return truncated();
+    const items = value.map(item => compactMissionCheckpointValue(item, depth + 1, seen));
+    if (items.some(item => item?.__nashCheckpointTruncated === true)) return truncated();
+    seen.delete(value);
+    return items;
+  }
+  if (depth >= 2) return truncated();
+  const entries = Object.entries(value);
+  if (entries.length > 4 || entries.some(([key]) =>
+    /(?:datauri|binary|audioBytes|secret|password|credential|access[_-]?token|refresh[_-]?token|api[_-]?key|authorization)/i.test(key)
+  )) return truncated();
+  const compacted = {};
+  for (const [key, item] of entries) {
+    const compactedItem = compactMissionCheckpointValue(item, depth + 1, seen);
+    if (compactedItem?.__nashCheckpointTruncated === true) return truncated();
+    compacted[key] = compactedItem;
+  }
+  seen.delete(value);
+  return compacted;
+}
+
+export function hasMissionEvidence(value, seen = new WeakSet()) {
+  if (value === null || value === undefined || containsTruncatedCheckpoint(value)) return false;
+  if (typeof value === "string") {
+    const normalized = value.trim().toLowerCase();
+    return normalized.length > 0 && !NON_SUCCESS_STATES.has(normalized);
+  }
   if (typeof value === "number") return Number.isFinite(value);
   if (typeof value === "boolean") return true;
-  if (Array.isArray(value)) return value.some(hasMissionEvidence);
   if (typeof value === "object") {
-    if (value.error) return false;
-    return Object.entries(value).some(([key, entry]) => key !== "error" && hasMissionEvidence(entry));
+    if (seen.has(value)) return false;
+    seen.add(value);
+    if (Array.isArray(value)) return value.some(entry => hasMissionEvidence(entry, seen));
+    if (value.error || value.completed === false || value.ok === false || value.success === false || value.verified === false) return false;
+    const state = typeof value.status === "string" ? value.status : value.state;
+    if (typeof state === "string" && NON_SUCCESS_STATES.has(state.trim().toLowerCase())) return false;
+    return Object.entries(value).some(([key, entry]) =>
+      !["error", "status", "state", "completed", "ok", "success", "verified"].includes(key) && hasMissionEvidence(entry, seen)
+    );
   }
   return false;
 }

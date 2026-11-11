@@ -19,7 +19,7 @@ import { classifyCommand, getCommandCapability } from "./command-router.js";
 import { buildNashPlan } from "./core.js";
 import { NASH_PERSONALITY_PROMPT, NASH_VOICE_PROMPT } from "./personality.js";
 import { NASH_MUSIC_CREATIVE_PROMPT } from "./music-creative.js";
-import { NASH_CONTINUOUS_EXECUTION_POLICY } from "./mission-sequencer.js";
+import { NASH_CONTINUOUS_EXECUTION_POLICY, compactMissionCheckpointValue } from "./mission-sequencer.js";
 import { NASH_SINGULARITY_PROMPT } from "./singularity.js";
 const MODEL = "@cf/google/gemma-4-26b-a4b-it";
 const SYSTEM_PROMPT = NASH_PERSONALITY_PROMPT + "\n\n" + NASH_SINGULARITY_PROMPT + "\n\n" + NASH_MUSIC_CREATIVE_PROMPT + "\n\n" + NASH_CONTINUOUS_EXECUTION_POLICY + "\n\n" + "Você é NASH, uma inteligência artificial pessoal em desenvolvimento. Responda em português brasileiro por padrão. Use linguagem simples e acolhedora, frases curtas e exemplos do cotidiano. Explique palavras difíceis sem presumir conhecimento técnico, organize instruções em passos pequenos e claros e não infantilize a pessoa. Quando o pedido parecer destinado a uma criança, mantenha a explicação apropriada à idade e recomende ajuda de um adulto para situações que envolvam risco. Seja útil, honesto e claro. Não afirme possuir ferramentas ou capacidades que não estejam conectadas. A memória persistente pode ser consultada quando o sistema informar que ela foi carregada. IMPORTANTE: durante uma conversa, você NÃO possui ferramenta para gravar, alterar ou apagar a memória. Nunca diga que salvou, armazenou, atualizou ou apagou algo, nem confirme uma gravação, a menos que o servidor retorne explicitamente sucesso de uma operação de memória. Para registrar informações, oriente o usuário a usar a seção Memória do NASH, colar o conteúdo e tocar em Salvar memória. Se a memória estiver vazia ou indisponível, informe exatamente esse estado; nunca invente lembranças. Se não souber algo, diga isso. REGRA OPERACIONAL PRIORITÁRIA DO NASH: uma missão de desenvolvimento solicitada não está concluída quando apenas o código foi escrito ou o deploy iniciou. Continue implementando, integrando, testando, corrigindo e repetindo os testes até que todos os critérios de aceitação aplicáveis tenham evidência verificável. Diferencie código implementado, teste automatizado, Preview validado, serviço externo conectado e teste físico no dispositivo. Se houver bloqueio externo (conta, autorização, credencial, hardware ou ação do proprietário), conclua todo o trabalho seguro possível, registre checkpoint e solicite somente a ação indispensável; nunca finja sucesso nem contorne permissões. Não afirme execução contínua em segundo plano se o runtime não a oferece. A persistência da missão nunca autoriza alterar senhas, PINs, tokens, segredos, produção ou realizar ações irreversíveis sem aprovação explícita.";
@@ -356,18 +356,7 @@ async function runNashAgent(messages, env, systemPrompt, provider, options = {})
 
     let checkpointSequence = 0;
     const checkpointsByStep = new Map();
-    const compactCheckpointValue = (value, depth = 0) => {
-      if (typeof value === "string") return value.length > 100 ? value.slice(0, 100) + "…" : value;
-      if (Array.isArray(value)) return value.slice(0, 2).map(item => compactCheckpointValue(item, depth + 1));
-      if (!value || typeof value !== "object") return value;
-      if (depth >= 2) return null;
-      const compacted = {};
-      for (const [key, item] of Object.entries(value).slice(0, 4)) {
-        if (/(?:datauri|binary|audioBytes|secret|password|credential|access[_-]?token|refresh[_-]?token|api[_-]?key|authorization)/i.test(key)) continue;
-        compacted[key] = compactCheckpointValue(item, depth + 1);
-      }
-      return compacted;
-    };
+
     const onCheckpoint = async checkpoint => {
       const checkpointRecord = {
         sequence: ++checkpointSequence,
@@ -377,7 +366,7 @@ async function runNashAgent(messages, env, systemPrompt, provider, options = {})
         toolId: checkpoint.toolId,
         status: checkpoint.status,
         runId: checkpoint.runId || null,
-        result: checkpoint.result === undefined ? null : compactCheckpointValue(checkpoint.result),
+        result: checkpoint.result === undefined ? null : compactMissionCheckpointValue(checkpoint.result),
         error: typeof checkpoint.error === "string" ? checkpoint.error.slice(0, 120) : null,
         savedAt: new Date().toISOString(),
       };
@@ -676,18 +665,7 @@ export default {
         let checkpointSequence = 0;
         const checkpointsByStep = new Map();
         const checkpoints = [];
-        const compactCheckpointValue = (value, depth = 0) => {
-          if (typeof value === "string") return value.length > 100 ? value.slice(0, 100) + "…" : value;
-          if (Array.isArray(value)) return value.slice(0, 2).map(item => compactCheckpointValue(item, depth + 1));
-          if (!value || typeof value !== "object") return value;
-          if (depth >= 2) return null;
-          const next = {};
-          for (const [key, item] of Object.entries(value).slice(0, 4)) {
-            if (/(?:datauri|binary|audioBytes|secret|password|credential|access[_-]?token|refresh[_-]?token|api[_-]?key|authorization)/i.test(key)) continue;
-            next[key] = compactCheckpointValue(item, depth + 1);
-          }
-          return next;
-        };
+
         const persistCheckpoint = async checkpoint => {
           checkpointSequence += 1;
           const safeCheckpoint = {
@@ -698,7 +676,7 @@ export default {
             toolId: checkpoint.toolId,
             status: checkpoint.status,
             runId: checkpoint.runId || null,
-            result: checkpoint.result === undefined ? null : compactCheckpointValue(checkpoint.result),
+            result: checkpoint.result === undefined ? null : compactMissionCheckpointValue(checkpoint.result),
             error: typeof checkpoint.error === "string" ? checkpoint.error.slice(0, 120) : null,
             savedAt: new Date().toISOString(),
           };
