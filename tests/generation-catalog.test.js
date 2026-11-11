@@ -26,7 +26,7 @@ test("catalog does not overstate unconfigured providers as connected", () => {
   assert.ok(catalog.models.some(model => model.id === "comfyui-workflows" && model.nashStatus === "backend_in_progress"));
 });
 
-test("Runway Dev model IDs checked on 2026-11-08 remain catalog-only until schema and account validation", () => {
+test("Runway Dev model IDs checked on 2026-11-11 remain catalog-only until schema and account validation", () => {
   const expected = [
     ["gpt-image-2-6-flare", "gpt_image_2_6_flare", "GPT Image 2.6 Flare"],
     ["gpt-image-2-6-sunburst", "gpt_image_2_6_sunburst", "GPT Image 2.6 Sunburst"],
@@ -35,7 +35,7 @@ test("Runway Dev model IDs checked on 2026-11-08 remain catalog-only until schem
     ["gemini-omni-flash-1-2", "gemini_omni_flash_1.2", "Gemini Omni 1.2 Flash"],
     ["kling-4-flash", "kling_4_flash", "Kling 4.0 Flash"],
   ];
-  assert.equal(catalog.updatedAt, "2026-11-08");
+  assert.equal(catalog.updatedAt, "2026-11-11");
   assert.equal(catalog.models.length, 61);
   for (const [id, modelId, name] of expected) {
     const model = catalog.models.find(item => item.id === id);
@@ -43,7 +43,7 @@ test("Runway Dev model IDs checked on 2026-11-08 remain catalog-only until schem
     assert.equal(model.modelId, modelId);
     assert.equal(model.name, name);
     assert.equal(model.nashStatus, "catalog_only");
-    assert.equal(model.modelIdVerifiedAt, "2026-11-08");
+    assert.equal(model.modelIdVerifiedAt, "2026-11-11");
     assert.equal(model.apiSchemaVerified, false);
   }
   assert.equal(catalog.providerCatalogVerification.runway_dev.officialModelCatalogCount, 64);
