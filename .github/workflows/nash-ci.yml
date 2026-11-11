@@ -20,6 +20,7 @@ on:
       - "nash/evolution/**"
   pull_request:
     branches:
+      - fix/nash-auth-health-readiness
       - feat/session-auth
       - feat/nash-evolver-foundation
       - feat/nash-chatgpt-mcp
