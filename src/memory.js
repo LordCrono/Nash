@@ -3,6 +3,7 @@ import { callExternalProvider } from "./inference.js";
 import { NASH_PERSONALITY_PROMPT } from "./personality.js";
 import { runBackgroundAgentJob } from "./background-agent.js";
 import { ownsBackgroundLease } from "./background-lease.js";
+import { buildStableFingerprint, buildTaskFingerprint, buildToolFingerprint, classifyDurableTaskFailure, buildRetrySchedule, isDurableTaskRetryDue, transitionDurableTask } from "./durable-task-policy.js";
 const MEMORY_KEY = "nash:owner-memory:v1";
 const STUDY_KEY = "nash:study-journal:v1";
 const JOBS_KEY = "nash:durable-jobs:v1";
@@ -26,13 +27,15 @@ const MAX_TOOL_RUNS = 100;
 const CONVERSATION_PAGE_SIZE = 20;
 const conversationPageKey = index => CONVERSATION_KEY + ":page:" + index;
 const MAX_JOBS = 50;
-const JOB_STATUSES = new Set(["queued", "running", "checkpointed", "retrying", "completed", "failed", "cancelled"]);
+const JOB_STATUSES = new Set(["queued", "running", "checkpointed", "retrying", "paused", "blocked", "completed", "failed", "cancelled"]);
 const JOB_TRANSITIONS = {
-  queued: new Set(["running", "cancelled", "failed"]),
-  running: new Set(["checkpointed", "retrying", "completed", "failed", "cancelled"]),
-  checkpointed: new Set(["running", "retrying", "cancelled", "failed"]),
-  retrying: new Set(["running", "failed", "cancelled"]),
-  failed: new Set(["retrying", "cancelled"]),
+  queued: new Set(["running", "paused", "blocked", "cancelled", "failed"]),
+  running: new Set(["checkpointed", "retrying", "paused", "blocked", "completed", "failed", "cancelled"]),
+  checkpointed: new Set(["running", "retrying", "paused", "blocked", "cancelled", "failed"]),
+  retrying: new Set(["running", "paused", "blocked", "failed", "cancelled"]),
+  paused: new Set(["queued", "cancelled"]),
+  blocked: new Set(["queued", "cancelled"]),
+  failed: new Set(["queued", "retrying", "cancelled"]),
   completed: new Set(),
   cancelled: new Set(),
 };
@@ -187,7 +190,10 @@ export class NashMemory {
     const candidates = [];
     for (const job of jobs.jobs) {
       if (["queued", "checkpointed"].includes(job.status)) candidates.push(now + 1000);
-      else if (job.status === "retrying") candidates.push(Number.isFinite(job.retryAt) ? job.retryAt : now + 1000);
+      else if (job.status === "retrying") {
+        const next = typeof job.nextAttemptAt === "string" ? Date.parse(job.nextAttemptAt) : Number(job.retryAt);
+        candidates.push(Number.isFinite(next) ? next : now + 1000);
+      }
       else if (job.status === "running" && Number.isFinite(job.leaseUntil)) candidates.push(job.leaseUntil);
     }
     for (const item of schedules.schedules) if (item.enabled && Number.isFinite(Date.parse(item.nextRunAt))) candidates.push(Date.parse(item.nextRunAt));
@@ -200,7 +206,7 @@ export class NashMemory {
     const current = await this.ctx.storage.get(JOBS_KEY) || { jobs: [], version: 0, updatedAt: null };
     const now = Date.now();
     const index = current.jobs.findIndex(job => ["queued", "checkpointed"].includes(job.status) ||
-      (job.status === "retrying" && (!Number.isFinite(job.retryAt) || job.retryAt <= now)) ||
+      isDurableTaskRetryDue(job, now) ||
       (job.status === "running" && Number.isFinite(job.leaseUntil) && job.leaseUntil <= now));
     if (index < 0) {
       const active = current.jobs.find(job => job.status === "running" && Number.isFinite(job.leaseUntil));
@@ -223,9 +229,16 @@ export class NashMemory {
       const jobs = record.jobs.map(item => item.id === job.id ? {
         ...item,
         status: "running",
+        missionId: item.missionId || item.id,
+        steps: Array.isArray(item.steps) ? item.steps : [],
+        cursor: Number.isSafeInteger(item.cursor) ? item.cursor : 0,
+        completedResults: Array.isArray(item.completedResults) ? item.completedResults : [],
+        retryCount: Number.isSafeInteger(item.retryCount) ? item.retryCount : 0,
+        revision: item.revision || null,
         executionId,
         retryAt: null,
-        checkpoint: item.checkpoint?.stage === "result_ready" ? item.checkpoint : { stage: "started", resumed: Boolean(item.checkpoint), startedAt: new Date().toISOString() },
+        nextAttemptAt: null,
+        checkpoint: item.checkpoint?.stage === "result_ready" ? item.checkpoint : { stage: "started", resumed: Boolean(item.checkpoint), missionId: item.missionId || item.id, cursor: Number.isSafeInteger(item.cursor) ? item.cursor : 0, startedAt: new Date().toISOString() },
         leaseUntil: Date.now() + 120000,
         error: null,
         updatedAt: new Date().toISOString(),
@@ -244,35 +257,95 @@ export class NashMemory {
         const execution = await this.runBackgroundAgentJob({
           input: started.input,
           env: this.env,
+          completedResults: started.completedResults,
+          cursor: started.cursor,
           onStep: async checkpoint => {
-            const serialized = checkpoint.result === undefined || checkpoint.result === null
+            const rawResult = checkpoint.result === undefined || checkpoint.result === null
               ? null
-              : redactSecrets(typeof checkpoint.result === "string" ? checkpoint.result : JSON.stringify(checkpoint.result)).slice(0, 1200);
+              : typeof checkpoint.result === "string" ? checkpoint.result : JSON.stringify(checkpoint.result);
+            const redacted = rawResult === null ? null : redactSecrets(rawResult);
+            const truncated = typeof redacted === "string" && redacted.length > 1200;
+            let safeResult = null;
+            if (redacted !== null && !truncated) {
+              if (typeof checkpoint.result === "string") safeResult = redacted;
+              else {
+                try { safeResult = JSON.parse(redacted); } catch { safeResult = redacted; }
+              }
+            }
+            const resultHash = safeResult === null ? null : await buildStableFingerprint(safeResult);
+            let checkpointStepId = null;
             await this.ctx.storage.transaction(async transaction => {
               const record = await transaction.get(JOBS_KEY) || { jobs: [], version: 0, updatedAt: null };
               const currentJob = record.jobs.find(item => item.id === job.id);
               if (!currentJob || !ownsBackgroundLease(currentJob, executionId)) {
                 throw new Error("NASH_BACKGROUND_LEASE_LOST: execução substituída; checkpoint antigo bloqueado.");
               }
+              const steps = Array.isArray(currentJob.steps) ? [...currentJob.steps] : [];
+              const completedResults = Array.isArray(currentJob.completedResults) ? [...currentJob.completedResults] : [];
+              const fingerprint = typeof checkpoint.inputFingerprint === "string" ? checkpoint.inputFingerprint : null;
+              let stepIndex = fingerprint ? steps.findIndex(item => item.inputFingerprint === fingerprint) : -1;
+              if (checkpoint.stage === "tool_started" && stepIndex < 0) {
+                stepIndex = steps.length;
+                checkpointStepId = "step-" + (stepIndex + 1);
+                steps.push({ stepId: checkpointStepId, toolId: checkpoint.toolId, inputFingerprint: fingerprint,
+                  status: "running", startedAt: new Date().toISOString() });
+              } else if (stepIndex < 0) {
+                stepIndex = steps.length;
+                checkpointStepId = "step-" + (stepIndex + 1);
+                steps.push({ stepId: checkpointStepId, toolId: checkpoint.toolId, inputFingerprint: fingerprint, status: "running" });
+              } else {
+                checkpointStepId = steps[stepIndex].stepId || "step-" + (stepIndex + 1);
+              }
+              if (["tool_finished", "tool_reused"].includes(checkpoint.stage)) {
+                const step = { ...steps[stepIndex], toolId: checkpoint.toolId, inputFingerprint: fingerprint,
+                  status: truncated ? "incomplete" : checkpoint.status,
+                  resultHash, reused: checkpoint.reused === true,
+                  completedAt: checkpoint.status === "completed" && !truncated ? new Date().toISOString() : null };
+                steps[stepIndex] = step;
+                if (step.status === "completed" && safeResult !== null && fingerprint) {
+                  const entry = { stepId: step.stepId, toolId: step.toolId, inputFingerprint: fingerprint,
+                    result: safeResult, resultHash, verified: true, completedAt: step.completedAt };
+                  const existing = completedResults.findIndex(item => item.inputFingerprint === fingerprint);
+                  if (existing >= 0) completedResults[existing] = entry;
+                  else completedResults.push(entry);
+                }
+              }
+              const cursor = steps.filter(item => item.status === "completed").length;
+              const savedAt = new Date().toISOString();
               const jobs = record.jobs.map(item => item.id === job.id ? {
                 ...item,
+                steps,
+                cursor,
+                completedResults,
                 checkpoint: {
                   stage: checkpoint.stage,
+                  missionId: currentJob.missionId || currentJob.id,
+                  stepId: checkpointStepId,
+                  cursor,
+                  inputFingerprint: fingerprint,
                   toolId: checkpoint.toolId,
-                  status: checkpoint.status,
-                  result: serialized,
-                  savedAt: new Date().toISOString(),
+                  status: truncated ? "incomplete" : checkpoint.status,
+                  result: truncated ? { __nashCheckpointTruncated: true } : safeResult,
+                  resultHash,
+                  truncated,
+                  savedAt,
                 },
                 leaseUntil: Date.now() + 120000,
-                updatedAt: new Date().toISOString(),
+                updatedAt: savedAt,
               } : item);
-              await transaction.put(JOBS_KEY, { jobs, version: record.version + 1, updatedAt: new Date().toISOString() });
+              await transaction.put(JOBS_KEY, { jobs, version: record.version + 1, updatedAt: savedAt });
             });
             await this.ctx.storage.setAlarm(Date.now() + 120000);
+            if (truncated) throw new Error("NASH_BACKGROUND_EXECUTION_UNVERIFIED: checkpoint evidence truncated.");
           },
         });
+        if (!execution || execution.stopped !== "final" || !Array.isArray(execution.steps) ||
+            execution.steps.some(step => step?.status !== "completed" || step?.truncated === true)) {
+          throw new Error("NASH_BACKGROUND_EXECUTION_UNVERIFIED: há etapas pendentes, bloqueadas, falhas ou incompletas.");
+        }
         result = redactSecrets(execution.answer).slice(0, 6000);
         if (!result) throw new Error("O agente de tarefas não retornou um resultado textual válido.");
+        const resultHash = await buildStableFingerprint({ missionId: started.missionId || started.id, result });
         await this.ctx.storage.transaction(async transaction => {
           const record = await transaction.get(JOBS_KEY) || { jobs: [], version: 0, updatedAt: null };
           const currentJob = record.jobs.find(item => item.id === job.id);
@@ -283,8 +356,12 @@ export class NashMemory {
             ...item,
             checkpoint: {
               stage: "result_ready",
+              missionId: currentJob.missionId || currentJob.id,
               result,
+              resultHash,
+              cursor: currentJob.cursor || 0,
               steps: execution.steps.map(step => ({ toolId: step.toolId, status: step.status })),
+              completedResults: currentJob.completedResults || [],
               generatedAt: new Date().toISOString(),
             },
             updatedAt: new Date().toISOString(),
@@ -301,9 +378,12 @@ export class NashMemory {
           status: "completed",
           result,
           retryAt: null,
+          nextAttemptAt: null,
+          executionId: null,
           leaseUntil: null,
           error: null,
-          checkpoint: { stage: "completed", completedAt: new Date().toISOString() },
+          checkpoint: { stage: "completed", missionId: currentJob.missionId || currentJob.id,
+            cursor: currentJob.cursor || 0, resultHash: currentJob.checkpoint?.resultHash || null, completedAt: new Date().toISOString() },
           updatedAt: new Date().toISOString(),
         } : item);
         const updatedAt = new Date().toISOString();
@@ -320,39 +400,55 @@ export class NashMemory {
         const record = await transaction.get(JOBS_KEY) || { jobs: [], version: 0, updatedAt: null };
         const currentJob = record.jobs.find(item => item.id === job.id);
         if (!currentJob || !ownsBackgroundLease(currentJob, executionId)) return null;
+        const classification = classifyDurableTaskFailure(error);
+        if (classification.kind === "lease_lost") return null;
         const attempts = (currentJob.attempts || 0) + 1;
+        const retryPlan = classification.kind === "transient"
+          ? buildRetrySchedule(Number.isSafeInteger(currentJob.retryCount) ? currentJob.retryCount : 0)
+          : { retry: false, retryCount: Number.isSafeInteger(currentJob.retryCount) ? currentJob.retryCount : 0, nextAttemptAt: null, retryAt: null };
+        const retry = classification.kind === "transient" && retryPlan.retry;
+        const status = classification.kind === "blocked" ? "blocked" : retry ? "retrying" : "failed";
         const safeError = redactSecrets(String(error?.message || error || "Falha desconhecida no executor.")).slice(0, 320);
-        const quotaBlocked = /daily free allocation|neurons.*allocation|quota.*exceeded|capacity.*exceeded|reject.*busy|cota diária|no authorized inference fallback|429|rate.?limit/i.test(safeError);
-        const executionUnverified = /NASH_BACKGROUND_EXECUTION_UNVERIFIED/.test(safeError);
-        const retry = !quotaBlocked && !executionUnverified && attempts < 3;
+        const updatedAt = new Date().toISOString();
         const jobs = record.jobs.map(item => item.id === job.id ? {
           ...item,
-          status: retry ? "retrying" : "failed",
+          status,
           attempts,
-          retryAt: retry ? Date.now() + [5000, 30000, 120000][Math.min(attempts - 1, 2)] : null,
+          retryCount: retryPlan.retryCount,
+          retryAt: retryPlan.retryAt,
+          nextAttemptAt: retryPlan.nextAttemptAt,
+          blockedReason: status === "blocked" ? classification.reason : null,
+          executionId: null,
           leaseUntil: null,
-          error: quotaBlocked
-            ? "Bloqueado por cota do provedor ou ausência de motor alternativo: " + safeError
-            : executionUnverified
-              ? "Execução não comprovada; tarefa interrompida sem declarar sucesso: " + safeError
-              : retry
-                ? "Falha temporária no executor: " + safeError
-                : "Executor indisponível após três tentativas: " + safeError,
-          checkpoint: currentJob.checkpoint?.stage === "result_ready" ? currentJob.checkpoint : { stage: retry ? "retry_scheduled" : "failed", attempts, failedAt: new Date().toISOString() },
-          updatedAt: new Date().toISOString(),
+          error: status === "blocked"
+            ? "Tarefa bloqueada (" + classification.reason + "); corrija a dependência e retome manualmente: " + safeError
+            : retry
+              ? "Falha transitória; nova tentativa agendada: " + safeError
+              : classification.kind === "unverified"
+                ? "Execução não comprovada; tarefa encerrada sem declarar sucesso: " + safeError
+                : "Falha não recuperável do executor: " + safeError,
+          checkpoint: currentJob.checkpoint?.stage === "result_ready" ? currentJob.checkpoint : {
+            stage: status === "blocked" ? "blocked" : retry ? "retry_scheduled" : "failed",
+            missionId: currentJob.missionId || currentJob.id,
+            cursor: currentJob.cursor || 0,
+            retryCount: retryPlan.retryCount,
+            reason: classification.reason,
+            failedAt: updatedAt,
+          },
+          updatedAt,
         } : item);
-        const updatedAt = new Date().toISOString();
         await transaction.put(JOBS_KEY, { jobs, version: record.version + 1, updatedAt });
         if (!retry) {
           const notificationRecord = await transaction.get(NOTIFICATIONS_KEY) || { items: [], version: 0, updatedAt: null };
-          const notification = { id: crypto.randomUUID(), jobId: job.id, type: "task_failed",
-            title: "Tarefa falhou: " + currentJob.title,
+          const notification = { id: crypto.randomUUID(), jobId: job.id,
+            type: status === "blocked" ? "task_blocked" : "task_failed",
+            title: (status === "blocked" ? "Tarefa bloqueada: " : "Tarefa falhou: ") + currentJob.title,
             message: redactSecrets(String(error?.message || "Falha no executor.")).slice(0, 500),
             read: false, createdAt: updatedAt };
           const items = [notification, ...(notificationRecord.items || []).filter(item => item.jobId !== job.id)].slice(0, 100);
           await transaction.put(NOTIFICATIONS_KEY, { items, version: notificationRecord.version + 1, updatedAt });
         }
-        return { retry, attempts };
+        return { retry, attempts, status };
       });
       console.error("NASH durable task execution failed:", error);
       await this.scheduleNextAlarm();
@@ -1037,15 +1133,34 @@ export class NashMemory {
                 redactSecrets(task.input) !== task.input) {
               return { invalid: true };
             }
+            const fingerprint = await buildTaskFingerprint({
+              title: task.title.trim(),
+              input: task.input.trim(),
+              idempotencyKey: task.idempotencyKey || null,
+            });
+            const duplicate = jobs.find(item => item.fingerprint === fingerprint);
+            if (duplicate) return { duplicate, record: current };
+            const createdAt = new Date().toISOString();
+            const id = crypto.randomUUID();
             jobs.push({
-              id: crypto.randomUUID(),
+              id,
+              missionId: crypto.randomUUID(),
+              fingerprint,
               title: task.title.trim(),
               input: task.input.trim(),
               status: "queued",
-              checkpoint: null,
+              steps: [],
+              cursor: 0,
+              completedResults: [],
+              retryCount: 0,
               attempts: 0,
-              createdAt: new Date().toISOString(),
-              updatedAt: new Date().toISOString(),
+              checkpoint: null,
+              nextAttemptAt: null,
+              revision: typeof this.env.CF_VERSION_METADATA?.id === "string"
+                ? this.env.CF_VERSION_METADATA.id
+                : typeof this.env.NASH_BUILD_REVISION === "string" ? this.env.NASH_BUILD_REVISION : null,
+              createdAt,
+              updatedAt: createdAt,
             });
             if (jobs.length > MAX_JOBS) {
               const overflow = jobs.length - MAX_JOBS;
@@ -1059,37 +1174,26 @@ export class NashMemory {
             const index = jobs.findIndex(job => job.id === id);
             if (index < 0) return { missing: true };
             const currentJob = jobs[index];
-            const status = body.status;
-            if (typeof status !== "string" || !JOB_STATUSES.has(status) ||
-                !JOB_TRANSITIONS[currentJob.status]?.has(status)) return { invalidTransition: true };
-            let checkpoint = currentJob.checkpoint;
-            if (body.checkpoint !== undefined) {
-              if (body.checkpoint !== null && (typeof body.checkpoint !== "object" ||
-                  Array.isArray(body.checkpoint) || JSON.stringify(body.checkpoint).length > 3000 ||
-                  redactSecrets(JSON.stringify(body.checkpoint)) !== JSON.stringify(body.checkpoint))) {
-                return { invalid: true };
-              }
-              checkpoint = body.checkpoint;
-            }
-            jobs[index] = {
-              ...currentJob,
-              status,
-              checkpoint,
-              attempts: currentJob.attempts + (status === "retrying" ? 1 : 0),
-              updatedAt: new Date().toISOString(),
-            };
+            const action = body.action || (body.status === "cancelled" ? "cancel" : null);
+            if (Object.keys(body).some(key => !["expectedVersion", "id", "action", "status"].includes(key)) ||
+                (body.status !== undefined && body.status !== "cancelled")) return { invalid: true };
+            const transition = transitionDurableTask(currentJob, action);
+            if (!transition.ok) return { invalidTransition: true, message: transition.error };
+            jobs[index] = transition.job;
           }
           const next = { jobs, version: current.version + 1, updatedAt: new Date().toISOString() };
           await transaction.put(JOBS_KEY, next);
           return { record: next };
         });
         if (outcome.conflict) return json({ error: "A fila foi atualizada em outra solicitação. Recarregue antes de salvar.", version: outcome.version }, 409);
+        if (outcome.duplicate) return json({ ...outcome.record, deduplicated: true, existingJobId: outcome.duplicate.id, existingStatus: outcome.duplicate.status });
         if (outcome.capacity) return json({ error: "A fila atingiu o limite de 50 tarefas ativas ou pendentes. Conclua ou cancele tarefas antes de adicionar outra." }, 429);
         if (outcome.missing) return json({ error: "Tarefa não encontrada." }, 404);
-        if (outcome.invalidTransition) return json({ error: "Transição de estado não permitida." }, 409);
-        if (outcome.invalid) return json({ error: "Tarefa ou checkpoint inválido, muito longo ou com possível credencial." }, 400);
-        if ((request.method === "POST" || (request.method === "PATCH" && body.status === "retrying")) && typeof this.ctx.storage.setAlarm === "function") {
-          await this.ctx.storage.setAlarm(Date.now() + 1000);
+        if (outcome.invalidTransition) return json({ error: outcome.message || "Transição de estado não permitida." }, 409);
+        if (outcome.invalid) return json({ error: "Tarefa ou ação inválida." }, 400);
+        if ((request.method === "POST" && !outcome.duplicate) ||
+            (request.method === "PATCH" && ["resume", "retry"].includes(body.action))) {
+          if (typeof this.ctx.storage.setAlarm === "function") await this.ctx.storage.setAlarm(Date.now() + 1000);
         }
         return json(outcome.record);
       }
