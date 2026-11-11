@@ -21,6 +21,7 @@ on:
       - "nash/evolution/**"
   pull_request:
     branches:
+      - feat/nash90s-integrations-catalog
       - feat/session-auth
       - feat/nash-evolver-foundation
       - feat/nash-chatgpt-mcp
