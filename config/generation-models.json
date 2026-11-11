@@ -1326,7 +1326,7 @@
     },
     {
       "id": "nano-banana-2-1-runway",
-      "name": "Nano Banana 2.1 (Runway Dev route)",
+      "name": "Nano Banana 2.1",
       "family": "Gemini Image",
       "modality": "image",
       "provider": "runway_dev",
@@ -1378,7 +1378,7 @@
     },
     {
       "id": "gemini-omni-flash-1-2",
-      "name": "Gemini Omni Flash 1.2",
+      "name": "Gemini Omni 1.2 Flash",
       "family": "Google Gemini Omni",
       "modality": "video",
       "provider": "runway_dev",
