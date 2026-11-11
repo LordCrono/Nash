@@ -194,7 +194,7 @@ export class NashMemory {
         const next = typeof job.nextAttemptAt === "string" ? Date.parse(job.nextAttemptAt) : Number(job.retryAt);
         candidates.push(Number.isFinite(next) ? next : now + 1000);
       }
-      else if (job.status === "running" && Number.isFinite(job.leaseUntil)) candidates.push(job.leaseUntil);
+      else if (job.status === "running") candidates.push(Number.isFinite(job.leaseUntil) ? job.leaseUntil : now + 1000);
     }
     for (const item of schedules.schedules) if (item.enabled && Number.isFinite(Date.parse(item.nextRunAt))) candidates.push(Date.parse(item.nextRunAt));
     if (autonomy.enabled && Number.isFinite(Date.parse(autonomy.nextRunAt))) candidates.push(Date.parse(autonomy.nextRunAt));
@@ -208,7 +208,7 @@ export class NashMemory {
     const now = Date.now();
     const index = current.jobs.findIndex(job => ["queued", "checkpointed"].includes(job.status) ||
       isDurableTaskRetryDue(job, now) ||
-      (job.status === "running" && Number.isFinite(job.leaseUntil) && job.leaseUntil <= now));
+      (job.status === "running" && (!Number.isFinite(job.leaseUntil) || job.leaseUntil <= now)));
     if (index < 0) {
       const active = current.jobs.find(job => job.status === "running" && Number.isFinite(job.leaseUntil));
       if (active) {
@@ -225,7 +225,7 @@ export class NashMemory {
     const started = await this.ctx.storage.transaction(async transaction => {
       const record = await transaction.get(JOBS_KEY) || { jobs: [], version: 0, updatedAt: null };
       const currentJob = record.jobs.find(item => item.id === job.id);
-      const expiredLease = currentJob?.status === "running" && Number.isFinite(currentJob.leaseUntil) && currentJob.leaseUntil <= Date.now();
+      const expiredLease = currentJob?.status === "running" && (!Number.isFinite(currentJob.leaseUntil) || currentJob.leaseUntil <= Date.now());
       if (!currentJob || (!["queued", "retrying", "checkpointed"].includes(currentJob.status) && !expiredLease)) return null;
       const jobs = record.jobs.map(item => item.id === job.id ? {
         ...item,
