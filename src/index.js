@@ -1241,14 +1241,20 @@ export default {
           if (!body.task || typeof body.task !== "object" || Array.isArray(body.task) ||
               typeof body.task.title !== "string" || !body.task.title.trim() || body.task.title.trim().length > 120 ||
               typeof body.task.input !== "string" || !body.task.input.trim() || body.task.input.trim().length > 2000 ||
-              redactSecrets(body.task.input) !== body.task.input) {
-            return json({ error: "Tarefa inválida, vazia, muito longa ou com possível credencial." }, 400);
+              redactSecrets(body.task.input) !== body.task.input ||
+              (body.task.idempotencyKey !== undefined &&
+                (typeof body.task.idempotencyKey !== "string" || body.task.idempotencyKey.length < 8 || body.task.idempotencyKey.length > 120))) {
+            return json({ error: "Tarefa inválida, vazia, muito longa, com chave de idempotência inválida ou possível credencial." }, 400);
           }
         }
         if (request.method === "PATCH") {
-          if (typeof body.id !== "string" || !body.id || body.status !== "cancelled" || body.checkpoint !== undefined) {
-            return json({ error: "Apenas o cancelamento de uma tarefa pode ser solicitado pelo cliente." }, 400);
+          const action = body.action || (body.status === "cancelled" ? "cancel" : null);
+          if (typeof body.id !== "string" || !/^[a-f0-9-]{16,64}$/i.test(body.id) ||
+              !["cancel", "pause", "resume", "retry"].includes(action) ||
+              (body.status !== undefined && body.status !== "cancelled") || body.checkpoint !== undefined) {
+            return json({ error: "Ação de tarefa inválida. Use cancel, pause, resume ou retry." }, 400);
           }
+          body.action = action;
         }
       }
       try {
