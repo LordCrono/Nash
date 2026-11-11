@@ -25,7 +25,7 @@ test("PWA icons are valid PNG files with the required dimensions", async () => {
   }
 });
 
-test("PWA shell registers its service worker", async () => {
+test("PWA shell registers its service worker and keeps core memory server-side", async () => {
   const app = await read("../public/App.js");
   const html = await read("../public/index.html");
   assert.match(app, /serviceWorker\.register\("\/sw\.js"\)/);
@@ -33,7 +33,10 @@ test("PWA shell registers its service worker", async () => {
   assert.match(app, /beforeinstallprompt/);
   assert.match(app, /Adicionar à Tela de Início/);
   assert.ok(html.indexOf('id="install-hint"') < html.indexOf('id="login-panel"'), "install help stays visible before login state changes");
-  assert.doesNotMatch(app, /localStorage|sessionStorage|indexedDB/, "app data must remain in the cloud, not device storage");
+  const chatStorage = await read("../public/chat-storage.js");
+  assert.doesNotMatch(app, /localStorage|sessionStorage|indexedDB/, "the UI delegates local chat storage to its bounded module");
+  assert.match(chatStorage, /MAX_CHATS = 60/);
+  assert.match(chatStorage, /root\.localStorage/);
 });
 
 test("service worker never caches API, MCP, or OAuth traffic", async () => {
@@ -49,7 +52,8 @@ test("service worker never caches API, MCP, or OAuth traffic", async () => {
 test("PWA shell cache is versioned so a fresh install receives the updated app shell", async () => {
   const sw = await read("../public/sw.js");
   const html = await read("../public/index.html");
-  assert.match(sw, /nash-shell-v31/);
+  assert.match(sw, /nash-shell-v33/);
+  assert.ok(sw.includes("/chat-storage.js?v=nash-chat-storage-2"));
   assert.ok(html.includes("Olá! Eu sou o <span>NASH.</span>"));
   assert.match(html, /Mais opções e ferramentas/);
   assert.match(html, /data-chat-prompt/);
