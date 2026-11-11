@@ -7,7 +7,7 @@ This catalog currently inventories 61 selected model routes across image, video,
 
 ## Provider catalog refresh — 2026-11-08
 
-The official Runway Dev index currently lists 64 models. NASH added six selected routes after checking their exact model IDs against the official model catalog/API reference: GPT Image 2.6 Flare, GPT Image 2.6 Sunburst, Nano Banana 2.1, Ideogram Vector, Gemini Omni Flash 1.2, and Kling 4.0 Flash.
+The official Runway Dev index currently lists 64 models. NASH added six selected routes after checking their exact model IDs against the official model catalog/API reference: GPT Image 2.6 Flare, GPT Image 2.6 Sunburst, Nano Banana 2.1, Ideogram Vector, Gemini Omni 1.2 Flash, and Kling 4.0 Flash.
 
 These entries include starting-price hints from the provider's catalog, not guaranteed quotes. Final charges depend on model options, resolution, duration, references and account pricing. The six routes remain `catalog_only`: model IDs were checked, but request schemas, account entitlement, regional availability and a real generation have not been validated. No paid request was sent.
 
