@@ -449,3 +449,33 @@ test("alarm defers autonomous evolution while a durable task waits for its retry
   assert.equal((await storage.get("nash:durable-jobs:v1")).jobs[0].status, "retrying");
   assert.equal(nextAlarm, retryAt, "the next wake-up must be the retry deadline, not an overdue study cycle");
 });
+
+
+test("scheduleNextAlarm falls back to retryAt when nextAttemptAt is malformed", async () => {
+  const storage = durableStorageHarness();
+  const now = Date.now();
+  const retryAt = now + 60000;
+  let nextAlarm = null;
+  storage.setAlarm = async timestamp => { nextAlarm = timestamp; };
+  storage.deleteAlarm = async () => { nextAlarm = null; };
+  await storage.put("nash:durable-jobs:v1", {
+    version: 2,
+    updatedAt: new Date(now).toISOString(),
+    jobs: [{
+      id: "56565656-5656-4565-8565-565656565656",
+      missionId: "78787878-7878-4787-8787-787878787878",
+      title: "Legacy retry with malformed timestamp",
+      input: "Wait for the persisted numeric retry deadline",
+      status: "retrying",
+      retryCount: 1,
+      retryAt,
+      nextAttemptAt: "not-a-valid-timestamp",
+      checkpoint: { stage: "retry_scheduled" },
+      createdAt: new Date(now).toISOString(),
+      updatedAt: new Date(now).toISOString(),
+    }],
+  });
+  const instance = new NashMemory({ storage }, {});
+  await instance.scheduleNextAlarm();
+  assert.equal(nextAlarm, retryAt, "the scheduler must use retryAt instead of waking every second");
+});
