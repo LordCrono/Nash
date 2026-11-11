@@ -28,19 +28,20 @@ test("catalog does not overstate unconfigured providers as connected", () => {
 
 test("Runway Dev model IDs checked on 2026-11-08 remain catalog-only until schema and account validation", () => {
   const expected = [
-    ["gpt-image-2-6-flare", "gpt_image_2_6_flare"],
-    ["gpt-image-2-6-sunburst", "gpt_image_2_6_sunburst"],
-    ["nano-banana-2-1-runway", "nano_banana_2.1"],
-    ["ideogram-vector-runway", "ideogram_vector"],
-    ["gemini-omni-flash-1-2", "gemini_omni_flash_1.2"],
-    ["kling-4-flash", "kling_4_flash"],
+    ["gpt-image-2-6-flare", "gpt_image_2_6_flare", "GPT Image 2.6 Flare"],
+    ["gpt-image-2-6-sunburst", "gpt_image_2_6_sunburst", "GPT Image 2.6 Sunburst"],
+    ["nano-banana-2-1-runway", "nano_banana_2.1", "Nano Banana 2.1"],
+    ["ideogram-vector-runway", "ideogram_vector", "Ideogram Vector"],
+    ["gemini-omni-flash-1-2", "gemini_omni_flash_1.2", "Gemini Omni 1.2 Flash"],
+    ["kling-4-flash", "kling_4_flash", "Kling 4.0 Flash"],
   ];
   assert.equal(catalog.updatedAt, "2026-11-08");
   assert.equal(catalog.models.length, 61);
-  for (const [id, modelId] of expected) {
+  for (const [id, modelId, name] of expected) {
     const model = catalog.models.find(item => item.id === id);
     assert.ok(model, "missing " + id);
     assert.equal(model.modelId, modelId);
+    assert.equal(model.name, name);
     assert.equal(model.nashStatus, "catalog_only");
     assert.equal(model.modelIdVerifiedAt, "2026-11-08");
     assert.equal(model.apiSchemaVerified, false);
