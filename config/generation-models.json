@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-11-08",
+  "updatedAt": "2026-11-11",
   "note": "Catalog entries describe documented model routes; they do not imply credentials, billing, or live generation are configured in NASH.",
   "statuses": {
     "connected_in_nash": "A route already used by the current NASH application.",
@@ -1293,7 +1293,7 @@
       ],
       "nashStatus": "catalog_only",
       "source": "https://docs.dev.runwayml.com/guides/models/",
-      "modelIdVerifiedAt": "2026-11-08",
+      "modelIdVerifiedAt": "2026-11-11",
       "apiSchemaVerified": false,
       "pricingHint": "A partir de USD 0,01/imagem; varia por qualidade e resolução."
     },
@@ -1320,7 +1320,7 @@
       ],
       "nashStatus": "catalog_only",
       "source": "https://docs.dev.runwayml.com/guides/models/",
-      "modelIdVerifiedAt": "2026-11-08",
+      "modelIdVerifiedAt": "2026-11-11",
       "apiSchemaVerified": false,
       "pricingHint": "A partir de USD 0,01/imagem; varia por qualidade e resolução."
     },
@@ -1346,7 +1346,7 @@
       ],
       "nashStatus": "catalog_only",
       "source": "https://docs.dev.runwayml.com/guides/models/",
-      "modelIdVerifiedAt": "2026-11-08",
+      "modelIdVerifiedAt": "2026-11-11",
       "apiSchemaVerified": false,
       "pricingHint": "A partir de USD 0,04/imagem; varia por resolução."
     },
@@ -1372,7 +1372,7 @@
       ],
       "nashStatus": "catalog_only",
       "source": "https://docs.dev.runwayml.com/api/",
-      "modelIdVerifiedAt": "2026-11-08",
+      "modelIdVerifiedAt": "2026-11-11",
       "apiSchemaVerified": false,
       "pricingHint": "A partir de USD 0,11/SVG."
     },
@@ -1404,7 +1404,7 @@
       ],
       "nashStatus": "catalog_only",
       "source": "https://docs.dev.runwayml.com/guides/models/",
-      "modelIdVerifiedAt": "2026-11-08",
+      "modelIdVerifiedAt": "2026-11-11",
       "apiSchemaVerified": false,
       "pricingHint": "A partir de USD 0,02/segundo; varia por resolução e duração."
     },
@@ -1434,14 +1434,14 @@
       ],
       "nashStatus": "catalog_only",
       "source": "https://docs.dev.runwayml.com/guides/models/",
-      "modelIdVerifiedAt": "2026-11-08",
+      "modelIdVerifiedAt": "2026-11-11",
       "apiSchemaVerified": false,
       "pricingHint": "A partir de USD 0,094/segundo; varia por duração e opções."
     }
   ],
   "providerCatalogVerification": {
     "runway_dev": {
-      "checkedAt": "2026-11-08",
+      "checkedAt": "2026-11-11",
       "officialModelCatalogCount": 64,
       "source": "https://docs.dev.runwayml.com/guides/models/",
       "apiReference": "https://docs.dev.runwayml.com/api/",
