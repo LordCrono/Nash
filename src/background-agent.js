@@ -54,17 +54,32 @@ export async function runBackgroundAgentJob({ input, env, onStep, completedResul
       try {
         const result = await callExternalProvider(provider.name, messages, env, prompt);
         if (result.error) {
-          failures.push(provider.name + " HTTP " + (result.status || "error"));
+          failures.push({ provider: provider.name, status: Number(result.status) || 0,
+            configurationMissing: /não está configurado|not configured/i.test(result.error) });
           continue;
         }
         if (typeof result.answer === "string" && result.answer.trim()) return result;
-        failures.push(provider.name + " returned no usable answer");
+        failures.push({ provider: provider.name, status: 502, configurationMissing: false });
       } catch (error) {
         const message = String(error?.message || error).slice(0, 180);
-        failures.push(provider.name + " transport error: " + message);
+        failures.push({ provider: provider.name, status: Number(error?.status) || 502,
+          configurationMissing: /not configured|não está configurado/i.test(message) });
       }
     }
-    throw new Error("No authorized inference fallback is available. Nenhum motor autorizado conseguiu processar a tarefa." + (failures.length ? " " + failures.join("; ") : ""));
+    const configuredFailures = failures.filter(item => !item.configurationMissing);
+    if (configuredFailures.some(item => item.status === 429 || item.status === 402)) {
+      throw new Error("NASH_BACKGROUND_BLOCKED_QUOTA: nenhum motor autorizado possui cota disponível.");
+    }
+    if (configuredFailures.some(item => item.status === 401 || item.status === 403)) {
+      throw new Error("NASH_BACKGROUND_BLOCKED_AUTHORIZATION: um provedor recusou a credencial ou autorização.");
+    }
+    if (configuredFailures.some(item => [400, 404, 422].includes(item.status))) {
+      throw new Error("NASH_BACKGROUND_BLOCKED_CONFIGURATION: modelo ou configuração de provedor inválidos.");
+    }
+    if (configuredFailures.some(item => [408, 425, 500, 502, 503, 504].includes(item.status))) {
+      throw Object.assign(new Error("NASH_BACKGROUND_TRANSIENT: provedores configurados estão temporariamente indisponíveis."), { status: 503, retryable: true });
+    }
+    throw new Error("NASH_BACKGROUND_BLOCKED_CONFIGURATION: nenhum motor de inferência autorizado está configurado ou disponível.");
   };
 
   const verifiedResults = Array.isArray(completedResults)
