@@ -58,7 +58,7 @@ async function startRuntime(persistDir, token) {
     "--persist-to", persistDir, "--var", "NASH_DURABLE_TEST_TOKEN:" + token, "--log-level", "error",
   ];
   const child = spawn(process.execPath, [wranglerBin, ...args], {
-    cwd: repoRoot,
+    cwd: dirname(configPath),
     env: { ...process.env, CI: "1", NO_COLOR: "1" },
     stdio: ["ignore", "pipe", "pipe"],
   });
