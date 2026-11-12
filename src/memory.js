@@ -145,6 +145,35 @@ function json(data, status = 200) {
 
 const emptyRecord = () => ({ content: "", version: 0, updatedAt: null });
 
+function summarizeLedgerCheckpointSteps(steps) {
+  return (Array.isArray(steps) ? steps : []).slice(0, 8).map(step => ({
+    stepId: typeof step?.stepId === "string" ? step.stepId : null,
+    toolId: typeof step?.toolId === "string" ? step.toolId : null,
+    status: typeof step?.status === "string" ? step.status : "unknown",
+    inputFingerprint: typeof step?.inputFingerprint === "string" ? step.inputFingerprint : null,
+    ledgerReused: step?.ledgerReused === true,
+    sourceMissionId: typeof step?.sourceMissionId === "string" ? step.sourceMissionId : null,
+    sourceStepId: typeof step?.sourceStepId === "string" ? step.sourceStepId : null,
+  }));
+}
+
+function ledgerReuseCheckpointMetadata(steps) {
+  const reused = steps.filter(step => step.ledgerReused === true);
+  const latest = reused[reused.length - 1] || null;
+  return {
+    ledgerReused: reused.length > 0,
+    ledgerReuseSources: reused.map(step => ({
+      stepId: step.stepId,
+      toolId: step.toolId,
+      inputFingerprint: step.inputFingerprint,
+      sourceMissionId: step.sourceMissionId,
+      sourceStepId: step.sourceStepId,
+    })),
+    sourceMissionId: latest?.sourceMissionId || null,
+    sourceStepId: latest?.sourceStepId || null,
+  };
+}
+
 export class NashMemory {
   constructor(ctx, env, dependencies = {}) {
     this.ctx = ctx;
@@ -447,6 +476,7 @@ export class NashMemory {
           if (!currentJob || !ownsBackgroundLease(currentJob, executionId)) {
             throw new Error("NASH_BACKGROUND_LEASE_LOST: execução substituída antes de salvar o resultado.");
           }
+          const checkpointSteps = summarizeLedgerCheckpointSteps(currentJob.steps);
           const jobs = record.jobs.map(item => item.id === job.id ? {
             ...item,
             checkpoint: {
@@ -455,7 +485,8 @@ export class NashMemory {
               result,
               resultHash,
               cursor: currentJob.cursor || 0,
-              steps: execution.steps.map(step => ({ toolId: step.toolId, status: step.status })),
+              steps: checkpointSteps,
+              ...ledgerReuseCheckpointMetadata(checkpointSteps),
               completedResults: currentJob.completedResults || [],
               generatedAt: new Date().toISOString(),
             },
@@ -468,6 +499,7 @@ export class NashMemory {
         const record = await transaction.get(JOBS_KEY) || { jobs: [], version: 0, updatedAt: null };
         const currentJob = record.jobs.find(item => item.id === job.id);
         if (!currentJob || !ownsBackgroundLease(currentJob, executionId)) return;
+        const checkpointSteps = summarizeLedgerCheckpointSteps(currentJob.steps);
         const jobs = record.jobs.map(item => item.id === job.id ? {
           ...item,
           status: "completed",
@@ -477,8 +509,15 @@ export class NashMemory {
           executionId: null,
           leaseUntil: null,
           error: null,
-          checkpoint: { stage: "completed", missionId: currentJob.missionId || currentJob.id,
-            cursor: currentJob.cursor || 0, resultHash, completedAt: new Date().toISOString() },
+          checkpoint: {
+            stage: "completed",
+            missionId: currentJob.missionId || currentJob.id,
+            cursor: currentJob.cursor || 0,
+            resultHash,
+            steps: checkpointSteps,
+            ...ledgerReuseCheckpointMetadata(checkpointSteps),
+            completedAt: new Date().toISOString(),
+          },
           updatedAt: new Date().toISOString(),
         } : item);
         const updatedAt = new Date().toISOString();
