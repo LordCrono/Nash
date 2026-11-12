@@ -206,6 +206,8 @@ test("alarm finalizes a saved result_ready checkpoint only with complete verifie
     jobs: [{
       id, missionId: id, title: "Saved result", input: "This must not be re-executed",
       status: "checkpointed", attempts: 0, executionId: null, leaseUntil: null,
+      steps: structuredClone(checkpoint.steps), cursor: checkpoint.cursor,
+      completedResults: structuredClone(checkpoint.completedResults),
       checkpoint,
       createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(),
     }],
@@ -237,22 +239,29 @@ test("alarm rejects result_ready checkpoints with empty, missing, failed or tamp
     ["tampered step hash", checkpoint => { checkpoint.completedResults[0].resultHash = "sha256:" + "0".repeat(64); }],
     ["truncated step result", checkpoint => { checkpoint.completedResults[0].result = { __nashCheckpointTruncated: true }; }],
     ["tampered final hash", checkpoint => { checkpoint.resultHash = "sha256:" + "0".repeat(64); }],
+    ["missing final result", checkpoint => { checkpoint.result = ""; }],
+    ["top-level queue mismatch", null, job => { job.steps[0].status = "failed"; }],
   ];
 
-  for (const [name, mutate] of invalidCases) {
+  for (const [name, mutateCheckpoint, mutateJob] of invalidCases) {
     const storage = durableStorageHarness();
     const id = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
     const checkpoint = await createVerifiedResultReadyCheckpoint(id);
-    mutate(checkpoint);
+    if (mutateCheckpoint) mutateCheckpoint(checkpoint);
+    const job = {
+      id, missionId: id, title: "Invalid saved result", input: "Must not be finalized",
+      status: "checkpointed", attempts: 0, executionId: null, leaseUntil: null,
+      steps: structuredClone(checkpoint.steps),
+      cursor: checkpoint.cursor,
+      completedResults: structuredClone(checkpoint.completedResults),
+      checkpoint,
+      createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(),
+    };
+    if (mutateJob) mutateJob(job);
     await storage.put("nash:durable-jobs:v1", {
       version: 1,
       updatedAt: new Date().toISOString(),
-      jobs: [{
-        id, missionId: id, title: "Invalid saved result", input: "Must not be finalized",
-        status: "checkpointed", attempts: 0, executionId: null, leaseUntil: null,
-        checkpoint,
-        createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(),
-      }],
+      jobs: [job],
     });
     storage.setAlarm = async () => {};
     const instance = new NashMemory({ storage }, {});
