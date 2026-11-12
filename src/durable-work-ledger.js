@@ -80,11 +80,12 @@ export async function findReusableDurableWorkLedgerRecord({
   for (let index = records.length - 1; index >= 0; index -= 1) {
     const record = records[index];
     if (record?.fingerprint !== fingerprint || record?.toolId !== toolId || record?.revision !== normalizedRevision) continue;
-    if (!isDurableWorkLedgerRecordShape(record)) return null;
+    if (!isDurableWorkLedgerRecordShape(record)) continue;
     try {
-      return await buildStableFingerprint(record.result) === record.resultHash ? record : null;
+      if (await buildStableFingerprint(record.result) !== record.resultHash) continue;
+      return record;
     } catch {
-      return null;
+      continue;
     }
   }
   return null;
