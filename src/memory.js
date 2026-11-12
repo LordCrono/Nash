@@ -4,6 +4,7 @@ import { NASH_PERSONALITY_PROMPT } from "./personality.js";
 import { runBackgroundAgentJob } from "./background-agent.js";
 import { ownsBackgroundLease } from "./background-lease.js";
 import { buildStableFingerprint, buildTaskFingerprint, buildToolFingerprint, classifyDurableTaskFailure, buildRetrySchedule, isDurableTaskRetryDue, transitionDurableTask } from "./durable-task-policy.js";
+import { createDurableWorkLedgerRecord, isDurableWorkLedgerRecordShape, MAX_DURABLE_WORK_LEDGER_RECORDS } from "./durable-work-ledger.js";
 const MEMORY_KEY = "nash:owner-memory:v1";
 const STUDY_KEY = "nash:study-journal:v1";
 const JOBS_KEY = "nash:durable-jobs:v1";
@@ -17,6 +18,7 @@ const CHAT_INDEX_KEY = "nash:chats:index:v1";
 const chatRecordKey = id => "nash:chat:v1:" + id;
 const GOOGLE_TOKEN_KEY = "nash:google-refresh-token:v1";
 const TOOL_RUNS_KEY = "nash:tool-runs:v1";
+const WORK_LEDGER_KEY = "nash:verified-work-ledger:v1";
 const TOOL_RUN_LEASES_KEY = "nash:tool-run-leases:v1";
 const MAX_TOOL_RUN_LEASE_MS = 5 * 60 * 1000;
 const AUTONOMY_KEY = "nash:background-evolution:v1";
@@ -50,7 +52,7 @@ const BACKUP_VERSION = 1;
 function isBackupStorageKey(key) {
   return key === MEMORY_KEY || key === STUDY_KEY || key === JOBS_KEY || key === SCHEDULES_KEY ||
     key === NOTIFICATIONS_KEY || key === CONVERSATION_KEY || key === CHAT_INDEX_KEY ||
-    key === TOOL_RUNS_KEY || key === AUTONOMY_KEY ||
+    key === TOOL_RUNS_KEY || key === WORK_LEDGER_KEY || key === AUTONOMY_KEY ||
     /^nash:conversation-archive:v1:page:\d+$/.test(key) ||
     /^nash:chat:v1:[a-f0-9-]{16,64}$/i.test(key);
 }
@@ -85,6 +87,8 @@ function validateBackupRecordValue(key, value) {
         Number.isSafeInteger(item.intervalMs) && item.intervalMs >= MIN_SCHEDULE_INTERVAL_MS &&
         item.intervalMs <= MAX_SCHEDULE_INTERVAL_MS && typeof item.enabled === "boolean");
   }
+  if (key === WORK_LEDGER_KEY) return Array.isArray(value.records) && value.records.length <= MAX_DURABLE_WORK_LEDGER_RECORDS &&
+    validVersion && value.records.every(isDurableWorkLedgerRecordShape);
   if (key === AUTONOMY_KEY) return typeof value.enabled === "boolean" && validVersion;
   if (key === STUDY_KEY) {
     return Array.isArray(value.entries) && value.entries.length <= MAX_STUDY_ENTRIES && validVersion &&
@@ -294,10 +298,13 @@ export class NashMemory {
       }
       if (result && !resultHash) resultHash = await buildStableFingerprint({ missionId: started.missionId || started.id, result });
       if (!result) {
+        const workLedgerRecord = await this.ctx.storage.get(WORK_LEDGER_KEY) || { records: [], version: 0, updatedAt: null };
         const execution = await this.runBackgroundAgentJob({
           input: started.input,
           env: this.env,
           completedResults: started.completedResults,
+          workLedgerRecords: Array.isArray(workLedgerRecord.records) ? workLedgerRecord.records : [],
+          revision: started.revision,
           cursor: started.cursor,
           onStep: async checkpoint => {
             const rawResult = checkpoint.result === undefined || checkpoint.result === null
@@ -374,6 +381,30 @@ export class NashMemory {
                 updatedAt: savedAt,
               } : item);
               await transaction.put(JOBS_KEY, { jobs, version: record.version + 1, updatedAt: savedAt });
+              if (checkpoint.stage === "tool_finished" && checkpoint.status === "completed" && !truncated && safeResult !== null && resultHash) {
+                const workRecord = createDurableWorkLedgerRecord({
+                  fingerprint,
+                  toolId: checkpoint.toolId,
+                  revision: currentJob.revision,
+                  missionId: currentJob.missionId || currentJob.id,
+                  stepId: checkpointStepId,
+                  result: safeResult,
+                  resultHash,
+                  completedAt: savedAt,
+                });
+                if (workRecord) {
+                  const currentLedger = await transaction.get(WORK_LEDGER_KEY) || { records: [], version: 0, updatedAt: null };
+                  const records = [...currentLedger.records];
+                  const existingIndex = records.findIndex(item => item.fingerprint === workRecord.fingerprint && item.revision === workRecord.revision);
+                  if (existingIndex >= 0) records[existingIndex] = workRecord;
+                  else records.push(workRecord);
+                  await transaction.put(WORK_LEDGER_KEY, {
+                    records: records.slice(-MAX_DURABLE_WORK_LEDGER_RECORDS),
+                    version: currentLedger.version + 1,
+                    updatedAt: savedAt,
+                  });
+                }
+              }
             });
             await this.ctx.storage.setAlarm(Date.now() + 120000);
             if (truncated) throw new Error("NASH_BACKGROUND_EXECUTION_UNVERIFIED: checkpoint evidence truncated.");
