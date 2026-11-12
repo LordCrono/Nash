@@ -2,9 +2,9 @@ import { buildStableFingerprint } from "./durable-task-policy.js";
 import { hasMissionEvidence } from "./mission-sequencer.js";
 
 export const MAX_DURABLE_WORK_LEDGER_RECORDS = 300;
-export const MAX_DURABLE_WORK_LEDGER_RESULT_BYTES = 1200;
+export const MAX_DURABLE_WORK_LEDGER_RESULT_BYTES = 4096;
 
-const REUSABLE_TOOL_IDS = new Set(["core.plan", "delta.plan"]);
+const REUSABLE_TOOL_IDS = new Set(["delta.plan"]);
 const SHA256_PATTERN = /^sha256:[a-f0-9]{64}$/;
 const TOOL_ID_PATTERN = /^[a-z][a-z0-9]*(?:\.[a-z][a-z0-9]*){1,3}$/;
 const isRecord = value => Boolean(value && typeof value === "object" && !Array.isArray(value));
@@ -24,7 +24,7 @@ export function isDurableWorkLedgerRecordShape(record) {
       typeof record.revision !== "string" || !record.revision.trim() || record.revision !== record.revision.trim() || record.revision.length > 160 ||
       typeof record.missionId !== "string" || !record.missionId.trim() || record.missionId.length > 120 ||
       typeof record.stepId !== "string" || !/^step-[1-8]$/.test(record.stepId) ||
-      record.status !== "verified" || !SHA256_PATTERN.test(record.resultHash || "") ||
+      record.status !== "verified" || record.verificationScope !== "deterministic_plan_integrity" || !SHA256_PATTERN.test(record.resultHash || "") ||
       typeof record.completedAt !== "string" || !Number.isFinite(Date.parse(record.completedAt)) ||
       !isRecord(record.evidence) || record.evidence.verified !== true ||
       !Array.isArray(record.evidence.references) || record.evidence.references.length !== 2) {
@@ -55,6 +55,7 @@ export function createDurableWorkLedgerRecord({
     missionId,
     stepId,
     status: "verified",
+    verificationScope: "deterministic_plan_integrity",
     result,
     resultHash,
     evidence: {
