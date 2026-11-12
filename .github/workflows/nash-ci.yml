@@ -3,6 +3,7 @@ name: NASH CI
 on:
   push:
     branches:
+      - fix/ci-pr-base-branch-filters
       - feat/nash90s-integrations-catalog
       - feat/nash-evolver-foundation
       - feat/nash-chatgpt-mcp
