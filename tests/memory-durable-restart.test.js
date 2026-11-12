@@ -549,6 +549,12 @@ test("Work Ledger is written and reused through the real background agent and to
   assert.equal(queue.jobs[1].steps[0].ledgerReused, true);
   assert.equal(queue.jobs[1].steps[0].sourceMissionId, "mission-runtime-source");
   assert.equal(queue.jobs[1].steps[0].sourceStepId, "step-1");
+  assert.equal(queue.jobs[1].checkpoint.ledgerReused, true);
+  assert.equal(queue.jobs[1].checkpoint.sourceMissionId, "mission-runtime-source");
+  assert.equal(queue.jobs[1].checkpoint.sourceStepId, "step-1");
+  assert.equal(queue.jobs[1].checkpoint.steps[0].ledgerReused, true);
+  assert.equal(queue.jobs[1].checkpoint.steps[0].sourceMissionId, "mission-runtime-source");
+  assert.equal(queue.jobs[1].checkpoint.steps[0].sourceStepId, "step-1");
   assert.equal(ledger.records.length, 1);
   assert.equal(modelCalls, 4);
 
