@@ -248,7 +248,7 @@ test("alarm rejects result_ready checkpoints with empty, missing, failed or tamp
     const id = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
     const checkpoint = await createVerifiedResultReadyCheckpoint(id);
     if (mutateCheckpoint) mutateCheckpoint(checkpoint);
-    const job = {
+    const queuedJob = {
       id, missionId: id, title: "Invalid saved result", input: "Must not be finalized",
       status: "checkpointed", attempts: 0, executionId: null, leaseUntil: null,
       steps: structuredClone(checkpoint.steps),
@@ -257,11 +257,11 @@ test("alarm rejects result_ready checkpoints with empty, missing, failed or tamp
       checkpoint,
       createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(),
     };
-    if (mutateJob) mutateJob(job);
+    if (mutateJob) mutateJob(queuedJob);
     await storage.put("nash:durable-jobs:v1", {
       version: 1,
       updatedAt: new Date().toISOString(),
-      jobs: [job],
+      jobs: [queuedJob],
     });
     storage.setAlarm = async () => {};
     const instance = new NashMemory({ storage }, {});
