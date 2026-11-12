@@ -224,6 +224,24 @@ async function isValidResultReadyCheckpoint(checkpoint, expectedMissionId) {
   });
 }
 
+async function isValidResultReadyJob(job) {
+  if (!isPlainRecord(job)) return false;
+  const missionId = job.missionId || job.id;
+  if (!(await isValidResultReadyCheckpoint(job.checkpoint, missionId))) return false;
+
+  const summarizedSteps = summarizeLedgerCheckpointSteps(job.steps);
+  if (JSON.stringify(summarizedSteps) !== JSON.stringify(job.checkpoint.steps) ||
+      !Array.isArray(job.completedResults) ||
+      JSON.stringify(job.completedResults) !== JSON.stringify(job.checkpoint.completedResults)) return false;
+
+  return hasCompleteDurableStepEvidence({
+    missionId,
+    steps: summarizedSteps,
+    completedResults: job.completedResults,
+    cursor: job.cursor,
+  });
+}
+
 function ledgerReuseCheckpointMetadata(steps) {
   const reused = steps.filter(step => step.ledgerReused === true);
   const latest = reused[reused.length - 1] || null;
@@ -400,7 +418,7 @@ export class NashMemory {
       const hasSavedResultReady = started.checkpoint?.stage === "result_ready";
       let result = hasSavedResultReady ? started.checkpoint.result : "";
       let resultHash = hasSavedResultReady ? started.checkpoint.resultHash : null;
-      if (hasSavedResultReady && !(await isValidResultReadyCheckpoint(started.checkpoint, started.missionId || started.id))) {
+      if (hasSavedResultReady && !(await isValidResultReadyJob(started))) {
         throw new Error("NASH_BACKGROUND_EXECUTION_UNVERIFIED: checkpoint result_ready não contém etapas completas, evidências e hashes íntegros.");
       }
       if (!hasSavedResultReady) {
@@ -558,8 +576,9 @@ export class NashMemory {
             completedResults: currentJob.completedResults || [],
             generatedAt: new Date().toISOString(),
           };
-          if (!(await isValidResultReadyCheckpoint(checkpoint, missionId))) {
-            throw new Error("NASH_BACKGROUND_EXECUTION_UNVERIFIED: checkpoint result_ready não corresponde a todas as etapas concluídas com evidência verificável.");
+          const candidateJob = { ...currentJob, checkpoint };
+          if (!(await isValidResultReadyJob(candidateJob))) {
+            throw new Error("NASH_BACKGROUND_EXECUTION_UNVERIFIED: checkpoint result_ready não corresponde à fila e a todas as etapas concluídas com evidência verificável.");
           }
           const jobs = record.jobs.map(item => item.id === job.id ? {
             ...item,
@@ -573,8 +592,8 @@ export class NashMemory {
         const record = await transaction.get(JOBS_KEY) || { jobs: [], version: 0, updatedAt: null };
         const currentJob = record.jobs.find(item => item.id === job.id);
         if (!currentJob || !ownsBackgroundLease(currentJob, executionId)) return;
-        if (!(await isValidResultReadyCheckpoint(currentJob.checkpoint, currentJob.missionId || currentJob.id))) {
-          throw new Error("NASH_BACKGROUND_EXECUTION_UNVERIFIED: checkpoint result_ready perdeu integridade antes da conclusão.");
+        if (!(await isValidResultReadyJob(currentJob))) {
+          throw new Error("NASH_BACKGROUND_EXECUTION_UNVERIFIED: checkpoint result_ready perdeu integridade ou divergiu da fila antes da conclusão.");
         }
         const checkpointSteps = summarizeLedgerCheckpointSteps(currentJob.steps);
         const jobs = record.jobs.map(item => item.id === job.id ? {
