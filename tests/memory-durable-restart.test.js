@@ -455,7 +455,7 @@ test("durable Work Ledger persists verified deterministic results and passes the
   });
 
   await instance.alarm();
-  const ledgerAfterFirstMission = await storage.get("nash:verified-work-ledger:v1");
+  const ledgerAfterFirstMission = await storage.get("nash:durable-work-ledger:v1");
   assert.equal(ledgerAfterFirstMission.records.length, 1);
   assert.equal(ledgerAfterFirstMission.records[0].missionId, "mission-first");
   assert.equal(ledgerAfterFirstMission.records[0].revision, "revision-a");
@@ -467,5 +467,5 @@ test("durable Work Ledger persists verified deterministic results and passes the
   assert.equal(receivedLedgers[1].records.length, 1);
   assert.equal(queue.jobs[1].status, "completed");
   assert.equal(queue.jobs[1].steps[0].reused, true);
-  assert.equal((await storage.get("nash:verified-work-ledger:v1")).version, 1);
+  assert.equal((await storage.get("nash:durable-work-ledger:v1")).version, 1);
 });
