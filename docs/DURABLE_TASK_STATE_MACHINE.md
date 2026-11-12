@@ -34,8 +34,15 @@ O checkpoint de ferramenta é limitado a 1.200 caracteres. Se a evidência exced
 
 Somente falhas transitórias explícitas (timeout, rede, HTTP 408/425/5xx ou executor ocupado) recebem retry, com backoff de 5 s, 30 s e 120 s, no máximo três retries. Erros de credencial/autorização, configuração/modelo e quota (402/429 ou mensagens de quota) ficam `blocked` e aguardam ação manual. Falhas permanentes e evidência não verificada ficam `failed`; perda de lease não altera a tarefa, pois outro worker pode ser o proprietário atual.
 
-## Limites de validação
+## Validação de persistência SQLite
 
-Os testes Node simulam a recriação da instância do Durable Object mantendo o mesmo armazenamento e cobrem deduplicação, campos da missão, ações de pausa/retomada, bloqueio por configuração, retry transitório, recuperação de lease ausente, fencing e evidência por etapa. Isso é um contrato de persistência com storage harness; **não equivale a um restart real de SQLite/Cloudflare Durable Object em Preview ou produção**. Essa validação de integração ainda precisa ser executada em ambiente Cloudflare isolado, sem dados reais e sem deploy de produção.
+Os testes de unidade em tests/memory-durable-restart.test.js simulam a recriação da classe mantendo um storage harness em memória. Eles continuam úteis para contratos determinísticos, mas não provam persistência SQLite.
+
+O teste de integração opcional em tests/durable-object-sqlite-restart.integration.test.js inicia um Worker Wrangler/Miniflare isolado com a classe NashMemory declarada como Durable Object com storage SQLite. Ele usa uma pasta temporária exclusiva via --persist-to, grava memória e uma missão pausada, encerra o processo do Worker, inicia outro processo usando a mesma pasta e verifica a recuperação dos registros, dos campos de checkpoint, do fingerprint e da deduplicação.
+
+A fixture não configura binding de IA nem provedores externos, só aceita chamadas em localhost com um token aleatório por execução e apaga o armazenamento temporário ao terminar. Para executar localmente, instale as dependências com npm install --no-package-lock e rode npm run test:durable-sqlite.
+
+Esse teste comprova persistência após reinício do processo no runtime local SQLite-backed do Wrangler/Miniflare. Ele não comprova eviction/restart de uma instância implantada na infraestrutura Cloudflare Preview ou produção; essa validação remota permanece separada e não é declarada como concluída.
+
 
 A revisão de código fica registrada em `revision` quando `CF_VERSION_METADATA.id` ou `NASH_BUILD_REVISION` estiver disponível; caso contrário o campo permanece `null`.

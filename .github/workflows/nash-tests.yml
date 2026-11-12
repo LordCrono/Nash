@@ -30,6 +30,7 @@ jobs:
   unit-tests:
     name: Node.js unit tests
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       - name: Check out NASH
         uses: actions/checkout@v4
@@ -37,5 +38,9 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 22
+      - name: Install Wrangler for local SQLite integration
+        run: npm install --no-package-lock
       - name: Run test suite
         run: node --test
+      - name: Run SQLite-backed Durable Object restart integration
+        run: npm run test:durable-sqlite

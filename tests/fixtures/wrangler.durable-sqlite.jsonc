@@ -1,0 +1,13 @@
+{
+  "name": "nash-durable-sqlite-integration",
+  "main": "./durable-object-test-worker.js",
+  "compatibility_date": "2026-11-04",
+  "durable_objects": {
+    "bindings": [
+      { "name": "NASH_MEMORY", "class_name": "NashMemory" }
+    ]
+  },
+  "exports": {
+    "NashMemory": { "type": "durable-object", "storage": "sqlite" }
+  }
+}
