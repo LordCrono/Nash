@@ -103,6 +103,20 @@ async function startRuntime(persistDir, token) {
   throw startupError;
 }
 
+async function waitForJob(runtime, jobId, timeoutMs = 30000) {
+  const deadline = Date.now() + timeoutMs;
+  let lastStatus = "missing";
+  while (Date.now() < deadline) {
+    const queue = await call(runtime, "/jobs");
+    const job = queue.jobs.find(item => item.id === jobId);
+    if (!job) throw new Error("Mission disappeared while waiting for its Durable Object alarm.");
+    lastStatus = job.status;
+    if (["completed", "blocked", "failed", "cancelled"].includes(lastStatus)) return job;
+    await sleep(100);
+  }
+  throw new Error("Scheduled Durable Object alarm did not finish the mission before timeout (last status: " + lastStatus + ").");
+}
+
 async function call(runtime, path, method = "GET", body) {
   const headers = { "x-nash-durable-test-token": runtime.token };
   const init = { method, headers };
@@ -197,8 +211,10 @@ test("Work Ledger survives SQLite-backed Worker restart and is reused by a secon
     });
     assert.equal(resumed.jobs.find(job => job.id === reuseJob.id)?.status, "queued");
 
-    const afterReuseRun = await call(runtime, "/__test/run-alarm", "POST", {});
-    const completedReuse = afterReuseRun.jobs.find(job => job.id === reuseJob.id);
+    // Resume through the public queue API and wait for the scheduled Durable Object
+    // alarm to execute naturally. Calling /__test/run-alarm here would only test
+    // the method directly, not the runtime's persisted alarm delivery.
+    const completedReuse = await waitForJob(runtime, reuseJob.id);
     assert.equal(completedReuse.status, "completed");
     assert.equal(completedReuse.steps.length, 1);
     assert.equal(completedReuse.steps[0].toolId, "delta.plan");
