@@ -96,6 +96,19 @@ test("Street Session restores a saved checkpoint after a page reload", async () 
     assert.ok(firstFrame, "starting a game should schedule an animation frame");
     firstFrame.callback(performance.now() + 17);
     firstPage.elements.get("game-pause").click();
+    assert.equal(firstPage.elements.get("game-pause").textContent, "Continuar", "pausing should expose the resume action");
+    assert.match(firstPage.elements.get("game-save-status").textContent, /Jogo pausado/);
+    assert.equal(rafQueue.length, 0, "pausing should cancel the pending animation frame");
+
+    firstPage.elements.get("game-pause").click();
+    assert.equal(firstPage.elements.get("game-pause").textContent, "Pausar", "resuming should restore the pause action");
+    assert.match(firstPage.elements.get("game-save-status").textContent, /Sessão retomada/);
+    const resumedFrame = rafQueue.shift();
+    assert.ok(resumedFrame, "resuming should schedule an animation frame");
+    resumedFrame.callback(performance.now() + 17);
+
+    firstPage.elements.get("game-pause").click();
+    assert.equal(firstPage.elements.get("game-pause").textContent, "Continuar", "the game should be paused before saving");
     firstPage.elements.get("game-save").click();
 
     const rawSave = storage.get("nash:street-session:save:v1");
