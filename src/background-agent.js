@@ -125,8 +125,10 @@ export async function runBackgroundAgentJob({ input, env, onStep, completedResul
     });
     if (ledgerCached) {
       await onStep?.({ stage: "tool_reused", toolId: request.toolId, inputFingerprint,
-        status: "completed", result: ledgerCached.result, reused: true, ledgerReused: true });
-      return { status: "completed", output: ledgerCached.result, reused: true, ledgerReused: true };
+        status: "completed", result: ledgerCached.result, reused: true, ledgerReused: true,
+        sourceMissionId: ledgerCached.missionId, sourceStepId: ledgerCached.stepId });
+      return { status: "completed", output: ledgerCached.result, reused: true, ledgerReused: true,
+        sourceMissionId: ledgerCached.missionId, sourceStepId: ledgerCached.stepId };
     }
     await onStep?.({ stage: "tool_started", toolId: request.toolId, inputFingerprint, status: "running" });
     const result = await dispatchTool(request, {
