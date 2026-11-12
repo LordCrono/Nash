@@ -455,8 +455,43 @@ test("alarm persists per-step evidence, cursor and result hash before completion
   assert.equal(job.completedResults[0].verified, true);
   assert.match(job.completedResults[0].resultHash, /^sha256:[a-f0-9]{64}$/);
   assert.match(job.checkpoint.resultHash, /^sha256:[a-f0-9]{64}$/);
+  assert.equal(job.checkpoint.status, "completed");
+  assert.equal(job.checkpoint.completedResults.length, 1);
+  assert.equal(job.checkpoint.completedResults[0].resultHash, job.completedResults[0].resultHash);
 });
 
+
+test("alarm refuses to complete a fresh mission when the executor returns no step evidence", async () => {
+  const storage = durableStorageHarness();
+  storage.setAlarm = async () => {};
+  const id = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee";
+  const now = Date.now();
+  await storage.put("nash:durable-jobs:v1", {
+    version: 1,
+    updatedAt: new Date(now).toISOString(),
+    jobs: [{
+      id, missionId: id, title: "No executor evidence", input: "This cannot be completed by text alone",
+      status: "queued", attempts: 0, retryCount: 0, steps: [], cursor: 0,
+      completedResults: [], checkpoint: null, createdAt: new Date(now).toISOString(),
+      updatedAt: new Date(now).toISOString(),
+    }],
+  });
+  const instance = new NashMemory({ storage }, {}, {
+    runBackgroundAgentJob: async () => ({
+      answer: "Uma resposta textual sem etapa executada.",
+      steps: [],
+      stopped: "final",
+    }),
+  });
+  await instance.alarm();
+  const job = (await storage.get("nash:durable-jobs:v1")).jobs[0];
+  assert.equal(job.status, "failed");
+  assert.equal(job.retryCount, 0);
+  assert.match(job.error, /Execução não comprovada/i);
+  assert.equal(job.checkpoint.stage, "failed");
+  const notifications = await storage.get("nash:notifications:v1");
+  assert.equal(notifications.items[0].type, "task_failed");
+});
 
 test("alarm refuses to complete a mission when the final answer exceeds the durable result limit", async () => {
   const storage = durableStorageHarness();
