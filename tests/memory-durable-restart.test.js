@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { NashMemory } from "../src/memory.js";
 import { buildToolFingerprint } from "../src/durable-task-policy.js";
+import { runBackgroundAgentJob } from "../src/background-agent.js";
 
 // Contract test: the Durable Object instance is recreated while its storage
 // object remains the same, matching Cloudflare's persistent-storage boundary.
@@ -472,4 +473,90 @@ test("durable Work Ledger persists verified deterministic results and passes the
   assert.equal(queue.jobs[1].steps[0].sourceMissionId, "mission-first");
   assert.equal(queue.jobs[1].steps[0].sourceStepId, "step-1");
   assert.equal((await storage.get("nash:durable-work-ledger:v1")).version, 1);
+});
+
+
+test("Work Ledger is written and reused through the real background agent and tool runtime", async () => {
+  const storage = durableStorageHarness();
+  storage.setAlarm = async () => {};
+  storage.deleteAlarm = async () => {};
+  const toolId = "core.plan";
+  const toolInput = { command: "criar uma tarefa para organizar o planejamento do projeto" };
+  const fingerprint = await buildToolFingerprint(toolId, toolInput);
+  let modelCalls = 0;
+  const env = {
+    NASH_MEMORY: {},
+    AI: {
+      async run() {
+        modelCalls += 1;
+        const decision = modelCalls % 2 === 1
+          ? { action: "tool", toolId, input: toolInput }
+          : { action: "final", answer: "Plano determinístico concluído e conferido." };
+        return { response: JSON.stringify(decision) };
+      },
+    },
+  };
+  const now = Date.now();
+  const makeJob = (id, missionId, revision, suffix) => ({
+    id,
+    missionId,
+    fingerprint: "sha256:" + suffix.repeat(64),
+    title: "Work Ledger runtime integration",
+    input: "Use o executor autorizado para criar um plano de tarefa.",
+    status: "queued",
+    steps: [],
+    cursor: 0,
+    completedResults: [],
+    retryCount: 0,
+    attempts: 0,
+    revision,
+    checkpoint: null,
+    executionId: null,
+    leaseUntil: null,
+    createdAt: new Date(now).toISOString(),
+    updatedAt: new Date(now).toISOString(),
+  });
+  await storage.put("nash:durable-jobs:v1", {
+    version: 1,
+    updatedAt: new Date(now).toISOString(),
+    jobs: [
+      makeJob("33333333-3333-4333-8333-333333333333", "mission-runtime-source", "revision-a", "3"),
+      makeJob("44444444-4444-4444-8444-444444444444", "mission-runtime-reuse", "revision-a", "4"),
+      makeJob("55555555-5555-4555-8555-555555555555", "mission-runtime-new-revision", "revision-b", "5"),
+    ],
+  });
+
+  const instance = new NashMemory({ storage }, env, { runBackgroundAgentJob });
+
+  await instance.alarm();
+  let queue = await storage.get("nash:durable-jobs:v1");
+  let ledger = await storage.get("nash:durable-work-ledger:v1");
+  assert.equal(queue.jobs[0].status, "completed");
+  assert.equal(queue.jobs[0].steps[0].toolId, toolId);
+  assert.equal(queue.jobs[0].steps[0].status, "completed");
+  assert.equal(ledger.records.length, 1);
+  assert.equal(ledger.records[0].missionId, "mission-runtime-source");
+  assert.equal(ledger.records[0].stepId, "step-1");
+  assert.equal(ledger.records[0].fingerprint, fingerprint);
+  assert.equal(ledger.records[0].revision, "revision-a");
+  assert.equal(modelCalls, 2);
+
+  await instance.alarm();
+  queue = await storage.get("nash:durable-jobs:v1");
+  ledger = await storage.get("nash:durable-work-ledger:v1");
+  assert.equal(queue.jobs[1].status, "completed");
+  assert.equal(queue.jobs[1].steps[0].ledgerReused, true);
+  assert.equal(queue.jobs[1].steps[0].sourceMissionId, "mission-runtime-source");
+  assert.equal(queue.jobs[1].steps[0].sourceStepId, "step-1");
+  assert.equal(ledger.records.length, 1);
+  assert.equal(modelCalls, 4);
+
+  await instance.alarm();
+  queue = await storage.get("nash:durable-jobs:v1");
+  ledger = await storage.get("nash:durable-work-ledger:v1");
+  assert.equal(queue.jobs[2].status, "completed");
+  assert.notEqual(queue.jobs[2].steps[0].ledgerReused, true);
+  assert.equal(ledger.records.length, 2);
+  assert.ok(ledger.records.some(record => record.revision === "revision-b"));
+  assert.equal(modelCalls, 6);
 });
