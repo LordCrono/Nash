@@ -11,6 +11,7 @@ on:
       - feat/nash-street-session-native-port
       - feat/nash-game-bridge-launcher
       - feat/street-session-gamepad-support
+      - feat/street-session-fullscreen-mode
       - "nash/evolution/**"
   pull_request:
     branches:
@@ -22,6 +23,7 @@ on:
       - feat/nash-multi-model-council
       - feat/nash-street-session-native-port
       - feat/nash-game-bridge-launcher
+      - feat/street-session-gamepad-support
   workflow_dispatch:
 
 permissions:
