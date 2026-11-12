@@ -208,9 +208,13 @@ test("Work Ledger survives SQLite-backed Worker restart and is reused by a secon
     assert.equal(completedReuse.steps[0].sourceStepId, "step-1");
     assert.equal(completedReuse.completedResults[0].ledgerReused, true);
     assert.equal(completedReuse.completedResults[0].sourceMissionId, sourceJob.missionId);
+    assert.equal(completedReuse.completedResults[0].sourceStepId, "step-1");
     assert.equal(completedReuse.checkpoint.ledgerReused, true);
     assert.equal(completedReuse.checkpoint.sourceMissionId, sourceJob.missionId);
     assert.equal(completedReuse.checkpoint.sourceStepId, "step-1");
+    assert.equal(completedReuse.checkpoint.steps[0].ledgerReused, true);
+    assert.equal(completedReuse.checkpoint.steps[0].sourceMissionId, sourceJob.missionId);
+    assert.equal(completedReuse.checkpoint.steps[0].sourceStepId, "step-1");
 
     const ledgerAfterReuse = await call(runtime, "/__test/ledger");
     assert.equal(ledgerAfterReuse.version, 1, "reusing a record must not create a duplicate ledger entry");
