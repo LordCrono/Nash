@@ -12,6 +12,8 @@ on:
     branches:
       - feat/wukong-control-panel
       - feat/vice-city-native-runtime
+      - fix/vice-city-build-artifact-safety
+      - fix/vice-city-service-worker-scope
       - fix/game-hub-external-iframe-sandbox
 
 permissions:
