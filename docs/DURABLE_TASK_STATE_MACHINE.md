@@ -20,7 +20,7 @@ A API autenticada aceita ações explícitas `cancel`, `pause`, `resume` e `retr
 
 ## Lease, alarme e recuperação
 
-Cada execução recebe um `executionId` exclusivo e lease de 120 segundos. Checkpoints, resultado terminal e tratamento de falha exigem que o worker ainda possua o lease e que ele não esteja expirado. Um worker antigo não pode sobrescrever a execução que retomou a tarefa.
+Cada execução recebe um `executionId` exclusivo e lease de 120 segundos. A fila opera em modo single-flight: apenas uma missão pode manter lease ativo por vez no mesmo Durable Object. O claim transacional revalida a ausência de outro lease ativo, e `scheduleNextAlarm()` espera a expiração/conclusão do lease atual antes de acordar tarefas, agendamentos ou estudo autônomo. Checkpoints, resultado terminal e tratamento de falha exigem que o worker ainda possua o lease e que ele não esteja expirado. Um worker antigo não pode sobrescrever a execução que retomou a tarefa.
 
 O `alarm()` recupera tarefas `running` com lease expirado ou ausente, tarefas `checkpointed` e tentativas `retrying` cujo `nextAttemptAt` venceu. O alarme é removido quando não há tarefa, agenda ou ciclo de estudo pendente.
 
@@ -40,6 +40,6 @@ Somente falhas transitórias explícitas (timeout, rede, HTTP 408/425/5xx ou exe
 
 ## Limites de validação
 
-Os testes Node simulam a recriação da instância do Durable Object mantendo o mesmo armazenamento e cobrem deduplicação, campos da missão, ações de pausa/retomada, bloqueio por configuração, retry transitório, recuperação de lease ausente, fencing e evidência por etapa. Isso é um contrato de persistência com storage harness; **não equivale a um restart real de SQLite/Cloudflare Durable Object em Preview ou produção**. Essa validação de integração ainda precisa ser executada em ambiente Cloudflare isolado, sem dados reais e sem deploy de produção.
+Os testes Node simulam a recriação da instância do Durable Object mantendo o mesmo armazenamento e cobrem deduplicação, campos da missão, ações de pausa/retomada, bloqueio por configuração, retry transitório, recuperação de lease ausente, fencing, exclusão mútua single-flight entre missões distintas, evidência por etapa e backup/restore do Work Ledger. Isso é um contrato de persistência com storage harness; **não equivale a um restart real de SQLite/Cloudflare Durable Object em Preview ou produção**. Essa validação de integração ainda precisa ser executada em ambiente Cloudflare isolado, sem dados reais e sem deploy de produção.
 
 A revisão de código fica registrada em `revision` quando `CF_VERSION_METADATA.id` ou `NASH_BUILD_REVISION` estiver disponível; caso contrário o campo permanece `null`.
