@@ -1,7 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { NashMemory } from "../src/memory.js";
-import { buildToolFingerprint } from "../src/durable-task-policy.js";
+import { buildStableFingerprint, buildToolFingerprint } from "../src/durable-task-policy.js";
+import { createDurableWorkLedgerRecord } from "../src/durable-work-ledger.js";
 import { runBackgroundAgentJob } from "../src/background-agent.js";
 
 // Contract test: the Durable Object instance is recreated while its storage
@@ -559,4 +560,46 @@ test("Work Ledger is written and reused through the real background agent and to
   assert.equal(ledger.records.length, 2);
   assert.ok(ledger.records.some(record => record.revision === "revision-b"));
   assert.equal(modelCalls, 6);
+});
+
+
+test("Work Ledger survives validated backup export and restore", async () => {
+  const sourceStorage = durableStorageHarness();
+  const toolInput = { mode: "direct", objective: "Backup a deterministic Delta plan" };
+  const fingerprint = await buildToolFingerprint("delta.plan", toolInput);
+  const result = { plan: "A deterministic plan preserved in backup." };
+  const resultHash = await buildStableFingerprint(result);
+  const ledgerRecord = createDurableWorkLedgerRecord({
+    fingerprint,
+    toolId: "delta.plan",
+    revision: "revision-backup",
+    missionId: "mission-backup",
+    stepId: "step-1",
+    result,
+    resultHash,
+  });
+  assert.ok(ledgerRecord);
+  await sourceStorage.put("nash:durable-work-ledger:v1", {
+    records: [ledgerRecord],
+    version: 1,
+    updatedAt: new Date().toISOString(),
+  });
+
+  const sourceMemory = new NashMemory({ storage: sourceStorage }, {});
+  const exported = await sourceMemory.fetch(new Request("https://nash.internal/backup"));
+  assert.equal(exported.status, 200);
+  const backup = await exported.json();
+  assert.ok(backup.records.some(record => record.key === "nash:durable-work-ledger:v1"));
+
+  const restoredStorage = durableStorageHarness();
+  const restoredMemory = new NashMemory({ storage: restoredStorage }, {});
+  const restored = await restoredMemory.fetch(new Request("https://nash.internal/backup", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(backup),
+  }));
+  assert.equal(restored.status, 200);
+  const restoredLedger = await restoredStorage.get("nash:durable-work-ledger:v1");
+  assert.equal(restoredLedger.records.length, 1);
+  assert.deepEqual(restoredLedger.records[0], ledgerRecord);
 });
