@@ -111,7 +111,7 @@ async function call(runtime, path, method = "GET", body) {
   return payload;
 }
 
-test("SQLite-backed Durable Object retains memory and mission ledger after a Worker process restart", {
+test("SQLite-backed Durable Object retains memory and recovers mission states after a Worker process restart", {
   skip: !enabled,
   timeout: 180000,
 }, async () => {
@@ -150,6 +150,19 @@ test("SQLite-backed Durable Object retains memory and mission ledger after a Wor
     assert.equal(originalJob.retryCount, 0);
     assert.equal(originalJob.nextAttemptAt, null);
 
+    const seeded = await call(runtime, "/__test/seed-recovery", "POST", {
+      expectedVersion: pausedQueue.version,
+    });
+    const seededQueue = await call(runtime, "/jobs");
+    const runningJob = seededQueue.jobs.find(job => job.id === seeded.runningJobId);
+    const queuedJob = seededQueue.jobs.find(job => job.id === seeded.queuedJobId);
+    const blockedJob = seededQueue.jobs.find(job => job.id === seeded.blockedJobId);
+    assert.equal(runningJob?.status, "running");
+    assert.ok(runningJob.leaseUntil < Date.now(), "the persisted running task has an expired lease");
+    assert.equal(queuedJob?.status, "queued");
+    assert.equal(blockedJob?.status, "blocked");
+    assert.equal(blockedJob.nextAttemptAt, null);
+
     await stopRuntime(runtime);
     runtime = await startRuntime(persistDir, token);
 
@@ -157,19 +170,40 @@ test("SQLite-backed Durable Object retains memory and mission ledger after a Wor
     assert.equal(restoredMemory.content, memoryContent);
     assert.equal(restoredMemory.version, 1);
     const restoredQueue = await call(runtime, "/jobs");
-    const restoredJob = restoredQueue.jobs.find(job => job.id === originalJob.id);
-    assert.ok(restoredJob, "the mission record survived the Worker process restart");
-    for (const field of ["missionId", "fingerprint", "status", "steps", "cursor", "completedResults", "retryCount", "checkpoint", "nextAttemptAt", "revision"]) {
-      assert.deepEqual(restoredJob[field], originalJob[field], field + " must survive restart");
+    const restoredById = new Map(restoredQueue.jobs.map(job => [job.id, job]));
+    for (const original of [originalJob, runningJob, queuedJob, blockedJob]) {
+      const restored = restoredById.get(original.id);
+      assert.ok(restored, "mission " + original.id + " survived the Worker process restart");
+      for (const field of ["missionId", "fingerprint", "status", "steps", "cursor", "completedResults", "retryCount", "checkpoint", "nextAttemptAt", "revision"]) {
+        assert.deepEqual(restored[field], original[field], field + " must survive restart");
+      }
     }
 
+    const afterRunningRecovery = await call(runtime, "/__test/run-alarm", "POST", {});
+    const recoveredRunning = afterRunningRecovery.jobs.find(job => job.id === runningJob.id);
+    assert.equal(recoveredRunning.status, "completed");
+    assert.equal(recoveredRunning.cursor, 1);
+    assert.equal(recoveredRunning.steps[0].status, "completed");
+    assert.equal(recoveredRunning.completedResults.length, 1);
+    assert.equal(recoveredRunning.completedResults[0].verified, true);
+    assert.equal(recoveredRunning.executionId, null);
+    assert.equal(recoveredRunning.leaseUntil, null);
+    assert.match(recoveredRunning.result, /recovered and completed/i);
+    assert.equal(afterRunningRecovery.jobs.find(job => job.id === queuedJob.id).status, "queued");
+    assert.equal(afterRunningRecovery.jobs.find(job => job.id === blockedJob.id).status, "blocked");
+
+    const afterQueuedRecovery = await call(runtime, "/__test/run-alarm", "POST", {});
+    assert.equal(afterQueuedRecovery.jobs.find(job => job.id === queuedJob.id).status, "completed");
+    assert.equal(afterQueuedRecovery.jobs.find(job => job.id === blockedJob.id).status, "blocked");
+    assert.equal(afterQueuedRecovery.jobs.find(job => job.id === originalJob.id).status, "paused");
+
     const duplicate = await call(runtime, "/jobs", "POST", {
-      expectedVersion: restoredQueue.version,
+      expectedVersion: afterQueuedRecovery.version,
       task,
     });
     assert.equal(duplicate.deduplicated, true);
     assert.equal(duplicate.existingJobId, originalJob.id);
-    assert.equal(duplicate.version, restoredQueue.version);
+    assert.equal(duplicate.version, afterQueuedRecovery.version);
   } finally {
     try {
       await stopRuntime(runtime);
