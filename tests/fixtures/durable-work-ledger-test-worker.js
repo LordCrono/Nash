@@ -27,6 +27,7 @@ export class NashMemory extends BaseNashMemory {
   constructor(ctx, env) {
     super(ctx, {
       ...env,
+      CF_VERSION_METADATA: { id: REVISION },
       NASH_BUILD_REVISION: REVISION,
       AI: {
         async run(_model, options) {
