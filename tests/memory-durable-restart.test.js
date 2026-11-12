@@ -35,6 +35,42 @@ function durableStorageHarness() {
   return storage;
 }
 
+async function createVerifiedResultReadyCheckpoint(missionId, result = "Resultado salvo e verificável.") {
+  const toolId = "delta.plan";
+  const inputFingerprint = await buildToolFingerprint(toolId, {
+    mode: "direct",
+    objective: "Persisted result_ready evidence for " + missionId,
+  });
+  const evidenceResult = { plan: "Plano determinístico verificado para " + missionId };
+  const resultHash = await buildStableFingerprint(evidenceResult);
+  const stepId = "step-1";
+  return {
+    stage: "result_ready",
+    missionId,
+    result,
+    resultHash: await buildStableFingerprint({ missionId, result }),
+    cursor: 1,
+    steps: [{
+      stepId, toolId, status: "completed", inputFingerprint, resultHash,
+      ledgerReused: false, sourceMissionId: null, sourceStepId: null,
+    }],
+    completedResults: [{
+      stepId, toolId, inputFingerprint, result: evidenceResult, resultHash,
+      verified: true, reused: false, ledgerReused: false,
+      sourceMissionId: null, sourceStepId: null,
+    }],
+  };
+}
+
+async function emitCompletedPlanStep(onStep, objective) {
+  const toolId = "delta.plan";
+  const inputFingerprint = await buildToolFingerprint(toolId, { mode: "direct", objective });
+  const result = { plan: "Evidência determinística para " + objective };
+  await onStep({ stage: "tool_started", toolId, inputFingerprint, status: "running" });
+  await onStep({ stage: "tool_finished", toolId, inputFingerprint, status: "completed", result });
+  return { toolId, status: "completed", result: { status: "completed", output: result } };
+}
+
 test("MEMORY survives Durable Object instance recreation through persistent storage", async () => {
   const storage = durableStorageHarness();
   const firstInstance = new NashMemory({ storage }, {});
@@ -160,30 +196,74 @@ test("alarm blocks missing inference configuration without retrying", async () =
   assert.match(job.error, /bloqueada/i);
 });
 
-test("alarm finalizes a saved result_ready checkpoint without invoking an inference provider", async () => {
+test("alarm finalizes a saved result_ready checkpoint only with complete verified evidence", async () => {
   const storage = durableStorageHarness();
   const id = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+  const checkpoint = await createVerifiedResultReadyCheckpoint(id);
   await storage.put("nash:durable-jobs:v1", {
     version: 2,
     updatedAt: new Date().toISOString(),
     jobs: [{
-      id, title: "Saved result", input: "This must not be re-executed",
+      id, missionId: id, title: "Saved result", input: "This must not be re-executed",
       status: "checkpointed", attempts: 0, executionId: null, leaseUntil: null,
-      checkpoint: { stage: "result_ready", result: "Resultado salvo e verificável.", steps: [] },
+      checkpoint,
       createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(),
     }],
   });
   storage.setAlarm = async () => {};
-  const instance = new NashMemory({ storage }, {});
+  let executorCalls = 0;
+  const instance = new NashMemory({ storage }, {}, {
+    runBackgroundAgentJob: async () => { executorCalls += 1; throw new Error("O checkpoint válido não deve executar novamente."); },
+  });
   await instance.alarm();
   const record = await storage.get("nash:durable-jobs:v1");
   const job = record.jobs.find(item => item.id === id);
   assert.equal(job.status, "completed");
   assert.equal(job.result, "Resultado salvo e verificável.");
   assert.equal(job.checkpoint.stage, "completed");
+  assert.equal(job.checkpoint.steps[0].resultHash, checkpoint.steps[0].resultHash);
+  assert.equal(executorCalls, 0);
   const notifications = await storage.get("nash:notifications:v1");
   assert.equal(notifications.items[0].jobId, id);
   assert.equal(notifications.items[0].type, "task_completed");
+});
+
+test("alarm rejects result_ready checkpoints with empty, missing, failed or tampered evidence", async () => {
+  const invalidCases = [
+    ["empty steps", checkpoint => { checkpoint.steps = []; checkpoint.completedResults = []; checkpoint.cursor = 0; }],
+    ["missing completed result", checkpoint => { checkpoint.completedResults = []; }],
+    ["failed step", checkpoint => { checkpoint.steps[0].status = "failed"; }],
+    ["unverified result", checkpoint => { checkpoint.completedResults[0].verified = false; }],
+    ["tampered step hash", checkpoint => { checkpoint.completedResults[0].resultHash = "sha256:" + "0".repeat(64); }],
+    ["truncated step result", checkpoint => { checkpoint.completedResults[0].result = { __nashCheckpointTruncated: true }; }],
+    ["tampered final hash", checkpoint => { checkpoint.resultHash = "sha256:" + "0".repeat(64); }],
+  ];
+
+  for (const [name, mutate] of invalidCases) {
+    const storage = durableStorageHarness();
+    const id = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+    const checkpoint = await createVerifiedResultReadyCheckpoint(id);
+    mutate(checkpoint);
+    await storage.put("nash:durable-jobs:v1", {
+      version: 1,
+      updatedAt: new Date().toISOString(),
+      jobs: [{
+        id, missionId: id, title: "Invalid saved result", input: "Must not be finalized",
+        status: "checkpointed", attempts: 0, executionId: null, leaseUntil: null,
+        checkpoint,
+        createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(),
+      }],
+    });
+    storage.setAlarm = async () => {};
+    const instance = new NashMemory({ storage }, {});
+    await instance.alarm();
+    const job = (await storage.get("nash:durable-jobs:v1")).jobs.find(item => item.id === id);
+    assert.equal(job.status, "failed", name);
+    assert.match(job.error, /Execução não comprovada/i, name);
+    assert.equal(job.retryCount, 0, name);
+    const notifications = await storage.get("nash:notifications:v1");
+    assert.equal(notifications?.items?.some(item => item.jobId === id && item.type === "task_completed") || false, false, name);
+  }
 });
 
 
@@ -216,9 +296,11 @@ test("alarm fences a slow worker after a newer lease owner completes", async () 
         await onStep({ stage: "tool_finished", toolId: "old-worker", inputFingerprint: "sha256:old-worker", status: "completed", result: { evidence: "old" } });
         return { answer: "resultado antigo", steps: [{ toolId: "old-worker", status: "completed", result: { evidence: "old" } }], stopped: "final" };
       }
-      await onStep({ stage: "tool_started", toolId: "new-worker", inputFingerprint: "sha256:new-worker", status: "running" });
-      await onStep({ stage: "tool_finished", toolId: "new-worker", inputFingerprint: "sha256:new-worker", status: "completed", result: { evidence: "new" } });
-      return { answer: "resultado novo", steps: [{ toolId: "new-worker", status: "completed", result: { evidence: "new" } }], stopped: "final" };
+      const inputFingerprint = await buildToolFingerprint("delta.plan", { mode: "direct", objective: "new worker owns the lease" });
+      const result = { plan: "new worker evidence" };
+      await onStep({ stage: "tool_started", toolId: "delta.plan", inputFingerprint, status: "running" });
+      await onStep({ stage: "tool_finished", toolId: "delta.plan", inputFingerprint, status: "completed", result });
+      return { answer: "resultado novo", steps: [{ toolId: "delta.plan", status: "completed", result: { status: "completed", output: result } }], stopped: "final" };
     },
   });
 
@@ -350,7 +432,7 @@ test("alarm persists per-step evidence, cursor and result hash before completion
   });
   const instance = new NashMemory({ storage }, {}, {
     runBackgroundAgentJob: async ({ onStep }) => {
-      const inputFingerprint = "sha256:verified-step";
+      const inputFingerprint = await buildToolFingerprint("delta.plan", { mode: "direct", objective: "Persist per-step evidence" });
       await onStep({ stage: "tool_started", toolId: "delta.plan", inputFingerprint, status: "running" });
       await onStep({ stage: "tool_finished", toolId: "delta.plan", inputFingerprint, status: "completed", result: { plan: "etapa validada" } });
       return { answer: "Plano produzido e persistido.", steps: [{ toolId: "delta.plan", status: "completed", result: { status: "completed", output: { plan: "etapa validada" } } }], stopped: "final" };
@@ -416,7 +498,11 @@ test("alarm recovers a legacy running job that has no lease metadata", async () 
       status: "running", attempts: 0, checkpoint: { stage: "started" }, createdAt: new Date(now).toISOString(), updatedAt: new Date(now).toISOString() }],
   });
   const instance = new NashMemory({ storage }, {}, {
-    runBackgroundAgentJob: async () => ({ answer: "Tarefa retomada.", steps: [], stopped: "final" }),
+    runBackgroundAgentJob: async ({ onStep }) => ({
+      answer: "Tarefa retomada.",
+      steps: [await emitCompletedPlanStep(onStep, "Recover legacy running job")],
+      stopped: "final",
+    }),
   });
   await instance.alarm();
   const job = (await storage.get("nash:durable-jobs:v1")).jobs[0];
@@ -437,7 +523,11 @@ test("recurring schedule occurrences create fingerprinted durable missions", asy
       nextRunAt: new Date(now - 1000).toISOString(), createdAt: new Date(now).toISOString(), updatedAt: new Date(now).toISOString() }],
   });
   const instance = new NashMemory({ storage }, {}, {
-    runBackgroundAgentJob: async () => ({ answer: "Auditoria registrada.", steps: [], stopped: "final" }),
+    runBackgroundAgentJob: async ({ onStep }) => ({
+      answer: "Auditoria registrada.",
+      steps: [await emitCompletedPlanStep(onStep, "Recurring schedule audit")],
+      stopped: "final",
+    }),
   });
   await instance.alarm();
   const jobs = await storage.get("nash:durable-jobs:v1");
