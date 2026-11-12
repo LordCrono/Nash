@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { createServer } from "node:net";
 import {
   mkdtemp,
   mkdir,
@@ -86,6 +87,32 @@ test("listRelativeFiles rejects symlinks instead of following or packaging them"
       /Symbolic links are not allowed in runtime output: assets\/game\.tar\.gz/,
     );
   } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("listRelativeFiles rejects socket entries instead of packaging them", async t => {
+  if (process.platform === "win32") {
+    t.skip("Unix domain sockets are not available on Windows.");
+    return;
+  }
+  const root = await mkdtemp(path.join(tmpdir(), "nash-game-socket-"));
+  const socketPath = path.join(root, "unexpected.sock");
+  const server = createServer();
+  let listening = false;
+  try {
+    await new Promise((resolve, reject) => {
+      server.once("error", reject);
+      server.listen(socketPath, resolve);
+    });
+    listening = true;
+    await assert.rejects(
+      listRelativeFiles(root),
+      /Unsupported filesystem entry type in runtime output: unexpected\\.sock/,
+    );
+  } finally {
+    if (listening) await new Promise(resolve => server.close(resolve));
+    await rm(socketPath, { force: true });
     await rm(root, { recursive: true, force: true });
   }
 });
