@@ -181,6 +181,7 @@ test("SQLite-backed Durable Object retains memory and recovers mission states af
 
     const restoredAlarm = await call(runtime, "/__test/get-alarm", "POST", {});
     assert.ok(Number.isFinite(restoredAlarm.alarmAt), "the Durable Object alarm deadline survived the Worker process restart");
+    assert.equal(restoredAlarm.alarmAt, seeded.alarmAt, "the exact persisted alarm deadline must survive restart");
     assert.ok(restoredAlarm.alarmAt > Date.now(), "the persisted alarm is still scheduled in the future");
 
     const afterRunningRecovery = await call(runtime, "/__test/run-alarm", "POST", {});
