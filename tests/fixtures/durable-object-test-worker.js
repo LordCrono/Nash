@@ -146,12 +146,17 @@ export class NashMemory extends BaseNashMemory {
         return new Response("Could not seed integration recovery records", { status: 500 });
       }
       if (outcome.conflict) return new Response(JSON.stringify(outcome), { status: 409 });
+      await this.ctx.storage.setAlarm(Date.now() + 60_000);
       return new Response(JSON.stringify({
         version: outcome.record.version,
         runningJobId: outcome.runningJobId,
         queuedJobId: outcome.queuedJobId,
         blockedJobId: outcome.blockedJobId,
       }), { headers: { "content-type": "application/json" } });
+    }
+    if (url.pathname === "/__test/get-alarm" && request.method === "POST") {
+      const alarmAt = await this.ctx.storage.getAlarm();
+      return new Response(JSON.stringify({ alarmAt }), { headers: { "content-type": "application/json" } });
     }
     if (url.pathname === "/__test/run-alarm" && request.method === "POST") {
       await this.alarm();
@@ -176,7 +181,7 @@ export default {
     if (url.hostname !== "127.0.0.1" && url.hostname !== "localhost") return notFound();
     if (typeof env.NASH_DURABLE_TEST_TOKEN !== "string" ||
         request.headers.get(TOKEN_HEADER) !== env.NASH_DURABLE_TEST_TOKEN) return notFound();
-    if (!["/memory", "/jobs", "/__test/seed-recovery", "/__test/run-alarm"].includes(url.pathname)) return notFound();
+    if (!["/memory", "/jobs", "/__test/seed-recovery", "/__test/get-alarm", "/__test/run-alarm"].includes(url.pathname)) return notFound();
     if (url.pathname === "/memory" && !["GET", "PUT"].includes(request.method)) {
       return new Response("Method not allowed", { status: 405 });
     }
