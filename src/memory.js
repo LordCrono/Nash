@@ -347,11 +347,18 @@ export class NashMemory {
                 const step = { ...steps[stepIndex], toolId: checkpoint.toolId, inputFingerprint: fingerprint,
                   status: truncated ? "incomplete" : checkpoint.status,
                   resultHash, reused: checkpoint.reused === true,
+                  ledgerReused: checkpoint.ledgerReused === true,
+                  sourceMissionId: typeof checkpoint.sourceMissionId === "string" ? checkpoint.sourceMissionId : null,
+                  sourceStepId: typeof checkpoint.sourceStepId === "string" ? checkpoint.sourceStepId : null,
                   completedAt: checkpoint.status === "completed" && !truncated ? new Date().toISOString() : null };
                 steps[stepIndex] = step;
                 if (step.status === "completed" && safeResult !== null && fingerprint) {
                   const entry = { stepId: step.stepId, toolId: step.toolId, inputFingerprint: fingerprint,
-                    result: safeResult, resultHash, verified: true, completedAt: step.completedAt };
+                    result: safeResult, resultHash, verified: true, reused: checkpoint.reused === true,
+                    ledgerReused: checkpoint.ledgerReused === true,
+                    sourceMissionId: typeof checkpoint.sourceMissionId === "string" ? checkpoint.sourceMissionId : null,
+                    sourceStepId: typeof checkpoint.sourceStepId === "string" ? checkpoint.sourceStepId : null,
+                    completedAt: step.completedAt };
                   const existing = completedResults.findIndex(item => item.inputFingerprint === fingerprint);
                   if (existing >= 0) completedResults[existing] = entry;
                   else completedResults.push(entry);
@@ -372,6 +379,9 @@ export class NashMemory {
                   inputFingerprint: fingerprint,
                   toolId: checkpoint.toolId,
                   status: truncated ? "incomplete" : checkpoint.status,
+                  ledgerReused: checkpoint.ledgerReused === true,
+                  sourceMissionId: typeof checkpoint.sourceMissionId === "string" ? checkpoint.sourceMissionId : null,
+                  sourceStepId: typeof checkpoint.sourceStepId === "string" ? checkpoint.sourceStepId : null,
                   result: truncated ? { __nashCheckpointTruncated: true } : safeResult,
                   resultHash,
                   truncated,
