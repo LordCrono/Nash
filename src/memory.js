@@ -18,7 +18,7 @@ const CHAT_INDEX_KEY = "nash:chats:index:v1";
 const chatRecordKey = id => "nash:chat:v1:" + id;
 const GOOGLE_TOKEN_KEY = "nash:google-refresh-token:v1";
 const TOOL_RUNS_KEY = "nash:tool-runs:v1";
-const WORK_LEDGER_KEY = "nash:verified-work-ledger:v1";
+const WORK_LEDGER_KEY = "nash:durable-work-ledger:v1";
 const TOOL_RUN_LEASES_KEY = "nash:tool-run-leases:v1";
 const MAX_TOOL_RUN_LEASE_MS = 5 * 60 * 1000;
 const AUTONOMY_KEY = "nash:background-evolution:v1";
@@ -394,13 +394,14 @@ export class NashMemory {
                 });
                 if (workRecord) {
                   const currentLedger = await transaction.get(WORK_LEDGER_KEY) || { records: [], version: 0, updatedAt: null };
-                  const records = [...currentLedger.records];
+                  const records = Array.isArray(currentLedger.records) ? currentLedger.records.filter(isDurableWorkLedgerRecordShape) : [];
+                  const ledgerVersion = Number.isSafeInteger(currentLedger.version) && currentLedger.version >= 0 ? currentLedger.version : 0;
                   const existingIndex = records.findIndex(item => item.fingerprint === workRecord.fingerprint && item.revision === workRecord.revision);
                   if (existingIndex >= 0) records[existingIndex] = workRecord;
                   else records.push(workRecord);
                   await transaction.put(WORK_LEDGER_KEY, {
                     records: records.slice(-MAX_DURABLE_WORK_LEDGER_RECORDS),
-                    version: currentLedger.version + 1,
+                    version: ledgerVersion + 1,
                     updatedAt: savedAt,
                   });
                 }
