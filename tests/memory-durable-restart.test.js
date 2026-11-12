@@ -603,3 +603,91 @@ test("Work Ledger survives validated backup export and restore", async () => {
   assert.equal(restoredLedger.records.length, 1);
   assert.deepEqual(restoredLedger.records[0], ledgerRecord);
 });
+
+
+test("alarm enforces a single active mission across distinct queued tasks", async () => {
+  const storage = durableStorageHarness();
+  storage.setAlarm = async () => {};
+  storage.deleteAlarm = async () => {};
+  const now = Date.now();
+  const makeJob = (id, input) => ({
+    id,
+    missionId: "mission-" + input,
+    fingerprint: "sha256:" + (input === "first" ? "a" : "b").repeat(64),
+    title: "Single-flight queue test",
+    input,
+    status: "queued",
+    steps: [],
+    cursor: 0,
+    completedResults: [],
+    retryCount: 0,
+    attempts: 0,
+    revision: "revision-single-flight",
+    checkpoint: null,
+    executionId: null,
+    leaseUntil: null,
+    createdAt: new Date(now).toISOString(),
+    updatedAt: new Date(now).toISOString(),
+  });
+  await storage.put("nash:durable-jobs:v1", {
+    version: 1,
+    updatedAt: new Date(now).toISOString(),
+    jobs: [
+      makeJob("66666666-6666-4666-8666-666666666666", "first"),
+      makeJob("77777777-7777-4777-8777-777777777777", "second"),
+    ],
+  });
+
+  let active = 0;
+  let maximumActive = 0;
+  let executions = 0;
+  let releaseFirst;
+  let signalFirstStarted;
+  const firstStarted = new Promise(resolve => { signalFirstStarted = resolve; });
+  const firstGate = new Promise(resolve => { releaseFirst = resolve; });
+  const instance = new NashMemory({ storage }, {}, {
+    runBackgroundAgentJob: async ({ input, onStep }) => {
+      executions += 1;
+      active += 1;
+      maximumActive = Math.max(maximumActive, active);
+      try {
+        if (input === "first") {
+          signalFirstStarted();
+          await firstGate;
+        }
+        const toolInput = { mode: "direct", objective: "single-flight-" + input };
+        const inputFingerprint = await buildToolFingerprint("delta.plan", toolInput);
+        const result = { plan: "Verified plan for " + input };
+        await onStep({ stage: "tool_started", toolId: "delta.plan", inputFingerprint, status: "running" });
+        await onStep({ stage: "tool_finished", toolId: "delta.plan", inputFingerprint, status: "completed", result });
+        return {
+          answer: "Mission " + input + " completed.",
+          steps: [{ toolId: "delta.plan", status: "completed", result: { status: "completed", output: result } }],
+          stopped: "final",
+        };
+      } finally {
+        active -= 1;
+      }
+    },
+  });
+
+  const firstRun = instance.alarm();
+  await firstStarted;
+  await instance.alarm();
+
+  let queue = await storage.get("nash:durable-jobs:v1");
+  assert.equal(executions, 1);
+  assert.equal(maximumActive, 1);
+  assert.equal(queue.jobs[0].status, "running");
+  assert.equal(queue.jobs[1].status, "queued");
+
+  releaseFirst();
+  await firstRun;
+  await instance.alarm();
+
+  queue = await storage.get("nash:durable-jobs:v1");
+  assert.equal(queue.jobs[0].status, "completed");
+  assert.equal(queue.jobs[1].status, "completed");
+  assert.equal(executions, 2);
+  assert.equal(maximumActive, 1);
+});
