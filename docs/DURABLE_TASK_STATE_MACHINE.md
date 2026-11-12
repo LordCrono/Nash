@@ -28,6 +28,10 @@ O `alarm()` recupera tarefas `running` com lease expirado ou ausente, tarefas `c
 
 O fingerprint da tarefa e os fingerprints SHA-256 de cada par ferramenta/entrada ficam no registro persistente da tarefa. Uma etapa concluída guarda resultado sanitizado, hash, ID, ferramenta e estado `verified`; na retomada, o agente recebe esses resultados e reutiliza a saída quando o fingerprint da ferramenta coincide, em vez de executar novamente a mesma ferramenta.
 
+Além do checkpoint local da missão, o Work Ledger global fica em `nash:verified-work-ledger:v1` no mesmo Durable Object SQLite. Ele registra somente resultados sanitizados, sem armazenar a entrada original: fingerprint SHA-256 ferramenta/entrada, revisão, `missionId`, `stepId`, hash do resultado e referências de evidência. A gravação ocorre na mesma transação SQLite que salva o checkpoint da etapa e exige status `completed`, evidência não truncada e revisão identificável. O ledger é limitado a 300 registros e faz parte do backup/restore.
+
+A reutilização entre missões é deliberadamente restrita a `core.plan` e `delta.plan`, que são ferramentas determinísticas. O agente só reutiliza um registro quando fingerprint, ferramenta e revisão coincidem e o hash do resultado é recalculado com sucesso. Resultados de rede, pesquisa, status externo e leitura de arquivos não são reutilizados globalmente, pois podem ficar obsoletos mesmo sem uma nova revisão de deployment.
+
 O checkpoint de ferramenta é limitado a 1.200 caracteres. Se a evidência exceder o limite, recebe marcador de truncamento e a execução não pode ser concluída. A resposta final também recebe hash. Uma tarefa só passa a `completed` se o agente encerrar pelo protocolo `final`, retornar texto não vazio e todas as etapas executadas estiverem `completed`. Texto de planejamento sem executor é armazenado como saída do modelo, não como prova de ação externa.
 
 ## Retry e bloqueios
