@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { NashMemory } from "../src/memory.js";
+import { buildToolFingerprint } from "../src/durable-task-policy.js";
 
 // Contract test: the Durable Object instance is recreated while its storage
 // object remains the same, matching Cloudflare's persistent-storage boundary.
@@ -405,4 +406,66 @@ test("recurring schedule occurrences create fingerprinted durable missions", asy
   assert.match(jobs.jobs[0].fingerprint, /^sha256:[a-f0-9]{64}$/);
   assert.equal(jobs.jobs[0].scheduleId, "schedule-0001");
   assert.equal(schedule.schedules[0].runs, 1);
+});
+
+
+test("durable Work Ledger persists verified deterministic results and passes them to the next mission", async () => {
+  const storage = durableStorageHarness();
+  storage.setAlarm = async () => {};
+  storage.deleteAlarm = async () => {};
+  const fingerprint = await buildToolFingerprint("core.plan", { command: "Create a deterministic plan" });
+  const result = { plan: "A deterministic plan reused by the next mission." };
+  const now = Date.now();
+  const makeJob = (id, missionId) => ({
+    id, missionId, fingerprint: "sha256:" + "a".repeat(64),
+    title: "Work Ledger test", input: "Run the same deterministic plan",
+    status: "queued", steps: [], cursor: 0, completedResults: [],
+    retryCount: 0, attempts: 0, revision: "revision-a", checkpoint: null,
+    executionId: null, leaseUntil: null,
+    createdAt: new Date(now).toISOString(), updatedAt: new Date(now).toISOString(),
+  });
+  await storage.put("nash:durable-jobs:v1", {
+    version: 1, updatedAt: new Date(now).toISOString(),
+    jobs: [
+      makeJob("11111111-1111-4111-8111-111111111111", "mission-first"),
+      makeJob("22222222-2222-4222-8222-222222222222", "mission-second"),
+    ],
+  });
+
+  const receivedLedgers = [];
+  let executions = 0;
+  const instance = new NashMemory({ storage }, {}, {
+    runBackgroundAgentJob: async ({ onStep, workLedgerRecords, revision }) => {
+      executions += 1;
+      receivedLedgers.push({ records: workLedgerRecords, revision });
+      if (executions === 1) {
+        assert.equal(workLedgerRecords.length, 0);
+        await onStep({ stage: "tool_started", toolId: "core.plan", inputFingerprint: fingerprint, status: "running" });
+        await onStep({ stage: "tool_finished", toolId: "core.plan", inputFingerprint: fingerprint, status: "completed", result });
+      } else {
+        assert.equal(workLedgerRecords.length, 1);
+        await onStep({ stage: "tool_reused", toolId: "core.plan", inputFingerprint: fingerprint, status: "completed", result, reused: true });
+      }
+      return {
+        answer: "Resultado determinístico verificado.",
+        steps: [{ toolId: "core.plan", status: "completed", result }],
+        stopped: "final",
+      };
+    },
+  });
+
+  await instance.alarm();
+  const ledgerAfterFirstMission = await storage.get("nash:verified-work-ledger:v1");
+  assert.equal(ledgerAfterFirstMission.records.length, 1);
+  assert.equal(ledgerAfterFirstMission.records[0].missionId, "mission-first");
+  assert.equal(ledgerAfterFirstMission.records[0].revision, "revision-a");
+  assert.equal(ledgerAfterFirstMission.records[0].fingerprint, fingerprint);
+
+  await instance.alarm();
+  const queue = await storage.get("nash:durable-jobs:v1");
+  assert.equal(receivedLedgers[1].revision, "revision-a");
+  assert.equal(receivedLedgers[1].records.length, 1);
+  assert.equal(queue.jobs[1].status, "completed");
+  assert.equal(queue.jobs[1].steps[0].reused, true);
+  assert.equal((await storage.get("nash:verified-work-ledger:v1")).version, 1);
 });
