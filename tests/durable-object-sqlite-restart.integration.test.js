@@ -32,13 +32,19 @@ function redactToken(value, token) {
 }
 
 async function stopRuntime(runtime) {
-  if (!runtime?.child || runtime.child.exitCode !== null || runtime.child.signalCode !== null) return;
-  const exited = once(runtime.child, "exit").catch(() => {});
-  runtime.child.kill("SIGTERM");
-  await Promise.race([exited, sleep(10000)]);
-  if (runtime.child.exitCode === null && runtime.child.signalCode === null) {
-    runtime.child.kill("SIGKILL");
-    await Promise.race([once(runtime.child, "exit").catch(() => {}), sleep(3000)]);
+  if (!runtime?.child) return;
+  const child = runtime.child;
+  if (child.exitCode !== null || child.signalCode !== null) return;
+  const gracefulExit = once(child, "exit").then(() => true).catch(() => true);
+  child.kill("SIGTERM");
+  let stopped = await Promise.race([gracefulExit, sleep(10000).then(() => false)]);
+  if (!stopped && child.exitCode === null && child.signalCode === null) {
+    const forcedExit = once(child, "exit").then(() => true).catch(() => true);
+    child.kill("SIGKILL");
+    stopped = await Promise.race([forcedExit, sleep(3000).then(() => false)]);
+  }
+  if (!stopped && child.exitCode === null && child.signalCode === null) {
+    throw new Error("Wrangler process did not terminate; refusing to claim a process restart.");
   }
 }
 
@@ -133,7 +139,7 @@ test("SQLite-backed Durable Object retains memory and mission ledger after a Wor
       expectedVersion: emptyQueue.version,
       task,
     });
-    const originalJob = pausedQueue.jobs.find(job => job.fingerprint);
+    const originalJob = pausedQueue.jobs?.find(job => job.fingerprint);
     assert.ok(originalJob, "the durable task was created");
     assert.equal(originalJob.status, "paused");
     assert.match(originalJob.missionId, /^[a-f0-9-]{36}$/i);
@@ -165,7 +171,10 @@ test("SQLite-backed Durable Object retains memory and mission ledger after a Wor
     assert.equal(duplicate.existingJobId, originalJob.id);
     assert.equal(duplicate.version, restoredQueue.version);
   } finally {
-    await stopRuntime(runtime);
-    await rm(tempRoot, { recursive: true, force: true });
+    try {
+      await stopRuntime(runtime);
+    } finally {
+      await rm(tempRoot, { recursive: true, force: true });
+    }
   }
 });
