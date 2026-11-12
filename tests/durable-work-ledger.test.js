@@ -97,6 +97,9 @@ test("background agent reuses a verified Work Ledger result only for the exact d
   assert.equal(events.length, 1);
   assert.equal(events[0].stage, "tool_reused");
   assert.equal(events[0].ledgerReused, true);
+  assert.equal(events[0].sourceMissionId, "mission-source");
+  assert.equal(events[0].sourceStepId, "step-1");
   assert.equal(execution.steps[0].result.reused, true);
+  assert.equal(execution.steps[0].result.sourceMissionId, "mission-source");
   assert.deepEqual(execution.steps[0].result.output, result);
 });
