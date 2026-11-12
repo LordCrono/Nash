@@ -131,3 +131,25 @@ test("Work Ledger accepts the complete deterministic Força Delta plan but not e
     resultHash,
   }), null);
 });
+
+test("Work Ledger skips invalid newest entries and reuses an older verified match", async () => {
+  const toolId = "delta.plan";
+  const input = { mode: "direct", objective: "Recover a verified deterministic plan" };
+  const fingerprint = await buildToolFingerprint(toolId, input);
+  const result = { plan: "An older verified deterministic plan." };
+  const resultHash = await buildStableFingerprint(result);
+  const valid = createDurableWorkLedgerRecord({
+    fingerprint, toolId, revision: "revision-a", missionId: "mission-valid",
+    stepId: "step-1", result, resultHash,
+  });
+  assert.ok(valid);
+
+  const invalidShape = { ...valid, status: "failed" };
+  const tamperedResult = { ...valid, result: { plan: "Tampered but still evidence-bearing." } };
+  const reused = await findReusableDurableWorkLedgerRecord({
+    fingerprint, toolId, revision: "revision-a",
+    records: [valid, invalidShape, tamperedResult],
+  });
+
+  assert.deepEqual(reused, valid);
+});
