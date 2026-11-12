@@ -94,7 +94,13 @@ async function startRuntime(persistDir, token) {
     }
     await sleep(250);
   }
-  throw new Error("Wrangler did not become ready: " + lastError + ". " + runtime.logs);
+  const startupError = new Error("Wrangler did not become ready: " + lastError + ". " + runtime.logs);
+  if (child.exitCode === null && child.signalCode === null) {
+    const forcedExit = once(child, "exit").then(() => true).catch(() => true);
+    child.kill("SIGKILL");
+    await Promise.race([forcedExit, sleep(3000)]);
+  }
+  throw startupError;
 }
 
 async function call(runtime, path, method = "GET", body) {
