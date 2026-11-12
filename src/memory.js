@@ -2,6 +2,7 @@ import { redactSecrets, inspectRepository, evaluateStudyReport } from "./evolver
 import { callExternalProvider } from "./inference.js";
 import { NASH_PERSONALITY_PROMPT } from "./personality.js";
 import { runBackgroundAgentJob } from "./background-agent.js";
+import { hasMissionEvidence } from "./mission-sequencer.js";
 import { ownsBackgroundLease } from "./background-lease.js";
 import { buildStableFingerprint, buildTaskFingerprint, buildToolFingerprint, classifyDurableTaskFailure, buildRetrySchedule, isDurableTaskRetryDue, transitionDurableTask } from "./durable-task-policy.js";
 import { createDurableWorkLedgerRecord, isDurableWorkLedgerRecordShape, MAX_DURABLE_WORK_LEDGER_RECORDS, MAX_DURABLE_WORK_LEDGER_RESULT_BYTES } from "./durable-work-ledger.js";
@@ -48,6 +49,7 @@ const MAX_BODY_BYTES = 34000;
 const MAX_BACKUP_BYTES = 1500000;
 const BACKUP_FORMAT = "nash-backup";
 const BACKUP_VERSION = 1;
+const DURABLE_SHA256_FINGERPRINT = /^sha256:[a-f0-9]{64}$/;
 
 function isBackupStorageKey(key) {
   return key === MEMORY_KEY || key === STUDY_KEY || key === JOBS_KEY || key === SCHEDULES_KEY ||
@@ -151,10 +153,75 @@ function summarizeLedgerCheckpointSteps(steps) {
     toolId: typeof step?.toolId === "string" ? step.toolId : null,
     status: typeof step?.status === "string" ? step.status : "unknown",
     inputFingerprint: typeof step?.inputFingerprint === "string" ? step.inputFingerprint : null,
+    resultHash: typeof step?.resultHash === "string" ? step.resultHash : null,
     ledgerReused: step?.ledgerReused === true,
     sourceMissionId: typeof step?.sourceMissionId === "string" ? step.sourceMissionId : null,
     sourceStepId: typeof step?.sourceStepId === "string" ? step.sourceStepId : null,
   }));
+}
+
+async function hasCompleteDurableStepEvidence({ missionId, steps, completedResults, cursor }) {
+  if (typeof missionId !== "string" || !missionId.trim() ||
+      !Array.isArray(steps) || steps.length < 1 || steps.length > 8 ||
+      !Array.isArray(completedResults) || completedResults.length !== steps.length ||
+      !Number.isSafeInteger(cursor) || cursor !== steps.length) return false;
+
+  const stepIds = new Set();
+  const fingerprints = new Set();
+  for (const step of steps) {
+    if (!isPlainRecord(step) || typeof step.stepId !== "string" || !step.stepId.trim() ||
+        typeof step.toolId !== "string" || !/^[a-z][a-z0-9]*(?:\.[a-z][a-z0-9]*){1,3}$/.test(step.toolId) ||
+        step.status !== "completed" ||
+        !DURABLE_SHA256_FINGERPRINT.test(step.inputFingerprint || "") ||
+        !DURABLE_SHA256_FINGERPRINT.test(step.resultHash || "") ||
+        stepIds.has(step.stepId) || fingerprints.has(step.inputFingerprint)) return false;
+
+    stepIds.add(step.stepId);
+    fingerprints.add(step.inputFingerprint);
+    const matches = completedResults.filter(item => isPlainRecord(item) &&
+      item.stepId === step.stepId && item.toolId === step.toolId &&
+      item.inputFingerprint === step.inputFingerprint);
+    if (matches.length !== 1) return false;
+
+    const evidence = matches[0];
+    if (evidence.verified !== true || evidence.resultHash !== step.resultHash ||
+        !hasMissionEvidence(evidence.result) ||
+        await buildStableFingerprint(evidence.result) !== step.resultHash) return false;
+
+    if (step.ledgerReused === true) {
+      if (evidence.ledgerReused !== true ||
+          typeof step.sourceMissionId !== "string" || !step.sourceMissionId ||
+          typeof step.sourceStepId !== "string" || !step.sourceStepId ||
+          evidence.sourceMissionId !== step.sourceMissionId ||
+          evidence.sourceStepId !== step.sourceStepId) return false;
+    } else if (evidence.ledgerReused === true) {
+      return false;
+    }
+  }
+  return true;
+}
+
+async function isValidResultReadyCheckpoint(checkpoint, expectedMissionId) {
+  if (!isPlainRecord(checkpoint) || checkpoint.stage !== "result_ready" || checkpoint.truncated === true) return false;
+  if (typeof expectedMissionId !== "string" || !expectedMissionId.trim() ||
+      checkpoint.missionId !== expectedMissionId ||
+      typeof checkpoint.result !== "string" || !checkpoint.result.trim() ||
+      new TextEncoder().encode(checkpoint.result).byteLength > 6000 ||
+      !hasMissionEvidence(checkpoint.result) ||
+      !DURABLE_SHA256_FINGERPRINT.test(checkpoint.resultHash || "")) return false;
+
+  const expectedResultHash = await buildStableFingerprint({
+    missionId: expectedMissionId,
+    result: checkpoint.result,
+  });
+  if (checkpoint.resultHash !== expectedResultHash) return false;
+
+  return hasCompleteDurableStepEvidence({
+    missionId: expectedMissionId,
+    steps: checkpoint.steps,
+    completedResults: checkpoint.completedResults,
+    cursor: checkpoint.cursor,
+  });
 }
 
 function ledgerReuseCheckpointMetadata(steps) {
@@ -330,16 +397,13 @@ export class NashMemory {
     await this.ctx.storage.setAlarm(started.leaseUntil);
 
     try {
-      let result = started.checkpoint?.stage === "result_ready" && typeof started.checkpoint.result === "string"
-        ? started.checkpoint.result : "";
-      let resultHash = started.checkpoint?.resultHash || null;
-      if (result && (!Array.isArray(started.checkpoint.steps) ||
-          started.checkpoint.steps.some(step => step?.status !== "completed") ||
-          started.checkpoint.truncated === true)) {
-        throw new Error("NASH_BACKGROUND_EXECUTION_UNVERIFIED: result_ready não contém evidência completa de todas as etapas.");
+      const hasSavedResultReady = started.checkpoint?.stage === "result_ready";
+      let result = hasSavedResultReady ? started.checkpoint.result : "";
+      let resultHash = hasSavedResultReady ? started.checkpoint.resultHash : null;
+      if (hasSavedResultReady && !(await isValidResultReadyCheckpoint(started.checkpoint, started.missionId || started.id))) {
+        throw new Error("NASH_BACKGROUND_EXECUTION_UNVERIFIED: checkpoint result_ready não contém etapas completas, evidências e hashes íntegros.");
       }
-      if (result && !resultHash) resultHash = await buildStableFingerprint({ missionId: started.missionId || started.id, result });
-      if (!result) {
+      if (!hasSavedResultReady) {
         const workLedgerRecord = await this.ctx.storage.get(WORK_LEDGER_KEY) || { records: [], version: 0, updatedAt: null };
         const execution = await this.runBackgroundAgentJob({
           input: started.input,
@@ -464,7 +528,8 @@ export class NashMemory {
           },
         });
         if (!execution || execution.stopped !== "final" || !Array.isArray(execution.steps) ||
-            execution.steps.some(step => step?.status !== "completed" || step?.truncated === true)) {
+            execution.steps.length > 8 ||
+            execution.steps.some(step => step?.status !== "completed" || step?.truncated === true || !hasMissionEvidence(step?.result))) {
           throw new Error("NASH_BACKGROUND_EXECUTION_UNVERIFIED: há etapas pendentes, bloqueadas, falhas ou incompletas.");
         }
         const finalAnswer = typeof execution.answer === "string" ? redactSecrets(execution.answer) : "";
@@ -480,20 +545,25 @@ export class NashMemory {
           if (!currentJob || !ownsBackgroundLease(currentJob, executionId)) {
             throw new Error("NASH_BACKGROUND_LEASE_LOST: execução substituída antes de salvar o resultado.");
           }
+          const missionId = currentJob.missionId || currentJob.id;
           const checkpointSteps = summarizeLedgerCheckpointSteps(currentJob.steps);
+          const checkpoint = {
+            stage: "result_ready",
+            missionId,
+            result,
+            resultHash,
+            cursor: currentJob.cursor || 0,
+            steps: checkpointSteps,
+            ...ledgerReuseCheckpointMetadata(checkpointSteps),
+            completedResults: currentJob.completedResults || [],
+            generatedAt: new Date().toISOString(),
+          };
+          if (!(await isValidResultReadyCheckpoint(checkpoint, missionId))) {
+            throw new Error("NASH_BACKGROUND_EXECUTION_UNVERIFIED: checkpoint result_ready não corresponde a todas as etapas concluídas com evidência verificável.");
+          }
           const jobs = record.jobs.map(item => item.id === job.id ? {
             ...item,
-            checkpoint: {
-              stage: "result_ready",
-              missionId: currentJob.missionId || currentJob.id,
-              result,
-              resultHash,
-              cursor: currentJob.cursor || 0,
-              steps: checkpointSteps,
-              ...ledgerReuseCheckpointMetadata(checkpointSteps),
-              completedResults: currentJob.completedResults || [],
-              generatedAt: new Date().toISOString(),
-            },
+            checkpoint,
             updatedAt: new Date().toISOString(),
           } : item);
           await transaction.put(JOBS_KEY, { jobs, version: record.version + 1, updatedAt: new Date().toISOString() });
@@ -503,6 +573,9 @@ export class NashMemory {
         const record = await transaction.get(JOBS_KEY) || { jobs: [], version: 0, updatedAt: null };
         const currentJob = record.jobs.find(item => item.id === job.id);
         if (!currentJob || !ownsBackgroundLease(currentJob, executionId)) return;
+        if (!(await isValidResultReadyCheckpoint(currentJob.checkpoint, currentJob.missionId || currentJob.id))) {
+          throw new Error("NASH_BACKGROUND_EXECUTION_UNVERIFIED: checkpoint result_ready perdeu integridade antes da conclusão.");
+        }
         const checkpointSteps = summarizeLedgerCheckpointSteps(currentJob.steps);
         const jobs = record.jobs.map(item => item.id === job.id ? {
           ...item,
