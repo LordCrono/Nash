@@ -21,7 +21,7 @@ function serializedResult(result) {
 export function isDurableWorkLedgerRecordShape(record) {
   if (!isRecord(record) || !SHA256_PATTERN.test(record.fingerprint || "") ||
       !TOOL_ID_PATTERN.test(record.toolId || "") || !REUSABLE_TOOL_IDS.has(record.toolId) ||
-      typeof record.revision !== "string" || !record.revision.trim() || record.revision.length > 160 ||
+      typeof record.revision !== "string" || !record.revision.trim() || record.revision !== record.revision.trim() || record.revision.length > 160 ||
       typeof record.missionId !== "string" || !record.missionId.trim() || record.missionId.length > 120 ||
       typeof record.stepId !== "string" || !/^step-[1-8]$/.test(record.stepId) ||
       record.status !== "verified" || !SHA256_PATTERN.test(record.resultHash || "") ||
@@ -74,10 +74,11 @@ export async function findReusableDurableWorkLedgerRecord({
 } = {}) {
   if (!REUSABLE_TOOL_IDS.has(toolId) || !SHA256_PATTERN.test(fingerprint || "") ||
       typeof revision !== "string" || !revision.trim() || !Array.isArray(records)) return null;
+  const normalizedRevision = revision.trim();
 
   for (let index = records.length - 1; index >= 0; index -= 1) {
     const record = records[index];
-    if (record?.fingerprint !== fingerprint || record?.toolId !== toolId || record?.revision !== revision) continue;
+    if (record?.fingerprint !== fingerprint || record?.toolId !== toolId || record?.revision !== normalizedRevision) continue;
     if (!isDurableWorkLedgerRecordShape(record)) return null;
     try {
       return await buildStableFingerprint(record.result) === record.resultHash ? record : null;
