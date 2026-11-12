@@ -4,7 +4,7 @@ import { NASH_PERSONALITY_PROMPT } from "./personality.js";
 import { runBackgroundAgentJob } from "./background-agent.js";
 import { ownsBackgroundLease } from "./background-lease.js";
 import { buildStableFingerprint, buildTaskFingerprint, buildToolFingerprint, classifyDurableTaskFailure, buildRetrySchedule, isDurableTaskRetryDue, transitionDurableTask } from "./durable-task-policy.js";
-import { createDurableWorkLedgerRecord, isDurableWorkLedgerRecordShape, MAX_DURABLE_WORK_LEDGER_RECORDS } from "./durable-work-ledger.js";
+import { createDurableWorkLedgerRecord, isDurableWorkLedgerRecordShape, MAX_DURABLE_WORK_LEDGER_RECORDS, MAX_DURABLE_WORK_LEDGER_RESULT_BYTES } from "./durable-work-ledger.js";
 const MEMORY_KEY = "nash:owner-memory:v1";
 const STUDY_KEY = "nash:study-journal:v1";
 const JOBS_KEY = "nash:durable-jobs:v1";
@@ -311,7 +311,7 @@ export class NashMemory {
               ? null
               : typeof checkpoint.result === "string" ? checkpoint.result : JSON.stringify(checkpoint.result);
             const redacted = rawResult === null ? null : redactSecrets(rawResult);
-            const truncated = typeof redacted === "string" && redacted.length > 1200;
+            const truncated = typeof redacted === "string" && new TextEncoder().encode(redacted).byteLength > MAX_DURABLE_WORK_LEDGER_RESULT_BYTES;
             let safeResult = null;
             if (redacted !== null && !truncated) {
               if (typeof checkpoint.result === "string") safeResult = redacted;
