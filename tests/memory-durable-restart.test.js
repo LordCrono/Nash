@@ -367,6 +367,45 @@ test("alarm persists per-step evidence, cursor and result hash before completion
 });
 
 
+test("alarm refuses to complete a mission when the final answer exceeds the durable result limit", async () => {
+  const storage = durableStorageHarness();
+  storage.setAlarm = async () => {};
+  const createdAt = Date.now();
+  const id = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee";
+  await storage.put("nash:durable-jobs:v1", {
+    version: 1,
+    updatedAt: new Date(createdAt).toISOString(),
+    jobs: [{
+      id, title: "Oversized final answer", input: "Preserve complete evidence",
+      status: "queued", attempts: 0, retryCount: 0, checkpoint: null,
+      createdAt: new Date(createdAt).toISOString(), updatedAt: new Date(createdAt).toISOString(),
+    }],
+  });
+  const instance = new NashMemory({ storage }, {}, {
+    runBackgroundAgentJob: async ({ onStep }) => {
+      const toolInput = { mode: "direct", objective: "Verify an oversized final answer" };
+      const inputFingerprint = await buildToolFingerprint("delta.plan", toolInput);
+      const result = { plan: "The executor returned a complete deterministic result." };
+      await onStep({ stage: "tool_started", toolId: "delta.plan", inputFingerprint, status: "running" });
+      await onStep({ stage: "tool_finished", toolId: "delta.plan", inputFingerprint, status: "completed", result });
+      return {
+        answer: "x".repeat(6001),
+        steps: [{ toolId: "delta.plan", status: "completed", result: { status: "completed", output: result } }],
+        stopped: "final",
+      };
+    },
+  });
+
+  await instance.alarm();
+  const job = (await storage.get("nash:durable-jobs:v1")).jobs[0];
+  assert.equal(job.status, "failed");
+  assert.equal(job.retryCount, 0);
+  assert.equal(job.nextAttemptAt, null);
+  assert.equal(job.checkpoint.stage, "failed");
+  assert.match(job.error, /não comprovada/i);
+  assert.equal(job.steps[0].status, "completed");
+});
+
 test("alarm recovers a legacy running job that has no lease metadata", async () => {
   const storage = durableStorageHarness();
   storage.setAlarm = async () => {};
