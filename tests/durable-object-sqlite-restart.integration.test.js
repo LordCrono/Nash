@@ -174,10 +174,14 @@ test("SQLite-backed Durable Object retains memory and recovers mission states af
     for (const original of [originalJob, runningJob, queuedJob, blockedJob]) {
       const restored = restoredById.get(original.id);
       assert.ok(restored, "mission " + original.id + " survived the Worker process restart");
-      for (const field of ["missionId", "fingerprint", "status", "steps", "cursor", "completedResults", "retryCount", "checkpoint", "nextAttemptAt", "revision"]) {
+      for (const field of ["missionId", "fingerprint", "status", "steps", "cursor", "completedResults", "retryCount", "checkpoint", "nextAttemptAt", "retryAt", "revision", "executionId", "leaseUntil", "attempts", "blockedReason", "error"]) {
         assert.deepEqual(restored[field], original[field], field + " must survive restart");
       }
     }
+
+    const restoredAlarm = await call(runtime, "/__test/get-alarm", "POST", {});
+    assert.ok(Number.isFinite(restoredAlarm.alarmAt), "the Durable Object alarm deadline survived the Worker process restart");
+    assert.ok(restoredAlarm.alarmAt > Date.now(), "the persisted alarm is still scheduled in the future");
 
     const afterRunningRecovery = await call(runtime, "/__test/run-alarm", "POST", {});
     const recoveredRunning = afterRunningRecovery.jobs.find(job => job.id === runningJob.id);
