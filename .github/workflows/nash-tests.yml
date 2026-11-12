@@ -16,6 +16,7 @@ on:
   pull_request:
     branches:
       - fix/mission-checkpoint-evidence-guards
+      - feat/nash-durable-task-state-machine-v1
       - feat/nash90s-integrations-catalog
       - feat/nash-33-capabilities-runtime-v2
       - feat/nash-console-inspired-dashboard
