@@ -350,9 +350,9 @@ test("alarm persists per-step evidence, cursor and result hash before completion
   const instance = new NashMemory({ storage }, {}, {
     runBackgroundAgentJob: async ({ onStep }) => {
       const inputFingerprint = "sha256:verified-step";
-      await onStep({ stage: "tool_started", toolId: "core.plan", inputFingerprint, status: "running" });
-      await onStep({ stage: "tool_finished", toolId: "core.plan", inputFingerprint, status: "completed", result: { plan: "etapa validada" } });
-      return { answer: "Plano produzido e persistido.", steps: [{ toolId: "core.plan", status: "completed", result: { status: "completed", output: { plan: "etapa validada" } } }], stopped: "final" };
+      await onStep({ stage: "tool_started", toolId: "delta.plan", inputFingerprint, status: "running" });
+      await onStep({ stage: "tool_finished", toolId: "delta.plan", inputFingerprint, status: "completed", result: { plan: "etapa validada" } });
+      return { answer: "Plano produzido e persistido.", steps: [{ toolId: "delta.plan", status: "completed", result: { status: "completed", output: { plan: "etapa validada" } } }], stopped: "final" };
     },
   });
   await instance.alarm();
@@ -414,7 +414,7 @@ test("durable Work Ledger persists verified deterministic results and passes the
   const storage = durableStorageHarness();
   storage.setAlarm = async () => {};
   storage.deleteAlarm = async () => {};
-  const fingerprint = await buildToolFingerprint("core.plan", { command: "Create a deterministic plan" });
+  const fingerprint = await buildToolFingerprint("delta.plan", { command: "Create a deterministic plan" });
   const result = { plan: "A deterministic plan reused by the next mission." };
   const now = Date.now();
   const makeJob = (id, missionId) => ({
@@ -441,16 +441,16 @@ test("durable Work Ledger persists verified deterministic results and passes the
       receivedLedgers.push({ records: workLedgerRecords, revision });
       if (executions === 1) {
         assert.equal(workLedgerRecords.length, 0);
-        await onStep({ stage: "tool_started", toolId: "core.plan", inputFingerprint: fingerprint, status: "running" });
-        await onStep({ stage: "tool_finished", toolId: "core.plan", inputFingerprint: fingerprint, status: "completed", result });
+        await onStep({ stage: "tool_started", toolId: "delta.plan", inputFingerprint: fingerprint, status: "running" });
+        await onStep({ stage: "tool_finished", toolId: "delta.plan", inputFingerprint: fingerprint, status: "completed", result });
       } else {
         assert.equal(workLedgerRecords.length, 1);
-        await onStep({ stage: "tool_reused", toolId: "core.plan", inputFingerprint: fingerprint, status: "completed",
+        await onStep({ stage: "tool_reused", toolId: "delta.plan", inputFingerprint: fingerprint, status: "completed",
           result, reused: true, ledgerReused: true, sourceMissionId: "mission-first", sourceStepId: "step-1" });
       }
       return {
         answer: "Resultado determinístico verificado.",
-        steps: [{ toolId: "core.plan", status: "completed", result }],
+        steps: [{ toolId: "delta.plan", status: "completed", result }],
         stopped: "final",
       };
     },
@@ -480,8 +480,8 @@ test("Work Ledger is written and reused through the real background agent and to
   const storage = durableStorageHarness();
   storage.setAlarm = async () => {};
   storage.deleteAlarm = async () => {};
-  const toolId = "core.plan";
-  const toolInput = { command: "criar uma tarefa para organizar o planejamento do projeto" };
+  const toolId = "delta.plan";
+  const toolInput = { mode: "direct", objective: "Organizar o planejamento técnico do projeto" };
   const fingerprint = await buildToolFingerprint(toolId, toolInput);
   let modelCalls = 0;
   const env = {
