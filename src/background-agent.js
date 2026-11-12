@@ -5,6 +5,7 @@ import { probeComputePlan } from "./compute.js";
 import { callExternalProvider } from "./inference.js";
 import { hasMissionEvidence } from "./mission-sequencer.js";
 import { buildToolFingerprint } from "./durable-task-policy.js";
+import { findReusableDurableWorkLedgerRecord } from "./durable-work-ledger.js";
 
 const BACKGROUND_TOOL_ALLOWLIST = new Set([
   "core.plan", "delta.plan", "delta.audit", "compute.inspect", "code.sandbox",
@@ -23,7 +24,7 @@ const BACKGROUND_SYSTEM_PROMPT = [
   "Não afirme que executou algo sem receber status completed e evidência.",
 ].join("\n");
 
-export async function runBackgroundAgentJob({ input, env, onStep, completedResults = [], cursor = 0 }) {
+export async function runBackgroundAgentJob({ input, env, onStep, completedResults = [], workLedgerRecords = [], revision = null, cursor = 0 }) {
   if (typeof input !== "string" || !input.trim() || input.length > 4000) {
     throw new Error("A tarefa em segundo plano precisa de texto válido com até 4.000 caracteres.");
   }
@@ -103,18 +104,29 @@ export async function runBackgroundAgentJob({ input, env, onStep, completedResul
     : [];
   const execute = async request => {
     const inputFingerprint = await buildToolFingerprint(request.toolId, request.input || {});
-    const cached = verifiedResults.find(item => item.inputFingerprint === inputFingerprint);
-    if (cached) {
-      await onStep?.({ stage: "tool_reused", toolId: request.toolId, inputFingerprint,
-        status: "completed", result: cached.result, reused: true });
-      return { status: "completed", output: cached.result };
-    }
     const serialized = JSON.stringify(request.input || {});
     if (serialized.length > 5000 || /(?:api[_-]?key|access[_-]?token|refresh[_-]?token|password|secret|authorization)\s*[:=]/i.test(serialized)) {
       return { status: "blocked", error: "Entrada bloqueada por tamanho ou possível credencial." };
     }
     if (!BACKGROUND_TOOL_ALLOWLIST.has(request.toolId)) {
       return { status: "blocked", error: "Ferramenta fora da allowlist restrita de tarefas em segundo plano." };
+    }
+    const cached = verifiedResults.find(item => item.inputFingerprint === inputFingerprint);
+    if (cached) {
+      await onStep?.({ stage: "tool_reused", toolId: request.toolId, inputFingerprint,
+        status: "completed", result: cached.result, reused: true });
+      return { status: "completed", output: cached.result, reused: true };
+    }
+    const ledgerCached = await findReusableDurableWorkLedgerRecord({
+      fingerprint: inputFingerprint,
+      toolId: request.toolId,
+      revision,
+      records: workLedgerRecords,
+    });
+    if (ledgerCached) {
+      await onStep?.({ stage: "tool_reused", toolId: request.toolId, inputFingerprint,
+        status: "completed", result: ledgerCached.result, reused: true, ledgerReused: true });
+      return { status: "completed", output: ledgerCached.result, reused: true, ledgerReused: true };
     }
     await onStep?.({ stage: "tool_started", toolId: request.toolId, inputFingerprint, status: "running" });
     const result = await dispatchTool(request, {
