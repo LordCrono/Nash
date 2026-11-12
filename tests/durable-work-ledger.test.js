@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { runBackgroundAgentJob } from "../src/background-agent.js";
 import { buildStableFingerprint, buildToolFingerprint } from "../src/durable-task-policy.js";
+import { buildForceDeltaPlan } from "../src/force-delta.js";
 import {
   createDurableWorkLedgerRecord,
   findReusableDurableWorkLedgerRecord,
@@ -9,8 +10,8 @@ import {
 } from "../src/durable-work-ledger.js";
 
 test("durable Work Ledger fingerprints only reusable deterministic tools and binds evidence to a revision", async () => {
-  const toolId = "core.plan";
-  const input = { command: "Create a deterministic plan" };
+  const toolId = "delta.plan";
+  const input = { mode: "direct", objective: "Create a deterministic plan" };
   const fingerprint = await buildToolFingerprint(toolId, input);
   const result = { plan: "A deterministic, verified plan." };
   const resultHash = await buildStableFingerprint(result);
@@ -34,8 +35,8 @@ test("durable Work Ledger fingerprints only reusable deterministic tools and bin
 });
 
 test("Work Ledger rejects missing revision, truncated evidence, oversized results and corrupted hashes", async () => {
-  const toolId = "core.plan";
-  const input = { command: "Create a deterministic plan" };
+  const toolId = "delta.plan";
+  const input = { mode: "direct", objective: "Create a deterministic plan" };
   const fingerprint = await buildToolFingerprint(toolId, input);
   const resultHash = await buildStableFingerprint({ plan: "ok" });
 
@@ -49,7 +50,7 @@ test("Work Ledger rejects missing revision, truncated evidence, oversized result
   }), null);
   assert.equal(createDurableWorkLedgerRecord({
     fingerprint, toolId, revision: "revision-a", missionId: "mission-001",
-    stepId: "step-1", result: { plan: "x".repeat(1300) }, resultHash,
+    stepId: "step-1", result: { plan: "x".repeat(4300) }, resultHash,
   }), null);
 
   const valid = createDurableWorkLedgerRecord({
@@ -63,8 +64,8 @@ test("Work Ledger rejects missing revision, truncated evidence, oversized result
 });
 
 test("background agent reuses a verified Work Ledger result only for the exact deployed revision", async () => {
-  const toolId = "core.plan";
-  const input = { command: "Create a deterministic plan" };
+  const toolId = "delta.plan";
+  const input = { mode: "direct", objective: "Create a deterministic plan" };
   const fingerprint = await buildToolFingerprint(toolId, input);
   const result = { plan: "Cached deterministic plan." };
   const resultHash = await buildStableFingerprint(result);
@@ -102,4 +103,31 @@ test("background agent reuses a verified Work Ledger result only for the exact d
   assert.equal(execution.steps[0].result.reused, true);
   assert.equal(execution.steps[0].result.sourceMissionId, "mission-source");
   assert.deepEqual(execution.steps[0].result.output, result);
+});
+
+
+test("Work Ledger accepts the complete deterministic Força Delta plan but not environment-dependent core.plan", async () => {
+  const toolId = "delta.plan";
+  const input = { mode: "direct", objective: "Build a durable task executor" };
+  const result = buildForceDeltaPlan(input);
+  const fingerprint = await buildToolFingerprint(toolId, input);
+  const resultHash = await buildStableFingerprint(result);
+  const record = createDurableWorkLedgerRecord({
+    fingerprint, toolId, revision: "revision-a", missionId: "mission-delta",
+    stepId: "step-1", result, resultHash,
+  });
+
+  assert.ok(JSON.stringify(result).length > 1200);
+  assert.ok(JSON.stringify(result).length <= 4096);
+  assert.equal(record?.verificationScope, "deterministic_plan_integrity");
+  assert.equal(isDurableWorkLedgerRecordShape(record), true);
+  assert.equal(createDurableWorkLedgerRecord({
+    fingerprint: await buildToolFingerprint("delta.plan", input),
+    toolId: "core.plan",
+    revision: "revision-a",
+    missionId: "mission-core",
+    stepId: "step-1",
+    result,
+    resultHash,
+  }), null);
 });
