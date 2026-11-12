@@ -467,8 +467,12 @@ export class NashMemory {
             execution.steps.some(step => step?.status !== "completed" || step?.truncated === true)) {
           throw new Error("NASH_BACKGROUND_EXECUTION_UNVERIFIED: há etapas pendentes, bloqueadas, falhas ou incompletas.");
         }
-        result = redactSecrets(execution.answer).slice(0, 6000);
-        if (!result) throw new Error("O agente de tarefas não retornou um resultado textual válido.");
+        const finalAnswer = typeof execution.answer === "string" ? redactSecrets(execution.answer) : "";
+        if (!finalAnswer.trim()) throw new Error("O agente de tarefas não retornou um resultado textual válido.");
+        if (new TextEncoder().encode(finalAnswer).byteLength > 6000) {
+          throw new Error("NASH_BACKGROUND_EXECUTION_UNVERIFIED: resultado final excede o limite de persistência; truncamento recusado.");
+        }
+        result = finalAnswer;
         resultHash = await buildStableFingerprint({ missionId: started.missionId || started.id, result });
         await this.ctx.storage.transaction(async transaction => {
           const record = await transaction.get(JOBS_KEY) || { jobs: [], version: 0, updatedAt: null };
