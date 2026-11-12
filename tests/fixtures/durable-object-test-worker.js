@@ -146,9 +146,11 @@ export class NashMemory extends BaseNashMemory {
         return new Response("Could not seed integration recovery records", { status: 500 });
       }
       if (outcome.conflict) return new Response(JSON.stringify(outcome), { status: 409 });
-      await this.ctx.storage.setAlarm(Date.now() + 60_000);
+      await this.ctx.storage.setAlarm(Date.now() + 300_000);
+      const alarmAt = await this.ctx.storage.getAlarm();
       return new Response(JSON.stringify({
         version: outcome.record.version,
+        alarmAt,
         runningJobId: outcome.runningJobId,
         queuedJobId: outcome.queuedJobId,
         blockedJobId: outcome.blockedJobId,
