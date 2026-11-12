@@ -444,7 +444,8 @@ test("durable Work Ledger persists verified deterministic results and passes the
         await onStep({ stage: "tool_finished", toolId: "core.plan", inputFingerprint: fingerprint, status: "completed", result });
       } else {
         assert.equal(workLedgerRecords.length, 1);
-        await onStep({ stage: "tool_reused", toolId: "core.plan", inputFingerprint: fingerprint, status: "completed", result, reused: true });
+        await onStep({ stage: "tool_reused", toolId: "core.plan", inputFingerprint: fingerprint, status: "completed",
+          result, reused: true, ledgerReused: true, sourceMissionId: "mission-first", sourceStepId: "step-1" });
       }
       return {
         answer: "Resultado determinístico verificado.",
@@ -467,5 +468,8 @@ test("durable Work Ledger persists verified deterministic results and passes the
   assert.equal(receivedLedgers[1].records.length, 1);
   assert.equal(queue.jobs[1].status, "completed");
   assert.equal(queue.jobs[1].steps[0].reused, true);
+  assert.equal(queue.jobs[1].steps[0].ledgerReused, true);
+  assert.equal(queue.jobs[1].steps[0].sourceMissionId, "mission-first");
+  assert.equal(queue.jobs[1].steps[0].sourceStepId, "step-1");
   assert.equal((await storage.get("nash:durable-work-ledger:v1")).version, 1);
 });
