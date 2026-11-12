@@ -108,7 +108,7 @@ test("listRelativeFiles rejects socket entries instead of packaging them", async
     listening = true;
     await assert.rejects(
       listRelativeFiles(root),
-      /Unsupported filesystem entry type in runtime output: unexpected\\.sock/,
+      /Unsupported filesystem entry type in runtime output: unexpected\.sock/,
     );
   } finally {
     if (listening) await new Promise(resolve => server.close(resolve));
