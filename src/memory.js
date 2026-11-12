@@ -223,6 +223,13 @@ export class NashMemory {
     const jobs = await this.ctx.storage.get(JOBS_KEY) || { jobs: [] };
     const schedules = await this.ctx.storage.get(SCHEDULES_KEY) || { schedules: [] };
     const autonomy = await this.ctx.storage.get(AUTONOMY_KEY) || emptyAutonomy();
+    const activeLeases = jobs.jobs
+      .filter(job => job.status === "running" && Number.isFinite(job.leaseUntil) && job.leaseUntil > now)
+      .map(job => job.leaseUntil);
+    if (activeLeases.length) {
+      await this.ctx.storage.setAlarm(Math.max(now + 250, Math.min(...activeLeases)));
+      return;
+    }
     const candidates = [];
     for (const job of jobs.jobs) {
       if (["queued", "checkpointed"].includes(job.status)) candidates.push(now + 1000);
@@ -242,15 +249,18 @@ export class NashMemory {
     await this.enqueueDueSchedules();
     const current = await this.ctx.storage.get(JOBS_KEY) || { jobs: [], version: 0, updatedAt: null };
     const now = Date.now();
-    const index = current.jobs.findIndex(job => ["queued", "checkpointed"].includes(job.status) ||
-      isDurableTaskRetryDue(job, now) ||
-      (job.status === "running" && (!Number.isFinite(job.leaseUntil) || job.leaseUntil <= now)));
+    const active = current.jobs.find(job => job.status === "running" && Number.isFinite(job.leaseUntil) && job.leaseUntil > now);
+    if (active) {
+      await this.scheduleNextAlarm();
+      return;
+    }
+    const expiredRunningIndex = current.jobs.findIndex(job =>
+      job.status === "running" && (!Number.isFinite(job.leaseUntil) || job.leaseUntil <= now)
+    );
+    const index = expiredRunningIndex >= 0
+      ? expiredRunningIndex
+      : current.jobs.findIndex(job => ["queued", "checkpointed"].includes(job.status) || isDurableTaskRetryDue(job, now));
     if (index < 0) {
-      const active = current.jobs.find(job => job.status === "running" && Number.isFinite(job.leaseUntil));
-      if (active) {
-        await this.scheduleNextAlarm();
-        return;
-      }
       await this.runAutonomousEvolution();
       await this.scheduleNextAlarm();
       return;
@@ -261,8 +271,11 @@ export class NashMemory {
     const started = await this.ctx.storage.transaction(async transaction => {
       const record = await transaction.get(JOBS_KEY) || { jobs: [], version: 0, updatedAt: null };
       const currentJob = record.jobs.find(item => item.id === job.id);
-      const expiredLease = currentJob?.status === "running" && (!Number.isFinite(currentJob.leaseUntil) || currentJob.leaseUntil <= Date.now());
-      if (!currentJob || (!["queued", "retrying", "checkpointed"].includes(currentJob.status) && !expiredLease)) return null;
+      const claimNow = Date.now();
+      const activeOther = record.jobs.some(item => item.id !== job.id && item.status === "running" &&
+        Number.isFinite(item.leaseUntil) && item.leaseUntil > claimNow);
+      const expiredLease = currentJob?.status === "running" && (!Number.isFinite(currentJob.leaseUntil) || currentJob.leaseUntil <= claimNow);
+      if (!currentJob || activeOther || (!["queued", "retrying", "checkpointed"].includes(currentJob.status) && !expiredLease)) return null;
       const jobs = record.jobs.map(item => item.id === job.id ? {
         ...item,
         status: "running",
