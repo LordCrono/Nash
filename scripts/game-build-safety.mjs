@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { readdir, rename, rm } from "node:fs/promises";
+import path from "node:path";
 
 const PROTECTED_GAME_DATA_FILENAMES = new Set(["game.tar.gz"]);
 
@@ -32,9 +33,11 @@ export async function listRelativeFiles(directory, prefix = "") {
       throw new Error(`Symbolic links are not allowed in runtime output: ${relative}`);
     }
     if (entry.isDirectory()) {
-      files.push(...await listRelativeFiles(`${directory}/${entry.name}`, relative));
-    } else {
+      files.push(...await listRelativeFiles(path.join(directory, entry.name), relative));
+    } else if (entry.isFile()) {
       files.push(relative);
+    } else {
+      throw new Error(`Unsupported filesystem entry type in runtime output: ${relative}`);
     }
   }
   return files;
