@@ -126,10 +126,25 @@ const groups = [
       ["Motor Força Delta", "Método central de engenharia direta, reversa e inversa para projetar, investigar, reconstruir, testar, diagnosticar e aprimorar módulos do NASH."],
       ["Protocolo Ômega de Convergência", "Método de convergência que mapeia evidências, elimina duplicações, ordena dependências, integra blocos ponta a ponta e exige validação antes de concluir."]
     ]
+  },
+  {
+    id: "engineering-integrations",
+    name: "Integrações do ambiente de engenharia",
+    capabilities: [
+      ["GitHub — engenharia de repositório", "Conector de código, branches, commits, Pull Requests e Actions no ambiente de construção; não está automaticamente integrado ao runtime do NASH."],
+      ["TinyFish — pesquisa e auditoria web", "Conector para pesquisa, leitura e verificação de páginas e fluxos web autorizados no ambiente de construção; não está automaticamente integrado ao runtime do NASH."],
+      ["Neon — PostgreSQL e backend", "Conector para inspecionar e administrar projetos PostgreSQL/serviços Neon quando autorizados; o backend do NASH ainda precisa de provisionamento e adaptador próprios."],
+      ["PostHog — observabilidade", "Conector para métricas, eventos, erros e feature flags quando houver projeto autorizado; ainda não está ligado ao runtime do NASH."],
+      ["Vercel — hospedagem e deploy", "Conector para projetos, previews, deployments e logs Vercel quando autorizados; não implica migração ou publicação automática."],
+      ["Railway — serviços e execução", "Conector para inspecionar e operar serviços Railway quando autorizados; nenhum serviço do NASH é presumido como provisionado."],
+      ["Render — APIs e hospedagem", "Conector para serviços, deploys, logs e recursos Render quando autorizados; nenhum serviço do NASH é presumido como provisionado."],
+      ["Replit — desenvolvimento assistido", "Conector para prototipagem e desenvolvimento em projetos Replit autorizados; não substitui o repositório oficial."],
+      ["Higgsfield — geração audiovisual", "Conector para fluxos de criação de imagens e vídeos quando autorizados; disponibilidade de modelos, créditos e limites depende da conta."]
+    ]
   }
 ];
 
-export const NASH_CAPABILITY_CATALOG_VERSION = 3;
+export const NASH_CAPABILITY_CATALOG_VERSION = 5;
 
 export function rankNashWorkItems(items) {
   if (!Array.isArray(items)) throw new TypeError("items must be an array");
@@ -164,7 +179,15 @@ export const NASH_CAPABILITY_CATALOG = groups.flatMap(group =>
     name,
     description,
     status: "needs_audit",
-    proofRequired: true
+    proofRequired: true,
+    ...(group.id === "engineering-integrations" ? {
+      integration: {
+        scope: "chatgpt_engineering_environment",
+        runtimeStatus: "not_integrated",
+        runtimeStatusLabel: "Não integrado ao runtime NASH",
+        evidenceSource: "docs/PLUGIN_INTEGRATION_MATRIX.md",
+      }
+    } : {})
   }))
 ).map((item, index) => ({ ...item, number: index + 1 }));
 
@@ -191,7 +214,16 @@ const CAPABILITY_EVIDENCE = {
   "control-automation.05": { code: ["src/agent-orchestrator.js", "src/tool-runtime.js"], tests: ["tests/agent-integration.test.js"], note: "Orquestração multi-ferramenta com validação de subetapas." },
   "control-automation.06": { code: ["src/tool-runtime.js", "src/agent-orchestrator.js"], tests: ["tests/worker.test.js", "tests/agent-orchestrator.test.js"], note: "Allowlist e bloqueio de ações fora do escopo autônomo." },
   "delta.01": { code: ["src/force-delta.js", "src/tool-runtime.js", "src/evolver.js"], tests: ["tests/force-delta.test.js", "tests/agent-integration.test.js"], note: "Planejador direto/reverso/inverso e auditoria reversa somente leitura." },
-  "delta.02": { partial: true, code: ["src/capability-catalog.js", "src/mission-sequencer.js", "src/tool-runtime.js"], tests: ["tests/capability-catalog.test.js", "tests/mission-sequencer.test.js"], note: "Princípios de convergência e evidência estão representados; coordenação integral das 80 capacidades ainda está em implementação." },
+  "delta.02": { partial: true, code: ["src/capability-catalog.js", "src/mission-sequencer.js", "src/tool-runtime.js"], tests: ["tests/capability-catalog.test.js", "tests/mission-sequencer.test.js"], note: "Princípios de convergência e evidência estão representados; coordenação integral das 89 capacidades ainda está em implementação." },
+  "engineering-integrations.01": { notImplemented: true, auditedFiles: ["src/tool-registry.js", "src/agent-orchestrator.js"], tests: ["tests/capability-catalog.test.js"], note: "GitHub está disponível no ambiente de engenharia desta sessão; o conector não foi integrado ao runtime do NASH." },
+  "engineering-integrations.02": { notImplemented: true, auditedFiles: ["src/tool-registry.js", "src/network.js"], tests: ["tests/capability-catalog.test.js"], note: "TinyFish está disponível no ambiente de engenharia desta sessão; não existe adaptador TinyFish validado no runtime do NASH." },
+  "engineering-integrations.03": { notImplemented: true, auditedFiles: ["src/tool-registry.js", "src/memory.js"], tests: ["tests/capability-catalog.test.js"], note: "Neon está disponível como conector de engenharia; nenhum projeto Neon foi ligado ao runtime do NASH." },
+  "engineering-integrations.04": { notImplemented: true, auditedFiles: ["src/tool-registry.js", "src/index.js"], tests: ["tests/capability-catalog.test.js"], note: "PostHog está disponível como ferramenta de engenharia; telemetria do runtime NASH ainda não está conectada." },
+  "engineering-integrations.05": { notImplemented: true, auditedFiles: ["src/tool-registry.js", ".github/workflows/nash-preview.yml"], tests: ["tests/capability-catalog.test.js"], note: "Vercel está disponível como ferramenta de engenharia; nenhum deployment NASH em Vercel foi validado." },
+  "engineering-integrations.06": { notImplemented: true, auditedFiles: ["src/tool-registry.js", "DEPLOYMENT.md"], tests: ["tests/capability-catalog.test.js"], note: "Railway está disponível como ferramenta de engenharia; nenhum serviço NASH em Railway foi provisionado ou validado." },
+  "engineering-integrations.07": { notImplemented: true, auditedFiles: ["src/tool-registry.js", "DEPLOYMENT.md"], tests: ["tests/capability-catalog.test.js"], note: "Render está disponível como ferramenta de engenharia; nenhum serviço NASH em Render foi provisionado ou validado." },
+  "engineering-integrations.08": { notImplemented: true, auditedFiles: ["src/tool-registry.js", "src/evolver.js"], tests: ["tests/capability-catalog.test.js"], note: "Replit está disponível como ferramenta de engenharia; o projeto oficial continua no GitHub e não foi migrado para Replit." },
+  "engineering-integrations.09": { notImplemented: true, auditedFiles: ["src/tool-registry.js", "src/assets.js"], tests: ["tests/capability-catalog.test.js"], note: "Higgsfield está disponível como ferramenta de engenharia; ainda não há adaptador de runtime NASH nem prova de execução audiovisual pelo produto." },
   "intelligence.05": { partial: true, code: ["src/inference.js", "src/index.js"], tests: ["tests/worker.test.js"], note: "Pesquisa pública disponível pelo grounding Google Search do Gemini; não é navegação geral do navegador." },
   "intelligence.06": { partial: true, code: ["src/google-tools.js", "src/inference.js"], tests: ["tests/worker.test.js"], note: "Pesquisa contextual em fontes conectadas; cobertura e escopos dependem das integrações." },
   "intelligence.09": { partial: true, code: ["src/index.js"], tests: ["tests/worker.test.js"], note: "Endpoint de inicialização de sessão de voz em tempo real; a sessão precisa ser validada no cliente/dispositivo." },
@@ -257,7 +289,9 @@ export function getNashCapabilityCatalog() {
     return evidence ? {
       ...item,
       status: evidence.notImplemented ? "not_implemented" : evidence.partial ? "in_development" : "implemented_awaiting_runtime_validation",
-      statusLabel: evidence.notImplemented ? "Auditada; ainda não implementada" : evidence.partial ? "Implementação parcial; validação pendente" : "Implementada; aguardando validação em runtime",
+      statusLabel: item.integration?.runtimeStatus === "not_integrated"
+        ? item.integration.runtimeStatusLabel
+        : evidence.notImplemented ? "Auditada; ainda não implementada" : evidence.partial ? "Implementação parcial; validação pendente" : "Implementada; aguardando validação em runtime",
       evidenceLevel: evidence.notImplemented ? "audited_absent" : evidence.partial ? "partial_code_and_tests" : "code_and_automated_tests",
       proofRequired: true,
       evidence,
@@ -292,9 +326,9 @@ export function getNashCapabilityCatalog() {
     policy: {
       statusMeaning: "implemented_awaiting_runtime_validation significa código e testes associados, mas falta validação em runtime; in_development significa cobertura parcial; not_implemented significa que a auditoria confirmou ausência da implementação; needs_audit significa evidência insuficiente.",
       singularity: {
-        id: "nash-singularity-81",
+        id: "nash-singularity-90",
         name: "NASH SINGULARITY",
-        role: "função mãe das 80 capacidades",
+        role: "função mãe das 89 capacidades",
         priority: "absolute",
         law: "Nada é escolhido aleatoriamente; tudo segue prioridade da mais importante para a menos importante.",
         ordering: ["bloqueio crítico", "impacto", "dependências desbloqueadas", "redução de risco", "menor esforço", "id estável"],
@@ -325,5 +359,5 @@ export function buildNashCapabilityPrompt() {
   return "CATÁLOGO OFICIAL NASH (" + catalog.total + " capacidades-alvo; não presumir que estão implementadas):\n" +
     catalog.capabilities.map(item => item.number + ". " + item.name + " [" + item.status + "]" +
       (item.evidence ? " — arquivos auditados: " + (item.evidence.auditedFiles || item.evidence.code || []).join(", ") + " | testes: " + (item.evidence.tests || []).join(", ") + " | " + item.evidence.note : "")).join("\n") +
-    "\nNASH SINGULARITY (HABILIDADE 81) é a função mãe das 80 capacidades. LEI DA ORDEM: nada é escolhido aleatoriamente; priorize bloqueios críticos, impacto, dependências desbloqueadas, redução de risco, esforço e desempate estável. Força Delta é o método central de engenharia direta, reversa e inversa. Antes de afirmar que uma capacidade existe, verifique seu executor e evidência. Status implemented_awaiting_runtime_validation ainda não significa validação em produção.";
+    "\nNASH SINGULARITY (HABILIDADE " + (catalog.total + 1) + ") é a função mãe das " + catalog.total + " capacidades. LEI DA ORDEM: nada é escolhido aleatoriamente; priorize bloqueios críticos, impacto, dependências desbloqueadas, redução de risco, esforço e desempate estável. Força Delta é o método central de engenharia direta, reversa e inversa. Antes de afirmar que uma capacidade existe, verifique seu executor e evidência. Status implemented_awaiting_runtime_validation ainda não significa validação em produção.";
 }

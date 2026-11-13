@@ -1004,14 +1004,14 @@ button:not(:disabled):hover{border-color:rgba(133,164,255,.65)}
 
 
 /* NASH 33-capability arsenal */
-#arsenal-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 270px), 1fr)); }
+#arsenal-grid, #engineering-integrations-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 270px), 1fr)); }
 .capability-card { min-width:0; padding:12px; border:1px solid var(--border); border-radius:11px; background:rgba(9,9,16,.72); }
 .capability-card-heading { display:flex; align-items:flex-start; justify-content:space-between; gap:10px; margin-bottom:8px; }
 .capability-card-heading strong { min-width:0; font-size:12px; line-height:1.4; }
 .capability-card > p { margin:6px 0 0; font-size:11px; line-height:1.45; overflow-wrap:anywhere; }
 .capability-card .evolver-description { font-size:10px; }
 @media(max-width:600px) {
-  #arsenal-grid { grid-template-columns:1fr; }
+  #arsenal-grid, #engineering-integrations-grid { grid-template-columns:1fr; }
   .capability-card-heading { flex-direction:column; gap:5px; }
   .capability-card .capability-state { max-width:100%; text-align:left; }
 }
@@ -1171,4 +1171,13 @@ button:not(:disabled):hover{border-color:rgba(133,164,255,.65)}
 
 #app-content > .chat {
   margin-top: 16px;
+}
+
+
+/* Official 89-capability catalog: separate target inventory from runtime integrations and the legacy execution arsenal. */
+#catalog-grid { width:100%; overflow-x:auto; border:1px solid var(--border); border-radius:12px; }
+#catalog-grid .official-capability-table { min-width:720px; }
+.catalog-actions { display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
+@media(max-width:600px) {
+  .catalog-actions { align-items:flex-start; flex-direction:column; }
 }
