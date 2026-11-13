@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - feat/nash-authenticated-multichat-local-persistence
+      - feat/nash-authenticated-89-capability-catalog
       - fix/nash-auth-configured-requires-limiter
       - feat/nash-clean-ui-and-provider-audit
       - feat/nash-console-inspired-dashboard
@@ -13,6 +14,7 @@ on:
       - feat/nash-authorized-network-layer-v2
   pull_request:
     branches:
+      - feat/nash-authenticated-multichat-local-persistence
       - fix/nash-auth-configured-requires-limiter
       - fix/nash-auth-health-readiness
       - feat/nash-33-capabilities-runtime-v2
