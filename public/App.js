@@ -205,7 +205,10 @@ document.addEventListener("DOMContentLoaded", () => {
           liveAssistantText += payload.delta || "";
           liveAssistantNode.textContent = liveAssistantText;
         } else if (payload.type === "response.done") {
-          if (liveAssistantText.trim()) history.push({ role: "assistant", content: liveAssistantText.trim() });
+          if (liveAssistantText.trim()) {
+            history.push({ role: "assistant", content: liveAssistantText.trim() });
+            saveActiveChat();
+          }
           liveAssistantNode = null;
           liveAssistantText = "";
         } else if (payload.type === "error") {
