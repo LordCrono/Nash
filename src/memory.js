@@ -344,17 +344,25 @@ export class NashMemory {
       await this.ctx.storage.setAlarm(Math.max(now + 250, Math.min(...activeLeases)));
       return;
     }
+    const taskExecutionPending = jobs.jobs.some(job =>
+      ["queued", "running", "checkpointed", "retrying"].includes(job.status)
+    );
     const candidates = [];
     for (const job of jobs.jobs) {
       if (["queued", "checkpointed"].includes(job.status)) candidates.push(now + 1000);
       else if (job.status === "retrying") {
-        const next = typeof job.nextAttemptAt === "string" ? Date.parse(job.nextAttemptAt) : Number(job.retryAt);
+        const parsedNextAttempt = typeof job.nextAttemptAt === "string" ? Date.parse(job.nextAttemptAt) : Number.NaN;
+        const retryAt = Number.isFinite(job.retryAt) ? job.retryAt : Number.NaN;
+        const next = Number.isFinite(parsedNextAttempt) ? parsedNextAttempt : retryAt;
         candidates.push(Number.isFinite(next) ? next : now + 1000);
       }
       else if (job.status === "running") candidates.push(Number.isFinite(job.leaseUntil) ? job.leaseUntil : now + 1000);
     }
     for (const item of schedules.schedules) if (item.enabled && Number.isFinite(Date.parse(item.nextRunAt))) candidates.push(Date.parse(item.nextRunAt));
-    if (autonomy.enabled && Number.isFinite(Date.parse(autonomy.nextRunAt))) candidates.push(Date.parse(autonomy.nextRunAt));
+    // Mission retries and queued work have priority over autonomous study.
+    if (!taskExecutionPending && autonomy.enabled && Number.isFinite(Date.parse(autonomy.nextRunAt))) {
+      candidates.push(Date.parse(autonomy.nextRunAt));
+    }
     if (candidates.length) await this.ctx.storage.setAlarm(Math.max(now + 250, Math.min(...candidates)));
     else if (typeof this.ctx.storage.deleteAlarm === "function") await this.ctx.storage.deleteAlarm();
   }
@@ -375,6 +383,11 @@ export class NashMemory {
       ? expiredRunningIndex
       : current.jobs.findIndex(job => ["queued", "checkpointed"].includes(job.status) || isDurableTaskRetryDue(job, now));
     if (index < 0) {
+      const waitingRetry = current.jobs.some(item => item.status === "retrying");
+      if (waitingRetry) {
+        await this.scheduleNextAlarm();
+        return;
+      }
       await this.runAutonomousEvolution();
       await this.scheduleNextAlarm();
       return;
