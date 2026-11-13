@@ -3,6 +3,7 @@ name: NASH CI
 on:
   push:
     branches:
+      - fix/multichat-ignore-empty-conversations
       - feat/nash-authenticated-multichat-local-persistence
       - feat/nash-authenticated-89-capability-catalog
       - feat/nash-evolver-foundation
