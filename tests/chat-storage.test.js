@@ -21,6 +21,28 @@ function makeChat(id, updatedAt, messages = [{ role: "user", content: "Olá, NAS
   return { id, title: "Conversa " + id.slice(0, 8), updatedAt, messages };
 }
 
+test("new chat snapshots stay out of the archive until a valid user message exists", () => {
+  const id = "88888888-8888-4888-8888-888888888888";
+  assert.equal(chatStorage.createSnapshot(id, []), null);
+  assert.equal(chatStorage.createSnapshot(id, [{ role: "assistant", content: "Olá!" }]), null);
+  assert.equal(chatStorage.createSnapshot(id, [{ role: "user", content: "   " }]), null);
+  assert.equal(chatStorage.createSnapshot(id, [{ role: "user", content: "x".repeat(4001) }]), null);
+
+  const snapshot = chatStorage.createSnapshot(id, [
+    { role: "user", content: "Minha primeira missão" },
+    { role: "assistant", content: "Vamos começar." },
+  ], "2026-11-13T07:00:00.000Z");
+  assert.equal(snapshot.id, id);
+  assert.equal(snapshot.title, "Minha primeira missão");
+  assert.equal(snapshot.messages.length, 2);
+  assert.equal(snapshot.updatedAt, "2026-11-13T07:00:00.000Z");
+
+  const storage = createStorage();
+  const saved = chatStorage.write([snapshot], storage);
+  assert.equal(saved.ok, true);
+  assert.equal(chatStorage.read(storage).length, 1);
+});
+
 test("local chat archive persists and restores independent conversations", () => {
   const storage = createStorage();
   const chats = [
