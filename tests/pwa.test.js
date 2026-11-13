@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
+import { Script } from "node:vm";
 
 const read = path => readFile(new URL(path, import.meta.url), "utf8");
 const readBytes = path => readFile(new URL(path, import.meta.url));
@@ -53,7 +54,7 @@ test("service worker never caches API, MCP, or OAuth traffic", async () => {
 test("PWA shell cache is versioned so a fresh install receives the updated app shell", async () => {
   const sw = await read("../public/sw.js");
   const html = await read("../public/index.html");
-  assert.match(sw, /nash-shell-v35/);
+  assert.match(sw, /nash-shell-v39/);
   assert.ok(html.includes("Olá! Eu sou o <span>NASH.</span>"));
   assert.match(html, /Mais opções e ferramentas/);
   assert.match(html, /data-chat-prompt/);
@@ -61,7 +62,7 @@ test("PWA shell cache is versioned so a fresh install receives the updated app s
   assert.match(html, /text-size-toggle/);
   assert.ok(sw.includes("/style.css?v=nash-compact-chat-2"));
   assert.ok(sw.includes("/neon-auth.js?v=nash-neon-auth-1"));
-  assert.ok(sw.includes("/App.js?v=nash-neon-auth-2"));
+  assert.ok(sw.includes("/App.js?v=nash-catalog-90-2"));
   assert.ok(sw.includes("/chat-storage.js?v=nash-chat-storage-2"));
   assert.ok(sw.includes("/icons/apple-touch-icon.png"));
   assert.ok(sw.includes("/icons/nash-192.png"));
@@ -190,4 +191,31 @@ test("PWA memory panel exposes backup export and explicit restore controls", asy
   assert.match(app, /method: "POST", credentials: "same-origin"/);
   assert.match(app, /substituirá os dados persistentes atuais/);
   assert.match(app, /nash-backup/);
+});
+
+
+test("official 89-capability catalog is exposed separately from the legacy execution arsenal", async () => {
+  const html = await read("../public/index.html");
+  const app = await read("../public/App.js");
+  const css = await read("../public/style.css");
+  assert.match(html, /id="official-catalog-title"/);
+  assert.match(html, /id="catalog-grid"/);
+  assert.match(html, /id="catalog-refresh"/);
+  assert.match(app, /async function loadOfficialCatalog\(\)/);
+  assert.match(app, /fetch\("\/api\/catalog"/);
+  assert.match(app, /loadOfficialCatalog\(\)/);
+  assert.match(app, /implemented_awaiting_runtime_validation/);
+  assert.match(app, /liveRuntimeVerified/);
+  assert.match(app, /summary\.needsAudit/);
+  assert.match(app, /Arquivos: /);
+  assert.match(app, /Testes: /);
+  assert.match(app, /Código e testes · runtime pendente/);
+  assert.match(css, /#catalog-grid/);
+  assert.match(html, /id="engineering-integrations-title"/);
+  assert.match(app, /loadEngineeringIntegrations\(\)/);
+});
+
+test("public app JavaScript parses after catalog UI changes", async () => {
+  const app = await read("../public/App.js");
+  assert.doesNotThrow(() => new Script(app, { filename: "public/App.js" }));
 });
