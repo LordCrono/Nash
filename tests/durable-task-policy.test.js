@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   buildStableFingerprint,
+  stableSerialize,
   buildTaskFingerprint,
   buildToolFingerprint,
   classifyDurableTaskFailure,
@@ -18,6 +19,26 @@ test("stable fingerprints ignore object key order and distinguish task idempoten
     await buildTaskFingerprint({ ...base, idempotencyKey: "repeat-0001" }),
     await buildTaskFingerprint({ ...base, idempotencyKey: "repeat-0002" }),
   );
+});
+
+test("stable serialization allows shared acyclic references but rejects actual cycles", async () => {
+  const shared = { nested: { b: 2, a: 1 }, value: 1 };
+  const graph = { first: shared, second: shared, list: [shared, shared] };
+  const expanded = {
+    first: { nested: { a: 1, b: 2 }, value: 1 },
+    second: { nested: { a: 1, b: 2 }, value: 1 },
+    list: [
+      { nested: { a: 1, b: 2 }, value: 1 },
+      { nested: { a: 1, b: 2 }, value: 1 },
+    ],
+  };
+
+  assert.equal(stableSerialize(graph), stableSerialize(expanded));
+  assert.equal(await buildStableFingerprint(graph), await buildStableFingerprint(expanded));
+
+  const circular = {};
+  circular.self = circular;
+  assert.throws(() => stableSerialize(circular), /estrutura circular/i);
 });
 
 test("tool fingerprints include the exact tool and normalized input", async () => {
