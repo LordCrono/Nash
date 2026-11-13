@@ -22,6 +22,7 @@ on:
       - "nash/evolution/**"
   pull_request:
     branches:
+      - feat/nash-authenticated-89-capability-catalog
       - feat/nash-authenticated-multichat-local-persistence
       - fix/nash-auth-configured-requires-limiter
       - fix/nash-auth-health-readiness
