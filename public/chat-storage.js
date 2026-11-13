@@ -168,6 +168,11 @@
     return normalized.chat;
   }
 
+  function appendMessage(input, message, updatedAt = new Date().toISOString()) {
+    if (!input || typeof input !== "object" || Array.isArray(input) || !Array.isArray(input.messages)) return null;
+    return createSnapshot(input.id, [...input.messages, message], updatedAt);
+  }
+
   function createSyncQueue() {
     const queues = new Map();
     return function enqueue(key, operation) {
@@ -189,6 +194,7 @@
     read,
     write,
     createSnapshot,
+    appendMessage,
     createSyncQueue,
     redactSecrets,
   });
