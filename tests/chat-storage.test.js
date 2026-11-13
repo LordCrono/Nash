@@ -58,6 +58,8 @@ test("delayed replies can be appended to a specific chat without mutating its pr
   assert.equal(updated.messages[1].content, "Resposta da conversa original");
   assert.equal(updated.updatedAt, "2026-11-13T07:01:00.000Z");
   assert.equal(chatStorage.appendMessage(original, { role: "system", content: "não permitido" }), null);
+  assert.equal(chatStorage.appendMessage(original, { role: "assistant", content: "  " }), null);
+  assert.equal(chatStorage.appendMessage(original, { role: "assistant", content: "x".repeat(4001) }), null);
 });
 
 test("local chat archive persists and restores independent conversations", () => {
