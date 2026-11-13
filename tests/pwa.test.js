@@ -81,9 +81,12 @@ test("new chat is not archived until it contains a valid user message", async ()
   assert.match(app, /function createNewChat\(\) \{\s*saveActiveChat\(\)/);
 });
 
-test("realtime voice assistant transcripts are saved after the response completes", async () => {
+test("realtime voice assistant responses are saved to the chat that originated the turn", async () => {
   const app = await read("../public/App.js");
-  assert.match(app, /payload\.type === "response\.done"[\s\S]{0,260}history\.push\(\{ role: "assistant", content: liveAssistantText\.trim\(\) \}\);\s*saveActiveChat\(\);/);
+  assert.match(app, /payload\\.type === "response\\.done"/);
+  assert.match(app, /const targetChatId = liveAssistantChatId \\|\\| activeChatId/);
+  assert.match(app, /appendMessageToChat\\(targetChatId, \\{ role: "assistant", content: responseText \\}\\)/);
+  assert.match(app, /liveAssistantChatId = null/);
 });
 
 test("async chat replies remain attached to the conversation that started the request", async () => {
