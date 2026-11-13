@@ -86,6 +86,25 @@ test("realtime voice assistant transcripts are saved after the response complete
   assert.match(app, /payload\.type === "response\.done"[\s\S]{0,260}history\.push\(\{ role: "assistant", content: liveAssistantText\.trim\(\) \}\);\s*saveActiveChat\(\);/);
 });
 
+test("async chat replies remain attached to the conversation that started the request", async () => {
+  const app = await read("../public/App.js");
+  assert.match(app, /const requestChatId = activeChatId/);
+  assert.match(app, /const requestMessages = history\.slice\(-10\)/);
+  assert.match(app, /appendMessageToChat\(requestChatId, replyMessage\)/);
+  assert.match(app, /appendMessageToChat\(requestChatId, \{ role: "assistant", content: errorMessage \}\)/);
+  assert.match(app, /function appendMessageToChat\(chatId, message\)/);
+  assert.match(app, /chatStorage\?\.appendMessage\?\.\(existing, message\)/);
+  assert.match(app, /monitorComfyJob\(data\.promptId, requestChatId\)/);
+});
+
+test("realtime voice turns stay with the chat active when each user transcript arrived", async () => {
+  const app = await read("../public/App.js");
+  assert.match(app, /liveAssistantChatId = activeChatId/);
+  assert.match(app, /appendMessageToChat\(liveAssistantChatId, userMessage\)/);
+  assert.match(app, /appendMessageToChat\(targetChatId, \{ role: "assistant", content: responseText \}\)/);
+  assert.match(app, /if \(visibleInActiveChat && !liveAssistantNode\?\.isConnected\) addMessage\(responseText, "assistant"\)/);
+});
+
 test("every visible action control is wired to a real handler", async () => {
   const html = await read("../public/index.html");
   const app = await read("../public/App.js");
