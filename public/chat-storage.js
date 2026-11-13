@@ -152,6 +152,22 @@
     }
   }
 
+  function createSnapshot(id, messages, updatedAt = new Date().toISOString()) {
+    if (!Array.isArray(messages)) return null;
+    const firstUser = messages.find(item =>
+      item && item.role === "user" && typeof item.content === "string" && item.content.trim()
+    );
+    if (!firstUser) return null;
+    const normalized = normalizeChat({
+      id,
+      title: firstUser.content,
+      updatedAt,
+      messages,
+    });
+    if (!normalized || !normalized.chat.messages.some(item => item.role === "user")) return null;
+    return normalized.chat;
+  }
+
   function createSyncQueue() {
     const queues = new Map();
     return function enqueue(key, operation) {
@@ -172,6 +188,7 @@
     normalize: input => normalizeChat(input)?.chat || null,
     read,
     write,
+    createSnapshot,
     createSyncQueue,
     redactSecrets,
   });
