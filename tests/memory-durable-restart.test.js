@@ -430,6 +430,108 @@ test("transient provider failures use bounded backoff and persist nextAttemptAt"
   assert.equal(nextAlarm, job.retryAt);
 });
 
+test("alarm defers autonomous evolution while a durable task waits for its retry deadline", async () => {
+  const storage = durableStorageHarness();
+  const now = Date.now();
+  const retryAt = now + 60000;
+  let nextAlarm = null;
+  storage.setAlarm = async timestamp => { nextAlarm = timestamp; };
+  storage.deleteAlarm = async () => { nextAlarm = null; };
+  await storage.put("nash:durable-jobs:v1", {
+    version: 2,
+    updatedAt: new Date(now).toISOString(),
+    jobs: [{
+      id: "12121212-1212-4121-8121-121212121212",
+      missionId: "34343434-3434-4434-8434-343434343434",
+      title: "Retry in backoff",
+      input: "Continue only after the retry deadline",
+      status: "retrying",
+      retryCount: 1,
+      retryAt,
+      nextAttemptAt: new Date(retryAt).toISOString(),
+      checkpoint: { stage: "retry_scheduled" },
+      createdAt: new Date(now).toISOString(),
+      updatedAt: new Date(now).toISOString(),
+    }],
+  });
+  await storage.put("nash:background-evolution:v1", {
+    enabled: true,
+    intervalMs: 86400000,
+    version: 1,
+    status: "scheduled",
+    nextRunAt: new Date(now - 1000).toISOString(),
+  });
+  const instance = new NashMemory({ storage }, {});
+  let autonomousRuns = 0;
+  instance.runAutonomousEvolution = async () => { autonomousRuns += 1; };
+
+  await instance.alarm();
+
+  assert.equal(autonomousRuns, 0, "autonomous inference must not compete with a retry waiting in the queue");
+  assert.equal((await storage.get("nash:durable-jobs:v1")).jobs[0].status, "retrying");
+  assert.equal(nextAlarm, retryAt, "the next wake-up must be the retry deadline, not an overdue study cycle");
+});
+
+test("scheduleNextAlarm falls back to numeric retryAt when nextAttemptAt is malformed", async () => {
+  const storage = durableStorageHarness();
+  const now = Date.now();
+  const retryAt = now + 60000;
+  let nextAlarm = null;
+  storage.setAlarm = async timestamp => { nextAlarm = timestamp; };
+  storage.deleteAlarm = async () => { nextAlarm = null; };
+  await storage.put("nash:durable-jobs:v1", {
+    version: 2,
+    updatedAt: new Date(now).toISOString(),
+    jobs: [{
+      id: "56565656-5656-4565-8565-565656565656",
+      missionId: "78787878-7878-4787-8787-787878787878",
+      title: "Legacy retry with malformed timestamp",
+      input: "Wait for the persisted numeric retry deadline",
+      status: "retrying",
+      retryCount: 1,
+      retryAt,
+      nextAttemptAt: "not-a-date",
+      checkpoint: { stage: "retry_scheduled" },
+      createdAt: new Date(now).toISOString(),
+      updatedAt: new Date(now).toISOString(),
+    }],
+  });
+
+  await new NashMemory({ storage }, {}).scheduleNextAlarm();
+
+  assert.equal(nextAlarm, retryAt);
+});
+
+test("scheduleNextAlarm does not coerce a missing retryAt into an immediate alarm", async () => {
+  const storage = durableStorageHarness();
+  const now = Date.now();
+  let nextAlarm = null;
+  storage.setAlarm = async timestamp => { nextAlarm = timestamp; };
+  storage.deleteAlarm = async () => { nextAlarm = null; };
+  await storage.put("nash:durable-jobs:v1", {
+    version: 2,
+    updatedAt: new Date(now).toISOString(),
+    jobs: [{
+      id: "67676767-6767-4676-8676-676767676767",
+      missionId: "89898989-8989-4898-8989-898989898989",
+      title: "Retry without a usable deadline",
+      input: "Avoid a tight alarm loop",
+      status: "retrying",
+      retryCount: 1,
+      retryAt: null,
+      nextAttemptAt: "not-a-date",
+      checkpoint: { stage: "retry_scheduled" },
+      createdAt: new Date(now).toISOString(),
+      updatedAt: new Date(now).toISOString(),
+    }],
+  });
+
+  await new NashMemory({ storage }, {}).scheduleNextAlarm();
+
+  assert.ok(nextAlarm > now + 500, "invalid retry metadata must use the bounded recovery fallback");
+  assert.ok(nextAlarm < now + 3000);
+});
+
 test("alarm persists per-step evidence, cursor and result hash before completion", async () => {
   const storage = durableStorageHarness();
   storage.setAlarm = async () => {};
