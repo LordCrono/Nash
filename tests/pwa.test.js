@@ -83,10 +83,10 @@ test("new chat is not archived until it contains a valid user message", async ()
 
 test("realtime voice assistant responses are saved to the chat that originated the turn", async () => {
   const app = await read("../public/App.js");
-  assert.match(app, /payload\\.type === "response\\.done"/);
-  assert.match(app, /const targetChatId = liveAssistantChatId \\|\\| activeChatId/);
-  assert.match(app, /appendMessageToChat\\(targetChatId, \\{ role: "assistant", content: responseText \\}\\)/);
-  assert.match(app, /liveAssistantChatId = null/);
+  assert.ok(app.includes('payload.type === "response.done"'));
+  assert.ok(app.includes("const targetChatId = liveAssistantChatId || activeChatId;"));
+  assert.ok(app.includes('appendMessageToChat(targetChatId, { role: "assistant", content: responseText })'));
+  assert.ok(app.includes("liveAssistantChatId = null;"));
 });
 
 test("async chat replies remain attached to the conversation that started the request", async () => {
