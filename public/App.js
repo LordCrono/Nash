@@ -504,9 +504,9 @@ document.addEventListener("DOMContentLoaded", () => {
   }
   function saveActiveChat() {
     if (!activeChatId) return Promise.resolve(false);
-    const existing = chatSessions.find(chat => chat.id === activeChatId);
-    const firstUser = history.find(item => item.role === "user")?.content || "Nova conversa";
-    const chat = { id: activeChatId, title: firstUser.slice(0, 48), updatedAt: new Date().toISOString(), messages: history.slice(-200) };
+    const chat = chatStorage?.createSnapshot?.(activeChatId, history);
+    if (!chat) return Promise.resolve(false);
+    const existing = chatSessions.find(item => item.id === activeChatId);
     if (existing) Object.assign(existing, chat); else chatSessions.push(chat);
     persistChatSessions();
     const sync = syncChatToServer(chat);
