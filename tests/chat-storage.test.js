@@ -43,6 +43,23 @@ test("new chat snapshots stay out of the archive until a valid user message exis
   assert.equal(chatStorage.read(storage).length, 1);
 });
 
+test("delayed replies can be appended to a specific chat without mutating its prior snapshot", () => {
+  const id = "99999999-9999-4999-8999-999999999999";
+  const original = chatStorage.createSnapshot(id, [
+    { role: "user", content: "Pergunta original" },
+  ], "2026-11-13T07:00:00.000Z");
+  const updated = chatStorage.appendMessage(original, {
+    role: "assistant", content: "Resposta da conversa original",
+  }, "2026-11-13T07:01:00.000Z");
+
+  assert.equal(original.messages.length, 1);
+  assert.equal(updated.id, id);
+  assert.equal(updated.messages.length, 2);
+  assert.equal(updated.messages[1].content, "Resposta da conversa original");
+  assert.equal(updated.updatedAt, "2026-11-13T07:01:00.000Z");
+  assert.equal(chatStorage.appendMessage(original, { role: "system", content: "não permitido" }), null);
+});
+
 test("local chat archive persists and restores independent conversations", () => {
   const storage = createStorage();
   const chats = [
