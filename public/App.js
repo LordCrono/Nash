@@ -140,7 +140,7 @@ document.addEventListener("DOMContentLoaded", () => {
     }
   });
   let realtimePeer = null, realtimeStream = null, realtimeChannel = null, realtimeAudio = null;
-  let liveAssistantNode = null, liveAssistantText = "";
+  let liveAssistantNode = null, liveAssistantText = "", liveAssistantChatId = null;
   function stopRealtimeVoice() {
     if (realtimeChannel) { try { realtimeChannel.close(); } catch {} realtimeChannel = null; }
     if (realtimePeer) { try { realtimePeer.close(); } catch {} realtimePeer = null; }
@@ -193,24 +193,27 @@ document.addEventListener("DOMContentLoaded", () => {
         let payload;
         try { payload = JSON.parse(event.data); } catch { return; }
         if (payload.type === "conversation.item.input_audio_transcription.completed" && payload.transcript) {
-          history.push({ role: "user", content: payload.transcript }); saveActiveChat();
-          addMessage(payload.transcript, "user");
+          liveAssistantChatId = activeChatId;
+          const userMessage = { role: "user", content: payload.transcript };
+          if (appendMessageToChat(liveAssistantChatId, userMessage)) addMessage(payload.transcript, "user");
           liveAssistantNode = null;
           liveAssistantText = "";
         } else if (payload.type === "response.output_audio_transcript.delta" || payload.type === "response.output_text.delta") {
-          if (!liveAssistantNode) {
+          if (!liveAssistantNode && !liveAssistantText && activeChatId === liveAssistantChatId) {
             liveAssistantNode = addMessage("", "assistant");
-            liveAssistantText = "";
           }
           liveAssistantText += payload.delta || "";
-          liveAssistantNode.textContent = liveAssistantText;
+          if (liveAssistantNode) liveAssistantNode.textContent = liveAssistantText;
         } else if (payload.type === "response.done") {
-          if (liveAssistantText.trim()) {
-            history.push({ role: "assistant", content: liveAssistantText.trim() });
-            saveActiveChat();
+          const responseText = liveAssistantText.trim();
+          if (responseText) {
+            const targetChatId = liveAssistantChatId || activeChatId;
+            const visibleInActiveChat = appendMessageToChat(targetChatId, { role: "assistant", content: responseText });
+            if (visibleInActiveChat && !liveAssistantNode?.isConnected) addMessage(responseText, "assistant");
           }
           liveAssistantNode = null;
           liveAssistantText = "";
+          liveAssistantChatId = null;
         } else if (payload.type === "error") {
           if (voiceStatus) voiceStatus.textContent = "Erro na conversa ao vivo: " + (payload.error?.message || "falha no provedor");
         }
@@ -505,16 +508,36 @@ document.addEventListener("DOMContentLoaded", () => {
       if (status) status.textContent = "Sincronização indisponível · não foi possível confirmar a recuperação remota.";
     }
   }
-  function saveActiveChat() {
-    if (!activeChatId) return Promise.resolve(false);
-    const chat = chatStorage?.createSnapshot?.(activeChatId, history);
+  function storeChatSnapshot(chat) {
     if (!chat) return Promise.resolve(false);
-    const existing = chatSessions.find(item => item.id === activeChatId);
+    const existing = chatSessions.find(item => item.id === chat.id);
     if (existing) Object.assign(existing, chat); else chatSessions.push(chat);
     persistChatSessions();
     const sync = syncChatToServer(chat);
     renderChatSessions();
     return sync;
+  }
+  function saveChatSnapshot(chatId, messagesToSave) {
+    if (!chatId) return Promise.resolve(false);
+    const chat = chatStorage?.createSnapshot?.(chatId, messagesToSave);
+    if (!chat) return Promise.resolve(false);
+    return storeChatSnapshot(chat);
+  }
+  function saveActiveChat() {
+    return saveChatSnapshot(activeChatId, history);
+  }
+  function appendMessageToChat(chatId, message) {
+    if (!chatId) return false;
+    if (chatId === activeChatId) {
+      history.push(message);
+      void saveActiveChat();
+      return true;
+    }
+    const existing = chatSessions.find(item => item.id === chatId);
+    const updated = chatStorage?.appendMessage?.(existing, message);
+    if (!updated) return false;
+    void storeChatSnapshot(updated);
+    return false;
   }
   function renderChatSessions() {
     const list = byId("chat-session-list");
@@ -1523,9 +1546,9 @@ document.addEventListener("DOMContentLoaded", () => {
     link.textContent = "Abrir / salvar resultado"; link.className = "generated-download";
     media.append(element, link); messages.appendChild(media); messages.scrollTop = messages.scrollHeight;
   }
-  async function monitorComfyJob(promptId) {
+  async function monitorComfyJob(promptId, chatId = activeChatId) {
     if (typeof promptId !== "string" || !/^[a-f0-9-]{16,80}$/i.test(promptId)) return;
-    if (notice) notice.textContent = "ComfyUI recebeu o workflow. Acompanhando sem bloquear novos comandos…";
+    if (notice && activeChatId === chatId) notice.textContent = "ComfyUI recebeu o workflow. Acompanhando sem bloquear novos comandos…";
     for (let attempt = 0; attempt < 12; attempt += 1) {
       const waitMs = Math.min(2500 + attempt * 500, 8000);
       await new Promise(resolve => setTimeout(resolve, waitMs));
@@ -1537,18 +1560,20 @@ document.addEventListener("DOMContentLoaded", () => {
         if (response.status === 401) { showLogin("Sua sessão expirou. Entre novamente."); return; }
         if (!response.ok) throw new Error(data.error || "Consulta ComfyUI indisponível.");
         if (data.state === "completed") {
-          (data.outputs || []).forEach(addComfyOutput);
-          if (notice) notice.textContent = data.outputs?.length
-            ? "COMFYUI · RESULTADO ENTREGUE · " + data.outputs.length + " arquivo(s)"
-            : "COMFYUI · CONCLUÍDO, SEM ARQUIVOS DE SAÍDA.";
+          if (activeChatId === chatId) {
+            (data.outputs || []).forEach(addComfyOutput);
+            if (notice) notice.textContent = data.outputs?.length
+              ? "COMFYUI · RESULTADO ENTREGUE · " + data.outputs.length + " arquivo(s)"
+              : "COMFYUI · CONCLUÍDO, SEM ARQUIVOS DE SAÍDA.";
+          }
           return;
         }
       } catch {
-        if (notice) notice.textContent = "COMFYUI · execução mantida no servidor; consulta temporariamente indisponível.";
+        if (notice && activeChatId === chatId) notice.textContent = "COMFYUI · execução mantida no servidor; consulta temporariamente indisponível.";
       }
     }
-    addMessage("O workflow continua podendo executar. ID para consulta: " + promptId, "assistant");
-    if (notice) notice.textContent = "COMFYUI · execução ainda não finalizada · ID " + promptId;
+    if (activeChatId === chatId) addMessage("O workflow continua podendo executar. ID para consulta: " + promptId, "assistant");
+    if (notice && activeChatId === chatId) notice.textContent = "COMFYUI · execução ainda não finalizada · ID " + promptId;
   }
 
   let conversationVersion = 0;
@@ -1846,6 +1871,11 @@ document.addEventListener("DOMContentLoaded", () => {
   form.addEventListener("submit", async event => {
     event.preventDefault(); const message = input.value.trim(); if (!message) return input.focus();
     history.push({ role: "user", content: message }); addMessage(message, "user"); saveActiveChat(); input.value = "";
+    const requestChatId = activeChatId;
+    const requestMessages = history.slice(-10);
+    const requestProvider = providerSelect ? providerSelect.value : "cloudflare";
+    const requestGoogleSearch = Boolean(googleSearchToggle?.checked);
+    const requestSwarmApproved = Boolean(byId("swarm-paid-agents")?.checked);
     input.disabled = true; const button = form.querySelector("button[type='submit']"); button.disabled = true;
     if (notice) notice.textContent = "NASH está pensando...";
     try {
@@ -1853,21 +1883,22 @@ document.addEventListener("DOMContentLoaded", () => {
         method: "POST", credentials: "same-origin", headers: { "content-type": "application/json" },
         body: JSON.stringify({
           command: message,
-          messages: history.slice(-10),
-          provider: providerSelect ? providerSelect.value : "cloudflare",
-          googleSearch: Boolean(googleSearchToggle?.checked),
-          ...(providerSelect?.value === "swarm" ? {
-            agents: byId("swarm-paid-agents")?.checked
+          messages: requestMessages,
+          provider: requestProvider,
+          googleSearch: requestGoogleSearch,
+          ...(requestProvider === "swarm" ? {
+            agents: requestSwarmApproved
               ? ["cloudflare", "openai", "claude", "gemini", "deepseek", "groq", "openrouter"] : ["cloudflare"],
-            approveExternalAgents: Boolean(byId("swarm-paid-agents")?.checked),
+            approveExternalAgents: requestSwarmApproved,
           } : {}),
         }),
       });
       const data = await response.json();
       if (response.status === 401) { showLogin("Sua sessão expirou. Entre novamente."); return; }
       if (!response.ok) throw new Error(data.error || "Não foi possível executar esse comando.");
-      if (data.dataUri) addCommandImage(data.dataUri);
-      if (data.promptId) void monitorComfyJob(data.promptId);
+      if (data.dataUri && activeChatId === requestChatId) addCommandImage(data.dataUri);
+      if (data.promptId) void monitorComfyJob(data.promptId, requestChatId);
+      let assistantNode = null;
       if (data.reply) {
         const toolExecutions = Array.isArray(data.toolExecutions) ? data.toolExecutions.slice(0, 6).map(step => ({
           toolId: step.toolId,
@@ -1879,12 +1910,13 @@ document.addEventListener("DOMContentLoaded", () => {
             resumedFromStep: Number.isInteger(step.result?.output?.resumedFromStep) ? step.result.output.resumedFromStep : null,
           },
         })) : [];
-        history.push({ role: "assistant", content: data.reply, ...(toolExecutions.length ? { toolExecutions } : {}) });
-        saveActiveChat();
-        const assistantNode = addMessage(data.reply, "assistant", toolExecutions);
-        appendResearchSources(assistantNode, data.sources);
+        const replyMessage = { role: "assistant", content: data.reply, ...(toolExecutions.length ? { toolExecutions } : {}) };
+        if (appendMessageToChat(requestChatId, replyMessage)) {
+          assistantNode = addMessage(data.reply, "assistant", toolExecutions);
+          appendResearchSources(assistantNode, data.sources);
+        }
       }
-      if (providerSelect?.value === "swarm" && Array.isArray(data.agents)) {
+      if (requestProvider === "swarm" && Array.isArray(data.agents) && assistantNode) {
         const statusLine = document.createElement("p");
         statusLine.className = "evolver-description";
         statusLine.textContent = "SWARM · " + data.agents.filter(agent => agent.status === "completed").length + "/" + data.agents.length + " agentes concluíram. " +
@@ -1902,8 +1934,8 @@ document.addEventListener("DOMContentLoaded", () => {
         notice.textContent = "Conectado ao NASH CORE · " + (data.provider || "cloudflare").toUpperCase() + " · " + data.model + (data.fallback ? " · FAILOVER AUTOMÁTICO" : "") + " · " + memoryLabel;
       }
     } catch (error) {
-      addMessage(error.message || "Falha de conexão. Tente novamente.", "assistant");
-      history.push({ role: "assistant", content: error.message || "Falha de conexão. Tente novamente." }); saveActiveChat();
+      const errorMessage = error.message || "Falha de conexão. Tente novamente.";
+      if (appendMessageToChat(requestChatId, { role: "assistant", content: errorMessage })) addMessage(errorMessage, "assistant");
       if (notice) notice.textContent = "Não foi possível conectar à IA.";
     } finally { input.disabled = false; button.disabled = false; input.focus(); }
   });
