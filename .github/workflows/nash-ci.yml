@@ -6,6 +6,7 @@ on:
       - fix/mission-checkpoint-evidence-guards
       - feat/nash-durable-task-state-machine-v1
       - feat/durable-work-ledger-v1
+      - fix/durable-task-canonicalize-shared-refs-v2
       - feat/nash90s-integrations-catalog
       - feat/nash-evolver-foundation
       - feat/nash-chatgpt-mcp
@@ -25,6 +26,7 @@ on:
     branches:
       - fix/mission-checkpoint-evidence-guards
       - feat/nash-durable-task-state-machine-v1
+      - feat/durable-work-ledger-v1
       - feat/nash90s-integrations-catalog
       - feat/session-auth
       - feat/nash-evolver-foundation
