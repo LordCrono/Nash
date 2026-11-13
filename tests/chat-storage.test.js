@@ -21,6 +21,47 @@ function makeChat(id, updatedAt, messages = [{ role: "user", content: "Olá, NAS
   return { id, title: "Conversa " + id.slice(0, 8), updatedAt, messages };
 }
 
+test("new chat snapshots stay out of the archive until a valid user message exists", () => {
+  const id = "88888888-8888-4888-8888-888888888888";
+  assert.equal(chatStorage.createSnapshot(id, []), null);
+  assert.equal(chatStorage.createSnapshot(id, [{ role: "assistant", content: "Olá!" }]), null);
+  assert.equal(chatStorage.createSnapshot(id, [{ role: "user", content: "   " }]), null);
+  assert.equal(chatStorage.createSnapshot(id, [{ role: "user", content: "x".repeat(4001) }]), null);
+
+  const snapshot = chatStorage.createSnapshot(id, [
+    { role: "user", content: "Minha primeira missão" },
+    { role: "assistant", content: "Vamos começar." },
+  ], "2026-11-13T07:00:00.000Z");
+  assert.equal(snapshot.id, id);
+  assert.equal(snapshot.title, "Minha primeira missão");
+  assert.equal(snapshot.messages.length, 2);
+  assert.equal(snapshot.updatedAt, "2026-11-13T07:00:00.000Z");
+
+  const storage = createStorage();
+  const saved = chatStorage.write([snapshot], storage);
+  assert.equal(saved.ok, true);
+  assert.equal(chatStorage.read(storage).length, 1);
+});
+
+test("delayed replies can be appended to a specific chat without mutating its prior snapshot", () => {
+  const id = "99999999-9999-4999-8999-999999999999";
+  const original = chatStorage.createSnapshot(id, [
+    { role: "user", content: "Pergunta original" },
+  ], "2026-11-13T07:00:00.000Z");
+  const updated = chatStorage.appendMessage(original, {
+    role: "assistant", content: "Resposta da conversa original",
+  }, "2026-11-13T07:01:00.000Z");
+
+  assert.equal(original.messages.length, 1);
+  assert.equal(updated.id, id);
+  assert.equal(updated.messages.length, 2);
+  assert.equal(updated.messages[1].content, "Resposta da conversa original");
+  assert.equal(updated.updatedAt, "2026-11-13T07:01:00.000Z");
+  assert.equal(chatStorage.appendMessage(original, { role: "system", content: "não permitido" }), null);
+  assert.equal(chatStorage.appendMessage(original, { role: "assistant", content: "  " }), null);
+  assert.equal(chatStorage.appendMessage(original, { role: "assistant", content: "x".repeat(4001) }), null);
+});
+
 test("local chat archive persists and restores independent conversations", () => {
   const storage = createStorage();
   const chats = [

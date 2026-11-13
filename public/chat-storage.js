@@ -152,6 +152,30 @@
     }
   }
 
+  function createSnapshot(id, messages, updatedAt = new Date().toISOString()) {
+    if (!Array.isArray(messages)) return null;
+    const firstUser = messages.find(item =>
+      item && item.role === "user" && typeof item.content === "string" && item.content.trim()
+    );
+    if (!firstUser) return null;
+    const normalized = normalizeChat({
+      id,
+      title: firstUser.content,
+      updatedAt,
+      messages,
+    });
+    if (!normalized || !normalized.chat.messages.some(item => item.role === "user")) return null;
+    return normalized.chat;
+  }
+
+  function appendMessage(input, message, updatedAt = new Date().toISOString()) {
+    if (!input || typeof input !== "object" || Array.isArray(input) || !Array.isArray(input.messages) ||
+        !message || typeof message !== "object" || Array.isArray(message) ||
+        !["user", "assistant"].includes(message.role) || typeof message.content !== "string" ||
+        !message.content.trim() || message.content.length > MAX_MESSAGE_CHARS) return null;
+    return createSnapshot(input.id, [...input.messages, message], updatedAt);
+  }
+
   function createSyncQueue() {
     const queues = new Map();
     return function enqueue(key, operation) {
@@ -172,6 +196,8 @@
     normalize: input => normalizeChat(input)?.chat || null,
     read,
     write,
+    createSnapshot,
+    appendMessage,
     createSyncQueue,
     redactSecrets,
   });

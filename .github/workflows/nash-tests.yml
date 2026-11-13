@@ -3,6 +3,7 @@ name: NASH Tests
 on:
   push:
     branches:
+      - fix/multichat-ignore-empty-conversations
       - feat/nash-authenticated-multichat-local-persistence
       - feat/nash-authenticated-89-capability-catalog
       - fix/nash-auth-configured-requires-limiter
@@ -14,6 +15,7 @@ on:
       - feat/nash-authorized-network-layer-v2
   pull_request:
     branches:
+      - feat/nash-authenticated-89-capability-catalog
       - feat/nash-authenticated-multichat-local-persistence
       - fix/nash-auth-configured-requires-limiter
       - fix/nash-auth-health-readiness

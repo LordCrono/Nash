@@ -1,11 +1,11 @@
-const CACHE_NAME = "nash-shell-v39";
+const CACHE_NAME = "nash-shell-v41";
 const APP_SHELL = [
   "/",
   "/index.html",
   "/style.css?v=nash-compact-chat-2",
-  "/chat-storage.js?v=nash-chat-storage-2",
+  "/chat-storage.js?v=nash-multichat-isolation-1",
   "/neon-auth.js?v=nash-neon-auth-1",
-  "/App.js?v=nash-catalog-90-2",
+  "/App.js?v=nash-multichat-isolation-1",
   "/manifest.webmanifest",
   "/icons/nash.svg",
   "/icons/apple-touch-icon.png",

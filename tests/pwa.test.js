@@ -54,7 +54,7 @@ test("service worker never caches API, MCP, or OAuth traffic", async () => {
 test("PWA shell cache is versioned so a fresh install receives the updated app shell", async () => {
   const sw = await read("../public/sw.js");
   const html = await read("../public/index.html");
-  assert.match(sw, /nash-shell-v39/);
+  assert.match(sw, /nash-shell-v41/);
   assert.ok(html.includes("Olá! Eu sou o <span>NASH.</span>"));
   assert.match(html, /Mais opções e ferramentas/);
   assert.match(html, /data-chat-prompt/);
@@ -62,14 +62,51 @@ test("PWA shell cache is versioned so a fresh install receives the updated app s
   assert.match(html, /text-size-toggle/);
   assert.ok(sw.includes("/style.css?v=nash-compact-chat-2"));
   assert.ok(sw.includes("/neon-auth.js?v=nash-neon-auth-1"));
-  assert.ok(sw.includes("/App.js?v=nash-catalog-90-2"));
-  assert.ok(sw.includes("/chat-storage.js?v=nash-chat-storage-2"));
+  assert.ok(sw.includes("/App.js?v=nash-multichat-isolation-1"));
+  assert.ok(sw.includes("/chat-storage.js?v=nash-multichat-isolation-1"));
   assert.ok(sw.includes("/icons/apple-touch-icon.png"));
   assert.ok(sw.includes("/icons/nash-192.png"));
   assert.ok(sw.includes("/icons/nash-512.png"));
 
 });
 
+
+test("new chat is not archived until it contains a valid user message", async () => {
+  const html = await read("../public/index.html");
+  const app = await read("../public/App.js");
+  assert.match(html, /id="new-chat-button"/);
+  assert.match(app, /chatStorage\?\.createSnapshot\?\.\(activeChatId, history\)/);
+  assert.match(app, /if \(!chat\) return Promise\.resolve\(false\)/);
+  assert.match(app, /newChatButton\.addEventListener\("click", createNewChat\)/);
+  assert.match(app, /function createNewChat\(\) \{\s*saveActiveChat\(\)/);
+});
+
+test("realtime voice assistant responses are saved to the chat that originated the turn", async () => {
+  const app = await read("../public/App.js");
+  assert.ok(app.includes('payload.type === "response.done"'));
+  assert.ok(app.includes("const targetChatId = liveAssistantChatId || activeChatId;"));
+  assert.ok(app.includes('appendMessageToChat(targetChatId, { role: "assistant", content: responseText })'));
+  assert.ok(app.includes("liveAssistantChatId = null;"));
+});
+
+test("async chat replies remain attached to the conversation that started the request", async () => {
+  const app = await read("../public/App.js");
+  assert.match(app, /const requestChatId = activeChatId/);
+  assert.match(app, /const requestMessages = history\.slice\(-10\)/);
+  assert.match(app, /appendMessageToChat\(requestChatId, replyMessage\)/);
+  assert.match(app, /appendMessageToChat\(requestChatId, \{ role: "assistant", content: errorMessage \}\)/);
+  assert.match(app, /function appendMessageToChat\(chatId, message\)/);
+  assert.match(app, /chatStorage\?\.appendMessage\?\.\(existing, message\)/);
+  assert.match(app, /monitorComfyJob\(data\.promptId, requestChatId\)/);
+});
+
+test("realtime voice turns stay with the chat active when each user transcript arrived", async () => {
+  const app = await read("../public/App.js");
+  assert.match(app, /liveAssistantChatId = activeChatId/);
+  assert.match(app, /appendMessageToChat\(liveAssistantChatId, userMessage\)/);
+  assert.match(app, /appendMessageToChat\(targetChatId, \{ role: "assistant", content: responseText \}\)/);
+  assert.match(app, /if \(visibleInActiveChat && !liveAssistantNode\?\.isConnected\) addMessage\(responseText, "assistant"\)/);
+});
 
 test("every visible action control is wired to a real handler", async () => {
   const html = await read("../public/index.html");
