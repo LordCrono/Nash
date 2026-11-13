@@ -132,12 +132,39 @@
           </div>
           <p id="capability-status" class="evolver-description" role="status" aria-live="polite">Verificando conexões reais do servidor...</p>
           <div id="capability-grid" class="capability-grid"></div>
+          <section class="evolver-panel capability-panel" aria-labelledby="official-catalog-title">
+            <div class="evolver-heading">
+              <div>
+                <p class="eyebrow">NASH SINGULARITY · CATÁLOGO OFICIAL</p>
+                <h2 id="official-catalog-title">Catálogo oficial de capacidades</h2>
+              </div>
+              <div class="catalog-actions">
+                <span id="catalog-count" class="evolver-description">89 capacidades-alvo</span>
+                <button id="catalog-refresh" class="evolver-button capability-refresh" type="button">Atualizar</button>
+              </div>
+            </div>
+            <p id="catalog-status" class="evolver-description" role="status" aria-live="polite">O catálogo separa código aguardando validação em runtime, implementação parcial e itens ainda não implementados.</p>
+            <div id="catalog-grid" class="capability-grid"></div>
+            <p class="evolver-description">O painel histórico de 33 itens abaixo é separado do catálogo oficial de 89 capacidades e não substitui seus estados de implementação.</p>
+          </section>
+          <section class="evolver-panel capability-panel" aria-labelledby="engineering-integrations-title">
+            <div class="evolver-heading">
+              <div>
+                <p class="eyebrow">NASH90s · CONECTORES DO AMBIENTE DE ENGENHARIA</p>
+                <h3 id="engineering-integrations-title">Integrações e adaptadores</h3>
+              </div>
+              <button id="engineering-integrations-refresh" class="evolver-button capability-refresh" type="button">Atualizar</button>
+            </div>
+            <p id="engineering-integrations-status" class="evolver-description" role="status" aria-live="polite">Carregando estado real dos conectores...</p>
+            <div id="engineering-integrations-grid" class="capability-grid"></div>
+            <p class="evolver-description">Um conector disponível no ambiente de engenharia não significa que esteja conectado ao runtime do NASH. A situação abaixo é baseada na matriz auditada e em evidências do código; não em sua presença no catálogo.</p>
+          </section>
           <section class="evolver-panel capability-panel" aria-labelledby="arsenal-title">
             <div class="evolver-heading">
-              <div><p class="eyebrow">NASH ARSENAL · 33 CAPACIDADES</p><h2 id="arsenal-title">Arsenal de habilidades</h2></div>
+              <div><p class="eyebrow">NASH ARSENAL · 33 ITENS LEGADOS</p><h2 id="arsenal-title">Arsenal legado</h2></div>
               <span id="arsenal-count" class="evolver-description">Carregando...</span>
             </div>
-            <p id="arsenal-status" class="evolver-description" role="status" aria-live="polite">Verificando os 33 módulos e seus executores...</p>
+            <p id="arsenal-status" class="evolver-description" role="status" aria-live="polite">Verificando os 33 itens do painel histórico...</p>
             <div id="arsenal-grid" class="capability-grid"></div>
           </section>
           <section class="evolver-panel capability-panel" aria-labelledby="tool-registry-title">
@@ -406,6 +433,6 @@
   </main>
   <script src="./neon-auth.js?v=nash-neon-auth-1" defer></script>
   <script src="./chat-storage.js?v=nash-chat-storage-2" defer></script>
-  <script src="./App.js?v=nash-neon-auth-2" defer></script>
+  <script src="./App.js?v=nash-catalog-90-2" defer></script>
 </body>
 </html>
