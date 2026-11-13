@@ -169,7 +169,10 @@
   }
 
   function appendMessage(input, message, updatedAt = new Date().toISOString()) {
-    if (!input || typeof input !== "object" || Array.isArray(input) || !Array.isArray(input.messages)) return null;
+    if (!input || typeof input !== "object" || Array.isArray(input) || !Array.isArray(input.messages) ||
+        !message || typeof message !== "object" || Array.isArray(message) ||
+        !["user", "assistant"].includes(message.role) || typeof message.content !== "string" ||
+        !message.content.trim() || message.content.length > MAX_MESSAGE_CHARS) return null;
     return createSnapshot(input.id, [...input.messages, message], updatedAt);
   }
 
