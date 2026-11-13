@@ -81,6 +81,11 @@ test("new chat is not archived until it contains a valid user message", async ()
   assert.match(app, /function createNewChat\(\) \{\s*saveActiveChat\(\)/);
 });
 
+test("realtime voice assistant transcripts are saved after the response completes", async () => {
+  const app = await read("../public/App.js");
+  assert.match(app, /payload\.type === "response\.done"[\s\S]{0,260}history\.push\(\{ role: "assistant", content: liveAssistantText\.trim\(\) \}\);\s*saveActiveChat\(\);/);
+});
+
 test("every visible action control is wired to a real handler", async () => {
   const html = await read("../public/index.html");
   const app = await read("../public/App.js");
