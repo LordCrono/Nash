@@ -13,6 +13,7 @@ import { dispatchPreviewDeployment } from "./control-plane.js";
 import { classifyFailure, buildRecoveryMission } from "./recovery.js";
 import { isNeonAuthConfigured, proxyNeonAuth, verifyNeonAccessToken } from "./neon-auth.js";
 import { NashMemory } from "./memory.js";
+import { normalizeBackgroundPermissions } from "./background-permissions.js";
 import { handleMcp } from "./mcp.js";
 import { mcpResourceMetadata } from "./mcp-auth.js";
 import { probeComputePlan } from "./compute.js";
@@ -1171,6 +1172,9 @@ export default {
         const parsed = await readJson(request, 6000);
         if (parsed.response) return parsed.response;
         body = parsed.value;
+        if (request.method === "POST" && normalizeBackgroundPermissions(body?.schedule?.permissions) === null) {
+          return json({ error: "Permissões de agendamento inválidas." }, 400);
+        }
       }
       try {
         const stub = await getMemoryStub(env);
@@ -1242,6 +1246,7 @@ export default {
               typeof body.task.title !== "string" || !body.task.title.trim() || body.task.title.trim().length > 120 ||
               typeof body.task.input !== "string" || !body.task.input.trim() || body.task.input.trim().length > 2000 ||
               redactSecrets(body.task.input) !== body.task.input ||
+              normalizeBackgroundPermissions(body.task.permissions) === null ||
               (body.task.idempotencyKey !== undefined &&
                 (typeof body.task.idempotencyKey !== "string" || !/^[A-Za-z0-9._:-]{8,120}$/.test(body.task.idempotencyKey)))) {
             return json({ error: "Tarefa inválida, vazia, muito longa, com chave de idempotência inválida ou possível credencial." }, 400);
