@@ -3,16 +3,23 @@ export const MAX_DURABLE_TASK_RETRIES = RETRY_DELAYS_MS.length;
 
 const isRecord = value => Boolean(value && typeof value === "object" && !Array.isArray(value));
 
-function canonicalize(value, seen = new WeakSet()) {
+function canonicalize(value, active = new WeakSet()) {
   if (value === null || typeof value !== "object") return value;
-  if (seen.has(value)) throw new TypeError("Não é possível gerar fingerprint de uma estrutura circular.");
-  seen.add(value);
-  if (Array.isArray(value)) return value.map(item => canonicalize(item, seen));
-  const prototype = Object.getPrototypeOf(value);
-  if (prototype !== Object.prototype && prototype !== null) {
-    throw new TypeError("Fingerprint aceita somente objetos JSON simples.");
+  if (active.has(value)) throw new TypeError("Não é possível gerar fingerprint de uma estrutura circular.");
+
+  active.add(value);
+  try {
+    if (Array.isArray(value)) return value.map(item => canonicalize(item, active));
+    const prototype = Object.getPrototypeOf(value);
+    if (prototype !== Object.prototype && prototype !== null) {
+      throw new TypeError("Fingerprint aceita somente objetos JSON simples.");
+    }
+    return Object.fromEntries(Object.keys(value).sort().map(key => [key, canonicalize(value[key], active)]));
+  } finally {
+    // Detect only objects on the active recursion path. A shared, acyclic
+    // reference may legitimately appear in multiple fields or array entries.
+    active.delete(value);
   }
-  return Object.fromEntries(Object.keys(value).sort().map(key => [key, canonicalize(value[key], seen)]));
 }
 
 export function stableSerialize(value) {
