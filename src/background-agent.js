@@ -82,8 +82,8 @@ export async function runBackgroundAgentJob({ input, env, onStep, completedResul
       /reject.*busy|temporarily unavailable|temporary.*(?:provider|network|upstream)|timeout|overloaded|5\d\d|ECONNRESET|fetch failed/i.test(primaryMessage);
     const paidProviderConfigured = Boolean(
       (env.AI && typeof env.AI.run === "function") ||
-      (env.GEMINI_API_KEY && env.NASH_ALLOW_GEMINI_FALLBACK === "true") ||
-      (env.GROQ_API_KEY && env.NASH_ALLOW_GROQ_FALLBACK === "true")
+      (typeof env.GEMINI_API_KEY === "string" && env.GEMINI_API_KEY && env.NASH_ALLOW_GEMINI_FALLBACK === "true") ||
+      (typeof env.GROQ_API_KEY === "string" && env.GROQ_API_KEY && env.NASH_ALLOW_GROQ_FALLBACK === "true")
     );
     if (!allowPaidInference && paidProviderConfigured && !configuredFailures.length) {
       throw new Error("NASH_BACKGROUND_BLOCKED_PAID_INFERENCE_CONSENT: nenhum provedor gratuito autorizado está configurado; Workers AI, Gemini e Groq exigem autorização explícita para esta tarefa.");
