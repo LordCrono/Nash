@@ -8,6 +8,7 @@ A fila continua armazenada no Durable Object `NashMemory`, na chave SQLite `nash
 - `fingerprint` SHA-256 de uma serialização JSON canônica de título, entrada e chave de idempotência;
 - `steps`, `cursor` e `completedResults` para progresso por ferramenta;
 - `retryCount`, `attempts`, `nextAttemptAt` (ISO 8601) e `retryAt` legado;
+- `paidInferenceConsent`, autorização booleana específica da tarefa, falsa por padrão;
 - `checkpoint`, `revision`, `executionId` e `leaseUntil`.
 
 A chave opcional `idempotencyKey` permite solicitar intencionalmente uma repetição do mesmo texto. Sem ela, um fingerprint já presente na fila retida é devolvido em vez de criar uma segunda tarefa. A retenção operacional da fila continua limitada a 50 tarefas; fingerprints de tarefas já removidas pela retenção não constituem um ledger histórico ilimitado.
@@ -39,6 +40,12 @@ O campo `verificationScope: deterministic_plan_integrity` deixa explícito que o
 Cada tarefa e agendamento persiste uma lista normalizada de permissões. Sem permissões adicionais, o agente recebe somente ferramentas locais de planejamento, inspeção de compute, sandbox e status da conexão Google. Acesso a repositório, rede, biblioteca, mídia, Gmail e Drive exige a permissão específica correspondente. O agente filtra tanto as ferramentas disponíveis quanto os resultados verificados reaproveitáveis; um resultado antigo de ferramenta sem permissão atual não pode ser reutilizado.
 
 A API autenticada valida as permissões antes de persistir a missão e aplica rate limiting às alterações da fila e da agenda. Uma repetição idempotente com o mesmo texto, mas permissões diferentes, retorna conflito em vez de ampliar privilégios silenciosamente. O registro da missão mantém as permissões concedidas junto aos checkpoints e resultados; recusas por falta de autorização terminam em `blocked`, aguardando correção manual. O conjunto não inclui ferramentas de escrita, publicação, exclusão, envio ou alteração de serviços.
+
+## Consentimento de inferência por tarefa
+
+A autorização de inferência paga é persistida em `paidInferenceConsent` e vale somente para a tarefa (ou agendamento) que a recebeu. O padrão é `false`; tarefas antigas sem o campo continuam sem consentimento. A interface exige confirmação adicional quando a caixa é marcada. Sem consentimento, o agente não chama Workers AI nem habilita os fallbacks Gemini/Groq; pode usar somente o modelo fixo `openrouter/free`. Se a rota gratuita não estiver configurada ou disponível, a tarefa fica `blocked` com `blockedReason=paid_inference_consent` ou a classificação de falha do provedor, sem tentar um motor pago silenciosamente.
+
+O endpoint autenticado aceita apenas booleano. A deduplicação idempotente compara também o consentimento: a mesma missão não pode ser reaproveitada com autorização diferente; uma nova execução exige uma nova `idempotencyKey`. Agendamentos persistem o mesmo campo e cada ocorrência herda a autorização explicitamente concedida na criação. Backup/restore valida o tipo e mantém o valor; registros antigos que não possuem o campo são tratados como não autorizados.
 
 ## Retry e bloqueios
 
