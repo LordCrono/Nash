@@ -150,17 +150,60 @@ function json(data, status = 200) {
 
 const emptyRecord = () => ({ content: "", version: 0, updatedAt: null });
 
+const DURABLE_FAILURE_REASONS = Object.freeze({
+  blocked: new Set(["authorization", "quota", "configuration"]),
+  transient: new Set(["temporary_provider_or_network_failure"]),
+  lease_lost: new Set(["lease_replaced"]),
+  unverified: new Set(["execution_unverified"]),
+  permanent: new Set(["non_retryable_execution_failure", "external_executor_failed"]),
+});
+
+function normalizeDurableFailure(value) {
+  if (!isPlainRecord(value) || typeof value.kind !== "string" || typeof value.reason !== "string") return null;
+  return DURABLE_FAILURE_REASONS[value.kind]?.has(value.reason)
+    ? { kind: value.kind, reason: value.reason }
+    : null;
+}
+
+function durableFailureToError(value) {
+  const failure = normalizeDurableFailure(value);
+  if (!failure) {
+    return new Error("NASH_BACKGROUND_EXECUTION_UNVERIFIED: checkpoint de falha sem classificação íntegra; replay recusado.");
+  }
+  if (failure.kind === "blocked") {
+    return new Error("NASH_BACKGROUND_BLOCKED_" + failure.reason.toUpperCase() + ": falha recuperada do checkpoint durável.");
+  }
+  if (failure.kind === "transient") {
+    return Object.assign(
+      new Error("NASH_BACKGROUND_TRANSIENT: falha transitória recuperada do checkpoint durável."),
+      { status: 503, retryable: true }
+    );
+  }
+  if (failure.kind === "lease_lost") {
+    return new Error("NASH_BACKGROUND_LEASE_LOST: checkpoint pertence a uma execução substituída.");
+  }
+  if (failure.kind === "unverified") {
+    return new Error("NASH_BACKGROUND_EXECUTION_UNVERIFIED: falha sem evidência verificável recuperada do checkpoint.");
+  }
+  return new Error("NASH_BACKGROUND_PERMANENT: falha permanente recuperada do checkpoint durável.");
+}
+
 function summarizeLedgerCheckpointSteps(steps) {
-  return (Array.isArray(steps) ? steps : []).slice(0, 8).map(step => ({
-    stepId: typeof step?.stepId === "string" ? step.stepId : null,
-    toolId: typeof step?.toolId === "string" ? step.toolId : null,
-    status: typeof step?.status === "string" ? step.status : "unknown",
-    inputFingerprint: typeof step?.inputFingerprint === "string" ? step.inputFingerprint : null,
-    resultHash: typeof step?.resultHash === "string" ? step.resultHash : null,
-    ledgerReused: step?.ledgerReused === true,
-    sourceMissionId: typeof step?.sourceMissionId === "string" ? step.sourceMissionId : null,
-    sourceStepId: typeof step?.sourceStepId === "string" ? step.sourceStepId : null,
-  }));
+  return (Array.isArray(steps) ? steps : []).slice(0, 8).map(step => {
+    const summary = {
+      stepId: typeof step?.stepId === "string" ? step.stepId : null,
+      toolId: typeof step?.toolId === "string" ? step.toolId : null,
+      status: typeof step?.status === "string" ? step.status : "unknown",
+      inputFingerprint: typeof step?.inputFingerprint === "string" ? step.inputFingerprint : null,
+      resultHash: typeof step?.resultHash === "string" ? step.resultHash : null,
+      ledgerReused: step?.ledgerReused === true,
+      sourceMissionId: typeof step?.sourceMissionId === "string" ? step.sourceMissionId : null,
+      sourceStepId: typeof step?.sourceStepId === "string" ? step.sourceStepId : null,
+    };
+    const failure = normalizeDurableFailure(step?.failure);
+    if (failure) summary.failure = failure;
+    return summary;
+  });
 }
 
 async function hasCompleteDurableStepEvidence({ missionId, steps, completedResults, cursor }) {
@@ -425,7 +468,10 @@ export class NashMemory {
         executionId,
         retryAt: null,
         nextAttemptAt: null,
-        checkpoint: item.checkpoint?.stage === "result_ready" ? item.checkpoint : { stage: "started", resumed: Boolean(item.checkpoint), missionId: item.missionId || item.id, cursor: Number.isSafeInteger(item.cursor) ? item.cursor : 0, startedAt: new Date().toISOString() },
+        checkpoint: item.checkpoint?.stage === "result_ready" ||
+          (item.checkpoint?.stage === "tool_finished" && item.checkpoint.status !== "completed")
+          ? item.checkpoint
+          : { stage: "started", resumed: Boolean(item.checkpoint), missionId: item.missionId || item.id, cursor: Number.isSafeInteger(item.cursor) ? item.cursor : 0, startedAt: new Date().toISOString() },
         leaseUntil: Date.now() + 120000,
         error: null,
         updatedAt: new Date().toISOString(),
@@ -438,6 +484,10 @@ export class NashMemory {
     await this.ctx.storage.setAlarm(started.leaseUntil);
 
     try {
+      const savedToolFailure = started.checkpoint?.stage === "tool_finished" && started.checkpoint.status !== "completed";
+      if (savedToolFailure) {
+        throw durableFailureToError(started.checkpoint.failure);
+      }
       const hasSavedResultReady = started.checkpoint?.stage === "result_ready";
       let result = hasSavedResultReady ? started.checkpoint.result : "";
       let resultHash = hasSavedResultReady ? started.checkpoint.resultHash : null;
@@ -484,6 +534,12 @@ export class NashMemory {
                 checkpointStepId = "step-" + (stepIndex + 1);
                 steps.push({ stepId: checkpointStepId, toolId: checkpoint.toolId, inputFingerprint: fingerprint,
                   status: "running", startedAt: new Date().toISOString() });
+              } else if (checkpoint.stage === "tool_started") {
+                checkpointStepId = steps[stepIndex].stepId || "step-" + (stepIndex + 1);
+                const resumedStep = { ...steps[stepIndex], toolId: checkpoint.toolId, inputFingerprint: fingerprint,
+                  status: "running", resultHash: null, completedAt: null, startedAt: new Date().toISOString() };
+                delete resumedStep.failure;
+                steps[stepIndex] = resumedStep;
               } else if (stepIndex < 0) {
                 stepIndex = steps.length;
                 checkpointStepId = "step-" + (stepIndex + 1);
@@ -492,6 +548,7 @@ export class NashMemory {
                 checkpointStepId = steps[stepIndex].stepId || "step-" + (stepIndex + 1);
               }
               if (["tool_finished", "tool_reused"].includes(checkpoint.stage)) {
+                const failure = normalizeDurableFailure(checkpoint.failure);
                 const step = { ...steps[stepIndex], toolId: checkpoint.toolId, inputFingerprint: fingerprint,
                   status: truncated ? "incomplete" : checkpoint.status,
                   resultHash, reused: checkpoint.reused === true,
@@ -499,6 +556,8 @@ export class NashMemory {
                   sourceMissionId: typeof checkpoint.sourceMissionId === "string" ? checkpoint.sourceMissionId : null,
                   sourceStepId: typeof checkpoint.sourceStepId === "string" ? checkpoint.sourceStepId : null,
                   completedAt: checkpoint.status === "completed" && !truncated ? new Date().toISOString() : null };
+                if (failure) step.failure = failure;
+                else delete step.failure;
                 steps[stepIndex] = step;
                 if (step.status === "completed" && safeResult !== null && fingerprint) {
                   const entry = { stepId: step.stepId, toolId: step.toolId, inputFingerprint: fingerprint,
@@ -527,6 +586,7 @@ export class NashMemory {
                   inputFingerprint: fingerprint,
                   toolId: checkpoint.toolId,
                   status: truncated ? "incomplete" : checkpoint.status,
+                  ...(normalizeDurableFailure(checkpoint.failure) ? { failure: normalizeDurableFailure(checkpoint.failure) } : {}),
                   ledgerReused: checkpoint.ledgerReused === true,
                   sourceMissionId: typeof checkpoint.sourceMissionId === "string" ? checkpoint.sourceMissionId : null,
                   sourceStepId: typeof checkpoint.sourceStepId === "string" ? checkpoint.sourceStepId : null,
@@ -692,6 +752,7 @@ export class NashMemory {
             cursor: currentJob.cursor || 0,
             retryCount: retryPlan.retryCount,
             reason: classification.reason,
+            failure: { kind: classification.kind, reason: classification.reason },
             failedAt: updatedAt,
           },
           updatedAt,
