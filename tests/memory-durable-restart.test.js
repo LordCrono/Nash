@@ -430,6 +430,103 @@ test("transient provider failures use bounded backoff and persist nextAttemptAt"
   assert.equal(nextAlarm, job.retryAt);
 });
 
+test("alarm retries a transient network tool failure through the real background agent", async () => {
+  const storage = durableStorageHarness();
+  let nextAlarm = null;
+  storage.setAlarm = async timestamp => { nextAlarm = timestamp; };
+  storage.deleteAlarm = async () => { nextAlarm = null; };
+  const now = Date.now();
+  const id = "dddddddd-dddd-4ddd-8ddd-dddddddddddd";
+  await storage.put("nash:durable-jobs:v1", {
+    version: 1,
+    updatedAt: new Date(now).toISOString(),
+    jobs: [{
+      id, missionId: id, title: "Transient network tool",
+      input: "Consulte o endpoint e aguarde backoff se a rede falhar.",
+      permissions: ["network.read"],
+      status: "queued", attempts: 0, retryCount: 0, steps: [], cursor: 0,
+      completedResults: [], checkpoint: null,
+      createdAt: new Date(now).toISOString(), updatedAt: new Date(now).toISOString(),
+    }],
+  });
+  const originalFetch = globalThis.fetch;
+  let modelCalls = 0;
+  globalThis.fetch = async () => { throw new Error("ECONNRESET"); };
+  try {
+    const instance = new NashMemory({ storage }, {
+      NASH_NETWORK_ALLOWED_HOSTS: "api.example.com",
+      AI: {
+        async run() {
+          modelCalls += 1;
+          return {
+            response: modelCalls === 1
+              ? JSON.stringify({ action: "tool", toolId: "network.fetch", input: { url: "https://api.example.com/status" } })
+              : JSON.stringify({ action: "final", answer: "A consulta falhou temporariamente." }),
+          };
+        },
+      },
+    });
+    await instance.alarm();
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+  const job = (await storage.get("nash:durable-jobs:v1")).jobs[0];
+  assert.equal(modelCalls, 2);
+  assert.equal(job.status, "retrying");
+  assert.equal(job.retryCount, 1);
+  assert.match(job.error, /NASH_BACKGROUND_TRANSIENT/);
+  assert.ok(Date.parse(job.nextAttemptAt) > Date.now());
+  assert.equal(nextAlarm, job.retryAt);
+});
+
+test("alarm blocks a network quota response instead of scheduling a retry", async () => {
+  const storage = durableStorageHarness();
+  storage.setAlarm = async () => {};
+  storage.deleteAlarm = async () => {};
+  const now = Date.now();
+  const id = "edededed-eded-4ded-8ded-edededededed";
+  await storage.put("nash:durable-jobs:v1", {
+    version: 1,
+    updatedAt: new Date(now).toISOString(),
+    jobs: [{
+      id, missionId: id, title: "Quota-blocked network tool",
+      input: "Consulte o endpoint sem contornar limites.",
+      permissions: ["network.read"],
+      status: "queued", attempts: 0, retryCount: 0, steps: [], cursor: 0,
+      completedResults: [], checkpoint: null,
+      createdAt: new Date(now).toISOString(), updatedAt: new Date(now).toISOString(),
+    }],
+  });
+  const originalFetch = globalThis.fetch;
+  let modelCalls = 0;
+  globalThis.fetch = async () => new Response("rate limited", { status: 429 });
+  try {
+    const instance = new NashMemory({ storage }, {
+      NASH_NETWORK_ALLOWED_HOSTS: "api.example.com",
+      AI: {
+        async run() {
+          modelCalls += 1;
+          return {
+            response: modelCalls === 1
+              ? JSON.stringify({ action: "tool", toolId: "network.fetch", input: { url: "https://api.example.com/status" } })
+              : JSON.stringify({ action: "final", answer: "A consulta foi bloqueada por quota." }),
+          };
+        },
+      },
+    });
+    await instance.alarm();
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+  const job = (await storage.get("nash:durable-jobs:v1")).jobs[0];
+  assert.equal(modelCalls, 2);
+  assert.equal(job.status, "blocked");
+  assert.equal(job.blockedReason, "quota");
+  assert.equal(job.retryCount, 0);
+  assert.equal(job.nextAttemptAt, null);
+  assert.match(job.error, /NASH_BACKGROUND_BLOCKED_QUOTA/);
+});
+
 test("alarm defers autonomous evolution while a durable task waits for its retry deadline", async () => {
   const storage = durableStorageHarness();
   const now = Date.now();
