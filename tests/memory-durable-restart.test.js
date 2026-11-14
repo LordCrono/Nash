@@ -526,6 +526,8 @@ test("alarm blocks a network quota response instead of scheduling a retry", asyn
   assert.equal(job.blockedReason, "quota");
   assert.equal(job.retryCount, 0);
   assert.equal(job.nextAttemptAt, null);
+  assert.deepEqual(job.steps[0].failure, { kind: "blocked", reason: "quota" });
+  assert.deepEqual(job.checkpoint.failure, { kind: "blocked", reason: "quota" });
   assert.match(job.error, /NASH_BACKGROUND_BLOCKED_QUOTA/);
 });
 
@@ -1276,18 +1278,20 @@ async function recoverExpiredToolFailureCheckpoint(failure = null) {
   };
 }
 
-test("alarm recovers a persisted blocked tool failure without replaying the executor", async () => {
-  const { job, executorCalls } = await recoverExpiredToolFailureCheckpoint({
-    kind: "blocked",
-    reason: "quota",
-  });
-  assert.equal(executorCalls, 0);
-  assert.equal(job.status, "blocked");
-  assert.equal(job.blockedReason, "quota");
-  assert.equal(job.retryCount, 0);
-  assert.equal(job.attempts, 1);
-  assert.deepEqual(job.steps[0].failure, { kind: "blocked", reason: "quota" });
-  assert.deepEqual(job.checkpoint.failure, { kind: "blocked", reason: "quota" });
+test("alarm recovers persisted authorization, quota and configuration blocks without replaying the executor", async () => {
+  for (const reason of ["authorization", "quota", "configuration"]) {
+    const { job, executorCalls } = await recoverExpiredToolFailureCheckpoint({
+      kind: "blocked",
+      reason,
+    });
+    assert.equal(executorCalls, 0, reason);
+    assert.equal(job.status, "blocked", reason);
+    assert.equal(job.blockedReason, reason, reason);
+    assert.equal(job.retryCount, 0, reason);
+    assert.equal(job.attempts, 1, reason);
+    assert.deepEqual(job.steps[0].failure, { kind: "blocked", reason }, reason);
+    assert.deepEqual(job.checkpoint.failure, { kind: "blocked", reason }, reason);
+  }
 });
 
 test("alarm applies backoff to a persisted transient tool failure without replaying the executor", async () => {
