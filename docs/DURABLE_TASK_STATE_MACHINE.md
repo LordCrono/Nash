@@ -42,7 +42,7 @@ A API autenticada valida as permissões antes de persistir a missão e aplica ra
 
 ## Retry e bloqueios
 
-Somente falhas transitórias explícitas (timeout, rede, HTTP 408/425/5xx ou executor ocupado) recebem retry, com backoff de 5 s, 30 s e 120 s, no máximo três retries. Erros de credencial/autorização, configuração/modelo e quota (402/429 ou mensagens de quota) ficam `blocked` e aguardam ação manual. Falhas permanentes e evidência não verificada ficam `failed`; perda de lease não altera a tarefa, pois outro worker pode ser o proprietário atual.
+Somente falhas transitórias explícitas (timeout, rede, HTTP 408/425/5xx ou executor ocupado) recebem retry, com backoff de 5 s, 30 s e 120 s, no máximo três retries. A classificação do executor é propagada em metadados sanitizados (`failure.kind/reason`) até o agente de segundo plano: erros de credencial/autorização, configuração/modelo e quota (402/429 ou mensagens de quota) ficam `blocked` e aguardam ação manual; falhas transitórias preservam o sinal de retry mesmo quando o despacho central normaliza o erro. Falhas permanentes e evidência não verificada ficam `failed`; perda de lease não altera a tarefa, pois outro worker pode ser o proprietário atual.
 
 ## Limites de validação
 
