@@ -444,6 +444,7 @@ test("alarm retries a transient network tool failure through the real background
       id, missionId: id, title: "Transient network tool",
       input: "Consulte o endpoint e aguarde backoff se a rede falhar.",
       permissions: ["network.read"],
+      paidInferenceConsent: true,
       status: "queued", attempts: 0, retryCount: 0, steps: [], cursor: 0,
       completedResults: [], checkpoint: null,
       createdAt: new Date(now).toISOString(), updatedAt: new Date(now).toISOString(),
@@ -494,6 +495,7 @@ test("alarm blocks a network quota response instead of scheduling a retry", asyn
       id, missionId: id, title: "Quota-blocked network tool",
       input: "Consulte o endpoint sem contornar limites.",
       permissions: ["network.read"],
+      paidInferenceConsent: true,
       status: "queued", attempts: 0, retryCount: 0, steps: [], cursor: 0,
       completedResults: [], checkpoint: null,
       createdAt: new Date(now).toISOString(), updatedAt: new Date(now).toISOString(),
@@ -880,6 +882,7 @@ test("Work Ledger is written and reused through the real background agent and to
     fingerprint: "sha256:" + suffix.repeat(64),
     title: "Work Ledger runtime integration",
     input: "Use o executor autorizado para criar um plano de tarefa.",
+    paidInferenceConsent: true,
     status: "queued",
     steps: [],
     cursor: 0,
@@ -1112,7 +1115,7 @@ test("alarm leaves a mission blocked when it requests an ungranted external tool
     version: 1, updatedAt: new Date(now).toISOString(),
     jobs: [{
       id, missionId: id, title: "Private source access", input: "Pesquise meu Gmail.",
-      permissions: [], status: "queued", attempts: 0, retryCount: 0,
+      permissions: [], paidInferenceConsent: true, status: "queued", attempts: 0, retryCount: 0,
       steps: [], cursor: 0, completedResults: [], checkpoint: null,
       createdAt: new Date(now).toISOString(), updatedAt: new Date(now).toISOString(),
     }],
@@ -1161,6 +1164,7 @@ test("recurring schedules persist explicit permissions and pass them to queued m
         title: "Authorized network check",
         input: "Read the explicitly approved public endpoint",
         permissions: ["network.read"],
+        paidInferenceConsent: true,
         intervalMs: 15 * 60 * 1000,
         startAt,
       },
@@ -1169,11 +1173,13 @@ test("recurring schedules persist explicit permissions and pass them to queued m
   assert.equal(response.status, 200);
   const scheduleRecord = await response.json();
   assert.deepEqual(scheduleRecord.schedules[0].permissions, ["network.read"]);
+  assert.equal(scheduleRecord.schedules[0].paidInferenceConsent, true);
 
   await instance.enqueueDueSchedules();
   const jobs = await storage.get("nash:durable-jobs:v1");
   assert.equal(jobs.jobs.length, 1);
   assert.deepEqual(jobs.jobs[0].permissions, ["network.read"]);
+  assert.equal(jobs.jobs[0].paidInferenceConsent, true);
 });
 
 
@@ -1278,8 +1284,8 @@ async function recoverExpiredToolFailureCheckpoint(failure = null) {
   };
 }
 
-test("alarm recovers persisted authorization, quota and configuration blocks without replaying the executor", async () => {
-  for (const reason of ["authorization", "quota", "configuration"]) {
+test("alarm recovers persisted authorization, quota, configuration and consent blocks without replaying the executor", async () => {
+  for (const reason of ["authorization", "quota", "configuration", "paid_inference_consent"]) {
     const { job, executorCalls } = await recoverExpiredToolFailureCheckpoint({
       kind: "blocked",
       reason,
