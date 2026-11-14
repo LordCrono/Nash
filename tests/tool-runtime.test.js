@@ -279,6 +279,51 @@ test("central dispatcher refuses network destinations outside the owner allowlis
   assert.equal(result.error.code, "EXECUTOR_FAILED");
 });
 
+test("central dispatcher preserves transient network failures for durable retry classification", async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => { throw new Error("ECONNRESET"); };
+  try {
+    const result = await dispatchTool(
+      { toolId: "network.fetch", input: { url: "https://api.example.com/status" } },
+      { env: { NASH_NETWORK_ALLOWED_HOSTS: "api.example.com" }, buildNashPlan: () => ({}), probeComputePlan: async () => ({}) },
+    );
+    assert.equal(result.status, "failed");
+    assert.deepEqual(result.failure, { kind: "transient", reason: "temporary_provider_or_network_failure" });
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("central dispatcher blocks network quota and authorization responses without retry metadata", async () => {
+  const originalFetch = globalThis.fetch;
+  try {
+    globalThis.fetch = async () => new Response("rate limited", { status: 429 });
+    const quota = await dispatchTool(
+      { toolId: "network.fetch", input: { url: "https://api.example.com/status" } },
+      { env: { NASH_NETWORK_ALLOWED_HOSTS: "api.example.com" }, buildNashPlan: () => ({}), probeComputePlan: async () => ({}) },
+    );
+    assert.deepEqual(quota.failure, { kind: "blocked", reason: "quota" });
+
+    globalThis.fetch = async () => new Response("forbidden", { status: 403 });
+    const authorization = await dispatchTool(
+      { toolId: "network.fetch", input: { url: "https://api.example.com/status" } },
+      { env: { NASH_NETWORK_ALLOWED_HOSTS: "api.example.com" }, buildNashPlan: () => ({}), probeComputePlan: async () => ({}) },
+    );
+    assert.deepEqual(authorization.failure, { kind: "blocked", reason: "authorization" });
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("Google credential configuration errors are classified as blocked configuration", async () => {
+  const result = await dispatchTool(
+    { toolId: "google.gmail.search", input: { query: "from:example@example.com" } },
+    { env: {}, buildNashPlan: () => ({}), probeComputePlan: async () => ({}) },
+  );
+  assert.equal(result.status, "failed");
+  assert.deepEqual(result.failure, { kind: "blocked", reason: "configuration" });
+});
+
 
 test("code.sandbox validates source code and refuses arbitrary extra inputs", () => {
   assert.equal(validateToolRequest({ toolId: "code.sandbox", input: { code: "return 6 * 7;" } }).valid, true);
