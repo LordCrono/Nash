@@ -75,11 +75,11 @@ export async function runBackgroundAgentJob({ input, env, onStep, completedResul
     const primaryMessage = String(primaryFailure?.message || "");
     const primaryStatus = Number(primaryFailure?.status ?? primaryFailure?.statusCode) || 0;
     const primaryQuota = primaryStatus === 402 || primaryStatus === 429 ||
-      /daily free allocation|neurons.*allocation|quota.*exceeded|rate.?limit|cota diária/i.test(primaryMessage);
+      /daily free allocation|neurons.*allocation|quota.*exceeded|capacity.*exceeded|rate.?limit|cota diária/i.test(primaryMessage);
     const primaryAuthorization = primaryStatus === 401 || primaryStatus === 403 ||
       /unauthori[sz]ed|forbidden|invalid (?:api )?key/i.test(primaryMessage);
     const primaryTransient = [408, 425, 500, 502, 503, 504].includes(primaryStatus) ||
-      /reject.*busy|temporarily unavailable|timeout|overloaded|5\d\d|ECONNRESET|fetch failed/i.test(primaryMessage);
+      /reject.*busy|temporarily unavailable|temporary.*(?:provider|network|upstream)|timeout|overloaded|5\d\d|ECONNRESET|fetch failed/i.test(primaryMessage);
     if (!allowPaidInference && !configuredFailures.length) {
       throw new Error("NASH_BACKGROUND_BLOCKED_PAID_INFERENCE_CONSENT: nenhum provedor gratuito autorizado está configurado; Workers AI, Gemini e Groq exigem autorização explícita para esta tarefa.");
     }
