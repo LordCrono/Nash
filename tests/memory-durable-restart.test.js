@@ -972,3 +972,105 @@ test("alarm enforces a single active mission across distinct queued tasks", asyn
   assert.equal(executions, 2);
   assert.equal(maximumActive, 1);
 });
+
+
+test("durable task persists explicit permissions and rejects idempotent privilege changes", async () => {
+  const storage = durableStorageHarness();
+  storage.setAlarm = async () => {};
+  const instance = new NashMemory({ storage }, {});
+  const task = { title: "Permission audit", input: "Inspect only explicitly granted sources", permissions: ["network.read"] };
+  const created = await instance.fetch(new Request("https://nash.internal/jobs", {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ expectedVersion: 0, task }),
+  }));
+  assert.equal(created.status, 200);
+  const record = await created.json();
+  assert.deepEqual(record.jobs[0].permissions, ["network.read"]);
+
+  const conflicting = await instance.fetch(new Request("https://nash.internal/jobs", {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ expectedVersion: 1, task: { ...task, permissions: ["google.gmail.read"] } }),
+  }));
+  assert.equal(conflicting.status, 409);
+  assert.match((await conflicting.json()).error, /permissões diferentes/i);
+  assert.equal((await storage.get("nash:durable-jobs:v1")).jobs.length, 1);
+
+  const invalid = await instance.fetch(new Request("https://nash.internal/jobs", {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ expectedVersion: 1, task: { ...task, permissions: ["admin"] } }),
+  }));
+  assert.equal(invalid.status, 400);
+});
+
+test("alarm leaves a mission blocked when it requests an ungranted external tool", async () => {
+  const storage = durableStorageHarness();
+  storage.setAlarm = async () => {};
+  const now = Date.now();
+  const id = "90909090-9090-4090-8090-909090909090";
+  await storage.put("nash:durable-jobs:v1", {
+    version: 1, updatedAt: new Date(now).toISOString(),
+    jobs: [{
+      id, missionId: id, title: "Private source access", input: "Pesquise meu Gmail.",
+      permissions: [], status: "queued", attempts: 0, retryCount: 0,
+      steps: [], cursor: 0, completedResults: [], checkpoint: null,
+      createdAt: new Date(now).toISOString(), updatedAt: new Date(now).toISOString(),
+    }],
+  });
+  let modelCalls = 0;
+  const originalFetch = globalThis.fetch;
+  let externalCalls = 0;
+  globalThis.fetch = async () => { externalCalls += 1; throw new Error("external access must not happen"); };
+  try {
+    const instance = new NashMemory({ storage }, {
+      AI: {
+        async run() {
+          modelCalls += 1;
+          return {
+            response: modelCalls === 1
+              ? JSON.stringify({ action: "tool", toolId: "google.gmail.search", input: { query: "buscar mensagens" } })
+              : JSON.stringify({ action: "final", answer: "Busca bloqueada." }),
+          };
+        },
+      },
+    });
+    await instance.alarm();
+    const job = (await storage.get("nash:durable-jobs:v1")).jobs[0];
+    assert.equal(job.status, "blocked");
+    assert.equal(job.blockedReason, "authorization");
+    assert.equal(job.retryCount, 0);
+    assert.equal(job.nextAttemptAt, null);
+    assert.equal(job.checkpoint.stage, "blocked");
+    assert.equal(modelCalls, 2);
+    assert.equal(externalCalls, 0);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("recurring schedules persist explicit permissions and pass them to queued missions", async () => {
+  const storage = durableStorageHarness();
+  storage.setAlarm = async () => {};
+  const instance = new NashMemory({ storage }, {});
+  const startAt = new Date(Date.now() - 1000).toISOString();
+  const response = await instance.fetch(new Request("https://nash.internal/schedules", {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      expectedVersion: 0,
+      schedule: {
+        title: "Authorized network check",
+        input: "Read the explicitly approved public endpoint",
+        permissions: ["network.read"],
+        intervalMs: 15 * 60 * 1000,
+        startAt,
+      },
+    }),
+  }));
+  assert.equal(response.status, 200);
+  const scheduleRecord = await response.json();
+  assert.deepEqual(scheduleRecord.schedules[0].permissions, ["network.read"]);
+
+  await instance.enqueueDueSchedules();
+  const jobs = await storage.get("nash:durable-jobs:v1");
+  assert.equal(jobs.jobs.length, 1);
+  assert.deepEqual(jobs.jobs[0].permissions, ["network.read"]);
+});
