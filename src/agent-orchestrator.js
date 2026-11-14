@@ -116,7 +116,7 @@ function compactToolResult(value) {
       excerpt: serialized.slice(0, MAX_AGENT_TOOL_RESULT_CHARS),
     };
     if (isRecord(value)) {
-      for (const key of ["runId", "toolId", "error"]) {
+      for (const key of ["runId", "toolId", "error", "failure"]) {
         if (value[key] !== undefined) summary[key] = value[key];
       }
     }
