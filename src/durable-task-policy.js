@@ -54,6 +54,9 @@ export function classifyDurableTaskFailure(error) {
   const code = String(error?.code || "").toUpperCase();
   const status = Number(error?.status ?? error?.statusCode ?? error?.response?.status);
 
+  if (code.includes("PAID_INFERENCE_CONSENT") || /NASH_BACKGROUND_BLOCKED_PAID_INFERENCE_CONSENT|paid_inference_consent_required/i.test(message)) {
+    return { kind: "blocked", reason: "paid_inference_consent" };
+  }
   if (code.includes("LEASE_LOST") || /NASH_BACKGROUND_LEASE_LOST/.test(message)) {
     return { kind: "lease_lost", reason: "lease_replaced" };
   }
