@@ -3349,3 +3349,82 @@ test("chat continues to the next authorized fallback when an earlier provider th
     globalThis.fetch = originalFetch;
   }
 });
+
+
+test("durable task API defaults paid inference consent to false and fences idempotent consent changes", async () => {
+  const taskEnv = { ...env, NASH_MEMORY: memoryBinding() };
+  const cookie = await login(taskEnv);
+  const invalid = await worker.fetch(req("/api/jobs", {
+    method: "POST",
+    headers: { origin: "https://nash.example", cookie, "content-type": "application/json" },
+    body: JSON.stringify({
+      expectedVersion: 0,
+      task: { title: "Consent guard", input: "Run a safe task.", paidInferenceConsent: "true" },
+    }),
+  }), taskEnv);
+  assert.equal(invalid.status, 400);
+
+  const created = await worker.fetch(req("/api/jobs", {
+    method: "POST",
+    headers: { origin: "https://nash.example", cookie, "content-type": "application/json" },
+    body: JSON.stringify({ expectedVersion: 0, task: { title: "Consent guard", input: "Run a safe task." } }),
+  }), taskEnv);
+  assert.equal(created.status, 200);
+  const first = await created.json();
+  assert.equal(first.jobs[0].paidInferenceConsent, false);
+
+  const changedConsent = await worker.fetch(req("/api/jobs", {
+    method: "POST",
+    headers: { origin: "https://nash.example", cookie, "content-type": "application/json" },
+    body: JSON.stringify({
+      expectedVersion: 1,
+      task: { title: "Consent guard", input: "Run a safe task.", paidInferenceConsent: true },
+    }),
+  }), taskEnv);
+  assert.equal(changedConsent.status, 409);
+  assert.match((await changedConsent.json()).error, /consentimento de inferência paga/i);
+
+  const separatelyAuthorized = await worker.fetch(req("/api/jobs", {
+    method: "POST",
+    headers: { origin: "https://nash.example", cookie, "content-type": "application/json" },
+    body: JSON.stringify({
+      expectedVersion: 1,
+      task: {
+        title: "Consent guard",
+        input: "Run a safe task.",
+        idempotencyKey: "paid-consent-20261114",
+        paidInferenceConsent: true,
+      },
+    }),
+  }), taskEnv);
+  assert.equal(separatelyAuthorized.status, 200);
+  const second = await separatelyAuthorized.json();
+  assert.equal(second.jobs.length, 2);
+  assert.equal(second.jobs[1].paidInferenceConsent, true);
+});
+
+test("durable task runner never invokes Workers AI without explicit per-task consent", async () => {
+  let aiCalls = 0;
+  const ai = { async run() {
+    aiCalls += 1;
+    return { response: JSON.stringify({ action: "final", answer: "paid inference must not run" }) };
+  } };
+  const binding = memoryBinding("", { AI: ai });
+  const taskEnv = { ...env, AI: ai, NASH_MEMORY: binding };
+  const cookie = await login(taskEnv);
+  const created = await worker.fetch(req("/api/jobs", {
+    method: "POST",
+    headers: { origin: "https://nash.example", cookie, "content-type": "application/json" },
+    body: JSON.stringify({ expectedVersion: 0, task: { title: "No paid inference", input: "Prepare a short plan." } }),
+  }), taskEnv);
+  assert.equal(created.status, 200);
+
+  await binding.alarm();
+  const response = await worker.fetch(req("/api/jobs", { headers: { cookie } }), taskEnv);
+  const data = await response.json();
+  assert.equal(data.jobs[0].status, "blocked");
+  assert.equal(data.jobs[0].blockedReason, "paid_inference_consent");
+  assert.equal(data.jobs[0].attempts, 1);
+  assert.match(data.jobs[0].error, /PAID_INFERENCE_CONSENT/i);
+  assert.equal(aiCalls, 0);
+});
