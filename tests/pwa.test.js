@@ -49,21 +49,35 @@ test("service worker never caches API, MCP, or OAuth traffic", async () => {
 test("PWA shell cache is versioned so a fresh install receives the updated app shell", async () => {
   const sw = await read("../public/sw.js");
   const html = await read("../public/index.html");
-  assert.match(sw, /nash-shell-v34/);
+  assert.match(sw, /nash-shell-v35/);
   assert.ok(html.includes("Olá! Eu sou o <span>NASH.</span>"));
   assert.match(html, /Mais opções e ferramentas/);
   assert.match(html, /data-chat-prompt/);
   assert.match(html, /image-studio-panel/);
   assert.match(html, /text-size-toggle/);
-  assert.ok(sw.includes("/style.css?v=nash-compact-chat-2"));
+  assert.ok(sw.includes("/style.css?v=nash-task-consent-1"));
+  assert.match(html, /style\.css\?v=nash-task-consent-1/);
   assert.ok(sw.includes("/neon-auth.js?v=nash-neon-auth-1"));
-  assert.ok(sw.includes("/App.js?v=nash-neon-auth-1"));
+  assert.ok(sw.includes("/App.js?v=nash-task-consent-1"));
+  assert.match(html, /App\.js\?v=nash-task-consent-1/);
   assert.ok(sw.includes("/icons/apple-touch-icon.png"));
   assert.ok(sw.includes("/icons/nash-192.png"));
   assert.ok(sw.includes("/icons/nash-512.png"));
 
 });
 
+
+
+test("durable task UI requires explicit per-task consent before paid inference", async () => {
+  const html = await read("../public/index.html");
+  const app = await read("../public/App.js");
+  assert.match(html, /id="task-paid-inference-consent"[^>]+type="checkbox"/);
+  assert.match(html, /somente para esta tarefa/);
+  assert.match(app, /paidInferenceConsent = Boolean\(byId\("task-paid-inference-consent"\)/);
+  assert.match(app, /window\.confirm\("Esta tarefa poderá usar Workers AI, Gemini ou Groq e consumir créditos pagos/);
+  assert.match(app, /idempotencyKey: "paid-consent-" \+ crypto\.randomUUID\(\)/);
+  assert.match(app, /Inferência paga não autorizada/);
+});
 
 test("every visible action control is wired to a real handler", async () => {
   const html = await read("../public/index.html");
