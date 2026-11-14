@@ -18,6 +18,7 @@ test("background agent executes an allowed read-only tool and reports the result
     },
   };
   const result = await runBackgroundAgentJob({
+      paidInferenceConsent: true,
     input: "Planeje uma melhoria pequena para o NASH.",
     env,
     onStep: async checkpoint => checkpoints.push(checkpoint),
@@ -47,6 +48,7 @@ test("background agent blocks task recursion and mutating tools", async () => {
   };
   await assert.rejects(
     runBackgroundAgentJob({
+      paidInferenceConsent: true,
       input: "Crie outra tarefa para repetir esta tarefa.",
       env,
       onStep: async checkpoint => checkpoints.push(checkpoint),
@@ -71,6 +73,7 @@ test("background agent continues to an authorized provider after a fallback tran
   };
   try {
     const result = await runBackgroundAgentJob({
+      paidInferenceConsent: true,
       input: "Resuma o objetivo desta tarefa.",
       env: {
         AI: { async run() { throw new Error("Daily free allocation exhausted."); } },
@@ -104,6 +107,7 @@ test("background agent refuses to complete when an allowed tool fails", async ()
   };
   await assert.rejects(
     runBackgroundAgentJob({
+      paidInferenceConsent: true,
       input: "Verifique os executores.",
       env,
       onStep: async checkpoint => {
@@ -191,6 +195,7 @@ test("background agent blocks private-data tools until the mission grants explic
     };
     await assert.rejects(
       runBackgroundAgentJob({
+      paidInferenceConsent: true,
         input: "Pesquise meu Gmail.",
         env,
         onStep: async () => assert.fail("a ferramenta bloqueada não pode iniciar nem gravar checkpoint"),
@@ -208,6 +213,7 @@ test("background agent blocks private-data tools until the mission grants explic
 test("background agent does not reuse checkpoint results from tools not granted to this mission", async () => {
   let capturedMessages = null;
   const result = await runBackgroundAgentJob({
+      paidInferenceConsent: true,
     input: "Resuma o objetivo da tarefa.",
     env: {
       AI: {
@@ -227,4 +233,65 @@ test("background agent does not reuse checkpoint results from tools not granted 
   assert.equal(result.steps.length, 0);
   assert.equal(JSON.stringify(capturedMessages).includes("conteúdo privado não autorizado"), false);
   assert.equal(JSON.stringify(capturedMessages).includes("CHECKPOINT DE RETOMADA"), false);
+});
+
+
+test("background agent blocks paid inference without per-task consent", async () => {
+  let aiCalls = 0;
+  let externalCalls = 0;
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => {
+    externalCalls += 1;
+    throw new Error("no external provider should be called");
+  };
+  try {
+    await assert.rejects(
+      runBackgroundAgentJob({
+        input: "Prepare a short task summary.",
+        env: {
+          AI: { async run() { aiCalls += 1; return { response: JSON.stringify({ action: "final", answer: "must not run" }) }; } },
+          GEMINI_API_KEY: "test-gemini-key",
+          GROQ_API_KEY: "test-groq-key",
+          NASH_ALLOW_GEMINI_FALLBACK: "true",
+          NASH_ALLOW_GROQ_FALLBACK: "true",
+        },
+      }),
+      /NASH_BACKGROUND_BLOCKED_PAID_INFERENCE_CONSENT/
+    );
+    assert.equal(aiCalls, 0);
+    assert.equal(externalCalls, 0);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("background agent uses only the fixed free OpenRouter route without paid consent", async () => {
+  let aiCalls = 0;
+  let requestBody = null;
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (url, init) => {
+    assert.equal(String(url), "https://openrouter.ai/api/v1/chat/completions");
+    requestBody = JSON.parse(init.body);
+    return new Response(JSON.stringify({
+      choices: [{ message: { content: JSON.stringify({ action: "final", answer: "Resposta gratuita autorizada." }) } }],
+    }), { status: 200, headers: { "content-type": "application/json" } });
+  };
+  try {
+    const result = await runBackgroundAgentJob({
+      input: "Prepare a short task summary.",
+      env: {
+        AI: { async run() { aiCalls += 1; throw new Error("paid inference must not run"); } },
+        OPENROUTER_API_KEY: "test-openrouter-key",
+        GEMINI_API_KEY: "test-gemini-key",
+        GROQ_API_KEY: "test-groq-key",
+        NASH_ALLOW_GEMINI_FALLBACK: "true",
+        NASH_ALLOW_GROQ_FALLBACK: "true",
+      },
+    });
+    assert.equal(result.answer, "Resposta gratuita autorizada.");
+    assert.equal(requestBody.model, "openrouter/free");
+    assert.equal(aiCalls, 0);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
 });
