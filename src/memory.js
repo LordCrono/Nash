@@ -6,6 +6,7 @@ import { hasMissionEvidence } from "./mission-sequencer.js";
 import { ownsBackgroundLease } from "./background-lease.js";
 import { buildStableFingerprint, buildTaskFingerprint, buildToolFingerprint, classifyDurableTaskFailure, buildRetrySchedule, isDurableTaskRetryDue, transitionDurableTask } from "./durable-task-policy.js";
 import { createDurableWorkLedgerRecord, isDurableWorkLedgerRecordShape, MAX_DURABLE_WORK_LEDGER_RECORDS, MAX_DURABLE_WORK_LEDGER_RESULT_BYTES } from "./durable-work-ledger.js";
+import { normalizeBackgroundPermissions } from "./background-permissions.js";
 const MEMORY_KEY = "nash:owner-memory:v1";
 const STUDY_KEY = "nash:study-journal:v1";
 const JOBS_KEY = "nash:durable-jobs:v1";
@@ -80,14 +81,16 @@ function validateBackupRecordValue(key, value) {
   }
   if (key === JOBS_KEY) {
     return Array.isArray(value.jobs) && value.jobs.length <= MAX_JOBS && validVersion &&
-      value.jobs.every(item => isPlainRecord(item) && typeof item.id === "string" && JOB_STATUSES.has(item.status));
+      value.jobs.every(item => isPlainRecord(item) && typeof item.id === "string" && JOB_STATUSES.has(item.status) &&
+      (item.permissions === undefined || normalizeBackgroundPermissions(item.permissions) !== null));
   }
   if (key === SCHEDULES_KEY) {
     return Array.isArray(value.schedules) && value.schedules.length <= MAX_SCHEDULES && validVersion &&
       value.schedules.every(item => isPlainRecord(item) && typeof item.id === "string" &&
         typeof item.title === "string" && typeof item.input === "string" &&
         Number.isSafeInteger(item.intervalMs) && item.intervalMs >= MIN_SCHEDULE_INTERVAL_MS &&
-        item.intervalMs <= MAX_SCHEDULE_INTERVAL_MS && typeof item.enabled === "boolean");
+        item.intervalMs <= MAX_SCHEDULE_INTERVAL_MS && typeof item.enabled === "boolean" &&
+        (item.permissions === undefined || normalizeBackgroundPermissions(item.permissions) !== null));
   }
   if (key === WORK_LEDGER_KEY) return Array.isArray(value.records) && value.records.length <= MAX_DURABLE_WORK_LEDGER_RECORDS &&
     validVersion && value.records.every(isDurableWorkLedgerRecordShape);
@@ -290,6 +293,12 @@ export class NashMemory {
             nextRunAt: new Date(now + schedule.intervalMs).toISOString(), updatedAt: new Date(now).toISOString() });
           continue;
         }
+        const permissions = normalizeBackgroundPermissions(schedule.permissions);
+        if (permissions === null) {
+          schedules.push({ ...schedule, enabled: false, status: "blocked_permissions",
+            updatedAt: new Date(now).toISOString() });
+          continue;
+        }
         const scheduledFor = schedule.nextRunAt;
         const id = crypto.randomUUID();
         const createdAt = new Date(now).toISOString();
@@ -304,6 +313,7 @@ export class NashMemory {
           fingerprint,
           title: schedule.title,
           input: schedule.input,
+          permissions,
           scheduleId: schedule.id,
           status: "queued",
           steps: [],
@@ -443,6 +453,7 @@ export class NashMemory {
           workLedgerRecords: Array.isArray(workLedgerRecord.records) ? workLedgerRecord.records : [],
           revision: started.revision,
           cursor: started.cursor,
+          permissions: started.permissions,
           onStep: async checkpoint => {
             const rawResult = checkpoint.result === undefined || checkpoint.result === null
               ? null
@@ -992,10 +1003,12 @@ export class NashMemory {
                 typeof item.title !== "string" || !item.title.trim() || item.title.trim().length > 120 ||
                 typeof item.input !== "string" || !item.input.trim() || item.input.trim().length > 2000 ||
                 redactSecrets(item.input) !== item.input ||
+                normalizeBackgroundPermissions(item.permissions) === null ||
                 !Number.isSafeInteger(item.intervalMs) || item.intervalMs < MIN_SCHEDULE_INTERVAL_MS || item.intervalMs > MAX_SCHEDULE_INTERVAL_MS ||
                 !Number.isFinite(startAt) || startAt < Date.now() - 60000 || startAt > Date.now() + MAX_SCHEDULE_INTERVAL_MS) return { invalid: true };
             if (schedules.length >= MAX_SCHEDULES) return { capacity: true };
             schedules.push({ id: crypto.randomUUID(), title: item.title.trim(), input: item.input.trim(),
+              permissions: normalizeBackgroundPermissions(item.permissions),
               intervalMs: item.intervalMs, enabled: true, status: "scheduled", runs: 0,
               nextRunAt: new Date(startAt).toISOString(), lastRunAt: null,
               createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() });
@@ -1379,6 +1392,7 @@ export class NashMemory {
                 typeof task.title !== "string" || !task.title.trim() || task.title.trim().length > 120 ||
                 typeof task.input !== "string" || !task.input.trim() || task.input.trim().length > 2000 ||
                 redactSecrets(task.input) !== task.input ||
+                normalizeBackgroundPermissions(task.permissions) === null ||
                 (task.idempotencyKey !== undefined &&
                   (typeof task.idempotencyKey !== "string" || !/^[A-Za-z0-9._:-]{8,120}$/.test(task.idempotencyKey) ||
                     redactSecrets(task.idempotencyKey) !== task.idempotencyKey))) {
@@ -1389,8 +1403,15 @@ export class NashMemory {
               input: task.input.trim(),
               idempotencyKey: task.idempotencyKey || null,
             });
+            const permissions = normalizeBackgroundPermissions(task.permissions);
             const duplicate = jobs.find(item => item.fingerprint === fingerprint);
-            if (duplicate) return { duplicate, record: current };
+            if (duplicate) {
+              const existingPermissions = normalizeBackgroundPermissions(duplicate.permissions);
+              if (existingPermissions === null || JSON.stringify(existingPermissions) !== JSON.stringify(permissions)) {
+                return { permissionConflict: true, existingJobId: duplicate.id };
+              }
+              return { duplicate, record: current };
+            }
             const createdAt = new Date().toISOString();
             const id = crypto.randomUUID();
             jobs.push({
@@ -1399,6 +1420,7 @@ export class NashMemory {
               fingerprint,
               title: task.title.trim(),
               input: task.input.trim(),
+              permissions,
               status: "queued",
               steps: [],
               cursor: 0,
@@ -1438,6 +1460,7 @@ export class NashMemory {
         });
         if (outcome.conflict) return json({ error: "A fila foi atualizada em outra solicitação. Recarregue antes de salvar.", version: outcome.version }, 409);
         if (outcome.duplicate) return json({ ...outcome.record, deduplicated: true, existingJobId: outcome.duplicate.id, existingStatus: outcome.duplicate.status });
+        if (outcome.permissionConflict) return json({ error: "Já existe uma tarefa com o mesmo conteúdo e permissões diferentes. Use uma chave idempotencyKey nova para criar outra execução.", existingJobId: outcome.existingJobId }, 409);
         if (outcome.capacity) return json({ error: "A fila atingiu o limite de 50 tarefas ativas ou pendentes. Conclua ou cancele tarefas antes de adicionar outra." }, 429);
         if (outcome.missing) return json({ error: "Tarefa não encontrada." }, 404);
         if (outcome.invalidTransition) return json({ error: outcome.message || "Transição de estado não permitida." }, 409);
