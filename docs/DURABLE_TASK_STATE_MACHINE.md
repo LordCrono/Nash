@@ -16,7 +16,7 @@ A chave opcional `idempotencyKey` permite solicitar intencionalmente uma repeti�
 
 Estados persistidos: `queued`, `running`, `checkpointed`, `retrying`, `paused`, `blocked`, `completed`, `failed` e `cancelled`.
 
-A API autenticada aceita ações explícitas `cancel`, `pause`, `resume` e `retry`. O cliente não pode forjar `running`, `completed`, `failed` ou checkpoints internos. Retomar uma tarefa `blocked` ou pausada volta para `queued`, preservando cursor e resultados já verificados.
+A API autenticada aceita ações explícitas `cancel`, `pause`, `resume` e `retry`. O cliente não pode forjar `running`, `completed`, `failed` ou checkpoints internos. Retomar uma tarefa pausada volta para `queued`, preservando cursor, resultados verificados e o orçamento de retry já consumido. Retomar uma tarefa `blocked` ou solicitar `retry` manual inicia um novo orçamento de até três retries transitórios; `attempts` continua cumulativo. O motivo do bloqueio é removido do estado ativo e preservado como `previousBlockedReason` no checkpoint de auditoria.
 
 ## Lease, alarme e recuperação
 
