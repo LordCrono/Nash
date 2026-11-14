@@ -107,11 +107,11 @@ async function performNetworkFetch(target, env) {
     });
     if (response.status >= 300 && response.status < 400) {
       if (response.body) await response.body.cancel();
-      return { error: "Redirecionamento bloqueado; autorize o destino final separadamente.", status: 502 };
+      return { error: "Redirecionamento bloqueado; autorize o destino final separadamente.", status: 0, retryable: false };
     }
     if (!response.ok) {
       if (response.body) await response.body.cancel();
-      return { error: "O destino respondeu com erro HTTP " + response.status + ".", status: response.status === 429 ? 429 : 502 };
+      return { error: "O destino respondeu com erro HTTP " + response.status + ".", status: response.status, retryable: false };
     }
     const body = await readBoundedText(response);
     return {
@@ -124,10 +124,14 @@ async function performNetworkFetch(target, env) {
     };
   } catch (error) {
     const reason = error?.message;
+    const policyBlocked = reason === "RESPONSE_TOO_LARGE" || reason === "CONTENT_TYPE_BLOCKED";
+    const timedOut = error?.name === "TimeoutError" || error?.name === "AbortError";
     const message = reason === "RESPONSE_TOO_LARGE" ? "Resposta acima do limite de 64 KB." :
       reason === "CONTENT_TYPE_BLOCKED" ? "Tipo de conteúdo não textual bloqueado." :
       "Não foi possível concluir a conexão autorizada.";
-    return { error: message, status: 502 };
+    return policyBlocked
+      ? { error: message, status: 0, retryable: false }
+      : { error: message, status: timedOut ? 504 : 502, retryable: true };
   }
 }
 
