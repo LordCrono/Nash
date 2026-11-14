@@ -1519,8 +1519,8 @@ test("durable task runner exposes quota exhaustion without wasting retries", asy
   assert.equal(record.jobs[0].status, "blocked");
   assert.equal(record.jobs[0].blockedReason, "quota");
   assert.equal(record.jobs[0].attempts, 1);
-  assert.match(record.jobs[0].error, /cota.*ausência de motor alternativo/i);
-  assert.match(record.jobs[0].error, /Daily free allocation exhausted/i);
+  assert.match(record.jobs[0].error, /Tarefa bloqueada \(quota\)/i);
+  assert.match(record.jobs[0].error, /NASH_BACKGROUND_BLOCKED_QUOTA/);
   assert.equal(attempts, 1);
 });
 
