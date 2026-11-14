@@ -3035,7 +3035,7 @@ test("durable executor rejects busy Workers AI requests and records a quota bloc
   const queue = await (await stub.fetch("https://nash-memory.internal/jobs")).json();
   assert.equal(queue.jobs[0].status, "blocked");
   assert.equal(queue.jobs[0].blockedReason, "quota");
-  assert.match(queue.jobs[0].error, /Bloqueado por cota do provedor/);
+  assert.match(queue.jobs[0].error, /NASH_BACKGROUND_BLOCKED_QUOTA/);
   assert.equal(queue.jobs[0].attempts, 1);
   const notifications = await (await stub.fetch("https://nash-memory.internal/notifications")).json();
   assert.equal(notifications.items[0].type, "task_failed");
