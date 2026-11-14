@@ -1074,3 +1074,38 @@ test("recurring schedules persist explicit permissions and pass them to queued m
   assert.equal(jobs.jobs.length, 1);
   assert.deepEqual(jobs.jobs[0].permissions, ["network.read"]);
 });
+
+
+test("backup restore rejects unknown background mission permissions without mutating storage", async () => {
+  const storage = durableStorageHarness();
+  await storage.put("nash:durable-jobs:v1", {
+    version: 1,
+    updatedAt: new Date().toISOString(),
+    jobs: [{
+      id: "abababab-abab-4bab-8bab-abababababab",
+      status: "queued",
+      permissions: ["network.read"],
+    }],
+  });
+  const instance = new NashMemory({ storage }, {});
+  const exported = await instance.fetch(new Request("https://nash.internal/backup"));
+  assert.equal(exported.status, 200);
+  const backup = await exported.json();
+  const jobsRecord = backup.records.find(item => item.key === "nash:durable-jobs:v1");
+  assert.ok(jobsRecord);
+  jobsRecord.value.jobs[0].permissions = ["admin"];
+
+  const canonical = JSON.stringify([...backup.records].sort((a, b) => a.key.localeCompare(b.key)));
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(canonical));
+  backup.checksum = [...new Uint8Array(digest)].map(byte => byte.toString(16).padStart(2, "0")).join("");
+
+  const rejected = await instance.fetch(new Request("https://nash.internal/backup", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(backup),
+  }));
+  assert.equal(rejected.status, 400);
+  assert.match((await rejected.json()).error, /estrutura inválida/i);
+  const current = await storage.get("nash:durable-jobs:v1");
+  assert.deepEqual(current.jobs[0].permissions, ["network.read"]);
+});
