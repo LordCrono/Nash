@@ -6,6 +6,7 @@ on:
       - fix/mission-checkpoint-evidence-guards
       - feat/nash-durable-task-state-machine-v1
       - feat/durable-work-ledger-v1
+      - feat/durable-mission-tool-permissions-v2
       - feat/nash90s-integrations-catalog
       - feat/nash-clean-ui-and-provider-audit
       - feat/nash-console-inspired-dashboard
@@ -17,6 +18,7 @@ on:
     branches:
       - fix/mission-checkpoint-evidence-guards
       - feat/nash-durable-task-state-machine-v1
+      - feat/durable-work-ledger-v1
       - feat/nash90s-integrations-catalog
       - feat/nash-33-capabilities-runtime-v2
       - feat/nash-console-inspired-dashboard
