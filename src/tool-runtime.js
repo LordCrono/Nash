@@ -9,6 +9,7 @@ import { buildForceDeltaPlan } from "./force-delta.js";
 import { buildSingularityPlan } from "./singularity.js";
 import { inspectRepository, evaluateStudyReport } from "./evolver.js";
 import { runIsolatedJavaScript, validateSandboxCode } from "./sandbox.js";
+import { classifyDurableTaskFailure } from "./durable-task-policy.js";
 
 const MAX_COMMAND_CHARS = 4000;
 
@@ -177,8 +178,8 @@ function getSupportedImageMimeType(value) {
   }
 }
 
-export function normalizeToolResult({ runId, toolId, status, output = null, error = null, startedAt, completedAt }) {
-  return {
+export function normalizeToolResult({ runId, toolId, status, output = null, error = null, failure = null, startedAt, completedAt }) {
+  const result = {
     contractVersion: TOOL_CONTRACT_VERSION,
     runId,
     toolId,
@@ -187,6 +188,10 @@ export function normalizeToolResult({ runId, toolId, status, output = null, erro
     error,
     timestamps: { startedAt, completedAt },
   };
+  if (failure && typeof failure.kind === "string" && typeof failure.reason === "string") {
+    result.failure = { kind: failure.kind, reason: failure.reason };
+  }
+  return result;
 }
 
 export async function dispatchTool(request, { env, buildNashPlan, probeComputePlan, createId = () => crypto.randomUUID(), onCheckpoint = null, assetBytes = null, resumeState = null }) {
@@ -206,6 +211,7 @@ export async function dispatchTool(request, { env, buildNashPlan, probeComputePl
   try {
     let output;
     let dispatchStatus = "completed";
+    let dispatchFailure = null;
     if (validation.toolId === "singularity.plan") {
       output = buildSingularityPlan(validation.input);
       if (output.status === "invalid") throw new Error(output.error || "Não foi possível priorizar a missão.");
@@ -227,7 +233,7 @@ export async function dispatchTool(request, { env, buildNashPlan, probeComputePl
     else if (validation.toolId === "code.sandbox") output = await runIsolatedJavaScript(env, validation.input.code);
     else if (validation.toolId === "network.fetch") {
       output = await fetchAuthorizedNetwork(validation.input.url, env);
-      if (output.error) throw new Error(output.error);
+      if (output.error) throw Object.assign(new Error(output.error), { status: Number(output.status) || 0, retryable: output.retryable === true });
     }
     else if (validation.toolId === "audio.transcribe") {
       output = await transcribeAsset(env, validation.input.assetId);
@@ -244,8 +250,12 @@ export async function dispatchTool(request, { env, buildNashPlan, probeComputePl
     } else if (validation.toolId === "video.status") {
       const history = await getComfyHistory(env, validation.input.promptId);
       output = { executor: "comfyui-video-workflow", promptId: validation.input.promptId, ...history };
-      if (history.error || history.state === "failed") dispatchStatus = "failed";
-      else if (history.state !== "completed") dispatchStatus = "pending";
+      if (history.error || history.state === "failed") {
+        dispatchStatus = "failed";
+        dispatchFailure = history.error
+          ? classifyDurableTaskFailure(Object.assign(new Error(history.error), { status: Number(history.status) || 0, retryable: history.retryable === true }))
+          : { kind: "permanent", reason: "external_executor_failed" };
+      } else if (history.state !== "completed") dispatchStatus = "pending";
     } else if (validation.toolId === "video.retrieve") {
       const history = await getComfyHistory(env, validation.input.promptId);
       if (history.error) throw new Error(history.error);
@@ -283,13 +293,13 @@ export async function dispatchTool(request, { env, buildNashPlan, probeComputePl
       if (output.error) throw new Error(output.error);
     } else if (validation.toolId === "google.status") {
       output = await googleToolStatus(env);
-      if (!output.connected) throw new Error(output.reason || "Conta Google não conectada.");
+      if (!output.connected) throw Object.assign(new Error(output.reason || "Conta Google não conectada."), { status: Number(output.status) || 0, retryable: output.retryable === true });
     } else if (validation.toolId === "google.gmail.search") {
       output = await searchGoogleGmail(env, validation.input.query);
-      if (output.error) throw new Error(output.error);
+      if (output.error) throw Object.assign(new Error(output.error), { status: Number(output.status) || 0, retryable: output.retryable === true });
     } else if (validation.toolId === "google.drive.search") {
       output = await searchGoogleDrive(env, validation.input.query);
-      if (output.error) throw new Error(output.error);
+      if (output.error) throw Object.assign(new Error(output.error), { status: Number(output.status) || 0, retryable: output.retryable === true });
     } else if (validation.toolId === "tasks.manage") {
       if (!env.NASH_MEMORY || typeof env.NASH_MEMORY.get !== "function") throw new Error("Memória persistente indisponível; gerenciador de tarefas bloqueado.");
       const queueStub = env.NASH_MEMORY.get(env.NASH_MEMORY.idFromName("nash-owner-memory"));
@@ -363,6 +373,7 @@ export async function dispatchTool(request, { env, buildNashPlan, probeComputePl
           ? { code: "MISSION_SEQUENCE_BLOCKED", message: "A etapa não satisfez os critérios de avanço do sequenciador." }
           : evidenceError;
         const recordedResult = { ...stepResult, status: finalStatus, error: finalError };
+        if (finalStatus !== "completed" && stepResult.failure) dispatchFailure = stepResult.failure;
         results.push({ stepIndex: index, ...recordedResult });
         const keepStatusOutput = ["comfyui.status", "video.status"].includes(step.toolId);
         if (typeof onCheckpoint === "function") await onCheckpoint({
@@ -500,7 +511,10 @@ export async function dispatchTool(request, { env, buildNashPlan, probeComputePl
           onCheckpoint: persistResumedCheckpoint,
         });
         if (resumed.status === "pending") dispatchStatus = "pending";
-        else if (resumed.status !== "completed") dispatchStatus = "failed";
+        else if (resumed.status !== "completed") {
+          dispatchStatus = "failed";
+          dispatchFailure = resumed.failure || null;
+        }
         output = { parentRunId: rootRun.runId, resumedFromStep: nextIndex, totalSteps: originalSteps.length, ...resumed };
       }
     }
@@ -531,8 +545,12 @@ export async function dispatchTool(request, { env, buildNashPlan, probeComputePl
     } else if (validation.toolId === "comfyui.status") {
       const history = await getComfyHistory(env, validation.input.promptId);
       output = { executor: "comfyui", promptId: validation.input.promptId, ...history };
-      if (history.error || history.state === "failed") dispatchStatus = "failed";
-      else if (history.state !== "completed") dispatchStatus = "pending";
+      if (history.error || history.state === "failed") {
+        dispatchStatus = "failed";
+        dispatchFailure = history.error
+          ? classifyDurableTaskFailure(Object.assign(new Error(history.error), { status: Number(history.status) || 0, retryable: history.retryable === true }))
+          : { kind: "permanent", reason: "external_executor_failed" };
+      } else if (history.state !== "completed") dispatchStatus = "pending";
     } else if (validation.toolId === "comfyui.generate") {
       const workflow = buildComfyTxt2ImgWorkflow(validation.input.prompt, env.COMFYUI_CHECKPOINT);
       const submitted = await submitComfyWorkflow(env, workflow);
@@ -552,10 +570,10 @@ export async function dispatchTool(request, { env, buildNashPlan, probeComputePl
       missionResumeLease = null;
     }
     return normalizeToolResult({
-      runId, toolId: validation.toolId, status: dispatchStatus, output,
+      runId, toolId: validation.toolId, status: dispatchStatus, output, failure: dispatchFailure,
       startedAt, completedAt: new Date().toISOString(),
     });
-  } catch {
+  } catch (error) {
     if (missionResumeLease) {
       try {
         await missionResumeLease.memoryStub.fetch("https://nash-memory.internal/tool-runs/lease", {
@@ -565,9 +583,11 @@ export async function dispatchTool(request, { env, buildNashPlan, probeComputePl
         });
       } catch {}
     }
+    const failure = classifyDurableTaskFailure(error);
     return normalizeToolResult({
       runId, toolId: validation.toolId, status: "failed",
       error: { code: "EXECUTOR_FAILED", message: "O executor falhou. Nenhum resultado foi confirmado." },
+      failure,
       startedAt, completedAt: new Date().toISOString(),
     });
   }
