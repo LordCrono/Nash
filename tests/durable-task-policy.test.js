@@ -59,8 +59,12 @@ test("retry due checks honor ISO nextAttemptAt and legacy retryAt", () => {
   assert.equal(isDurableTaskRetryDue({ status: "blocked", retryAt: now - 1 }, now), false);
 });
 
-test("pause, resume, retry and cancel transitions preserve checkpoint state", () => {
-  const job = { id: "job-1", status: "running", checkpoint: { stage: "tool_finished" }, cursor: 1, completedResults: [{ stepId: "step-1" }] };
+test("pause and resume preserve the current retry budget and checkpoint progress", () => {
+  const job = {
+    id: "job-1", status: "running", retryCount: 2, attempts: 4,
+    checkpoint: { stage: "tool_finished" }, cursor: 1,
+    completedResults: [{ stepId: "step-1" }],
+  };
   const paused = transitionDurableTask(job, "pause", 1000);
   assert.equal(paused.job.status, "paused");
   assert.equal(paused.job.checkpoint.stage, "paused");
@@ -69,9 +73,43 @@ test("pause, resume, retry and cancel transitions preserve checkpoint state", ()
   assert.equal(resumed.job.status, "queued");
   assert.equal(resumed.job.cursor, 1);
   assert.equal(resumed.job.completedResults.length, 1);
-  const blocked = transitionDurableTask({ ...job, status: "blocked" }, "resume", 3000);
+  assert.equal(resumed.job.retryCount, 2);
+  assert.equal(resumed.job.attempts, 4);
+});
+
+test("resuming a blocked task clears the active block and starts a fresh retry budget", () => {
+  const blocked = transitionDurableTask({
+    id: "job-blocked", status: "blocked", retryCount: 3, attempts: 7,
+    blockedReason: "quota", error: "quota exhausted",
+    checkpoint: { stage: "blocked", reason: "quota" },
+  }, "resume", 3000);
   assert.equal(blocked.job.status, "queued");
-  const cancelled = transitionDurableTask(job, "cancel", 4000);
+  assert.equal(blocked.job.retryCount, 0);
+  assert.equal(blocked.job.attempts, 7);
+  assert.equal(blocked.job.blockedReason, null);
+  assert.equal(blocked.job.error, null);
+  assert.equal(blocked.job.checkpoint.previousBlockedReason, "quota");
+  assert.equal(blocked.job.checkpoint.previousRetryCount, 3);
+  assert.equal(blocked.job.checkpoint.retryBudgetReset, true);
+});
+
+test("manual retry after exhaustion resets only the retry budget, not lifetime attempts", () => {
+  const retried = transitionDurableTask({
+    id: "job-failed", status: "failed", retryCount: 3, attempts: 9,
+    blockedReason: null, error: "maximum transient retries reached",
+    checkpoint: { stage: "failed" },
+  }, "retry", 4000);
+  assert.equal(retried.job.status, "queued");
+  assert.equal(retried.job.retryCount, 0);
+  assert.equal(retried.job.attempts, 9);
+  assert.equal(retried.job.blockedReason, null);
+  assert.equal(retried.job.checkpoint.previousRetryCount, 3);
+  assert.equal(retried.job.checkpoint.retryBudgetReset, true);
+});
+
+test("cancel remains terminal and cannot be resumed", () => {
+  const job = { id: "job-1", status: "running", checkpoint: { stage: "tool_finished" } };
+  const cancelled = transitionDurableTask(job, "cancel", 5000);
   assert.equal(cancelled.job.status, "cancelled");
   assert.equal(transitionDurableTask(cancelled.job, "resume").ok, false);
 });
