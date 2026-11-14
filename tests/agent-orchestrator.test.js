@@ -213,6 +213,29 @@ test("large completed tool payloads are not treated as complete agent evidence a
   assert.equal(getAgentExecutionStatus(result.steps), "incomplete");
 });
 
+test("large failed tool payloads preserve sanitized retry classification metadata", async () => {
+  let calls = 0;
+  const failure = { kind: "transient", reason: "temporary_provider_or_network_failure" };
+  const result = await runAgentToolLoop({
+    messages: [{ role: "user", content: "Consulte o executor." }],
+    systemPrompt: "system",
+    generate: async () => {
+      calls += 1;
+      if (calls === 1) return { answer: JSON.stringify({ action: "tool", toolId: "network.fetch", input: { url: "https://api.example.com/status" } }) };
+      return { answer: JSON.stringify({ action: "final", answer: "A consulta precisa ser repetida." }) };
+    },
+    execute: async () => ({
+      status: "failed",
+      runId: "12345678-1234-1234-1234-123456789012",
+      failure,
+      output: "x".repeat(MAX_AGENT_TOOL_RESULT_CHARS + 1000),
+    }),
+  });
+  assert.equal(result.steps[0].status, "incomplete");
+  assert.equal(result.steps[0].result.truncated, true);
+  assert.deepEqual(result.steps[0].result.failure, failure);
+});
+
 
 test("agent availability accepts registry tool descriptors and fails closed for an empty list", async () => {
   for (const availableTools of [
