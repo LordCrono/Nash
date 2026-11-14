@@ -1321,3 +1321,17 @@ test("alarm fails closed on a legacy failed tool checkpoint without classificati
     reason: "execution_unverified",
   });
 });
+
+test("alarm fails closed on unknown persisted failure kinds without throwing or replaying", async () => {
+  const { job, executorCalls } = await recoverExpiredToolFailureCheckpoint({
+    kind: "toString",
+    reason: "authorization",
+  });
+  assert.equal(executorCalls, 0);
+  assert.equal(job.status, "failed");
+  assert.equal(job.retryCount, 0);
+  assert.deepEqual(job.checkpoint.failure, {
+    kind: "unverified",
+    reason: "execution_unverified",
+  });
+});
