@@ -324,6 +324,52 @@ test("Google credential configuration errors are classified as blocked configura
   assert.deepEqual(result.failure, { kind: "blocked", reason: "configuration" });
 });
 
+test("Google missing refresh credentials are classified as blocked authorization", async () => {
+  const memoryStub = {
+    async fetch() {
+      return new Response("{}", { status: 200, headers: { "content-type": "application/json" } });
+    },
+  };
+  const result = await dispatchTool(
+    { toolId: "google.gmail.search", input: { query: "from:example@example.com" } },
+    {
+      env: {
+        NASH_MEMORY: { idFromName: () => "nash-owner-memory", get: () => memoryStub },
+        GOOGLE_CLIENT_ID: "client-id",
+        GOOGLE_CLIENT_SECRET: "client-secret",
+        NASH_SESSION_SECRET: "session-secret",
+      },
+      buildNashPlan: () => ({}),
+      probeComputePlan: async () => ({}),
+    },
+  );
+  assert.equal(result.status, "failed");
+  assert.deepEqual(result.failure, { kind: "blocked", reason: "authorization" });
+});
+
+test("ComfyUI status preserves quota and transient provider classifications", async () => {
+  const originalFetch = globalThis.fetch;
+  const promptId = "12345678-1234-1234-1234-123456789012";
+  const env = { COMFYUI_BASE_URL: "https://comfy.example.com", COMFYUI_API_TOKEN: "0123456789abcdef" };
+  try {
+    globalThis.fetch = async () => new Response("quota", { status: 429 });
+    const quota = await dispatchTool(
+      { toolId: "comfyui.status", input: { promptId } },
+      { env, buildNashPlan: () => ({}), probeComputePlan: async () => ({}) },
+    );
+    assert.deepEqual(quota.failure, { kind: "blocked", reason: "quota" });
+
+    globalThis.fetch = async () => new Response("upstream", { status: 503 });
+    const transient = await dispatchTool(
+      { toolId: "comfyui.status", input: { promptId } },
+      { env, buildNashPlan: () => ({}), probeComputePlan: async () => ({}) },
+    );
+    assert.deepEqual(transient.failure, { kind: "transient", reason: "temporary_provider_or_network_failure" });
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
 
 test("code.sandbox validates source code and refuses arbitrary extra inputs", () => {
   assert.equal(validateToolRequest({ toolId: "code.sandbox", input: { code: "return 6 * 7;" } }).valid, true);
