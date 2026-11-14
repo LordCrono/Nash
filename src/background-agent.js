@@ -170,9 +170,29 @@ export async function runBackgroundAgentJob({ input, env, onStep, completedResul
   }
   const incompleteStep = steps.find(step => step?.status !== "completed" || !hasMissionEvidence(step?.result));
   if (incompleteStep) {
+    const failure = incompleteStep.result?.failure;
+    const toolId = String(incompleteStep.toolId || "desconhecida");
+    if (failure?.kind === "blocked") {
+      const reason = ["authorization", "quota", "configuration"].includes(failure.reason) ? failure.reason : "authorization";
+      throw new Error(
+        "NASH_BACKGROUND_BLOCKED_" + reason.toUpperCase() +
+        ": ferramenta " + toolId + " bloqueada; corrija a dependência antes de retomar."
+      );
+    }
+    if (failure?.kind === "transient") {
+      throw Object.assign(
+        new Error("NASH_BACKGROUND_TRANSIENT: ferramenta " + toolId + " falhou temporariamente; nova tentativa pode usar backoff."),
+        { status: 503, retryable: true }
+      );
+    }
+    if (failure?.kind === "lease_lost") {
+      throw new Error("NASH_BACKGROUND_LEASE_LOST: a execução perdeu a lease durante a ferramenta " + toolId + ".");
+    }
+    if (failure?.kind === "unverified") {
+      throw new Error("NASH_BACKGROUND_EXECUTION_UNVERIFIED: a ferramenta " + toolId + " não apresentou evidência verificável.");
+    }
     throw new Error(
-      "NASH_BACKGROUND_EXECUTION_UNVERIFIED: ferramenta " +
-      String(incompleteStep.toolId || "desconhecida") + " terminou como " +
+      "NASH_BACKGROUND_EXECUTION_UNVERIFIED: ferramenta " + toolId + " terminou como " +
       String(incompleteStep.status || "sem status") +
       "; a tarefa não pode ser marcada como concluída."
     );
