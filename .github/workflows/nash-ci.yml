@@ -9,6 +9,7 @@ on:
       - feat/durable-mission-tool-permissions-v2
       - fix/background-tool-failure-classification-v1
       - fix/durable-failure-checkpoint-recovery-v1
+      - fix/durable-background-inference-consent-v1
       - feat/nash90s-integrations-catalog
       - feat/nash-evolver-foundation
       - feat/nash-chatgpt-mcp
@@ -26,6 +27,7 @@ on:
       - "nash/evolution/**"
   pull_request:
     branches:
+      - fix/durable-failure-checkpoint-recovery-v1
       - fix/mission-checkpoint-evidence-guards
       - feat/nash-durable-task-state-machine-v1
       - feat/durable-work-ledger-v1
