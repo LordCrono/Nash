@@ -421,6 +421,10 @@ input, select, textarea { font-size: 16px; }
 .task-panel { margin-top: 14px; }
 .task-form { display: grid; gap: 8px; margin-top: 12px; }
 .task-form input, .task-form textarea { width: 100%; box-sizing: border-box; padding: 11px 12px; border: 1px solid var(--border); border-radius: 9px; background: #090910; color: var(--text); }
+.task-form .task-consent-label { display: flex; align-items: flex-start; gap: 10px; padding: 10px 11px; border: 1px solid var(--border); border-radius: 10px; background: #0b111b; color: var(--muted); font-size: 11px; line-height: 1.5; }
+.task-form .task-consent-label input { flex: 0 0 18px; width: 18px; height: 18px; min-height: 18px; margin: 1px 0 0; padding: 0; accent-color: var(--accent); }
+.task-form .task-consent-label span { flex: 1; }
+.task-consent-help { color: var(--muted); font-size: 10px; line-height: 1.5; }
 .task-list { display: grid; gap: 10px; margin-top: 10px; }
 .task-card { min-width: 0; padding: 11px; border: 1px solid var(--border); border-radius: 10px; background: #090910; }
 .task-card-heading { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
