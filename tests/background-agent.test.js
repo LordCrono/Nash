@@ -147,3 +147,28 @@ test("background agent blocks private-data tools until the mission grants explic
     globalThis.fetch = originalFetch;
   }
 });
+
+
+test("background agent does not reuse checkpoint results from tools not granted to this mission", async () => {
+  let capturedMessages = null;
+  const result = await runBackgroundAgentJob({
+    input: "Resuma o objetivo da tarefa.",
+    env: {
+      AI: {
+        async run(_model, request) {
+          capturedMessages = request.messages;
+          return { response: JSON.stringify({ action: "final", answer: "Resumo sem acessar dados privados." }) };
+        },
+      },
+    },
+    completedResults: [{
+      toolId: "google.gmail.search",
+      inputFingerprint: "sha256:" + "a".repeat(64),
+      result: { privateMessage: "conteúdo privado não autorizado" },
+      verified: true,
+    }],
+  });
+  assert.equal(result.steps.length, 0);
+  assert.equal(JSON.stringify(capturedMessages).includes("conteúdo privado não autorizado"), false);
+  assert.equal(JSON.stringify(capturedMessages).includes("CHECKPOINT DE RETOMADA"), false);
+});
