@@ -51,7 +51,7 @@ test("background agent blocks task recursion and mutating tools", async () => {
       env,
       onStep: async checkpoint => checkpoints.push(checkpoint),
     }),
-    /NASH_BACKGROUND_EXECUTION_UNVERIFIED.*blocked/
+    /NASH_BACKGROUND_BLOCKED_AUTHORIZATION.*blocked/
   );
   assert.equal(checkpoints.length, 0);
 });
@@ -112,4 +112,38 @@ test("background agent refuses to complete when an allowed tool fails", async ()
     }),
     /NASH_BACKGROUND_EXECUTION_UNVERIFIED.*failed/
   );
+});
+
+
+test("background agent blocks private-data tools until the mission grants explicit permission", async () => {
+  let calls = 0;
+  let externalCalls = 0;
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => { externalCalls += 1; throw new Error("external access must not happen"); };
+  try {
+    const env = {
+      AI: {
+        async run() {
+          calls += 1;
+          return {
+            response: calls === 1
+              ? JSON.stringify({ action: "tool", toolId: "google.gmail.search", input: { query: "buscar mensagens" } })
+              : JSON.stringify({ action: "final", answer: "Busca bloqueada." }),
+          };
+        },
+      },
+    };
+    await assert.rejects(
+      runBackgroundAgentJob({
+        input: "Pesquise meu Gmail.",
+        env,
+        onStep: async () => assert.fail("a ferramenta bloqueada não pode iniciar nem gravar checkpoint"),
+      }),
+      /NASH_BACKGROUND_BLOCKED_AUTHORIZATION/
+    );
+    assert.equal(calls, 2);
+    assert.equal(externalCalls, 0);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
 });
