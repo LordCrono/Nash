@@ -119,9 +119,28 @@ export function transitionDurableTask(job, action, now = Date.now()) {
     if (!allowed.includes(job.status)) return { ok: false, error: action === "resume"
       ? "Somente tarefas pausadas ou bloqueadas podem ser retomadas."
       : "Somente tarefas com falha ou bloqueadas podem ser repetidas manualmente." };
-    return { ok: true, job: { ...job, status: "queued", executionId: null, leaseUntil: null, retryAt: null, nextAttemptAt: null,
-      error: null, updatedAt: timestamp,
-      checkpoint: { ...(isRecord(job.checkpoint) ? job.checkpoint : {}), stage: "resume_requested", resumedAt: timestamp } } };
+    const previousRetryCount = Number.isSafeInteger(job.retryCount) && job.retryCount >= 0 ? job.retryCount : 0;
+    const resetRetryBudget = action === "retry" || job.status === "blocked";
+    return { ok: true, job: {
+      ...job,
+      status: "queued",
+      executionId: null,
+      leaseUntil: null,
+      retryAt: null,
+      nextAttemptAt: null,
+      retryCount: resetRetryBudget ? 0 : previousRetryCount,
+      blockedReason: null,
+      error: null,
+      updatedAt: timestamp,
+      checkpoint: {
+        ...(isRecord(job.checkpoint) ? job.checkpoint : {}),
+        stage: "resume_requested",
+        resumedAt: timestamp,
+        previousBlockedReason: typeof job.blockedReason === "string" ? job.blockedReason : null,
+        previousRetryCount,
+        retryBudgetReset: resetRetryBudget,
+      },
+    } };
   }
   return { ok: false, error: "Ação não permitida. Use cancel, pause, resume ou retry." };
 }
