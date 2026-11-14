@@ -581,6 +581,11 @@ document.addEventListener("DOMContentLoaded", () => {
         const time = document.createElement("small");
         time.textContent = new Date(job.updatedAt).toLocaleString("pt-BR");
         card.append(heading, time);
+        const inferenceConsent = document.createElement("small");
+        inferenceConsent.textContent = job.paidInferenceConsent === true
+          ? "Inferência paga autorizada somente nesta tarefa."
+          : "Inferência paga não autorizada.";
+        card.append(inferenceConsent);
         if (job.result) {
           const result = document.createElement("pre");
           result.className = "task-result";
@@ -768,24 +773,32 @@ document.addEventListener("DOMContentLoaded", () => {
     event.preventDefault();
     const title = byId("task-title-input").value.trim();
     const taskInput = byId("task-input").value.trim();
+    const paidInferenceConsent = Boolean(byId("task-paid-inference-consent")?.checked);
     const submit = byId("task-submit");
     const status = byId("task-status");
     if (!title || !taskInput) return;
+    if (paidInferenceConsent && !window.confirm("Esta tarefa poderá usar Workers AI, Gemini ou Groq e consumir créditos pagos. Autorizar inferência paga somente para esta tarefa?")) {
+      byId("task-paid-inference-consent").checked = false;
+      return;
+    }
     submit.disabled = true;
-    status.textContent = "Registrando tarefa de forma persistente...";
+    status.textContent = paidInferenceConsent
+      ? "Registrando tarefa com autorização de inferência paga..."
+      : "Registrando tarefa sem autorizar inferência paga...";
     try {
       const current = await loadTasks();
       if (!current) throw new Error("Não foi possível ler a versão atual da fila.");
       const response = await fetch("/api/jobs", {
         method: "POST", credentials: "same-origin",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ expectedVersion: current.version, task: { title, input: taskInput } }),
+        body: JSON.stringify({ expectedVersion: current.version, task: { title, input: taskInput, paidInferenceConsent } }),
       });
       const data = await response.json();
       if (response.status === 401) { showLogin("Sua sessão expirou. Entre novamente."); return; }
       if (!response.ok) throw new Error(data.error || "Não foi possível enviar a tarefa.");
       byId("task-title-input").value = "";
       byId("task-input").value = "";
+      byId("task-paid-inference-consent").checked = false;
       status.textContent = "Tarefa enviada. O executor do NASH foi acionado.";
       await loadTasks();
     } catch (error) {
