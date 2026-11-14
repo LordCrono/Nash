@@ -41,7 +41,7 @@ export async function runBackgroundAgentJob({ input, env, onStep, completedResul
       } catch (error) {
         primaryFailure = error;
         const message = String(error?.message || error);
-        if (!/daily free allocation|neurons.*allocation|quota.*exceeded|capacity.*exceeded|reject.*busy|429|rate.?limit|temporarily unavailable|timeout|overloaded|5\d\d/i.test(message)) throw error;
+        if (!/daily free allocation|neurons.*allocation|quota.*exceeded|capacity.*exceeded|reject.*busy|429|rate.?limit|temporarily unavailable|temporary.*(?:provider|network|upstream)|timeout|overloaded|5\d\d/i.test(message)) throw error;
       }
     } else if (!allowPaidInference && env.AI && typeof env.AI.run === "function") {
       primaryFailure = new Error("NASH_BACKGROUND_BLOCKED_PAID_INFERENCE_CONSENT: Workers AI exige autorização explícita para esta tarefa.");
