@@ -138,6 +138,7 @@ export async function runBackgroundAgentJob({ input, env, onStep, completedResul
       inputFingerprint,
       status: result.status,
       result: result.output ?? result.error ?? null,
+      failure: result.failure ?? null,
     });
     return result;
   };
