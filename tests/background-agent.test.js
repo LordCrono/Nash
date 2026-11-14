@@ -114,6 +114,62 @@ test("background agent refuses to complete when an allowed tool fails", async ()
   );
 });
 
+test("background agent classifies transient tool network failures for backoff", async () => {
+  const originalFetch = globalThis.fetch;
+  let calls = 0;
+  globalThis.fetch = async () => { throw new Error("ECONNRESET"); };
+  try {
+    const env = {
+      NASH_NETWORK_ALLOWED_HOSTS: "api.example.com",
+      AI: {
+        async run() {
+          calls += 1;
+          return {
+            response: calls === 1
+              ? JSON.stringify({ action: "tool", toolId: "network.fetch", input: { url: "https://api.example.com/status" } })
+              : JSON.stringify({ action: "final", answer: "A consulta falhou temporariamente." }),
+          };
+        },
+      },
+    };
+    await assert.rejects(
+      runBackgroundAgentJob({ input: "Consulte o status do endpoint.", env, permissions: ["network.read"] }),
+      /NASH_BACKGROUND_TRANSIENT/
+    );
+    assert.equal(calls, 2);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("background agent blocks quota failures instead of retrying them", async () => {
+  const originalFetch = globalThis.fetch;
+  let calls = 0;
+  globalThis.fetch = async () => new Response("rate limited", { status: 429 });
+  try {
+    const env = {
+      NASH_NETWORK_ALLOWED_HOSTS: "api.example.com",
+      AI: {
+        async run() {
+          calls += 1;
+          return {
+            response: calls === 1
+              ? JSON.stringify({ action: "tool", toolId: "network.fetch", input: { url: "https://api.example.com/status" } })
+              : JSON.stringify({ action: "final", answer: "A consulta foi bloqueada por quota." }),
+          };
+        },
+      },
+    };
+    await assert.rejects(
+      runBackgroundAgentJob({ input: "Consulte o status do endpoint.", env, permissions: ["network.read"] }),
+      /NASH_BACKGROUND_BLOCKED_QUOTA/
+    );
+    assert.equal(calls, 2);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
 
 test("background agent blocks private-data tools until the mission grants explicit permission", async () => {
   let calls = 0;
