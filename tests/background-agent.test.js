@@ -137,7 +137,7 @@ test("background agent classifies transient tool network failures for backoff", 
       },
     };
     await assert.rejects(
-      runBackgroundAgentJob({ input: "Consulte o status do endpoint.", env, permissions: ["network.read"] }),
+      runBackgroundAgentJob({ paidInferenceConsent: true, input: "Consulte o status do endpoint.", env, permissions: ["network.read"] }),
       /NASH_BACKGROUND_TRANSIENT/
     );
     assert.equal(calls, 2);
@@ -165,7 +165,7 @@ test("background agent blocks quota failures instead of retrying them", async ()
       },
     };
     await assert.rejects(
-      runBackgroundAgentJob({ input: "Consulte o status do endpoint.", env, permissions: ["network.read"] }),
+      runBackgroundAgentJob({ paidInferenceConsent: true, input: "Consulte o status do endpoint.", env, permissions: ["network.read"] }),
       /NASH_BACKGROUND_BLOCKED_QUOTA/
     );
     assert.equal(calls, 2);
