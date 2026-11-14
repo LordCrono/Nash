@@ -19,15 +19,16 @@ const BACKGROUND_SYSTEM_PROMPT = [
   "Não afirme que executou algo sem receber status completed e evidência.",
 ].join("\n");
 
-export async function runBackgroundAgentJob({ input, env, onStep, completedResults = [], workLedgerRecords = [], revision = null, cursor = 0, permissions = [] }) {
+export async function runBackgroundAgentJob({ input, env, onStep, completedResults = [], workLedgerRecords = [], revision = null, cursor = 0, permissions = [], paidInferenceConsent = false }) {
   if (typeof input !== "string" || !input.trim() || input.length > 4000) {
     throw new Error("A tarefa em segundo plano precisa de texto válido com até 4.000 caracteres.");
   }
   const allowedTools = getBackgroundToolAllowlist(permissions);
   const generate = async ({ messages, systemPrompt }) => {
     const prompt = BACKGROUND_SYSTEM_PROMPT + "\n\n" + systemPrompt;
+    const allowPaidInference = paidInferenceConsent === true;
     let primaryFailure = null;
-    if (env.AI && typeof env.AI.run === "function") {
+    if (allowPaidInference && env.AI && typeof env.AI.run === "function") {
       try {
         const response = await env.AI.run("@cf/meta/llama-3.2-3b-instruct", {
           messages: [{ role: "system", content: prompt }, ...messages],
@@ -42,13 +43,15 @@ export async function runBackgroundAgentJob({ input, env, onStep, completedResul
         const message = String(error?.message || error);
         if (!/daily free allocation|neurons.*allocation|quota.*exceeded|capacity.*exceeded|reject.*busy|429|rate.?limit|temporarily unavailable|timeout|overloaded|5\d\d/i.test(message)) throw error;
       }
+    } else if (!allowPaidInference && env.AI && typeof env.AI.run === "function") {
+      primaryFailure = new Error("NASH_BACKGROUND_BLOCKED_PAID_INFERENCE_CONSENT: Workers AI exige autorização explícita para esta tarefa.");
     } else {
       primaryFailure = new Error("Workers AI binding unavailable");
     }
     const fallbacks = [
       { name: "openrouter", enabled: true },
-      { name: "gemini", enabled: env.NASH_ALLOW_GEMINI_FALLBACK === "true" },
-      { name: "groq", enabled: env.NASH_ALLOW_GROQ_FALLBACK === "true" },
+      { name: "gemini", enabled: allowPaidInference && env.NASH_ALLOW_GEMINI_FALLBACK === "true" },
+      { name: "groq", enabled: allowPaidInference && env.NASH_ALLOW_GROQ_FALLBACK === "true" },
     ];
     const failures = [];
     for (const provider of fallbacks) {
@@ -77,6 +80,9 @@ export async function runBackgroundAgentJob({ input, env, onStep, completedResul
       /unauthori[sz]ed|forbidden|invalid (?:api )?key/i.test(primaryMessage);
     const primaryTransient = [408, 425, 500, 502, 503, 504].includes(primaryStatus) ||
       /reject.*busy|temporarily unavailable|timeout|overloaded|5\d\d|ECONNRESET|fetch failed/i.test(primaryMessage);
+    if (!allowPaidInference && !configuredFailures.length) {
+      throw new Error("NASH_BACKGROUND_BLOCKED_PAID_INFERENCE_CONSENT: nenhum provedor gratuito autorizado está configurado; Workers AI, Gemini e Groq exigem autorização explícita para esta tarefa.");
+    }
     if (primaryQuota || configuredFailures.some(item => item.status === 429 || item.status === 402)) {
       throw new Error("NASH_BACKGROUND_BLOCKED_QUOTA: nenhum motor autorizado possui cota disponível.");
     }
