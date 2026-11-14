@@ -474,6 +474,8 @@ test("alarm retries a transient network tool failure through the real background
   assert.equal(modelCalls, 2);
   assert.equal(job.status, "retrying");
   assert.equal(job.retryCount, 1);
+  assert.deepEqual(job.steps[0].failure, { kind: "transient", reason: "temporary_provider_or_network_failure" });
+  assert.deepEqual(job.checkpoint.failure, { kind: "transient", reason: "temporary_provider_or_network_failure" });
   assert.match(job.error, /NASH_BACKGROUND_TRANSIENT/);
   assert.ok(Date.parse(job.nextAttemptAt) > Date.now());
   assert.equal(nextAlarm, job.retryAt);
@@ -1205,4 +1207,117 @@ test("backup restore rejects unknown background mission permissions without muta
   assert.match((await rejected.json()).error, /estrutura inválida/i);
   const current = await storage.get("nash:durable-jobs:v1");
   assert.deepEqual(current.jobs[0].permissions, ["network.read"]);
+});
+
+
+async function recoverExpiredToolFailureCheckpoint(failure = null) {
+  const storage = durableStorageHarness();
+  storage.setAlarm = async () => {};
+  storage.deleteAlarm = async () => {};
+  const now = Date.now();
+  const id = "abababab-abab-4bab-8bab-abababababab";
+  const fingerprint = "sha256:" + "a".repeat(64);
+  const step = {
+    stepId: "step-1",
+    toolId: "network.fetch",
+    inputFingerprint: fingerprint,
+    status: "failed",
+    resultHash: null,
+    ...(failure ? { failure } : {}),
+  };
+  const checkpoint = {
+    stage: "tool_finished",
+    missionId: id,
+    stepId: "step-1",
+    cursor: 0,
+    inputFingerprint: fingerprint,
+    toolId: "network.fetch",
+    status: "failed",
+    result: { code: "EXECUTOR_FAILED", message: "O executor falhou." },
+    truncated: false,
+    ...(failure ? { failure } : {}),
+  };
+  await storage.put("nash:durable-jobs:v1", {
+    version: 1,
+    updatedAt: new Date(now).toISOString(),
+    jobs: [{
+      id,
+      missionId: id,
+      title: "Recover persisted executor failure",
+      input: "Retome somente depois de classificar a falha já persistida.",
+      permissions: ["network.read"],
+      status: "running",
+      attempts: 0,
+      retryCount: 0,
+      steps: [step],
+      cursor: 0,
+      completedResults: [],
+      checkpoint,
+      executionId: "expired-execution",
+      leaseUntil: now - 1,
+      retryAt: null,
+      nextAttemptAt: null,
+      revision: "revision-a",
+      createdAt: new Date(now).toISOString(),
+      updatedAt: new Date(now).toISOString(),
+    }],
+  });
+  let executorCalls = 0;
+  const instance = new NashMemory({ storage }, {}, {
+    runBackgroundAgentJob: async () => {
+      executorCalls += 1;
+      throw new Error("A execução não pode repetir uma ferramenta já registrada como falha.");
+    },
+  });
+  await instance.alarm();
+  return {
+    job: (await storage.get("nash:durable-jobs:v1")).jobs[0],
+    executorCalls,
+  };
+}
+
+test("alarm recovers a persisted blocked tool failure without replaying the executor", async () => {
+  const { job, executorCalls } = await recoverExpiredToolFailureCheckpoint({
+    kind: "blocked",
+    reason: "quota",
+  });
+  assert.equal(executorCalls, 0);
+  assert.equal(job.status, "blocked");
+  assert.equal(job.blockedReason, "quota");
+  assert.equal(job.retryCount, 0);
+  assert.equal(job.attempts, 1);
+  assert.deepEqual(job.steps[0].failure, { kind: "blocked", reason: "quota" });
+  assert.deepEqual(job.checkpoint.failure, { kind: "blocked", reason: "quota" });
+});
+
+test("alarm applies backoff to a persisted transient tool failure without replaying the executor", async () => {
+  const { job, executorCalls } = await recoverExpiredToolFailureCheckpoint({
+    kind: "transient",
+    reason: "temporary_provider_or_network_failure",
+  });
+  assert.equal(executorCalls, 0);
+  assert.equal(job.status, "retrying");
+  assert.equal(job.retryCount, 1);
+  assert.equal(job.attempts, 1);
+  assert.ok(Date.parse(job.nextAttemptAt) > Date.now());
+  assert.deepEqual(job.steps[0].failure, {
+    kind: "transient",
+    reason: "temporary_provider_or_network_failure",
+  });
+  assert.deepEqual(job.checkpoint.failure, {
+    kind: "transient",
+    reason: "temporary_provider_or_network_failure",
+  });
+});
+
+test("alarm fails closed on a legacy failed tool checkpoint without classification metadata", async () => {
+  const { job, executorCalls } = await recoverExpiredToolFailureCheckpoint(null);
+  assert.equal(executorCalls, 0);
+  assert.equal(job.status, "failed");
+  assert.equal(job.retryCount, 0);
+  assert.match(job.error, /checkpoint de falha sem classificação íntegra/i);
+  assert.deepEqual(job.checkpoint.failure, {
+    kind: "unverified",
+    reason: "execution_unverified",
+  });
 });
