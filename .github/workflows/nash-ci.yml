@@ -7,6 +7,7 @@ on:
       - feat/nash-durable-task-state-machine-v1
       - feat/durable-work-ledger-v1
       - feat/durable-mission-tool-permissions-v2
+      - fix/background-tool-failure-classification-v1
       - feat/nash90s-integrations-catalog
       - feat/nash-evolver-foundation
       - feat/nash-chatgpt-mcp
