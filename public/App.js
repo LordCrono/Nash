@@ -791,7 +791,10 @@ document.addEventListener("DOMContentLoaded", () => {
       const response = await fetch("/api/jobs", {
         method: "POST", credentials: "same-origin",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ expectedVersion: current.version, task: { title, input: taskInput, paidInferenceConsent } }),
+        body: JSON.stringify({ expectedVersion: current.version, task: {
+          title, input: taskInput, paidInferenceConsent,
+          ...(paidInferenceConsent ? { idempotencyKey: "paid-consent-" + crypto.randomUUID() } : {}),
+        } }),
       });
       const data = await response.json();
       if (response.status === 401) { showLogin("Sua sessão expirou. Entre novamente."); return; }
