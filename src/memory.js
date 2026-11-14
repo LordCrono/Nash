@@ -160,7 +160,10 @@ const DURABLE_FAILURE_REASONS = Object.freeze({
 
 function normalizeDurableFailure(value) {
   if (!isPlainRecord(value) || typeof value.kind !== "string" || typeof value.reason !== "string") return null;
-  return DURABLE_FAILURE_REASONS[value.kind]?.has(value.reason)
+  const allowedReasons = Object.prototype.hasOwnProperty.call(DURABLE_FAILURE_REASONS, value.kind)
+    ? DURABLE_FAILURE_REASONS[value.kind]
+    : null;
+  return allowedReasons?.has(value.reason)
     ? { kind: value.kind, reason: value.reason }
     : null;
 }
