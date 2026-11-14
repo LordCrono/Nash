@@ -12,7 +12,7 @@
   <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png">
   <meta name="description" content="NASH — inteligência pessoal, criatividade e tecnologia em evolução.">
   <title>NASH — Sua inteligência, sua evolução</title>
-  <link rel="stylesheet" href="./style.css?v=nash-compact-chat-2">
+  <link rel="stylesheet" href="./style.css?v=nash-task-consent-1">
 </head>
 <body>
   <main class="app">
@@ -233,12 +233,17 @@
             </div>
             <button id="task-refresh" class="evolver-button study-refresh" type="button">Atualizar</button>
           </div>
-          <p class="evolver-description">Envie uma tarefa para a fila persistente. O executor desta versão usa Cloudflare Workers AI. O NASH registra o resultado no servidor; a execução pode continuar mesmo se você fechar esta tela.</p>
+          <p class="evolver-description">Envie uma tarefa para a fila persistente. Sem autorização, o NASH usa somente o OpenRouter/free; Workers AI, Gemini e Groq só podem ser usados quando você autorizar explicitamente esta tarefa e o provedor estiver habilitado.</p>
           <form id="task-form" class="task-form">
             <label class="provider-label" for="task-title-input">Nome da tarefa</label>
             <input id="task-title-input" type="text" maxlength="120" placeholder="Ex.: Criar um roteiro de vídeo" required>
             <label class="provider-label" for="task-input">O que o NASH deve fazer?</label>
             <textarea id="task-input" rows="3" maxlength="2000" placeholder="Descreva o resultado desejado..." required></textarea>
+            <label class="task-consent-label" for="task-paid-inference-consent">
+              <input id="task-paid-inference-consent" type="checkbox">
+              <span>Autorizar inferência paga somente para esta tarefa (Workers AI, Gemini ou Groq; pode consumir créditos).</span>
+            </label>
+            <small class="task-consent-help">Desmarcado: somente OpenRouter/free. Se a rota gratuita não estiver configurada ou disponível, a tarefa será bloqueada sem consumir cota paga.</small>
             <button id="task-submit" class="evolver-button" type="submit">Enviar para execução</button>
           </form>
           <p id="task-status" class="evolver-description" role="status" aria-live="polite">Carregando tarefas...</p>
@@ -404,6 +409,6 @@
     <footer>NASH · SIMPLES DE USAR, PRONTO PARA AJUDAR</footer>
   </main>
   <script src="./neon-auth.js?v=nash-neon-auth-1" defer></script>
-  <script src="./App.js?v=nash-neon-auth-1" defer></script>
+  <script src="./App.js?v=nash-task-consent-1" defer></script>
 </body>
 </html>
