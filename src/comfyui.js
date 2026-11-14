@@ -54,14 +54,15 @@ async function comfyRequest(env, path, options = {}) {
       signal: AbortSignal.timeout(timeoutMs),
     });
     if (response.status >= 300 && response.status < 400) {
-      return { error: "ComfyUI tentou redirecionar a solicitação; redirecionamentos foram bloqueados.", status: 502 };
+      return { error: "ComfyUI tentou redirecionar a solicitação; redirecionamentos foram bloqueados.", status: 0, retryable: false };
     }
     if (!response.ok) {
-      return { error: "ComfyUI recusou a solicitação ou está indisponível.", status: response.status === 429 ? 429 : 502 };
+      return { error: "ComfyUI recusou a solicitação ou está indisponível.", status: response.status, retryable: response.status >= 500 };
     }
     return { response };
   } catch (error) {
-    return { error: "Não foi possível alcançar o endpoint ComfyUI configurado.", status: 502 };
+    const timedOut = error?.name === "TimeoutError" || error?.name === "AbortError";
+    return { error: "Não foi possível alcançar o endpoint ComfyUI configurado.", status: timedOut ? 504 : 502, retryable: true };
   }
 }
 
