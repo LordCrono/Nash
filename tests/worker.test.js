@@ -1481,7 +1481,7 @@ test("durable task runner executes an allowed tool and persists the completed re
   const createdResponse = await worker.fetch(req("/api/jobs", {
     method: "POST",
     headers: { origin: "https://nash.example", cookie, "content-type": "application/json" },
-    body: JSON.stringify({ expectedVersion: 0, task: { title: "Criar roteiro", input: "Preparar um roteiro de vídeo curto." } }),
+    body: JSON.stringify({ expectedVersion: 0, task: { title: "Criar roteiro", input: "Preparar um roteiro de vídeo curto.", paidInferenceConsent: true } }),
   }), taskEnv);
   assert.equal(createdResponse.status, 200);
   const created = await createdResponse.json();
@@ -1509,14 +1509,15 @@ test("durable task runner exposes quota exhaustion without wasting retries", asy
   const created = await worker.fetch(req("/api/jobs", {
     method: "POST",
     headers: { origin: "https://nash.example", cookie, "content-type": "application/json" },
-    body: JSON.stringify({ expectedVersion: 0, task: { title: "Quota diagnostic", input: "Run quota diagnostic." } }),
+    body: JSON.stringify({ expectedVersion: 0, task: { title: "Quota diagnostic", input: "Run quota diagnostic.", paidInferenceConsent: true } }),
   }), taskEnv);
   assert.equal(created.status, 200);
 
   await binding.alarm();
   const response = await worker.fetch(req("/api/jobs", { headers: { cookie } }), taskEnv);
   const record = await response.json();
-  assert.equal(record.jobs[0].status, "failed");
+  assert.equal(record.jobs[0].status, "blocked");
+  assert.equal(record.jobs[0].blockedReason, "quota");
   assert.equal(record.jobs[0].attempts, 1);
   assert.match(record.jobs[0].error, /cota.*ausência de motor alternativo/i);
   assert.match(record.jobs[0].error, /Daily free allocation exhausted/i);
@@ -1568,7 +1569,7 @@ test("durable task runner fences an expired worker after a newer lease takes own
   const created = await worker.fetch(req("/api/jobs", {
     method: "POST",
     headers: { origin: "https://nash.example", cookie, "content-type": "application/json" },
-    body: JSON.stringify({ expectedVersion: 0, task: { title: "Lease fencing", input: "Produza um resultado curto." } }),
+    body: JSON.stringify({ expectedVersion: 0, task: { title: "Lease fencing", input: "Produza um resultado curto.", paidInferenceConsent: true } }),
   }), taskEnv);
   assert.equal(created.status, 200);
 
@@ -1653,7 +1654,7 @@ test("durable task runner records a retry and completes on the next attempt", as
   const created = await worker.fetch(req("/api/jobs", {
     method: "POST",
     headers: { origin: "https://nash.example", cookie, "content-type": "application/json" },
-    body: JSON.stringify({ expectedVersion: 0, task: { title: "Tarefa resiliente", input: "Produzir um resumo." } }),
+    body: JSON.stringify({ expectedVersion: 0, task: { title: "Tarefa resiliente", input: "Produzir um resumo.", paidInferenceConsent: true } }),
   }), taskEnv);
   assert.equal(created.status, 200);
 
@@ -2476,9 +2477,11 @@ test("chat uses opt-in Groq failover after Workers AI quota exhaustion when Open
 
 
 
-test("durable task runner falls back to the free OpenRouter route after Workers AI daily quota exhaustion", async () => {
+test("durable task runner uses OpenRouter/free without calling Workers AI when paid consent is absent", async () => {
+  let aiCalls = 0;
   const ai = { async run() {
-    throw new Error("4006: you have used up your daily free allocation of 10,000 neurons");
+    aiCalls += 1;
+    throw new Error("paid inference must not be called without per-task consent");
   } };
   const binding = memoryBinding("", { AI: ai, OPENROUTER_API_KEY: "test-openrouter-key" });
   const taskEnv = { ...env, AI: ai, OPENROUTER_API_KEY: "test-openrouter-key", NASH_MEMORY: binding };
@@ -2506,6 +2509,7 @@ test("durable task runner falls back to the free OpenRouter route after Workers 
     assert.equal(call.url, "https://openrouter.ai/api/v1/chat/completions");
     assert.equal(call.body.model, "openrouter/free");
     assert.equal(call.headers.authorization, "Bearer test-openrouter-key");
+    assert.equal(aiCalls, 0);
   } finally {
     globalThis.fetch = originalFetch;
   }
@@ -2828,6 +2832,7 @@ test("recurring schedules enqueue durable jobs, advance their interval and can b
       schedule: {
         title: "Resumo diário",
         input: "Produzir um resumo do dia.",
+        paidInferenceConsent: true,
         intervalMs: 15 * 60 * 1000,
         startAt: new Date(Date.now() - 5000).toISOString(),
       },
@@ -3012,7 +3017,7 @@ test("durable executor rejects busy Workers AI requests and records a quota bloc
   const binding = memoryBinding("", {
     AI: { async run(model, input, options) {
       receivedOptions = options;
-      assert.equal(model, "@cf/google/gemma-4-26b-a4b-it");
+      assert.equal(model, "@cf/meta/llama-3.2-3b-instruct");
       assert.equal(input.messages[1].role, "user");
       throw new Error("Capacity temporarily exceeded");
     } },
@@ -3021,14 +3026,15 @@ test("durable executor rejects busy Workers AI requests and records a quota bloc
   const created = await stub.fetch("https://nash-memory.internal/jobs", {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ expectedVersion: 0, task: { title: "Teste de capacidade", input: "Retorne um texto curto." } }),
+    body: JSON.stringify({ expectedVersion: 0, task: { title: "Teste de capacidade", input: "Retorne um texto curto.", paidInferenceConsent: true } }),
   });
   assert.equal(created.status, 200);
   await binding.alarm();
   assert.deepEqual(receivedOptions, { rejectIfBusy: true });
 
   const queue = await (await stub.fetch("https://nash-memory.internal/jobs")).json();
-  assert.equal(queue.jobs[0].status, "failed");
+  assert.equal(queue.jobs[0].status, "blocked");
+  assert.equal(queue.jobs[0].blockedReason, "quota");
   assert.match(queue.jobs[0].error, /Bloqueado por cota do provedor/);
   assert.equal(queue.jobs[0].attempts, 1);
   const notifications = await (await stub.fetch("https://nash-memory.internal/notifications")).json();
@@ -3206,7 +3212,7 @@ test("durable queue never marks a task completed after the agent attempted a blo
   const created = await stub.fetch("https://nash-memory.internal/jobs", {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ expectedVersion: 0, task: { title: "Bloqueio de política", input: "Crie uma tarefa recursiva." } }),
+    body: JSON.stringify({ expectedVersion: 0, task: { title: "Bloqueio de política", input: "Crie uma tarefa recursiva.", paidInferenceConsent: true } }),
   });
   assert.equal(created.status, 200);
 
@@ -3223,7 +3229,7 @@ test("durable task runner safely resumes an expired job interrupted after tool_s
   let modelCalls = 0;
   const ai = { async run(model, input) {
     modelCalls += 1;
-    assert.equal(model, "@cf/google/gemma-4-26b-a4b-it");
+    assert.equal(model, "@cf/meta/llama-3.2-3b-instruct");
     if (modelCalls === 1) {
       return { response: JSON.stringify({
         action: "tool",
@@ -3242,6 +3248,7 @@ test("durable task runner safely resumes an expired job interrupted after tool_s
   } };
   const interruptedJob = {
     id: "interrupted-after-tool-start",
+    paidInferenceConsent: true,
     title: "Retomar etapa interrompida",
     input: "Planejar um roteiro curto.",
     status: "running",
