@@ -45,3 +45,37 @@ O Colab gratuito não deve ser tratado como host permanente/API pública para o 
 - O campo de prompt de vídeo aceita ditado em português (pt-BR), com revisão antes da confirmação do workflow.
 - O modo de imagem mantém seu próprio ditado e fluxo de geração.
 - A interface não afirma que o Colab gratuito é um servidor remoto permanente. A geração integrada depende de um ComfyUI acessível por gateway autenticado; o notebook documenta o modo interativo.
+
+## Runtime gratuito investigado: Hugging Face Spaces ZeroGPU
+
+### Decisão técnica
+O caminho gratuito mais promissor para um endpoint remoto é converter o workflow ComfyUI em Python e executá-lo dentro de uma função Gradio protegida por `@spaces.GPU`, hospedada em um Space ZeroGPU. O NASH chamará o endpoint Gradio pela API HTTPS documentada pelo Hugging Face.
+
+Isso **não** hospeda a interface web tradicional do ComfyUI nem mantém um servidor ComfyUI persistente. O backend executa o grafo exportado do ComfyUI em uma chamada sob demanda. É uma adaptação do workflow ComfyUI para o modelo serverless do ZeroGPU.
+
+### Limites confirmados na documentação do provedor
+- ZeroGPU aceita Spaces com SDK Gradio; não é um host genérico para manter o servidor web do ComfyUI ligado.
+- Contas pessoais gratuitas elegíveis (e-mail verificado e conta com mais de 30 dias, em boa situação) podem hospedar até dois Spaces ZeroGPU.
+- Cota indicada para conta gratuita: 5 minutos de GPU por dia; chamadas sem autenticação têm cota menor. A fila é compartilhada e pode variar.
+- O endpoint Gradio pode ser chamado por HTTPS; o token Hugging Face deve ficar em secret no Worker, nunca no navegador ou no Git.
+- Modelos e dependências precisam ser compatíveis com ZeroGPU; o tempo de carregamento e o cold start também precisam ser medidos.
+
+### Plano de implementação
+1. Criar um Space Gradio ZeroGPU com uma função de geração que executa um workflow ComfyUI exportado para Python.
+2. Começar com um workflow mínimo de texto para imagem, modelo aberto e sem nós pagos/gated; limitar resolução e passos para caber na cota.
+3. Proteger o endpoint com um segredo próprio validado no Space e chamar a API Gradio pelo Worker NASH.
+4. Adaptar o Worker para submeter a geração, acompanhar a fila/evento e devolver a imagem ao Estúdio.
+5. Testar cota, concorrência, timeout, cold start, falhas e salvamento na Biblioteca.
+6. Manter o endpoint ComfyUI HTTPS tradicional como modo alternativo para quem tiver runtime próprio.
+
+### Bloqueios e garantias
+- A conta Hugging Face e a criação/autorização do Space precisam ser feitas pelo proprietário; não há token Hugging Face disponível no repositório.
+- Não foi criado Space nem gerada imagem nesta etapa.
+- ZeroGPU é gratuito dentro da cota publicada, não ilimitado nem garantido; ao esgotar a cota, o NASH deve parar e informar, nunca migrar silenciosamente para executor pago.
+- Não usar chave Higgsfield nem exigir conta paga para o caminho gratuito.
+- Não armazenar tokens em arquivos versionados, notebook ou frontend.
+
+### Referências oficiais
+- ZeroGPU e cotas: https://huggingface.co/docs/hub/spaces-zerogpu
+- Spaces como API: https://huggingface.co/docs/hub/spaces-api-endpoints
+- Tutorial oficial de workflow ComfyUI exportado para Gradio/ZeroGPU: https://huggingface.co/blog/run-comfyui-workflows-on-spaces
