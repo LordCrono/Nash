@@ -56,7 +56,7 @@
           <p>Se a senha precisar ser redefinida, atualize o segredo <code>NASH_LOGIN_PASSWORD</code> no ambiente correto do Worker no Cloudflare.</p>
           <ol>
             <li>Abra <a href="https://dash.cloudflare.com/" target="_blank" rel="noopener noreferrer">Cloudflare Dashboard</a> e entre em Workers & Pages.</li>
-            <li>Selecione o Worker e o ambiente exatos que servem esta URL (ambiente Preview ou produção).</li>
+            <li>Selecione o Worker e o ambiente exatos que servem esta URL e o ambiente (Preview ou produção).</li>
             <li>Abra Settings → Variables and Secrets e atualize <code>NASH_LOGIN_PASSWORD</code> com uma senha forte de pelo menos 12 caracteres.</li>
             <li>Confirme que <code>NASH_SESSION_SECRET</code> e o binding <code>LOGIN_RATE_LIMITER</code> também estão configurados para o login por senha.</li>
           </ol>
