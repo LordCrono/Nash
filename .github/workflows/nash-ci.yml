@@ -3,6 +3,7 @@ name: NASH CI
 on:
   push:
     branches:
+      - feat/nash-video-studio-colab-voice-v1
       - fix/mission-checkpoint-evidence-guards
       - feat/nash-durable-task-state-machine-v1
       - feat/durable-work-ledger-v1
@@ -27,6 +28,7 @@ on:
       - "nash/evolution/**"
   pull_request:
     branches:
+      -       - feat/durable-background-inference-consent-v1
       - fix/durable-failure-checkpoint-recovery-v1
       - fix/mission-checkpoint-evidence-guards
       - feat/nash-durable-task-state-machine-v1
