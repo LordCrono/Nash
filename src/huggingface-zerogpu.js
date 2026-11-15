@@ -98,3 +98,26 @@ export async function getHuggingFaceZeroGpuJob(env, eventId) {
     return { error: "Falha ao consultar o evento ZeroGPU.", status: 502, reason: "provider_unavailable" };
   }
 }
+
+export async function getHuggingFaceZeroGpuOutput(env, filePath) {
+  if (!configured(env)) return { error: "Hugging Face ZeroGPU não está configurado.", status: 503 };
+  if (typeof filePath !== "string" || filePath.length > 500 || !filePath ||
+      filePath.startsWith("/") || filePath.includes("\\\\") ||
+      !filePath.split("/").every(part => /^[A-Za-z0-9._-]{1,120}$/.test(part) && part !== "." && part !== "..")) {
+    return { error: "Caminho de arquivo Gradio inválido.", status: 400 };
+  }
+  try {
+    const response = await fetch(endpoint(env, "gradio_api/file=" + filePath.split("/").map(encodeURIComponent).join("/")), {
+      method: "GET", redirect: "manual", headers: headers(env), signal: AbortSignal.timeout(20000),
+    });
+    if (response.status >= 300 && response.status < 400) return { error: "Redirecionamento do Space bloqueado.", status: 502 };
+    if (!response.ok) return { error: "O Space não conseguiu recuperar a imagem.", status: 502 };
+    const mimeType = (response.headers.get("content-type") || "").split(";")[0].trim().toLowerCase();
+    if (!["image/png", "image/jpeg", "image/webp"].includes(mimeType)) return { error: "O Space retornou um formato de imagem não permitido.", status: 502 };
+    const buffer = await response.arrayBuffer();
+    if (!buffer.byteLength || buffer.byteLength > 12000000) return { error: "Imagem vazia ou acima do limite de 12 MB.", status: 502 };
+    return { buffer, mimeType };
+  } catch {
+    return { error: "Falha ao recuperar a imagem do Space ZeroGPU.", status: 502 };
+  }
+}
