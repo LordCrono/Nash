@@ -7,6 +7,7 @@ on:
   pull_request:
     branches:
       - feat/durable-work-ledger-v1
+      - fix/durable-background-inference-consent-v1
 
 permissions:
   contents: read
