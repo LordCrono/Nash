@@ -376,12 +376,12 @@
             </div>
             <span class="evolver-status">FLUX.1 SCHNELL</span>
           </div>
-          <p class="evolver-description">Escreva o que você quer ver ou escolha uma ideia abaixo. O NASH cria a imagem e você pode salvar no seu aparelho. O modo padrão usa ComfyUI. FLUX/Cloudflare pode consumir cota e só deve ser escolhido quando você aceitar esse consumo.</p>
+          <p class="evolver-description">Escreva o que você quer ver ou escolha uma ideia abaixo. O NASH cria a imagem e você pode salvar no seu aparelho. O modo ComfyUI exige um servidor conectado. Sem servidor, use FLUX/Cloudflare: não precisa de conta nova e usa a cota diária incluída, que é limitada; acima dela pode haver cobrança conforme o plano.</p>
           <form id="image-form" class="task-form">
             <label class="provider-label" for="image-engine">Motor de geração</label>
             <select id="image-engine" aria-label="Motor de geração">
-              <option value="comfyui" selected>ComfyUI · geração local/servidor conectado</option>
-              <option value="flux">FLUX.1 schnell · Cloudflare (pode consumir cota)</option>
+              <option value="comfyui" selected>ComfyUI · servidor HTTPS conectado</option>
+              <option value="flux">FLUX.1 schnell · Cloudflare (cota grátis limitada; atenção ao plano)</option>
             </select>
             <label class="provider-label" for="image-prompt">O que você gostaria de ver?</label>
             <textarea id="image-prompt" rows="4" maxlength="2048" placeholder="Ex.: capa de álbum trap gótico, skatista em rua molhada à noite, estética cinematográfica..." required></textarea>
