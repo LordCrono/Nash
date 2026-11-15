@@ -196,17 +196,21 @@ export async function getComfyOutput(env, file) {
 }
 
 
-export function buildComfyTxt2ImgWorkflow(prompt, checkpoint) {
+export function buildComfyTxt2ImgWorkflow(prompt, checkpoint, profile = "standard") {
   if (typeof prompt !== "string" || !prompt.trim() || prompt.length > 2048 ||
-      typeof checkpoint !== "string" || !checkpoint.trim() || checkpoint.length > 200) return null;
+      typeof checkpoint !== "string" || !checkpoint.trim() || checkpoint.length > 200 ||
+      !["standard", "sd15-lcm"].includes(profile)) return null;
+  const settings = profile === "sd15-lcm"
+    ? { width: 512, height: 512, steps: 4, cfg: 1.5, sampler: "lcm", scheduler: "normal" }
+    : { width: 1024, height: 1024, steps: 20, cfg: 7, sampler: "euler", scheduler: "normal" };
   return {
     "1": { class_type: "CheckpointLoaderSimple", inputs: { ckpt_name: checkpoint.trim() } },
     "2": { class_type: "CLIPTextEncode", inputs: { text: prompt.trim(), clip: ["1", 1] } },
     "3": { class_type: "CLIPTextEncode", inputs: { text: "low quality, blurry, malformed, watermark", clip: ["1", 1] } },
-    "4": { class_type: "EmptyLatentImage", inputs: { width: 1024, height: 1024, batch_size: 1 } },
+    "4": { class_type: "EmptyLatentImage", inputs: { width: settings.width, height: settings.height, batch_size: 1 } },
     "5": { class_type: "KSampler", inputs: {
-      seed: Date.now() % 4294967295, steps: 20, cfg: 7, sampler_name: "euler",
-      scheduler: "normal", denoise: 1, model: ["1", 0], positive: ["2", 0],
+      seed: Date.now() % 4294967295, steps: settings.steps, cfg: settings.cfg, sampler_name: settings.sampler,
+      scheduler: settings.scheduler, denoise: 1, model: ["1", 0], positive: ["2", 0],
       negative: ["3", 0], latent_image: ["4", 0]
     } },
     "6": { class_type: "VAEDecode", inputs: { samples: ["5", 0], vae: ["1", 2] } },
