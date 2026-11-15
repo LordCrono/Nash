@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { normalizeHuggingFaceSpace, submitHuggingFaceZeroGpu, getHuggingFaceZeroGpuJob } from "../src/huggingface-zerogpu.js";
+import { normalizeHuggingFaceSpace, submitHuggingFaceZeroGpu, getHuggingFaceZeroGpuJob, getHuggingFaceZeroGpuOutput } from "../src/huggingface-zerogpu.js";
 
 test("aceita somente URL HTTPS de Space hf.space", () => {
   assert.equal(normalizeHuggingFaceSpace("https://smoky-nash.hf.space/"), "https://smoky-nash.hf.space");
@@ -38,4 +38,38 @@ test("consulta evento Gradio e não aceita IDs arbitrários", async t => {
   const result = await getHuggingFaceZeroGpuJob({ HF_ZERO_GPU_SPACE_URL: "https://smoky-nash.hf.space" }, "event_12345678");
   assert.equal(result.state, "completed");
   assert.equal(result.image.path, "tmp/out.png");
+});
+
+test("retorna pending quando o stream SSE excede o timeout sem perder o job", async t => {
+  const original = globalThis.fetch;
+  t.after(() => { globalThis.fetch = original; });
+  globalThis.fetch = async () => { const error = new Error("timed out"); error.name = "TimeoutError"; throw error; };
+  const result = await getHuggingFaceZeroGpuJob({ HF_ZERO_GPU_SPACE_URL: "https://smoky-nash.hf.space" }, "event_12345678");
+  assert.equal(result.state, "pending");
+  assert.equal(result.eventId, "event_12345678");
+});
+
+test("bloqueia caminho de arquivo inseguro e valida MIME no proxy de saída", async t => {
+  const original = globalThis.fetch;
+  t.after(() => { globalThis.fetch = original; });
+  const env = { HF_ZERO_GPU_SPACE_URL: "https://smoky-nash.hf.space" };
+  assert.equal((await getHuggingFaceZeroGpuOutput(env, "../secret")).status, 400);
+  globalThis.fetch = async () => new Response("not an image", { headers: { "content-type": "text/plain" } });
+  assert.equal((await getHuggingFaceZeroGpuOutput(env, "tmp/output.png")).status, 502);
+  globalThis.fetch = async () => new Response(new Uint8Array([1,2,3]), { headers: { "content-type": "image/png" } });
+  const result = await getHuggingFaceZeroGpuOutput(env, "tmp/output.png");
+  assert.equal(result.mimeType, "image/png");
+  assert.equal(result.buffer.byteLength, 3);
+});
+
+test("classifica fila cheia como bloqueio por cota", async t => {
+  const original = globalThis.fetch;
+  t.after(() => { globalThis.fetch = original; });
+  globalThis.fetch = async () => new Response(
+    'event: error\\ndata: {"msg":"queue_full"}\\n\\n',
+    { headers: { "content-type": "text/event-stream" } }
+  );
+  const result = await getHuggingFaceZeroGpuJob({ HF_ZERO_GPU_SPACE_URL: "https://smoky-nash.hf.space" }, "event_12345678");
+  assert.equal(result.state, "blocked");
+  assert.equal(result.reason, "quota_exhausted");
 });
