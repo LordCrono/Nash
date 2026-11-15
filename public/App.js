@@ -1880,6 +1880,9 @@ document.addEventListener("DOMContentLoaded", () => {
   if (logout) logout.addEventListener("click", async () => {
     try {
       await fetch("/api/logout", { method: "POST", credentials: "same-origin" });
+    } catch {
+      // Always clear the client-side Neon session and return to the login screen,
+      // even when the Worker logout endpoint is temporarily unreachable.
     } finally {
       try { await window.nashAuth.signOut(); } catch {}
       stopRealtimeVoice();
