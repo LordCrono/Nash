@@ -91,7 +91,7 @@ export async function getHuggingFaceZeroGpuJob(env, eventId) {
         const imageData = Array.isArray(item.output?.data) ? item.output.data[0] : null;
         const image = Array.isArray(imageData) ? imageData[0] : imageData;
         const url = typeof image?.url === "string" ? image.url : null;
-        const path = typeof image?.path === "string" ? image.path : null;
+        const path = typeof image === "string" ? image : (typeof image?.path === "string" ? image.path : null);
         if (!url && !path) return { eventId, state: "failed", error: "Gradio terminou sem devolver referência de imagem." };
         return { eventId, state: "completed", image: { url, path, mimeType: "image" } };
       }
