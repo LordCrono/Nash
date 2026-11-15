@@ -54,10 +54,11 @@ test("bloqueia caminho de arquivo inseguro e valida MIME no proxy de saída", as
   t.after(() => { globalThis.fetch = original; });
   const env = { HF_ZERO_GPU_SPACE_URL: "https://smoky-nash.hf.space" };
   assert.equal((await getHuggingFaceZeroGpuOutput(env, "../secret")).status, 400);
-  globalThis.fetch = async () => new Response("not an image", { headers: { "content-type": "text/plain" } });
-  assert.equal((await getHuggingFaceZeroGpuOutput(env, "tmp/output.png")).status, 502);
+  assert.equal((await getHuggingFaceZeroGpuOutput(env, "/etc/passwd")).status, 400);
+  globalThis.fetch = async url => { assert.match(String(url), /gradio_api\\/file=tmp\\/gradio\\/output.png$/); return new Response("not an image", { headers: { "content-type": "text/plain" } }); };
+  assert.equal((await getHuggingFaceZeroGpuOutput(env, "/tmp/gradio/output.png")).status, 502);
   globalThis.fetch = async () => new Response(new Uint8Array([1,2,3]), { headers: { "content-type": "image/png" } });
-  const result = await getHuggingFaceZeroGpuOutput(env, "tmp/output.png");
+  const result = await getHuggingFaceZeroGpuOutput(env, "/tmp/gradio/output.png");
   assert.equal(result.mimeType, "image/png");
   assert.equal(result.buffer.byteLength, 3);
 });
