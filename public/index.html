@@ -29,16 +29,27 @@
       <div class="orb">N</div>
       <p class="eyebrow">NASH CORE · ACESSO PRIVADO</p>
       <h1>Bem-vindo <span>de volta.</span></h1>
-      <p class="description">Entre sem senha. Enviaremos um código de acesso ao e-mail do proprietário.</p>
+      <p class="description">Entre com sua senha do NASH. Se o acesso por senha não estiver configurado neste ambiente, use o código por e-mail.</p>
       <form id="login-form" class="login-form">
-        <label for="login-email">E-mail de acesso</label>
-        <input id="login-email" type="email" placeholder="Seu e-mail cadastrado" autocomplete="email" required maxlength="256">
-        <button id="login-send-code" type="button">Enviar código de acesso</button>
-        <label for="login-code">Código recebido por e-mail</label>
-        <input id="login-code" type="text" inputmode="numeric" autocomplete="one-time-code" required minlength="6" maxlength="6" pattern="[0-9]{6}" placeholder="6 dígitos">
-        <button type="submit">Entrar no NASH</button>
+        <label for="login-password">Senha de acesso</label>
+        <input id="login-password" type="password" placeholder="Digite sua senha redefinida" autocomplete="current-password" required minlength="1" maxlength="256">
+        <button type="submit">Entrar com senha</button>
         <p id="login-error" class="login-error" role="status" aria-live="polite"></p>
       </form>
+      <details class="login-recovery">
+        <summary>Entrar com código por e-mail</summary>
+        <div class="description">
+          <form id="otp-login-form" class="login-form">
+            <label for="login-email">E-mail de acesso</label>
+            <input id="login-email" type="email" placeholder="Seu e-mail cadastrado" autocomplete="email" required maxlength="256">
+            <button id="login-send-code" type="button">Enviar código de acesso</button>
+            <label for="login-code">Código recebido por e-mail</label>
+            <input id="login-code" type="text" inputmode="numeric" autocomplete="one-time-code" required minlength="6" maxlength="6" pattern="[0-9]{6}" placeholder="6 dígitos">
+            <button type="submit">Entrar com código</button>
+            <p id="otp-login-error" class="login-error" role="status" aria-live="polite"></p>
+          </form>
+        </div>
+      </details>
     </section>
         <div id="app-content" hidden>
       <nav class="primary-nav" aria-label="Navegação principal do NASH">
@@ -419,6 +430,6 @@
     <footer>NASH · SIMPLES DE USAR, PRONTO PARA AJUDAR</footer>
   </main>
   <script src="./neon-auth.js?v=nash-neon-auth-1" defer></script>
-  <script src="./App.js?v=nash-image-library-save-1" defer></script>
+  <script src="./App.js?v=nash-unified-password-video-1" defer></script>
 </body>
 </html>
