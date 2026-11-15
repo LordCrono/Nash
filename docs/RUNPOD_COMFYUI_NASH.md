@@ -97,3 +97,67 @@ Um health check ou `promptId` isolado não prova que a imagem foi gerada. Não m
 - Templates ComfyUI RunPod: https://github.com/runpod/runpod-plugins-official/blob/main/plugins/runpod/skills/runpod-templates/reference/comfyui.md
 - URLs e portas de Pods: https://docs.runpod.io/runpodctl/reference/runpodctl-remove-pods
 - ComfyUI como API serverless (alternativa futura): https://www.runpod.io/blog/deploy-comfyui-as-a-serverless-api-endpoint
+
+
+---
+
+# Rota gratuita prioritária: workflow ComfyUI exportado para Hugging Face ZeroGPU
+
+## Por que esta rota muda a arquitetura
+
+RunPod e GPUs dedicadas são pagas. Para manter a meta de R$0, a alternativa viável é usar **Hugging Face Spaces ZeroGPU**, que oferece execução GPU compartilhada sob demanda. A documentação informa 5 minutos diários de GPU para conta gratuita; há fila e limites, portanto não é uma GPU contínua nem um serviço garantido.
+
+O ZeroGPU aceita aplicações Gradio com PyTorch, não um servidor ComfyUI arbitrário exposto na porta 8188. A rota oficial documentada pela Hugging Face é exportar o workflow do ComfyUI para Python usando **ComfyUI-to-Python-Extension**, encapsular o código exportado em uma função Gradio e executar essa função com `@spaces.GPU`.
+
+**Precisão importante:** isso executa a lógica exportada do workflow ComfyUI em uma aplicação Gradio/ZeroGPU. Não mantém a interface/servidor ComfyUI completo rodando. A saída de imagem pode ser devolvida ao NASH; o protocolo `POST /prompt` do servidor ComfyUI não é usado nessa rota.
+
+## Arquitetura gratuita proposta
+
+```text
+NASH PWA
+  -> NASH Worker (sessão do proprietário)
+  -> Hugging Face Gradio Space API
+  -> fila ZeroGPU (cota diária do usuário)
+  -> Python exportado do workflow ComfyUI
+  -> imagem gerada
+  -> retorno ao NASH / Biblioteca
+```
+
+## Etapas de implementação
+
+1. Escolher um workflow simples de texto-para-imagem no ComfyUI e exportá-lo para Python com ComfyUI-to-Python-Extension.
+2. Mapear os modelos e custom nodes necessários para pacotes/arquivos acessíveis no Hugging Face Hub. O tutorial oficial alerta que os arquivos de modelos precisam ser mapeados manualmente para os diretórios esperados pelo workflow.
+3. Criar um Space Gradio com hardware ZeroGPU, quando a conta for elegível. Contas pessoais gratuitas em boas condições podem hospedar até dois Spaces ZeroGPU; para hospedar, a documentação exige e-mail verificado e conta com mais de 30 dias.
+4. Encapsular a função exportada em `@spaces.GPU` e expor uma função Gradio para receber prompt e parâmetros, executar o workflow e devolver a imagem.
+5. Publicar o Space e verificar o endpoint Gradio API em `/gradio_api/openapi.json`.
+6. Adicionar no NASH um executor separado, por exemplo `huggingface-zero-gpu`, que envia o pedido à API Gradio e acompanha o resultado. Não reutilizar o cliente ComfyUI nativo, pois os protocolos são diferentes.
+7. Validar com uma imagem pequena, confirmar bytes/imagem no NASH e exibir a cota/limite diário ao usuário.
+
+## Limites e proteção contra cobrança
+
+- ZeroGPU: 5 minutos diários para conta gratuita, sujeito à fila e às regras vigentes.
+- Não selecionar hardware dedicado pago (T4/L4/A10G/L40S/A100 etc.).
+- Não adicionar cartão, comprar créditos ou ativar plano PRO.
+- Não chamar endpoints pagos de inferência como fallback automático.
+- Se a cota acabar ou o Space estiver indisponível, o NASH deve informar `quota_exhausted` ou `provider_unavailable`, preservar o prompt e permitir nova tentativa quando a cota voltar.
+- Modelos FLUX grandes e workflows com muitos custom nodes podem exceder a janela gratuita. Começar com um workflow SD/SDXL leve ou outro modelo permitido e compatível; medir o tempo real antes de declarar suporte.
+- Nenhum segredo Hugging Face deve ser exposto no cliente. Se o Space for público e não exigir token, o NASH deve usar apenas a API pública com limites; se token for necessário, guardar como secret no Worker.
+
+## Critérios de aceite da rota gratuita
+
+1. O Space está configurado explicitamente como ZeroGPU (não hardware dedicado pago).
+2. O workflow exportado carrega sem dependências ausentes e a função Gradio recebe uma solicitação.
+3. O decorator `@spaces.GPU` aloca GPU e termina dentro da cota gratuita.
+4. A API Gradio devolve um arquivo de imagem válido.
+5. O NASH exibe e salva a imagem, registrando provedor, workflow, duração e estado da cota.
+6. Teste negativo: cota esgotada/Space indisponível não dispara cobrança nem fallback pago.
+
+## Fontes oficiais
+
+- Hugging Face: exportar workflows ComfyUI para Gradio + ZeroGPU: https://huggingface.co/blog/run-comfyui-workflows-on-spaces
+- ZeroGPU: elegibilidade, Gradio, compatibilidade e cotas: https://huggingface.co/docs/hub/spaces-zerogpu
+- Gradio Spaces como API: https://huggingface.co/docs/hub/spaces-api-endpoints
+
+## Estado
+
+Esta rota é a **prioridade gratuita proposta**, ainda não implementada nem validada. O gateway RunPod permanece como opção futura, explicitamente paga e desativada por padrão. Não afirmar que o NASH gera imagens via ZeroGPU até o teste de imagem real ser concluído.
