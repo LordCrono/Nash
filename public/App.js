@@ -1813,8 +1813,12 @@ document.addEventListener("DOMContentLoaded", () => {
   async function checkSession() {
     try {
       const response = await fetch("/api/session", { credentials: "same-origin" });
-      const data = await response.json();
-      if (response.ok && data.authenticated) showApp(); else showLogin();
+      const data = await response.json().catch(() => ({}));
+      if (response.ok && data.authenticated) { showApp(); return; }
+      // Password sessions use the Worker HttpOnly cookie; Neon OTP sessions are
+      // rehydrated by obtaining a fresh, verified owner JWT from the auth proxy.
+      const neonToken = await window.nashAuth.getToken();
+      if (neonToken) showApp(); else showLogin();
     } catch { showLogin("Não foi possível conectar ao servidor. Tente novamente."); }
   }
   loginForm.addEventListener("submit", async event => {
