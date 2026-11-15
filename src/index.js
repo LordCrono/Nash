@@ -7,7 +7,7 @@ import { runAgentToolLoop, getAgentExecutionStatus, AUTONOMOUS_TOOL_ALLOWLIST } 
 import { buildNashCapabilityPrompt, getNashCapabilityCatalog } from "./capability-catalog.js";
 import { ASSET_LIMIT_BYTES, listAssets, normalizeAssetMime, readAssetBytes, normalizeAssetName, putAsset, readAsset, removeAsset } from "./assets.js";
 import { buildComfyTxt2ImgWorkflow, getComfyHistory, getComfyHiggsfieldStatus, getComfyOutput, normalizeComfyBase, submitComfyWorkflow } from "./comfyui.js";
-import { submitHuggingFaceZeroGpu, getHuggingFaceZeroGpuJob, getHuggingFaceZeroGpuOutput } from "./huggingface-zerogpu.js";
+import { normalizeHuggingFaceSpace, submitHuggingFaceZeroGpu, getHuggingFaceZeroGpuJob, getHuggingFaceZeroGpuOutput } from "./huggingface-zerogpu.js";
 import { inspectRepository, proposeRepositoryChange, proposeFromSnapshot, applyRepositoryProposal, redactSecrets, evaluateStudyReport } from "./evolver.js";
 import { verifyGitHubActionsToken } from "./github-oidc.js";
 import { dispatchPreviewDeployment } from "./control-plane.js";
@@ -584,6 +584,7 @@ export default {
           comfyuiConfigured: Boolean(normalizeComfyBase(env.COMFYUI_BASE_URL) &&
             typeof env.COMFYUI_API_TOKEN === "string" && env.COMFYUI_API_TOKEN.length >= 16),
           comfyuiCheckpointConfigured: typeof env.COMFYUI_CHECKPOINT === "string" && Boolean(env.COMFYUI_CHECKPOINT.trim()),
+          huggingfaceZeroGpuConfigured: Boolean(normalizeHuggingFaceSpace(env.HF_ZERO_GPU_SPACE_URL)),
         })
       : json({ error: "Método não permitido." }, 405);
 
@@ -765,6 +766,7 @@ export default {
           googleSearch: Boolean(env.GEMINI_API_KEY),
           googleOAuth: Boolean(googleOAuthConfig(env, new URL(request.url).origin)),
           colabRuntime: false,
+          huggingfaceZeroGpuConfigured: Boolean(normalizeHuggingFaceSpace(env.HF_ZERO_GPU_SPACE_URL)),
           comfyui: Boolean(normalizeComfyBase(env.COMFYUI_BASE_URL) && typeof env.COMFYUI_API_TOKEN === "string" && env.COMFYUI_API_TOKEN.length >= 16),
           comfyuiEndpointConfigured: Boolean(normalizeComfyBase(env.COMFYUI_BASE_URL) && typeof env.COMFYUI_API_TOKEN === "string" && env.COMFYUI_API_TOKEN.length >= 16),
           comfyuiPublicUrl: normalizeComfyBase(env.COMFYUI_PUBLIC_URL || env.COMFYUI_BASE_URL),
