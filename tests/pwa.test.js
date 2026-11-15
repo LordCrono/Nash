@@ -70,6 +70,13 @@ test("PWA shell cache is versioned so a fresh install receives the updated app s
 
 
 
+test("image studio defaults to ComfyUI and keeps quota-consuming FLUX explicit", async () => {
+  const html = await read("../public/index.html");
+  assert.match(html, /<option value="comfyui" selected>/);
+  assert.match(html, /<option value="flux">[^<]*pode consumir cota/);
+  assert.match(html, /modo padrão usa ComfyUI/i);
+});
+
 test("durable task UI requires explicit per-task consent before paid inference", async () => {
   const html = await read("../public/index.html");
   const app = await read("../public/App.js");
