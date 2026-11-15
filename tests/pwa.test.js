@@ -108,7 +108,7 @@ test("every visible action control is wired to a real handler", async () => {
     /Salvo na Biblioteca/,
     /imageForm\.addEventListener\("submit"/,
     /imageShareButton\.addEventListener\("click"/,
-    /imageSaveLibraryButton\\.addEventListener\\("click"/,
+    /imageSaveLibraryButton\.addEventListener\("click"/,
     /imageCopyPromptButton\.addEventListener\("click"/,
     /form\.addEventListener\("submit"/,
     /logout\.addEventListener\("click"/,
@@ -129,7 +129,7 @@ test("generated image can be saved to the private media library", async () => {
   const html = await read("../public/index.html");
   const app = await read("../public/App.js");
   assert.match(html, /id="image-save-library"/);
-  assert.match(app, /imageSaveLibraryButton\\.addEventListener\\("click"/);
+  assert.match(app, /imageSaveLibraryButton\.addEventListener\("click"/);
   assert.match(app, /fetch\("\/api\/assets\?name="/);
   assert.match(app, /Imagem salva na Biblioteca/);
 });
