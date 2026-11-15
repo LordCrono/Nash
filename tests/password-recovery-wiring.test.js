@@ -27,6 +27,7 @@ test("NASH exposes password login as primary and owner email OTP as fallback", (
   assert.match(app, /fetch\("\/api\/logout"/);
   assert.match(app, /window\.nashAuth\.sendCode/);
   assert.match(app, /window\.nashAuth\.verifyCode/);
+  assert.match(app, /window\.nashAuth\.getToken\(\)/);
   assert.match(authClient, /email-otp\/send-verification-otp/);
   assert.match(authClient, /sign-in\/email-otp/);
 });
