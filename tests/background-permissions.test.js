@@ -46,3 +46,12 @@ test("even the full read permission set never enables mutating tools", () => {
     assert.equal(allowed.has(tool), false, tool);
   }
 });
+
+
+test("read-only Google grants never authorize sending or modifying Gmail", () => {
+  const allowed = getBackgroundToolAllowlist(["google.gmail.read"]);
+  for (const tool of ["google.gmail.send", "google.gmail.modify", "google.gmail.delete", "google.gmail.reply"]) {
+    assert.equal(allowed.has(tool), false, tool);
+  }
+  assert.equal(allowed.has("google.gmail.search"), true);
+});
