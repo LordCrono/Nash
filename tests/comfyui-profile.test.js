@@ -26,3 +26,21 @@ test("rejects unknown profiles and malformed inputs", () => {
   assert.equal(buildComfyTxt2ImgWorkflow("prompt", "model.safetensors", "unknown"), null);
   assert.equal(buildComfyTxt2ImgWorkflow("", "model.safetensors", "sd15-lcm"), null);
 });
+
+test("preserves pending state while ComfyUI has no output yet", async () => {
+  const { getComfyHistory } = await import("../src/comfyui.js");
+  const original = globalThis.fetch;
+  globalThis.fetch = async () => new Response(JSON.stringify({
+    "0123456789abcdef0123456789abcdef": { status: { status_str: "running", completed: false }, outputs: {} }
+  }), { headers: { "content-type": "application/json" } });
+  try {
+    const result = await getComfyHistory({
+      COMFYUI_BASE_URL: "https://comfy.example.com",
+      COMFYUI_API_TOKEN: "a".repeat(24)
+    }, "0123456789abcdef0123456789abcdef");
+    assert.equal(result.state, "pending");
+    assert.deepEqual(result.outputs, []);
+  } finally {
+    globalThis.fetch = original;
+  }
+});
