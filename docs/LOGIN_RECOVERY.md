@@ -29,3 +29,10 @@ A senha de login é uma configuração separada do armazenamento de conversas e 
 A tela de login apresenta este procedimento porque é o único caminho de recuperação atualmente sustentado pela arquitetura e pelo controle de identidade existente. Uma recuperação realmente autônoma exigirá primeiro configurar e verificar um canal independente do proprietário (por exemplo, e-mail verificado) ou um código de recuperação de alta entropia, armazenado como secret e provisionado fora do próprio fluxo de login. Só então deverá ser adicionada uma rota de redefinição com rate limiting, expiração, uso único, proteção contra enumeração e invalidação de sessões.
 
 Até essa infraestrutura existir, o NASH não deve fingir que enviou um e-mail, gerar um link de reset não verificado ou aceitar uma nova senha sem comprovar a posse da conta.
+
+
+## Login na versão unificada
+
+A interface unificada apresenta a senha do proprietário como método principal e mantém o código de e-mail do Neon Auth como alternativa. O login por senha usa `POST /api/login`, valida a senha no armazenamento protegido ou no secret `NASH_LOGIN_PASSWORD`, e exige `NASH_SESSION_SECRET` e `LOGIN_RATE_LIMITER`. Esses secrets e bindings precisam existir no ambiente Preview que serve a URL testada; eles não são copiados automaticamente de outra branch ou deployment.
+
+O fallback por e-mail usa o Neon Auth já configurado para o proprietário. A saída encerra tanto a sessão local do Worker quanto a sessão Neon. Nenhuma senha ou token deve ser commitado no repositório.
