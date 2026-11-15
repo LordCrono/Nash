@@ -754,7 +754,38 @@ document.addEventListener("DOMContentLoaded", () => {
     let imageBlob;
     let modelLabel;
     try {
-      if (engine === "comfyui" || engine === "auto") {
+      if (engine === "huggingface") {
+        status.textContent = "Enviando prompt ao Hugging Face ZeroGPU gratuito…";
+        const submitted = await fetch("/api/huggingface/zero-gpu/generate", {
+          method: "POST", credentials: "same-origin",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ prompt, approveExecution: true }),
+        });
+        const job = await submitted.json();
+        if (submitted.status === 401) { showLogin("Sua sessão expirou. Entre novamente."); return; }
+        if (!submitted.ok || !job.eventId) throw new Error(job.error || "Não foi possível iniciar a geração ZeroGPU.");
+        let output = null;
+        for (let attempt = 0; attempt < 40; attempt += 1) {
+          await new Promise(resolve => window.setTimeout(resolve, 3000));
+          status.textContent = "Fila gratuita ZeroGPU: " + (attempt + 1) + "/40 · " + (attempt < 3 ? "aguardando executor" : "processando workflow ComfyUI");
+          const poll = await fetch("/api/huggingface/zero-gpu/jobs/" + encodeURIComponent(job.eventId), { credentials: "same-origin" });
+          const state = await poll.json();
+          if (poll.status === 401) { showLogin("Sua sessão expirou. Entre novamente."); return; }
+          if (!poll.ok) throw new Error(state.error || "Não foi possível consultar a fila ZeroGPU.");
+          if (state.state === "blocked" || state.state === "failed") throw new Error(state.error || "A geração ZeroGPU não foi concluída.");
+          if (state.state === "completed") { output = state.image; break; }
+        }
+        if (!output) throw new Error("A geração ainda está na fila ou excedeu o tempo de espera desta sessão. Você pode tentar consultar novamente mais tarde.");
+        if (!output.path) throw new Error("O Space concluiu, mas não retornou um caminho de arquivo recuperável.");
+        status.textContent = "Recuperando a imagem gerada pelo workflow ComfyUI…";
+        const outputResponse = await fetch("/api/huggingface/zero-gpu/output?" + new URLSearchParams({ path: output.path }), { credentials: "same-origin" });
+        if (!outputResponse.ok) {
+          const failure = await outputResponse.json().catch(() => ({}));
+          throw new Error(failure.error || "Não foi possível recuperar a imagem ZeroGPU.");
+        }
+        imageBlob = await outputResponse.blob();
+        modelLabel = "ComfyUI · Hugging Face ZeroGPU (gratuito)";
+
         status.textContent = engine === "auto" ? "NASH Compute Manager selecionando o melhor executor…" : "Enviando workflow ao ComfyUI…";
         const endpoint = engine === "auto" ? "/api/compute/execute" : "/api/comfyui/generate";
         const payload = engine === "auto" ? { type: "image", engine: "auto", prompt } : { prompt };
