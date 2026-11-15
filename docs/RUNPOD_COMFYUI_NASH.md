@@ -143,6 +143,21 @@ NASH PWA
 - Modelos FLUX grandes e workflows com muitos custom nodes podem exceder a janela gratuita. Começar com um workflow SD/SDXL leve ou outro modelo permitido e compatível; medir o tempo real antes de declarar suporte.
 - Nenhum segredo Hugging Face deve ser exposto no cliente. Se o Space for público e não exigir token, o NASH deve usar apenas a API pública com limites; se token for necessário, guardar como secret no Worker.
 
+## API NASH implementada nesta branch
+
+O Worker agora oferece um adaptador Gradio separado do cliente ComfyUI nativo:
+
+- `POST /api/huggingface/zero-gpu/generate` — corpo `{"prompt":"...","approveExecution":true}`; retorna `eventId`.
+- `GET /api/huggingface/zero-gpu/jobs/{eventId}` — consulta fila/execução e, ao concluir, retorna referência de arquivo.
+- `GET /api/huggingface/zero-gpu/output?path={path}` — recupera a imagem pelo Worker autenticado.
+
+Configuração somente no ambiente Preview do Worker:
+- `HF_ZERO_GPU_SPACE_URL`: URL base HTTPS do Space, no formato `https://<nome>.hf.space`.
+- `HF_ZERO_GPU_API_NAME`: nome da função Gradio; padrão `generate_image`.
+- `HF_ZERO_GPU_TOKEN`: opcional, somente se o Space exigir autenticação; armazenar como secret.
+
+As rotas exigem sessão NASH; envio exige mesma origem, rate limiter e `approveExecution: true`. O adaptador aceita apenas host `.hf.space`, limita prompt a 2.048 caracteres e a imagem recuperada a 12 MB. O contrato de resposta deve ser confirmado no Space publicado, pois Gradio pode variar conforme a versão e o endpoint exposto.
+
 ## Critérios de aceite da rota gratuita
 
 1. O Space está configurado explicitamente como ZeroGPU (não hardware dedicado pago).
