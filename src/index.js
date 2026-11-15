@@ -7,7 +7,7 @@ import { runAgentToolLoop, getAgentExecutionStatus, AUTONOMOUS_TOOL_ALLOWLIST } 
 import { buildNashCapabilityPrompt, getNashCapabilityCatalog } from "./capability-catalog.js";
 import { ASSET_LIMIT_BYTES, listAssets, normalizeAssetMime, readAssetBytes, normalizeAssetName, putAsset, readAsset, removeAsset } from "./assets.js";
 import { buildComfyTxt2ImgWorkflow, getComfyHistory, getComfyHiggsfieldStatus, getComfyOutput, normalizeComfyBase, submitComfyWorkflow } from "./comfyui.js";
-import { submitHuggingFaceZeroGpu, getHuggingFaceZeroGpuJob } from "./huggingface-zerogpu.js";
+import { submitHuggingFaceZeroGpu, getHuggingFaceZeroGpuJob, getHuggingFaceZeroGpuOutput } from "./huggingface-zerogpu.js";
 import { inspectRepository, proposeRepositoryChange, proposeFromSnapshot, applyRepositoryProposal, redactSecrets, evaluateStudyReport } from "./evolver.js";
 import { verifyGitHubActionsToken } from "./github-oidc.js";
 import { dispatchPreviewDeployment } from "./control-plane.js";
@@ -1040,6 +1040,23 @@ export default {
       if (!eventId) return json({ error: "Informe o identificador do evento ZeroGPU." }, 400);
       const result = await getHuggingFaceZeroGpuJob(env, eventId);
       return result.error ? json(result, result.status || 502) : json(result);
+    }
+
+    if (url.pathname === "/api/huggingface/zero-gpu/output") {
+      if (request.method !== "GET") return json({ error: "Método não permitido." }, 405);
+      if (!configured(env)) return json({ error: "Autenticação ainda não está configurada neste ambiente." }, 503);
+      if (!(await validSession(request, env.NASH_SESSION_SECRET))) return json({ error: "Sessão expirada. Entre novamente." }, 401);
+      const result = await getHuggingFaceZeroGpuOutput(env, url.searchParams.get("path"));
+      if (result.error) return json({ error: result.error }, result.status || 502);
+      return new Response(result.buffer, {
+        status: 200,
+        headers: {
+          "content-type": result.mimeType,
+          "cache-control": "private, no-store",
+          "content-disposition": "inline",
+          "x-content-type-options": "nosniff",
+        },
+      });
     }
 
     if (url.pathname === "/api/images/generate") {
