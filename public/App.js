@@ -1,7 +1,9 @@
 document.addEventListener("DOMContentLoaded", () => {
   const byId = id => document.getElementById(id);
-  const loginForm = byId("login-form"), loginEmail = byId("login-email"), loginCode = byId("login-code"), loginSendCode = byId("login-send-code"), loginPanel = byId("login-panel");
-  const appContent = byId("app-content"), loginError = byId("login-error"), logout = byId("logout-button");
+  const loginForm = byId("login-form"), loginPassword = byId("login-password"), otpLoginForm = byId("otp-login-form");
+  const loginEmail = byId("login-email"), loginCode = byId("login-code"), loginSendCode = byId("login-send-code");
+  const loginPanel = byId("login-panel"), appContent = byId("app-content"), loginError = byId("login-error");
+  const otpLoginError = byId("otp-login-error"), logout = byId("logout-button");
   const form = byId("chat-form"), input = byId("user-input"), messages = byId("messages");
   const notice = document.querySelector(".notice");
 
@@ -384,7 +386,7 @@ document.addEventListener("DOMContentLoaded", () => {
   if (driveSearch) driveSearch.addEventListener("click", () => runGoogleSearch("drive"));
 
   syncGoogleSearchAvailability();
-  if (!loginForm || !loginEmail || !loginCode || !loginSendCode || !loginPanel || !appContent || !form || !input || !messages) {
+  if (!loginForm || !loginPassword || !otpLoginForm || !loginEmail || !loginCode || !loginSendCode || !loginPanel || !appContent || !form || !input || !messages) {
     console.error("NASH: elementos essenciais da interface não encontrados."); return;
   }
   const history = [];
@@ -532,7 +534,7 @@ document.addEventListener("DOMContentLoaded", () => {
     loginPanel.hidden = false; appContent.hidden = true; loginError.textContent = message;
     advancedLoaded = false;
     if (advancedTools) advancedTools.open = false;
-    loginCode.value = ""; loginEmail.focus();
+    loginPassword.value = ""; loginCode.value = ""; loginEmail.value = ""; loginPassword.focus();
   }
   async function loadTasks() {
     const status = byId("task-status");
@@ -1815,39 +1817,75 @@ document.addEventListener("DOMContentLoaded", () => {
       if (response.ok && data.authenticated) showApp(); else showLogin();
     } catch { showLogin("Não foi possível conectar ao servidor. Tente novamente."); }
   }
+  loginForm.addEventListener("submit", async event => {
+    event.preventDefault();
+    if (!loginPassword.reportValidity()) return;
+    const button = loginForm.querySelector("button[type='submit']");
+    button.disabled = true;
+    loginError.textContent = "Validando sua senha e abrindo uma sessão segura...";
+    try {
+      const response = await fetch("/api/login", {
+        method: "POST", credentials: "same-origin",
+        headers: { "content-type": "application/json", accept: "application/json" },
+        body: JSON.stringify({ password: loginPassword.value }),
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        if (response.status === 503) throw new Error("O login por senha ainda não está configurado neste ambiente. Abra “Entrar com código por e-mail” ou configure os secrets de autenticação do Preview.");
+        throw new Error(result.error || "Senha incorreta. Confira e tente novamente.");
+      }
+      loginPassword.value = "";
+      showApp();
+    } catch (error) {
+      loginError.textContent = error.message || "Não foi possível validar a senha.";
+      loginPassword.select();
+    } finally {
+      button.disabled = false;
+    }
+  });
   loginSendCode.addEventListener("click", async () => {
     if (!loginEmail.reportValidity()) return;
     loginSendCode.disabled = true;
-    loginError.textContent = "Solicitando código de acesso...";
+    otpLoginError.textContent = "Solicitando código de acesso...";
     try {
       await window.nashAuth.sendCode(loginEmail.value.trim());
-      loginError.textContent = "Código enviado ao e-mail cadastrado. Confira também a caixa de spam.";
+      otpLoginError.textContent = "Código enviado ao e-mail cadastrado. Confira também a caixa de spam.";
       loginCode.focus();
     } catch (error) {
-      loginError.textContent = error.message || "Não foi possível enviar o código.";
+      otpLoginError.textContent = error.message || "Não foi possível enviar o código.";
     } finally {
       loginSendCode.disabled = false;
     }
   });
-  loginForm.addEventListener("submit", async event => {
+  otpLoginForm.addEventListener("submit", async event => {
     event.preventDefault();
     if (!loginEmail.reportValidity() || !loginCode.reportValidity()) return;
-    const button = loginForm.querySelector("button[type='submit']");
+    const button = otpLoginForm.querySelector("button[type='submit']");
     button.disabled = true;
-    loginError.textContent = "Validando o código e abrindo uma sessão segura...";
+    otpLoginError.textContent = "Validando o código e abrindo uma sessão segura...";
     try {
       await window.nashAuth.verifyCode(loginEmail.value.trim(), loginCode.value.trim());
       showApp();
     } catch (error) {
-      loginError.textContent = error.message || "Código inválido ou expirado. Solicite outro.";
+      otpLoginError.textContent = error.message || "Código inválido ou expirado. Solicite outro.";
       loginCode.select();
     } finally {
       button.disabled = false;
     }
   });
   if (logout) logout.addEventListener("click", async () => {
-    try { await window.nashAuth.signOut(); }
-    finally { stopRealtimeVoice(); if (recognition) recognition.stop(); if ("speechSynthesis" in window) window.speechSynthesis.cancel(); history.length = 0; messages.replaceChildren(); if (memoryEditor) memoryEditor.value = ""; memoryReady = false; showLogin("Sessão encerrada."); }
+    try {
+      await fetch("/api/logout", { method: "POST", credentials: "same-origin" });
+      await window.nashAuth.signOut();
+    } finally {
+      stopRealtimeVoice();
+      if (recognition) recognition.stop();
+      if ("speechSynthesis" in window) window.speechSynthesis.cancel();
+      history.length = 0; messages.replaceChildren();
+      if (memoryEditor) memoryEditor.value = "";
+      memoryReady = false;
+      showLogin("Sessão encerrada.");
+    }
   });
   form.addEventListener("submit", async event => {
     event.preventDefault(); const message = input.value.trim(); if (!message) return input.focus();
