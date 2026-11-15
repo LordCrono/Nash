@@ -53,14 +53,22 @@
       <details class="login-recovery">
         <summary>Esqueci minha senha</summary>
         <div class="description">
-          <p>Se a senha precisar ser redefinida, atualize o segredo <code>NASH_LOGIN_PASSWORD</code> no ambiente correto do Worker no Cloudflare.</p>
-          <ol>
-            <li>Abra <a href="https://dash.cloudflare.com/" target="_blank" rel="noopener noreferrer">Cloudflare Dashboard</a> e entre em Workers & Pages.</li>
-            <li>Selecione o Worker e o ambiente exatos que servem esta URL e o ambiente (Preview ou produção).</li>
-            <li>Abra Settings → Variables and Secrets e atualize <code>NASH_LOGIN_PASSWORD</code> com uma senha forte de pelo menos 12 caracteres.</li>
-            <li>Confirme que <code>NASH_SESSION_SECRET</code> e o binding <code>LOGIN_RATE_LIMITER</code> também estão configurados para o login por senha.</li>
-          </ol>
-          <p>Seus chats e sua memória não são apagados ao trocar a senha. Não altere <code>NASH_SESSION_SECRET</code> e nunca envie secrets pelo chat.</p>
+          <p>Solicite um código de recuperação enviado ao e-mail privado do proprietário. O código expira em 10 minutos e só pode ser usado uma vez.</p>
+          <form id="password-recovery-request-form" class="login-form">
+            <button id="password-recovery-request" type="submit">Enviar código de recuperação</button>
+            <p id="password-recovery-request-status" class="login-error" role="status" aria-live="polite"></p>
+          </form>
+          <form id="password-recovery-form" class="login-form">
+            <label for="password-recovery-code">Código de recuperação (8 dígitos)</label>
+            <input id="password-recovery-code" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{8}" minlength="8" maxlength="8" placeholder="00000000" required>
+            <label for="password-recovery-new">Nova senha (mínimo 12 caracteres)</label>
+            <input id="password-recovery-new" type="password" autocomplete="new-password" minlength="12" maxlength="256" required>
+            <label for="password-recovery-confirm">Confirme a nova senha</label>
+            <input id="password-recovery-confirm" type="password" autocomplete="new-password" minlength="12" maxlength="256" required>
+            <button id="password-recovery-submit" type="submit">Redefinir senha e entrar</button>
+            <p id="password-recovery-status" class="login-error" role="status" aria-live="polite"></p>
+          </form>
+          <p>Seus chats e sua memória são preservados. Nunca compartilhe o código ou sua senha.</p>
         </div>
       </details>
     </section>
