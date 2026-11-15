@@ -47,7 +47,7 @@ O Space não executa um arquivo JSON de workflow diretamente. Ele precisa do scr
 - Crie um Space com SDK **Gradio** e hardware **ZeroGPU gratuito**, se a conta tiver essa opção/grant disponível.
 - Se a opção ZeroGPU não aparecer, pare: não selecione GPU dedicada, CPU pago, PRO, créditos ou billing como substituto.
 - Envie os arquivos do diretório `huggingface/zero-gpu/` para a raiz do Space, junto com `nash_workflow.py`, runtime ComfyUI necessário, custom nodes e dependências.
-- Configure o hardware ZeroGPU e aguarde o build. Depois confira o endpoint real em `/gradio_api/openapi.json`; o Worker assume por padrão o nome Gradio `generate_image`.
+- Configure o hardware ZeroGPU e aguarde o build. O `app.py` fixa explicitamente `api_name="generate_image"` para manter o contrato com o Worker (`/gradio_api/call/generate_image`). Depois confira esse endpoint em `/gradio_api/openapi.json`.
 - Defina no Worker NASH `HF_ZERO_GPU_SPACE_URL` com a URL pública `.hf.space`. O token `HF_ZERO_GPU_TOKEN` só é necessário se o Space for privado/protegido.
 
 **Limitação importante:** o fluxo de exportação exige um workflow ComfyUI que já funcione e uma adaptação Python específica para seus nós/modelos. O repositório ainda não contém esse export validado; não inventamos um checkpoint nem declaramos geração pronta sem testar uma imagem real.
