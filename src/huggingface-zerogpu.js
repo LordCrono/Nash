@@ -106,12 +106,12 @@ export async function getHuggingFaceZeroGpuJob(env, eventId) {
 export async function getHuggingFaceZeroGpuOutput(env, filePath) {
   if (!configured(env)) return { error: "Hugging Face ZeroGPU não está configurado.", status: 503 };
   if (typeof filePath !== "string" || filePath.length > 500 || !filePath ||
-      filePath.includes("\\\\") ||
+      filePath.includes(String.fromCharCode(92)) ||
       !(filePath.startsWith("/tmp/gradio/") || !filePath.startsWith("/")) ||
-      !filePath.replace(/^\\//, "").split("/").every(part => /^[A-Za-z0-9._-]{1,120}$/.test(part) && part !== "." && part !== "..")) {
+      !filePath.split("/").filter(Boolean).every(part => /^[A-Za-z0-9._-]{1,120}$/.test(part) && part !== "." && part !== "..")) {
     return { error: "Caminho de arquivo Gradio inválido.", status: 400 };
   }
-  const safePath = filePath.replace(/^\\//, "");
+  const safePath = filePath.startsWith("/") ? filePath.slice(1) : filePath;
   try {
     const response = await fetch(endpoint(env, "gradio_api/file=" + safePath.split("/").map(encodeURIComponent).join("/")), {
       method: "GET", redirect: "manual", headers: headers(env), signal: AbortSignal.timeout(20000),
