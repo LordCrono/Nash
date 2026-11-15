@@ -7,6 +7,7 @@ import { runAgentToolLoop, getAgentExecutionStatus, AUTONOMOUS_TOOL_ALLOWLIST } 
 import { buildNashCapabilityPrompt, getNashCapabilityCatalog } from "./capability-catalog.js";
 import { ASSET_LIMIT_BYTES, listAssets, normalizeAssetMime, readAssetBytes, normalizeAssetName, putAsset, readAsset, removeAsset } from "./assets.js";
 import { buildComfyTxt2ImgWorkflow, getComfyHistory, getComfyHiggsfieldStatus, getComfyOutput, normalizeComfyBase, submitComfyWorkflow } from "./comfyui.js";
+import { submitHuggingFaceZeroGpu, getHuggingFaceZeroGpuJob, getHuggingFaceZeroGpuOutput } from "./huggingface-zerogpu.js";
 import { inspectRepository, proposeRepositoryChange, proposeFromSnapshot, applyRepositoryProposal, redactSecrets, evaluateStudyReport } from "./evolver.js";
 import { verifyGitHubActionsToken } from "./github-oidc.js";
 import { dispatchPreviewDeployment } from "./control-plane.js";
@@ -948,6 +949,46 @@ export default {
       if (!configured(env)) return json({ error: "Autenticação ainda não está configurada neste ambiente." }, 503);
       if (!(await validSession(request, env.NASH_SESSION_SECRET))) return json({ error: "Sessão expirada. Entre novamente." }, 401);
       return json(await probeComputePlan(env));
+    }
+
+    if (url.pathname === "/api/huggingface/zero-gpu/generate" ||
+        url.pathname.startsWith("/api/huggingface/zero-gpu/jobs/")) {
+      if (!["GET", "POST"].includes(request.method)) return json({ error: "Método não permitido." }, 405);
+      if (!configured(env)) return json({ error: "Autenticação ainda não está configurada neste ambiente." }, 503);
+      if (!(await validSession(request, env.NASH_SESSION_SECRET))) return json({ error: "Sessão expirada. Entre novamente." }, 401);
+      if (request.method === "POST") {
+        if (!sameOrigin(request, url)) return json({ error: "Origem não autorizada." }, 403);
+        if (!env.LOGIN_RATE_LIMITER) return json({ error: "O controle de frequência não está configurado." }, 503);
+        const clientIp = request.headers.get("CF-Connecting-IP") || "unknown";
+        const limit = await env.LOGIN_RATE_LIMITER.limit({ key: "nash-hf-zerogpu:" + clientIp });
+        if (!limit.success) return json({ error: "Limite de solicitações ZeroGPU atingido. Aguarde e tente novamente." }, 429);
+        const parsed = await readJson(request, 5000);
+        if (parsed.response) return parsed.response;
+        if (parsed.value?.approveExecution !== true) return json({ error: "Confirme explicitamente a execução gratuita no ZeroGPU." }, 403);
+        const result = await submitHuggingFaceZeroGpu(env, parsed.value?.prompt);
+        return result.error ? json(result, result.status || 502) : json(result, 202);
+      }
+      const eventId = url.pathname.slice("/api/huggingface/zero-gpu/jobs/".length);
+      if (!eventId) return json({ error: "Informe o identificador do evento ZeroGPU." }, 400);
+      const result = await getHuggingFaceZeroGpuJob(env, eventId);
+      return result.error ? json(result, result.status || 502) : json(result);
+    }
+
+    if (url.pathname === "/api/huggingface/zero-gpu/output") {
+      if (request.method !== "GET") return json({ error: "Método não permitido." }, 405);
+      if (!configured(env)) return json({ error: "Autenticação ainda não está configurada neste ambiente." }, 503);
+      if (!(await validSession(request, env.NASH_SESSION_SECRET))) return json({ error: "Sessão expirada. Entre novamente." }, 401);
+      const result = await getHuggingFaceZeroGpuOutput(env, url.searchParams.get("path"));
+      if (result.error) return json({ error: result.error }, result.status || 502);
+      return new Response(result.buffer, {
+        status: 200,
+        headers: {
+          "content-type": result.mimeType,
+          "cache-control": "private, no-store",
+          "x-content-type-options": "nosniff",
+          "content-disposition": "inline",
+        },
+      });
     }
 
     if (url.pathname === "/api/comfyui/generate") {
