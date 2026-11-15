@@ -1615,6 +1615,40 @@ document.addEventListener("DOMContentLoaded", () => {
         download.download = output.filename;
         download.textContent = "Baixar " + output.filename;
         wrapper.append(media, download);
+        const saveableTypes = new Set(["image/png", "image/jpeg", "image/webp", "image/gif", "video/mp4", "video/webm", "audio/mpeg", "audio/mp4", "audio/wav", "audio/webm"]);
+        if (saveableTypes.has(blob.type) && blob.size <= 25 * 1024 * 1024) {
+          const save = document.createElement("button");
+          save.type = "button";
+          save.className = "evolver-button";
+          save.textContent = "Salvar na Biblioteca";
+          save.addEventListener("click", async () => {
+            save.disabled = true;
+            save.textContent = "Salvando…";
+            try {
+              const stored = await fetch("/api/assets?name=" + encodeURIComponent(output.filename), {
+                method: "POST", credentials: "same-origin",
+                headers: { "content-type": blob.type },
+                body: blob,
+              });
+              const result = await stored.json();
+              if (!stored.ok) throw new Error(result.error || "Não foi possível salvar a mídia.");
+              save.textContent = "Salvo na Biblioteca ✓";
+              status.textContent = "Mídia salva na Biblioteca: " + result.name;
+              await loadAssetLibrary();
+            } catch (error) {
+              save.disabled = false;
+              save.textContent = "Tentar salvar novamente";
+              status.textContent = error.message || "Falha ao salvar a mídia na Biblioteca.";
+            }
+          });
+          wrapper.append(save);
+        } else {
+          const note = document.createElement("small");
+          note.textContent = blob.size > 25 * 1024 * 1024
+            ? "Arquivo acima do limite de 25 MB da Biblioteca; use Baixar."
+            : "Formato não compatível com a Biblioteca; use Baixar.";
+          wrapper.append(note);
+        }
         resultPanel.append(wrapper);
         rendered += 1;
       }
