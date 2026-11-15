@@ -907,7 +907,8 @@ export default {
             COMFYUI_BASE_URL: env.COMFYUI_SECONDARY_BASE_URL,
             COMFYUI_API_TOKEN: env.COMFYUI_SECONDARY_API_TOKEN,
           } : env;
-          const workflow = buildComfyTxt2ImgWorkflow(prompt, env.COMFYUI_CHECKPOINT);
+          const profile = env.COMFYUI_PROFILE === "sd15-lcm" ? "sd15-lcm" : "standard";
+          const workflow = buildComfyTxt2ImgWorkflow(prompt, env.COMFYUI_CHECKPOINT, profile);
           const submitted = await submitComfyWorkflow(executorEnv, workflow);
           if (!submitted.error) return json({
             executor: candidate.id,
