@@ -21,14 +21,16 @@ Space Gradio para executar um workflow ComfyUI exportado para Python em hardware
 3. Garanta que o modelo e os custom nodes estejam disponíveis no ambiente e que os caminhos de modelos estejam corretos.
 4. Publique este diretório em um Hugging Face Space configurado com hardware **ZeroGPU**.
 
-O Space falha de forma explícita enquanto `nash_workflow.py` não existir; não retorna imagem simulada.
+O Space falha de forma explícita enquanto `nash_workflow.py` não existir; não retorna imagem simulada. O ZeroGPU foi projetado para Spaces baseados em PyTorch e atualmente exige SDK Gradio; executar o runtime/export de ComfyUI nesse ambiente ainda precisa de validação de compatibilidade, não é garantido apenas por selecionar ZeroGPU.
 
 ## Regras de custo
 
 - Selecione somente ZeroGPU gratuito e confirme a elegibilidade/cota da conta.
 - Não habilite hardware dedicado, PRO, créditos ou billing.
 - Não há fallback para provedores pagos.
-- A cota gratuita documentada é limitada e sujeita a mudanças/fila.
+- A documentação atual informa 5 minutos diários de GPU para conta gratuita, 2 minutos para uso sem autenticação e 40 minutos para PRO; a cota reseta 24 horas após o primeiro uso. Fila e prioridade dependem da cota restante.
+- Para hospedar ZeroGPU próprio em conta pessoal gratuita, a conta precisa estar em situação regular, com e-mail verificado e mais de 30 dias de existência; o limite é de 2 Spaces.
+- A disponibilidade e os limites podem mudar; não trate esses minutos como garantia de capacidade contínua.
 
 ## Exportar e adaptar o workflow real
 
