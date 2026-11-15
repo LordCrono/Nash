@@ -852,6 +852,31 @@ document.addEventListener("DOMContentLoaded", () => {
     }
   });
 
+  const imageSaveLibraryButton = byId("image-save-library");
+  if (imageSaveLibraryButton) imageSaveLibraryButton.addEventListener("click", async () => {
+    if (!generatedImageBlob) return;
+    imageSaveLibraryButton.disabled = true;
+    imageSaveLibraryButton.textContent = "Salvando…";
+    try {
+      const mimeType = generatedImageBlob.type || "image/jpeg";
+      const extension = ({ "image/png": "png", "image/webp": "webp", "image/gif": "gif" })[mimeType] || "jpg";
+      const response = await fetch("/api/assets?name=" + encodeURIComponent("nash-image." + extension), {
+        method: "POST", credentials: "same-origin",
+        headers: { "content-type": mimeType },
+        body: generatedImageBlob,
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Não foi possível salvar a imagem.");
+      imageSaveLibraryButton.textContent = "Salvo na Biblioteca ✓";
+      byId("image-status").textContent = "Imagem salva na Biblioteca: " + data.name;
+      await loadAssetLibrary();
+    } catch (error) {
+      imageSaveLibraryButton.disabled = false;
+      imageSaveLibraryButton.textContent = "Tentar salvar novamente";
+      byId("image-status").textContent = error.message || "Falha ao salvar a imagem na Biblioteca.";
+    }
+  });
+
   const imageCopyPromptButton = byId("image-copy-prompt");
   if (imageCopyPromptButton) imageCopyPromptButton.addEventListener("click", async () => {
     const prompt = byId("image-prompt").value.trim();
