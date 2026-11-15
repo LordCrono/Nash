@@ -1,38 +1,46 @@
 # Recuperação de acesso ao NASH
 
-## Modelo de autenticação atual
+## Fluxo de recuperação implementado
 
-O Worker autentica o usuário comparando a senha enviada em `POST /api/login` com o secret `NASH_LOGIN_PASSWORD`. A sessão é assinada separadamente com `NASH_SESSION_SECRET`.
+A tela **Esqueci minha senha** solicita um código de oito dígitos para o e-mail fixo do proprietário configurado no Worker. O usuário não informa nem pode trocar o destinatário pelo formulário.
 
-Não existe, neste momento, provedor de e-mail verificado, cadastro de identidade ou canal independente de recuperação. Portanto, um formulário público que aceitasse apenas um e-mail ou uma nova senha permitiria tomada de conta e não deve ser implementado.
+1. A interface chama `POST /api/password/recovery/request`.
+2. O Worker gera um código aleatório, armazena somente o hash e define expiração de 10 minutos.
+3. O Worker envia o código usando Resend.
+4. O proprietário informa o código e a nova senha (mínimo de 12 caracteres) em `POST /api/password/recover`.
+5. O Durable Object verifica expiração, tentativas e uso único; grava a senha com PBKDF2 e retorna uma sessão assinada.
 
-## Procedimento seguro para o proprietário
+O código não é retornado à interface nem gravado em texto puro. O endpoint limita solicitações e tentativas. A redefinição preserva conversas e memória.
 
-1. Acesse o painel oficial: https://dash.cloudflare.com/
-2. Abra **Workers & Pages**.
-3. Selecione o Worker e o ambiente exatos que servem a URL do NASH que você utiliza (Preview e produção podem ter secrets separados).
-4. Abra **Settings → Variables and Secrets**.
-5. Atualize o secret **`NASH_LOGIN_PASSWORD`** para uma senha nova e forte, com pelo menos 12 caracteres.
-6. Salve a alteração e publique a nova versão caso o painel solicite.
-7. Volte ao NASH e entre usando a nova senha.
+## Configuração necessária no ambiente Cloudflare
 
-## O que não alterar
+A recuperação só funciona quando **todos** estes recursos estão configurados no mesmo ambiente (Preview ou produção) que serve a URL:
 
-- **Não altere `NASH_SESSION_SECRET`** como parte da troca normal da senha. Ele assina as sessões e sua rotação pode encerrar sessões ativas.
-- Não apague nem recrie o Durable Object `NASH_MEMORY`.
-- Não compartilhe o valor de nenhum secret no chat, em issues, commits ou logs.
+- `NASH_SESSION_SECRET`: secret aleatório forte, com pelo menos 32 caracteres.
+- `NASH_MEMORY`: binding para o Durable Object `NashMemory` com storage SQLite.
+- `LOGIN_RATE_LIMITER`: binding de rate limiting.
+- `RESEND_API_KEY`: API key privada do Resend.
+- `NASH_OWNER_EMAIL`: endereço fixo e verificado do proprietário.
+- `NASH_FROM_EMAIL`: remetente em domínio verificado no Resend.
 
-A senha de login é uma configuração separada do armazenamento de conversas e memória. Atualizar `NASH_LOGIN_PASSWORD` não exige apagar os dados persistentes.
+O domínio remetente precisa estar validado no painel Resend. Preview e produção possuem configurações separadas. Não coloque valores de secrets em Git, issues, logs ou no chat. Se algum requisito estiver ausente, a API retorna erro de configuração em vez de afirmar que enviou o código.
 
-## Limitação conhecida e evolução segura
+## Login após a redefinição
 
-A tela de login apresenta este procedimento porque é o único caminho de recuperação atualmente sustentado pela arquitetura e pelo controle de identidade existente. Uma recuperação realmente autônoma exigirá primeiro configurar e verificar um canal independente do proprietário (por exemplo, e-mail verificado) ou um código de recuperação de alta entropia, armazenado como secret e provisionado fora do próprio fluxo de login. Só então deverá ser adicionada uma rota de redefinição com rate limiting, expiração, uso único, proteção contra enumeração e invalidação de sessões.
+O Worker salva o novo hash de senha no Durable Object. A autenticação por senha consulta primeiro esse registro e, quando não existe, usa o secret legado `NASH_LOGIN_PASSWORD`. A sessão usa `NASH_SESSION_SECRET`; não o altere durante uma redefinição normal.
 
-Até essa infraestrutura existir, o NASH não deve fingir que enviou um e-mail, gerar um link de reset não verificado ou aceitar uma nova senha sem comprovar a posse da conta.
+O fallback de código Neon Auth permanece separado do fluxo de recuperação de senha.
 
+## Segurança e preservação dos dados
 
-## Login na versão unificada
+- Código com validade de 10 minutos e uso único.
+- Hash do código armazenado, nunca o código em texto puro.
+- Limite de tentativas no Durable Object e rate limiting no Worker.
+- Senha armazenada com PBKDF2-HMAC-SHA-256 e salt aleatório.
+- Destinatário fixo do proprietário; nenhum e-mail arbitrário aceito no pedido.
+- Não apagar nem recriar o Durable Object `NASH_MEMORY`.
+- Não compartilhar senha, código, API key ou qualquer secret.
 
-A interface unificada apresenta a senha do proprietário como método principal e mantém o código de e-mail do Neon Auth como alternativa. O login por senha usa `POST /api/login`, valida a senha no armazenamento protegido ou no secret `NASH_LOGIN_PASSWORD`, e exige `NASH_SESSION_SECRET` e `LOGIN_RATE_LIMITER`. Esses secrets e bindings precisam existir no ambiente Preview que serve a URL testada; eles não são copiados automaticamente de outra branch ou deployment.
+## Validação pendente
 
-O fallback por e-mail usa o Neon Auth já configurado para o proprietário. A saída encerra tanto a sessão local do Worker quanto a sessão Neon. Nenhuma senha ou token deve ser commitado no repositório.
+A interface e as rotas estão conectadas no código, mas a operação ponta a ponta só pode ser confirmada depois que as seis configurações acima estiverem presentes no Preview e o domínio remetente estiver validado no Resend. A presença do botão não comprova entrega de e-mail.
