@@ -32,6 +32,17 @@ test("NASH exposes password login as primary and owner email OTP as fallback", (
   assert.match(authClient, /sign-in\/email-otp/);
 });
 
+test("password recovery request and completion are wired from the login UI", () => {
+  assert.match(worker, /url\.pathname === "\/api\/password\/recovery\/request"/);
+  assert.match(worker, /url\.pathname === "\/api\/password\/recover"/);
+  assert.match(app, /fetch\("\/api\/password\/recovery\/request"/);
+  assert.match(app, /fetch\("\/api\/password\/recover"/);
+  assert.match(app, /password\.value !== confirmation\.value/);
+  assert.match(html, /id="password-recovery-request-form"/);
+  assert.match(html, /id="password-recovery-form"/);
+  assert.match(html, /id="password-recovery-code"/);
+});
+
 test("Worker proxies only owner-scoped Neon Auth OTP, token and sign-out routes", () => {
   assert.match(worker, /url\.pathname\.startsWith\("\/api\/auth\/"\)/);
   assert.match(worker, /proxyNeonAuth\(request, url, env\)/);
