@@ -3,6 +3,7 @@ name: NASH Tests
 on:
   push:
     branches:
+      - feat/nash-video-studio-colab-voice-v1
       - fix/mission-checkpoint-evidence-guards
       - feat/nash-durable-task-state-machine-v1
       - feat/durable-work-ledger-v1
@@ -19,6 +20,7 @@ on:
       - feat/nash-authorized-network-layer-v2
   pull_request:
     branches:
+      -       - feat/durable-background-inference-consent-v1
       - fix/durable-failure-checkpoint-recovery-v1
       - fix/mission-checkpoint-evidence-guards
       - feat/nash-durable-task-state-machine-v1
