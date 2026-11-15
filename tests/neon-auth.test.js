@@ -4,12 +4,19 @@ import {
   NASH_OWNER_EMAIL,
   NASH_OWNER_AUTH_USER_ID,
   proxyNeonAuth,
+  isNeonAuthConfigured,
   verifyNeonAccessToken,
   resetNeonJwksCacheForTests,
 } from "../src/neon-auth.js";
 
 const origin = "https://nash-preview.example";
 const testEnv = { NASH_MEMORY: {}, LOGIN_RATE_LIMITER: { limit: async () => ({ success: true }) } };
+
+test("Neon Auth readiness requires memory and OTP rate-limiter bindings", () => {
+  assert.equal(isNeonAuthConfigured({ NASH_MEMORY: {} }), false);
+  assert.equal(isNeonAuthConfigured({ LOGIN_RATE_LIMITER: { limit: async () => ({ success: true }) } }), false);
+  assert.equal(isNeonAuthConfigured(testEnv), true);
+});
 
 function base64url(value) {
   return Buffer.from(value).toString("base64url");
