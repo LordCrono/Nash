@@ -1880,8 +1880,8 @@ document.addEventListener("DOMContentLoaded", () => {
   if (logout) logout.addEventListener("click", async () => {
     try {
       await fetch("/api/logout", { method: "POST", credentials: "same-origin" });
-      await window.nashAuth.signOut();
     } finally {
+      try { await window.nashAuth.signOut(); } catch {}
       stopRealtimeVoice();
       if (recognition) recognition.stop();
       if ("speechSynthesis" in window) window.speechSynthesis.cancel();
