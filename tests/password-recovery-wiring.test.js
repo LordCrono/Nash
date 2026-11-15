@@ -16,17 +16,19 @@ test("owner recovery-code storage remains private and single-use", () => {
   assert.ok(memory.includes('attempts >= 5'));
 });
 
-test("NASH login uses owner email OTP and does not expose the legacy password form", () => {
+test("NASH exposes password login as primary and owner email OTP as fallback", () => {
+  assert.match(html, /id="login-password"/);
   assert.match(html, /id="login-email"/);
   assert.match(html, /id="login-code"/);
   assert.match(html, /id="login-send-code"/);
+  assert.match(html, /id="otp-login-form"/);
   assert.match(html, /neon-auth\.js/);
-  assert.doesNotMatch(html, /id="login-password"/);
-  assert.doesNotMatch(html, /password-recovery\.js/);
-  assert.match(authClient, /email-otp\/send-verification-otp/);
-  assert.match(authClient, /sign-in\/email-otp/);
+  assert.match(app, /fetch\("\/api\/login"/);
+  assert.match(app, /fetch\("\/api\/logout"/);
   assert.match(app, /window\.nashAuth\.sendCode/);
   assert.match(app, /window\.nashAuth\.verifyCode/);
+  assert.match(authClient, /email-otp\/send-verification-otp/);
+  assert.match(authClient, /sign-in\/email-otp/);
 });
 
 test("Worker proxies only owner-scoped Neon Auth OTP, token and sign-out routes", () => {
