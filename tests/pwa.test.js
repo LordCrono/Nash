@@ -70,6 +70,15 @@ test("PWA shell cache is versioned so a fresh install receives the updated app s
 
 
 
+test("ZeroGPU is unavailable in the Studio until a Space URL is configured", async () => {
+  const html = await read("../public/index.html");
+  const app = await read("../public/App.js");
+  const worker = await read("../src/index.js");
+  assert.match(html, /option value="huggingface" disabled[^>]*>[^<]*requer Space conectado/);
+  assert.match(worker, /huggingfaceZeroGpuConfigured: Boolean\(normalizeHuggingFaceSpace\(env\.HF_ZERO_GPU_SPACE_URL\)\)/);
+  assert.match(app, /zeroGpuImageOption\.disabled = !zeroGpuReady/);
+});
+
 test("image studio defaults to ComfyUI and keeps quota-consuming FLUX explicit", async () => {
   const html = await read("../public/index.html");
   assert.match(html, /<option value="comfyui" selected>/);
