@@ -79,7 +79,9 @@ export async function verifyNeonAccessToken(token) {
 }
 
 export function isNeonAuthConfigured(env) {
-  return Boolean(env?.NASH_MEMORY);
+  // The memory binding alone does not make the owner OTP flow usable.
+  // Require the rate limiter used by send/verify routes before advertising auth as configured.
+  return Boolean(env?.NASH_MEMORY) && typeof env?.LOGIN_RATE_LIMITER?.limit === "function";
 }
 
 const AUTH_ROUTES = new Map([
