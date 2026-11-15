@@ -79,12 +79,13 @@ export async function getHuggingFaceZeroGpuJob(env, eventId) {
     if (!response.ok) return { error: "Não foi possível consultar a fila ZeroGPU.", status: response.status >= 500 ? 503 : 502, reason: "provider_unavailable" };
     const raw = await response.text();
     const events = raw.split(/\r?\n\r?\n/).map(parseSsePayload).filter(Boolean);
+    let running = false;
     for (const item of events) {
-      if (item.msg === "queue_full" || item.msg === "heartbeat") continue;
-      if (item.msg === "estimation") continue;
-      if (item.msg === "process_starts") return { eventId, state: "running" };
+      if (item.msg === "queue_full") return { eventId, state: "blocked", reason: "quota_exhausted", error: "A fila gratuita do Space está cheia." };
+      if (item.msg === "heartbeat" || item.msg === "estimation") continue;
+      if (item.msg === "process_starts") running = true;
+      if (item.msg === "error" || item.success === false) return { eventId, state: "failed", error: "O workflow ComfyUI falhou ou a cota ZeroGPU foi recusada." };
       if (item.msg === "process_completed") {
-        if (item.success === false) return { eventId, state: "failed", error: "O workflow ComfyUI falhou dentro do Space." };
         const imageData = Array.isArray(item.output?.data) ? item.output.data[0] : null;
         const image = Array.isArray(imageData) ? imageData[0] : imageData;
         const url = typeof image?.url === "string" ? image.url : null;
@@ -93,7 +94,7 @@ export async function getHuggingFaceZeroGpuJob(env, eventId) {
         return { eventId, state: "completed", image: { url, path, mimeType: "image" } };
       }
     }
-    return { eventId, state: "pending" };
+    return { eventId, state: running ? "running" : "pending" };
   } catch {
     return { error: "Falha ao consultar o evento ZeroGPU.", status: 502, reason: "provider_unavailable" };
   }
