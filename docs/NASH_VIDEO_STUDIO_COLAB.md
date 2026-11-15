@@ -7,7 +7,7 @@ Oferecer um espaço único no NASH para criar imagens que poderão compor vídeo
 - Estúdio de imagens com seleção de executor automático, FLUX/Cloudflare ou ComfyUI.
 - Rotas ComfyUI autenticadas para envio de workflow, consulta de estado e recuperação de mídia.
 - Estúdio de vídeo que aceita workflow ComfyUI no formato API e injeta o prompt no marcador `{{NASH_PROMPT}}`.
-- Biblioteca de mídia para guardar resultados.
+- Biblioteca de mídia privada (R2) para guardar resultados; imagens geradas e mídias de workflows de vídeo podem ser salvas pela própria interface, respeitando os tipos aceitos e o limite de 25 MB por arquivo.
 - Reconhecimento de voz pt-BR no chat.
 
 ## Primeira entrega desta branch
@@ -35,7 +35,7 @@ O Colab gratuito não deve ser tratado como host permanente/API pública para o 
 1. Validar o ditado no Android/iPhone e o fluxo de revisão do prompt.
 2. Consolidar o notebook Colab como instalador/testador de imagem local e registrar a compatibilidade de GPU/modelos.
 3. Escolher o runtime autorizado para a conexão direta do NASH com ComfyUI.
-4. Integrar fila, progresso, cancelamento, retomada e salvamento automático de resultados na Biblioteca.
+4. Validar fila, progresso, cancelamento e retomada; a ação de salvar resultados na Biblioteca já está disponível na interface, ainda dependendo de runtime real para validação ponta a ponta.
 5. Expandir a criação de imagens para sequências/quadros e só então automatizar a montagem de vídeo.
 
 
