@@ -108,6 +108,7 @@ test("every visible action control is wired to a real handler", async () => {
     /Salvo na Biblioteca/
     /imageForm\.addEventListener\("submit"/,
     /imageShareButton\.addEventListener\("click"/,
+    /imageSaveLibraryButton\\.addEventListener\\("click"/,
     /imageCopyPromptButton\.addEventListener\("click"/,
     /form\.addEventListener\("submit"/,
     /logout\.addEventListener\("click"/,
@@ -118,10 +119,19 @@ test("every visible action control is wired to a real handler", async () => {
   for (const id of ["text-size-toggle", "install-app", "capability-refresh", "task-refresh", "task-submit",
     "memory-load", "memory-save", "memory-clear", "evolver-inspect", "preview-deploy",
     "evolver-execute", "evolver-propose", "evolver-apply", "study-journal-refresh",
-    "voice-input", "voice-toggle", "image-voice-input", "video-voice-input", "image-generate", "image-share", "image-copy-prompt", "logout-button"]) {
+    "voice-input", "voice-toggle", "image-voice-input", "video-voice-input", "image-generate", "image-share", "image-save-library", "image-copy-prompt", "logout-button"]) {
     assert.ok(html.includes('id="' + id + '"'), "missing expected control: " + id);
   }
   assert.match(app, /task-cancel[\s\S]{0,400}addEventListener\("click"/, "dynamic task cancellation must be actionable");
+});
+
+test("generated image can be saved to the private media library", async () => {
+  const html = await read("../public/index.html");
+  const app = await read("../public/App.js");
+  assert.match(html, /id="image-save-library"/);
+  assert.match(app, /imageSaveLibraryButton\\.addEventListener\\("click"/);
+  assert.match(app, /fetch\("\/api\/assets\?name="/);
+  assert.match(app, /Imagem salva na Biblioteca/);
 });
 
 test("33-capability arsenal is present in the UI and loaded from the authenticated API", async () => {
