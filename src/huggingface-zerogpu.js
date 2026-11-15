@@ -111,7 +111,7 @@ export async function getHuggingFaceZeroGpuOutput(env, filePath) {
       !filePath.split("/").filter(Boolean).every(part => /^[A-Za-z0-9._-]{1,120}$/.test(part) && part !== "." && part !== "..")) {
     return { error: "Caminho de arquivo Gradio inválido.", status: 400 };
   }
-  const safePath = filePath.startsWith("/") ? filePath.slice(1) : filePath;
+  const safePath = filePath;
   try {
     const response = await fetch(endpoint(env, "gradio_api/file=" + safePath.split("/").map(encodeURIComponent).join("/")), {
       method: "GET", redirect: "manual", headers: headers(env), signal: AbortSignal.timeout(20000),
