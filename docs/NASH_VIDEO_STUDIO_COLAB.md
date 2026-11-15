@@ -79,3 +79,19 @@ Isso **não** hospeda a interface web tradicional do ComfyUI nem mantém um serv
 - ZeroGPU e cotas: https://huggingface.co/docs/hub/spaces-zerogpu
 - Spaces como API: https://huggingface.co/docs/hub/spaces-api-endpoints
 - Tutorial oficial de workflow ComfyUI exportado para Gradio/ZeroGPU: https://huggingface.co/blog/run-comfyui-workflows-on-spaces
+
+## Caminho imediato sem criar conta nova
+
+O NASH já possui um segundo executor de imagem integrado: `POST /api/images/generate`, usando o binding Workers AI existente e o modelo `@cf/black-forest-labs/flux-1-schnell`. A interface oferece a opção **FLUX.1 schnell · Cloudflare**. Esse caminho não exige conta Hugging Face, token adicional nem servidor ComfyUI.
+
+A documentação oficial da Cloudflare informa uma alocação de 10.000 Neurons por dia sem custo, inclusive no plano Free; o uso acima dessa alocação em plano Workers Paid é cobrado. A cota zera às 00:00 UTC e, ao esgotar limites no plano Free, novas operações falham. Como o NASH também usa Workers AI para outras funções, não se deve converter essa alocação em promessa de número fixo de imagens.
+
+**Regra free-first:** não selecionar automaticamente um executor que possa cobrar; não ativar billing, créditos ou plano pago; interromper e informar quando a cota não estiver disponível. A configuração atual do Worker não consegue verificar o saldo global de Neurons nem o plano de cobrança da conta, portanto não é possível garantir ausência de cobrança em uma conta Workers Paid sem conferir o painel de uso e billing do proprietário.
+
+### O que isso resolve e o que não resolve
+- Resolve uma geração de imagem dentro do NASH sem abrir conta nova, se o binding Workers AI estiver ativo e houver cota gratuita disponível.
+- Não é ComfyUI; é FLUX executado pela Cloudflare.
+- Não comprova que o ComfyUI está conectado nem que a Biblioteca R2 está configurada.
+- O caminho ComfyUI continua disponível quando um endpoint HTTPS autenticado, token e checkpoint forem fornecidos.
+
+Fonte oficial de cotas: https://developers.cloudflare.com/workers-ai/platform/pricing/
