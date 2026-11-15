@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import { normalizeHuggingFaceSpace, submitHuggingFaceZeroGpu, getHuggingFaceZeroGpuJob, getHuggingFaceZeroGpuOutput } from "../src/huggingface-zerogpu.js";
 
 test("aceita somente URL HTTPS de Space hf.space", () => {
@@ -85,4 +86,9 @@ test("accepts Gradio filepath string output as well as FileData objects", async 
   const result = await getHuggingFaceZeroGpuJob({ HF_ZERO_GPU_SPACE_URL: "https://smoky-nash.hf.space" }, "event_12345678");
   assert.equal(result.state, "completed");
   assert.equal(result.image.path, "/tmp/gradio/generated.png");
+});
+
+test("Space publica o mesmo endpoint Gradio esperado pelo Worker", async () => {
+  const app = await readFile(new URL("../huggingface/zero-gpu/app.py", import.meta.url), "utf8");
+  assert.match(app, /api_name\s*=\s*["\x27]generate_image["\x27]/);
 });
