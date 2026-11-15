@@ -3,6 +3,7 @@ name: NASH CI
 on:
   push:
     branches:
+      - feat/nash-comfyui-zerogpu-v2
       - feat/nash-unified-password-video-studio
       - feat/nash-video-studio-colab-voice-v1
       - fix/mission-checkpoint-evidence-guards
@@ -71,7 +72,7 @@ jobs:
         with:
           python-version: "3.11"
       - name: Validate ComfyUI gateway syntax
-        run: python -m py_compile scripts/nash_comfyui_gateway.py
+        run: python -m py_compile scripts/nash_comfyui_gateway.py huggingface/zero-gpu/app.py
 
       - name: Install dependencies
         run: npm install --no-audit --no-fund
