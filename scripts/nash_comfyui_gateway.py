@@ -129,4 +129,4 @@ app.router.add_route("*", "/", proxy)
 app.router.add_route("*", "/{tail:.*}", proxy)
 
 if __name__ == "__main__":
-    web.run_app(app, host="127.0.0.1", port=int(os.environ.get("NASH_COMFY_GATEWAY_PORT", "8190")))
+    web.run_app(app, host=os.environ.get("NASH_COMFY_GATEWAY_HOST", "127.0.0.1"), port=int(os.environ.get("NASH_COMFY_GATEWAY_PORT", "8190")) )
