@@ -1,0 +1,53 @@
+import os
+from pathlib import Path
+
+import gradio as gr
+import spaces
+
+# The exported ComfyUI workflow must be adapted to expose:
+#     generate(prompt: str) -> PIL.Image.Image | str | Path
+# Keep model loading inside the GPU function so ZeroGPU can allocate the device.
+try:
+    from nash_workflow import generate
+except Exception as exc:  # surfaced as a setup error in the Space UI
+    generate = None
+    WORKFLOW_IMPORT_ERROR = f"{type(exc).__name__}: {exc}"
+else:
+    WORKFLOW_IMPORT_ERROR = ""
+
+
+@spaces.GPU(duration=60)
+def generate_image(prompt: str):
+    prompt = (prompt or "").strip()
+    if not prompt:
+        raise gr.Error("Digite um prompt.")
+    if generate is None:
+        raise gr.Error(
+            "Workflow ainda não instalado. Exporte um workflow ComfyUI para "
+            "Python e crie nash_workflow.py com generate(prompt). "
+            f"Detalhe: {WORKFLOW_IMPORT_ERROR}"
+        )
+
+    result = generate(prompt)
+    if isinstance(result, (str, Path)):
+        result = str(result)
+        if not Path(result).is_file():
+            raise gr.Error("O workflow não retornou um arquivo de imagem existente.")
+    if result is None:
+        raise gr.Error("O workflow terminou sem retornar uma imagem.")
+    return result
+
+
+demo = gr.Interface(
+    fn=generate_image,
+    inputs=gr.Textbox(label="Prompt", lines=4, placeholder="Descreva a imagem..."),
+    outputs=gr.Image(label="Imagem gerada", type="filepath"),
+    title="NASH · ComfyUI ZeroGPU",
+    description=(
+        "Executor gratuito sob demanda. A disponibilidade e a cota diária "
+        "do ZeroGPU dependem da Hugging Face."
+    ),
+)
+
+if __name__ == "__main__":
+    demo.launch()
