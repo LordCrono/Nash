@@ -49,7 +49,7 @@ test("service worker never caches API, MCP, or OAuth traffic", async () => {
 test("PWA shell cache is versioned so a fresh install receives the updated app shell", async () => {
   const sw = await read("../public/sw.js");
   const html = await read("../public/index.html");
-  assert.match(sw, /nash-shell-v35/);
+  assert.match(sw, /nash-shell-v36/);
   assert.ok(html.includes("Olá! Eu sou o <span>NASH.</span>"));
   assert.match(html, /Mais opções e ferramentas/);
   assert.match(html, /data-chat-prompt/);
@@ -58,8 +58,8 @@ test("PWA shell cache is versioned so a fresh install receives the updated app s
   assert.ok(sw.includes("/style.css?v=nash-task-consent-1"));
   assert.match(html, /style\.css\?v=nash-task-consent-1/);
   assert.ok(sw.includes("/neon-auth.js?v=nash-neon-auth-1"));
-  assert.ok(sw.includes("/App.js?v=nash-task-consent-1"));
-  assert.match(html, /App\.js\?v=nash-task-consent-1/);
+  assert.ok(sw.includes("/App.js?v=nash-video-studio-voice-1"));
+  assert.match(html, /App\.js\?v=nash-video-studio-voice-1/);
   assert.ok(sw.includes("/icons/apple-touch-icon.png"));
   assert.ok(sw.includes("/icons/nash-192.png"));
   assert.ok(sw.includes("/icons/nash-512.png"));
@@ -99,6 +99,7 @@ test("every visible action control is wired to a real handler", async () => {
     /refreshStudyJournal\.addEventListener\("click"/,
     /voiceToggleButton\.addEventListener\("click"/,
     /voiceInputButton\.addEventListener\("click"/,
+    /imageVoiceButton\.addEventListener\("click"/,
     /imageForm\.addEventListener\("submit"/,
     /imageShareButton\.addEventListener\("click"/,
     /imageCopyPromptButton\.addEventListener\("click"/,
@@ -111,7 +112,7 @@ test("every visible action control is wired to a real handler", async () => {
   for (const id of ["text-size-toggle", "install-app", "capability-refresh", "task-refresh", "task-submit",
     "memory-load", "memory-save", "memory-clear", "evolver-inspect", "preview-deploy",
     "evolver-execute", "evolver-propose", "evolver-apply", "study-journal-refresh",
-    "voice-input", "voice-toggle", "image-generate", "image-share", "image-copy-prompt", "logout-button"]) {
+    "voice-input", "voice-toggle", "image-voice-input", "image-generate", "image-share", "image-copy-prompt", "logout-button"]) {
     assert.ok(html.includes('id="' + id + '"'), "missing expected control: " + id);
   }
   assert.match(app, /task-cancel[\s\S]{0,400}addEventListener\("click"/, "dynamic task cancellation must be actionable");
