@@ -636,6 +636,60 @@ document.addEventListener("DOMContentLoaded", () => {
       if (prompt) { prompt.value = button.dataset.imagePrompt || ""; prompt.focus(); }
     });
   });
+  const imageVoiceButton = byId("image-voice-input");
+  const imageVoiceStatus = byId("image-voice-status");
+  let imageRecognition = null;
+  if (imageVoiceButton) imageVoiceButton.addEventListener("click", () => {
+    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SpeechRecognition) {
+      if (imageVoiceStatus) imageVoiceStatus.textContent = "Ditado por voz não disponível neste navegador. Use o microfone do teclado.";
+      return;
+    }
+    if (imageRecognition) {
+      imageRecognition.stop();
+      return;
+    }
+    try {
+      imageRecognition = new SpeechRecognition();
+      imageRecognition.lang = "pt-BR";
+      imageRecognition.continuous = false;
+      imageRecognition.interimResults = false;
+      imageRecognition.maxAlternatives = 1;
+      imageRecognition.onstart = () => {
+        imageVoiceButton.textContent = "⏹ Parar de ouvir";
+        imageVoiceButton.setAttribute("aria-pressed", "true");
+        if (imageVoiceStatus) imageVoiceStatus.textContent = "Ouvindo sua descrição em português…";
+      };
+      imageRecognition.onresult = event => {
+        const transcript = Array.from(event.results || [])
+          .map(result => result[0]?.transcript || "").join(" ").trim();
+        if (!transcript) {
+          if (imageVoiceStatus) imageVoiceStatus.textContent = "Não consegui reconhecer a descrição. Tente novamente.";
+          return;
+        }
+        const promptField = byId("image-prompt");
+        if (promptField) {
+          promptField.value = [promptField.value.trim(), transcript].filter(Boolean).join(" ");
+          promptField.focus();
+        }
+        if (imageVoiceStatus) imageVoiceStatus.textContent = "Descrição transcrita. Revise o prompt e toque em Criar imagem.";
+      };
+      imageRecognition.onerror = event => {
+        if (imageVoiceStatus) imageVoiceStatus.textContent = event.error === "not-allowed"
+          ? "Permita o acesso ao microfone nas configurações do navegador."
+          : "Falha no reconhecimento de voz (" + event.error + "). Use o microfone do teclado se necessário.";
+      };
+      imageRecognition.onend = () => {
+        imageRecognition = null;
+        imageVoiceButton.textContent = "🎙️ Ditar prompt";
+        imageVoiceButton.setAttribute("aria-pressed", "false");
+      };
+      imageRecognition.start();
+    } catch {
+      imageRecognition = null;
+      if (imageVoiceStatus) imageVoiceStatus.textContent = "Não foi possível iniciar o microfone. Verifique a permissão do navegador.";
+    }
+  });
   const imageForm = byId("image-form");
   if (imageForm) imageForm.addEventListener("submit", async event => {
     event.preventDefault();
