@@ -30,6 +30,7 @@ on:
       - "nash/evolution/**"
   pull_request:
     branches:
+      - feat/nash-unified-password-video-studio
       - fix/durable-background-inference-consent-v1
       - feat/durable-background-inference-consent-v1
       - fix/durable-failure-checkpoint-recovery-v1
