@@ -1606,7 +1606,7 @@ document.addEventListener("DOMContentLoaded", () => {
         if (!poll.ok) throw new Error(state.error || "Falha ao consultar o workflow.");
         if (state.state === "failed") throw new Error("O ComfyUI informou falha na geração.");
         if (Array.isArray(state.outputs) && state.outputs.length) { completed = state; break; }
-        status.textContent = "ComfyUI processando... tentativa " + (attempt + 1) + "/300.";
+        status.textContent = "ComfyUI processando... tentativa " + (attempt + 1) + "/90.";
       }
       if (!completed) throw new Error("A geração não terminou dentro de 10 minutos. O job pode continuar no ComfyUI.");
       let rendered = 0;
