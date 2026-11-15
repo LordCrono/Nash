@@ -70,7 +70,9 @@ export async function getHuggingFaceZeroGpuJob(env, eventId) {
   if (!configured(env)) return { error: "Hugging Face ZeroGPU não está configurado.", status: 503 };
   if (typeof eventId !== "string" || !MAX_EVENT_ID.test(eventId)) return { error: "Identificador de evento Gradio inválido.", status: 400 };
   try {
-    const response = await fetch(endpoint(env, "gradio_api/call/" + encodeURIComponent(apiName(env)) + "/" + encodeURIComponent(eventId)), {
+    const name = apiName(env);
+    if (!name) return { error: "Nome da API Gradio inválido.", status: 503 };
+    const response = await fetch(endpoint(env, "gradio_api/call/" + encodeURIComponent(name) + "/" + encodeURIComponent(eventId)), {
       method: "GET", redirect: "manual", headers: headers(env),
       signal: AbortSignal.timeout(25000),
     });
@@ -95,7 +97,8 @@ export async function getHuggingFaceZeroGpuJob(env, eventId) {
       }
     }
     return { eventId, state: running ? "running" : "pending" };
-  } catch {
+  } catch (error) {
+    if (error?.name === "TimeoutError") return { eventId, state: "pending", reason: "still_processing" };
     return { error: "Falha ao consultar o evento ZeroGPU.", status: 502, reason: "provider_unavailable" };
   }
 }
