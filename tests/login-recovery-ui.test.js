@@ -6,7 +6,10 @@ const loginPage = await readFile(new URL("../public/index.html", import.meta.url
 const recoveryGuide = await readFile(new URL("../docs/LOGIN_RECOVERY.md", import.meta.url), "utf8");
 
 test("login page exposes owner-managed password recovery guidance", () => {
-  assert.match(loginPage, /<summary>Esqueci minha senha<\/summary>/);
+  assert.match(loginPage, /id="login-password"/);
+  assert.match(loginPage, /Entrar com senha/);
+  assert.match(loginPage, /<summary>Entrar com código por e-mail<\/summary>/);
+  assert.match(loginPage, /id="otp-login-form"/);
   assert.match(loginPage, /NASH_LOGIN_PASSWORD/);
   assert.match(loginPage, /NASH_SESSION_SECRET/);
   assert.match(loginPage, /Seus chats e sua memória não são apagados/);
