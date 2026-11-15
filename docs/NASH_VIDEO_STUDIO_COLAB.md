@@ -95,3 +95,22 @@ A documentação oficial da Cloudflare informa uma alocação de 10.000 Neurons 
 - O caminho ComfyUI continua disponível quando um endpoint HTTPS autenticado, token e checkpoint forem fornecidos.
 
 Fonte oficial de cotas: https://developers.cloudflare.com/workers-ai/platform/pricing/
+
+## Alternativa sem conta Hugging Face: Space público compartilhado (experimental)
+
+A documentação oficial permite usar Spaces ZeroGPU públicos sem autenticação; a cota de visitante não autenticado é de 2 minutos de GPU por dia, com prioridade de fila baixa. Isso permite testar um backend comunitário sem criar conta, mas não hospedar o nosso próprio Space.
+
+Candidato técnico encontrado: `oookto/qwen21-comfyui-spaces`, anunciado como Qwen-Image 2.1 com ComfyUI executado in-process no ZeroGPU e API Gradio/FastAPI. A API publicada no README histórico descreve `POST /api/generate`; o código/estado atual do endpoint precisa ser confirmado antes de integração. Não assumir disponibilidade, formato de resposta ou compatibilidade com o nosso workflow sem smoke test.
+
+- Vantagem: não requer conta HF própria nem token para testar um Space público, sujeito às regras e cotas do serviço.
+- Limite: serviço de terceiro, fila compartilhada, disponibilidade e política de uso controladas pelo proprietário.
+- Privacidade: o prompt e eventuais imagens de referência seriam enviados ao Space comunitário; não enviar conteúdo privado ou sensível.
+- Cota: visitantes sem login têm 2 minutos/dia; uma geração longa pode consumir a maior parte ou toda a cota.
+- Segurança: nunca encaminhar sessão, cookies, tokens ou dados pessoais do NASH. Não usar Space público como destino de arquivos privados.
+- Critério de entrada: confirmar API pública atual, resposta binária/URL, limite de tamanho, política de retenção, estabilidade e execução sem autenticação; só então criar adaptador isolado com timeout, limite de chamadas e opt-in explícito na UI.
+- Se o Space estiver indisponível ou a cota acabar, parar e informar; não trocar para executor pago automaticamente.
+
+Referências:
+- Cota oficial ZeroGPU para visitantes anônimos e Spaces públicos: https://huggingface.co/docs/hub/spaces-zerogpu
+- API oficial de Spaces Gradio: https://huggingface.co/docs/hub/spaces-api-endpoints
+- Space comunitário candidato: https://huggingface.co/spaces/oookto/qwen21-comfyui-spaces
