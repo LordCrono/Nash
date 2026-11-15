@@ -28,7 +28,7 @@ on:
       - "nash/evolution/**"
   pull_request:
     branches:
-      -       - feat/durable-background-inference-consent-v1
+      - feat/durable-background-inference-consent-v1
       - fix/durable-failure-checkpoint-recovery-v1
       - fix/mission-checkpoint-evidence-guards
       - feat/nash-durable-task-state-machine-v1
