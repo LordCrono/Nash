@@ -353,6 +353,10 @@
             </select>
             <label class="provider-label" for="image-prompt">O que você gostaria de ver?</label>
             <textarea id="image-prompt" rows="4" maxlength="2048" placeholder="Ex.: capa de álbum trap gótico, skatista em rua molhada à noite, estética cinematográfica..." required></textarea>
+            <div class="image-examples">
+              <button id="image-voice-input" type="button" aria-pressed="false">🎙️ Ditar prompt</button>
+              <span id="image-voice-status" class="evolver-description" role="status" aria-live="polite">Você também pode falar a descrição da imagem.</span>
+            </div>
             <div class="image-examples" aria-label="Ideias para imagens">
               <button type="button" data-image-prompt="Um gatinho astronauta explorando a Lua, desenho alegre e colorido.">🐱 Gatinho no espaço</button>
               <button type="button" data-image-prompt="Um castelo mágico em uma floresta iluminada, ilustração de livro infantil.">🏰 Castelo mágico</button>
@@ -409,6 +413,6 @@
     <footer>NASH · SIMPLES DE USAR, PRONTO PARA AJUDAR</footer>
   </main>
   <script src="./neon-auth.js?v=nash-neon-auth-1" defer></script>
-  <script src="./App.js?v=nash-task-consent-1" defer></script>
+  <script src="./App.js?v=nash-video-studio-voice-1" defer></script>
 </body>
 </html>
