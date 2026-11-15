@@ -66,7 +66,7 @@ test("classifica fila cheia como bloqueio por cota", async t => {
   const original = globalThis.fetch;
   t.after(() => { globalThis.fetch = original; });
   globalThis.fetch = async () => new Response(
-    'event: error\\ndata: {"msg":"queue_full"}\\n\\n',
+    'event: error\ndata: {"msg":"queue_full"}\n\n',
     { headers: { "content-type": "text/event-stream" } }
   );
   const result = await getHuggingFaceZeroGpuJob({ HF_ZERO_GPU_SPACE_URL: "https://smoky-nash.hf.space" }, "event_12345678");
