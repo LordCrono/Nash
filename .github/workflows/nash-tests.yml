@@ -20,6 +20,7 @@ on:
       - feat/nash-authorized-network-layer-v2
   pull_request:
     branches:
+      - fix/durable-background-inference-consent-v1
       - feat/durable-background-inference-consent-v1
       - fix/durable-failure-checkpoint-recovery-v1
       - fix/mission-checkpoint-evidence-guards
