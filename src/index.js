@@ -1007,7 +1007,8 @@ export default {
       if (!limit.success) return json({ error: "Muitas solicitações ao ComfyUI. Aguarde um minuto." }, 429);
       const parsed = await readJson(request, 5000);
       if (parsed.response) return parsed.response;
-      const workflow = buildComfyTxt2ImgWorkflow(parsed.value?.prompt, env.COMFYUI_CHECKPOINT);
+      const profile = env.COMFYUI_PROFILE === "sd15-lcm" ? "sd15-lcm" : "standard";
+      const workflow = buildComfyTxt2ImgWorkflow(parsed.value?.prompt, env.COMFYUI_CHECKPOINT, profile);
       if (!workflow) return json({ error: "Prompt inválido ou acima do limite permitido." }, 400);
       const result = await submitComfyWorkflow(env, workflow);
       return result.error ? json({ error: result.error }, result.status) : json(result, 202);
