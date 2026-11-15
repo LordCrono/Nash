@@ -107,7 +107,7 @@ export async function getHuggingFaceZeroGpuOutput(env, filePath) {
   if (!configured(env)) return { error: "Hugging Face ZeroGPU não está configurado.", status: 503 };
   if (typeof filePath !== "string" || filePath.length > 500 || !filePath ||
       filePath.includes(String.fromCharCode(92)) ||
-      !(filePath.startsWith("/tmp/gradio/") || !filePath.startsWith("/")) ||
+      !(filePath.startsWith("/tmp/gradio/") || filePath.startsWith("tmp/gradio/")) ||
       !filePath.split("/").filter(Boolean).every(part => /^[A-Za-z0-9._-]{1,120}$/.test(part) && part !== "." && part !== "..")) {
     return { error: "Caminho de arquivo Gradio inválido.", status: 400 };
   }
