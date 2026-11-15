@@ -1,0 +1,41 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { normalizeHuggingFaceSpace, submitHuggingFaceZeroGpu, getHuggingFaceZeroGpuJob } from "../src/huggingface-zerogpu.js";
+
+test("aceita somente URL HTTPS de Space hf.space", () => {
+  assert.equal(normalizeHuggingFaceSpace("https://smoky-nash.hf.space/"), "https://smoky-nash.hf.space");
+  assert.equal(normalizeHuggingFaceSpace("http://smoky-nash.hf.space"), null);
+  assert.equal(normalizeHuggingFaceSpace("https://example.com"), null);
+  assert.equal(normalizeHuggingFaceSpace("https://user:pass@smoky-nash.hf.space"), null);
+});
+
+test("não envia sem Space configurado e valida prompt", async () => {
+  assert.equal((await submitHuggingFaceZeroGpu({}, "hello")).status, 503);
+  assert.equal((await submitHuggingFaceZeroGpu({ HF_ZERO_GPU_SPACE_URL: "https://smoky-nash.hf.space" }, " ")).status, 400);
+});
+
+test("submete pela API Gradio e retorna eventId", async t => {
+  const original = globalThis.fetch;
+  t.after(() => { globalThis.fetch = original; });
+  globalThis.fetch = async (url, options) => {
+    assert.match(String(url), /gradio_api\/call\/generate_image$/);
+    assert.equal(JSON.parse(options.body).data[0], "cena urbana");
+    return Response.json({ event_id: "event_12345678" });
+  };
+  const result = await submitHuggingFaceZeroGpu({ HF_ZERO_GPU_SPACE_URL: "https://smoky-nash.hf.space" }, " cena urbana ");
+  assert.equal(result.eventId, "event_12345678");
+  assert.equal(result.state, "submitted");
+});
+
+test("consulta evento Gradio e não aceita IDs arbitrários", async t => {
+  const original = globalThis.fetch;
+  t.after(() => { globalThis.fetch = original; });
+  assert.equal((await getHuggingFaceZeroGpuJob({ HF_ZERO_GPU_SPACE_URL: "https://smoky-nash.hf.space" }, "../secret")).status, 400);
+  globalThis.fetch = async () => new Response(
+    'event: complete\ndata: {"msg":"process_completed","success":true,"output":{"data":[{"url":"https://smoky-nash.hf.space/gradio_api/file=tmp/out.png","path":"tmp/out.png"}]}}\n\n',
+    { headers: { "content-type": "text/event-stream" } }
+  );
+  const result = await getHuggingFaceZeroGpuJob({ HF_ZERO_GPU_SPACE_URL: "https://smoky-nash.hf.space" }, "event_12345678");
+  assert.equal(result.state, "completed");
+  assert.equal(result.image.path, "tmp/out.png");
+});
