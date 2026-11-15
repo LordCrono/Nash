@@ -79,7 +79,7 @@ test("accepts Gradio filepath string output as well as FileData objects", async 
   const original = globalThis.fetch;
   t.after(() => { globalThis.fetch = original; });
   globalThis.fetch = async () => new Response(
-    'event: complete\\ndata: {"msg":"process_completed","success":true,"output":{"data":["/tmp/gradio/generated.png"]}}\\n\\n',
+    'event: complete\ndata: {"msg":"process_completed","success":true,"output":{"data":["/tmp/gradio/generated.png"]}}\n\n',
     { headers: { "content-type": "text/event-stream" } }
   );
   const result = await getHuggingFaceZeroGpuJob({ HF_ZERO_GPU_SPACE_URL: "https://smoky-nash.hf.space" }, "event_12345678");
