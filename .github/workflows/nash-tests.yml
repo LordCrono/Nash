@@ -22,6 +22,7 @@ on:
       - feat/nash-authorized-network-layer-v2
   pull_request:
     branches:
+      - feat/nash-unified-password-video-studio
       - fix/durable-background-inference-consent-v1
       - feat/durable-background-inference-consent-v1
       - fix/durable-failure-checkpoint-recovery-v1
