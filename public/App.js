@@ -545,6 +545,14 @@ document.addEventListener("DOMContentLoaded", () => {
       const data = await response.json();
       const comfyuiLink = byId("comfyui-open");
       const comfyuiUrl = data.integrations?.comfyuiPublicUrl;
+      const zeroGpuImageOption = document.querySelector('#image-engine option[value="huggingface"]');
+      if (zeroGpuImageOption) {
+        const zeroGpuReady = Boolean(data.integrations?.huggingfaceZeroGpuConfigured);
+        zeroGpuImageOption.disabled = !zeroGpuReady;
+        zeroGpuImageOption.textContent = zeroGpuReady
+          ? "ComfyUI · ZeroGPU conectado (cota limitada)"
+          : "ComfyUI · ZeroGPU requer Space configurado";
+      }
       const comfyuiImageOption = document.querySelector('#image-engine option[value="comfyui"]');
       if (comfyuiImageOption) {
         const checkpointReady = Boolean(data.integrations?.comfyuiCheckpointConfigured);
