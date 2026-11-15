@@ -133,7 +133,7 @@ export async function proxyNeonAuth(request, url, env) {
   if (typeof env?.NASH_AUTH_ORIGIN === "string" && env.NASH_AUTH_ORIGIN.trim()) {
     try {
       const configuredOrigin = new URL(env.NASH_AUTH_ORIGIN);
-      if (configuredOrigin.protocol !== "https:" || configuredOrigin.origin !== env.NASH_AUTH_ORIGIN.replace(/\\/$/, "")) {
+      if (configuredOrigin.protocol !== "https:" || configuredOrigin.origin !== env.NASH_AUTH_ORIGIN) {
         return json({ error: "A origem confiável do Neon Auth está configurada incorretamente." }, 503);
       }
       upstreamOrigin = configuredOrigin.origin;
