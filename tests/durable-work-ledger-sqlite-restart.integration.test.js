@@ -117,6 +117,38 @@ async function waitForJob(runtime, jobId, timeoutMs = 30000) {
   throw new Error("Scheduled Durable Object alarm did not finish the mission before timeout (last status: " + lastStatus + ").");
 }
 
+async function waitForStatus(runtime, jobId, expectedStatus, timeoutMs = 30000) {
+  const deadline = Date.now() + timeoutMs;
+  let lastStatus = "missing";
+  while (Date.now() < deadline) {
+    const queue = await call(runtime, "/jobs");
+    const job = queue.jobs.find(item => item.id === jobId);
+    if (!job) throw new Error("Mission disappeared while waiting for recovery.");
+    lastStatus = job.status;
+    if (lastStatus === expectedStatus) return job;
+    if (["completed", "blocked", "failed", "cancelled", "retrying"].includes(lastStatus)) {
+      throw new Error("Mission reached unexpected status " + lastStatus + " while waiting for " + expectedStatus + ".");
+    }
+    await sleep(100);
+  }
+  throw new Error("Durable Object did not recover the mission before timeout (last status: " + lastStatus + ").");
+}
+
+async function waitForAiFailure(runtime, mode, timeoutMs = 30000) {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    const response = await fetch(runtime.baseUrl + "/__test/ai-state", {
+      headers: { "x-nash-durable-test-token": runtime.token },
+    });
+    if (response.ok) {
+      const state = await response.json();
+      if (state?.phase === "after-tool-failure" && state.mode === mode) return state;
+    }
+    await sleep(50);
+  }
+  throw new Error("The deterministic AI fixture did not reach the post-tool-failure checkpoint for " + mode + ".");
+}
+
 async function call(runtime, path, method = "GET", body) {
   const headers = { "x-nash-durable-test-token": runtime.token };
   const init = { method, headers };
@@ -150,12 +182,14 @@ test("Work Ledger survives SQLite-backed Worker restart and is reused by a secon
         title: "Work Ledger source mission",
         input: "Create a deterministic engineering plan and persist its verified tool result.",
         idempotencyKey: "ledger-source-" + randomUUID(),
+        paidInferenceConsent: true,
       },
     });
     const sourceJob = createdSource.jobs.find(job => job.title === "Work Ledger source mission");
     assert.ok(sourceJob, "the source mission was created");
     assert.equal(sourceJob.status, "queued");
     assert.equal(sourceJob.revision, REVISION);
+    assert.equal(sourceJob.paidInferenceConsent, true);
 
     const afterSourceRun = await call(runtime, "/__test/run-alarm", "POST", {});
     const completedSource = afterSourceRun.jobs.find(job => job.id === sourceJob.id);
@@ -183,12 +217,14 @@ test("Work Ledger survives SQLite-backed Worker restart and is reused by a secon
         title: "Work Ledger reuse mission",
         input: "Repeat the same deterministic plan through the verified Work Ledger.",
         idempotencyKey: "ledger-reuse-" + randomUUID(),
+        paidInferenceConsent: true,
       },
     });
     const reuseJob = createdReuse.jobs.find(job => job.title === "Work Ledger reuse mission");
     assert.ok(reuseJob, "the second mission was created");
     assert.equal(reuseJob.status, "paused");
     assert.equal(reuseJob.revision, REVISION);
+    assert.equal(reuseJob.paidInferenceConsent, true);
 
     const alarmBeforeRestart = await call(runtime, "/__test/set-alarm", "POST", { delayMs: 300000 });
     assert.ok(Number.isFinite(alarmBeforeRestart.alarmAt));
@@ -236,6 +272,73 @@ test("Work Ledger survives SQLite-backed Worker restart and is reused by a secon
     assert.equal(ledgerAfterReuse.version, 1, "reusing a record must not create a duplicate ledger entry");
     assert.equal(ledgerAfterReuse.records.length, 1);
     assert.equal(ledgerAfterReuse.records[0].missionId, sourceJob.missionId);
+
+    const runInterruptedFailure = async (mode, expectedNetworkCalls) => {
+      const queueBeforeCreate = await call(runtime, "/jobs");
+      const created = await call(runtime, "/jobs", "POST", {
+        expectedVersion: queueBeforeCreate.version,
+        task: {
+          title: "SQLite restart " + mode + " failure",
+          input: "NASH_TEST_FAILURE_MODE=" + mode + " persist this executor failure before recovery.",
+          idempotencyKey: "ledger-failure-" + mode + "-" + randomUUID(),
+          permissions: ["network.read"],
+          paidInferenceConsent: true,
+        },
+      });
+      const failureJob = created.jobs.find(job => job.title === "SQLite restart " + mode + " failure");
+      assert.ok(failureJob, "the " + mode + " failure mission was created");
+      assert.equal(failureJob.status, "queued");
+      assert.deepEqual(failureJob.permissions, ["network.read"]);
+      assert.equal(failureJob.paidInferenceConsent, true);
+
+      // The second AI turn is held only after dispatchTool and onStep have persisted
+      // tool_finished. Killing Wrangler here simulates interruption before alarm()
+      // can convert the saved failure into blocked/retrying.
+      void call(runtime, "/__test/run-alarm", "POST", {}).catch(() => null);
+      const pausedAfterFailure = await waitForAiFailure(runtime, mode);
+      const expectedFailure = mode === "blocked"
+        ? { kind: "blocked", reason: "authorization" }
+        : { kind: "transient", reason: "temporary_provider_or_network_failure" };
+      assert.equal(pausedAfterFailure.status, "failed");
+      assert.deepEqual(pausedAfterFailure.failure, expectedFailure);
+
+      await stopRuntime(runtime);
+      runtime = await startRuntime(persistDir, token);
+
+      const queueAfterRestart = await call(runtime, "/jobs");
+      const interrupted = queueAfterRestart.jobs.find(job => job.id === failureJob.id);
+      assert.equal(interrupted.status, "running");
+      assert.equal(interrupted.checkpoint.stage, "tool_finished");
+      assert.deepEqual(interrupted.checkpoint.failure, expectedFailure);
+      assert.deepEqual(interrupted.steps[0].failure, expectedFailure);
+
+      const metricsBeforeRecovery = await call(runtime, "/__test/metrics");
+      assert.equal(metricsBeforeRecovery.networkCalls, expectedNetworkCalls);
+
+      await call(runtime, "/__test/expire-lease", "POST", { jobId: failureJob.id });
+      const expectedStatus = mode === "blocked" ? "blocked" : "retrying";
+      const recovered = await waitForStatus(runtime, failureJob.id, expectedStatus);
+      assert.equal(recovered.attempts, 1);
+      assert.deepEqual(recovered.checkpoint.failure, expectedFailure);
+
+      if (mode === "blocked") {
+        assert.equal(recovered.blockedReason, "authorization");
+        assert.equal(recovered.retryCount, 0);
+        assert.equal(recovered.checkpoint.stage, "blocked");
+      } else {
+        assert.equal(recovered.retryCount, 1);
+        assert.equal(recovered.checkpoint.stage, "retry_scheduled");
+        assert.ok(Date.parse(recovered.nextAttemptAt) > Date.now(), "transient recovery must respect future backoff");
+        assert.ok(recovered.retryAt > Date.now(), "numeric retryAt must remain in the future");
+      }
+
+      const metricsAfterRecovery = await call(runtime, "/__test/metrics");
+      assert.equal(metricsAfterRecovery.networkCalls, expectedNetworkCalls,
+        "recovery must classify the persisted failure without replaying the executor");
+    };
+
+    await runInterruptedFailure("blocked", 1);
+    await runInterruptedFailure("transient", 2);
   } finally {
     try {
       await stopRuntime(runtime);
