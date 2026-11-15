@@ -47,6 +47,8 @@ demo = gr.Interface(
         "Executor gratuito sob demanda. A disponibilidade e a cota diária "
         "do ZeroGPU dependem da Hugging Face."
     ),
+    # Keep this stable: the NASH Worker calls /gradio_api/call/generate_image.
+    api_name="generate_image",
 )
 
 if __name__ == "__main__":
