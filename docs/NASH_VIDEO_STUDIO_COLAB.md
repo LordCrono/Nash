@@ -37,3 +37,11 @@ O Colab gratuito não deve ser tratado como host permanente/API pública para o 
 3. Escolher o runtime autorizado para a conexão direta do NASH com ComfyUI.
 4. Integrar fila, progresso, cancelamento, retomada e salvamento automático de resultados na Biblioteca.
 5. Expandir a criação de imagens para sequências/quadros e só então automatizar a montagem de vídeo.
+
+
+## Interface: aba dedicada de vídeo
+- A navegação principal separa Imagens e Vídeo, levando diretamente a cada área do estúdio.
+- O cartão inicial "Criar vídeos" abre a área de vídeo.
+- O campo de prompt de vídeo aceita ditado em português (pt-BR), com revisão antes da confirmação do workflow.
+- O modo de imagem mantém seu próprio ditado e fluxo de geração.
+- A interface não afirma que o Colab gratuito é um servidor remoto permanente. A geração integrada depende de um ComfyUI acessível por gateway autenticado; o notebook documenta o modo interativo.
