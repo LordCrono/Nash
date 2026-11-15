@@ -690,6 +690,53 @@ document.addEventListener("DOMContentLoaded", () => {
       if (imageVoiceStatus) imageVoiceStatus.textContent = "Não foi possível iniciar o microfone. Verifique a permissão do navegador.";
     }
   });
+  const videoVoiceButton = byId("video-voice-input");
+  const videoVoiceStatus = byId("video-voice-status");
+  let videoRecognition = null;
+  if (videoVoiceButton) videoVoiceButton.addEventListener("click", () => {
+    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SpeechRecognition) {
+      if (videoVoiceStatus) videoVoiceStatus.textContent = "Ditado não disponível neste navegador. Use o microfone do teclado.";
+      return;
+    }
+    if (videoRecognition) { videoRecognition.stop(); return; }
+    try {
+      videoRecognition = new SpeechRecognition();
+      videoRecognition.lang = "pt-BR";
+      videoRecognition.continuous = false;
+      videoRecognition.interimResults = false;
+      videoRecognition.maxAlternatives = 1;
+      videoRecognition.onstart = () => {
+        videoVoiceButton.textContent = "⏹ Parar de ouvir";
+        videoVoiceButton.setAttribute("aria-pressed", "true");
+        if (videoVoiceStatus) videoVoiceStatus.textContent = "Ouvindo sua instrução de vídeo…";
+      };
+      videoRecognition.onresult = event => {
+        const transcript = Array.from(event.results || []).map(result => result[0]?.transcript || "").join(" ").trim();
+        if (!transcript) {
+          if (videoVoiceStatus) videoVoiceStatus.textContent = "Não consegui reconhecer a instrução. Tente novamente.";
+          return;
+        }
+        const field = byId("video-prompt");
+        if (field) { field.value = [field.value.trim(), transcript].filter(Boolean).join(" "); field.focus(); }
+        if (videoVoiceStatus) videoVoiceStatus.textContent = "Instrução transcrita. Revise e confirme o workflow para gerar.";
+      };
+      videoRecognition.onerror = event => {
+        if (videoVoiceStatus) videoVoiceStatus.textContent = event.error === "not-allowed"
+          ? "Permita o acesso ao microfone nas configurações do navegador."
+          : "Falha no reconhecimento de voz (" + event.error + ").";
+      };
+      videoRecognition.onend = () => {
+        videoRecognition = null;
+        videoVoiceButton.textContent = "🎙️ Ditar instrução do vídeo";
+        videoVoiceButton.setAttribute("aria-pressed", "false");
+      };
+      videoRecognition.start();
+    } catch {
+      videoRecognition = null;
+      if (videoVoiceStatus) videoVoiceStatus.textContent = "Não foi possível iniciar o microfone. Verifique as permissões.";
+    }
+  });
   const imageForm = byId("image-form");
   if (imageForm) imageForm.addEventListener("submit", async event => {
     event.preventDefault();
