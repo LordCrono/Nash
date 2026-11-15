@@ -3,6 +3,7 @@ name: NASH Tests
 on:
   push:
     branches:
+      - feat/nash-comfyui-zerogpu-v2
       - feat/nash-unified-password-video-studio
       - feat/nash-video-studio-colab-voice-v1
       - fix/mission-checkpoint-evidence-guards
