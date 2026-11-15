@@ -129,7 +129,19 @@ export async function proxyNeonAuth(request, url, env) {
     }
   }
 
-  const headers = new Headers({ accept: "application/json", origin: url.origin });
+  let upstreamOrigin = url.origin;
+  if (typeof env?.NASH_AUTH_ORIGIN === "string" && env.NASH_AUTH_ORIGIN.trim()) {
+    try {
+      const configuredOrigin = new URL(env.NASH_AUTH_ORIGIN);
+      if (configuredOrigin.protocol !== "https:" || configuredOrigin.origin !== env.NASH_AUTH_ORIGIN.replace(/\\/$/, "")) {
+        return json({ error: "A origem confiável do Neon Auth está configurada incorretamente." }, 503);
+      }
+      upstreamOrigin = configuredOrigin.origin;
+    } catch {
+      return json({ error: "A origem confiável do Neon Auth está configurada incorretamente." }, 503);
+    }
+  }
+  const headers = new Headers({ accept: "application/json", origin: upstreamOrigin });
   const cookie = request.headers.get("Cookie");
   if (cookie) headers.set("cookie", cookie);
   if (body !== undefined) headers.set("content-type", "application/json");
