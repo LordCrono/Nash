@@ -105,7 +105,7 @@ test("every visible action control is wired to a real handler", async () => {
     /videoVoiceButton\.addEventListener\("click"/,
     /saveableTypes\.has\(blob\.type\)[\s\S]{0,180}Salvar na Biblioteca/,
     /fetch\("\/api\/assets\?name="/,
-    /Salvo na Biblioteca/
+    /Salvo na Biblioteca/,
     /imageForm\.addEventListener\("submit"/,
     /imageShareButton\.addEventListener\("click"/,
     /imageSaveLibraryButton\\.addEventListener\\("click"/,
