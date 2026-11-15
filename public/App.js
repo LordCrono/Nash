@@ -1877,6 +1877,64 @@ document.addEventListener("DOMContentLoaded", () => {
       button.disabled = false;
     }
   });
+  const recoveryRequestForm = byId("password-recovery-request-form");
+  const recoveryRequestStatus = byId("password-recovery-request-status");
+  const recoveryForm = byId("password-recovery-form");
+  const recoveryStatus = byId("password-recovery-status");
+  if (recoveryRequestForm) recoveryRequestForm.addEventListener("submit", async event => {
+    event.preventDefault();
+    const button = byId("password-recovery-request");
+    button.disabled = true;
+    recoveryRequestStatus.textContent = "Solicitando código de recuperação...";
+    try {
+      const response = await fetch("/api/password/recovery/request", {
+        method: "POST", credentials: "same-origin",
+        headers: { "content-type": "application/json", accept: "application/json" },
+        body: JSON.stringify({}),
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result.error || "Não foi possível solicitar a recuperação.");
+      recoveryRequestStatus.textContent = "Solicitação aceita. Confira o e-mail privado do proprietário e também o spam.";
+      byId("password-recovery-code")?.focus();
+    } catch (error) {
+      recoveryRequestStatus.textContent = error.message || "Falha ao solicitar o código.";
+    } finally {
+      button.disabled = false;
+    }
+  });
+  if (recoveryForm) recoveryForm.addEventListener("submit", async event => {
+    event.preventDefault();
+    const code = byId("password-recovery-code");
+    const password = byId("password-recovery-new");
+    const confirmation = byId("password-recovery-confirm");
+    if (!code.reportValidity() || !password.reportValidity() || !confirmation.reportValidity()) return;
+    if (password.value !== confirmation.value) {
+      recoveryStatus.textContent = "As duas senhas não coincidem.";
+      confirmation.focus();
+      return;
+    }
+    const button = byId("password-recovery-submit");
+    button.disabled = true;
+    recoveryStatus.textContent = "Validando o código e redefinindo sua senha...";
+    try {
+      const response = await fetch("/api/password/recover", {
+        method: "POST", credentials: "same-origin",
+        headers: { "content-type": "application/json", accept: "application/json" },
+        body: JSON.stringify({ emailCode: code.value.trim(), password: password.value, confirmation: confirmation.value }),
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result.error || "Não foi possível redefinir a senha.");
+      code.value = "";
+      password.value = "";
+      confirmation.value = "";
+      recoveryStatus.textContent = "Senha redefinida. Abrindo sua sessão...";
+      showApp();
+    } catch (error) {
+      recoveryStatus.textContent = error.message || "Falha ao redefinir a senha.";
+    } finally {
+      button.disabled = false;
+    }
+  });
   if (logout) logout.addEventListener("click", async () => {
     try {
       await fetch("/api/logout", { method: "POST", credentials: "same-origin" });
