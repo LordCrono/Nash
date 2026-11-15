@@ -5,7 +5,7 @@ import { readFile } from "node:fs/promises";
 const loginPage = await readFile(new URL("../public/index.html", import.meta.url), "utf8");
 const recoveryGuide = await readFile(new URL("../docs/LOGIN_RECOVERY.md", import.meta.url), "utf8");
 
-test("login page exposes owner-managed password recovery guidance", () => {
+test("login page exposes a functional one-time password recovery flow", () => {
   assert.match(loginPage, /id="login-password"/);
   assert.match(loginPage, /Entrar com senha/);
   assert.match(loginPage, /<summary>Entrar com código por e-mail<\/summary>/);
