@@ -2098,7 +2098,8 @@ export default {
             env.COMFYUI_API_TOKEN.length < 16 || typeof env.COMFYUI_CHECKPOINT !== "string" || !env.COMFYUI_CHECKPOINT.trim()) {
           return json({ intent: commandIntent, status: "blocked_external", error: "ComfyUI ainda depende de endpoint HTTPS, token e checkpoint configurados no Preview." }, 503);
         }
-        const workflow = buildComfyTxt2ImgWorkflow(classified.command, env.COMFYUI_CHECKPOINT);
+        const profile = env.COMFYUI_PROFILE === "sd15-lcm" ? "sd15-lcm" : "standard";
+        const workflow = buildComfyTxt2ImgWorkflow(classified.command, env.COMFYUI_CHECKPOINT, profile);
         if (!workflow) return json({ error: "Prompt inválido para o ComfyUI." }, 400);
         const result = await submitComfyWorkflow(env, workflow);
         if (result.error) return json({ error: result.error }, result.status || 502);
