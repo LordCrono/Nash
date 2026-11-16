@@ -41,7 +41,7 @@ test("ships a native ComfyUI Wan 2.1 T2V API workflow for NASH Studio", async ()
     "every input link must reference a node present in the workflow");
 });
 
-test("Colab and Kaggle notebooks include an opt-in Wan MP4 smoke test", async () => {
+test("Colab and Kaggle notebooks include an opt-in embedded Wan MP4 smoke test", async () => {
   for (const filename of ["NASH_ComfyUI_Colab.ipynb", "NASH_ComfyUI_Kaggle.ipynb"]) {
     const raw = await readFile(new URL("../notebooks/" + filename, import.meta.url), "utf8");
     const notebook = JSON.parse(raw);
@@ -50,8 +50,11 @@ test("Colab and Kaggle notebooks include an opt-in Wan MP4 smoke test", async ()
       .map(cell => Array.isArray(cell.source) ? cell.source.join("") : cell.source)
       .join("\n");
     assert.match(source, /if ENABLE_WAN_VIDEO:/, filename + " must keep Wan generation opt-in");
-    assert.match(source, /wan2\.1-t2v-1\.3b-api\.json/, filename + " must use the Studio API workflow");
-    assert.match(source, /NASH_first_video\.mp4/, filename + " must save a real MP4 output");
+    assert.match(source, /wan_workflow = \{/, filename + " must embed the API workflow without fetching the private repo");
+    assert.match(source, /wan2\.1_t2v_1\.3B_fp16\.safetensors/, filename + " must use the Wan 2.1 checkpoint");
+    assert.match(source, /NASH_first_video/, filename + " must save the generated video");
+    assert.match(source, /video_formats/, filename + " must validate the video MIME and signature");
     assert.match(source, /range\(900\)/, filename + " must allow a bounded long-running video job");
+    assert.doesNotMatch(source, /raw\.githubusercontent\.com/, filename + " must not fetch code from the private repository");
   }
 });
