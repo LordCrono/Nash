@@ -66,15 +66,24 @@ export async function getGoogleAccessTokenForTools(env) {
     return { error: "Google não retornou uma resposta de token válida.", status: 502, retryable: true };
   }
   return typeof data.access_token === "string"
-    ? { token: data.access_token }
+    ? { token: data.access_token, scopes: typeof data.scope === "string" ? data.scope.split(" ").filter(Boolean) : [] }
     : { error: "Google não retornou token válido.", status: 502, retryable: true };
 }
 
 export async function googleToolStatus(env) {
   const access = await getGoogleAccessTokenForTools(env);
-  return access.error
-    ? { connected: false, reason: access.error, status: access.status }
-    : { connected: true, scopes: ["Gmail leitura", "Drive leitura", "Colab runtime GPU (sob demanda)"] };
+  if (access.error) return { connected: false, reason: access.error, status: access.status };
+  const colabAuthorized = access.scopes.includes("https://www.googleapis.com/auth/colaboratory");
+  return {
+    connected: true,
+    scopes: [
+      ...(access.scopes.some(scope => scope.includes("gmail.readonly")) ? ["Gmail leitura"] : []),
+      ...(access.scopes.some(scope => scope.includes("drive.readonly")) ? ["Drive leitura"] : []),
+      ...(colabAuthorized ? ["Colab runtime GPU (sob demanda)"] : []),
+    ],
+    colabAuthorized,
+    colabConsentRequired: !colabAuthorized,
+  };
 }
 
 export async function searchGoogleGmail(env, query) {
