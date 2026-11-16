@@ -41,7 +41,6 @@ test("Kaggle runner submits a private script with bearer auth", async t => {
   assert.equal(result.kernelId, "kernel-123");
   assert.equal(observed.url, "https://www.kaggle.com/api/v1/kernels/push");
   assert.equal(observed.options.headers.authorization, "Bearer " + env.KAGGLE_API_TOKEN);
-  assert.equal(observed.body.isPrivate, true);
   assert.equal(observed.body.language, "python");
   assert.equal(observed.body.kernel_type, "script");
   assert.equal(observed.body.is_private, true);
