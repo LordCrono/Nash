@@ -8,7 +8,8 @@ import { buildNashCapabilityPrompt, getNashCapabilityCatalog } from "./capabilit
 import { ASSET_LIMIT_BYTES, listAssets, normalizeAssetMime, readAssetBytes, normalizeAssetName, putAsset, readAsset, removeAsset } from "./assets.js";
 import { buildComfyTxt2ImgWorkflow, getComfyHistory, getComfyHiggsfieldStatus, getComfyOutput, normalizeComfyBase, submitComfyWorkflow } from "./comfyui.js";
 import { normalizeHuggingFaceSpace, submitHuggingFaceZeroGpu, getHuggingFaceZeroGpuJob, getHuggingFaceZeroGpuOutput } from "./huggingface-zerogpu.js";
-import { isKaggleRunnerConfigured } from "./kaggle-runner.js";
+import { isKaggleRunnerConfigured, submitKaggleKernel } from "./kaggle-runner.js";
+import { publicComfyRunnerSession } from "./comfyui-runner-session.js";
 import { inspectRepository, proposeRepositoryChange, proposeFromSnapshot, applyRepositoryProposal, redactSecrets, evaluateStudyReport } from "./evolver.js";
 import { verifyGitHubActionsToken } from "./github-oidc.js";
 import { dispatchPreviewDeployment } from "./control-plane.js";
@@ -200,6 +201,110 @@ async function getMemoryStub(env) {
   if (!env.NASH_MEMORY) return null;
   const id = env.NASH_MEMORY.idFromName("nash-owner-memory");
   return env.NASH_MEMORY.get(id);
+}
+
+async function comfyRunnerRegistry(env, body = null) {
+  const stub = await getMemoryStub(env);
+  if (!stub) return { error: "O registro durável do executor não está configurado.", status: 503 };
+  const request = new Request("https://nash.internal/comfy-runner-session", body === null ? {
+    method: "GET",
+  } : {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  try {
+    const response = await stub.fetch(request);
+    const data = await response.json();
+    return response.ok ? { ...data, status: response.status } : {
+      error: typeof data?.error === "string" ? data.error : "Falha no registro durável do executor.",
+      status: response.status,
+    };
+  } catch {
+    return { error: "Não foi possível acessar o registro durável do executor.", status: 502 };
+  }
+}
+
+async function runnerNonceHash(value) {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
+  return [...new Uint8Array(digest)].map(byte => byte.toString(16).padStart(2, "0")).join("");
+}
+
+async function startKaggleComfyRunner(env, origin) {
+  if (!isKaggleRunnerConfigured(env)) {
+    return { error: "A autorização do Kaggle ainda não está configurada no servidor.", status: 503, blocked: true };
+  }
+  const kernelSlug = typeof env.KAGGLE_RUNNER_SLUG === "string" ? env.KAGGLE_RUNNER_SLUG.trim()
+    : typeof env.KAGGLE_USERNAME === "string" ? env.KAGGLE_USERNAME.trim().toLowerCase() + "/nash-comfyui-runner" : "";
+  if (!/^[a-z0-9][a-z0-9-]{1,49}\/[a-z0-9][a-z0-9-]{1,49}$/i.test(kernelSlug)) {
+    return { error: "Configure KAGGLE_RUNNER_SLUG no servidor com o formato usuario/nash-comfyui-runner.", status: 503, blocked: true };
+  }
+  const existing = await comfyRunnerRegistry(env);
+  if (existing.error) return existing;
+  if (existing.session && existing.session.expiresAt > Date.now()) {
+    const heartbeatFresh = Number.isFinite(existing.session.heartbeatAt) && Date.now() - existing.session.heartbeatAt < 120000;
+    return {
+      submitted: false,
+      state: heartbeatFresh ? "ready" : "stale",
+      sessionId: existing.session.sessionId,
+      kernelSlug: existing.session.kernelSlug,
+      expiresAt: existing.session.expiresAt,
+    };
+  }
+  if (existing.pending && existing.pending.expiresAt > Date.now()) {
+    return { submitted: false, state: "starting", sessionId: existing.pending.sessionId, kernelSlug: existing.pending.kernelSlug };
+  }
+  if (!env.ASSETS || typeof env.ASSETS.fetch !== "function") {
+    return { error: "Os arquivos estáticos do runner não estão disponíveis neste Worker.", status: 503 };
+  }
+  let templateResponse;
+  try {
+    templateResponse = await env.ASSETS.fetch(new Request(new URL("/nash_kaggle_comfyui_runner.py", origin)));
+  } catch {
+    return { error: "Não foi possível carregar o template do executor Kaggle.", status: 503 };
+  }
+  if (!templateResponse.ok) return { error: "O template do executor Kaggle não foi encontrado nos assets.", status: 503 };
+  const template = await templateResponse.text();
+  const marker = "__NASH_RUNNER_CONFIG_JSON__";
+  if (template.split(marker).length !== 2) return { error: "O template do executor Kaggle está inválido.", status: 500 };
+
+  const sessionId = crypto.randomUUID();
+  const callbackNonce = b64url(crypto.getRandomValues(new Uint8Array(32)));
+  const gatewayToken = b64url(crypto.getRandomValues(new Uint8Array(48)));
+  const pendingExpiresAt = Date.now() + 90 * 60 * 1000;
+  const config = {
+    registerUrl: origin + "/api/kaggle/runner/register",
+    heartbeatUrl: origin + "/api/kaggle/runner/heartbeat",
+    sessionId, callbackNonce, gatewayToken, kernelSlug,
+  };
+  const script = template.replace(marker, JSON.stringify(config));
+  const issued = await comfyRunnerRegistry(env, {
+    action: "issue", nonceHash: await runnerNonceHash(callbackNonce),
+    sessionId, kernelSlug, expiresAt: pendingExpiresAt,
+  });
+  if (issued.error) return issued;
+
+  const machineShape = ["NvidiaTeslaT4", "NvidiaL4", "NvidiaL4X1", "NvidiaTeslaA100"].includes(env.KAGGLE_MACHINE_SHAPE)
+    ? env.KAGGLE_MACHINE_SHAPE : "NvidiaTeslaT4";
+  const submitted = await submitKaggleKernel(env, {
+    slug: kernelSlug,
+    title: "NASH ComfyUI Runner",
+    script,
+    machineShape,
+  });
+  if (submitted.error) {
+    if (submitted.outcomeUnknown !== true) await comfyRunnerRegistry(env, { action: "cancel", sessionId });
+    return submitted;
+  }
+  return {
+    submitted: true,
+    state: "starting",
+    sessionId,
+    kernelSlug,
+    kernelId: submitted.kernelId,
+    version: submitted.version,
+    statusUrl: submitted.statusUrl,
+  };
 }
 
 const GOOGLE_SCOPES = [
