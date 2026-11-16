@@ -97,6 +97,6 @@ test("natural-language ComfyUI dispatch forwards the configured low-memory profi
   const worker = readFileSync(new URL("../src/index.js", import.meta.url), "utf8");
   const dispatch = worker.match(/if \(commandIntent === "comfyui_generation"\) \{([\s\S]*?)\n      \}/);
   assert.ok(dispatch, "ComfyUI natural-language dispatch must exist");
-  assert.match(dispatch[1], /const profile = env\\.COMFYUI_PROFILE === "sd15-lcm" \? "sd15-lcm" : "standard";/);
-  assert.match(dispatch[1], /buildComfyTxt2ImgWorkflow\(classified\\.command, env\\.COMFYUI_CHECKPOINT, profile\)/);
+  assert.match(dispatch[1], /const profile = env\.COMFYUI_PROFILE === "sd15-lcm" \? "sd15-lcm" : "standard";/);
+  assert.match(dispatch[1], /buildComfyTxt2ImgWorkflow\(classified\.command, env\\.COMFYUI_CHECKPOINT, profile\)/);
 });
