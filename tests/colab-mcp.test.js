@@ -85,3 +85,39 @@ test("execution errors are reported without leaking credentials", async () => {
     assert.equal(result.executionError.value, "failed");
   });
 });
+
+test("PNG download uses ephemeral Colab proxy credentials and validates binary output", async () => {
+  const png = new Uint8Array(2048);
+  png.set([137, 80, 78, 71, 13, 10, 26, 10]);
+  let calls = 0;
+  await withFetch(async (url, init) => {
+    calls += 1;
+    if (calls === 1) {
+      assert.equal(String(url), "https://colaboratory.googleapis.com/mcp");
+      return Response.json({ result: { structuredContent: {
+        name: "runtimes/runtime-1",
+        connectionInfo: {
+          url: "https://colab-runtime-123.googleusercontent.com",
+          token: "short-lived-runtime-secret",
+          expireTime: "2026-11-16T08:00:00Z",
+        },
+      } } });
+    }
+    assert.equal(String(url), "https://colab-runtime-123.googleusercontent.com/files/content/NASH_first_image.png");
+    assert.equal(init.headers["X-Colab-Runtime-Proxy-Token"], "short-lived-runtime-secret");
+    return new Response(png, { headers: { "content-type": "image/png", "content-length": String(png.length) } });
+  }, async () => {
+    const { downloadColabPng } = await import("../src/colab-mcp.js");
+    const result = await downloadColabPng(token, "runtimes/runtime-1", "content/NASH_first_image.png");
+    assert.equal(result.mimeType, "image/png");
+    assert.equal(result.size, 2048);
+    assert.equal(result.bytes[0], 137);
+    assert.equal(JSON.stringify({ ...result, bytes: undefined }).includes("short-lived-runtime-secret"), false);
+  });
+});
+
+test("PNG download rejects unsafe paths before contacting Google", async () => {
+  const { downloadColabPng } = await import("../src/colab-mcp.js");
+  const result = await downloadColabPng(token, "runtimes/runtime-1", "content/../secret.png");
+  assert.equal(result.status, 400);
+});
