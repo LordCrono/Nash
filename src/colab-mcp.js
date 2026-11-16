@@ -158,3 +158,52 @@ export async function executeColabCode(accessToken, session, code, executionId) 
 export function isColabUuid4(value) {
   return UUID4.test(value || "");
 }
+
+function normalizeRuntimeConnection(data) {
+  const info = data?.connectionInfo || data?.connection_info;
+  if (!info || typeof info.url !== "string" || typeof info.token !== "string" ||
+      info.token.length < 12 || typeof info.expireTime !== "string" && typeof info.expire_time !== "string") return null;
+  let url;
+  try { url = new URL(info.url); } catch { return null; }
+  if (url.protocol !== "https:" || url.username || url.password ||
+      !url.hostname.toLowerCase().endsWith(".googleusercontent.com")) return null;
+  return { url: url.href.replace(/\/$/, ""), token: info.token };
+}
+
+export async function downloadColabPng(accessToken, runtimeName, relativePath) {
+  if (typeof runtimeName !== "string" || !/^runtimes\/[a-z0-9-]{1,63}$/.test(runtimeName)) {
+    return { error: "Identificador de runtime inválido.", status: 400 };
+  }
+  if (typeof relativePath !== "string" || relativePath.length > 240 ||
+      relativePath.startsWith("/") || relativePath.split("/").some(part => !/^[A-Za-z0-9._-]{1,100}$/.test(part) || part === "." || part === "..")) {
+    return { error: "Caminho de arquivo inválido.", status: 400 };
+  }
+  const runtime = await callColabMcpTool(accessToken, "get_runtime", { name: runtimeName });
+  if (runtime.error) return runtime;
+  const connection = normalizeRuntimeConnection(runtime.data);
+  if (!connection) return { error: "O Colab não retornou uma conexão HTTPS reconhecida.", status: 502 };
+  const encodedPath = relativePath.split("/").map(encodeURIComponent).join("/");
+  let response;
+  try {
+    response = await fetch(connection.url + "/files/" + encodedPath, {
+      headers: { "X-Colab-Runtime-Proxy-Token": connection.token },
+      signal: AbortSignal.timeout(30000),
+      redirect: "error",
+    });
+  } catch {
+    return { error: "Não foi possível recuperar o arquivo do runtime Colab.", status: 502, retryable: true };
+  }
+  if (!response.ok) return { error: "O Colab não conseguiu entregar o arquivo solicitado.", status: response.status, retryable: response.status >= 500 };
+  const mime = (response.headers.get("content-type") || "").split(";", 1)[0].trim().toLowerCase();
+  const declaredSize = Number(response.headers.get("content-length") || 0);
+  if (mime !== "image/png" || declaredSize > 60_000_000) {
+    return { error: "A saída não é PNG ou excede o limite de 60 MB.", status: 422 };
+  }
+  const bytes = new Uint8Array(await response.arrayBuffer());
+  const signature = [137, 80, 78, 71, 13, 10, 26, 10];
+  if (bytes.length < 1024 || bytes.length > 60_000_000 ||
+      !signature.every((value, index) => bytes[index] === value)) {
+    return { error: "A assinatura ou o tamanho do PNG não passou na validação.", status: 422 };
+  }
+  return { mimeType: mime, size: bytes.length, bytes };
+}
