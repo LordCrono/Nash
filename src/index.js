@@ -8,6 +8,8 @@ import { buildNashCapabilityPrompt, getNashCapabilityCatalog } from "./capabilit
 import { ASSET_LIMIT_BYTES, listAssets, normalizeAssetMime, readAssetBytes, normalizeAssetName, putAsset, readAsset, removeAsset } from "./assets.js";
 import { buildComfyTxt2ImgWorkflow, getComfyHistory, getComfyHiggsfieldStatus, getComfyOutput, normalizeComfyBase, submitComfyWorkflow } from "./comfyui.js";
 import { normalizeHuggingFaceSpace, submitHuggingFaceZeroGpu, getHuggingFaceZeroGpuJob, getHuggingFaceZeroGpuOutput } from "./huggingface-zerogpu.js";
+import { listColabRuntimeSpecs, listColabRuntimes, createFreeColabGpuRuntime, getColabRuntimeOperation, isFreeColabGpuSpec } from "./colab-executor.js";
+import { getGoogleAccessTokenForTools } from "./google-tools.js";
 import { inspectRepository, proposeRepositoryChange, proposeFromSnapshot, applyRepositoryProposal, redactSecrets, evaluateStudyReport } from "./evolver.js";
 import { verifyGitHubActionsToken } from "./github-oidc.js";
 import { dispatchPreviewDeployment } from "./control-plane.js";
@@ -1842,6 +1844,90 @@ export default {
     }
 
 
+
+    if (url.pathname === "/api/colab/status") {
+      if (request.method !== "GET") return json({ error: "Método não permitido." }, 405);
+      if (!configured(env)) return json({ error: "Autenticação NASH ainda não está configurada." }, 503);
+      if (!(await validSession(request, env.NASH_SESSION_SECRET))) return json({ error: "Sessão NASH expirada." }, 401);
+      const access = await getGoogleAccessTokenForTools(env);
+      if (access.error) return json({ connected: false, error: access.error }, access.status || 401);
+      const [specs, runtimes] = await Promise.all([
+        listColabRuntimeSpecs(access.token),
+        listColabRuntimes(access.token),
+      ]);
+      if (specs.error || runtimes.error) {
+        const failure = specs.error ? specs : runtimes;
+        return json({ connected: true, available: false, error: failure.error }, failure.status || 502);
+      }
+      const eligibleFreeGpu = specs.runtimeSpecs.some(item => item.eligible && isFreeColabGpuSpec(item.key));
+      const gpuRuntimes = runtimes.runtimes.filter(item => item.runtimeSpec?.variant === "VARIANT_GPU")
+        .map(item => ({ name: item.name, accelerator: item.runtimeSpec?.accelerator || "unknown", reusable: isFreeColabGpuSpec(item.runtimeSpec) }));
+      return json({
+        connected: true,
+        apiAvailable: true,
+        freeGpuEligible: eligibleFreeGpu,
+        freeGpuProfile: eligibleFreeGpu ? { accelerator: "T4", shape: "standard" } : null,
+        activeGpuRuntimes: gpuRuntimes,
+        paidGpuFallback: false,
+      });
+    }
+
+    if (url.pathname === "/api/colab/runtime/start") {
+      if (request.method !== "POST") return json({ error: "Método não permitido." }, 405);
+      if (!configured(env)) return json({ error: "Autenticação NASH ainda não está configurada." }, 503);
+      if (!(await validSession(request, env.NASH_SESSION_SECRET))) return json({ error: "Sessão NASH expirada." }, 401);
+      if (!sameOrigin(request, url)) return json({ error: "Origem não autorizada." }, 403);
+      const bodyResult = await readBody(request, 2048);
+      if (bodyResult.tooLarge) return json({ error: "Solicitação muito grande." }, 413);
+      if (bodyResult.error) return json({ error: "Solicitação inválida." }, 400);
+      let body;
+      try { body = JSON.parse(bodyResult.text || "{}"); } catch { return json({ error: "JSON inválido." }, 400); }
+      if (body.freePlanConfirmed !== true) {
+        return json({ error: "Confirme que esta conta Google usa o Colab gratuito e que você não autoriza qualquer plano, crédito ou GPU paga.", requiresFreePlanConfirmation: true }, 400);
+      }
+      const runtimeAction = body.runtimeAction === "reuse" ? "reuse" : "create";
+      const access = await getGoogleAccessTokenForTools(env);
+      if (access.error) return json({ error: access.error }, access.status || 401);
+      const [specs, runtimes] = await Promise.all([
+        listColabRuntimeSpecs(access.token),
+        listColabRuntimes(access.token),
+      ]);
+      if (specs.error || runtimes.error) {
+        const failure = specs.error ? specs : runtimes;
+        return json({ error: failure.error }, failure.status || 502);
+      }
+      const eligible = specs.runtimeSpecs.some(item => item.eligible && isFreeColabGpuSpec(item.key));
+      if (!eligible) return json({ error: "Não há GPU T4 padrão elegível nesta conta. O NASH não tentará aceleradores pagos.", paidGpuFallback: false }, 409);
+      const reusable = runtimes.runtimes.find(item => isFreeColabGpuSpec(item.runtimeSpec));
+      if (runtimeAction === "reuse") {
+        if (!reusable) return json({ error: "Não foi encontrado runtime T4 padrão para reutilizar." }, 409);
+        return json({ runtimeName: reusable.name, reused: true, status: "runtime_selected" });
+      }
+      if (reusable) {
+        return json({ error: "Já existe um runtime T4 padrão nesta conta. Para evitar duplicar sessões GPU, escolha reutilizá-lo.", runtimeName: reusable.name, reusableRuntimeAvailable: true }, 409);
+      }
+      const requestId = typeof body.requestId === "string" ? body.requestId : crypto.randomUUID();
+      const created = await createFreeColabGpuRuntime(access.token, requestId);
+      if (created.error) return json({ error: created.error, paidGpuFallback: false }, created.status || 502);
+      return json({
+        operationName: created.operationName,
+        requestedSpec: { accelerator: "T4", shape: "standard" },
+        status: "creating",
+        paidGpuFallback: false,
+      }, 202);
+    }
+
+    if (url.pathname === "/api/colab/operation") {
+      if (request.method !== "GET") return json({ error: "Método não permitido." }, 405);
+      if (!configured(env)) return json({ error: "Autenticação NASH ainda não está configurada." }, 503);
+      if (!(await validSession(request, env.NASH_SESSION_SECRET))) return json({ error: "Sessão NASH expirada." }, 401);
+      const operationName = url.searchParams.get("name") || "";
+      const access = await getGoogleAccessTokenForTools(env);
+      if (access.error) return json({ error: access.error }, access.status || 401);
+      const operation = await getColabRuntimeOperation(access.token, operationName);
+      if (operation.error) return json({ error: operation.error }, operation.status || 502);
+      return json(operation);
+    }
 
     if (url.pathname === "/api/google/oauth/start") {
       if (request.method !== "POST") return json({ error: "Método não permitido." }, 405);
