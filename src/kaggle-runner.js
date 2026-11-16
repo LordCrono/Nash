@@ -46,11 +46,10 @@ export async function submitKaggleKernel(env, input) {
     newTitle: input.title.trim(),
     text: input.script,
     language: "python",
-    kernel_type: "script",
-    is_private: true,
-    enable_gpu: true,
-    enable_internet: true,
-    machine_shape: input.machineShape || "NvidiaTeslaT4",
+    kernelType: "script",
+    isPrivate: true,
+    enableInternet: true,
+    machineShape: input.machineShape || "NvidiaTeslaT4",
   };
 
   try {
@@ -84,8 +83,11 @@ export async function submitKaggleKernel(env, input) {
     }
     const version = Number.isSafeInteger(data.versionNumber) ? data.versionNumber
       : Number.isSafeInteger(data.version_number) ? data.version_number : null;
-    const kernelId = typeof data.kernelId === "string" ? data.kernelId
-      : typeof data.kernel_id === "string" ? data.kernel_id : null;
+    const kernelId = Number.isSafeInteger(data.kernelId) ? data.kernelId
+      : Number.isSafeInteger(data.kernel_id) ? data.kernel_id : null;
+    if (!Number.isSafeInteger(version) || !Number.isSafeInteger(kernelId) || kernelId <= 0 || version <= 0) {
+      return { error: "O Kaggle não retornou os identificadores esperados para a execução.", status: 502, blocked: false, retryable: false };
+    }
     return {
       submitted: true,
       state: "submitted",
