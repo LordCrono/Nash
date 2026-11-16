@@ -1852,6 +1852,7 @@ export default {
       if (!(await validSession(request, env.NASH_SESSION_SECRET))) return json({ error: "Sessão NASH expirada." }, 401);
       const access = await getGoogleAccessTokenForTools(env);
       if (access.error) return json({ connected: false, error: access.error }, access.status || 401);
+      if (!access.scopes?.includes("https://www.googleapis.com/auth/colaboratory")) return json({ error: "A conta Google precisa renovar o consentimento para o Colab. Use Atualizar permissões Google para Colab.", colabConsentRequired: true }, 403);
       const [specs, runtimes] = await Promise.all([
         listColabRuntimeSpecs(access.token),
         listColabRuntimes(access.token),
@@ -1889,6 +1890,7 @@ export default {
       const runtimeAction = body.runtimeAction === "reuse" ? "reuse" : "create";
       const access = await getGoogleAccessTokenForTools(env);
       if (access.error) return json({ error: access.error }, access.status || 401);
+      if (!access.scopes?.includes("https://www.googleapis.com/auth/colaboratory")) return json({ error: "A conta Google precisa renovar o consentimento para o Colab. Use Atualizar permissões Google para Colab.", colabConsentRequired: true }, 403);
       const [specs, runtimes] = await Promise.all([
         listColabRuntimeSpecs(access.token),
         listColabRuntimes(access.token),
@@ -1932,6 +1934,7 @@ export default {
       const sessionId = typeof body.sessionId === "string" ? body.sessionId : undefined;
       const access = await getGoogleAccessTokenForTools(env);
       if (access.error) return json({ error: access.error }, access.status || 401);
+      if (!access.scopes?.includes("https://www.googleapis.com/auth/colaboratory")) return json({ error: "A conta Google precisa renovar o consentimento para o Colab. Use Atualizar permissões Google para Colab.", colabConsentRequired: true }, 403);
       const created = await createColabSession(access.token, runtimeName, sessionId);
       if (created.error) return json({ error: created.error }, created.status || 502);
       return json({ session: created.session, runtimeName });
@@ -1967,6 +1970,7 @@ export default {
       }
       const access = await getGoogleAccessTokenForTools(env);
       if (access.error) return json({ error: access.error }, access.status || 401);
+      if (!access.scopes?.includes("https://www.googleapis.com/auth/colaboratory")) return json({ error: "A conta Google precisa renovar o consentimento para o Colab. Use Atualizar permissões Google para Colab.", colabConsentRequired: true }, 403);
       const runtimes = await listColabRuntimes(access.token);
       if (runtimes.error) return json({ error: runtimes.error }, runtimes.status || 502);
       const ownedFreeRuntime = runtimes.runtimes.find(item =>
@@ -2018,6 +2022,7 @@ export default {
       const operationName = url.searchParams.get("name") || "";
       const access = await getGoogleAccessTokenForTools(env);
       if (access.error) return json({ error: access.error }, access.status || 401);
+      if (!access.scopes?.includes("https://www.googleapis.com/auth/colaboratory")) return json({ error: "A conta Google precisa renovar o consentimento para o Colab. Use Atualizar permissões Google para Colab.", colabConsentRequired: true }, 403);
       const operation = await getColabRuntimeOperation(access.token, operationName);
       if (operation.error) return json({ error: operation.error }, operation.status || 502);
       return json(operation);
