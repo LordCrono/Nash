@@ -1491,6 +1491,7 @@ document.addEventListener("DOMContentLoaded", () => {
       if (status) status.textContent = "Token criptografado e salvo. A autorização ainda será validada no primeiro envio ao Kaggle.";
       await loadKaggleConnection();
       await loadCapabilities();
+      await loadTasks();
     } catch (error) {
       if (status) status.textContent = error.message || "Falha ao conectar o Kaggle.";
     } finally {
@@ -1511,6 +1512,7 @@ document.addEventListener("DOMContentLoaded", () => {
       if (status) status.textContent = "Conta Kaggle desconectada do NASH.";
       await loadKaggleConnection();
       await loadCapabilities();
+      await loadTasks();
     } catch (error) {
       if (status) status.textContent = error.message || "Falha ao desconectar o Kaggle.";
     } finally {
