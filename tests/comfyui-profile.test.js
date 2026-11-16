@@ -74,6 +74,12 @@ test("recognizes ComfyUI video outputs in completed workflows", async () => {
   }
 });
 
+test("Studio renders ComfyUI audio with a native audio player", () => {
+  const app = readFileSync(new URL("../public/App.js", import.meta.url), "utf8");
+  assert.match(app, /document\.createElement\(mediaKind === "video" \? "video" : mediaKind === "audio" \? "audio" : "img"\)/);
+  assert.match(app, /if \(mediaKind === "video" \|\| mediaKind === "audio"\) \{ element\.controls = true;/);
+});
+
 test("recognizes ComfyUI audio outputs for native Studio playback", async () => {
   const original = globalThis.fetch;
   globalThis.fetch = async () => new Response(JSON.stringify({
