@@ -40,3 +40,18 @@ test("ships a native ComfyUI Wan 2.1 T2V API workflow for NASH Studio", async ()
   assert.ok(references.every(([nodeId]) => nodeIds.has(nodeId)),
     "every input link must reference a node present in the workflow");
 });
+
+test("Colab and Kaggle notebooks include an opt-in Wan MP4 smoke test", async () => {
+  for (const filename of ["NASH_ComfyUI_Colab.ipynb", "NASH_ComfyUI_Kaggle.ipynb"]) {
+    const raw = await readFile(new URL("../notebooks/" + filename, import.meta.url), "utf8");
+    const notebook = JSON.parse(raw);
+    const source = notebook.cells
+      .filter(cell => cell.cell_type === "code")
+      .map(cell => Array.isArray(cell.source) ? cell.source.join("") : cell.source)
+      .join("\n");
+    assert.match(source, /if ENABLE_WAN_VIDEO:/, filename + " must keep Wan generation opt-in");
+    assert.match(source, /wan2\.1-t2v-1\.3b-api\.json/, filename + " must use the Studio API workflow");
+    assert.match(source, /NASH_first_video\.mp4/, filename + " must save a real MP4 output");
+    assert.match(source, /range\(900\)/, filename + " must allow a bounded long-running video job");
+  }
+});
