@@ -44,9 +44,9 @@ test("Kaggle runner submits a private script with bearer auth", async t => {
   assert.equal(observed.body.language, "python");
   assert.equal(observed.body.kernelType, "script");
   assert.equal(observed.body.isPrivate, true);
-  assert.equal(observed.body.enableGpu, true);
   assert.equal(observed.body.enableInternet, true);
   assert.equal(observed.body.machineShape, "NvidiaTeslaT4");
+  assert.equal("enableGpu" in observed.body, false);
   assert.equal("accelerator" in observed.body, false);
   assert.equal("is_private" in observed.body, false);
   assert.equal("machine_shape" in observed.body, false);
