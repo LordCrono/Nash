@@ -41,3 +41,16 @@ test("Kaggle quality notebook detects the Quick Tunnel hostname", async () => {
   assert.match(gatewayCell, /re\.search\(r'https:\/\/\[a-z0-9-\]\+\\\.trycloudflare\\\.com'/);
   assert.doesNotMatch(gatewayCell, /\\\\\\\\\.trycloudflare/);
 });
+
+test("Kaggle runner bootstrap is designed for unattended private runtime registration", async () => {
+  const script = await readFile(new URL("../scripts/nash_kaggle_comfyui_runner.py", import.meta.url), "utf8");
+  assert.match(script, /__NASH_RUNNER_CONFIG_JSON__/);
+  assert.match(script, /torch\.cuda\.is_available\(\)/);
+  assert.match(script, /ComfyUI\/main\.py/);
+  assert.match(script, /sd_xl_base_1\.0\.safetensors/);
+  assert.match(script, /cloudflared.*tunnel|tunnel.*cloudflared/s);
+  assert.match(script, /trycloudflare\\\\\.com/);
+  assert.match(script, /registerUrl/);
+  assert.match(script, /heartbeatUrl/);
+  assert.doesNotMatch(script, /print\(CONFIG\)/);
+});
