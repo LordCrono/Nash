@@ -33,7 +33,7 @@ O token não deve ser commitado, enviado em mensagens ou colocado no notebook co
 - Não há provisionamento pago nem cobrança automática.
 - O checkpoint LCM usa um perfil de baixa carga (512×512, 4 passos). O perfil padrão do NASH permanece inalterado.
 - Para endpoint estável, a próxima evolução é configurar um Cloudflare Named Tunnel gratuito com domínio controlado pelo usuário, sem expor portas locais.
-- ZeroGPU permanece como executor separado para workflows convertidos; não é um servidor ComfyUI persistente.
+- ZeroGPU é um executor alternativo separado, baseado em Diffusers com SD 1.5 LCM; não executa grafos/custom nodes ComfyUI nem é um servidor ComfyUI persistente. Veja `huggingface/zero-gpu/README.md`.
 
 ## Critério de validação
 
