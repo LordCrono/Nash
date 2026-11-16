@@ -918,7 +918,7 @@ export class NashMemory {
               typeof body.sessionId !== "string" || !/^[a-f0-9-]{36}$/i.test(body.sessionId) ||
               typeof body.kernelSlug !== "string" || !/^[a-z0-9][a-z0-9-]{1,49}\/[a-z0-9][a-z0-9-]{1,49}$/i.test(body.kernelSlug) ||
               !Number.isSafeInteger(body.expiresAt) || body.expiresAt <= Date.now() ||
-              body.expiresAt > Date.now() + 15 * 60 * 1000) return json({ error: "Registro pendente inválido." }, 400);
+              body.expiresAt > Date.now() + 2 * 60 * 60 * 1000) return json({ error: "Registro pendente inválido." }, 400);
           await this.ctx.storage.put(COMFY_RUNNER_PENDING_KEY, {
             nonceHash: body.nonceHash, sessionId: body.sessionId.toLowerCase(),
             kernelSlug: body.kernelSlug.toLowerCase(), expiresAt: body.expiresAt,
