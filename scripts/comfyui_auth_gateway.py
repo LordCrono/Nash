@@ -12,6 +12,7 @@ from urllib.request import HTTPRedirectHandler, Request, build_opener
 UPSTREAM = os.environ.get("COMFYUI_LOCAL_URL", "http://127.0.0.1:8188").rstrip("/")
 TOKEN = os.environ.get("NASH_COMFY_GATEWAY_TOKEN", "")
 MAX_REQUEST = 50_000
+MAX_UPLOAD = 20_000_000
 MAX_RESPONSE = 60_000_000
 PROMPT_ID = re.compile(r"^[a-f0-9-]{16,80}$", re.I)
 SAFE_NAME = re.compile(r"^[A-Za-z0-9._-]{1,240}$")
@@ -49,9 +50,11 @@ class Handler(BaseHTTPRequestHandler):
         expected = "Bearer " + TOKEN
         return bool(TOKEN) and hmac.compare_digest(supplied, expected)
 
-    def _upstream(self, method, path, body=None):
-        request = Request(UPSTREAM + path, data=body, method=method,
-                          headers={"content-type": "application/json"} if body else {})
+    def _upstream(self, method, path, body=None, headers=None):
+        request_headers = dict(headers or {})
+        if body and not request_headers:
+            request_headers["content-type"] = "application/json"
+        request = Request(UPSTREAM + path, data=body, method=method, headers=request_headers)
         try:
             with UPSTREAM_OPENER.open(request, timeout=90) as response:
                 payload = response.read(MAX_RESPONSE + 1)
@@ -97,23 +100,40 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         if not self._authorized():
             return self._send(401, '{"error":"Unauthorized"}')
-        if urlsplit(self.path).path != "/prompt":
-            return self._send(404, '{"error":"Route not allowed"}')
+        route = urlsplit(self.path)
         try:
             length = int(self.headers.get("Content-Length", "0"))
         except ValueError:
             return self._send(400, '{"error":"Invalid content length"}')
-        if length <= 0 or length > MAX_REQUEST:
-            return self._send(413, '{"error":"Request too large"}')
-        body = self.rfile.read(length)
-        try:
-            payload = json.loads(body)
-        except (ValueError, UnicodeDecodeError):
-            return self._send(400, '{"error":"Invalid JSON"}')
-        if not isinstance(payload, dict) or not isinstance(payload.get("prompt"), dict):
-            return self._send(400, '{"error":"Expected ComfyUI prompt workflow"}')
-        status, result, content_type = self._upstream("POST", "/prompt", body)
-        self._send(status, result, content_type)
+
+        if route.path == "/prompt":
+            if length <= 0 or length > MAX_REQUEST:
+                return self._send(413, '{"error":"Request too large"}')
+            body = self.rfile.read(length)
+            try:
+                payload = json.loads(body)
+            except (ValueError, UnicodeDecodeError):
+                return self._send(400, '{"error":"Invalid JSON"}')
+            if not isinstance(payload, dict) or not isinstance(payload.get("prompt"), dict):
+                return self._send(400, '{"error":"Expected ComfyUI prompt workflow"}')
+            status, result, content_type = self._upstream("POST", "/prompt", body)
+            return self._send(status, result, content_type)
+
+        if route.path == "/upload/image":
+            content_type = self.headers.get("Content-Type", "")
+            if not content_type.lower().startswith("multipart/form-data;") or "boundary=" not in content_type.lower():
+                return self._send(415, '{"error":"Expected multipart image upload"}')
+            if length <= 0 or length > MAX_UPLOAD:
+                return self._send(413, '{"error":"Image upload exceeds 20 MB limit"}')
+            body = self.rfile.read(length)
+            if b'name="image"' not in body or b'filename="' not in body:
+                return self._send(400, '{"error":"Expected image multipart field"}')
+            status, result, response_type = self._upstream(
+                "POST", "/upload/image", body, {"content-type": content_type}
+            )
+            return self._send(status, result, response_type)
+
+        return self._send(404, '{"error":"Route not allowed"}')
 
 
 if __name__ == "__main__":
