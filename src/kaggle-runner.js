@@ -48,7 +48,6 @@ export async function submitKaggleKernel(env, input) {
     language: "python",
     kernelType: "script",
     isPrivate: true,
-    enableGpu: true,
     enableInternet: true,
     machineShape: input.machineShape || "NvidiaTeslaT4",
   };
