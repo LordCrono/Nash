@@ -13,6 +13,7 @@ const OBJECT_NAME = "nash-durable-work-ledger-sqlite-integration";
 const JOBS_KEY = "nash:durable-jobs:v1";
 const WORK_LEDGER_KEY = "nash:durable-work-ledger:v1";
 const TEST_NETWORK_CALLS_KEY = "nash:test-network-call-count:v1";
+const TEST_AI_STATE_KEY = "nash:test-ai-state:v1";
 
 function json(value, status = 200) {
   return new Response(JSON.stringify(value), {
@@ -77,12 +78,12 @@ export class NashMemory extends BaseNashMemory {
             const rawResult = separator >= 0 ? toolResultMessage.content.slice(separator + 1) : "";
             let toolResult = null;
             try { toolResult = JSON.parse(rawResult); } catch {}
-            globalThis.__NASH_DURABLE_TEST_AI_STATE = {
+            await ctx.storage.put(TEST_AI_STATE_KEY, {
               phase: "after-tool-failure",
               mode,
               status: toolResult?.status || null,
               failure: toolResult?.failure || null,
-            };
+            });
             // Keep alarm() in flight after tool_finished has been durably saved.
             // The integration test terminates this Worker process at this point.
             return new Promise(() => {});
@@ -121,6 +122,10 @@ export class NashMemory extends BaseNashMemory {
 
     if (url.pathname === "/__test/metrics" && request.method === "GET") {
       return json({ networkCalls: Number(await this.ctx.storage.get(TEST_NETWORK_CALLS_KEY)) || 0 });
+    }
+
+    if (url.pathname === "/__test/ai-state" && request.method === "GET") {
+      return json(await this.ctx.storage.get(TEST_AI_STATE_KEY) || null);
     }
 
     if (url.pathname === "/__test/expire-lease" && request.method === "POST") {
@@ -182,11 +187,6 @@ export default {
       "/__test/ai-state",
     ]);
     if (!allowed.has(url.pathname)) return notFound();
-
-    if (url.pathname === "/__test/ai-state") {
-      if (request.method !== "GET") return new Response("Method not allowed", { status: 405 });
-      return json(globalThis.__NASH_DURABLE_TEST_AI_STATE || null);
-    }
 
     if (url.pathname === "/jobs" && !["GET", "POST", "PATCH"].includes(request.method)) {
       return new Response("Method not allowed", { status: 405 });
