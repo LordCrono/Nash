@@ -207,3 +207,87 @@ export async function downloadColabPng(accessToken, runtimeName, relativePath) {
   }
   return { mimeType: mime, size: bytes.length, bytes };
 }
+
+export function buildComfyImageExecutionCode(prompt) {
+  if (typeof prompt !== "string" || !prompt.trim() || prompt.length > 2000 || /[\u0000-\u0008\u000b\u000c\u000e-\u001f]/.test(prompt)) {
+    return { error: "Prompt inválido ou acima de 2.000 caracteres.", status: 400 };
+  }
+  const promptLiteral = JSON.stringify(prompt.trim());
+  const code = [
+    "import os, sys, time, uuid, json, subprocess, pathlib, requests",
+    'WORK = "/content"',
+    'COMFY = os.path.join(WORK, "ComfyUI")',
+    'MODEL = os.path.join(COMFY, "models", "checkpoints", "DreamShaper8_LCM.safetensors")',
+    'if not os.path.isdir(COMFY):',
+    '    subprocess.run(["git", "clone", "--depth", "1", "https://github.com/Comfy-Org/ComfyUI.git", COMFY], check=True)',
+    'requirements_marker = os.path.join(COMFY, ".nash-requirements-ready")',
+    'if not os.path.isfile(requirements_marker):',
+    '    subprocess.run([sys.executable, "-m", "pip", "install", "-r", os.path.join(COMFY, "requirements.txt")], check=True)',
+    '    pathlib.Path(requirements_marker).write_text("ok", encoding="utf-8")',
+    'os.makedirs(os.path.dirname(MODEL), exist_ok=True)',
+    'if not os.path.isfile(MODEL) or os.path.getsize(MODEL) < 1000000000:',
+    '    subprocess.run(["wget", "-c", "https://huggingface.co/Lykon/DreamShaper/resolve/main/DreamShaper8_LCM.safetensors", "-O", MODEL], check=True)',
+    'BASE = "http://127.0.0.1:8188"',
+    'ready = False',
+    'try:',
+    '    ready = requests.get(BASE + "/system_stats", timeout=3).ok',
+    'except requests.RequestException:',
+    '    pass',
+    'if not ready:',
+    '    log = open(os.path.join(WORK, "nash-comfyui.log"), "a", encoding="utf-8")',
+    '    subprocess.Popen([sys.executable, "main.py", "--listen", "127.0.0.1", "--port", "8188"], cwd=COMFY, stdout=log, stderr=subprocess.STDOUT)',
+    '    for _ in range(180):',
+    '        try:',
+    '            if requests.get(BASE + "/system_stats", timeout=3).ok:',
+    '                ready = True',
+    '                break',
+    '        except requests.RequestException:',
+    '            pass',
+    '        time.sleep(2)',
+    'if not ready:',
+    '    raise RuntimeError("ComfyUI local server did not become ready; inspect /content/nash-comfyui.log")',
+    'prompt_text = ' + promptLiteral,
+    'workflow = {',
+    '    "1": {"class_type": "CheckpointLoaderSimple", "inputs": {"ckpt_name": "DreamShaper8_LCM.safetensors"}},',
+    '    "2": {"class_type": "CLIPTextEncode", "inputs": {"text": prompt_text, "clip": ["1", 1]}},',
+    '    "3": {"class_type": "CLIPTextEncode", "inputs": {"text": "blurry, low quality, watermark, malformed", "clip": ["1", 1]}},',
+    '    "4": {"class_type": "EmptyLatentImage", "inputs": {"width": 512, "height": 512, "batch_size": 1}},',
+    '    "5": {"class_type": "KSampler", "inputs": {"seed": int(uuid.uuid4().int % 4294967295), "steps": 4, "cfg": 1.5, "sampler_name": "lcm", "scheduler": "normal", "denoise": 1, "model": ["1", 0], "positive": ["2", 0], "negative": ["3", 0], "latent_image": ["4", 0]}},',
+    '    "6": {"class_type": "VAEDecode", "inputs": {"samples": ["5", 0], "vae": ["1", 2]}},',
+    '    "7": {"class_type": "SaveImage", "inputs": {"filename_prefix": "NASH", "images": ["6", 0]}},',
+    '}',
+    'submitted = requests.post(BASE + "/prompt", json={"prompt": workflow}, timeout=45)',
+    'submitted.raise_for_status()',
+    'prompt_id = submitted.json()["prompt_id"]',
+    'image_info = None',
+    'for _ in range(120):',
+    '    history_response = requests.get(BASE + "/history/" + prompt_id, timeout=20)',
+    '    history_response.raise_for_status()',
+    '    history = history_response.json().get(prompt_id, {})',
+    '    if history.get("status", {}).get("status_str") == "error":',
+    '        raise RuntimeError("ComfyUI workflow failed; inspect /content/nash-comfyui.log")',
+    '    for node in history.get("outputs", {}).values():',
+    '        if node.get("images"):',
+    '            image_info = node["images"][0]',
+    '            break',
+    '    if image_info:',
+    '        break',
+    '    time.sleep(2)',
+    'if not image_info:',
+    '    raise TimeoutError("ComfyUI image generation exceeded four minutes")',
+    'result = requests.get(BASE + "/view", params={"filename": image_info["filename"], "subfolder": image_info.get("subfolder", ""), "type": image_info.get("type", "output")}, timeout=45)',
+    'result.raise_for_status()',
+    'if not result.headers.get("content-type", "").lower().startswith("image/") or not result.content.startswith(bytes([137, 80, 78, 71, 13, 10, 26, 10])) or len(result.content) < 1024:',
+    '    raise RuntimeError("ComfyUI returned an invalid PNG")',
+    'OUTPUT = os.path.join(WORK, "NASH_first_image.png")',
+    'pathlib.Path(OUTPUT).write_bytes(result.content)',
+    'print(json.dumps({"status": "completed", "file": "content/NASH_first_image.png", "mimeType": "image/png", "size": len(result.content), "promptId": prompt_id}))',
+  ].join("\\n");
+  return { code };
+}
+
+export async function generateComfyImageOnColab(accessToken, session, prompt, executionId) {
+  const built = buildComfyImageExecutionCode(prompt);
+  if (built.error) return built;
+  return executeColabCode(accessToken, session, built.code, executionId);
+}
