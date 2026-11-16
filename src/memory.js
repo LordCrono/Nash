@@ -954,9 +954,20 @@ export class NashMemory {
               body.expiresAt > Date.now() + 2 * 60 * 60 * 1000) return json({ error: "Registro pendente inválido." }, 400);
           await this.ctx.storage.put(COMFY_RUNNER_PENDING_KEY, {
             nonceHash: body.nonceHash, sessionId: body.sessionId.toLowerCase(),
-            kernelSlug: body.kernelSlug.toLowerCase(), expiresAt: body.expiresAt,
+            kernelSlug: body.kernelSlug.toLowerCase(), expiresAt: body.expiresAt, kernelId: null, version: null,
           });
           return json({ issued: true });
+        }
+        if (body?.action === "attach") {
+          if (typeof body.sessionId !== "string" || !Number.isSafeInteger(body.kernelId) || body.kernelId <= 0 ||
+              !Number.isSafeInteger(body.version) || body.version <= 0) return json({ error: "Metadados do kernel inválidos." }, 400);
+          const attached = await this.ctx.storage.transaction(async transaction => {
+            const current = await transaction.get(COMFY_RUNNER_PENDING_KEY);
+            if (!current || current.sessionId !== body.sessionId || current.expiresAt <= Date.now()) return false;
+            await transaction.put(COMFY_RUNNER_PENDING_KEY, { ...current, kernelId: body.kernelId, version: body.version });
+            return true;
+          });
+          return attached ? json({ attached: true }) : json({ error: "Registro pendente expirado." }, 409);
         }
         if (body?.action === "cancel") {
           const pending = await this.ctx.storage.get(COMFY_RUNNER_PENDING_KEY);
@@ -977,7 +988,8 @@ export class NashMemory {
           }
           const normalized = normalizeComfyRunnerSession({
             sessionId: body.sessionId, endpoint: body.endpoint, gatewayToken: body.gatewayToken,
-            kernelSlug: body.kernelSlug, expiresAt: body.expiresAt, kernelId: body.kernelId, version: body.version,
+            kernelSlug: body.kernelSlug, expiresAt: body.expiresAt,
+            kernelId: body.kernelId || pending.kernelId, version: Number.isSafeInteger(body.version) ? body.version : pending.version,
           });
           if (!normalized || normalized.expiresAt > pending.expiresAt + 6 * 60 * 60 * 1000) {
             return json({ error: "Sessão ComfyUI inválida." }, 400);
