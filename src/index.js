@@ -369,6 +369,52 @@ async function decryptGoogleRefreshToken(encrypted, secret) {
   return new TextDecoder().decode(plain);
 }
 
+async function kaggleEncryptionKey(secret) {
+  const material = await crypto.subtle.digest("SHA-256", new TextEncoder().encode("NASH-KAGGLE-API-TOKEN:" + secret));
+  return crypto.subtle.importKey("raw", material, { name: "AES-GCM" }, false, ["encrypt", "decrypt"]);
+}
+
+async function encryptKaggleApiToken(token, secret) {
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const key = await kaggleEncryptionKey(secret);
+  const encrypted = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, new TextEncoder().encode(token));
+  const combined = new Uint8Array(iv.length + encrypted.byteLength);
+  combined.set(iv, 0);
+  combined.set(new Uint8Array(encrypted), iv.length);
+  return b64url(combined);
+}
+
+async function decryptKaggleApiToken(encrypted, secret) {
+  const bytes = decodeB64url(encrypted);
+  if (bytes.length < 29) throw new Error("Stored Kaggle credential is invalid.");
+  const iv = bytes.slice(0, 12), cipher = bytes.slice(12);
+  const key = await kaggleEncryptionKey(secret);
+  const plain = await crypto.subtle.decrypt({ name: "AES-GCM", iv }, key, cipher);
+  return new TextDecoder().decode(plain);
+}
+
+async function loadKaggleCredential(env) {
+  const stub = await getMemoryStub(env);
+  if (!stub) return null;
+  const response = await stub.fetch("https://nash-memory.internal/kaggle-token");
+  if (!response.ok) throw new Error("Kaggle credential read failed.");
+  const data = await response.json();
+  if (!data.record || typeof data.record.encryptedToken !== "string") return null;
+  const token = await decryptKaggleApiToken(data.record.encryptedToken, env.NASH_SESSION_SECRET);
+  return { token, kernelSlug: data.record.kernelSlug, updatedAt: data.record.updatedAt };
+}
+
+async function storeKaggleCredential(env, token, kernelSlug) {
+  const encryptedToken = await encryptKaggleApiToken(token, env.NASH_SESSION_SECRET);
+  const stub = await getMemoryStub(env);
+  if (!stub) throw new Error("Kaggle credential storage is unavailable.");
+  const response = await stub.fetch("https://nash-memory.internal/kaggle-token", {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ encryptedToken, kernelSlug }),
+  });
+  if (!response.ok) throw new Error("Kaggle credential storage failed.");
+}
+
 async function storeGoogleRefreshToken(env, token) {
   const encrypted = await encryptGoogleRefreshToken(token, env.NASH_SESSION_SECRET);
   const stub = await getMemoryStub(env);
