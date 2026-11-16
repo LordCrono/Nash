@@ -382,7 +382,7 @@
               <div><p class="eyebrow">NASH AGENT · COMPUTAÇÃO</p><h3 id="colab-executor-title">Executor ComfyUI na nuvem</h3></div>
               <span class="evolver-status">COLAB · T4</span>
             </div>
-            <p class="evolver-description">O NASH está preparando um executor automático: consulta a disponibilidade do Colab, solicita uma GPU T4 padrão quando elegível e, na próxima etapa, instalará e iniciará o ComfyUI sem você precisar configurar notebooks. Sessões gratuitas são temporárias e dependem de cota e capacidade.</p>
+            <p class="evolver-description">O NASH pode solicitar uma GPU T4 padrão elegível, abrir uma sessão Jupyter e iniciar o ComfyUI localmente no runtime. A imagem volta ao Studio pela API autenticada do Colab, sem túnel público. Sessões gratuitas são temporárias e dependem de cota e capacidade.</p>
             <div class="memory-actions">
               <button id="colab-connect" class="evolver-button" type="button">Conectar Google para GPU</button>
               <button id="colab-refresh" class="evolver-button" type="button">Verificar disponibilidade</button>
@@ -398,6 +398,7 @@
             <label class="provider-label" for="image-engine">Motor de geração</label>
             <select id="image-engine" aria-label="Motor de geração">
               <option value="comfyui" selected>ComfyUI · servidor HTTPS conectado</option>
+              <option value="colab-comfyui" disabled>ComfyUI · Google Colab T4 gratuito</option>
               <option value="huggingface" disabled>SD 1.5 LCM · Hugging Face ZeroGPU (requer Space conectado)</option>
               <option value="flux">FLUX.1 schnell · Cloudflare (cota grátis limitada; atenção ao plano)</option>
             </select>
