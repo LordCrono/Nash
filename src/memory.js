@@ -901,7 +901,8 @@ export class NashMemory {
       if (isComfyRunnerSession) {
         if (request.method === "GET") {
           const session = await this.ctx.storage.get(COMFY_RUNNER_SESSION_KEY) || null;
-          return json({ session });
+          const pending = await this.ctx.storage.get(COMFY_RUNNER_PENDING_KEY) || null;
+          return json({ session, pending });
         }
         if (request.method === "DELETE") {
           await this.ctx.storage.delete(COMFY_RUNNER_SESSION_KEY);
@@ -923,6 +924,11 @@ export class NashMemory {
             kernelSlug: body.kernelSlug.toLowerCase(), expiresAt: body.expiresAt,
           });
           return json({ issued: true });
+        }
+        if (body?.action === "cancel") {
+          const pending = await this.ctx.storage.get(COMFY_RUNNER_PENDING_KEY);
+          if (pending && pending.sessionId === body.sessionId) await this.ctx.storage.delete(COMFY_RUNNER_PENDING_KEY);
+          return json({ cancelled: true });
         }
         if (body?.action === "register") {
           if (typeof body.callbackNonce !== "string" || body.callbackNonce.length < 32 || body.callbackNonce.length > 128) {
