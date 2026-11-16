@@ -750,6 +750,18 @@ document.addEventListener("DOMContentLoaded", () => {
       if (videoVoiceStatus) videoVoiceStatus.textContent = "Não foi possível iniciar o microfone. Verifique as permissões.";
     }
   });
+  const imageEngineField = byId("image-engine");
+  const imageReferenceField = byId("image-reference");
+  const syncReferenceAvailability = () => {
+    if (imageReferenceField) {
+      imageReferenceField.disabled = imageEngineField?.value !== "comfyui";
+      if (imageReferenceField.disabled) imageReferenceField.value = "";
+    }
+  };
+  if (imageEngineField) {
+    imageEngineField.addEventListener("change", syncReferenceAvailability);
+    syncReferenceAvailability();
+  }
   const imageForm = byId("image-form");
   if (imageForm) imageForm.addEventListener("submit", async event => {
     event.preventDefault();
@@ -798,8 +810,28 @@ document.addEventListener("DOMContentLoaded", () => {
         modelLabel = "SD 1.5 LCM · Hugging Face ZeroGPU (gratuito)";
       } else if (engine === "comfyui" || engine === "auto") {
         status.textContent = engine === "auto" ? "NASH Compute Manager selecionando o melhor executor…" : "Enviando workflow ao ComfyUI…";
-        const endpoint = engine === "auto" ? "/api/compute/execute" : "/api/comfyui/generate";
-        const payload = engine === "auto" ? { type: "image", engine: "auto", prompt } : { prompt };
+        let endpoint = engine === "auto" ? "/api/compute/execute" : "/api/comfyui/generate";
+        let payload = engine === "auto" ? { type: "image", engine: "auto", prompt } : { prompt };
+        const referenceFile = engine === "comfyui" ? imageReferenceField?.files?.[0] : null;
+        if (referenceFile) {
+          if (referenceFile.size > 20_000_000) throw new Error("A imagem de referência deve ter até 20 MB.");
+          status.textContent = "Enviando a imagem de referência ao ComfyUI…";
+          const form = new FormData();
+          form.append("image", referenceFile, referenceFile.name);
+          const uploadResponse = await fetch("/api/comfyui/upload", {
+            method: "POST", credentials: "same-origin", body: form,
+          });
+          const uploaded = await uploadResponse.json();
+          if (uploadResponse.status === 401) { showLogin("Sua sessão expirou. Entre novamente."); return; }
+          if (!uploadResponse.ok || !uploaded.name) throw new Error(uploaded.error || "Não foi possível enviar a imagem de referência.");
+          endpoint = "/api/comfyui/jobs";
+          payload = {
+            approveExecution: true, prompt,
+            referenceImage: { name: uploaded.name, subfolder: uploaded.subfolder || "", type: uploaded.type || "input" },
+            denoise: 0.55,
+          };
+          status.textContent = "Referência enviada. Preparando workflow img2img…";
+        }
         const submitted = await fetch(endpoint, {
           method: "POST", credentials: "same-origin",
           headers: { "content-type": "application/json" },
