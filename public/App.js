@@ -1,7 +1,9 @@
 document.addEventListener("DOMContentLoaded", () => {
   const byId = id => document.getElementById(id);
-  const loginForm = byId("login-form"), loginEmail = byId("login-email"), loginCode = byId("login-code"), loginSendCode = byId("login-send-code"), loginPanel = byId("login-panel");
-  const appContent = byId("app-content"), loginError = byId("login-error"), logout = byId("logout-button");
+  const loginForm = byId("login-form"), loginPassword = byId("login-password"), otpLoginForm = byId("otp-login-form");
+  const loginEmail = byId("login-email"), loginCode = byId("login-code"), loginSendCode = byId("login-send-code");
+  const loginPanel = byId("login-panel"), appContent = byId("app-content"), loginError = byId("login-error");
+  const otpLoginError = byId("otp-login-error"), logout = byId("logout-button");
   const form = byId("chat-form"), input = byId("user-input"), messages = byId("messages");
   const notice = document.querySelector(".notice");
 
@@ -384,7 +386,7 @@ document.addEventListener("DOMContentLoaded", () => {
   if (driveSearch) driveSearch.addEventListener("click", () => runGoogleSearch("drive"));
 
   syncGoogleSearchAvailability();
-  if (!loginForm || !loginEmail || !loginCode || !loginSendCode || !loginPanel || !appContent || !form || !input || !messages) {
+  if (!loginForm || !loginPassword || !otpLoginForm || !loginEmail || !loginCode || !loginSendCode || !loginPanel || !appContent || !form || !input || !messages) {
     console.error("NASH: elementos essenciais da interface não encontrados."); return;
   }
   const history = [];
@@ -532,7 +534,7 @@ document.addEventListener("DOMContentLoaded", () => {
     loginPanel.hidden = false; appContent.hidden = true; loginError.textContent = message;
     advancedLoaded = false;
     if (advancedTools) advancedTools.open = false;
-    loginCode.value = ""; loginEmail.focus();
+    loginPassword.value = ""; loginCode.value = ""; loginEmail.value = ""; loginPassword.focus();
   }
   async function loadTasks() {
     const status = byId("task-status");
@@ -635,6 +637,107 @@ document.addEventListener("DOMContentLoaded", () => {
       const prompt = byId("image-prompt");
       if (prompt) { prompt.value = button.dataset.imagePrompt || ""; prompt.focus(); }
     });
+  });
+  const imageVoiceButton = byId("image-voice-input");
+  const imageVoiceStatus = byId("image-voice-status");
+  let imageRecognition = null;
+  if (imageVoiceButton) imageVoiceButton.addEventListener("click", () => {
+    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SpeechRecognition) {
+      if (imageVoiceStatus) imageVoiceStatus.textContent = "Ditado por voz não disponível neste navegador. Use o microfone do teclado.";
+      return;
+    }
+    if (imageRecognition) {
+      imageRecognition.stop();
+      return;
+    }
+    try {
+      imageRecognition = new SpeechRecognition();
+      imageRecognition.lang = "pt-BR";
+      imageRecognition.continuous = false;
+      imageRecognition.interimResults = false;
+      imageRecognition.maxAlternatives = 1;
+      imageRecognition.onstart = () => {
+        imageVoiceButton.textContent = "⏹ Parar de ouvir";
+        imageVoiceButton.setAttribute("aria-pressed", "true");
+        if (imageVoiceStatus) imageVoiceStatus.textContent = "Ouvindo sua descrição em português…";
+      };
+      imageRecognition.onresult = event => {
+        const transcript = Array.from(event.results || [])
+          .map(result => result[0]?.transcript || "").join(" ").trim();
+        if (!transcript) {
+          if (imageVoiceStatus) imageVoiceStatus.textContent = "Não consegui reconhecer a descrição. Tente novamente.";
+          return;
+        }
+        const promptField = byId("image-prompt");
+        if (promptField) {
+          promptField.value = [promptField.value.trim(), transcript].filter(Boolean).join(" ");
+          promptField.focus();
+        }
+        if (imageVoiceStatus) imageVoiceStatus.textContent = "Descrição transcrita. Revise o prompt e toque em Criar imagem.";
+      };
+      imageRecognition.onerror = event => {
+        if (imageVoiceStatus) imageVoiceStatus.textContent = event.error === "not-allowed"
+          ? "Permita o acesso ao microfone nas configurações do navegador."
+          : "Falha no reconhecimento de voz (" + event.error + "). Use o microfone do teclado se necessário.";
+      };
+      imageRecognition.onend = () => {
+        imageRecognition = null;
+        imageVoiceButton.textContent = "🎙️ Ditar prompt";
+        imageVoiceButton.setAttribute("aria-pressed", "false");
+      };
+      imageRecognition.start();
+    } catch {
+      imageRecognition = null;
+      if (imageVoiceStatus) imageVoiceStatus.textContent = "Não foi possível iniciar o microfone. Verifique a permissão do navegador.";
+    }
+  });
+  const videoVoiceButton = byId("video-voice-input");
+  const videoVoiceStatus = byId("video-voice-status");
+  let videoRecognition = null;
+  if (videoVoiceButton) videoVoiceButton.addEventListener("click", () => {
+    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SpeechRecognition) {
+      if (videoVoiceStatus) videoVoiceStatus.textContent = "Ditado não disponível neste navegador. Use o microfone do teclado.";
+      return;
+    }
+    if (videoRecognition) { videoRecognition.stop(); return; }
+    try {
+      videoRecognition = new SpeechRecognition();
+      videoRecognition.lang = "pt-BR";
+      videoRecognition.continuous = false;
+      videoRecognition.interimResults = false;
+      videoRecognition.maxAlternatives = 1;
+      videoRecognition.onstart = () => {
+        videoVoiceButton.textContent = "⏹ Parar de ouvir";
+        videoVoiceButton.setAttribute("aria-pressed", "true");
+        if (videoVoiceStatus) videoVoiceStatus.textContent = "Ouvindo sua instrução de vídeo…";
+      };
+      videoRecognition.onresult = event => {
+        const transcript = Array.from(event.results || []).map(result => result[0]?.transcript || "").join(" ").trim();
+        if (!transcript) {
+          if (videoVoiceStatus) videoVoiceStatus.textContent = "Não consegui reconhecer a instrução. Tente novamente.";
+          return;
+        }
+        const field = byId("video-prompt");
+        if (field) { field.value = [field.value.trim(), transcript].filter(Boolean).join(" "); field.focus(); }
+        if (videoVoiceStatus) videoVoiceStatus.textContent = "Instrução transcrita. Revise e confirme o workflow para gerar.";
+      };
+      videoRecognition.onerror = event => {
+        if (videoVoiceStatus) videoVoiceStatus.textContent = event.error === "not-allowed"
+          ? "Permita o acesso ao microfone nas configurações do navegador."
+          : "Falha no reconhecimento de voz (" + event.error + ").";
+      };
+      videoRecognition.onend = () => {
+        videoRecognition = null;
+        videoVoiceButton.textContent = "🎙️ Ditar instrução do vídeo";
+        videoVoiceButton.setAttribute("aria-pressed", "false");
+      };
+      videoRecognition.start();
+    } catch {
+      videoRecognition = null;
+      if (videoVoiceStatus) videoVoiceStatus.textContent = "Não foi possível iniciar o microfone. Verifique as permissões.";
+    }
   });
   const imageForm = byId("image-form");
   if (imageForm) imageForm.addEventListener("submit", async event => {
@@ -748,6 +851,31 @@ document.addEventListener("DOMContentLoaded", () => {
       }
     } catch (error) {
       if (error.name !== "AbortError") byId("image-status").textContent = "Não foi possível abrir o compartilhamento. Use o botão Baixar imagem.";
+    }
+  });
+
+  const imageSaveLibraryButton = byId("image-save-library");
+  if (imageSaveLibraryButton) imageSaveLibraryButton.addEventListener("click", async () => {
+    if (!generatedImageBlob) return;
+    imageSaveLibraryButton.disabled = true;
+    imageSaveLibraryButton.textContent = "Salvando…";
+    try {
+      const mimeType = generatedImageBlob.type || "image/jpeg";
+      const extension = ({ "image/png": "png", "image/webp": "webp", "image/gif": "gif" })[mimeType] || "jpg";
+      const response = await fetch("/api/assets?name=" + encodeURIComponent("nash-image." + extension), {
+        method: "POST", credentials: "same-origin",
+        headers: { "content-type": mimeType },
+        body: generatedImageBlob,
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Não foi possível salvar a imagem.");
+      imageSaveLibraryButton.textContent = "Salvo na Biblioteca ✓";
+      byId("image-status").textContent = "Imagem salva na Biblioteca: " + data.name;
+      await loadAssetLibrary();
+    } catch (error) {
+      imageSaveLibraryButton.disabled = false;
+      imageSaveLibraryButton.textContent = "Tentar salvar novamente";
+      byId("image-status").textContent = error.message || "Falha ao salvar a imagem na Biblioteca.";
     }
   });
 
@@ -1480,7 +1608,7 @@ document.addEventListener("DOMContentLoaded", () => {
         if (!poll.ok) throw new Error(state.error || "Falha ao consultar o workflow.");
         if (state.state === "failed") throw new Error("O ComfyUI informou falha na geração.");
         if (Array.isArray(state.outputs) && state.outputs.length) { completed = state; break; }
-        status.textContent = "ComfyUI processando... tentativa " + (attempt + 1) + "/300.";
+        status.textContent = "ComfyUI processando... tentativa " + (attempt + 1) + "/90.";
       }
       if (!completed) throw new Error("A geração não terminou dentro de 10 minutos. O job pode continuar no ComfyUI.");
       let rendered = 0;
@@ -1514,6 +1642,40 @@ document.addEventListener("DOMContentLoaded", () => {
         download.download = output.filename;
         download.textContent = "Baixar " + output.filename;
         wrapper.append(media, download);
+        const saveableTypes = new Set(["image/png", "image/jpeg", "image/webp", "image/gif", "video/mp4", "video/webm", "audio/mpeg", "audio/mp4", "audio/wav", "audio/webm"]);
+        if (saveableTypes.has(blob.type) && blob.size <= 25 * 1024 * 1024) {
+          const save = document.createElement("button");
+          save.type = "button";
+          save.className = "evolver-button";
+          save.textContent = "Salvar na Biblioteca";
+          save.addEventListener("click", async () => {
+            save.disabled = true;
+            save.textContent = "Salvando…";
+            try {
+              const stored = await fetch("/api/assets?name=" + encodeURIComponent(output.filename), {
+                method: "POST", credentials: "same-origin",
+                headers: { "content-type": blob.type },
+                body: blob,
+              });
+              const result = await stored.json();
+              if (!stored.ok) throw new Error(result.error || "Não foi possível salvar a mídia.");
+              save.textContent = "Salvo na Biblioteca ✓";
+              status.textContent = "Mídia salva na Biblioteca: " + result.name;
+              await loadAssetLibrary();
+            } catch (error) {
+              save.disabled = false;
+              save.textContent = "Tentar salvar novamente";
+              status.textContent = error.message || "Falha ao salvar a mídia na Biblioteca.";
+            }
+          });
+          wrapper.append(save);
+        } else {
+          const note = document.createElement("small");
+          note.textContent = blob.size > 25 * 1024 * 1024
+            ? "Arquivo acima do limite de 25 MB da Biblioteca; use Baixar."
+            : "Formato não compatível com a Biblioteca; use Baixar.";
+          wrapper.append(note);
+        }
         resultPanel.append(wrapper);
         rendered += 1;
       }
@@ -1651,43 +1813,144 @@ document.addEventListener("DOMContentLoaded", () => {
   async function checkSession() {
     try {
       const response = await fetch("/api/session", { credentials: "same-origin" });
-      const data = await response.json();
-      if (response.ok && data.authenticated) showApp(); else showLogin();
+      const data = await response.json().catch(() => ({}));
+      if (response.ok && data.authenticated) { showApp(); return; }
+      // Password sessions use the Worker HttpOnly cookie; Neon OTP sessions are
+      // rehydrated by obtaining a fresh, verified owner JWT from the auth proxy.
+      const neonToken = await window.nashAuth.getToken();
+      if (neonToken) showApp(); else showLogin();
     } catch { showLogin("Não foi possível conectar ao servidor. Tente novamente."); }
   }
+  loginForm.addEventListener("submit", async event => {
+    event.preventDefault();
+    if (!loginPassword.reportValidity()) return;
+    const button = loginForm.querySelector("button[type='submit']");
+    button.disabled = true;
+    loginError.textContent = "Validando sua senha e abrindo uma sessão segura...";
+    try {
+      const response = await fetch("/api/login", {
+        method: "POST", credentials: "same-origin",
+        headers: { "content-type": "application/json", accept: "application/json" },
+        body: JSON.stringify({ password: loginPassword.value }),
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        if (response.status === 503) throw new Error("O login por senha ainda não está configurado neste ambiente. Abra “Entrar com código por e-mail” ou configure os secrets de autenticação do Preview.");
+        throw new Error(result.error || "Senha incorreta. Confira e tente novamente.");
+      }
+      loginPassword.value = "";
+      showApp();
+    } catch (error) {
+      loginError.textContent = error.message || "Não foi possível validar a senha.";
+      loginPassword.select();
+    } finally {
+      button.disabled = false;
+    }
+  });
   loginSendCode.addEventListener("click", async () => {
     if (!loginEmail.reportValidity()) return;
     loginSendCode.disabled = true;
-    loginError.textContent = "Solicitando código de acesso...";
+    otpLoginError.textContent = "Solicitando código de acesso...";
     try {
       await window.nashAuth.sendCode(loginEmail.value.trim());
-      loginError.textContent = "Código enviado ao e-mail cadastrado. Confira também a caixa de spam.";
+      otpLoginError.textContent = "Código enviado ao e-mail cadastrado. Confira também a caixa de spam.";
       loginCode.focus();
     } catch (error) {
-      loginError.textContent = error.message || "Não foi possível enviar o código.";
+      otpLoginError.textContent = error.message || "Não foi possível enviar o código.";
     } finally {
       loginSendCode.disabled = false;
     }
   });
-  loginForm.addEventListener("submit", async event => {
+  otpLoginForm.addEventListener("submit", async event => {
     event.preventDefault();
     if (!loginEmail.reportValidity() || !loginCode.reportValidity()) return;
-    const button = loginForm.querySelector("button[type='submit']");
+    const button = otpLoginForm.querySelector("button[type='submit']");
     button.disabled = true;
-    loginError.textContent = "Validando o código e abrindo uma sessão segura...";
+    otpLoginError.textContent = "Validando o código e abrindo uma sessão segura...";
     try {
       await window.nashAuth.verifyCode(loginEmail.value.trim(), loginCode.value.trim());
       showApp();
     } catch (error) {
-      loginError.textContent = error.message || "Código inválido ou expirado. Solicite outro.";
+      otpLoginError.textContent = error.message || "Código inválido ou expirado. Solicite outro.";
       loginCode.select();
     } finally {
       button.disabled = false;
     }
   });
+  const recoveryRequestForm = byId("password-recovery-request-form");
+  const recoveryRequestStatus = byId("password-recovery-request-status");
+  const recoveryForm = byId("password-recovery-form");
+  const recoveryStatus = byId("password-recovery-status");
+  if (recoveryRequestForm) recoveryRequestForm.addEventListener("submit", async event => {
+    event.preventDefault();
+    const button = byId("password-recovery-request");
+    button.disabled = true;
+    recoveryRequestStatus.textContent = "Solicitando código de recuperação...";
+    try {
+      const response = await fetch("/api/password/recovery/request", {
+        method: "POST", credentials: "same-origin",
+        headers: { "content-type": "application/json", accept: "application/json" },
+        body: JSON.stringify({}),
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result.error || "Não foi possível solicitar a recuperação.");
+      recoveryRequestStatus.textContent = "Solicitação aceita. Confira o e-mail privado do proprietário e também o spam.";
+      byId("password-recovery-code")?.focus();
+    } catch (error) {
+      recoveryRequestStatus.textContent = error.message || "Falha ao solicitar o código.";
+    } finally {
+      button.disabled = false;
+    }
+  });
+  if (recoveryForm) recoveryForm.addEventListener("submit", async event => {
+    event.preventDefault();
+    const code = byId("password-recovery-code");
+    const password = byId("password-recovery-new");
+    const confirmation = byId("password-recovery-confirm");
+    if (!code.reportValidity() || !password.reportValidity() || !confirmation.reportValidity()) return;
+    if (password.value !== confirmation.value) {
+      recoveryStatus.textContent = "As duas senhas não coincidem.";
+      confirmation.focus();
+      return;
+    }
+    const button = byId("password-recovery-submit");
+    button.disabled = true;
+    recoveryStatus.textContent = "Validando o código e redefinindo sua senha...";
+    try {
+      const response = await fetch("/api/password/recover", {
+        method: "POST", credentials: "same-origin",
+        headers: { "content-type": "application/json", accept: "application/json" },
+        body: JSON.stringify({ emailCode: code.value.trim(), password: password.value, confirmation: confirmation.value }),
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result.error || "Não foi possível redefinir a senha.");
+      code.value = "";
+      password.value = "";
+      confirmation.value = "";
+      recoveryStatus.textContent = "Senha redefinida. Abrindo sua sessão...";
+      showApp();
+    } catch (error) {
+      recoveryStatus.textContent = error.message || "Falha ao redefinir a senha.";
+    } finally {
+      button.disabled = false;
+    }
+  });
   if (logout) logout.addEventListener("click", async () => {
-    try { await window.nashAuth.signOut(); }
-    finally { stopRealtimeVoice(); if (recognition) recognition.stop(); if ("speechSynthesis" in window) window.speechSynthesis.cancel(); history.length = 0; messages.replaceChildren(); if (memoryEditor) memoryEditor.value = ""; memoryReady = false; showLogin("Sessão encerrada."); }
+    try {
+      await fetch("/api/logout", { method: "POST", credentials: "same-origin" });
+    } catch {
+      // Always clear the client-side Neon session and return to the login screen,
+      // even when the Worker logout endpoint is temporarily unreachable.
+    } finally {
+      try { await window.nashAuth.signOut(); } catch {}
+      stopRealtimeVoice();
+      if (recognition) recognition.stop();
+      if ("speechSynthesis" in window) window.speechSynthesis.cancel();
+      history.length = 0; messages.replaceChildren();
+      if (memoryEditor) memoryEditor.value = "";
+      memoryReady = false;
+      showLogin("Sessão encerrada.");
+    }
   });
   form.addEventListener("submit", async event => {
     event.preventDefault(); const message = input.value.trim(); if (!message) return input.focus();

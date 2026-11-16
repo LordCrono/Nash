@@ -31,7 +31,8 @@
   "previews": {
     "vars": {
       "NASH_NETWORK_ALLOWED_HOSTS": "api.github.com,raw.githubusercontent.com,docs.github.com,developers.cloudflare.com,www.cloudflare.com,www.googleapis.com",
-      "NASH_CONTROL_ENABLED": "true"
+      "NASH_CONTROL_ENABLED": "true",
+      "NASH_AUTH_ORIGIN": "https://feat-nash-unified-password-video-studio-nash.craftg131.workers.dev"
     },
     "ai": {
       "binding": "AI"

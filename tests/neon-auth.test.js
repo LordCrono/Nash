@@ -4,12 +4,19 @@ import {
   NASH_OWNER_EMAIL,
   NASH_OWNER_AUTH_USER_ID,
   proxyNeonAuth,
+  isNeonAuthConfigured,
   verifyNeonAccessToken,
   resetNeonJwksCacheForTests,
 } from "../src/neon-auth.js";
 
 const origin = "https://nash-preview.example";
 const testEnv = { NASH_MEMORY: {}, LOGIN_RATE_LIMITER: { limit: async () => ({ success: true }) } };
+
+test("Neon Auth readiness requires memory and OTP rate-limiter bindings", () => {
+  assert.equal(isNeonAuthConfigured({ NASH_MEMORY: {} }), false);
+  assert.equal(isNeonAuthConfigured({ LOGIN_RATE_LIMITER: { limit: async () => ({ success: true }) } }), false);
+  assert.equal(isNeonAuthConfigured(testEnv), true);
+});
 
 function base64url(value) {
   return Buffer.from(value).toString("base64url");
@@ -61,6 +68,36 @@ test("Neon OTP proxy only sends sign-in codes to the registered NASH owner", asy
   } finally {
     globalThis.fetch = originalFetch;
   }
+});
+
+test("Neon Auth uses the configured canonical app origin for the upstream request", async () => {
+  const originalFetch = globalThis.fetch;
+  const trustedOrigin = "https://nash.example.com";
+  globalThis.fetch = async (_url, init) => {
+    assert.equal(init.headers.get("origin"), trustedOrigin);
+    return new Response(JSON.stringify({ success: true }), { status: 200, headers: { "content-type": "application/json" } });
+  };
+  try {
+    const request = new Request(origin + "/api/auth/email-otp/send-verification-otp", {
+      method: "POST",
+      headers: { origin, "content-type": "application/json" },
+      body: JSON.stringify({ email: NASH_OWNER_EMAIL, type: "sign-in" }),
+    });
+    const response = await proxyNeonAuth(request, new URL(request.url), { ...testEnv, NASH_AUTH_ORIGIN: trustedOrigin });
+    assert.equal(response.status, 200);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("Neon Auth rejects an invalid configured canonical origin", async () => {
+  const request = new Request(origin + "/api/auth/email-otp/send-verification-otp", {
+    method: "POST",
+    headers: { origin, "content-type": "application/json" },
+    body: JSON.stringify({ email: NASH_OWNER_EMAIL, type: "sign-in" }),
+  });
+  const response = await proxyNeonAuth(request, new URL(request.url), { ...testEnv, NASH_AUTH_ORIGIN: "http://nash.example.com" });
+  assert.equal(response.status, 503);
 });
 
 test("Neon OTP proxy rejects other email addresses before contacting the provider", async () => {

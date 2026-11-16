@@ -29,21 +29,54 @@
       <div class="orb">N</div>
       <p class="eyebrow">NASH CORE · ACESSO PRIVADO</p>
       <h1>Bem-vindo <span>de volta.</span></h1>
-      <p class="description">Entre sem senha. Enviaremos um código de acesso ao e-mail do proprietário.</p>
+      <p class="description">Entre com sua senha do NASH. Se o acesso por senha não estiver configurado neste ambiente, use o código por e-mail.</p>
       <form id="login-form" class="login-form">
-        <label for="login-email">E-mail de acesso</label>
-        <input id="login-email" type="email" placeholder="Seu e-mail cadastrado" autocomplete="email" required maxlength="256">
-        <button id="login-send-code" type="button">Enviar código de acesso</button>
-        <label for="login-code">Código recebido por e-mail</label>
-        <input id="login-code" type="text" inputmode="numeric" autocomplete="one-time-code" required minlength="6" maxlength="6" pattern="[0-9]{6}" placeholder="6 dígitos">
-        <button type="submit">Entrar no NASH</button>
+        <label for="login-password">Senha de acesso</label>
+        <input id="login-password" type="password" placeholder="Digite sua senha redefinida" autocomplete="current-password" required minlength="1" maxlength="256">
+        <button type="submit">Entrar com senha</button>
         <p id="login-error" class="login-error" role="status" aria-live="polite"></p>
       </form>
+      <details class="login-recovery">
+        <summary>Entrar com código por e-mail</summary>
+        <div class="description">
+          <form id="otp-login-form" class="login-form">
+            <label for="login-email">E-mail de acesso</label>
+            <input id="login-email" type="email" placeholder="Seu e-mail cadastrado" autocomplete="email" required maxlength="256">
+            <button id="login-send-code" type="button">Enviar código de acesso</button>
+            <label for="login-code">Código recebido por e-mail</label>
+            <input id="login-code" type="text" inputmode="numeric" autocomplete="one-time-code" required minlength="6" maxlength="6" pattern="[0-9]{6}" placeholder="6 dígitos">
+            <button type="submit">Entrar com código</button>
+            <p id="otp-login-error" class="login-error" role="status" aria-live="polite"></p>
+          </form>
+        </div>
+      </details>
+      <details class="login-recovery">
+        <summary>Esqueci minha senha</summary>
+        <div class="description">
+          <p>Solicite um código de recuperação enviado ao e-mail privado do proprietário. O código expira em 10 minutos e só pode ser usado uma vez.</p>
+          <form id="password-recovery-request-form" class="login-form">
+            <button id="password-recovery-request" type="submit">Enviar código de recuperação</button>
+            <p id="password-recovery-request-status" class="login-error" role="status" aria-live="polite"></p>
+          </form>
+          <form id="password-recovery-form" class="login-form">
+            <label for="password-recovery-code">Código de recuperação (8 dígitos)</label>
+            <input id="password-recovery-code" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{8}" minlength="8" maxlength="8" placeholder="00000000" required>
+            <label for="password-recovery-new">Nova senha (mínimo 12 caracteres)</label>
+            <input id="password-recovery-new" type="password" autocomplete="new-password" minlength="12" maxlength="256" required>
+            <label for="password-recovery-confirm">Confirme a nova senha</label>
+            <input id="password-recovery-confirm" type="password" autocomplete="new-password" minlength="12" maxlength="256" required>
+            <button id="password-recovery-submit" type="submit">Redefinir senha e entrar</button>
+            <p id="password-recovery-status" class="login-error" role="status" aria-live="polite"></p>
+          </form>
+          <p>Seus chats e sua memória são preservados. Nunca compartilhe o código ou sua senha.</p>
+        </div>
+      </details>
     </section>
         <div id="app-content" hidden>
       <nav class="primary-nav" aria-label="Navegação principal do NASH">
         <a href="#messages" data-nash-target="messages" aria-current="page"><span aria-hidden="true">⌂</span><small>Início</small></a>
-        <a href="#image-studio-title" data-nash-target="image-studio-title"><span aria-hidden="true">✧</span><small>Criativo</small></a>
+        <a href="#image-studio-title" data-nash-target="image-studio-title"><span aria-hidden="true">▧</span><small>Imagens</small></a>
+        <a href="#video-studio-title" data-nash-target="video-studio-title"><span aria-hidden="true">▶</span><small>Vídeo</small></a>
         <a href="#task-title" data-nash-target="task-title"><span aria-hidden="true">✓</span><small>Tarefas</small></a>
         <a href="#asset-library-title" data-nash-target="asset-library-title"><span aria-hidden="true">▤</span><small>Biblioteca</small></a>
         <a href="#advanced-tools" data-nash-target="advanced-tools"><span aria-hidden="true">⋯</span><small>Sistema</small></a>
@@ -52,7 +85,7 @@
         <div class="orb">N</div>
         <p class="eyebrow">SEU ASSISTENTE PESSOAL</p>
         <h1>Olá! Eu sou o <span>NASH.</span></h1>
-        <p class="description">Você pode conversar comigo, pedir ajuda ou criar uma imagem. Escreva ou use sua voz.</p>
+        <p class="description">Converse, crie imagens e vídeos. Escreva ou dê instruções por voz.</p>
       </section>
       <section class="home-hub" aria-labelledby="hub-title">
         <div class="hub-heading">
@@ -72,9 +105,9 @@
             <span class="hub-card-icon" aria-hidden="true">✧</span><span class="hub-card-kicker">ESTÚDIO CRIATIVO</span>
             <strong>Criar imagens</strong><small>Transforme prompts em visuais</small><span class="hub-card-arrow" aria-hidden="true">↗</span>
           </a>
-          <a class="hub-card hub-card-visual" href="#image-studio-title" data-nash-destination="image-studio-title">
-            <span class="hub-card-icon" aria-hidden="true">▧</span><span class="hub-card-kicker">WORKFLOW VISUAL</span>
-            <strong>Estúdio visual</strong><small>Explore ferramentas e fluxos</small><span class="hub-card-arrow" aria-hidden="true">↗</span>
+          <a class="hub-card hub-card-visual" href="#video-studio-title" data-nash-destination="video-studio-title">
+            <span class="hub-card-icon" aria-hidden="true">▶</span><span class="hub-card-kicker">NASH VIDEO STUDIO</span>
+            <strong>Criar vídeos</strong><small>ComfyUI, workflows e voz</small><span class="hub-card-arrow" aria-hidden="true">↗</span>
           </a>
           <a class="hub-card hub-card-tasks" href="#task-title" data-nash-destination="task-title">
             <span class="hub-card-icon" aria-hidden="true">⌁</span><span class="hub-card-kicker">EXECUÇÃO</span>
@@ -343,16 +376,19 @@
             </div>
             <span class="evolver-status">FLUX.1 SCHNELL</span>
           </div>
-          <p class="evolver-description">Escreva o que você quer ver ou escolha uma ideia abaixo. O NASH cria a imagem e você pode salvar no seu aparelho. A geração usa a cota de IA da Cloudflare.</p>
+          <p class="evolver-description">Escreva o que você quer ver ou escolha uma ideia abaixo. O NASH cria a imagem e você pode salvar no seu aparelho. O modo ComfyUI exige um servidor conectado. Sem servidor, use FLUX/Cloudflare: não precisa de conta nova e usa a cota diária incluída, que é limitada; acima dela pode haver cobrança conforme o plano.</p>
           <form id="image-form" class="task-form">
             <label class="provider-label" for="image-engine">Motor de geração</label>
             <select id="image-engine" aria-label="Motor de geração">
-              <option value="auto">Automático · NASH Compute Manager</option>
-              <option value="flux">FLUX.1 schnell · Cloudflare</option>
-              <option value="comfyui">ComfyUI · checkpoint instalado</option>
+              <option value="comfyui" selected>ComfyUI · servidor HTTPS conectado</option>
+              <option value="flux">FLUX.1 schnell · Cloudflare (cota grátis limitada; atenção ao plano)</option>
             </select>
             <label class="provider-label" for="image-prompt">O que você gostaria de ver?</label>
             <textarea id="image-prompt" rows="4" maxlength="2048" placeholder="Ex.: capa de álbum trap gótico, skatista em rua molhada à noite, estética cinematográfica..." required></textarea>
+            <div class="image-examples">
+              <button id="image-voice-input" type="button" aria-pressed="false">🎙️ Ditar prompt</button>
+              <span id="image-voice-status" class="evolver-description" role="status" aria-live="polite">Você também pode falar a descrição da imagem.</span>
+            </div>
             <div class="image-examples" aria-label="Ideias para imagens">
               <button type="button" data-image-prompt="Um gatinho astronauta explorando a Lua, desenho alegre e colorido.">🐱 Gatinho no espaço</button>
               <button type="button" data-image-prompt="Um castelo mágico em uma floresta iluminada, ilustração de livro infantil.">🏰 Castelo mágico</button>
@@ -363,7 +399,7 @@
           <p id="image-status" class="evolver-description" role="status" aria-live="polite">Pronto para criar.</p>
           <figure id="image-result" class="image-result" hidden>
             <img id="generated-image" alt="Imagem gerada pelo NASH" loading="lazy">
-            <figcaption><a id="image-download" class="evolver-button" download="nash-image.jpg">Baixar imagem</a> <button id="image-share" class="evolver-button" type="button">Compartilhar / Salvar no iPhone</button></figcaption>
+            <figcaption><a id="image-download" class="evolver-button" download="nash-image.jpg">Baixar imagem</a> <button id="image-share" class="evolver-button" type="button">Compartilhar / Salvar no iPhone</button> <button id="image-save-library" class="evolver-button" type="button">Salvar na Biblioteca</button></figcaption>
           </figure>
         </section>
         <section class="evolver-panel video-studio-panel" aria-labelledby="video-studio-title">
@@ -377,6 +413,11 @@
             <input id="video-workflow-file" type="file" accept="application/json,.json" required>
             <label class="provider-label" for="video-prompt">Prompt do vídeo</label>
             <textarea id="video-prompt" rows="3" maxlength="4000" placeholder="Descreva o vídeo que deseja gerar..." required></textarea>
+            <div class="image-examples">
+              <button id="video-voice-input" type="button" aria-pressed="false">🎙️ Ditar instrução do vídeo</button>
+              <span id="video-voice-status" class="evolver-description" role="status" aria-live="polite">Fale a cena, o movimento de câmera e o estilo desejado.</span>
+            </div>
+            <p class="evolver-description">O Colab é usado para instalar e testar o ComfyUI. <a href="https://github.com/LordCrono/Nash/blob/feat/nash-video-studio-colab-voice-v1/colab/NASH_ComfyUI_Colab.ipynb" target="_blank" rel="noopener">Abrir notebook NASH no Google Colab/GitHub</a> · <a href="https://github.com/LordCrono/Nash/blob/feat/nash-video-studio-colab-voice-v1/docs/NASH_VIDEO_STUDIO_COLAB.md" target="_blank" rel="noopener">Guia de instalação e conexão</a></p>
             <label class="research-toggle" for="video-approve">
               <input id="video-approve" type="checkbox" required>
               <span>Autorizo executar este workflow. Ele pode gerar custos conforme os nós e modelos selecionados.</span>
@@ -409,6 +450,6 @@
     <footer>NASH · SIMPLES DE USAR, PRONTO PARA AJUDAR</footer>
   </main>
   <script src="./neon-auth.js?v=nash-neon-auth-1" defer></script>
-  <script src="./App.js?v=nash-task-consent-1" defer></script>
+  <script src="./App.js?v=nash-auth-image-recovery-v42" defer></script>
 </body>
 </html>
