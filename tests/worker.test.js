@@ -3544,3 +3544,31 @@ test("health reports ZeroGPU authentication as a boolean without exposing the to
   assert.equal(body.huggingfaceZeroGpuAuthenticated, true);
   assert.equal(JSON.stringify(body).includes(token), false);
 });
+
+
+test("login and recovery fail closed when the rate limiter binding is malformed", async () => {
+  const malformedEnv = {
+    NASH_SESSION_SECRET: sessionSecret,
+    NASH_LOGIN_PASSWORD: password,
+    NASH_MEMORY: memoryBinding(),
+    LOGIN_RATE_LIMITER: {},
+  };
+  const loginResponse = await worker.fetch(req("/api/login", {
+    method: "POST",
+    headers: { origin: "https://nash.example", "content-type": "application/json" },
+    body: JSON.stringify({ password }),
+  }), malformedEnv);
+  assert.equal(loginResponse.status, 503);
+
+  const recoveryResponse = await worker.fetch(req("/api/password/recovery/request", {
+    method: "POST",
+    headers: { origin: "https://nash.example", "content-type": "application/json" },
+    body: JSON.stringify({}),
+  }), malformedEnv);
+  assert.equal(recoveryResponse.status, 503);
+
+  const healthResponse = await worker.fetch(req("/api/health"), malformedEnv);
+  const health = await healthResponse.json();
+  assert.equal(health.authConfigured, false);
+  assert.equal(health.recoveryConfigured, false);
+});
