@@ -1630,13 +1630,24 @@ document.addEventListener("DOMContentLoaded", () => {
     const file = byId("video-workflow-file")?.files?.[0];
     const prompt = byId("video-prompt")?.value?.trim() || "";
     const status = byId("video-status"), resultPanel = byId("video-result"), button = byId("video-run");
-    if (!file || !prompt || !byId("video-approve")?.checked) return;
-    if (file.size > 48000) { status.textContent = "Workflow acima do limite de 48 KB."; return; }
+    if (!prompt || !byId("video-approve")?.checked) return;
+    if (file && file.size > 48000) { status.textContent = "Workflow acima do limite de 48 KB."; return; }
     button.disabled = true;
     resultPanel.replaceChildren();
-    status.textContent = "Validando workflow e enviando ao ComfyUI...";
+    status.textContent = file
+      ? "Validando workflow importado e enviando ao ComfyUI..."
+      : "Carregando workflow Wan 2.1 integrado e enviando ao ComfyUI...";
     try {
-      const parsed = JSON.parse(await file.text());
+      let workflowText;
+      if (file) {
+        workflowText = await file.text();
+      } else {
+        const presetResponse = await fetch("/workflows/wan2.1-t2v-1.3b-api.json", { credentials: "same-origin" });
+        if (!presetResponse.ok) throw new Error("Não foi possível carregar o workflow Wan 2.1 integrado. Tente importar o arquivo JSON manualmente.");
+        workflowText = await presetResponse.text();
+        if (workflowText.length > 48000) throw new Error("O workflow Wan 2.1 integrado excede o limite permitido.");
+      }
+      const parsed = JSON.parse(workflowText);
       if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error("O arquivo não contém um workflow API válido.");
       const workflow = injectVideoPrompt(parsed, prompt);
       const submitted = await fetch("/api/comfyui/jobs", {
