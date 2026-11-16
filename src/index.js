@@ -9,6 +9,7 @@ import { ASSET_LIMIT_BYTES, listAssets, normalizeAssetMime, readAssetBytes, norm
 import { buildComfyTxt2ImgWorkflow, getComfyHistory, getComfyHiggsfieldStatus, getComfyOutput, normalizeComfyBase, submitComfyWorkflow } from "./comfyui.js";
 import { normalizeHuggingFaceSpace, submitHuggingFaceZeroGpu, getHuggingFaceZeroGpuJob, getHuggingFaceZeroGpuOutput } from "./huggingface-zerogpu.js";
 import { listColabRuntimeSpecs, listColabRuntimes, createFreeColabGpuRuntime, getColabRuntimeOperation, isFreeColabGpuSpec } from "./colab-executor.js";
+import { createColabSession } from "./colab-mcp.js";
 import { getGoogleAccessTokenForTools } from "./google-tools.js";
 import { inspectRepository, proposeRepositoryChange, proposeFromSnapshot, applyRepositoryProposal, redactSecrets, evaluateStudyReport } from "./evolver.js";
 import { verifyGitHubActionsToken } from "./github-oidc.js";
@@ -1915,6 +1916,25 @@ export default {
         status: "creating",
         paidGpuFallback: false,
       }, 202);
+    }
+
+    if (url.pathname === "/api/colab/session") {
+      if (request.method !== "POST") return json({ error: "Método não permitido." }, 405);
+      if (!configured(env)) return json({ error: "Autenticação NASH ainda não está configurada." }, 503);
+      if (!(await validSession(request, env.NASH_SESSION_SECRET))) return json({ error: "Sessão NASH expirada." }, 401);
+      if (!sameOrigin(request, url)) return json({ error: "Origem não autorizada." }, 403);
+      const bodyResult = await readBody(request, 2048);
+      if (bodyResult.tooLarge) return json({ error: "Solicitação muito grande." }, 413);
+      if (bodyResult.error) return json({ error: "Solicitação inválida." }, 400);
+      let body;
+      try { body = JSON.parse(bodyResult.text || "{}"); } catch { return json({ error: "JSON inválido." }, 400); }
+      const runtimeName = typeof body.runtimeName === "string" ? body.runtimeName : "";
+      const sessionId = typeof body.sessionId === "string" ? body.sessionId : undefined;
+      const access = await getGoogleAccessTokenForTools(env);
+      if (access.error) return json({ error: access.error }, access.status || 401);
+      const created = await createColabSession(access.token, runtimeName, sessionId);
+      if (created.error) return json({ error: created.error }, created.status || 502);
+      return json({ session: created.session, runtimeName });
     }
 
     if (url.pathname === "/api/colab/operation") {
