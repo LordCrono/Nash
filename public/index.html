@@ -377,6 +377,23 @@
             <span class="evolver-status">FLUX.1 SCHNELL</span>
           </div>
           <p class="evolver-description">Escreva o que você quer ver ou escolha uma ideia abaixo. O NASH cria a imagem e você pode salvar no seu aparelho. O modo ComfyUI exige um servidor conectado. Sem servidor, use FLUX/Cloudflare: não precisa de conta nova e usa a cota diária incluída, que é limitada; acima dela pode haver cobrança conforme o plano.</p>
+          <section class="evolver-panel" id="colab-executor-panel" aria-labelledby="colab-executor-title">
+            <div class="evolver-heading">
+              <div><p class="eyebrow">NASH AGENT · COMPUTAÇÃO</p><h3 id="colab-executor-title">Executor ComfyUI na nuvem</h3></div>
+              <span class="evolver-status">COLAB · T4</span>
+            </div>
+            <p class="evolver-description">O NASH está preparando um executor automático: consulta a disponibilidade do Colab, solicita uma GPU T4 padrão quando elegível e, na próxima etapa, instalará e iniciará o ComfyUI sem você precisar configurar notebooks. Sessões gratuitas são temporárias e dependem de cota e capacidade.</p>
+            <div class="memory-actions">
+              <button id="colab-connect" class="evolver-button" type="button">Conectar Google para GPU</button>
+              <button id="colab-refresh" class="evolver-button" type="button">Verificar disponibilidade</button>
+              <button id="colab-start" class="evolver-button" type="button" disabled>Preparar GPU gratuita</button>
+            </div>
+            <label class="research-toggle" for="colab-free-confirm">
+              <input id="colab-free-confirm" type="checkbox">
+              <span>Confirmo que esta conta está no Colab gratuito e não autorizo assinatura, créditos, billing ou GPU paga.</span>
+            </label>
+            <p id="colab-status" class="evolver-description" role="status" aria-live="polite">Conecte a conta Google e verifique se existe GPU T4 gratuita elegível.</p>
+          </section>
           <form id="image-form" class="task-form">
             <label class="provider-label" for="image-engine">Motor de geração</label>
             <select id="image-engine" aria-label="Motor de geração">
