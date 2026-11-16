@@ -740,23 +740,25 @@ export default {
 
     if (url.pathname.startsWith("/api/auth/")) return proxyNeonAuth(request, url, env);
 
-    if (url.pathname === "/api/health") return request.method === "GET"
-      ? json({
-          status: "online",
-          aiConfigured: Boolean(env.AI),
-          authConfigured: configured(env),
-          memoryConfigured: Boolean(env.NASH_MEMORY),
-          recoveryConfigured: Boolean(legacyConfigured(env) && env.NASH_MEMORY && env.LOGIN_RATE_LIMITER &&
-            typeof env.RESEND_API_KEY === "string" && env.RESEND_API_KEY &&
-            typeof env.NASH_OWNER_EMAIL === "string" && /^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(env.NASH_OWNER_EMAIL) &&
-            typeof env.NASH_FROM_EMAIL === "string" && env.NASH_FROM_EMAIL.includes("@")),
-          comfyuiConfigured: Boolean(normalizeComfyBase(env.COMFYUI_BASE_URL) &&
-            typeof env.COMFYUI_API_TOKEN === "string" && env.COMFYUI_API_TOKEN.length >= 16),
-          comfyuiCheckpointConfigured: typeof env.COMFYUI_CHECKPOINT === "string" && Boolean(env.COMFYUI_CHECKPOINT.trim()),
-          huggingfaceZeroGpuConfigured: Boolean(normalizeHuggingFaceSpace(env.HF_ZERO_GPU_SPACE_URL)),
-          kaggleRunnerConfigured: isKaggleRunnerConfigured(env),
-        })
-      : json({ error: "Método não permitido." }, 405);
+    if (url.pathname === "/api/health") {
+      if (request.method !== "GET") return json({ error: "Método não permitido." }, 405);
+      const storedKaggleCredential = await loadKaggleCredential(env).catch(() => null);
+      return json({
+        status: "online",
+        aiConfigured: Boolean(env.AI),
+        authConfigured: configured(env),
+        memoryConfigured: Boolean(env.NASH_MEMORY),
+        recoveryConfigured: Boolean(legacyConfigured(env) && env.NASH_MEMORY && env.LOGIN_RATE_LIMITER &&
+          typeof env.RESEND_API_KEY === "string" && env.RESEND_API_KEY &&
+          typeof env.NASH_OWNER_EMAIL === "string" && /^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(env.NASH_OWNER_EMAIL) &&
+          typeof env.NASH_FROM_EMAIL === "string" && env.NASH_FROM_EMAIL.includes("@")),
+        comfyuiConfigured: Boolean(normalizeComfyBase(env.COMFYUI_BASE_URL) &&
+          typeof env.COMFYUI_API_TOKEN === "string" && env.COMFYUI_API_TOKEN.length >= 16),
+        comfyuiCheckpointConfigured: typeof env.COMFYUI_CHECKPOINT === "string" && Boolean(env.COMFYUI_CHECKPOINT.trim()),
+        huggingfaceZeroGpuConfigured: Boolean(normalizeHuggingFaceSpace(env.HF_ZERO_GPU_SPACE_URL)),
+        kaggleRunnerConfigured: Boolean(storedKaggleCredential || isKaggleRunnerConfigured(env)),
+      });
+    }
 
     if (url.pathname === "/api/arsenal") {
       if (request.method !== "GET") return json({ error: "Método não permitido." }, 405);
