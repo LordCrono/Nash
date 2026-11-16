@@ -1,0 +1,108 @@
+# NASH Autonomous ComfyUI Runner — Architecture Decision
+
+Status: proposed implementation plan  
+Date: 2026-11-16  
+Parent: PR #158 — `feat/nash-comfyui-zerogpu-v2`  
+Isolation: this document does not merge, deploy, change secrets, enable billing, or alter permissions.
+
+## Goal
+
+Allow the owner to request image/video generation in NASH Studio without opening Colab/Kaggle, running notebook cells, copying tunnel URLs, or polling jobs manually.
+
+The target interaction is: **prompt in NASH → NASH starts/recovers a remote GPU session → ComfyUI executes → NASH retrieves and validates the artifact → Studio displays it.**
+
+## Decision
+
+Use Kaggle's official public API as the first remote-session control plane, with ComfyUI running inside a private Kaggle notebook/script execution. Keep Hugging Face ZeroGPU as a separate image-only fallback. Do not treat ZeroGPU as a ComfyUI host.
+
+Kaggle's documented CLI supports pushing a notebook/kernel to execute it and querying status/output. The current API also supports a JSON `POST /api/v1/kernels/push` request with notebook code and metadata. Kaggle documents API tokens for automation and OAuth 2.0 Authorization Code + PKCE for third-party applications. OAuth public clients require a client ID registered with Kaggle, so it is not assumed available to NASH.
+
+References:
+- https://www.kaggle.com/docs/api
+- https://github.com/Kaggle/kaggle-cli/blob/main/docs/kernels.md
+- https://github.com/Kaggle/kaggle-cli/issues/1140
+
+## Runtime architecture
+
+1. **NASH Mission API**
+   - Accept an image/video mission from the authenticated NASH session.
+   - Create a durable mission record before dispatch.
+   - Deduplicate by mission/idempotency key.
+   - Never expose Kaggle credentials to the browser or notebook output.
+
+2. **Runner controller**
+   - Check whether a valid Kaggle ComfyUI session is already registered.
+   - If not, submit the private runner kernel through Kaggle's official API.
+   - Record Kaggle kernel identity/version and state in the durable mission ledger.
+   - Poll status with bounded backoff; respect rate limits and session expiry.
+   - Distinguish quota/auth/configuration failures (blocked) from transient platform failures (retryable).
+
+3. **Kaggle GPU runtime**
+   - Start the official ComfyUI server and the existing NASH Bearer-authenticated gateway.
+   - Start a Cloudflare Quick Tunnel for the gateway.
+   - Register the ephemeral HTTPS URL and a newly generated gateway token with NASH over HTTPS.
+   - Send a heartbeat and explicit shutdown/expiry signal where possible.
+   - Never print the gateway token in notebook logs or include it in public artifacts.
+   - Keep Wan 2.1 model downloads opt-in; image generation should not download the additional ~10 GB video model set.
+
+4. **Session registry**
+   - Store active tunnel URL, gateway token, Kaggle kernel reference, heartbeat, expiry, and runner state in the existing durable storage layer.
+   - Treat the tunnel URL/token as short-lived credentials.
+   - Clear expired registrations and never reuse a token from an old runtime.
+   - Use a one-time callback nonce bound to the mission/session for runner registration.
+
+5. **ComfyUI adapter**
+   - Resolve the active session registration server-side and pass it to the existing ComfyUI adapter.
+   - Reuse the existing workflow validation, authenticated gateway, history polling, media MIME validation, and output size limits.
+   - Do not make the browser call Kaggle or the tunnel directly.
+
+6. **Artifact delivery**
+   - Retrieve output through the authenticated gateway.
+   - Validate file type, signature, size, and expected media kind.
+   - Persist the artifact in NASH storage where configured and attach it to the mission result.
+   - Mark a mission completed only after the artifact is recovered and validated.
+
+## One-time authorization requirement
+
+The current practical path requires the owner to authorize NASH to use their Kaggle account once. The preferred first implementation accepts a Kaggle API token through a secure server-side secret configuration flow (for example, a future NASH owner-only integration setup). The credential must never be pasted into this chat, committed to Git, placed in notebook source, returned by health/status endpoints, or sent to the browser.
+
+Do not claim fully zero-touch onboarding until Kaggle authorization is completed. After secure authorization, routine generation must not require opening Kaggle or manually starting notebooks.
+
+If Kaggle later provides NASH with a registered OAuth public-client ID, prefer OAuth + PKCE with minimum `kernels.get` and `kernels.execute` scopes over a long-lived personal API token.
+
+## Cost and safety invariants
+
+- Free-first; no paid GPU, paid model, billing activation, or credit purchase.
+- No automatic fallback to a paid provider.
+- No secrets in source, logs, browser responses, notebook output, or GitHub comments.
+- No automatic merge, production deploy, account permission changes, or destructive Kaggle kernel deletion.
+- Kaggle GPU availability, quota, runtime limits, and queue time are external constraints; report them honestly.
+- If the free GPU is unavailable, queue/hold the mission or offer the separate ZeroGPU image-only route when configured. Do not silently switch to a paid service.
+
+## Implementation sequence
+
+- [ ] Add server-side Kaggle API client with strict host allowlist, timeout, bounded response size, redacted errors, and unit tests.
+- [ ] Add owner-only credential onboarding and health status that reveals only configured/not-configured.
+- [ ] Create a private, idempotently named Kaggle runner kernel using the API; validate metadata and response before recording it.
+- [ ] Add callback registration with one-time nonce, HMAC/session binding, expiry, and durable storage.
+- [ ] Add runner lifecycle state machine: absent → starting → ready → busy → idle → expired/failed.
+- [ ] Route ComfyUI image/video missions through the active runner without exposing tunnel details to the client.
+- [ ] Add alarm/heartbeat recovery and bounded retries; never retry credential, quota, or configuration failures indefinitely.
+- [ ] Test the complete path: NASH prompt → Kaggle API submission → GPU runtime → registered tunnel → ComfyUI output → NASH artifact → Studio display.
+- [ ] Prove one real PNG before enabling the Wan 2.1 MP4 path.
+- [ ] Document the unavoidable one-time authorization step in Portuguese.
+
+## Acceptance criteria
+
+The feature is not complete when a kernel is merely submitted or a health endpoint returns online. Completion requires:
+- no manual notebook interaction after one-time authorization;
+- a durable mission record and observable lifecycle state;
+- a real GPU execution confirmed by the remote runtime;
+- a real PNG recovered and displayed in NASH Studio;
+- a real MP4 recovered and playable in NASH Studio for the video milestone;
+- no paid usage or billing changes;
+- automated tests for auth failures, quota/rate limits, expired tunnels, duplicate missions, retries, and malformed outputs.
+
+## Current known gap
+
+PR #158 currently contains manual Colab/Kaggle notebooks and a static Worker ComfyUI endpoint configuration. It does not yet provision Kaggle kernels, register ephemeral tunnels with NASH, or prove a fully autonomous GPU session. This document deliberately records the gap rather than representing the current integration as autonomous.
