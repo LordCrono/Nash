@@ -50,3 +50,18 @@ A credencial de atualização continua criptografada com AES-GCM e armazenada no
 ## Estado desta etapa
 
 A expansão do escopo OAuth foi adicionada ao código e há teste de contrato para confirmar que o consentimento solicita `colaboratory`. A integração operacional de runtime, as rotas do executor e a prova real de GPU ainda precisam ser implementadas e validadas. A conexão Google só acontece depois do consentimento na interface do NASH.
+
+## Controlador inicial no Worker (Nível 2)
+
+A primeira camada operacional foi adicionada ao branch de desenvolvimento:
+
+- `GET /api/colab/status`: consulta elegibilidade e runtimes, sem devolver `connectionInfo`, URL de runtime ou token efêmero.
+- `POST /api/colab/runtime/start`: exige sessão NASH válida, mesma origem e confirmação explícita de que a conta usa Colab gratuito e não autoriza plano/crédito/GPU paga.
+- `GET /api/colab/operation?name=operations/...`: consulta uma operação de criação e retorna apenas identidade/status do runtime, nunca o token de conexão.
+- O seletor inicial só considera GPU T4 com shape padrão e elegibilidade positiva. Não tenta L4, A100, GPU dedicada, PRO ou fallback pago.
+- Se já existir um runtime T4 padrão, a rota não cria outro silenciosamente: exige escolha explícita de reutilização.
+- A criação usa UUID4 como `requestId` para idempotência.
+
+**Limitação importante:** o campo `eligible` da API é elegibilidade técnica, não uma garantia contratual de preço. A proteção econômica também depende de o proprietário confirmar que sua conta está no plano gratuito. O NASH não ativa billing, não altera assinatura e não compra créditos. Se a conta ou a disponibilidade não permitir o perfil T4 padrão, a geração deve parar sem tentar aceleradores pagos.
+
+Esta etapa ainda não instala ComfyUI, não obtém nem usa `connectionInfo` e não envia workflows. O próximo passo é a camada de sessão Jupyter/MCP, instalação idempotente do ComfyUI, gateway efêmero e ligação com o NASH Studio. Não marcar gerador como pronto até a prova real PNG/MP4.
