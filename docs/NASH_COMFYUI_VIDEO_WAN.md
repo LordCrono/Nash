@@ -27,7 +27,8 @@ Os pesos são grandes (aproximadamente 10 GB no total). O download é opcional p
 2. Espere o servidor ComfyUI concluir o carregamento dos modelos.
 3. No NASH Studio → Vídeo, selecione o arquivo `public/workflows/wan2.1-t2v-1.3b-api.json` deste repositório.
 4. Escreva o prompt em português ou inglês e execute. O marcador `{{NASH_PROMPT}}` será substituído automaticamente.
-5. Aguarde o job. O NASH consulta o histórico e recupera o arquivo de vídeo para reprodução/download.
+5. Para validar o Wan diretamente no notebook, execute também a última célula opcional: ela importa o mesmo workflow API do Studio, envia o prompt, aguarda até 30 minutos e salva `NASH_first_video.mp4`. Isso testa o ComfyUI/Wan localmente, antes de configurar o Worker.
+6. Aguarde o job no Studio. O NASH consulta o histórico e recupera o arquivo de vídeo para reprodução/download.
 
 ## Limites conhecidos
 
