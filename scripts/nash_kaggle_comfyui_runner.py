@@ -144,7 +144,7 @@ def main():
 
     endpoint = None
     deadline = time.time() + 150
-    pattern = re.compile(r"https://[a-z0-9-]+\\.trycloudflare\\.com")
+    pattern = re.compile(r"https://[a-z0-9-]+\.trycloudflare\.com")
     while time.time() < deadline and tunnel.poll() is None:
         try:
             content = TUNNEL_LOG.read_text(errors="ignore")
