@@ -20,8 +20,8 @@ def generate_image(prompt: str):
         raise gr.Error("Digite um prompt.")
     if generate is None:
         raise gr.Error(
-            "Workflow ainda não instalado. Exporte um workflow ComfyUI para "
-            "Python e crie nash_workflow.py com generate(prompt). "
+            "Modelo SD 1.5 LCM não foi carregado. Verifique os arquivos, dependências "
+            "e a inicialização do Space. "
             f"Detalhe: {WORKFLOW_IMPORT_ERROR}"
         )
 
@@ -29,9 +29,9 @@ def generate_image(prompt: str):
     if isinstance(result, (str, Path)):
         result = str(result)
         if not Path(result).is_file():
-            raise gr.Error("O workflow não retornou um arquivo de imagem existente.")
+            raise gr.Error("O executor Diffusers não retornou um arquivo de imagem existente.")
     if result is None:
-        raise gr.Error("O workflow terminou sem retornar uma imagem.")
+        raise gr.Error("O executor Diffusers terminou sem retornar uma imagem.")
     return result
 
 
