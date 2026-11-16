@@ -3429,3 +3429,28 @@ test("durable task runner never invokes Workers AI without explicit per-task con
   assert.match(data.jobs[0].error, /PAID_INFERENCE_CONSENT/i);
   assert.equal(aiCalls, 0);
 });
+
+test("Colab runtime creation requires an authenticated same-origin session and explicit free-plan confirmation", async () => {
+  const session = await login();
+  const unauthenticated = await worker.fetch(req("/api/colab/runtime/start", {
+    method: "POST",
+    headers: { origin: "https://nash.example", "content-type": "application/json" },
+    body: JSON.stringify({ freePlanConfirmed: true }),
+  }), env);
+  assert.equal(unauthenticated.status, 401);
+
+  const crossOrigin = await worker.fetch(req("/api/colab/runtime/start", {
+    method: "POST",
+    headers: { origin: "https://attacker.example", cookie: session, "content-type": "application/json" },
+    body: JSON.stringify({ freePlanConfirmed: true }),
+  }), env);
+  assert.equal(crossOrigin.status, 403);
+
+  const noFreePlanConfirmation = await worker.fetch(req("/api/colab/runtime/start", {
+    method: "POST",
+    headers: { origin: "https://nash.example", cookie: session, "content-type": "application/json" },
+    body: JSON.stringify({}),
+  }), env);
+  assert.equal(noFreePlanConfirmation.status, 400);
+  assert.equal((await noFreePlanConfirmation.json()).requiresFreePlanConfirmation, true);
+});
