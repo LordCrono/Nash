@@ -16,7 +16,7 @@ else:
     WORKFLOW_IMPORT_ERROR = ""
 
 
-@spaces.GPU(duration=60)
+@spaces.GPU(duration=30)
 def generate_image(prompt: str):
     prompt = (prompt or "").strip()
     if not prompt:
