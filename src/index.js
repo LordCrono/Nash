@@ -919,9 +919,11 @@ export default {
       if (!(await validSession(request, env.NASH_SESSION_SECRET))) return json({ error: "Sessão expirada. Entre novamente." }, 401);
       const comfyHiggsfield = await getComfyHiggsfieldStatus(env);
       const computePlan = await probeComputePlan(env);
-      const configuredKaggleSlug = typeof env.KAGGLE_RUNNER_SLUG === "string" ? env.KAGGLE_RUNNER_SLUG.trim()
-        : typeof env.KAGGLE_USERNAME === "string" ? env.KAGGLE_USERNAME.trim().toLowerCase() + "/nash-comfyui-runner" : "";
-      const comfyuiKaggleRunnerConfigured = isKaggleRunnerConfigured(env) && /^[a-z0-9][a-z0-9-]{1,49}\/[a-z0-9][a-z0-9-]{1,49}$/i.test(configuredKaggleSlug);
+      const storedKaggleCredential = await loadKaggleCredential(env).catch(() => null);
+      const kaggleTokenConfigured = Boolean(storedKaggleCredential || isKaggleRunnerConfigured(env));
+      const configuredKaggleSlug = storedKaggleCredential?.kernelSlug || (typeof env.KAGGLE_RUNNER_SLUG === "string" ? env.KAGGLE_RUNNER_SLUG.trim()
+        : typeof env.KAGGLE_USERNAME === "string" ? env.KAGGLE_USERNAME.trim().toLowerCase() + "/nash-comfyui-runner" : "");
+      const comfyuiKaggleRunnerConfigured = kaggleTokenConfigured && /^[a-z0-9][a-z0-9-]{1,49}\/[a-z0-9][a-z0-9-]{1,49}$/i.test(configuredKaggleSlug);
       return json({
         providers: {
           cloudflare: Boolean(env.AI),
@@ -938,7 +940,7 @@ export default {
           googleSearch: Boolean(env.GEMINI_API_KEY),
           googleOAuth: Boolean(googleOAuthConfig(env, new URL(request.url).origin)),
           colabRuntime: false,
-          kaggleRunner: isKaggleRunnerConfigured(env),
+          kaggleRunner: kaggleTokenConfigured,
           comfyuiKaggleRunnerConfigured,
           huggingfaceZeroGpuConfigured: Boolean(normalizeHuggingFaceSpace(env.HF_ZERO_GPU_SPACE_URL)),
           comfyui: Boolean((normalizeComfyBase(env.COMFYUI_BASE_URL) && typeof env.COMFYUI_API_TOKEN === "string" && env.COMFYUI_API_TOKEN.length >= 16) || comfyuiKaggleRunnerConfigured),
