@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { buildComfyTxt2ImgWorkflow } from "../src/comfyui.js";
+import { buildComfyTxt2ImgWorkflow, getComfyHistory, getComfyOutput } from "../src/comfyui.js";
 
 test("builds a low-memory SD 1.5 LCM workflow for free GPU sessions", () => {
   const workflow = buildComfyTxt2ImgWorkflow("skateboarder kickflip, 90s film", "DreamShaper8_LCM.safetensors", "sd15-lcm");
@@ -40,6 +40,52 @@ test("preserves pending state while ComfyUI has no output yet", async () => {
     }, "0123456789abcdef0123456789abcdef");
     assert.equal(result.state, "pending");
     assert.deepEqual(result.outputs, []);
+  } finally {
+    globalThis.fetch = original;
+  }
+});
+
+
+test("recognizes ComfyUI video outputs in completed workflows", async () => {
+  const original = globalThis.fetch;
+  globalThis.fetch = async () => new Response(JSON.stringify({
+    "0123456789abcdef0123456789abcdef": {
+      status: { status_str: "success", completed: true },
+      outputs: {
+        "42": { videos: [{ filename: "NASH-video.mp4", subfolder: "renders", type: "output" }] }
+      }
+    }
+  }), { headers: { "content-type": "application/json" } });
+  try {
+    const result = await getComfyHistory({
+      COMFYUI_BASE_URL: "https://comfy.example.com",
+      COMFYUI_API_TOKEN: "a".repeat(24)
+    }, "0123456789abcdef0123456789abcdef");
+    assert.equal(result.state, "completed");
+    assert.deepEqual(result.outputs, [{
+      filename: "NASH-video.mp4",
+      subfolder: "renders",
+      type: "output",
+      mediaKind: "video"
+    }]);
+  } finally {
+    globalThis.fetch = original;
+  }
+});
+
+test("retrieves MP4 bytes from ComfyUI with the video MIME type", async () => {
+  const original = globalThis.fetch;
+  const mp4 = new Uint8Array([0, 0, 0, 24, 102, 116, 121, 112]);
+  globalThis.fetch = async () => new Response(mp4, {
+    headers: { "content-type": "video/mp4", "content-length": String(mp4.byteLength) }
+  });
+  try {
+    const result = await getComfyOutput({
+      COMFYUI_BASE_URL: "https://comfy.example.com",
+      COMFYUI_API_TOKEN: "a".repeat(24)
+    }, { filename: "NASH-video.mp4", subfolder: "renders", type: "output" });
+    assert.equal(result.mimeType, "video/mp4");
+    assert.equal(result.buffer.byteLength, mp4.byteLength);
   } finally {
     globalThis.fetch = original;
   }
