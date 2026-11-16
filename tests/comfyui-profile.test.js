@@ -187,3 +187,12 @@ test("rejects unsupported reference image types before contacting ComfyUI", asyn
     globalThis.fetch = original;
   }
 });
+
+test("Studio reference image control uploads to ComfyUI and dispatches img2img", () => {
+  const app = readFileSync(new URL("../public/App.js", import.meta.url), "utf8");
+  const html = readFileSync(new URL("../public/index.html", import.meta.url), "utf8");
+  assert.match(html, /id="image-reference" type="file" accept="image\/png,image\/jpeg,image\/webp"/);
+  assert.match(app, /fetch\("\/api\/comfyui\/upload"/);
+  assert.match(app, /referenceImage: \{ name: uploaded\.name/);
+  assert.match(app, /denoise: 0\.55/);
+});
