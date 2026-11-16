@@ -3458,3 +3458,51 @@ test("Kaggle connection encrypts API token in Durable Object and never returns p
   assert.notEqual(stored.encryptedToken, apiToken);
   assert.equal(JSON.stringify(stored).includes(apiToken), false);
 });
+
+test("Kaggle runner start submits a private kernel and persists only pending session metadata", async t => {
+  const memory = memoryBinding();
+  const kaggleEnv = {
+    ...env,
+    NASH_MEMORY: memory,
+    ASSETS: { async fetch() { return new Response("CONFIG = __NASH_RUNNER_CONFIG_JSON__"); } },
+  };
+  const cookie = await login(kaggleEnv);
+  const apiToken = "KGAT_test_token_that_is_long_enough_123456";
+  const kernelSlug = "smoky/nash-comfyui-runner";
+  const connected = await worker.fetch(req("/api/kaggle/connect", {
+    method: "POST", headers: { origin: "https://nash.example", cookie, "content-type": "application/json" },
+    body: JSON.stringify({ apiToken, kernelSlug }),
+  }), kaggleEnv);
+  assert.equal(connected.status, 200);
+
+  const originalFetch = globalThis.fetch;
+  t.after(() => { globalThis.fetch = originalFetch; });
+  let observed;
+  globalThis.fetch = async (url, options) => {
+    observed = { url: String(url), options, body: JSON.parse(options.body) };
+    return new Response(JSON.stringify({ versionNumber: 2, kernelId: 12345 }), {
+      status: 200, headers: { "content-type": "application/json" },
+    });
+  };
+  const started = await worker.fetch(req("/api/kaggle/runner/start", {
+    method: "POST", headers: { origin: "https://nash.example", cookie, "content-type": "application/json" },
+    body: JSON.stringify({ approveExecution: true }),
+  }), kaggleEnv);
+  assert.equal(started.status, 202);
+  const result = await started.json();
+  assert.equal(result.state, "starting");
+  assert.equal(result.kernelSlug, kernelSlug);
+  assert.equal(result.kernelId, 12345);
+  assert.equal(observed.url, "https://www.kaggle.com/api/v1/kernels/push");
+  assert.equal(observed.options.headers.authorization, "Bearer " + apiToken);
+  assert.equal(observed.body.isPrivate, true);
+  assert.equal(observed.body.enableInternet, true);
+  assert.equal(observed.body.machineShape, "NvidiaTeslaT4");
+  assert.equal(observed.body.text.includes(apiToken), false);
+
+  const pendingResponse = await memory.get("nash-owner-memory").fetch(new Request("https://nash.internal/comfy-runner-session"));
+  const pending = (await pendingResponse.json()).pending;
+  assert.equal(pending.kernelId, 12345);
+  assert.equal(pending.version, 2);
+  assert.equal(pending.sessionId, result.sessionId);
+});
