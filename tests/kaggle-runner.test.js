@@ -30,7 +30,7 @@ test("Kaggle runner submits a private script with bearer auth", async t => {
   let observed;
   globalThis.fetch = async (url, options) => {
     observed = { url: String(url), options, body: JSON.parse(options.body) };
-    return new Response(JSON.stringify({ versionNumber: 7, kernelId: "kernel-123" }), {
+    return new Response(JSON.stringify({ versionNumber: 7, kernelId: 12345 }), {
       status: 200, headers: { "content-type": "application/json" },
     });
   };
@@ -38,7 +38,7 @@ test("Kaggle runner submits a private script with bearer auth", async t => {
   assert.equal(result.submitted, true);
   assert.equal(result.state, "submitted");
   assert.equal(result.version, 7);
-  assert.equal(result.kernelId, "kernel-123");
+  assert.equal(result.kernelId, 12345);
   assert.equal(observed.url, "https://www.kaggle.com/api/v1/kernels/push");
   assert.equal(observed.options.headers.authorization, "Bearer " + env.KAGGLE_API_TOKEN);
   assert.equal(observed.body.language, "python");
@@ -83,4 +83,14 @@ test("Kaggle runner blocks redirects and marks ambiguous timeouts", async t => {
   const timeout = await submitKaggleKernel(env, input);
   assert.equal(timeout.outcomeUnknown, true);
   assert.equal(timeout.retryable, true);
+});
+
+test("Kaggle runner rejects success responses without numeric execution identifiers", async t => {
+  const originalFetch = globalThis.fetch;
+  t.after(() => { globalThis.fetch = originalFetch; });
+  globalThis.fetch = async () => new Response(JSON.stringify({ versionNumber: 7, kernelId: "not-a-number" }), { status: 200 });
+  const result = await submitKaggleKernel(env, input);
+  assert.equal(result.submitted, undefined);
+  assert.equal(result.status, 502);
+  assert.equal(result.retryable, false);
 });
