@@ -1,5 +1,6 @@
 const MCP_ENDPOINT = "https://colaboratory.googleapis.com/mcp";
-const MCP_TIMEOUT_MS = 30000;
+const MCP_DEFAULT_TIMEOUT_MS = 30000;
+const MCP_EXECUTION_TIMEOUT_MS = 600000;
 const UUID4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 function validToken(token) {
@@ -48,7 +49,7 @@ function unwrapToolResult(envelope) {
   return { data: result };
 }
 
-export async function callColabMcpTool(accessToken, name, args, requestId = 1) {
+export async function callColabMcpTool(accessToken, name, args, requestId = 1, timeoutMs = MCP_DEFAULT_TIMEOUT_MS) {
   if (!validToken(accessToken)) return { error: "Autorização Google indisponível.", status: 401 };
   if (!["list_runtime_specs", "list_runtimes", "create_runtime", "get_runtime", "create_session", "execute_code", "delete_session"].includes(name)) {
     return { error: "Ferramenta Colab não permitida.", status: 400 };
@@ -68,7 +69,7 @@ export async function callColabMcpTool(accessToken, name, args, requestId = 1) {
         method: "tools/call",
         params: { name, arguments: args || {} },
       }),
-      signal: AbortSignal.timeout(MCP_TIMEOUT_MS),
+      signal: AbortSignal.timeout(Math.max(1000, Math.min(600000, Number(timeoutMs) || MCP_DEFAULT_TIMEOUT_MS))),
       redirect: "error",
     });
   } catch (error) {
