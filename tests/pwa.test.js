@@ -49,17 +49,19 @@ test("service worker never caches API, MCP, or OAuth traffic", async () => {
 test("PWA shell cache is versioned so a fresh install receives the updated app shell", async () => {
   const sw = await read("../public/sw.js");
   const html = await read("../public/index.html");
-  assert.match(sw, /nash-shell-v35/);
+  assert.match(sw, /nash-shell-v39/);
   assert.ok(html.includes("Olá! Eu sou o <span>NASH.</span>"));
   assert.match(html, /Mais opções e ferramentas/);
   assert.match(html, /data-chat-prompt/);
   assert.match(html, /image-studio-panel/);
+  assert.match(html, /data-nash-target="video-studio-title"/);
+  assert.match(html, /id="video-voice-input"/);
   assert.match(html, /text-size-toggle/);
   assert.ok(sw.includes("/style.css?v=nash-task-consent-1"));
   assert.match(html, /style\.css\?v=nash-task-consent-1/);
   assert.ok(sw.includes("/neon-auth.js?v=nash-neon-auth-1"));
-  assert.ok(sw.includes("/App.js?v=nash-task-consent-1"));
-  assert.match(html, /App\.js\?v=nash-task-consent-1/);
+  assert.ok(sw.includes("/App.js?v=nash-image-library-save-1"));
+  assert.match(html, /App\.js\?v=nash-image-library-save-1/);
   assert.ok(sw.includes("/icons/apple-touch-icon.png"));
   assert.ok(sw.includes("/icons/nash-192.png"));
   assert.ok(sw.includes("/icons/nash-512.png"));
@@ -99,8 +101,14 @@ test("every visible action control is wired to a real handler", async () => {
     /refreshStudyJournal\.addEventListener\("click"/,
     /voiceToggleButton\.addEventListener\("click"/,
     /voiceInputButton\.addEventListener\("click"/,
+    /imageVoiceButton\.addEventListener\("click"/,
+    /videoVoiceButton\.addEventListener\("click"/,
+    /saveableTypes\.has\(blob\.type\)[\s\S]{0,180}Salvar na Biblioteca/,
+    /fetch\("\/api\/assets\?name="/,
+    /Salvo na Biblioteca/,
     /imageForm\.addEventListener\("submit"/,
     /imageShareButton\.addEventListener\("click"/,
+    /imageSaveLibraryButton\.addEventListener\("click"/,
     /imageCopyPromptButton\.addEventListener\("click"/,
     /form\.addEventListener\("submit"/,
     /logout\.addEventListener\("click"/,
@@ -111,10 +119,19 @@ test("every visible action control is wired to a real handler", async () => {
   for (const id of ["text-size-toggle", "install-app", "capability-refresh", "task-refresh", "task-submit",
     "memory-load", "memory-save", "memory-clear", "evolver-inspect", "preview-deploy",
     "evolver-execute", "evolver-propose", "evolver-apply", "study-journal-refresh",
-    "voice-input", "voice-toggle", "image-generate", "image-share", "image-copy-prompt", "logout-button"]) {
+    "voice-input", "voice-toggle", "image-voice-input", "video-voice-input", "image-generate", "image-share", "image-save-library", "image-copy-prompt", "logout-button"]) {
     assert.ok(html.includes('id="' + id + '"'), "missing expected control: " + id);
   }
   assert.match(app, /task-cancel[\s\S]{0,400}addEventListener\("click"/, "dynamic task cancellation must be actionable");
+});
+
+test("generated image can be saved to the private media library", async () => {
+  const html = await read("../public/index.html");
+  const app = await read("../public/App.js");
+  assert.match(html, /id="image-save-library"/);
+  assert.match(app, /imageSaveLibraryButton\.addEventListener\("click"/);
+  assert.match(app, /fetch\("\/api\/assets\?name="/);
+  assert.match(app, /Imagem salva na Biblioteca/);
 });
 
 test("33-capability arsenal is present in the UI and loaded from the authenticated API", async () => {

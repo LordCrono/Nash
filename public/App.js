@@ -636,6 +636,107 @@ document.addEventListener("DOMContentLoaded", () => {
       if (prompt) { prompt.value = button.dataset.imagePrompt || ""; prompt.focus(); }
     });
   });
+  const imageVoiceButton = byId("image-voice-input");
+  const imageVoiceStatus = byId("image-voice-status");
+  let imageRecognition = null;
+  if (imageVoiceButton) imageVoiceButton.addEventListener("click", () => {
+    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SpeechRecognition) {
+      if (imageVoiceStatus) imageVoiceStatus.textContent = "Ditado por voz não disponível neste navegador. Use o microfone do teclado.";
+      return;
+    }
+    if (imageRecognition) {
+      imageRecognition.stop();
+      return;
+    }
+    try {
+      imageRecognition = new SpeechRecognition();
+      imageRecognition.lang = "pt-BR";
+      imageRecognition.continuous = false;
+      imageRecognition.interimResults = false;
+      imageRecognition.maxAlternatives = 1;
+      imageRecognition.onstart = () => {
+        imageVoiceButton.textContent = "⏹ Parar de ouvir";
+        imageVoiceButton.setAttribute("aria-pressed", "true");
+        if (imageVoiceStatus) imageVoiceStatus.textContent = "Ouvindo sua descrição em português…";
+      };
+      imageRecognition.onresult = event => {
+        const transcript = Array.from(event.results || [])
+          .map(result => result[0]?.transcript || "").join(" ").trim();
+        if (!transcript) {
+          if (imageVoiceStatus) imageVoiceStatus.textContent = "Não consegui reconhecer a descrição. Tente novamente.";
+          return;
+        }
+        const promptField = byId("image-prompt");
+        if (promptField) {
+          promptField.value = [promptField.value.trim(), transcript].filter(Boolean).join(" ");
+          promptField.focus();
+        }
+        if (imageVoiceStatus) imageVoiceStatus.textContent = "Descrição transcrita. Revise o prompt e toque em Criar imagem.";
+      };
+      imageRecognition.onerror = event => {
+        if (imageVoiceStatus) imageVoiceStatus.textContent = event.error === "not-allowed"
+          ? "Permita o acesso ao microfone nas configurações do navegador."
+          : "Falha no reconhecimento de voz (" + event.error + "). Use o microfone do teclado se necessário.";
+      };
+      imageRecognition.onend = () => {
+        imageRecognition = null;
+        imageVoiceButton.textContent = "🎙️ Ditar prompt";
+        imageVoiceButton.setAttribute("aria-pressed", "false");
+      };
+      imageRecognition.start();
+    } catch {
+      imageRecognition = null;
+      if (imageVoiceStatus) imageVoiceStatus.textContent = "Não foi possível iniciar o microfone. Verifique a permissão do navegador.";
+    }
+  });
+  const videoVoiceButton = byId("video-voice-input");
+  const videoVoiceStatus = byId("video-voice-status");
+  let videoRecognition = null;
+  if (videoVoiceButton) videoVoiceButton.addEventListener("click", () => {
+    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SpeechRecognition) {
+      if (videoVoiceStatus) videoVoiceStatus.textContent = "Ditado não disponível neste navegador. Use o microfone do teclado.";
+      return;
+    }
+    if (videoRecognition) { videoRecognition.stop(); return; }
+    try {
+      videoRecognition = new SpeechRecognition();
+      videoRecognition.lang = "pt-BR";
+      videoRecognition.continuous = false;
+      videoRecognition.interimResults = false;
+      videoRecognition.maxAlternatives = 1;
+      videoRecognition.onstart = () => {
+        videoVoiceButton.textContent = "⏹ Parar de ouvir";
+        videoVoiceButton.setAttribute("aria-pressed", "true");
+        if (videoVoiceStatus) videoVoiceStatus.textContent = "Ouvindo sua instrução de vídeo…";
+      };
+      videoRecognition.onresult = event => {
+        const transcript = Array.from(event.results || []).map(result => result[0]?.transcript || "").join(" ").trim();
+        if (!transcript) {
+          if (videoVoiceStatus) videoVoiceStatus.textContent = "Não consegui reconhecer a instrução. Tente novamente.";
+          return;
+        }
+        const field = byId("video-prompt");
+        if (field) { field.value = [field.value.trim(), transcript].filter(Boolean).join(" "); field.focus(); }
+        if (videoVoiceStatus) videoVoiceStatus.textContent = "Instrução transcrita. Revise e confirme o workflow para gerar.";
+      };
+      videoRecognition.onerror = event => {
+        if (videoVoiceStatus) videoVoiceStatus.textContent = event.error === "not-allowed"
+          ? "Permita o acesso ao microfone nas configurações do navegador."
+          : "Falha no reconhecimento de voz (" + event.error + ").";
+      };
+      videoRecognition.onend = () => {
+        videoRecognition = null;
+        videoVoiceButton.textContent = "🎙️ Ditar instrução do vídeo";
+        videoVoiceButton.setAttribute("aria-pressed", "false");
+      };
+      videoRecognition.start();
+    } catch {
+      videoRecognition = null;
+      if (videoVoiceStatus) videoVoiceStatus.textContent = "Não foi possível iniciar o microfone. Verifique as permissões.";
+    }
+  });
   const imageForm = byId("image-form");
   if (imageForm) imageForm.addEventListener("submit", async event => {
     event.preventDefault();
@@ -748,6 +849,31 @@ document.addEventListener("DOMContentLoaded", () => {
       }
     } catch (error) {
       if (error.name !== "AbortError") byId("image-status").textContent = "Não foi possível abrir o compartilhamento. Use o botão Baixar imagem.";
+    }
+  });
+
+  const imageSaveLibraryButton = byId("image-save-library");
+  if (imageSaveLibraryButton) imageSaveLibraryButton.addEventListener("click", async () => {
+    if (!generatedImageBlob) return;
+    imageSaveLibraryButton.disabled = true;
+    imageSaveLibraryButton.textContent = "Salvando…";
+    try {
+      const mimeType = generatedImageBlob.type || "image/jpeg";
+      const extension = ({ "image/png": "png", "image/webp": "webp", "image/gif": "gif" })[mimeType] || "jpg";
+      const response = await fetch("/api/assets?name=" + encodeURIComponent("nash-image." + extension), {
+        method: "POST", credentials: "same-origin",
+        headers: { "content-type": mimeType },
+        body: generatedImageBlob,
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Não foi possível salvar a imagem.");
+      imageSaveLibraryButton.textContent = "Salvo na Biblioteca ✓";
+      byId("image-status").textContent = "Imagem salva na Biblioteca: " + data.name;
+      await loadAssetLibrary();
+    } catch (error) {
+      imageSaveLibraryButton.disabled = false;
+      imageSaveLibraryButton.textContent = "Tentar salvar novamente";
+      byId("image-status").textContent = error.message || "Falha ao salvar a imagem na Biblioteca.";
     }
   });
 
@@ -1480,7 +1606,7 @@ document.addEventListener("DOMContentLoaded", () => {
         if (!poll.ok) throw new Error(state.error || "Falha ao consultar o workflow.");
         if (state.state === "failed") throw new Error("O ComfyUI informou falha na geração.");
         if (Array.isArray(state.outputs) && state.outputs.length) { completed = state; break; }
-        status.textContent = "ComfyUI processando... tentativa " + (attempt + 1) + "/300.";
+        status.textContent = "ComfyUI processando... tentativa " + (attempt + 1) + "/90.";
       }
       if (!completed) throw new Error("A geração não terminou dentro de 10 minutos. O job pode continuar no ComfyUI.");
       let rendered = 0;
@@ -1514,6 +1640,40 @@ document.addEventListener("DOMContentLoaded", () => {
         download.download = output.filename;
         download.textContent = "Baixar " + output.filename;
         wrapper.append(media, download);
+        const saveableTypes = new Set(["image/png", "image/jpeg", "image/webp", "image/gif", "video/mp4", "video/webm", "audio/mpeg", "audio/mp4", "audio/wav", "audio/webm"]);
+        if (saveableTypes.has(blob.type) && blob.size <= 25 * 1024 * 1024) {
+          const save = document.createElement("button");
+          save.type = "button";
+          save.className = "evolver-button";
+          save.textContent = "Salvar na Biblioteca";
+          save.addEventListener("click", async () => {
+            save.disabled = true;
+            save.textContent = "Salvando…";
+            try {
+              const stored = await fetch("/api/assets?name=" + encodeURIComponent(output.filename), {
+                method: "POST", credentials: "same-origin",
+                headers: { "content-type": blob.type },
+                body: blob,
+              });
+              const result = await stored.json();
+              if (!stored.ok) throw new Error(result.error || "Não foi possível salvar a mídia.");
+              save.textContent = "Salvo na Biblioteca ✓";
+              status.textContent = "Mídia salva na Biblioteca: " + result.name;
+              await loadAssetLibrary();
+            } catch (error) {
+              save.disabled = false;
+              save.textContent = "Tentar salvar novamente";
+              status.textContent = error.message || "Falha ao salvar a mídia na Biblioteca.";
+            }
+          });
+          wrapper.append(save);
+        } else {
+          const note = document.createElement("small");
+          note.textContent = blob.size > 25 * 1024 * 1024
+            ? "Arquivo acima do limite de 25 MB da Biblioteca; use Baixar."
+            : "Formato não compatível com a Biblioteca; use Baixar.";
+          wrapper.append(note);
+        }
         resultPanel.append(wrapper);
         rendered += 1;
       }

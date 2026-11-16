@@ -43,7 +43,8 @@
         <div id="app-content" hidden>
       <nav class="primary-nav" aria-label="Navegação principal do NASH">
         <a href="#messages" data-nash-target="messages" aria-current="page"><span aria-hidden="true">⌂</span><small>Início</small></a>
-        <a href="#image-studio-title" data-nash-target="image-studio-title"><span aria-hidden="true">✧</span><small>Criativo</small></a>
+        <a href="#image-studio-title" data-nash-target="image-studio-title"><span aria-hidden="true">▧</span><small>Imagens</small></a>
+        <a href="#video-studio-title" data-nash-target="video-studio-title"><span aria-hidden="true">▶</span><small>Vídeo</small></a>
         <a href="#task-title" data-nash-target="task-title"><span aria-hidden="true">✓</span><small>Tarefas</small></a>
         <a href="#asset-library-title" data-nash-target="asset-library-title"><span aria-hidden="true">▤</span><small>Biblioteca</small></a>
         <a href="#advanced-tools" data-nash-target="advanced-tools"><span aria-hidden="true">⋯</span><small>Sistema</small></a>
@@ -52,7 +53,7 @@
         <div class="orb">N</div>
         <p class="eyebrow">SEU ASSISTENTE PESSOAL</p>
         <h1>Olá! Eu sou o <span>NASH.</span></h1>
-        <p class="description">Você pode conversar comigo, pedir ajuda ou criar uma imagem. Escreva ou use sua voz.</p>
+        <p class="description">Converse, crie imagens e vídeos. Escreva ou dê instruções por voz.</p>
       </section>
       <section class="home-hub" aria-labelledby="hub-title">
         <div class="hub-heading">
@@ -72,9 +73,9 @@
             <span class="hub-card-icon" aria-hidden="true">✧</span><span class="hub-card-kicker">ESTÚDIO CRIATIVO</span>
             <strong>Criar imagens</strong><small>Transforme prompts em visuais</small><span class="hub-card-arrow" aria-hidden="true">↗</span>
           </a>
-          <a class="hub-card hub-card-visual" href="#image-studio-title" data-nash-destination="image-studio-title">
-            <span class="hub-card-icon" aria-hidden="true">▧</span><span class="hub-card-kicker">WORKFLOW VISUAL</span>
-            <strong>Estúdio visual</strong><small>Explore ferramentas e fluxos</small><span class="hub-card-arrow" aria-hidden="true">↗</span>
+          <a class="hub-card hub-card-visual" href="#video-studio-title" data-nash-destination="video-studio-title">
+            <span class="hub-card-icon" aria-hidden="true">▶</span><span class="hub-card-kicker">NASH VIDEO STUDIO</span>
+            <strong>Criar vídeos</strong><small>ComfyUI, workflows e voz</small><span class="hub-card-arrow" aria-hidden="true">↗</span>
           </a>
           <a class="hub-card hub-card-tasks" href="#task-title" data-nash-destination="task-title">
             <span class="hub-card-icon" aria-hidden="true">⌁</span><span class="hub-card-kicker">EXECUÇÃO</span>
@@ -353,6 +354,10 @@
             </select>
             <label class="provider-label" for="image-prompt">O que você gostaria de ver?</label>
             <textarea id="image-prompt" rows="4" maxlength="2048" placeholder="Ex.: capa de álbum trap gótico, skatista em rua molhada à noite, estética cinematográfica..." required></textarea>
+            <div class="image-examples">
+              <button id="image-voice-input" type="button" aria-pressed="false">🎙️ Ditar prompt</button>
+              <span id="image-voice-status" class="evolver-description" role="status" aria-live="polite">Você também pode falar a descrição da imagem.</span>
+            </div>
             <div class="image-examples" aria-label="Ideias para imagens">
               <button type="button" data-image-prompt="Um gatinho astronauta explorando a Lua, desenho alegre e colorido.">🐱 Gatinho no espaço</button>
               <button type="button" data-image-prompt="Um castelo mágico em uma floresta iluminada, ilustração de livro infantil.">🏰 Castelo mágico</button>
@@ -363,7 +368,7 @@
           <p id="image-status" class="evolver-description" role="status" aria-live="polite">Pronto para criar.</p>
           <figure id="image-result" class="image-result" hidden>
             <img id="generated-image" alt="Imagem gerada pelo NASH" loading="lazy">
-            <figcaption><a id="image-download" class="evolver-button" download="nash-image.jpg">Baixar imagem</a> <button id="image-share" class="evolver-button" type="button">Compartilhar / Salvar no iPhone</button></figcaption>
+            <figcaption><a id="image-download" class="evolver-button" download="nash-image.jpg">Baixar imagem</a> <button id="image-share" class="evolver-button" type="button">Compartilhar / Salvar no iPhone</button> <button id="image-save-library" class="evolver-button" type="button">Salvar na Biblioteca</button></figcaption>
           </figure>
         </section>
         <section class="evolver-panel video-studio-panel" aria-labelledby="video-studio-title">
@@ -377,6 +382,11 @@
             <input id="video-workflow-file" type="file" accept="application/json,.json" required>
             <label class="provider-label" for="video-prompt">Prompt do vídeo</label>
             <textarea id="video-prompt" rows="3" maxlength="4000" placeholder="Descreva o vídeo que deseja gerar..." required></textarea>
+            <div class="image-examples">
+              <button id="video-voice-input" type="button" aria-pressed="false">🎙️ Ditar instrução do vídeo</button>
+              <span id="video-voice-status" class="evolver-description" role="status" aria-live="polite">Fale a cena, o movimento de câmera e o estilo desejado.</span>
+            </div>
+            <p class="evolver-description">O Colab é usado para instalar e testar o ComfyUI. <a href="https://github.com/LordCrono/Nash/blob/feat/nash-video-studio-colab-voice-v1/colab/NASH_ComfyUI_Colab.ipynb" target="_blank" rel="noopener">Abrir notebook NASH no Google Colab/GitHub</a> · <a href="https://github.com/LordCrono/Nash/blob/feat/nash-video-studio-colab-voice-v1/docs/NASH_VIDEO_STUDIO_COLAB.md" target="_blank" rel="noopener">Guia de instalação e conexão</a></p>
             <label class="research-toggle" for="video-approve">
               <input id="video-approve" type="checkbox" required>
               <span>Autorizo executar este workflow. Ele pode gerar custos conforme os nós e modelos selecionados.</span>
@@ -409,6 +419,6 @@
     <footer>NASH · SIMPLES DE USAR, PRONTO PARA AJUDAR</footer>
   </main>
   <script src="./neon-auth.js?v=nash-neon-auth-1" defer></script>
-  <script src="./App.js?v=nash-task-consent-1" defer></script>
+  <script src="./App.js?v=nash-image-library-save-1" defer></script>
 </body>
 </html>
