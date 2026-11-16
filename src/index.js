@@ -1252,8 +1252,12 @@ export default {
       if (!(await validSession(request, env.NASH_SESSION_SECRET))) return json({ error: "Sessão expirada. Entre novamente." }, 401);
       const result = await comfyRunnerRegistry(env);
       if (result.error) return json({ error: result.error }, result.status || 502);
+      const runner = publicComfyRunnerSession(result.session);
+      if (runner.configured && (!Number.isFinite(result.session?.heartbeatAt) || Date.now() - result.session.heartbeatAt > 120000)) {
+        runner.state = "stale";
+      }
       return json({
-        runner: publicComfyRunnerSession(result.session),
+        runner,
         starting: Boolean(result.pending && result.pending.expiresAt > Date.now()),
         pendingExpiresAt: result.pending?.expiresAt || null,
       });
