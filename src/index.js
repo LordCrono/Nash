@@ -871,7 +871,7 @@ export default {
       const computePlan = await probeComputePlan(env);
       const configuredKaggleSlug = typeof env.KAGGLE_RUNNER_SLUG === "string" ? env.KAGGLE_RUNNER_SLUG.trim()
         : typeof env.KAGGLE_USERNAME === "string" ? env.KAGGLE_USERNAME.trim().toLowerCase() + "/nash-comfyui-runner" : "";
-      const comfyuiKaggleRunnerConfigured = isKaggleRunnerConfigured(env) && /^[a-z0-9][a-z0-9-]{1,49}\\/[a-z0-9][a-z0-9-]{1,49}$/i.test(configuredKaggleSlug);
+      const comfyuiKaggleRunnerConfigured = isKaggleRunnerConfigured(env) && /^[a-z0-9][a-z0-9-]{1,49}\/[a-z0-9][a-z0-9-]{1,49}$/i.test(configuredKaggleSlug);
       return json({
         providers: {
           cloudflare: Boolean(env.AI),
@@ -2163,7 +2163,7 @@ export default {
           }));
           return json({ messages, resultSizeEstimate: searchData.resultSizeEstimate || 0 });
         }
-        const escapedQuery = query.replace(/\\/g, "\\\\").replace(/'/g, "\\'");
+        const escapedQuery = query.replace(/\/g, "\\\\").replace(/'/g, "\\'");
         const driveUrl = new URL("https://www.googleapis.com/drive/v3/files");
         driveUrl.search = new URLSearchParams({
           q: "trashed = false and name contains '" + escapedQuery + "'",
@@ -2345,7 +2345,7 @@ export default {
               : "Não encontrei e-mails para: " + query;
             return json({ intent: commandIntent, status: "completed", reply, count: searchData.resultSizeEstimate || 0 });
           }
-          const escapedQuery = query.replace(/\\/g, "\\\\").replace(/'/g, "\\'");
+          const escapedQuery = query.replace(/\/g, "\\\\").replace(/'/g, "\\'");
           const driveUrl = new URL("https://www.googleapis.com/drive/v3/files");
           driveUrl.search = new URLSearchParams({
             q: "trashed = false and name contains '" + escapedQuery + "'",
