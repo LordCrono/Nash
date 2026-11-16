@@ -6,7 +6,7 @@ import { dispatchTool } from "./tool-runtime.js";
 import { runAgentToolLoop, getAgentExecutionStatus, AUTONOMOUS_TOOL_ALLOWLIST } from "./agent-orchestrator.js";
 import { buildNashCapabilityPrompt, getNashCapabilityCatalog } from "./capability-catalog.js";
 import { ASSET_LIMIT_BYTES, listAssets, normalizeAssetMime, readAssetBytes, normalizeAssetName, putAsset, readAsset, removeAsset } from "./assets.js";
-import { buildComfyTxt2ImgWorkflow, getComfyHistory, getComfyHiggsfieldStatus, getComfyOutput, normalizeComfyBase, submitComfyWorkflow } from "./comfyui.js";
+import { buildComfyImg2ImgWorkflow, buildComfyTxt2ImgWorkflow, getComfyHistory, getComfyHiggsfieldStatus, getComfyOutput, normalizeComfyBase, submitComfyWorkflow, uploadComfyImage } from "./comfyui.js";
 import { normalizeHuggingFaceSpace, submitHuggingFaceZeroGpu, getHuggingFaceZeroGpuJob, getHuggingFaceZeroGpuOutput } from "./huggingface-zerogpu.js";
 import { inspectRepository, proposeRepositoryChange, proposeFromSnapshot, applyRepositoryProposal, redactSecrets, evaluateStudyReport } from "./evolver.js";
 import { verifyGitHubActionsToken } from "./github-oidc.js";
@@ -1045,6 +1045,28 @@ export default {
       });
     }
 
+    if (url.pathname === "/api/comfyui/upload") {
+      if (request.method !== "POST") return json({ error: "Método não permitido." }, 405);
+      if (!configured(env)) return json({ error: "Autenticação ainda não está configurada neste ambiente." }, 503);
+      if (!(await validSession(request, env.NASH_SESSION_SECRET))) return json({ error: "Sessão expirada. Entre novamente." }, 401);
+      if (!sameOrigin(request, url)) return json({ error: "Origem não autorizada." }, 403);
+      if (!normalizeComfyBase(env.COMFYUI_BASE_URL) || typeof env.COMFYUI_API_TOKEN !== "string" || env.COMFYUI_API_TOKEN.length < 16) {
+        return json({ error: "ComfyUI não está conectado neste ambiente." }, 503);
+      }
+      if (!env.LOGIN_RATE_LIMITER) return json({ error: "O controle de frequência não está configurado." }, 503);
+      const clientIp = request.headers.get("CF-Connecting-IP") || "unknown";
+      const limit = await env.LOGIN_RATE_LIMITER.limit({ key: "nash-comfyui-upload:" + clientIp });
+      if (!limit.success) return json({ error: "Muitos uploads ao ComfyUI. Aguarde um minuto." }, 429);
+      const declaredLength = Number(request.headers.get("Content-Length") || 0);
+      if (declaredLength > 21_000_000) return json({ error: "Upload acima do limite de 20 MB." }, 413);
+      let form;
+      try { form = await request.formData(); } catch {
+        return json({ error: "Envie uma imagem em formulário multipart." }, 400);
+      }
+      const result = await uploadComfyImage(env, form.get("image"));
+      return result.error ? json({ error: result.error }, result.status || 502) : json(result, 201);
+    }
+
     if (url.pathname === "/api/comfyui/jobs" || url.pathname.startsWith("/api/comfyui/jobs/")) {
       if (!["GET", "POST"].includes(request.method)) return json({ error: "Método não permitido." }, 405);
       if (!configured(env)) return json({ error: "Autenticação ainda não está configurada neste ambiente." }, 503);
@@ -1067,7 +1089,21 @@ export default {
         const parsed = await readJson(request, 50000);
         if (parsed.response) return parsed.response;
         if (parsed.value?.approveExecution !== true) return json({ error: "Confirme explicitamente a execução deste workflow antes de enviá-lo ao ComfyUI." }, 403);
-        const result = await submitComfyWorkflow(env, parsed.value?.workflow);
+        let workflow = parsed.value?.workflow;
+        if (parsed.value?.referenceImage !== undefined) {
+          const reference = parsed.value.referenceImage;
+          if (!reference || typeof reference !== "object" ||
+              typeof reference.name !== "string" || !/^[A-Za-z0-9._-]{1,240}$/.test(reference.name)) {
+            return json({ error: "Imagem de referência inválida. Envie a imagem primeiro." }, 400);
+          }
+          const profile = env.COMFYUI_PROFILE === "sd15-lcm" ? "sd15-lcm" : "standard";
+          workflow = buildComfyImg2ImgWorkflow(
+            parsed.value.prompt, env.COMFYUI_CHECKPOINT, reference.name, profile,
+            Number.isFinite(parsed.value.denoise) ? parsed.value.denoise : 0.55
+          );
+          if (!workflow) return json({ error: "Prompt, checkpoint ou parâmetros da imagem de referência são inválidos." }, 400);
+        }
+        const result = await submitComfyWorkflow(env, workflow);
         return result.error ? json({ error: result.error }, result.status) : json(result, 202);
       }
       const promptId = url.pathname.startsWith("/api/comfyui/jobs/")
