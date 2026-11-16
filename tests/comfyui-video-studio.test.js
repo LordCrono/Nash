@@ -9,4 +9,6 @@ test("Video Studio stops polling when ComfyUI reports completion without media",
   assert.match(videoPolling, /state\.outputs\.length === 0/);
   assert.match(videoPolling, /concluiu o workflow, mas não retornou arquivos de mídia/);
   assert.match(videoPolling, /if \(state\.state === "failed"\)/);
+  assert.match(videoPolling, /attempt < 240/);
+  assert.match(videoPolling, /A geração não terminou dentro de 30 minutos/);
 });
