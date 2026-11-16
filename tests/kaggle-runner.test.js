@@ -7,7 +7,7 @@ const input = {
   slug: "smoky/nash-comfyui-runner",
   title: "NASH ComfyUI Runner",
   script: "print('NASH runner bootstrap')",
-  accelerator: "NvidiaTeslaT4",
+  machineShape: "NvidiaTeslaT4",
 };
 
 test("Kaggle runner reports configuration without exposing credentials", () => {
@@ -20,6 +20,8 @@ test("Kaggle runner refuses invalid input before making a request", async () => 
   const result = await submitKaggleKernel(env, { ...input, slug: "../public/kernel" });
   assert.equal(result.status, 400);
   assert.equal(result.blocked, true);
+  const shortTitle = await submitKaggleKernel(env, { ...input, title: "NASH" });
+  assert.equal(shortTitle.status, 400);
 });
 
 test("Kaggle runner submits a private script with bearer auth", async t => {
@@ -41,8 +43,12 @@ test("Kaggle runner submits a private script with bearer auth", async t => {
   assert.equal(observed.options.headers.authorization, "Bearer " + env.KAGGLE_API_TOKEN);
   assert.equal(observed.body.isPrivate, true);
   assert.equal(observed.body.language, "python");
-  assert.equal(observed.body.kernelType, "script");
-  assert.equal(observed.body.enableInternet, true);
+  assert.equal(observed.body.kernel_type, "script");
+  assert.equal(observed.body.is_private, true);
+  assert.equal(observed.body.enable_gpu, true);
+  assert.equal(observed.body.enable_internet, true);
+  assert.equal(observed.body.machine_shape, "NvidiaTeslaT4");
+  assert.equal("accelerator" in observed.body, false);
   assert.equal(observed.body.text, input.script);
   assert.equal(JSON.stringify(result).includes(env.KAGGLE_API_TOKEN), false);
 });
