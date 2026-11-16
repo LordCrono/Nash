@@ -15,8 +15,8 @@ Executor alternativo de geração de imagens para o NASH. Este Space usa **Diffu
 
 ## Implantação gratuita
 
-1. Crie um Hugging Face Space com SDK **Gradio**.
-2. Selecione hardware **ZeroGPU gratuito**, caso esteja disponível para a conta.
+1. Confirme que a conta pessoal está em situação regular, com e-mail verificado e mais de 30 dias; a documentação atual permite até 2 Spaces ZeroGPU gratuitos por conta pessoal elegível.
+2. Crie um Hugging Face Space com SDK **Gradio** e selecione hardware **ZeroGPU**.
 3. Envie para a raiz do Space os arquivos `app.py`, `nash_workflow.py` e `requirements.txt` deste diretório.
 4. Aguarde o build e teste o app pela interface do Space.
 5. Confirme o endpoint `/gradio_api/call/generate_image` em `/gradio_api/openapi.json`.
@@ -40,8 +40,8 @@ A documentação do ZeroGPU recomenda carregar o modelo no escopo do módulo e m
 - Use somente ZeroGPU gratuito e confirme a elegibilidade/cota da conta.
 - Não habilite hardware dedicado, PRO, créditos ou billing.
 - Não há fallback para provedores pagos.
-- A disponibilidade, a fila e os limites diários podem mudar; não trate a cota como capacidade contínua.
-- Se a opção ZeroGPU gratuito não aparecer, pare: não selecione GPU dedicada, CPU pago, PRO, créditos ou billing como substituto.
+- A documentação atual indica 5 minutos de GPU por dia para conta gratuita; a cota reinicia 24 horas após o primeiro uso. A fila tem prioridade média e a disponibilidade pode variar.
+- Se a conta não for elegível para hospedar ZeroGPU, não selecione GPU dedicada, PRO, créditos ou billing como substituto; mantenha o caminho principal Colab/Kaggle.
 - ZeroGPU é um executor por chamada, não um servidor ComfyUI persistente nem uma hospedagem 24/7.
 
 ## Validação obrigatória
