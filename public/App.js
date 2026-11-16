@@ -816,6 +816,7 @@ document.addEventListener("DOMContentLoaded", () => {
             const runnerStatus = await runnerResponse.json();
             if (runnerResponse.status === 401) { showLogin("Sua sessão expirou. Entre novamente."); return; }
             if (!runnerResponse.ok) throw new Error(runnerStatus.error || "Não foi possível acompanhar o executor Kaggle.");
+            if (runnerStatus.runner?.state === "stale") throw new Error("O executor Kaggle perdeu o heartbeat. Reconecte o executor antes de continuar.");
             if (runnerStatus.runner?.state === "ready") { runnerReady = true; break; }
             if (!runnerStatus.starting && runnerStatus.runner?.state === "offline") {
               throw new Error("A sessão gratuita do Kaggle não iniciou. Verifique a autorização ou a disponibilidade da GPU.");
