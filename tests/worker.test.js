@@ -3430,3 +3430,31 @@ test("durable task runner never invokes Workers AI without explicit per-task con
   assert.match(data.jobs[0].error, /PAID_INFERENCE_CONSENT/i);
   assert.equal(aiCalls, 0);
 });
+
+test("Kaggle connection encrypts API token in Durable Object and never returns plaintext", async () => {
+  const memory = memoryBinding();
+  const kaggleEnv = { ...env, NASH_MEMORY: memory };
+  const cookie = await login(kaggleEnv);
+  const apiToken = "KGAT_test_token_that_is_long_enough_123456";
+  const kernelSlug = "smoky/nash-comfyui-runner";
+  const connected = await worker.fetch(req("/api/kaggle/connect", {
+    method: "POST",
+    headers: { origin: "https://nash.example", cookie, "content-type": "application/json" },
+    body: JSON.stringify({ apiToken, kernelSlug }),
+  }), kaggleEnv);
+  assert.equal(connected.status, 200);
+  assert.deepEqual(await connected.json(), { connected: true, kernelSlug });
+
+  const status = await worker.fetch(req("/api/kaggle/connect", { headers: { cookie } }), kaggleEnv);
+  assert.equal(status.status, 200);
+  const statusData = await status.json();
+  assert.equal(statusData.configured, true);
+  assert.equal(statusData.kernelSlug, kernelSlug);
+  assert.equal(JSON.stringify(statusData).includes(apiToken), false);
+
+  const storedResponse = await memory.get("nash-owner-memory").fetch(new Request("https://nash.internal/kaggle-token"));
+  const stored = (await storedResponse.json()).record;
+  assert.equal(typeof stored.encryptedToken, "string");
+  assert.notEqual(stored.encryptedToken, apiToken);
+  assert.equal(JSON.stringify(stored).includes(apiToken), false);
+});
