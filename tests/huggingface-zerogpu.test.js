@@ -114,7 +114,7 @@ test("ZeroGPU Studio monitors longer free queue waits and preserves event ID on 
   assert.match(polling, /attempt < 120/);
   assert.match(polling, /setTimeout\(resolve, 5000\)/);
   assert.match(polling, /ID do evento: /);
-  assert.match(polling, /sem reenviar o prompt/);
+  assert.match(polling, /Studio ainda não oferece retomada automática/);
 });
 
 test("ZeroGPU reserves a short duration for the four-step LCM image job", async () => {
