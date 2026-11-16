@@ -950,15 +950,15 @@ document.addEventListener("DOMContentLoaded", () => {
             freePlanConfirmed: true,
           }),
         });
-        const job = await submitted.json();
         if (submitted.status === 401) { showLogin("Sua sessão expirou. Entre novamente."); return; }
-        if (!submitted.ok || job.status !== "completed" || !job.assetUrl) {
-          throw new Error(job.error || "O ComfyUI no Colab não concluiu a geração.");
+        if (!submitted.ok) {
+          const failure = await submitted.json().catch(() => ({}));
+          throw new Error(failure.error || "O ComfyUI no Colab não concluiu a geração.");
         }
-        status.textContent = "Imagem PNG recebida do Colab. Carregando no Studio...";
-        const outputResponse = await fetch(job.assetUrl, { credentials: "same-origin" });
-        if (!outputResponse.ok) throw new Error("O PNG foi gerado, mas não pôde ser carregado da Biblioteca NASH.");
-        imageBlob = await outputResponse.blob();
+        if ((submitted.headers.get("content-type") || "").split(";")[0].trim().toLowerCase() !== "image/png") {
+          throw new Error("O Colab não devolveu um PNG válido para o Studio.");
+        }
+        imageBlob = await submitted.blob();
         modelLabel = "ComfyUI · Google Colab T4 gratuito";
       } else if (engine === "huggingface") {
         status.textContent = "Enviando prompt ao Hugging Face ZeroGPU gratuito…";
