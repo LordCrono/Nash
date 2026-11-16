@@ -70,3 +70,20 @@ test("Studio reads generation readiness from /api/capabilities, not the task que
   const connectionHandlers = app.slice(app.indexOf("const kaggleConnectButton"), app.indexOf("async function loadStudyJournal()"));
   assert.equal((connectionHandlers.match(/await loadTasks\(\);/g) || []).length, 2);
 });
+
+
+test("Kaggle ComfyUI gateway exposes only the routes required by NASH", async () => {
+  const runner = await readFile(new URL("../scripts/nash_kaggle_comfyui_runner.py", import.meta.url), "utf8");
+  const gateway = runner.slice(runner.indexOf("async def proxy(request):"), runner.indexOf("async def on_startup(app):"));
+  assert.match(gateway, /request\.method == "GET" and request\.path == "\/system_stats"/);
+  assert.match(gateway, /\/history\/\[a-f0-9-\]\{16,80\}/);
+  assert.match(gateway, /request\.path == "\/view"/);
+  assert.match(gateway, /request\.path == "\/prompt"/);
+  assert.match(gateway, /object_info\/PRYXComfyUIHiggsfieldTextToVideo/);
+  assert.match(gateway, /object_info\/PRYXComfyUIHiggsfieldVideoEdit/);
+  assert.match(gateway, /return web\.Response\(status=404, text="Route not allowed"\)/);
+  assert.match(gateway, /len\(body\) > 48000/);
+  assert.match(gateway, /file_type not in \{"output", "temp"\}/);
+  assert.match(gateway, /allow_redirects=False/);
+  assert.doesNotMatch(gateway, /request\.rel_url\.path_qs/);
+});
