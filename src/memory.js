@@ -63,6 +63,13 @@ function isBackupStorageKey(key) {
     /^nash:chat:v1:[a-f0-9-]{16,64}$/i.test(key);
 }
 
+function safeEqualText(a, b) {
+  if (typeof a !== "string" || typeof b !== "string" || a.length !== b.length) return false;
+  let difference = 0;
+  for (let i = 0; i < a.length; i++) difference |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return difference === 0;
+}
+
 function isPlainRecord(value) {
   return Boolean(value && typeof value === "object" && !Array.isArray(value));
 }
@@ -939,7 +946,7 @@ export class NashMemory {
           const nonceHash = [...new Uint8Array(nonceDigest)].map(byte => byte.toString(16).padStart(2, "0")).join("");
           const pending = await this.ctx.storage.get(COMFY_RUNNER_PENDING_KEY);
           if (!pending || pending.expiresAt <= Date.now() || pending.sessionId !== String(body.sessionId || "").toLowerCase() ||
-              pending.kernelSlug !== String(body.kernelSlug || "").toLowerCase() || pending.nonceHash !== nonceHash) {
+              pending.kernelSlug !== String(body.kernelSlug || "").toLowerCase() || !safeEqualText(pending.nonceHash, nonceHash)) {
             return json({ error: "Callback expirado ou não autorizado." }, 401);
           }
           const normalized = normalizeComfyRunnerSession({
@@ -964,7 +971,7 @@ export class NashMemory {
           const saved = await this.ctx.storage.transaction(async transaction => {
             const current = await transaction.get(COMFY_RUNNER_SESSION_KEY);
             if (!current || current.expiresAt <= Date.now() || current.sessionId !== body.sessionId ||
-                current.gatewayToken !== body.gatewayToken) return false;
+                !safeEqualText(current.gatewayToken, body.gatewayToken)) return false;
             await transaction.put(COMFY_RUNNER_SESSION_KEY, { ...current, heartbeatAt: Date.now(), updatedAt: new Date().toISOString() });
             return true;
           });
