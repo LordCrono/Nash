@@ -585,6 +585,7 @@ export default {
             typeof env.COMFYUI_API_TOKEN === "string" && env.COMFYUI_API_TOKEN.length >= 16),
           comfyuiCheckpointConfigured: typeof env.COMFYUI_CHECKPOINT === "string" && Boolean(env.COMFYUI_CHECKPOINT.trim()),
           huggingfaceZeroGpuConfigured: Boolean(normalizeHuggingFaceSpace(env.HF_ZERO_GPU_SPACE_URL)),
+          huggingfaceZeroGpuAuthenticated: typeof env.HF_ZERO_GPU_TOKEN === "string" && Boolean(env.HF_ZERO_GPU_TOKEN.trim()),
         })
       : json({ error: "Método não permitido." }, 405);
 
@@ -767,6 +768,7 @@ export default {
           googleOAuth: Boolean(googleOAuthConfig(env, new URL(request.url).origin)),
           colabRuntime: false,
           huggingfaceZeroGpuConfigured: Boolean(normalizeHuggingFaceSpace(env.HF_ZERO_GPU_SPACE_URL)),
+          huggingfaceZeroGpuAuthenticated: typeof env.HF_ZERO_GPU_TOKEN === "string" && Boolean(env.HF_ZERO_GPU_TOKEN.trim()),
           comfyui: Boolean(normalizeComfyBase(env.COMFYUI_BASE_URL) && typeof env.COMFYUI_API_TOKEN === "string" && env.COMFYUI_API_TOKEN.length >= 16),
           comfyuiEndpointConfigured: Boolean(normalizeComfyBase(env.COMFYUI_BASE_URL) && typeof env.COMFYUI_API_TOKEN === "string" && env.COMFYUI_API_TOKEN.length >= 16),
           comfyuiPublicUrl: normalizeComfyBase(env.COMFYUI_PUBLIC_URL || env.COMFYUI_BASE_URL),
