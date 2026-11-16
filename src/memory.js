@@ -22,6 +22,7 @@ const chatRecordKey = id => "nash:chat:v1:" + id;
 const GOOGLE_TOKEN_KEY = "nash:google-refresh-token:v1";
 const COMFY_RUNNER_SESSION_KEY = "nash:comfy-runner-session:v1";
 const COMFY_RUNNER_PENDING_KEY = "nash:comfy-runner-pending:v1";
+const KAGGLE_TOKEN_KEY = "nash:kaggle-api-token:v1";
 const TOOL_RUNS_KEY = "nash:tool-runs:v1";
 const WORK_LEDGER_KEY = "nash:durable-work-ledger:v1";
 const TOOL_RUN_LEASES_KEY = "nash:tool-run-leases:v1";
@@ -888,23 +889,48 @@ export class NashMemory {
     const isPassword = url.pathname === "/password";
     const isRecoveryCode = url.pathname === "/recovery-code";
     const isComfyRunnerSession = url.pathname === "/comfy-runner-session";
-    if (url.pathname !== "/memory" && !isBackup && !isStudy && !isJobs && !isSchedules && !isNotifications && !isConversation && !isChats && !isGoogleToken && !isToolRuns && !isToolRunLease && !isAutonomy && !isPassword && !isRecoveryCode && !isComfyRunnerSession) return json({ error: "Rota interna não encontrada." }, 404);
+    const isKaggleToken = url.pathname === "/kaggle-token";
+    if (url.pathname !== "/memory" && !isBackup && !isStudy && !isJobs && !isSchedules && !isNotifications && !isConversation && !isChats && !isGoogleToken && !isToolRuns && !isToolRunLease && !isAutonomy && !isPassword && !isRecoveryCode && !isComfyRunnerSession && !isKaggleToken) return json({ error: "Rota interna não encontrada." }, 404);
     if (isBackup && !["GET", "POST"].includes(request.method)) return json({ error: "Método não permitido." }, 405);
     if (isStudy && !["GET", "POST", "DELETE"].includes(request.method)) return json({ error: "Método não permitido." }, 405);
     if (isJobs && !["GET", "POST", "PATCH"].includes(request.method)) return json({ error: "Método não permitido." }, 405);
     if (isToolRunLease && !["POST", "DELETE"].includes(request.method)) return json({ error: "Método não permitido." }, 405);
     if (isComfyRunnerSession && !["GET", "POST", "DELETE"].includes(request.method)) return json({ error: "Método não permitido." }, 405);
+    if (isKaggleToken && !["GET", "POST", "DELETE"].includes(request.method)) return json({ error: "Método não permitido." }, 405);
     if (isSchedules && !["GET", "POST", "PATCH"].includes(request.method)) return json({ error: "Método não permitido." }, 405);
     if (isNotifications && !["GET", "PATCH"].includes(request.method)) return json({ error: "Método não permitido." }, 405);
     if (isToolRuns && !["GET", "POST"].includes(request.method)) return json({ error: "Método não permitido." }, 405);
     if (isAutonomy && !["GET", "POST"].includes(request.method)) return json({ error: "Método não permitido." }, 405);
     if (isChats && !["GET", "PUT", "DELETE"].includes(request.method)) return json({ error: "Método não permitido." }, 405);
     if ((isConversation || isGoogleToken) && !["GET", "POST", "DELETE"].includes(request.method)) return json({ error: "Método não permitido." }, 405);
-    if (!isBackup && !isStudy && !isJobs && !isSchedules && !isNotifications && !isConversation && !isChats && !isGoogleToken && !isToolRuns && !isToolRunLease && !isAutonomy && !isPassword && !isRecoveryCode && !isComfyRunnerSession && !["GET", "PUT", "DELETE"].includes(request.method)) {
+    if (!isBackup && !isStudy && !isJobs && !isSchedules && !isNotifications && !isConversation && !isChats && !isGoogleToken && !isToolRuns && !isToolRunLease && !isAutonomy && !isPassword && !isRecoveryCode && !isComfyRunnerSession && !isKaggleToken && !["GET", "PUT", "DELETE"].includes(request.method)) {
       return json({ error: "Método não permitido." }, 405);
     }
 
     try {
+      if (isKaggleToken) {
+        if (request.method === "GET") {
+          return json({ record: await this.ctx.storage.get(KAGGLE_TOKEN_KEY) || null });
+        }
+        if (request.method === "DELETE") {
+          await this.ctx.storage.delete(KAGGLE_TOKEN_KEY);
+          return json({ cleared: true });
+        }
+        const raw = await request.text();
+        if (new TextEncoder().encode(raw).byteLength > 4096) return json({ error: "Solicitação acima do limite." }, 413);
+        let body;
+        try { body = JSON.parse(raw); } catch { return json({ error: "JSON inválido." }, 400); }
+        if (typeof body?.encryptedToken !== "string" || body.encryptedToken.length < 32 || body.encryptedToken.length > 1200 ||
+            typeof body.kernelSlug !== "string" || !/^[a-z0-9][a-z0-9-]{1,49}\/[a-z0-9][a-z0-9-]{1,49}$/i.test(body.kernelSlug)) {
+          return json({ error: "Credencial Kaggle ou identificador do kernel inválido." }, 400);
+        }
+        await this.ctx.storage.put(KAGGLE_TOKEN_KEY, {
+          encryptedToken: body.encryptedToken,
+          kernelSlug: body.kernelSlug.toLowerCase(),
+          updatedAt: new Date().toISOString(),
+        });
+        return json({ saved: true });
+      }
       if (isComfyRunnerSession) {
         if (request.method === "GET") {
           const session = await this.ctx.storage.get(COMFY_RUNNER_SESSION_KEY) || null;
