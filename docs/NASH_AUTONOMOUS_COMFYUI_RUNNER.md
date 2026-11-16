@@ -107,7 +107,7 @@ The feature is not complete when a kernel is merely submitted or a health endpoi
 
 ## Integration status
 
-The initial Worker integration exposes only a boolean `kaggleRunnerConfigured` health/capability signal. It does not submit a kernel yet. The client payload now follows the REST JSON lower-camel field contract and selects GPU through `machineShape`; mocked tests cover this serialization. The response and authorization behavior still require validation against a real authorized Kaggle account before enabling dispatch. Kaggle's documented CLI constructs a `ApiSaveKernelRequest` from kernel metadata and maps accelerator selection to `machine_shape`; a real remote submission remains an acceptance test, not a mocked unit-test claim.
+The initial Worker integration exposes only a boolean `kaggleRunnerConfigured` health/capability signal. It does not submit a kernel yet. The client payload now follows the REST JSON lower-camel field contract and selects GPU through `machineShape`; mocked tests cover this serialization. The response parser validates numeric `versionNumber` / `kernelId` identifiers as defined by the API schema. Response and authorization behavior still require validation against a real authorized Kaggle account before enabling dispatch. Kaggle's documented CLI constructs a `ApiSaveKernelRequest` from kernel metadata and maps accelerator selection to `machine_shape`; a real remote submission remains an acceptance test, not a mocked unit-test claim.
 
 ## Current known gap
 
