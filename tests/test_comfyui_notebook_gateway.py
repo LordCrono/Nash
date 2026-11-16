@@ -29,5 +29,17 @@ class ComfyUINotebookGatewayTests(unittest.TestCase):
         self.assertEqual(embedded_sources[0], embedded_sources[1])
 
 
+    def test_colab_server_and_image_test_cells_are_valid_python(self):
+        notebook = json.loads((ROOT / "notebooks" / "NASH_ComfyUI_Colab.ipynb").read_text(encoding="utf-8"))
+        server_cell = "".join(notebook["cells"][5].get("source", []))
+        image_test_cell = "".join(notebook["cells"][6].get("source", []))
+        ast.parse(server_cell)
+        ast.parse(image_test_cell)
+        self.assertIn('re.search(r"https://[a-z0-9-]+\\.trycloudflare\\.com"', server_cell)
+        self.assertIn('gateway_token = secrets.token_urlsafe(32)', server_cell)
+        self.assertIn('requests.post(public_url + "/prompt"', image_test_cell)
+        self.assertIn('display(Image(data=result.content))', image_test_cell)
+
+
 if __name__ == "__main__":
     unittest.main()
