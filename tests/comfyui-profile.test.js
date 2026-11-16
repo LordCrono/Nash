@@ -74,6 +74,29 @@ test("recognizes ComfyUI video outputs in completed workflows", async () => {
   }
 });
 
+test("recognizes ComfyUI audio outputs for native Studio playback", async () => {
+  const original = globalThis.fetch;
+  globalThis.fetch = async () => new Response(JSON.stringify({
+    "0123456789abcdef0123456789abcdef": {
+      status: { status_str: "success", completed: true },
+      outputs: {
+        "42": { audio: [{ filename: "NASH-voice.wav", subfolder: "", type: "output" }] }
+      }
+    }
+  }), { headers: { "content-type": "application/json" } });
+  try {
+    const result = await getComfyHistory({
+      COMFYUI_BASE_URL: "https://comfy.example.com",
+      COMFYUI_API_TOKEN: "a".repeat(24)
+    }, "0123456789abcdef0123456789abcdef");
+    assert.equal(result.state, "completed");
+    assert.equal(result.outputs[0].mediaKind, "audio");
+    assert.equal(result.outputs[0].filename, "NASH-voice.wav");
+  } finally {
+    globalThis.fetch = original;
+  }
+});
+
 test("retrieves MP4 bytes from ComfyUI with the video MIME type", async () => {
   const original = globalThis.fetch;
   const mp4 = new Uint8Array([0, 0, 0, 24, 102, 116, 121, 112]);
