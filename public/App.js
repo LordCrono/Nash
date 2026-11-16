@@ -919,7 +919,36 @@ document.addEventListener("DOMContentLoaded", () => {
     let imageBlob;
     let modelLabel;
     try {
-      if (engine === "huggingface") {
+      if (engine === "colab-comfyui") {
+        if (!colabRuntimeName || !colabSessionName) {
+          throw new Error("Conecte o Google e inicie o executor Colab na seção acima antes de gerar.");
+        }
+        if (!byId("colab-free-confirm")?.checked) {
+          throw new Error("Confirme novamente o uso exclusivo do Colab gratuito, sem GPU ou plano pago.");
+        }
+        status.textContent = "Iniciando ComfyUI no Colab e gerando sua imagem...";
+        const submitted = await fetch("/api/colab/comfyui/generate", {
+          method: "POST", credentials: "same-origin",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            runtimeName: colabRuntimeName,
+            sessionName: colabSessionName,
+            prompt,
+            executionId: crypto.randomUUID(),
+            freePlanConfirmed: true,
+          }),
+        });
+        const job = await submitted.json();
+        if (submitted.status === 401) { showLogin("Sua sessão expirou. Entre novamente."); return; }
+        if (!submitted.ok || job.status !== "completed" || !job.assetUrl) {
+          throw new Error(job.error || "O ComfyUI no Colab não concluiu a geração.");
+        }
+        status.textContent = "Imagem PNG recebida do Colab. Carregando no Studio...";
+        const outputResponse = await fetch(job.assetUrl, { credentials: "same-origin" });
+        if (!outputResponse.ok) throw new Error("O PNG foi gerado, mas não pôde ser carregado da Biblioteca NASH.");
+        imageBlob = await outputResponse.blob();
+        modelLabel = "ComfyUI · Google Colab T4 gratuito";
+      } else if (engine === "huggingface") {
         status.textContent = "Enviando prompt ao Hugging Face ZeroGPU gratuito…";
         const submitted = await fetch("/api/huggingface/zero-gpu/generate", {
           method: "POST", credentials: "same-origin",
