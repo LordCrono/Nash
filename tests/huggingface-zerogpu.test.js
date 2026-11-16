@@ -133,3 +133,10 @@ test("ZeroGPU setup errors describe the Diffusers model, not a missing ComfyUI e
   assert.match(app, /Modelo SD 1\.5 LCM não foi carregado/);
   assert.doesNotMatch(app, /Exporte um workflow ComfyUI/);
 });
+
+
+test("Initial HTML selector identifies ZeroGPU as Diffusers, not ComfyUI", async () => {
+  const html = await readFile(new URL("../public/index.html", import.meta.url), "utf8");
+  assert.match(html, /SD 1\.5 LCM · Hugging Face ZeroGPU/);
+  assert.doesNotMatch(html, /ComfyUI · ZeroGPU compartilhado/);
+});
