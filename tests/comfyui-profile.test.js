@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { buildComfyTxt2ImgWorkflow, getComfyHistory, getComfyOutput } from "../src/comfyui.js";
 
 test("builds a low-memory SD 1.5 LCM workflow for free GPU sessions", () => {
@@ -89,4 +90,13 @@ test("retrieves MP4 bytes from ComfyUI with the video MIME type", async () => {
   } finally {
     globalThis.fetch = original;
   }
+});
+
+
+test("natural-language ComfyUI dispatch forwards the configured low-memory profile", () => {
+  const worker = readFileSync(new URL("../src/index.js", import.meta.url), "utf8");
+  const dispatch = worker.match(/if \(commandIntent === "comfyui_generation"\) \{([\s\S]*?)\n      \}/);
+  assert.ok(dispatch, "ComfyUI natural-language dispatch must exist");
+  assert.match(dispatch[1], /const profile = env\\.COMFYUI_PROFILE === "sd15-lcm" \? "sd15-lcm" : "standard";/);
+  assert.match(dispatch[1], /buildComfyTxt2ImgWorkflow\(classified\\.command, env\\.COMFYUI_CHECKPOINT, profile\)/);
 });
