@@ -54,3 +54,17 @@ test("Kaggle runner bootstrap is designed for unattended private runtime registr
   assert.match(script, /heartbeatUrl/);
   assert.doesNotMatch(script, /print\(CONFIG\)/);
 });
+
+
+test("Studio reads generation readiness from /api/capabilities, not the task queue", async () => {
+  const app = await readFile(new URL("../public/App.js", import.meta.url), "utf8");
+  const start = app.indexOf("async function loadTasks()");
+  const end = app.indexOf("async function loadNotifications()", start);
+  const loader = app.slice(start, end);
+  assert.match(loader, /fetch\("\/api\/capabilities"/);
+  assert.match(loader, /const capabilityData = await capabilityResponse\.json\(\)/);
+  assert.match(loader, /integrations = capabilityData\.integrations \|\| \{\}/);
+  assert.doesNotMatch(loader, /data\.integrations\?/);
+  assert.match(loader, /huggingfaceZeroGpuAuthenticated/);
+  assert.match(loader, /comfyuiEndpointConfigured/);
+});
