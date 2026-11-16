@@ -813,22 +813,22 @@ document.addEventListener("DOMContentLoaded", () => {
           if (job.fallback) modelLabel += " · fallback automático";
         } else {
         let output = null;
-        for (let attempt = 0; attempt < 36; attempt += 1) {
-          const waitMs = Math.min(2000 + attempt * 200, 6000);
-          await new Promise(resolve => window.setTimeout(resolve, waitMs));
-          status.textContent = "ComfyUI processando a imagem… (" + (attempt + 1) + "/36)";
+        for (let attempt = 0; attempt < 225; attempt += 1) {
+          await new Promise(resolve => window.setTimeout(resolve, 8000));
           const executorQuery = job.executor === "comfyui-secondary" ? "?executor=secondary" : "";
           const poll = await fetch("/api/comfyui/jobs/" + encodeURIComponent(job.promptId) + executorQuery, { credentials: "same-origin" });
           const state = await poll.json();
           if (poll.status === 401) { showLogin("Sua sessão expirou. Entre novamente."); return; }
           if (!poll.ok) throw new Error(state.error || "Não foi possível consultar o ComfyUI.");
+          if (state.state === "failed") throw new Error(state.error || "O ComfyUI informou falha na geração.");
           if (state.state === "completed") {
             output = (state.outputs || []).find(file => file.type === "output" && /\.(png|jpe?g|webp|gif)$/i.test(file.filename));
             if (!output) throw new Error("O ComfyUI terminou, mas não retornou uma imagem de saída.");
             break;
           }
+          if (attempt % 15 === 14) status.textContent = "ComfyUI processando a imagem… (" + Math.round((attempt + 1) * 8 / 60) + " min)";
         }
-        if (!output) throw new Error("O ComfyUI ainda está processando. Consulte novamente em instantes.");
+        if (!output) throw new Error("O ComfyUI ainda pode estar processando após 30 minutos. ID da tarefa: " + job.promptId);
         status.textContent = "Baixando o resultado do ComfyUI…";
         const params = new URLSearchParams({ filename: output.filename, subfolder: output.subfolder || "", type: output.type, ...(job.executor === "comfyui-secondary" ? { executor: "secondary" } : {}) });
         const outputResponse = await fetch("/api/comfyui/output?" + params.toString(), { credentials: "same-origin" });
