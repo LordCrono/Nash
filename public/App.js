@@ -1672,9 +1672,37 @@ document.addEventListener("DOMContentLoaded", () => {
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ workflow, approveExecution: true }),
       });
-      const job = await submitted.json();
+      let job = await submitted.json();
       if (submitted.status === 401) { showLogin("Sua sessão expirou. Entre novamente."); return; }
       if (!submitted.ok) throw new Error(job.error || "Não foi possível enviar o workflow.");
+      if (job.state === "stale") throw new Error("A sessão Kaggle perdeu o heartbeat. O executor precisa ser reiniciado.");
+      if (job.state === "starting" || job.state === "ready") {
+        status.textContent = "Preparando GPU gratuita do Kaggle para o workflow…";
+        let runnerReady = false;
+        for (let attempt = 0; attempt < 180; attempt += 1) {
+          await new Promise(resolve => setTimeout(resolve, 10000));
+          const runnerResponse = await fetch("/api/kaggle/runner/status", { credentials: "same-origin" });
+          const runnerStatus = await runnerResponse.json();
+          if (runnerResponse.status === 401) { showLogin("Sua sessão expirou. Entre novamente."); return; }
+          if (!runnerResponse.ok) throw new Error(runnerStatus.error || "Não foi possível acompanhar o executor Kaggle.");
+          if (runnerStatus.runner?.state === "ready") { runnerReady = true; break; }
+          if (!runnerStatus.starting && runnerStatus.runner?.state === "offline") {
+            throw new Error("A sessão gratuita do Kaggle não iniciou. Verifique a autorização ou a disponibilidade da GPU.");
+          }
+          if (attempt % 6 === 5) status.textContent = "Preparando ComfyUI no Kaggle… " + Math.round((attempt + 1) * 10 / 60) + " min";
+        }
+        if (!runnerReady) throw new Error("O Kaggle ainda não disponibilizou a sessão ComfyUI após 30 minutos.");
+        const retry = await fetch("/api/comfyui/jobs", {
+          method: "POST", credentials: "same-origin",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ workflow, approveExecution: true }),
+        });
+        job = await retry.json();
+        if (retry.status === 401) { showLogin("Sua sessão expirou. Entre novamente."); return; }
+        if (!retry.ok) throw new Error(job.error || "Não foi possível enviar o workflow ao ComfyUI.");
+        if (job.state === "starting") throw new Error("O executor voltou ao estado de inicialização. Tente novamente em instantes.");
+      }
+      if (typeof job.promptId !== "string") throw new Error("O ComfyUI não retornou o identificador da execução.");
       status.textContent = "Workflow enviado. Aguardando geração... ID: " + job.promptId;
       let completed = null;
       for (let attempt = 0; attempt < 240; attempt += 1) {
