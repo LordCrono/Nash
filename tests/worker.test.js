@@ -502,6 +502,7 @@ test("Google OAuth connects with signed state and stores encrypted refresh token
     assert.equal(authUrl.hostname, "accounts.google.com");
     assert.match(authUrl.searchParams.get("scope"), /gmail\.readonly/);
     assert.match(authUrl.searchParams.get("scope"), /drive\.readonly/);
+    assert.match(authUrl.searchParams.get("scope"), /colaboratory/);
     const stateCookie = start.headers.get("set-cookie").split(";")[0];
     const state = decodeURIComponent(stateCookie.split("=").slice(1).join("="));
     const callback = await worker.fetch(req("/api/google/oauth/callback?code=test-code&state=" + encodeURIComponent(state), {
@@ -3427,4 +3428,95 @@ test("durable task runner never invokes Workers AI without explicit per-task con
   assert.equal(data.jobs[0].attempts, 1);
   assert.match(data.jobs[0].error, /PAID_INFERENCE_CONSENT/i);
   assert.equal(aiCalls, 0);
+});
+
+test("Colab runtime creation requires an authenticated same-origin session and explicit free-plan confirmation", async () => {
+  const session = await login();
+  const unauthenticated = await worker.fetch(req("/api/colab/runtime/start", {
+    method: "POST",
+    headers: { origin: "https://nash.example", "content-type": "application/json" },
+    body: JSON.stringify({ freePlanConfirmed: true }),
+  }), env);
+  assert.equal(unauthenticated.status, 401);
+
+  const crossOrigin = await worker.fetch(req("/api/colab/runtime/start", {
+    method: "POST",
+    headers: { origin: "https://attacker.example", cookie: session, "content-type": "application/json" },
+    body: JSON.stringify({ freePlanConfirmed: true }),
+  }), env);
+  assert.equal(crossOrigin.status, 403);
+
+  const noFreePlanConfirmation = await worker.fetch(req("/api/colab/runtime/start", {
+    method: "POST",
+    headers: { origin: "https://nash.example", cookie: session, "content-type": "application/json" },
+    body: JSON.stringify({}),
+  }), env);
+  assert.equal(noFreePlanConfirmation.status, 400);
+  assert.equal((await noFreePlanConfirmation.json()).requiresFreePlanConfirmation, true);
+});
+
+test("Colab session creation requires an authenticated same-origin request", async () => {
+  const session = await login();
+  const unauthenticated = await worker.fetch(req("/api/colab/session", {
+    method: "POST",
+    headers: { origin: "https://nash.example", "content-type": "application/json" },
+    body: JSON.stringify({ runtimeName: "runtimes/runtime-1" }),
+  }), env);
+  assert.equal(unauthenticated.status, 401);
+
+  const crossOrigin = await worker.fetch(req("/api/colab/session", {
+    method: "POST",
+    headers: { origin: "https://attacker.example", cookie: session, "content-type": "application/json" },
+    body: JSON.stringify({ runtimeName: "runtimes/runtime-1" }),
+  }), env);
+  assert.equal(crossOrigin.status, 403);
+
+  const malformed = await worker.fetch(req("/api/colab/session", {
+    method: "POST",
+    headers: { origin: "https://nash.example", cookie: session, "content-type": "application/json" },
+    body: JSON.stringify({ runtimeName: "https://attacker.example" }),
+  }), env);
+  assert.equal(malformed.status, 400);
+});
+
+test("Colab ComfyUI generation requires session, same origin and free-only confirmation", async () => {
+  const unauthenticated = await worker.fetch(req("/api/colab/comfyui/generate", {
+    method: "POST",
+    headers: { origin: "https://nash.example", "content-type": "application/json" },
+    body: JSON.stringify({
+      runtimeName: "runtimes/runtime-1",
+      sessionName: "runtimes/runtime-1/sessions/nash-session",
+      prompt: "A skate photo",
+      executionId: "123e4567-e89b-42d3-a456-426614174000",
+      freePlanConfirmed: true,
+    }),
+  }), env);
+  assert.equal(unauthenticated.status, 401);
+
+  const session = await login();
+  const crossOrigin = await worker.fetch(req("/api/colab/comfyui/generate", {
+    method: "POST",
+    headers: { origin: "https://attacker.example", cookie: session, "content-type": "application/json" },
+    body: JSON.stringify({
+      runtimeName: "runtimes/runtime-1",
+      sessionName: "runtimes/runtime-1/sessions/nash-session",
+      prompt: "A skate photo",
+      executionId: "123e4567-e89b-42d3-a456-426614174000",
+      freePlanConfirmed: true,
+    }),
+  }), env);
+  assert.equal(crossOrigin.status, 403);
+
+  const noFreePlanConfirmation = await worker.fetch(req("/api/colab/comfyui/generate", {
+    method: "POST",
+    headers: { origin: "https://nash.example", cookie: session, "content-type": "application/json" },
+    body: JSON.stringify({
+      runtimeName: "runtimes/runtime-1",
+      sessionName: "runtimes/runtime-1/sessions/nash-session",
+      prompt: "A skate photo",
+      executionId: "123e4567-e89b-42d3-a456-426614174000",
+      freePlanConfirmed: false,
+    }),
+  }), env);
+  assert.equal(noFreePlanConfirmation.status, 400);
 });

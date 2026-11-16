@@ -8,6 +8,9 @@ import { buildNashCapabilityPrompt, getNashCapabilityCatalog } from "./capabilit
 import { ASSET_LIMIT_BYTES, listAssets, normalizeAssetMime, readAssetBytes, normalizeAssetName, putAsset, readAsset, removeAsset } from "./assets.js";
 import { buildComfyTxt2ImgWorkflow, getComfyHistory, getComfyHiggsfieldStatus, getComfyOutput, normalizeComfyBase, submitComfyWorkflow } from "./comfyui.js";
 import { normalizeHuggingFaceSpace, submitHuggingFaceZeroGpu, getHuggingFaceZeroGpuJob, getHuggingFaceZeroGpuOutput } from "./huggingface-zerogpu.js";
+import { listColabRuntimeSpecs, listColabRuntimes, createFreeColabGpuRuntime, getColabRuntimeOperation, isFreeColabGpuSpec } from "./colab-executor.js";
+import { createColabSession, generateComfyImageOnColab, downloadColabPng, isColabUuid4 } from "./colab-mcp.js";
+import { getGoogleAccessTokenForTools } from "./google-tools.js";
 import { inspectRepository, proposeRepositoryChange, proposeFromSnapshot, applyRepositoryProposal, redactSecrets, evaluateStudyReport } from "./evolver.js";
 import { verifyGitHubActionsToken } from "./github-oidc.js";
 import { dispatchPreviewDeployment } from "./control-plane.js";
@@ -206,6 +209,7 @@ const GOOGLE_SCOPES = [
   "email",
   "https://www.googleapis.com/auth/gmail.readonly",
   "https://www.googleapis.com/auth/drive.readonly",
+  "https://www.googleapis.com/auth/colaboratory",
 ].join(" ");
 
 function googleOAuthConfig(env, origin) {
@@ -287,7 +291,7 @@ async function getGoogleAccessToken(env) {
   });
   if (!response.ok) return { error: "Google recusou a renovação da sessão. Reconecte a conta.", status: 401 };
   const data = await response.json();
-  return typeof data.access_token === "string" ? { token: data.access_token } : { error: "Google não retornou um token de acesso válido.", status: 502 };
+  return typeof data.access_token === "string" ? { token: data.access_token, scopes: typeof data.scope === "string" ? data.scope.split(" ").filter(Boolean) : [] } : { error: "Google não retornou um token de acesso válido.", status: 502 };
 }
 
 
@@ -1842,6 +1846,188 @@ export default {
 
 
 
+    if (url.pathname === "/api/colab/status") {
+      if (request.method !== "GET") return json({ error: "Método não permitido." }, 405);
+      if (!configured(env)) return json({ error: "Autenticação NASH ainda não está configurada." }, 503);
+      if (!(await validSession(request, env.NASH_SESSION_SECRET))) return json({ error: "Sessão NASH expirada." }, 401);
+      const access = await getGoogleAccessTokenForTools(env);
+      if (access.error) return json({ connected: false, error: access.error }, access.status || 401);
+      if (!access.scopes?.includes("https://www.googleapis.com/auth/colaboratory")) return json({ error: "A conta Google precisa renovar o consentimento para o Colab. Use Atualizar permissões Google para Colab.", colabConsentRequired: true }, 403);
+      const [specs, runtimes] = await Promise.all([
+        listColabRuntimeSpecs(access.token),
+        listColabRuntimes(access.token),
+      ]);
+      if (specs.error || runtimes.error) {
+        const failure = specs.error ? specs : runtimes;
+        return json({ connected: true, available: false, error: failure.error }, failure.status || 502);
+      }
+      const eligibleFreeGpu = specs.runtimeSpecs.some(item => item.eligible && isFreeColabGpuSpec(item.key));
+      const gpuRuntimes = runtimes.runtimes.filter(item => item.runtimeSpec?.variant === "VARIANT_GPU")
+        .map(item => ({ name: item.name, accelerator: item.runtimeSpec?.accelerator || "unknown", reusable: isFreeColabGpuSpec(item.runtimeSpec) }));
+      return json({
+        connected: true,
+        apiAvailable: true,
+        freeGpuEligible: eligibleFreeGpu,
+        freeGpuProfile: eligibleFreeGpu ? { accelerator: "T4", shape: "standard" } : null,
+        activeGpuRuntimes: gpuRuntimes,
+        paidGpuFallback: false,
+      });
+    }
+
+    if (url.pathname === "/api/colab/runtime/start") {
+      if (request.method !== "POST") return json({ error: "Método não permitido." }, 405);
+      if (!configured(env)) return json({ error: "Autenticação NASH ainda não está configurada." }, 503);
+      if (!(await validSession(request, env.NASH_SESSION_SECRET))) return json({ error: "Sessão NASH expirada." }, 401);
+      if (!sameOrigin(request, url)) return json({ error: "Origem não autorizada." }, 403);
+      const bodyResult = await readBody(request, 2048);
+      if (bodyResult.tooLarge) return json({ error: "Solicitação muito grande." }, 413);
+      if (bodyResult.error) return json({ error: "Solicitação inválida." }, 400);
+      let body;
+      try { body = JSON.parse(bodyResult.text || "{}"); } catch { return json({ error: "JSON inválido." }, 400); }
+      if (body.freePlanConfirmed !== true) {
+        return json({ error: "Confirme que esta conta Google usa o Colab gratuito e que você não autoriza qualquer plano, crédito ou GPU paga.", requiresFreePlanConfirmation: true }, 400);
+      }
+      const runtimeAction = body.runtimeAction === "reuse" ? "reuse" : "create";
+      const access = await getGoogleAccessTokenForTools(env);
+      if (access.error) return json({ error: access.error }, access.status || 401);
+      if (!access.scopes?.includes("https://www.googleapis.com/auth/colaboratory")) return json({ error: "A conta Google precisa renovar o consentimento para o Colab. Use Atualizar permissões Google para Colab.", colabConsentRequired: true }, 403);
+      const [specs, runtimes] = await Promise.all([
+        listColabRuntimeSpecs(access.token),
+        listColabRuntimes(access.token),
+      ]);
+      if (specs.error || runtimes.error) {
+        const failure = specs.error ? specs : runtimes;
+        return json({ error: failure.error }, failure.status || 502);
+      }
+      const eligible = specs.runtimeSpecs.some(item => item.eligible && isFreeColabGpuSpec(item.key));
+      if (!eligible) return json({ error: "Não há GPU T4 padrão elegível nesta conta. O NASH não tentará aceleradores pagos.", paidGpuFallback: false }, 409);
+      const reusable = runtimes.runtimes.find(item => isFreeColabGpuSpec(item.runtimeSpec));
+      if (runtimeAction === "reuse") {
+        if (!reusable) return json({ error: "Não foi encontrado runtime T4 padrão para reutilizar." }, 409);
+        return json({ runtimeName: reusable.name, reused: true, status: "runtime_selected" });
+      }
+      if (reusable) {
+        return json({ error: "Já existe um runtime T4 padrão nesta conta. Para evitar duplicar sessões GPU, escolha reutilizá-lo.", runtimeName: reusable.name, reusableRuntimeAvailable: true }, 409);
+      }
+      const requestId = typeof body.requestId === "string" ? body.requestId : crypto.randomUUID();
+      const created = await createFreeColabGpuRuntime(access.token, requestId);
+      if (created.error) return json({ error: created.error, paidGpuFallback: false }, created.status || 502);
+      return json({
+        operationName: created.operationName,
+        requestedSpec: { accelerator: "T4", shape: "standard" },
+        status: "creating",
+        paidGpuFallback: false,
+      }, 202);
+    }
+
+    if (url.pathname === "/api/colab/session") {
+      if (request.method !== "POST") return json({ error: "Método não permitido." }, 405);
+      if (!configured(env)) return json({ error: "Autenticação NASH ainda não está configurada." }, 503);
+      if (!(await validSession(request, env.NASH_SESSION_SECRET))) return json({ error: "Sessão NASH expirada." }, 401);
+      if (!sameOrigin(request, url)) return json({ error: "Origem não autorizada." }, 403);
+      const bodyResult = await readBody(request, 2048);
+      if (bodyResult.tooLarge) return json({ error: "Solicitação muito grande." }, 413);
+      if (bodyResult.error) return json({ error: "Solicitação inválida." }, 400);
+      let body;
+      try { body = JSON.parse(bodyResult.text || "{}"); } catch { return json({ error: "JSON inválido." }, 400); }
+      const runtimeName = typeof body.runtimeName === "string" ? body.runtimeName : "";
+      const sessionId = typeof body.sessionId === "string" ? body.sessionId : undefined;
+      const access = await getGoogleAccessTokenForTools(env);
+      if (access.error) return json({ error: access.error }, access.status || 401);
+      if (!access.scopes?.includes("https://www.googleapis.com/auth/colaboratory")) return json({ error: "A conta Google precisa renovar o consentimento para o Colab. Use Atualizar permissões Google para Colab.", colabConsentRequired: true }, 403);
+      const created = await createColabSession(access.token, runtimeName, sessionId);
+      if (created.error) return json({ error: created.error }, created.status || 502);
+      return json({ session: created.session, runtimeName });
+    }
+
+
+    if (url.pathname === "/api/colab/comfyui/generate") {
+      if (request.method !== "POST") return json({ error: "Método não permitido." }, 405);
+      if (!configured(env)) return json({ error: "Autenticação NASH ainda não está configurada." }, 503);
+      if (!(await validSession(request, env.NASH_SESSION_SECRET))) return json({ error: "Sessão NASH expirada." }, 401);
+      if (!sameOrigin(request, url)) return json({ error: "Origem não autorizada." }, 403);
+      if (!env.LOGIN_RATE_LIMITER) return json({ error: "O controle de frequência não está configurado." }, 503);
+      const clientIp = request.headers.get("CF-Connecting-IP") || "unknown";
+      const limit = await env.LOGIN_RATE_LIMITER.limit({ key: "nash-colab-image:" + clientIp });
+      if (!limit.success) return json({ error: "Muitas gerações Colab em sequência. Aguarde um minuto." }, 429);
+      const bodyResult = await readBody(request, 4096);
+      if (bodyResult.tooLarge) return json({ error: "Solicitação muito grande." }, 413);
+      if (bodyResult.error) return json({ error: "Solicitação inválida." }, 400);
+      let body;
+      try { body = JSON.parse(bodyResult.text || "{}"); } catch { return json({ error: "JSON inválido." }, 400); }
+      const runtimeName = typeof body.runtimeName === "string" ? body.runtimeName : "";
+      const sessionName = typeof body.sessionName === "string" ? body.sessionName : "";
+      const prompt = typeof body.prompt === "string" ? body.prompt : "";
+      const executionId = typeof body.executionId === "string" ? body.executionId : "";
+      if (body.freePlanConfirmed !== true) {
+        return json({ error: "Confirme que esta geração usará somente o Colab gratuito, sem plano, crédito ou GPU paga." }, 400);
+      }
+      if (!/^runtimes\/[a-z0-9-]{1,63}$/.test(runtimeName) ||
+          !sessionName.startsWith(runtimeName + "/sessions/nash-") ||
+          sessionName.length > 160 || !isColabUuid4(executionId) ||
+          !prompt.trim() || prompt.length > 2000) {
+        return json({ error: "Runtime, sessão NASH, identificador ou prompt inválido." }, 400);
+      }
+      const access = await getGoogleAccessTokenForTools(env);
+      if (access.error) return json({ error: access.error }, access.status || 401);
+      if (!access.scopes?.includes("https://www.googleapis.com/auth/colaboratory")) return json({ error: "A conta Google precisa renovar o consentimento para o Colab. Use Atualizar permissões Google para Colab.", colabConsentRequired: true }, 403);
+      const runtimes = await listColabRuntimes(access.token);
+      if (runtimes.error) return json({ error: runtimes.error }, runtimes.status || 502);
+      const ownedFreeRuntime = runtimes.runtimes.find(item =>
+        item.name === runtimeName && isFreeColabGpuSpec(item.runtimeSpec));
+      if (!ownedFreeRuntime) {
+        return json({ error: "O runtime não está ativo nesta conta ou não corresponde ao perfil gratuito T4 padrão. O NASH não tentará GPU paga." }, 409);
+      }
+      const generated = await generateComfyImageOnColab(access.token, sessionName, prompt, executionId);
+      if (generated.error) {
+        return json({
+          error: generated.error,
+          ...(generated.executionError ? { executionError: generated.executionError } : {}),
+          retryable: generated.retryable === true,
+          executionId,
+        }, generated.status || 502);
+      }
+      const finalLine = String(generated.stdout || "").trim().split(/\r?\n/).filter(Boolean).at(-1) || "";
+      let output;
+      try { output = JSON.parse(finalLine); } catch {
+        return json({ error: "ComfyUI não retornou o recibo JSON da imagem. A saída não será considerada concluída.", executionId }, 502);
+      }
+      if (output.status !== "completed" || output.mimeType !== "image/png" ||
+          typeof output.file !== "string" || !/^content\/NASH_[a-f0-9-]{16,80}\.png$/i.test(output.file)) {
+        return json({ error: "O recibo de geração não passou na validação.", executionId }, 502);
+      }
+      const downloaded = await downloadColabPng(access.token, runtimeName, output.file);
+      if (downloaded.error) return json({ error: downloaded.error, retryable: downloaded.retryable === true, executionId }, downloaded.status || 502);
+      if (downloaded.size > ASSET_LIMIT_BYTES) {
+        return json({ error: "O PNG excede o limite de 25 MB da Biblioteca NASH." }, 413);
+      }
+      return new Response(downloaded.bytes, {
+        status: 200,
+        headers: {
+          "content-type": "image/png",
+          "content-length": String(downloaded.size),
+          "cache-control": "private, no-store",
+          "content-disposition": "inline; filename=\"nash-colab-image.png\"",
+          "x-content-type-options": "nosniff",
+          "x-nash-executor": "google-colab-comfyui",
+          "x-nash-execution-id": executionId,
+        },
+      });
+    }
+
+    if (url.pathname === "/api/colab/operation") {
+      if (request.method !== "GET") return json({ error: "Método não permitido." }, 405);
+      if (!configured(env)) return json({ error: "Autenticação NASH ainda não está configurada." }, 503);
+      if (!(await validSession(request, env.NASH_SESSION_SECRET))) return json({ error: "Sessão NASH expirada." }, 401);
+      const operationName = url.searchParams.get("name") || "";
+      const access = await getGoogleAccessTokenForTools(env);
+      if (access.error) return json({ error: access.error }, access.status || 401);
+      if (!access.scopes?.includes("https://www.googleapis.com/auth/colaboratory")) return json({ error: "A conta Google precisa renovar o consentimento para o Colab. Use Atualizar permissões Google para Colab.", colabConsentRequired: true }, 403);
+      const operation = await getColabRuntimeOperation(access.token, operationName);
+      if (operation.error) return json({ error: operation.error }, operation.status || 502);
+      return json(operation);
+    }
+
     if (url.pathname === "/api/google/oauth/start") {
       if (request.method !== "POST") return json({ error: "Método não permitido." }, 405);
       if (!configured(env)) return json({ error: "Autenticação NASH ainda não está configurada." }, 503);
@@ -1926,10 +2112,18 @@ export default {
         return removed.ok ? json({ connected: false, disconnected: true }) : json({ error: "Não foi possível remover a conexão Google." }, 502);
       }
       const token = await loadGoogleRefreshToken(env).catch(() => null);
+      const access = token ? await getGoogleAccessToken(env) : null;
+      const colabAuthorized = Boolean(access?.scopes?.includes("https://www.googleapis.com/auth/colaboratory"));
       return json({
         configured: Boolean(googleOAuthConfig(env, url.origin)),
         connected: Boolean(token),
-        scopes: ["Gmail leitura", "Drive leitura"],
+        scopes: [
+          ...(access?.scopes?.some(scope => scope.includes("gmail.readonly")) ? ["Gmail leitura"] : []),
+          ...(access?.scopes?.some(scope => scope.includes("drive.readonly")) ? ["Drive leitura"] : []),
+          ...(colabAuthorized ? ["Colab runtime GPU (sob demanda)"] : []),
+        ],
+        colabAuthorized,
+        colabConsentRequired: Boolean(token) && !colabAuthorized,
       });
     }
 

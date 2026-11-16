@@ -240,7 +240,7 @@
             <div><p class="eyebrow">NASH CONNECT · GOOGLE</p><h2 id="google-workspace-title">Gmail e Drive</h2></div>
             <span class="evolver-status">LEITURA</span>
           </div>
-          <p class="evolver-description">Conecte sua conta Google por OAuth. Esta primeira versão solicita somente permissões de leitura do Gmail e Drive; o NASH não envia e-mails nem altera arquivos.</p>
+          <p class="evolver-description">Conecte sua conta Google por OAuth. O NASH solicita leitura do Gmail/Drive e permissão para consultar e iniciar runtimes Colab sob demanda. Nenhum runtime GPU é iniciado durante o consentimento; a inicialização exige uma ação separada e confirmação de uso gratuito.</p>
           <div class="memory-actions">
             <button id="google-connect" class="evolver-button" type="button">Conectar conta Google</button>
             <button id="google-disconnect" class="evolver-button" type="button" hidden>Desconectar</button>
@@ -377,10 +377,28 @@
             <span class="evolver-status">FLUX.1 SCHNELL</span>
           </div>
           <p class="evolver-description">Escreva o que você quer ver ou escolha uma ideia abaixo. O NASH cria a imagem e você pode salvar no seu aparelho. O modo ComfyUI exige um servidor conectado. Sem servidor, use FLUX/Cloudflare: não precisa de conta nova e usa a cota diária incluída, que é limitada; acima dela pode haver cobrança conforme o plano.</p>
+          <section class="evolver-panel" id="colab-executor-panel" aria-labelledby="colab-executor-title">
+            <div class="evolver-heading">
+              <div><p class="eyebrow">NASH AGENT · COMPUTAÇÃO</p><h3 id="colab-executor-title">Executor ComfyUI na nuvem</h3></div>
+              <span class="evolver-status">COLAB · T4</span>
+            </div>
+            <p class="evolver-description">O NASH pode solicitar uma GPU T4 padrão elegível, abrir uma sessão Jupyter e iniciar o ComfyUI localmente no runtime. A imagem volta ao Studio pela API autenticada do Colab, sem túnel público. Sessões gratuitas são temporárias e dependem de cota e capacidade.</p>
+            <div class="memory-actions">
+              <button id="colab-connect" class="evolver-button" type="button">Conectar Google para GPU</button>
+              <button id="colab-refresh" class="evolver-button" type="button">Verificar disponibilidade</button>
+              <button id="colab-start" class="evolver-button" type="button" disabled>Preparar GPU gratuita</button>
+            </div>
+            <label class="research-toggle" for="colab-free-confirm">
+              <input id="colab-free-confirm" type="checkbox">
+              <span>Confirmo que esta conta está no Colab gratuito e não autorizo assinatura, créditos, billing ou GPU paga.</span>
+            </label>
+            <p id="colab-status" class="evolver-description" role="status" aria-live="polite">Conecte a conta Google e verifique se existe GPU T4 gratuita elegível.</p>
+          </section>
           <form id="image-form" class="task-form">
             <label class="provider-label" for="image-engine">Motor de geração</label>
             <select id="image-engine" aria-label="Motor de geração">
               <option value="comfyui" selected>ComfyUI · servidor HTTPS conectado</option>
+              <option value="colab-comfyui" disabled>ComfyUI · Google Colab T4 gratuito</option>
               <option value="huggingface" disabled>SD 1.5 LCM · Hugging Face ZeroGPU (requer Space conectado)</option>
               <option value="flux">FLUX.1 schnell · Cloudflare (cota grátis limitada; atenção ao plano)</option>
             </select>

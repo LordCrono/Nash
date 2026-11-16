@@ -62,6 +62,13 @@ document.addEventListener("DOMContentLoaded", () => {
   let imageObjectUrl = null;
   let generatedImageBlob = null;
   let recognition = null;
+  let colabRuntimeName = "";
+  let colabSessionName = "";
+  try {
+    colabRuntimeName = sessionStorage.getItem("nash-colab-runtime") || "";
+    colabSessionName = sessionStorage.getItem("nash-colab-session") || "";
+  } catch {}
+
 
   function speakReply(text) {
     if (!voiceEnabled || !("speechSynthesis" in window) || !text) return;
@@ -300,10 +307,16 @@ document.addEventListener("DOMContentLoaded", () => {
       if (!response.ok) throw new Error(data.error || "Status Google indisponível.");
       status.textContent = !data.configured
         ? "OAuth Google ainda não configurado no servidor. Requer Client ID, Client Secret, Redirect URI e memória persistente."
-        : data.connected
-          ? "Conta Google conectada. Gmail e Drive disponíveis em modo somente leitura."
-          : "OAuth configurado, mas nenhuma conta Google conectada.";
+        : !data.connected
+          ? "OAuth configurado, mas nenhuma conta Google conectada."
+          : data.colabAuthorized
+            ? "Conta Google conectada. Gmail/Drive em leitura e consentimento Colab confirmado para runtimes sob demanda."
+            : "Conta Google conectada, mas falta renovar o consentimento Colab. Toque em “Atualizar permissões Google para Colab” e aceite o novo escopo.";
       if (connect) connect.hidden = Boolean(data.connected);
+      if (byId("colab-connect")) {
+        byId("colab-connect").hidden = false;
+        byId("colab-connect").textContent = data.connected ? "Atualizar permissões Google para Colab" : "Conectar Google para GPU";
+      }
       if (disconnect) disconnect.hidden = !data.connected;
     } catch (error) {
       status.textContent = error.message || "Não foi possível consultar o estado Google.";
@@ -323,12 +336,170 @@ document.addEventListener("DOMContentLoaded", () => {
       googleConnect.disabled = false;
     }
   });
+  const colabConnect = byId("colab-connect");
+  if (colabConnect) colabConnect.addEventListener("click", async () => {
+    colabConnect.disabled = true;
+    const status = byId("colab-status");
+    try {
+      const response = await fetch("/api/google/oauth/start", { method: "POST", credentials: "same-origin" });
+      const data = await response.json();
+      if (response.status === 401) { showLogin("Sua sessão expirou. Entre novamente."); return; }
+      if (!response.ok) throw new Error(data.error || "Não foi possível iniciar a autorização Google.");
+      window.location.assign(data.authorizationUrl);
+    } catch (error) {
+      if (status) status.textContent = error.message || "Falha ao conectar Google.";
+      colabConnect.disabled = false;
+    }
+  });
+
+  const savedColabOption = byId("image-engine")?.querySelector('option[value="colab-comfyui"]');
+  if (savedColabOption && colabRuntimeName && colabSessionName) savedColabOption.disabled = false;
+
+  async function loadColabStatus() {
+    const status = byId("colab-status"), start = byId("colab-start"), refresh = byId("colab-refresh");
+    if (!status) return null;
+    if (refresh) refresh.disabled = true;
+    try {
+      const response = await fetch("/api/colab/status", { credentials: "same-origin" });
+      const data = await response.json();
+      if (response.status === 401) { showLogin("Sua sessão expirou. Entre novamente."); return null; }
+      if (!response.ok) throw new Error(data.error || "Não foi possível consultar a disponibilidade do Colab.");
+      const active = Array.isArray(data.activeGpuRuntimes) ? data.activeGpuRuntimes : [];
+      const reusable = active.find(item => item.reusable);
+      status.textContent = data.freeGpuEligible
+        ? (reusable
+          ? "GPU T4 padrão elegível. Já existe um runtime T4 que pode ser reutilizado; o NASH não criará outro automaticamente."
+          : "GPU T4 padrão elegível. A sessão gratuita ainda depende da disponibilidade e da cota do Google.")
+        : "A conta não apresenta GPU T4 padrão elegível. O NASH não tentará aceleradores pagos.";
+      if (start) start.disabled = !data.freeGpuEligible;
+      return data;
+    } catch (error) {
+      status.textContent = error.message || "Falha ao consultar o Colab.";
+      if (start) start.disabled = true;
+      return null;
+    } finally {
+      if (refresh) refresh.disabled = false;
+    }
+  }
+  const colabRefresh = byId("colab-refresh");
+  if (colabRefresh) colabRefresh.addEventListener("click", loadColabStatus);
+
+  async function requestColabRuntime(runtimeAction) {
+    const response = await fetch("/api/colab/runtime/start", {
+      method: "POST", credentials: "same-origin",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        freePlanConfirmed: Boolean(byId("colab-free-confirm")?.checked),
+        runtimeAction,
+        requestId: crypto.randomUUID(),
+      }),
+    });
+    const data = await response.json();
+    if (response.status === 401) { showLogin("Sua sessão expirou. Entre novamente."); return null; }
+    if (!response.ok) throw Object.assign(new Error(data.error || "Não foi possível preparar a GPU."), { responseData: data, status: response.status });
+    return data;
+  }
+
+  async function openColabSession(runtimeName) {
+    const sessionId = "nash-" + crypto.randomUUID().replace(/-/g, "").slice(0, 24);
+    const response = await fetch("/api/colab/session", {
+      method: "POST", credentials: "same-origin",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ runtimeName, sessionId }),
+    });
+    const data = await response.json();
+    if (response.status === 401) { showLogin("Sua sessão expirou. Entre novamente."); return null; }
+    if (!response.ok || !data.session) throw new Error(data.error || "Não foi possível abrir a sessão Jupyter do Colab.");
+    colabRuntimeName = data.runtimeName;
+    colabSessionName = data.session;
+    try {
+      sessionStorage.setItem("nash-colab-runtime", colabRuntimeName);
+      sessionStorage.setItem("nash-colab-session", colabSessionName);
+    } catch {}
+    const option = byId("image-engine")?.querySelector('option[value="colab-comfyui"]');
+    if (option) option.disabled = false;
+    return data;
+  }
+
+  const colabStart = byId("colab-start");
+  if (colabStart) colabStart.addEventListener("click", async () => {
+    const status = byId("colab-status");
+    const confirmation = byId("colab-free-confirm");
+    if (!confirmation?.checked) {
+      status.textContent = "Marque a confirmação de uso exclusivo do Colab gratuito antes de solicitar a GPU.";
+      return;
+    }
+    colabStart.disabled = true;
+    try {
+      status.textContent = "Verificando elegibilidade e runtimes existentes...";
+      const available = await loadColabStatus();
+      if (!available?.freeGpuEligible) throw new Error("Não há GPU T4 padrão elegível nesta conta.");
+      let runtime;
+      try {
+        runtime = await requestColabRuntime("create");
+      } catch (error) {
+        if (error.status === 409 && error.responseData?.reusableRuntimeAvailable) {
+          const useExisting = window.confirm("Já existe um runtime T4 padrão nesta conta. Deseja reutilizá-lo em vez de criar outro?");
+          if (!useExisting) throw error;
+          runtime = await requestColabRuntime("reuse");
+        } else {
+          throw error;
+        }
+      }
+      if (!runtime) return;
+      let runtimeName = "";
+      if (runtime.status === "runtime_selected" && runtime.reused) {
+        runtimeName = runtime.runtimeName || "";
+      } else {
+        if (!runtime.operationName) throw new Error("O Colab não retornou uma operação de criação.");
+        status.textContent = "Solicitação aceita pelo Colab. Aguardando a GPU...";
+        for (let attempt = 0; attempt < 60; attempt += 1) {
+          await new Promise(resolve => window.setTimeout(resolve, 5000));
+          const poll = await fetch("/api/colab/operation?" + new URLSearchParams({ name: runtime.operationName }), { credentials: "same-origin" });
+          const state = await poll.json();
+          if (poll.status === 401) { showLogin("Sua sessão expirou. Entre novamente."); return; }
+          if (!poll.ok) throw new Error(state.error || "Falha ao consultar criação da GPU.");
+          if (state.error) throw new Error(state.error.message || "O Colab não conseguiu criar a GPU.");
+          if (state.done && state.runtime?.name) {
+            runtimeName = state.runtime.name;
+            break;
+          }
+          if (attempt % 6 === 5) status.textContent = "O Colab ainda está preparando a GPU... " + Math.round((attempt + 1) * 5 / 60) + " min.";
+        }
+      }
+      if (!runtimeName) {
+        status.textContent = "A criação continua no Colab. Atualize a disponibilidade em instantes; nenhuma GPU paga será solicitada.";
+        return;
+      }
+      status.textContent = "GPU pronta. Abrindo uma sessão Jupyter segura para o ComfyUI...";
+      const session = await openColabSession(runtimeName);
+      if (!session) return;
+      status.textContent = "ComfyUI via Colab conectado. Selecione “ComfyUI · Google Colab T4 gratuito” no motor de geração.";
+      const engine = byId("image-engine");
+      if (engine) engine.value = "colab-comfyui";
+    } catch (error) {
+      status.textContent = error.message || "Não foi possível preparar o runtime.";
+    } finally {
+      colabStart.disabled = false;
+      await loadColabStatus();
+    }
+  });
+
   const googleDisconnect = byId("google-disconnect");
   if (googleDisconnect) googleDisconnect.addEventListener("click", async () => {
     if (!window.confirm("Desconectar a conta Google e apagar o refresh token armazenado?")) return;
     const response = await fetch("/api/google/disconnect", { method: "POST", credentials: "same-origin" });
     const data = await response.json();
     if (!response.ok) { byId("google-status").textContent = data.error || "Falha ao desconectar."; return; }
+    colabRuntimeName = "";
+    colabSessionName = "";
+    try {
+      sessionStorage.removeItem("nash-colab-runtime");
+      sessionStorage.removeItem("nash-colab-session");
+    } catch {}
+    const colabOption = byId("image-engine")?.querySelector('option[value="colab-comfyui"]');
+    if (colabOption) colabOption.disabled = true;
+    if (byId("image-engine")?.value === "colab-comfyui") byId("image-engine").value = "comfyui";
     byId("gmail-results").replaceChildren();
     byId("drive-results").replaceChildren();
     await loadGoogleStatus();
@@ -762,7 +933,36 @@ document.addEventListener("DOMContentLoaded", () => {
     let imageBlob;
     let modelLabel;
     try {
-      if (engine === "huggingface") {
+      if (engine === "colab-comfyui") {
+        if (!colabRuntimeName || !colabSessionName) {
+          throw new Error("Conecte o Google e inicie o executor Colab na seção acima antes de gerar.");
+        }
+        if (!byId("colab-free-confirm")?.checked) {
+          throw new Error("Confirme novamente o uso exclusivo do Colab gratuito, sem GPU ou plano pago.");
+        }
+        status.textContent = "Iniciando ComfyUI no Colab e gerando sua imagem...";
+        const submitted = await fetch("/api/colab/comfyui/generate", {
+          method: "POST", credentials: "same-origin",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            runtimeName: colabRuntimeName,
+            sessionName: colabSessionName,
+            prompt,
+            executionId: crypto.randomUUID(),
+            freePlanConfirmed: true,
+          }),
+        });
+        if (submitted.status === 401) { showLogin("Sua sessão expirou. Entre novamente."); return; }
+        if (!submitted.ok) {
+          const failure = await submitted.json().catch(() => ({}));
+          throw new Error(failure.error || "O ComfyUI no Colab não concluiu a geração.");
+        }
+        if ((submitted.headers.get("content-type") || "").split(";")[0].trim().toLowerCase() !== "image/png") {
+          throw new Error("O Colab não devolveu um PNG válido para o Studio.");
+        }
+        imageBlob = await submitted.blob();
+        modelLabel = "ComfyUI · Google Colab T4 gratuito";
+      } else if (engine === "huggingface") {
         status.textContent = "Enviando prompt ao Hugging Face ZeroGPU gratuito…";
         const submitted = await fetch("/api/huggingface/zero-gpu/generate", {
           method: "POST", credentials: "same-origin",
