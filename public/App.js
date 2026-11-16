@@ -307,9 +307,11 @@ document.addEventListener("DOMContentLoaded", () => {
       if (!response.ok) throw new Error(data.error || "Status Google indisponível.");
       status.textContent = !data.configured
         ? "OAuth Google ainda não configurado no servidor. Requer Client ID, Client Secret, Redirect URI e memória persistente."
-        : data.connected
-          ? "Conta Google conectada. Gmail/Drive em leitura e autorização Colab para runtimes sob demanda."
-          : "OAuth configurado, mas nenhuma conta Google conectada.";
+        : !data.connected
+          ? "OAuth configurado, mas nenhuma conta Google conectada."
+          : data.colabAuthorized
+            ? "Conta Google conectada. Gmail/Drive em leitura e consentimento Colab confirmado para runtimes sob demanda."
+            : "Conta Google conectada, mas falta renovar o consentimento Colab. Toque em “Atualizar permissões Google para Colab” e aceite o novo escopo.";
       if (connect) connect.hidden = Boolean(data.connected);
       if (byId("colab-connect")) {
         byId("colab-connect").hidden = false;
