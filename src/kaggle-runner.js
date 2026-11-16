@@ -3,7 +3,7 @@ const KAGGLE_PUSH_PATH = "/api/v1/kernels/push";
 const MAX_SCRIPT_BYTES = 256_000;
 const MAX_RESPONSE_BYTES = 32_000;
 const SAFE_SLUG = /^[a-z0-9][a-z0-9-]{1,49}\/([a-z0-9][a-z0-9-]{1,49})$/i;
-const SAFE_TITLE = /^[A-Za-z0-9][A-Za-z0-9 _-]{1,49}$/;
+const SAFE_TITLE = /^[A-Za-z0-9][A-Za-z0-9 _-]{4,49}$/;
 
 export function isKaggleRunnerConfigured(env) {
   return typeof env?.KAGGLE_API_TOKEN === "string" &&
@@ -36,9 +36,9 @@ export async function submitKaggleKernel(env, input) {
       new TextEncoder().encode(input.script).byteLength > MAX_SCRIPT_BYTES) {
     return { error: "Os dados do kernel Kaggle são inválidos ou excedem o limite seguro.", status: 400, blocked: true, retryable: false };
   }
-  if (input.accelerator !== undefined &&
-      !["NvidiaTeslaT4", "NvidiaL4", "NvidiaL4X1", "NvidiaTeslaA100"].includes(input.accelerator)) {
-    return { error: "O acelerador solicitado não está na lista permitida.", status: 400, blocked: true, retryable: false };
+  if (input.machineShape !== undefined &&
+      !["NvidiaTeslaT4", "NvidiaL4", "NvidiaL4X1", "NvidiaTeslaA100"].includes(input.machineShape)) {
+    return { error: "O formato de máquina solicitado não está na lista permitida.", status: 400, blocked: true, retryable: false };
   }
 
   const payload = {
@@ -46,10 +46,11 @@ export async function submitKaggleKernel(env, input) {
     newTitle: input.title.trim(),
     text: input.script,
     language: "python",
-    kernelType: "script",
-    isPrivate: true,
-    enableInternet: true,
-    ...(input.accelerator ? { accelerator: input.accelerator } : {}),
+    kernel_type: "script",
+    is_private: true,
+    enable_gpu: true,
+    enable_internet: true,
+    machine_shape: input.machineShape || "NvidiaTeslaT4",
   };
 
   try {
