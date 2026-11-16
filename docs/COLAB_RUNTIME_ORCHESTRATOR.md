@@ -4,7 +4,7 @@
 
 Permitir que o NASH solicite e gerencie runtimes GPU do Google Colab pela API oficial, sem exigir que o proprietário abra e execute manualmente um notebook a cada missão.
 
-A integração é separada do executor ComfyUI: Colab fornece o runtime GPU; o NASH prepara o ComfyUI, o gateway autenticado e o ciclo de vida da tarefa.
+A integração é separada do executor ComfyUI: Colab fornece o runtime GPU; o NASH prepara o ComfyUI dentro do runtime, executa o workflow pelo loopback e transfere o arquivo de saída pelo canal oficial do runtime.
 
 ## API oficial
 
@@ -13,7 +13,7 @@ O serviço é `colaboratory.googleapis.com`. A API oferece:
 - `runtimes.list`: encontra runtimes existentes para reutilização.
 - `runtimes.create`: solicita um runtime com uma especificação elegível.
 - `runtimes.get` e `runtimes.delete`: consulta e encerra runtimes.
-- O runtime é um servidor Jupyter gerenciado; a execução de código pode usar as ferramentas oficiais MCP do Colab ou a API Jupyter documentada.
+- O runtime é um servidor Jupyter gerenciado. O caminho preferido é o servidor MCP oficial do Colab (`https://colaboratory.googleapis.com/mcp`), com `create_session` e `execute_code`; a API Jupyter e `connectionInfo` são usadas apenas para transferência autenticada de arquivos. A execução deve ocorrer dentro do kernel interativo do notebook.
 
 Referência: https://developers.google.com/colab/api/reference/rest
 
@@ -64,4 +64,34 @@ A primeira camada operacional foi adicionada ao branch de desenvolvimento:
 
 **Limitação importante:** o campo `eligible` da API é elegibilidade técnica, não uma garantia contratual de preço. A proteção econômica também depende de o proprietário confirmar que sua conta está no plano gratuito. O NASH não ativa billing, não altera assinatura e não compra créditos. Se a conta ou a disponibilidade não permitir o perfil T4 padrão, a geração deve parar sem tentar aceleradores pagos.
 
-Esta etapa ainda não instala ComfyUI, não obtém nem usa `connectionInfo` e não envia workflows. O próximo passo é a camada de sessão Jupyter/MCP, instalação idempotente do ComfyUI, gateway efêmero e ligação com o NASH Studio. Não marcar gerador como pronto até a prova real PNG/MP4.
+Esta etapa ainda não instala ComfyUI por automação do NASH, não executa workflows enviados pelo Studio e não recupera PNG/MP4 para o NASH. O próximo passo é a camada de sessão Jupyter/MCP, instalação idempotente do ComfyUI e transferência autenticada do arquivo de saída. Não marcar gerador como pronto até a prova real PNG/MP4.
+
+
+## Correção de arquitetura — sem túnel público
+
+A revisão de 16/11/2026 removeu dos notebooks Colab e Kaggle o Cloudflare Quick Tunnel e o gateway HTTP público. O ComfyUI agora escuta somente em `127.0.0.1:8188`; o teste de imagem chama a API local e valida a assinatura binária PNG. Os notebooks não imprimem endpoint/token público.
+
+Motivo: a FAQ oficial do Colab lista como atividades proibidas nos runtimes gerenciados gratuitos o oferecimento de serviços web/servidores de mídia, proxies remotos, controle remoto e contornar a UI do notebook para interagir primariamente por uma web UI. O NASH não deve depender de túnel, proxy ou UI pública para ComfyUI em Colab gratuito. Referência: https://research.google.com/colaboratory/faq.html
+
+## Caminho de automação permitido a investigar
+
+A documentação oficial do Colab agora fornece MCP para gestão de runtimes e execução de código Jupyter:
+- `list_runtime_specs`, `list_runtimes`, `create_runtime`, `get_runtime`.
+- `create_session` e `execute_code` para executar Python no kernel do notebook.
+- `execute_code` retorna texto, não imagens; arquivos devem ser transferidos por HTTP autenticado usando `connectionInfo.url` e o header `X-Colab-Runtime-Proxy-Token`.
+- O `executionId` UUID permite retomar uma chamada que ultrapasse o limite de 600 segundos sem duplicar execução.
+- O token do runtime expira em aproximadamente uma hora e nunca deve ser persistido em Work Ledger, logs, frontend ou respostas.
+
+Fontes oficiais:
+- https://developers.google.com/colab/api/reference/mcp
+- https://developers.google.com/colab/api/reference/mcp/tools_list/execute_code
+- https://developers.google.com/colab/api/reference/mcp/tools_list/get_runtime
+
+O módulo `src/colab-mcp.js` implementa a camada de chamadas MCP e execução retomável; ainda precisa ser integrado ao fluxo de missões com checkpoints e transferência validada de PNG/MP4. O módulo não cria runtime nem executa código por conta própria.
+
+## Kaggle como executor alternativo
+
+O Kaggle oferece notebooks com GPU gratuita quando há disponibilidade, fila e quota semanal variável (a documentação de uso eficiente menciona 30 horas ou mais dependendo da demanda; a documentação de notebooks informa sessões GPU de até 12 horas). Não é GPU infinita. O notebook Kaggle é uma alternativa manual/reprodutível por enquanto; não existe nesta PR um controlador oficial de execução remota Kaggle. Não afirmar que o NASH já automatiza Kaggle.
+Referências:
+- https://www.kaggle.com/docs/efficient-gpu-usage
+- https://www.kaggle.com/docs/notebooks
