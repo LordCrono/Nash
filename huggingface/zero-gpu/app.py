@@ -42,9 +42,9 @@ demo = gr.Interface(
     fn=generate_image,
     inputs=gr.Textbox(label="Prompt", lines=4, placeholder="Descreva a imagem..."),
     outputs=gr.Image(label="Imagem gerada", type="filepath"),
-    title="NASH · ComfyUI ZeroGPU",
+    title="NASH · SD 1.5 LCM ZeroGPU",
     description=(
-        "Executor gratuito sob demanda. A disponibilidade e a cota diária "
+        "Executor Diffusers gratuito sob demanda. Não executa grafos ComfyUI; a disponibilidade e a cota diária "
         "do ZeroGPU dependem da Hugging Face."
     ),
     # Keep this stable: the NASH Worker calls /gradio_api/call/generate_image.
