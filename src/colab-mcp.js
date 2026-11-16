@@ -234,6 +234,8 @@ export function buildComfyImageExecutionCode(prompt) {
   const promptLiteral = JSON.stringify(prompt.trim());
   const code = [
     "import os, sys, time, uuid, json, subprocess, pathlib, requests",
+    "import torch",
+    'if not torch.cuda.is_available(): raise RuntimeError("Colab runtime não disponibilizou CUDA; o NASH não continuará em CPU")',
     'WORK = "/content"',
     'COMFY = os.path.join(WORK, "ComfyUI")',
     'MODEL = os.path.join(COMFY, "models", "checkpoints", "DreamShaper8_LCM.safetensors")',
