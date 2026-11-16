@@ -49,7 +49,7 @@ test("Kaggle runner bootstrap is designed for unattended private runtime registr
   assert.match(script, /ComfyUI\/main\.py/);
   assert.match(script, /sd_xl_base_1\.0\.safetensors/);
   assert.match(script, /cloudflared.*tunnel|tunnel.*cloudflared/s);
-  assert.match(script, /trycloudflare\\\\\.com/);
+  assert.ok(script.includes("trycloudflare\\.com"));
   assert.match(script, /registerUrl/);
   assert.match(script, /heartbeatUrl/);
   assert.doesNotMatch(script, /print\(CONFIG\)/);
