@@ -1,0 +1,29 @@
+name: NASH durable Work Ledger SQLite integration
+
+on:
+  push:
+    branches:
+      - integration/durable-work-ledger-sqlite-current-head-v1
+  pull_request:
+    branches:
+      - fix/durable-background-inference-consent-v1
+
+permissions:
+  contents: read
+
+jobs:
+  durable-work-ledger-sqlite:
+    name: Work Ledger SQLite restart integration
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out NASH
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install local test dependencies
+        run: npm install --no-audit --no-fund
+      - name: Run SQLite-backed restart and reuse test
+        run: npm run test:durable-work-ledger-sqlite
