@@ -165,14 +165,14 @@ export async function getComfyOutput(env, file) {
     if (!response.ok) return { error: "ComfyUI não conseguiu recuperar o arquivo solicitado.", status: 502 };
     const mimeType = (response.headers.get("content-type") || "").split(";")[0].trim().toLowerCase();
     if (!["image/png", "image/jpeg", "image/webp", "image/gif", "video/mp4", "video/webm", "video/quicktime", "audio/mpeg", "audio/wav", "audio/ogg", "audio/mp4"].includes(mimeType)) {
-      return { error: "ComfyUI retornou um formato de imagem não permitido.", status: 502 };
+      return { error: "ComfyUI retornou um formato de mídia não permitido.", status: 502 };
     }
     const declaredLength = Number(response.headers.get("content-length"));
     if (Number.isFinite(declaredLength) && declaredLength > 60000000) {
       return { error: "Mídia acima do limite de 60 MB.", status: 502 };
     }
     const reader = response.body?.getReader();
-    if (!reader) return { error: "ComfyUI não retornou um fluxo de imagem válido.", status: 502 };
+    if (!reader) return { error: "ComfyUI não retornou um fluxo de mídia válido.", status: 502 };
     const chunks = [];
     let total = 0;
     while (true) {
@@ -185,7 +185,7 @@ export async function getComfyOutput(env, file) {
       }
       chunks.push(value);
     }
-    if (!total) return { error: "ComfyUI retornou uma imagem vazia.", status: 502 };
+    if (!total) return { error: "ComfyUI retornou uma mídia vazia.", status: 502 };
     const bytes = new Uint8Array(total);
     let offset = 0;
     for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength; }
