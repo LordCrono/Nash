@@ -14,12 +14,12 @@ class ComfyUINotebookGatewayTests(unittest.TestCase):
         embedded_sources = []
         for name in ("NASH_ComfyUI_Colab.ipynb", "NASH_ComfyUI_Kaggle.ipynb"):
             notebook = json.loads((ROOT / "notebooks" / name).read_text(encoding="utf-8"))
-            code = "\\n".join(
+            code = "\n".join(
                 "".join(cell.get("source", [])) if isinstance(cell.get("source", []), list) else cell.get("source", "")
                 for cell in notebook.get("cells", [])
                 if cell.get("cell_type") == "code"
             )
-            match = re.search(r"gateway_code\\s*=\\s*(\"(?:\\\\.|[^\"\\\\])*\")", code)
+            match = re.search(r'gateway_code\s*=\s*("(?:\\.|[^"\\])*")', code)
             self.assertIsNotNone(match, f"{name} must embed the authenticated gateway source")
             embedded = ast.literal_eval(match.group(1))
             self.assertEqual(embedded, expected_gateway, f"{name} gateway must match the repository source")
