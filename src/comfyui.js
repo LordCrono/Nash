@@ -91,6 +91,73 @@ export async function submitComfyWorkflow(env, workflow) {
   return { promptId: data.prompt_id, number: Number.isSafeInteger(data.number) ? data.number : null, state: "submitted" };
 }
 
+export async function uploadComfyImage(env, file) {
+  if (!configured(env)) return { error: "ComfyUI não está configurado com endpoint HTTPS e token válidos.", status: 503 };
+  if (!file || typeof file.arrayBuffer !== "function" || !Number.isSafeInteger(file.size) ||
+      file.size <= 0 || file.size > 20_000_000 ||
+      !["image/png", "image/jpeg", "image/webp"].includes(String(file.type || "").toLowerCase())) {
+    return { error: "Envie uma imagem PNG, JPEG ou WebP de até 20 MB.", status: 400 };
+  }
+  const originalName = typeof file.name === "string" ? file.name : "reference-image";
+  const filename = originalName.normalize("NFKC").replace(/[^A-Za-z0-9._-]/g, "_").slice(0, 120) || "reference-image";
+  const form = new FormData();
+  form.append("image", file, filename);
+  try {
+    const base = normalizeComfyBase(env.COMFYUI_BASE_URL);
+    const response = await fetch(apiUrl(base, "upload/image"), {
+      method: "POST",
+      redirect: "manual",
+      headers: { authorization: "Bearer " + env.COMFYUI_API_TOKEN },
+      body: form,
+      signal: AbortSignal.timeout(60000),
+    });
+    if (response.status >= 300 && response.status < 400) {
+      return { error: "Redirecionamento ComfyUI bloqueado.", status: 502 };
+    }
+    if (!response.ok) return { error: "ComfyUI recusou o upload da imagem de referência.", status: response.status };
+    let data;
+    try { data = await response.json(); } catch {
+      return { error: "ComfyUI retornou uma resposta de upload inválida.", status: 502 };
+    }
+    if (typeof data?.name !== "string" || !/^[A-Za-z0-9._-]{1,240}$/.test(data.name)) {
+      return { error: "ComfyUI não confirmou o nome do arquivo enviado.", status: 502 };
+    }
+    return {
+      name: data.name,
+      subfolder: typeof data.subfolder === "string" ? data.subfolder.slice(0, 240) : "",
+      type: data.type === "temp" ? "temp" : "input",
+    };
+  } catch (error) {
+    const timedOut = error?.name === "TimeoutError" || error?.name === "AbortError";
+    return { error: "Não foi possível enviar a imagem ao ComfyUI.", status: timedOut ? 504 : 502 };
+  }
+}
+
+export function buildComfyImg2ImgWorkflow(prompt, checkpoint, imageName, profile = "sd15-lcm", denoise = 0.55) {
+  if (typeof prompt !== "string" || !prompt.trim() || prompt.length > 2048 ||
+      typeof checkpoint !== "string" || !checkpoint.trim() || checkpoint.length > 200 ||
+      typeof imageName !== "string" || !/^[A-Za-z0-9._-]{1,240}$/.test(imageName) ||
+      !["standard", "sd15-lcm"].includes(profile) ||
+      !Number.isFinite(denoise) || denoise < 0.1 || denoise > 0.9) return null;
+  const settings = profile === "sd15-lcm"
+    ? { steps: 4, cfg: 1.5, sampler: "lcm", scheduler: "normal" }
+    : { steps: 20, cfg: 7, sampler: "euler", scheduler: "normal" };
+  return {
+    "1": { class_type: "CheckpointLoaderSimple", inputs: { ckpt_name: checkpoint.trim() } },
+    "2": { class_type: "CLIPTextEncode", inputs: { text: prompt.trim(), clip: ["1", 1] } },
+    "3": { class_type: "CLIPTextEncode", inputs: { text: "low quality, blurry, malformed, watermark", clip: ["1", 1] } },
+    "4": { class_type: "LoadImage", inputs: { image: imageName } },
+    "5": { class_type: "VAEEncode", inputs: { pixels: ["4", 0], vae: ["1", 2] } },
+    "6": { class_type: "KSampler", inputs: {
+      seed: Date.now() % 4294967295, steps: settings.steps, cfg: settings.cfg,
+      sampler_name: settings.sampler, scheduler: settings.scheduler, denoise,
+      model: ["1", 0], positive: ["2", 0], negative: ["3", 0], latent_image: ["5", 0]
+    } },
+    "7": { class_type: "VAEDecode", inputs: { samples: ["6", 0], vae: ["1", 2] } },
+    "8": { class_type: "SaveImage", inputs: { filename_prefix: "NASH_REFERENCE", images: ["7", 0] } }
+  };
+}
+
 export async function getComfyHiggsfieldStatus(env) {
   if (!configured(env)) return { installed: false, seedance20: false, seedance25: false, genjutsu: false };
   const [textResult, editResult] = await Promise.all([
