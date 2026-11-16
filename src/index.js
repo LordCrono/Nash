@@ -705,7 +705,10 @@ function legacyConfigured(env) {
   return typeof env.NASH_SESSION_SECRET === "string" && env.NASH_SESSION_SECRET.length >= 32;
 }
 function configured(env) {
-  return legacyConfigured(env) || isNeonAuthConfigured(env);
+  // A legacy session secret is not sufficient: every protected route also requires
+  // the callable per-IP limiter used by login and mutating operations.
+  return typeof env?.LOGIN_RATE_LIMITER?.limit === "function" &&
+    (legacyConfigured(env) || isNeonAuthConfigured(env));
 }
 async function hashRecoveryCode(code, secret) {
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(code + ":" + secret));
