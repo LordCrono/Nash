@@ -81,7 +81,7 @@ If Kaggle later provides NASH with a registered OAuth public-client ID, prefer O
 
 ## Implementation sequence
 
-- [ ] Add server-side Kaggle API client with strict host allowlist, timeout, bounded response size, redacted errors, and unit tests.
+- [x] Add initial server-side Kaggle API submission client with fixed HTTPS host/path, bearer token, timeout, bounded response size, private-kernel metadata, redacted errors, and unit tests (automated execution still pending).
 - [ ] Add owner-only credential onboarding and health status that reveals only configured/not-configured.
 - [ ] Create a private, idempotently named Kaggle runner kernel using the API; validate metadata and response before recording it.
 - [ ] Add callback registration with one-time nonce, HMAC/session binding, expiry, and durable storage.
