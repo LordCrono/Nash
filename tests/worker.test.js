@@ -3428,3 +3428,79 @@ test("durable task runner never invokes Workers AI without explicit per-task con
   assert.match(data.jobs[0].error, /PAID_INFERENCE_CONSENT/i);
   assert.equal(aiCalls, 0);
 });
+
+test("ComfyUI reference upload requires a session and forwards multipart image data", async () => {
+  const original = globalThis.fetch;
+  let uploaded = false;
+  globalThis.fetch = async (url, options) => {
+    assert.equal(String(url), "https://comfy.example.com/upload/image");
+    assert.equal(options.headers.authorization, "Bearer " + "c".repeat(24));
+    assert.match(options.body.get("image").name, /^reference\.png$/);
+    uploaded = true;
+    return new Response(JSON.stringify({ name: "reference.png", subfolder: "", type: "input" }), {
+      headers: { "content-type": "application/json" }
+    });
+  };
+  const comfyEnv = {
+    ...env,
+    COMFYUI_BASE_URL: "https://comfy.example.com",
+    COMFYUI_API_TOKEN: "c".repeat(24),
+    LOGIN_RATE_LIMITER: { async limit() { return { success: true }; } }
+  };
+  try {
+    const form = new FormData();
+    form.append("image", new Blob([new Uint8Array([137, 80, 78, 71])], { type: "image/png" }), "reference.png");
+    const response = await worker.fetch(req("/api/comfyui/upload", {
+      method: "POST",
+      headers: { origin: "https://nash.example", cookie: await login() },
+      body: form
+    }), comfyEnv);
+    assert.equal(response.status, 201);
+    assert.deepEqual(await response.json(), { name: "reference.png", subfolder: "", type: "input" });
+    assert.equal(uploaded, true);
+  } finally {
+    globalThis.fetch = original;
+  }
+});
+
+test("ComfyUI reference generation builds a LoadImage workflow after explicit approval", async () => {
+  const original = globalThis.fetch;
+  let submittedWorkflow;
+  globalThis.fetch = async (url, options) => {
+    assert.equal(String(url), "https://comfy.example.com/prompt");
+    submittedWorkflow = JSON.parse(options.body).prompt;
+    return new Response(JSON.stringify({ prompt_id: "0123456789abcdef0123456789abcdef", number: 1 }), {
+      headers: { "content-type": "application/json" }
+    });
+  };
+  const comfyEnv = {
+    ...env,
+    COMFYUI_BASE_URL: "https://comfy.example.com",
+    COMFYUI_API_TOKEN: "c".repeat(24),
+    COMFYUI_CHECKPOINT: "DreamShaper8_LCM.safetensors",
+    COMFYUI_PROFILE: "sd15-lcm",
+    LOGIN_RATE_LIMITER: { async limit() { return { success: true }; } }
+  };
+  try {
+    const response = await worker.fetch(req("/api/comfyui/jobs", {
+      method: "POST",
+      headers: {
+        origin: "https://nash.example",
+        cookie: await login(),
+        "content-type": "application/json"
+      },
+      body: JSON.stringify({
+        approveExecution: true,
+        prompt: "preserve the person, change the jacket to red",
+        referenceImage: { name: "reference.png", subfolder: "", type: "input" },
+        denoise: 0.55
+      })
+    }), comfyEnv);
+    assert.equal(response.status, 202);
+    assert.equal(submittedWorkflow["4"].class_type, "LoadImage");
+    assert.equal(submittedWorkflow["4"].inputs.image, "reference.png");
+    assert.equal(submittedWorkflow["6"].inputs.denoise, 0.55);
+  } finally {
+    globalThis.fetch = original;
+  }
+});
