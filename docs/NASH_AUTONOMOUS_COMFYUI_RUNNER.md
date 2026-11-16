@@ -84,15 +84,15 @@ If Kaggle later provides NASH with a registered OAuth public-client ID, prefer O
 ## Implementation sequence
 
 - [x] Add initial server-side Kaggle API submission client with fixed HTTPS host/path, bearer token, timeout, bounded response size, private-kernel metadata, redacted errors, and unit tests (automated execution still pending).
-- [ ] Add owner-only credential onboarding and health status that reveals only configured/not-configured.
-- [ ] Create a private, idempotently named Kaggle runner kernel using the API; validate metadata and response before recording it.
-- [ ] Add callback registration with one-time nonce, HMAC/session binding, expiry, and durable storage.
-- [ ] Add runner lifecycle state machine: absent → starting → ready → busy → idle → expired/failed.
-- [ ] Route ComfyUI image/video missions through the active runner without exposing tunnel details to the client.
-- [ ] Add alarm/heartbeat recovery and bounded retries; never retry credential, quota, or configuration failures indefinitely.
+- [x] Add owner-only credential onboarding and health status that reveals only configured/not-configured; token is encrypted in the private Durable Object and excluded from backups.
+- [x] Implement private Kaggle runner kernel submission through the API and persist returned kernel ID/version; a real account submission is still unverified.
+- [x] Add callback registration with a one-time nonce, expiry checks, replay protection, and durable storage; heartbeat uses the gateway token.
+- [ ] Complete runner lifecycle state machine and recovery. Current code covers starting, ready, stale, and expiry; busy/idle and failure polling remain.
+- [x] Route Studio image generation and imported video workflows through the active runner without exposing tunnel details to the client; durable mission queue integration remains separate.
+- [ ] Add alarm-driven heartbeat recovery and bounded restart retries; heartbeat reporting is implemented, automatic recovery is not.
 - [ ] Test the complete path: NASH prompt → Kaggle API submission → GPU runtime → registered tunnel → ComfyUI output → NASH artifact → Studio display.
 - [ ] Prove one real PNG before enabling the Wan 2.1 MP4 path.
-- [ ] Document the unavoidable one-time authorization step in Portuguese.
+- [x] Document and expose the one-time authorization step in Portuguese through the NASH Kaggle connection panel.
 
 ## Acceptance criteria
 
@@ -107,7 +107,7 @@ The feature is not complete when a kernel is merely submitted or a health endpoi
 
 ## Integration status
 
-The initial Worker integration exposes only a boolean `kaggleRunnerConfigured` health/capability signal. It does not submit a kernel yet. The client payload now follows the REST JSON lower-camel field contract and selects GPU through `machineShape`; mocked tests cover this serialization. The response parser validates numeric `versionNumber` / `kernelId` identifiers as defined by the API schema. Response and authorization behavior still require validation against a real authorized Kaggle account before enabling dispatch. Kaggle's documented CLI constructs a `ApiSaveKernelRequest` from kernel metadata and maps accelerator selection to `machine_shape`; a real remote submission remains an acceptance test, not a mocked unit-test claim.
+The Worker now supports owner-only Kaggle token onboarding, AES-GCM credential storage in the private Durable Object, private kernel submission, one-time session registration, heartbeat updates, and dynamic ComfyUI routing from Studio. The client payload follows Kaggle's lower-camel REST JSON contract and validates numeric versionNumber / kernelId identifiers. These are implementation and mocked-test claims only: no real authorized Kaggle submission or GPU runtime has been verified yet. GitHub Actions attempts on the current branch have failed before the first job step (empty steps and runner ID 0), so CI results are not available.
 
 ## Current known gap
 
