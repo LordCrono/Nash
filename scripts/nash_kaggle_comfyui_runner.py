@@ -130,7 +130,6 @@ def main():
     loop = asyncio.new_event_loop()
     asyncio.set_event_loop(loop)
     loop.run_until_complete(gateway.setup())
-    loop.run_until_complete(gateway.site if False else asyncio.sleep(0))
     site = web.TCPSite(gateway, "127.0.0.1", GATEWAY_PORT)
     loop.run_until_complete(site.start())
 
@@ -158,6 +157,10 @@ def main():
         time.sleep(2)
     if not endpoint:
         raise RuntimeError("Cloudflare Quick Tunnel did not become ready")
+    tunnel_health = requests.get(endpoint + "/nash-gateway/health",
+                                 headers={"Authorization": "Bearer " + CONFIG["gatewayToken"]}, timeout=15)
+    if not tunnel_health.ok:
+        raise RuntimeError("Cloudflare Quick Tunnel gateway health check failed")
 
     expires_at = int(time.time() * 1000) + MAX_RUNTIME_SECONDS * 1000
     registration = {
