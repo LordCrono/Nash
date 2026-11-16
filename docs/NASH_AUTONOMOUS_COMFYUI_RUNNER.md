@@ -19,6 +19,8 @@ Kaggle's documented CLI supports pushing a notebook/kernel to execute it and que
 
 References:
 - https://www.kaggle.com/docs/api
+- https://github.com/Kaggle/kaggle-cli/blob/main/docs/kernels_metadata.md
+- https://github.com/Kaggle/kaggle-cli/blob/main/docs/kernels.md
 - https://github.com/Kaggle/kaggle-cli/blob/main/docs/kernels.md
 - https://github.com/Kaggle/kaggle-cli/issues/1140
 
@@ -102,6 +104,10 @@ The feature is not complete when a kernel is merely submitted or a health endpoi
 - a real MP4 recovered and playable in NASH Studio for the video milestone;
 - no paid usage or billing changes;
 - automated tests for auth failures, quota/rate limits, expired tunnels, duplicate missions, retries, and malformed outputs.
+
+## Integration status
+
+The initial Worker integration exposes only a boolean `kaggleRunnerConfigured` health/capability signal. It does not submit a kernel yet. The current API client is still an initial transport implementation: the direct HTTP push payload/response must be verified against a real authorized Kaggle account before enabling dispatch. Kaggle's documented CLI constructs a `ApiSaveKernelRequest` from kernel metadata and maps accelerator selection to `machine_shape`; a real remote submission remains an acceptance test, not a mocked unit-test claim.
 
 ## Current known gap
 
