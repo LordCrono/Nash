@@ -1,5 +1,5 @@
 ---
-title: NASH ComfyUI ZeroGPU
+title: NASH SD 1.5 LCM · ZeroGPU
 emoji: 🎨
 colorFrom: purple
 colorTo: blue
@@ -9,49 +9,47 @@ app_file: app.py
 pinned: false
 ---
 
-# NASH · ComfyUI ZeroGPU
+# NASH · SD 1.5 LCM ZeroGPU
 
-Space Gradio para executar um workflow ComfyUI exportado para Python em hardware ZeroGPU.
+Executor alternativo de geração de imagens para o NASH. Este Space usa **Diffusers diretamente**, com o modelo público `Lykon/dreamshaper-8-lcm`; ele **não executa um grafo ComfyUI nem custom nodes**. O caminho ComfyUI real continua sendo o servidor temporário no Colab/Kaggle.
 
-## Preparação obrigatória
+## Implantação gratuita
 
-1. Exporte um workflow de texto-para-imagem do ComfyUI usando ComfyUI-to-Python-Extension.
-2. Adapte o código exportado para `nash_workflow.py`, expondo:
-   `generate(prompt: str) -> PIL.Image.Image | str | pathlib.Path`.
-3. Garanta que o modelo e os custom nodes estejam disponíveis no ambiente e que os caminhos de modelos estejam corretos.
-4. Publique este diretório em um Hugging Face Space configurado com hardware **ZeroGPU**.
+1. Crie um Hugging Face Space com SDK **Gradio**.
+2. Selecione hardware **ZeroGPU gratuito**, caso esteja disponível para a conta.
+3. Envie para a raiz do Space os arquivos `app.py`, `nash_workflow.py` e `requirements.txt` deste diretório.
+4. Aguarde o build e teste o app pela interface do Space.
+5. Confirme o endpoint `/gradio_api/call/generate_image` em `/gradio_api/openapi.json`.
+6. Configure no Worker Preview `HF_ZERO_GPU_SPACE_URL` com a URL pública `.hf.space`.
 
-O Space falha de forma explícita enquanto `nash_workflow.py` não existir; não retorna imagem simulada. O ZeroGPU foi projetado para Spaces baseados em PyTorch e atualmente exige SDK Gradio; executar o runtime/export de ComfyUI nesse ambiente ainda precisa de validação de compatibilidade, não é garantido apenas por selecionar ZeroGPU.
+O Space público não exige `HF_ZERO_GPU_TOKEN`. Se for privado/protegido, configure o token como Secret no Worker. Nunca coloque tokens no repositório, no notebook ou em mensagens.
 
-## Regras de custo
+## Perfil de geração
 
-- Selecione somente ZeroGPU gratuito e confirme a elegibilidade/cota da conta.
+- Modelo: [Lykon/dreamshaper-8-lcm](https://huggingface.co/Lykon/dreamshaper-8-lcm)
+- Pipeline: Diffusers + LCMScheduler
+- Resolução: 512×512
+- Inferência: 4 passos, guidance 1.5
+- Carregamento do modelo: durante a inicialização do Space; inferência dentro de `@spaces.GPU`
+- Saída: imagem PNG gerenciada pelo Gradio
+
+A documentação do ZeroGPU recomenda carregar o modelo no escopo do módulo e mover para CUDA durante a inicialização; a alocação real é feita quando a função decorada é chamada. O tempo e a fila dependem do hardware compartilhado e da cota disponível.
+
+## Regras de custo e limites
+
+- Use somente ZeroGPU gratuito e confirme a elegibilidade/cota da conta.
 - Não habilite hardware dedicado, PRO, créditos ou billing.
 - Não há fallback para provedores pagos.
-- A documentação atual informa 5 minutos diários de GPU para conta gratuita, 2 minutos para uso sem autenticação e 40 minutos para PRO; a cota reseta 24 horas após o primeiro uso. Fila e prioridade dependem da cota restante.
-- Para hospedar ZeroGPU próprio em conta pessoal gratuita, a conta precisa estar em situação regular, com e-mail verificado e mais de 30 dias de existência; o limite é de 2 Spaces.
-- A disponibilidade e os limites podem mudar; não trate esses minutos como garantia de capacidade contínua.
+- A disponibilidade, a fila e os limites diários podem mudar; não trate a cota como capacidade contínua.
+- Se a opção ZeroGPU gratuito não aparecer, pare: não selecione GPU dedicada, CPU pago, PRO, créditos ou billing como substituto.
+- ZeroGPU é um executor por chamada, não um servidor ComfyUI persistente nem uma hospedagem 24/7.
 
-## Exportar e adaptar o workflow real
+## Validação obrigatória
 
-O Space não executa um arquivo JSON de workflow diretamente. Ele precisa do script Python gerado pelo projeto [ComfyUI-to-Python-Extension](https://github.com/pydn/ComfyUI-to-Python-Extension), além do runtime ComfyUI, das dependências dos custom nodes e dos modelos usados pelo grafo.
+1. O Space conclui o build sem erro.
+2. A interface Gradio gera e mostra uma imagem real.
+3. `/gradio_api/openapi.json` confirma o endpoint `generate_image`.
+4. O Worker NASH consegue enviar um prompt e consultar o evento.
+5. O NASH Studio recupera e exibe a imagem final.
 
-1. Abra no ComfyUI um workflow de **texto para imagem** que já funcione. Não comece com vídeo, ControlNet ou múltiplos modelos: a cota ZeroGPU é curta.
-2. Instale o custom node ComfyUI-to-Python-Extension, reinicie o ComfyUI e use **File → Save As Script** (ou exporte em API format e use o CLI do projeto).
-3. O script exportado é um executor single-shot, não uma função web pronta. Adapte os parâmetros do nó de texto para receber o prompt recebido pelo Gradio e faça a função `generate(prompt)` devolver o arquivo/imagem final.
-4. Coloque o código adaptado como `nash_workflow.py`. Copie também as dependências dos custom nodes para o único `requirements.txt` do Space e mapeie cada checkpoint/VAE/encoder para um arquivo acessível no Space. Não envie pesos grandes pelo Git.
-5. Teste o script isoladamente no mesmo runtime Python antes de publicar. Só então valide a API Gradio em `/gradio_api/openapi.json`.
-
-### Publicação gratuita
-
-- Crie um Space com SDK **Gradio** e hardware **ZeroGPU gratuito**, se a conta tiver essa opção/grant disponível.
-- Se a opção ZeroGPU não aparecer, pare: não selecione GPU dedicada, CPU pago, PRO, créditos ou billing como substituto.
-- Envie os arquivos do diretório `huggingface/zero-gpu/` para a raiz do Space, junto com `nash_workflow.py`, runtime ComfyUI necessário, custom nodes e dependências.
-- Configure o hardware ZeroGPU e aguarde o build. O `app.py` fixa explicitamente `api_name="generate_image"` para manter o contrato com o Worker (`/gradio_api/call/generate_image`). Depois confira esse endpoint em `/gradio_api/openapi.json`.
-- Defina no Worker NASH `HF_ZERO_GPU_SPACE_URL` com a URL pública `.hf.space`. O token `HF_ZERO_GPU_TOKEN` só é necessário se o Space for privado/protegido.
-
-**Limitação importante:** o fluxo de exportação exige um workflow ComfyUI que já funcione e uma adaptação Python específica para seus nós/modelos. O repositório ainda não contém esse export validado; não inventamos um checkpoint nem declaramos geração pronta sem testar uma imagem real.
-
-## API
-
-Após publicar, consulte `/gradio_api/openapi.json` no Space para confirmar o endpoint e o contrato efetivamente publicado. O Worker NASH deverá consumir o contrato Gradio documentado pelo Space; não usar as rotas nativas `/prompt`, `/history` ou `/view` do servidor ComfyUI.
+A existência do código ou o estado `configured` não comprova geração. A integração só pode ser marcada como funcional após a validação ponta a ponta com uma imagem real.
