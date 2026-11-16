@@ -312,6 +312,7 @@ async function startKaggleComfyRunner(env, origin) {
     if (submitted.outcomeUnknown !== true) await comfyRunnerRegistry(env, { action: "cancel", sessionId });
     return submitted;
   }
+  await comfyRunnerRegistry(env, { action: "attach", sessionId, kernelId: submitted.kernelId, version: submitted.version });
   return {
     submitted: true,
     state: "starting",
