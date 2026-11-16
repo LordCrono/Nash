@@ -1102,6 +1102,51 @@ export default {
       });
     }
 
+    if (url.pathname === "/api/kaggle/runner/start") {
+      if (request.method !== "POST") return json({ error: "Método não permitido." }, 405);
+      if (!configured(env)) return json({ error: "Autenticação ainda não está configurada neste ambiente." }, 503);
+      if (!(await validSession(request, env.NASH_SESSION_SECRET))) return json({ error: "Sessão expirada. Entre novamente." }, 401);
+      if (!sameOrigin(request, url)) return json({ error: "Origem não autorizada." }, 403);
+      if (!env.LOGIN_RATE_LIMITER) return json({ error: "O controle de frequência não está configurado." }, 503);
+      const clientIp = request.headers.get("CF-Connecting-IP") || "unknown";
+      const limit = await env.LOGIN_RATE_LIMITER.limit({ key: "nash-kaggle-runner:" + clientIp });
+      if (!limit.success) return json({ error: "Muitas solicitações ao executor Kaggle. Aguarde um minuto." }, 429);
+      const parsed = await readJson(request, 2000);
+      if (parsed.response) return parsed.response;
+      if (parsed.value?.approveExecution !== true) return json({ error: "Confirme explicitamente a inicialização gratuita do executor Kaggle." }, 403);
+      const result = await startKaggleComfyRunner(env, url.origin);
+      return result.error ? json(result, result.status || 502) : json(result, result.submitted ? 202 : 200);
+    }
+
+    if (url.pathname === "/api/kaggle/runner/register") {
+      if (request.method !== "POST") return json({ error: "Método não permitido." }, 405);
+      const parsed = await readJson(request, 10000);
+      if (parsed.response) return parsed.response;
+      const result = await comfyRunnerRegistry(env, { action: "register", ...(parsed.value || {}) });
+      return result.error ? json({ error: result.error }, result.status || 401) : json({ registered: true });
+    }
+
+    if (url.pathname === "/api/kaggle/runner/heartbeat") {
+      if (request.method !== "POST") return json({ error: "Método não permitido." }, 405);
+      const parsed = await readJson(request, 3000);
+      if (parsed.response) return parsed.response;
+      const result = await comfyRunnerRegistry(env, { action: "heartbeat", ...(parsed.value || {}) });
+      return result.error ? json({ error: result.error }, result.status || 401) : json({ heartbeat: true });
+    }
+
+    if (url.pathname === "/api/kaggle/runner/status") {
+      if (request.method !== "GET") return json({ error: "Método não permitido." }, 405);
+      if (!configured(env)) return json({ error: "Autenticação ainda não está configurada neste ambiente." }, 503);
+      if (!(await validSession(request, env.NASH_SESSION_SECRET))) return json({ error: "Sessão expirada. Entre novamente." }, 401);
+      const result = await comfyRunnerRegistry(env);
+      if (result.error) return json({ error: result.error }, result.status || 502);
+      return json({
+        runner: publicComfyRunnerSession(result.session),
+        starting: Boolean(result.pending && result.pending.expiresAt > Date.now()),
+        pendingExpiresAt: result.pending?.expiresAt || null,
+      });
+    }
+
     if (url.pathname === "/api/comfyui/generate") {
       if (request.method !== "POST") return json({ error: "Método não permitido." }, 405);
       if (!configured(env)) return json({ error: "Autenticação ainda não está configurada neste ambiente." }, 503);
