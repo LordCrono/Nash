@@ -1,3 +1,4 @@
+import ast
 import json
 import re
 import unittest
@@ -8,28 +9,24 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class ComfyUINotebookGatewayTests(unittest.TestCase):
-    def test_colab_and_kaggle_use_the_same_versioned_gateway_source(self):
-        refs = []
+    def test_colab_and_kaggle_embed_the_same_authenticated_gateway_source(self):
+        expected_gateway = (ROOT / "scripts" / "comfyui_auth_gateway.py").read_text(encoding="utf-8")
+        embedded_sources = []
         for name in ("NASH_ComfyUI_Colab.ipynb", "NASH_ComfyUI_Kaggle.ipynb"):
             notebook = json.loads((ROOT / "notebooks" / name).read_text(encoding="utf-8"))
-            code = "\n".join(
-                "\n".join(cell.get("source", []))
+            code = "\\n".join(
+                "".join(cell.get("source", [])) if isinstance(cell.get("source", []), list) else cell.get("source", "")
                 for cell in notebook.get("cells", [])
                 if cell.get("cell_type") == "code"
             )
-            match = re.search(
-                r"https://raw\.githubusercontent\.com/LordCrono/Nash/([0-9a-f]{40})/scripts/comfyui_auth_gateway\.py",
-                code,
-            )
-            self.assertIsNotNone(match, f"{name} must fetch the shared gateway from a pinned commit")
-            self.assertIn("gateway_source.raise_for_status()", code)
-            self.assertIn("Path(os.path.join(WORK, \"nash-comfyui-auth-gateway.py\"))", code) if name == "NASH_ComfyUI_Kaggle.ipynb" else self.assertIn('Path("/content/nash-comfyui-auth-gateway.py").write_bytes(gateway_source.content)', code)
-            refs.append(match.group(1))
-            if name == "NASH_ComfyUI_Kaggle.ipynb":
-                self.assertNotIn("/content/", code, "Kaggle notebook must not use the Colab filesystem")
-                self.assertIn('Path(os.path.join(WORK, "nash-comfyui-auth-gateway.py"))', code)
-                self.assertIn('os.path.join(WORK, "nash-comfyui-auth-gateway.py")', code)
-        self.assertEqual(refs[0], refs[1], "Colab and Kaggle must use the same gateway revision")
+            match = re.search(r"gateway_code\\s*=\\s*(\"(?:\\\\.|[^\"\\\\])*\")", code)
+            self.assertIsNotNone(match, f"{name} must embed the authenticated gateway source")
+            embedded = ast.literal_eval(match.group(1))
+            self.assertEqual(embedded, expected_gateway, f"{name} gateway must match the repository source")
+            self.assertIn('Path(os.path.join(WORK, "nash-comfyui-auth-gateway.py"))', code)
+            self.assertNotIn("raw.githubusercontent.com", code, f"{name} must not require public access to the private repository")
+            embedded_sources.append(embedded)
+        self.assertEqual(embedded_sources[0], embedded_sources[1])
 
 
 if __name__ == "__main__":
