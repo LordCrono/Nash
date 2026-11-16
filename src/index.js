@@ -320,7 +320,10 @@ async function startKaggleComfyRunner(env, origin) {
     machineShape,
   });
   if (submitted.error) {
-    if (submitted.outcomeUnknown !== true) await comfyRunnerRegistry(env, { action: "cancel", sessionId });
+    if (submitted.outcomeUnknown === true) {
+      return { submitted: false, state: "starting", sessionId, kernelSlug, outcomeUnknown: true };
+    }
+    await comfyRunnerRegistry(env, { action: "cancel", sessionId });
     return submitted;
   }
   await comfyRunnerRegistry(env, { action: "attach", sessionId, kernelId: submitted.kernelId, version: submitted.version });
