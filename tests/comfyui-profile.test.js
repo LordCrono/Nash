@@ -146,7 +146,15 @@ test("builds an img2img workflow that loads the uploaded reference image", () =>
 
 test("rejects unsafe reference image names and invalid img2img settings", () => {
   assert.equal(buildComfyImg2ImgWorkflow("prompt", "model.safetensors", "../secret.png"), null);
+  assert.equal(buildComfyImg2ImgWorkflow("prompt", "model.safetensors", "refs/../secret.png"), null);
   assert.equal(buildComfyImg2ImgWorkflow("prompt", "model.safetensors", "ref.png", "sd15-lcm", 1), null);
+});
+
+test("preserves a validated ComfyUI input subfolder in the LoadImage node", () => {
+  const workflow = buildComfyImg2ImgWorkflow(
+    "edit reference", "DreamShaper8_LCM.safetensors", "references/2026/reference.png"
+  );
+  assert.equal(workflow["4"].inputs.image, "references/2026/reference.png");
 });
 
 test("uploads a bounded reference image through the authenticated ComfyUI API", async () => {
