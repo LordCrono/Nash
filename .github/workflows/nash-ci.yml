@@ -5,6 +5,7 @@ on:
     branches:
       - feat/nash-comfyui-zerogpu-v2
       - feat/nash-comfyui-kaggle-session-registry-v1
+      - feat/nash-comfyui-autopilot-foundation-v1
       - feat/nash-unified-password-video-studio
       - feat/nash-video-studio-colab-voice-v1
       - fix/mission-checkpoint-evidence-guards
@@ -24,6 +25,7 @@ on:
       - feat/nash-comfyui-higgsfield-bridge-v1
       - feat/nash-comfyui-higgsfield-final-v1
       - integration/nash-iphone-test-v1
+      - feat/nash-autonomous-comfyui-runner-design-v1
       - feat/nash-33-capabilities-runtime-v2
       - feat/nash-interface-polish-v1
       - feat/nash-partial-capabilities-repair
@@ -74,7 +76,7 @@ jobs:
         with:
           python-version: "3.11"
       - name: Validate ComfyUI gateway syntax
-        run: python -m py_compile scripts/nash_comfyui_gateway.py scripts/comfyui_auth_gateway.py huggingface/zero-gpu/app.py huggingface/zero-gpu/nash_workflow.py
+        run: python -m py_compile scripts/nash_comfyui_gateway.py scripts/comfyui_auth_gateway.py scripts/nash_kaggle_comfyui_runner.py huggingface/zero-gpu/app.py huggingface/zero-gpu/nash_workflow.py
       - name: Test ComfyUI gateway redirect isolation
         run: python -m unittest discover -s tests -p "test_comfyui_*.py"
 
