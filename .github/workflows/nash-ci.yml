@@ -73,7 +73,7 @@ jobs:
         with:
           python-version: "3.11"
       - name: Validate ComfyUI gateway syntax
-        run: python -m py_compile scripts/nash_comfyui_gateway.py scripts/comfyui_auth_gateway.py huggingface/zero-gpu/app.py
+        run: python -m py_compile scripts/nash_comfyui_gateway.py scripts/comfyui_auth_gateway.py huggingface/zero-gpu/app.py huggingface/zero-gpu/nash_workflow.py
       - name: Test ComfyUI gateway redirect isolation
         run: python -m unittest discover -s tests -p "test_comfyui_*.py"
 
