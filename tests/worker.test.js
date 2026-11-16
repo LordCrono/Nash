@@ -71,7 +71,7 @@ async function login(loginEnv = env) {
 test("health reports status and missing configuration", async () => {
   const r = await worker.fetch(req("/api/health"), {});
   assert.equal(r.status, 200);
-  assert.deepEqual(await r.json(), { status: "online", aiConfigured: false, authConfigured: false, memoryConfigured: false, recoveryConfigured: false, comfyuiConfigured: false, comfyuiCheckpointConfigured: false });
+  assert.deepEqual(await r.json(), { status: "online", aiConfigured: false, authConfigured: false, memoryConfigured: false, recoveryConfigured: false, comfyuiConfigured: false, comfyuiCheckpointConfigured: false, kaggleRunnerConfigured: false, huggingfaceZeroGpuConfigured: false });
 });
 test("login refuses missing server secrets", async () => {
   const r = await worker.fetch(req("/api/login", { method: "POST", headers: { origin: "https://nash.example", "content-type": "application/json" }, body: JSON.stringify({ password }) }), {});
@@ -1408,6 +1408,7 @@ test("capabilities endpoint is authenticated and reports integration readiness w
     ANTHROPIC_API_KEY: "test-claude-secret-value",
     DEEPSEEK_API_KEY: "test-deepseek-secret-value",
     GITHUB_EVOLUTION_TOKEN: "test-github-evolution-secret-value",
+    KAGGLE_API_TOKEN: "KGAT_test_kaggle_token_long_enough_for_configuration",
     NASH_MEMORY: memoryBinding(),
   };
   const cookie = await login(capabilityEnv);
@@ -1418,8 +1419,8 @@ test("capabilities endpoint is authenticated and reports integration readiness w
     cloudflare: true, groq: false, openrouter: false, openai: true, gemini: true, claude: true, deepseek: true, swarm: true,
   });
   assert.deepEqual(body.integrations, {
-    githubEvolution: true, googleSearch: true, googleOAuth: false, colabRuntime: false,
-    comfyui: false, comfyuiEndpointConfigured: false, comfyuiPublicUrl: null,
+    githubEvolution: true, googleSearch: true, googleOAuth: false, colabRuntime: false, kaggleRunner: true,
+    huggingfaceZeroGpuConfigured: false, comfyui: false, comfyuiEndpointConfigured: false, comfyuiPublicUrl: null,
     comfyuiCheckpointConfigured: false, comfyuiHiggsfield: false, comfyuiSeedance20: false, comfyuiSeedance25: false,
     comfyuiGenjutsu: false, comfyuiVideoWorkflow: false, comfyuiSecondaryConfigured: false, comfyuiSecondaryHealthy: false, imageGeneration: true, videoGeneration: false, r2Storage: false,
   });
