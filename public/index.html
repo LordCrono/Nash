@@ -142,6 +142,23 @@
         <details id="advanced-tools" class="advanced-tools">
           <summary>Mais opções e ferramentas</summary>
           <p class="advanced-intro">Estas opções são para quem deseja ajustar ou administrar o NASH. A conversa normal não precisa delas.</p>
+          <section class="evolver-panel capability-panel" aria-labelledby="kaggle-connect-title">
+            <div class="evolver-heading">
+              <div><p class="eyebrow">COMFYUI · GPU GRATUITA</p><h3 id="kaggle-connect-title">Conectar Kaggle uma única vez</h3></div>
+              <span id="kaggle-connect-state" class="evolver-status">NÃO CONECTADO</span>
+            </div>
+            <p class="evolver-description">A conexão permite ao NASH iniciar sessões privadas do Kaggle e preparar o ComfyUI automaticamente. Gere um token API nas configurações da sua conta Kaggle e cole-o aqui. Ele será criptografado no armazenamento privado do NASH; nunca o envie pelo chat.</p>
+            <label class="provider-label" for="kaggle-api-token">Token API do Kaggle</label>
+            <input id="kaggle-api-token" class="provider-select" type="password" autocomplete="off" spellcheck="false" placeholder="Cole o token KGAT…">
+            <label class="provider-label" for="kaggle-kernel-slug">Identificador do kernel (usuario/nash-comfyui-runner)</label>
+            <input id="kaggle-kernel-slug" class="provider-select" type="text" autocomplete="off" spellcheck="false" placeholder="seu-usuario/nash-comfyui-runner">
+            <div class="memory-actions">
+              <button id="kaggle-connect-button" class="evolver-button" type="button">Conectar Kaggle</button>
+              <button id="kaggle-disconnect-button" class="evolver-button" type="button">Desconectar</button>
+            </div>
+            <p id="kaggle-connect-status" class="evolver-description" role="status" aria-live="polite">Aguardando conexão. Depois da autorização inicial, o NASH cuidará da inicialização do executor.</p>
+            <p class="evolver-description"><a href="https://www.kaggle.com/settings" target="_blank" rel="noopener">Abrir configurações da conta Kaggle ↗</a></p>
+          </section>
         <label class="provider-label" for="ai-provider">Modelo de inteligência artificial</label>
         <select id="ai-provider" class="provider-select" aria-label="Escolher motor de IA">
           <option value="cloudflare">NASH · Workers AI</option>
