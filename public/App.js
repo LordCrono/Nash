@@ -775,7 +775,7 @@ document.addEventListener("DOMContentLoaded", () => {
         let output = null;
         for (let attempt = 0; attempt < 40; attempt += 1) {
           await new Promise(resolve => window.setTimeout(resolve, 3000));
-          status.textContent = "Fila gratuita ZeroGPU: " + (attempt + 1) + "/40 · aguardando/processando workflow ComfyUI";
+          status.textContent = "Fila gratuita ZeroGPU: " + (attempt + 1) + "/40 · aguardando/processando modelo SD 1.5 LCM";
           const poll = await fetch("/api/huggingface/zero-gpu/jobs/" + encodeURIComponent(job.eventId), { credentials: "same-origin" });
           const state = await poll.json();
           if (poll.status === 401) { showLogin("Sua sessão expirou. Entre novamente."); return; }
@@ -785,14 +785,14 @@ document.addEventListener("DOMContentLoaded", () => {
         }
         if (!output) throw new Error("A geração ainda está na fila ou excedeu o tempo de espera desta sessão. O prompt foi preservado; tente novamente mais tarde.");
         if (!output.path) throw new Error("O Space concluiu, mas não retornou um caminho de arquivo recuperável.");
-        status.textContent = "Recuperando a imagem gerada pelo workflow ComfyUI…";
+        status.textContent = "Recuperando a imagem gerada pelo modelo SD 1.5 LCM…";
         const outputResponse = await fetch("/api/huggingface/zero-gpu/output?" + new URLSearchParams({ path: output.path }), { credentials: "same-origin" });
         if (!outputResponse.ok) {
           const failure = await outputResponse.json().catch(() => ({}));
           throw new Error(failure.error || "Não foi possível recuperar a imagem ZeroGPU.");
         }
         imageBlob = await outputResponse.blob();
-        modelLabel = "ComfyUI · Hugging Face ZeroGPU (gratuito)";
+        modelLabel = "SD 1.5 LCM · Hugging Face ZeroGPU (gratuito)";
       } else if (engine === "comfyui" || engine === "auto") {
         status.textContent = engine === "auto" ? "NASH Compute Manager selecionando o melhor executor…" : "Enviando workflow ao ComfyUI…";
         const endpoint = engine === "auto" ? "/api/compute/execute" : "/api/comfyui/generate";
