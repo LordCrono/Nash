@@ -805,7 +805,8 @@ document.addEventListener("DOMContentLoaded", () => {
         let job = await submitted.json();
         if (submitted.status === 401) { showLogin("Sua sessão expirou. Entre novamente."); return; }
         if (!submitted.ok) throw new Error(job.error || "Não foi possível iniciar o executor de imagem.");
-        if (job.state === "starting") {
+        if (job.state === "stale") throw new Error("A sessão Kaggle perdeu o heartbeat. O executor precisa ser reiniciado.");
+        if (job.state === "starting" || job.state === "ready") {
           status.textContent = "NASH está preparando a GPU gratuita e iniciando o ComfyUI…";
           let runnerReady = false;
           for (let attempt = 0; attempt < 180; attempt += 1) {
