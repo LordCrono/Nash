@@ -46,11 +46,11 @@ export async function submitKaggleKernel(env, input) {
     newTitle: input.title.trim(),
     text: input.script,
     language: "python",
-    kernel_type: "script",
-    is_private: true,
-    enable_gpu: true,
-    enable_internet: true,
-    machine_shape: input.machineShape || "NvidiaTeslaT4",
+    kernelType: "script",
+    isPrivate: true,
+    enableGpu: true,
+    enableInternet: true,
+    machineShape: input.machineShape || "NvidiaTeslaT4",
   };
 
   try {
