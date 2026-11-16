@@ -291,7 +291,7 @@ async function getGoogleAccessToken(env) {
   });
   if (!response.ok) return { error: "Google recusou a renovação da sessão. Reconecte a conta.", status: 401 };
   const data = await response.json();
-  return typeof data.access_token === "string" ? { token: data.access_token } : { error: "Google não retornou um token de acesso válido.", status: 502 };
+  return typeof data.access_token === "string" ? { token: data.access_token, scopes: typeof data.scope === "string" ? data.scope.split(" ").filter(Boolean) : [] } : { error: "Google não retornou um token de acesso válido.", status: 502 };
 }
 
 
@@ -2110,10 +2110,18 @@ export default {
         return removed.ok ? json({ connected: false, disconnected: true }) : json({ error: "Não foi possível remover a conexão Google." }, 502);
       }
       const token = await loadGoogleRefreshToken(env).catch(() => null);
+      const access = token ? await getGoogleAccessToken(env) : null;
+      const colabAuthorized = Boolean(access?.scopes?.includes("https://www.googleapis.com/auth/colaboratory"));
       return json({
         configured: Boolean(googleOAuthConfig(env, url.origin)),
         connected: Boolean(token),
-        scopes: ["Gmail leitura", "Drive leitura", "Colab runtime GPU (sob demanda)"],
+        scopes: [
+          ...(access?.scopes?.some(scope => scope.includes("gmail.readonly")) ? ["Gmail leitura"] : []),
+          ...(access?.scopes?.some(scope => scope.includes("drive.readonly")) ? ["Drive leitura"] : []),
+          ...(colabAuthorized ? ["Colab runtime GPU (sob demanda)"] : []),
+        ],
+        colabAuthorized,
+        colabConsentRequired: Boolean(token) && !colabAuthorized,
       });
     }
 
