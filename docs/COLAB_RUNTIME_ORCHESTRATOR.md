@@ -1,0 +1,52 @@
+# NASH Colab Runtime Orchestrator
+
+## Objetivo
+
+Permitir que o NASH solicite e gerencie runtimes GPU do Google Colab pela API oficial, sem exigir que o proprietário abra e execute manualmente um notebook a cada missão.
+
+A integração é separada do executor ComfyUI: Colab fornece o runtime GPU; o NASH prepara o ComfyUI, o gateway autenticado e o ciclo de vida da tarefa.
+
+## API oficial
+
+O serviço é `colaboratory.googleapis.com`. A API oferece:
+- `runtimespecs.list`: lista aceleradores e elegibilidade da conta.
+- `runtimes.list`: encontra runtimes existentes para reutilização.
+- `runtimes.create`: solicita um runtime com uma especificação elegível.
+- `runtimes.get` e `runtimes.delete`: consulta e encerra runtimes.
+- O runtime é um servidor Jupyter gerenciado; a execução de código pode usar as ferramentas oficiais MCP do Colab ou a API Jupyter documentada.
+
+Referência: https://developers.google.com/colab/api/reference/rest
+
+## OAuth
+
+O fluxo Google já existente no NASH agora solicita também o escopo:
+`https://www.googleapis.com/auth/colaboratory`
+
+O consentimento precisa ser renovado pelo proprietário em **Conectar conta Google**, pois o token anterior não contém esse escopo. O NASH nunca deve pedir senha Google, copiar cookies do navegador ou receber tokens em mensagens.
+
+A credencial de atualização continua criptografada com AES-GCM e armazenada no Durable Object privado. O access token é obtido server-side e nunca enviado ao frontend.
+
+## Configuração Google Cloud
+
+1. Selecione o projeto Google Cloud associado ao OAuth Client ID do NASH.
+2. Ative a API Colab / Colaboratory para esse projeto, se o Console exigir.
+3. Mantenha o OAuth Client Web existente e o redirect URI já cadastrado para o NASH.
+4. Confirme que o escopo Colab aparece na tela de consentimento.
+5. No NASH Preview, use **Conectar conta Google** e aceite a permissão adicional.
+6. Não habilite faturamento, hardware dedicado, Colab Pro ou créditos pagos.
+
+## Regras do executor
+
+- Consultar especificações e elegibilidade antes de solicitar GPU.
+- Reutilizar um runtime GPU elegível já ativo antes de criar outro.
+- Criar runtime somente após ação explícita do usuário para iniciar uma geração.
+- Usar identificador de requisição UUID para criação idempotente.
+- Tratar falta de capacidade, quota, limite de runtimes e rate limit como bloqueios recuperáveis; nunca tentar contorná-los com plano pago.
+- Não registrar tokens de runtime, connectionInfo, refresh tokens ou access tokens em logs, respostas ou ledger.
+- Não encerrar runtimes preexistentes pertencentes ao usuário. Encerrar somente runtimes criados pelo NASH, após confirmação de que não há tarefa ativa.
+- Persistir checkpoints e IDs de operação/runtime sem credenciais efêmeras.
+- Não declarar o gerador pronto até provar: runtime criado/reutilizado, ComfyUI saudável, prompt submetido, PNG/MP4 recuperado e mídia exibida no Studio.
+
+## Estado desta etapa
+
+A expansão do escopo OAuth foi adicionada ao código e há teste de contrato para confirmar que o consentimento solicita `colaboratory`. A integração operacional de runtime, as rotas do executor e a prova real de GPU ainda precisam ser implementadas e validadas. A conexão Google só acontece depois do consentimento na interface do NASH.
