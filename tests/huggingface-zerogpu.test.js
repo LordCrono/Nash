@@ -104,3 +104,10 @@ test("ZeroGPU Space includes a real Diffusers LCM workflow instead of a missing 
   assert.match(requirements, /diffusers/);
   assert.match(requirements, /transformers/);
 });
+
+
+test("ZeroGPU reserves a short duration for the four-step LCM image job", async () => {
+  const app = await readFile(new URL("../huggingface/zero-gpu/app.py", import.meta.url), "utf8");
+  assert.match(app, /@spaces\\.GPU\\(duration=30\\)/);
+  assert.ok(app.indexOf("import spaces") < app.indexOf("import gradio"));
+});
