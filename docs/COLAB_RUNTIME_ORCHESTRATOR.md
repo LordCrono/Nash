@@ -106,4 +106,13 @@ Referências:
 - A transferência de arquivo mantém token Colab apenas em memória, aceita somente URL HTTPS do domínio Google esperado e valida PNG com limite de 60 MB.
 - Testes de contrato foram adicionados para MCP/SSE, validação de sessão, UUID4, segurança de prompt, loopback e transferência de PNG. CI ainda precisa executar com sucesso.
 
-**Limite atual:** o Worker ainda não orquestra uma missão completa de geração através do Durable Object nem grava o PNG no armazenamento do NASH. A função de geração existe como bloco técnico testável, mas não está exposta ao usuário como capacidade pronta.
+**Integração adicionada nesta etapa:**
+
+- `POST /api/colab/comfyui/generate` exige sessão NASH, mesma origem, confirmação explícita de uso gratuito, UUID4 e sessão `nash-*` vinculada ao runtime.
+- O Worker confirma que o runtime ainda pertence à conta Google conectada e corresponde ao perfil T4 padrão; não tenta aceleradores pagos.
+- O código Python é construído no servidor a partir de um prompt validado; o frontend não pode enviar Python arbitrário.
+- O ComfyUI escuta somente em `127.0.0.1:8188`, verifica CUDA, instala dependências/modelo e executa um workflow SD 1.5 LCM de 512×512.
+- O PNG recebe nome único, é recuperado pela conexão HTTPS efêmera do Colab, validado por MIME/assinatura/tamanho e devolvido como resposta binária `image/png` ao Studio. O caminho desta etapa não depende de R2 nem de túnel público.
+- A UI permite selecionar **ComfyUI · Google Colab T4 gratuito** depois de abrir a sessão Jupyter e recebe o PNG diretamente para visualização/download.
+
+**Limites ainda abertos:** ainda não existe prova de execução real usando a conta Google do proprietário; CI não forneceu evidência executável (os runs falharam sem logs de job recuperáveis); a execução ainda é uma chamada HTTP síncrona e não tem checkpoint/retomada de missão no Durable Object após desconexão do navegador; a imagem inicial é 512×512 LCM, não o perfil de alta fidelidade/SDXL; geração de vídeo não está ligada. Não declarar o gerador pronto até o primeiro PNG real aparecer no Studio.
