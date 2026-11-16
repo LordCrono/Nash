@@ -3454,3 +3454,27 @@ test("Colab runtime creation requires an authenticated same-origin session and e
   assert.equal(noFreePlanConfirmation.status, 400);
   assert.equal((await noFreePlanConfirmation.json()).requiresFreePlanConfirmation, true);
 });
+
+test("Colab session creation requires an authenticated same-origin request", async () => {
+  const session = await login();
+  const unauthenticated = await worker.fetch(req("/api/colab/session", {
+    method: "POST",
+    headers: { origin: "https://nash.example", "content-type": "application/json" },
+    body: JSON.stringify({ runtimeName: "runtimes/runtime-1" }),
+  }), env);
+  assert.equal(unauthenticated.status, 401);
+
+  const crossOrigin = await worker.fetch(req("/api/colab/session", {
+    method: "POST",
+    headers: { origin: "https://attacker.example", cookie: session, "content-type": "application/json" },
+    body: JSON.stringify({ runtimeName: "runtimes/runtime-1" }),
+  }), env);
+  assert.equal(crossOrigin.status, 403);
+
+  const malformed = await worker.fetch(req("/api/colab/session", {
+    method: "POST",
+    headers: { origin: "https://nash.example", cookie: session, "content-type": "application/json" },
+    body: JSON.stringify({ runtimeName: "https://attacker.example" }),
+  }), env);
+  assert.equal(malformed.status, 400);
+});
