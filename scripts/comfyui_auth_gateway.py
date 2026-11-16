@@ -7,7 +7,7 @@ import re
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.error import HTTPError, URLError
 from urllib.parse import parse_qs, urlencode, urlsplit
-from urllib.request import Request, urlopen
+from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 UPSTREAM = os.environ.get("COMFYUI_LOCAL_URL", "http://127.0.0.1:8188").rstrip("/")
 TOKEN = os.environ.get("NASH_COMFY_GATEWAY_TOKEN", "")
@@ -16,6 +16,14 @@ MAX_RESPONSE = 60_000_000
 PROMPT_ID = re.compile(r"^[a-f0-9-]{16,80}$", re.I)
 SAFE_NAME = re.compile(r"^[A-Za-z0-9._-]{1,240}$")
 SAFE_PART = re.compile(r"^[A-Za-z0-9._-]{1,80}$")
+
+
+class RejectRedirects(HTTPRedirectHandler):
+    def redirect_request(self, request, response, code, message, headers, new_url):
+        return None
+
+
+UPSTREAM_OPENER = build_opener(RejectRedirects)
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -45,12 +53,14 @@ class Handler(BaseHTTPRequestHandler):
         request = Request(UPSTREAM + path, data=body, method=method,
                           headers={"content-type": "application/json"} if body else {})
         try:
-            with urlopen(request, timeout=90) as response:
+            with UPSTREAM_OPENER.open(request, timeout=90) as response:
                 payload = response.read(MAX_RESPONSE + 1)
                 if len(payload) > MAX_RESPONSE:
                     return 502, b'{"error":"ComfyUI response exceeds 60 MB"}', "application/json"
                 return response.status, payload, response.headers.get("Content-Type", "application/octet-stream")
         except HTTPError as error:
+            if 300 <= error.code < 400:
+                return 502, b'{"error":"ComfyUI upstream redirect blocked"}', "application/json"
             payload = error.read(1_000_000)
             return error.code, payload, error.headers.get("Content-Type", "application/json")
         except (URLError, TimeoutError, OSError):
