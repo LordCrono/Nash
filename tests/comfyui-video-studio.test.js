@@ -2,6 +2,15 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
+test("ComfyUI image generation keeps slow GPU jobs monitored and reports failures", async () => {
+  const app = await readFile(new URL("../public/App.js", import.meta.url), "utf8");
+  const imagePolling = app.slice(app.indexOf('let output = null;'), app.indexOf('status.textContent = "Baixando o resultado do ComfyUI…";'));
+  assert.match(imagePolling, /attempt < 225/);
+  assert.match(imagePolling, /setTimeout\(resolve, 8000\)/);
+  assert.match(imagePolling, /state\.state === "failed"/);
+  assert.match(imagePolling, /ID da tarefa: /);
+});
+
 test("Video Studio stops polling when ComfyUI reports completion without media", async () => {
   const app = await readFile(new URL("../public/App.js", import.meta.url), "utf8");
   const videoPolling = app.slice(app.indexOf('const videoWorkflowForm = byId("video-workflow-form")'));
