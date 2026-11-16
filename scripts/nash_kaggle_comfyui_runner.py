@@ -56,11 +56,12 @@ def download_cloudflared() -> pathlib.Path:
 
 
 def start_gateway(token: str):
+    import hmac
     from aiohttp import ClientSession, web
 
     async def proxy(request):
         supplied = request.headers.get("Authorization", "")
-        if supplied != "Bearer " + token:
+        if not hmac.compare_digest(supplied, "Bearer " + token):
             return web.Response(status=401, text="Unauthorized",
                                 headers={"Cache-Control": "no-store"})
         if request.method == "GET" and request.path == "/nash-gateway/health":
@@ -115,9 +116,18 @@ def start_gateway(token: str):
             headers=headers, data=body if method == "POST" else None,
             allow_redirects=False
         ) as upstream:
-            payload = await upstream.read()
+            if upstream.content_length is not None and upstream.content_length > 60_000_000:
+                return web.Response(status=502, text="Output exceeds the 60 MB gateway limit")
+            chunks = []
+            total = 0
+            async for chunk in upstream.content.iter_chunked(64 * 1024):
+                total += len(chunk)
+                if total > 60_000_000:
+                    return web.Response(status=502, text="Output exceeds the 60 MB gateway limit")
+                chunks.append(chunk)
+            payload = b"".join(chunks)
             response_headers = {k: v for k, v in upstream.headers.items()
-                                if k.lower() in {"content-type"}}
+                                if k.lower() == "content-type"}
             response_headers["Cache-Control"] = "no-store"
             response_headers["X-Content-Type-Options"] = "nosniff"
             return web.Response(body=payload, status=upstream.status,
@@ -129,7 +139,7 @@ def start_gateway(token: str):
     async def on_cleanup(app):
         await app["client"].close()
 
-    app = web.Application(client_max_size=64 * 1024 * 1024)
+    app = web.Application(client_max_size=48 * 1024)
     app.on_startup.append(on_startup)
     app.on_cleanup.append(on_cleanup)
     app.router.add_route("*", "/{tail:.*}", proxy)
