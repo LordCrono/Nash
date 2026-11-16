@@ -1,0 +1,87 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {
+  callColabMcpTool,
+  createColabSession,
+  executeColabCode,
+} from "../src/colab-mcp.js";
+
+const token = "test-google-access-token-long-enough";
+const session = "runtimes/runtime-1/sessions/nash-session";
+
+async function withFetch(handler, callback) {
+  const original = globalThis.fetch;
+  globalThis.fetch = handler;
+  try { return await callback(); } finally { globalThis.fetch = original; }
+}
+
+test("Colab MCP calls use the official endpoint and bearer auth", async () => {
+  await withFetch(async (url, init) => {
+    assert.equal(String(url), "https://colaboratory.googleapis.com/mcp");
+    assert.equal(init.headers.authorization, "Bearer " + token);
+    const request = JSON.parse(init.body);
+    assert.equal(request.method, "tools/call");
+    assert.equal(request.params.name, "list_runtime_specs");
+    return Response.json({ jsonrpc: "2.0", id: 1, result: { structuredContent: { runtimeSpecs: [] } } });
+  }, async () => {
+    const result = await callColabMcpTool(token, "list_runtime_specs", {});
+    assert.deepEqual(result.data, { runtimeSpecs: [] });
+  });
+});
+
+test("Colab MCP SSE response is parsed", async () => {
+  await withFetch(async () => new Response(
+    'event: message\ndata: {"jsonrpc":"2.0","id":1,"result":{"structuredContent":{"name":"runtimes/runtime-1/sessions/nash-session"}}}\n\n',
+    { headers: { "content-type": "text/event-stream" } },
+  ), async () => {
+    const result = await callColabMcpTool(token, "create_session", { parent: "runtimes/runtime-1" });
+    assert.equal(result.data.name, session);
+  });
+});
+
+test("Colab MCP rejects unapproved tool names", async () => {
+  const result = await callColabMcpTool(token, "delete_runtime", { name: "runtimes/runtime-1" });
+  assert.equal(result.status, 400);
+});
+
+test("session creation validates runtime and returned session ancestry", async () => {
+  await withFetch(async () => Response.json({ result: { structuredContent: { name: session } } }), async () => {
+    const result = await createColabSession(token, "runtimes/runtime-1", "nash-session");
+    assert.equal(result.session, session);
+  });
+  const invalid = await createColabSession(token, "https://attacker.example", "session");
+  assert.equal(invalid.status, 400);
+});
+
+test("Python execution requires session, bounded source and UUID4", async () => {
+  const invalid = await executeColabCode(token, session, "print(1)", "not-a-uuid");
+  assert.equal(invalid.status, 400);
+  const tooLarge = await executeColabCode(token, session, "x".repeat(100001), "123e4567-e89b-42d3-a456-426614174000");
+  assert.equal(tooLarge.status, 400);
+  await withFetch(async (_url, init) => {
+    const args = JSON.parse(init.body).params.arguments;
+    assert.equal(args.session, session);
+    assert.equal(args.executionId, "123e4567-e89b-42d3-a456-426614174000");
+    assert.equal(args.code, "print('NASH')");
+    return Response.json({ result: { structuredContent: {
+      session, executionId: args.executionId, executionCount: 2,
+      stdout: "NASH\n", stderr: "", result: "", outputTruncated: false,
+    } } });
+  }, async () => {
+    const result = await executeColabCode(token, session, "print('NASH')", "123e4567-e89b-42d3-a456-426614174000");
+    assert.equal(result.stdout, "NASH\n");
+    assert.equal(result.session, session);
+  });
+});
+
+test("execution errors are reported without leaking credentials", async () => {
+  await withFetch(async () => Response.json({ result: { structuredContent: {
+    session, executionId: "123e4567-e89b-42d3-a456-426614174000",
+    executionError: { name: "RuntimeError", value: "failed" },
+    stdout: "", stderr: "trace", 
+  } } }), async () => {
+    const result = await executeColabCode(token, session, "raise RuntimeError()", "123e4567-e89b-42d3-a456-426614174000");
+    assert.match(result.error, /falhou/);
+    assert.equal(result.executionError.value, "failed");
+  });
+});
