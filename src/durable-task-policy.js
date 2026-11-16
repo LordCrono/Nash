@@ -3,16 +3,22 @@ export const MAX_DURABLE_TASK_RETRIES = RETRY_DELAYS_MS.length;
 
 const isRecord = value => Boolean(value && typeof value === "object" && !Array.isArray(value));
 
-function canonicalize(value, seen = new WeakSet()) {
+function canonicalize(value, active = new WeakSet()) {
   if (value === null || typeof value !== "object") return value;
-  if (seen.has(value)) throw new TypeError("Não é possível gerar fingerprint de uma estrutura circular.");
-  seen.add(value);
-  if (Array.isArray(value)) return value.map(item => canonicalize(item, seen));
-  const prototype = Object.getPrototypeOf(value);
-  if (prototype !== Object.prototype && prototype !== null) {
-    throw new TypeError("Fingerprint aceita somente objetos JSON simples.");
+  if (active.has(value)) throw new TypeError("Não é possível gerar fingerprint de uma estrutura circular.");
+
+  active.add(value);
+  try {
+    if (Array.isArray(value)) return value.map(item => canonicalize(item, active));
+    const prototype = Object.getPrototypeOf(value);
+    if (prototype !== Object.prototype && prototype !== null) {
+      throw new TypeError("Fingerprint aceita somente objetos JSON simples.");
+    }
+    return Object.fromEntries(Object.keys(value).sort().map(key => [key, canonicalize(value[key], active)]));
+  } finally {
+    // Only objects on the active recursion path indicate a true cycle.
+    active.delete(value);
   }
-  return Object.fromEntries(Object.keys(value).sort().map(key => [key, canonicalize(value[key], seen)]));
 }
 
 export function stableSerialize(value) {
@@ -122,9 +128,28 @@ export function transitionDurableTask(job, action, now = Date.now()) {
     if (!allowed.includes(job.status)) return { ok: false, error: action === "resume"
       ? "Somente tarefas pausadas ou bloqueadas podem ser retomadas."
       : "Somente tarefas com falha ou bloqueadas podem ser repetidas manualmente." };
-    return { ok: true, job: { ...job, status: "queued", executionId: null, leaseUntil: null, retryAt: null, nextAttemptAt: null,
-      error: null, updatedAt: timestamp,
-      checkpoint: { ...(isRecord(job.checkpoint) ? job.checkpoint : {}), stage: "resume_requested", resumedAt: timestamp } } };
+    const previousRetryCount = Number.isSafeInteger(job.retryCount) && job.retryCount >= 0 ? job.retryCount : 0;
+    const resetRetryBudget = action === "retry" || job.status === "blocked";
+    return { ok: true, job: {
+      ...job,
+      status: "queued",
+      executionId: null,
+      leaseUntil: null,
+      retryAt: null,
+      nextAttemptAt: null,
+      retryCount: resetRetryBudget ? 0 : previousRetryCount,
+      blockedReason: null,
+      error: null,
+      updatedAt: timestamp,
+      checkpoint: {
+        ...(isRecord(job.checkpoint) ? job.checkpoint : {}),
+        stage: "resume_requested",
+        resumedAt: timestamp,
+        previousBlockedReason: typeof job.blockedReason === "string" ? job.blockedReason : null,
+        previousRetryCount,
+        retryBudgetReset: resetRetryBudget,
+      },
+    } };
   }
   return { ok: false, error: "Ação não permitida. Use cancel, pause, resume ou retry." };
 }
