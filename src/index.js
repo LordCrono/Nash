@@ -1216,7 +1216,7 @@ export default {
         ...env,
         COMFYUI_BASE_URL: env.COMFYUI_SECONDARY_BASE_URL,
         COMFYUI_API_TOKEN: env.COMFYUI_SECONDARY_API_TOKEN,
-      } : env;
+      } : (await getActiveComfyRunnerEnv(env)) || env;
       const result = await getComfyOutput(outputExecutorEnv, {
         filename: url.searchParams.get("filename"),
         subfolder: url.searchParams.get("subfolder") || "",
@@ -1244,9 +1244,16 @@ export default {
         ...env,
         COMFYUI_BASE_URL: env.COMFYUI_SECONDARY_BASE_URL,
         COMFYUI_API_TOKEN: env.COMFYUI_SECONDARY_API_TOKEN,
-      } : env;
-      if (!normalizeComfyBase(jobsExecutorEnv.COMFYUI_BASE_URL) || typeof jobsExecutorEnv.COMFYUI_API_TOKEN !== "string" || jobsExecutorEnv.COMFYUI_API_TOKEN.length < 16) {
-        return json({ error: "ComfyUI selecionado não está conectado. Configure endpoint HTTPS e token como secrets do Worker." }, 503);
+      } : (await getActiveComfyRunnerEnv(env)) || env;
+      const comfyConfigured = Boolean(normalizeComfyBase(jobsExecutorEnv.COMFYUI_BASE_URL) &&
+        typeof jobsExecutorEnv.COMFYUI_API_TOKEN === "string" && jobsExecutorEnv.COMFYUI_API_TOKEN.length >= 16);
+      if (!comfyConfigured && request.method === "POST") {
+        const started = await startKaggleComfyRunner(env, url.origin);
+        if (started.error) return json(started, started.status || 503);
+        return json({ state: started.state || "starting", runner: started }, 202);
+      }
+      if (!comfyConfigured) {
+        return json({ error: "ComfyUI não está conectado. O executor Kaggle ainda pode estar inicializando." }, 503);
       }
       if (request.method === "POST") {
         if (!env.LOGIN_RATE_LIMITER) return json({ error: "O controle de frequência não está configurado." }, 503);
@@ -1256,7 +1263,7 @@ export default {
         const parsed = await readJson(request, 50000);
         if (parsed.response) return parsed.response;
         if (parsed.value?.approveExecution !== true) return json({ error: "Confirme explicitamente a execução deste workflow antes de enviá-lo ao ComfyUI." }, 403);
-        const result = await submitComfyWorkflow(env, parsed.value?.workflow);
+        const result = await submitComfyWorkflow(jobsExecutorEnv, parsed.value?.workflow);
         return result.error ? json({ error: result.error }, result.status) : json(result, 202);
       }
       const promptId = url.pathname.startsWith("/api/comfyui/jobs/")
