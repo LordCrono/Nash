@@ -85,5 +85,8 @@ test("Kaggle ComfyUI gateway exposes only the routes required by NASH", async ()
   assert.match(gateway, /len\(body\) > 48000/);
   assert.match(gateway, /file_type not in \{"output", "temp"\}/);
   assert.match(gateway, /allow_redirects=False/);
+  assert.match(gateway, /hmac\.compare_digest/);
+  assert.match(gateway, /60_000_000/);
+  assert.match(runner, /client_max_size=48 \* 1024/);
   assert.doesNotMatch(gateway, /request\.rel_url\.path_qs/);
 });
