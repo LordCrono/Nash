@@ -1092,13 +1092,19 @@ export default {
         let workflow = parsed.value?.workflow;
         if (parsed.value?.referenceImage !== undefined) {
           const reference = parsed.value.referenceImage;
+          const subfolder = typeof reference?.subfolder === "string" ? reference.subfolder : "";
+          const validSubfolder = subfolder.length <= 240 &&
+            (!subfolder || subfolder.split("/").every(part =>
+              /^[A-Za-z0-9._-]{1,80}$/.test(part) && part !== "." && part !== ".."));
           if (!reference || typeof reference !== "object" ||
-              typeof reference.name !== "string" || !/^[A-Za-z0-9._-]{1,240}$/.test(reference.name)) {
-            return json({ error: "Imagem de referência inválida. Envie a imagem primeiro." }, 400);
+              typeof reference.name !== "string" || !/^[A-Za-z0-9._-]{1,240}$/.test(reference.name) ||
+              !validSubfolder || (reference.type !== undefined && reference.type !== "input")) {
+            return json({ error: "Imagem de referência inválida. Envie uma imagem da pasta de entrada do ComfyUI." }, 400);
           }
+          const imagePath = subfolder ? subfolder + "/" + reference.name : reference.name;
           const profile = env.COMFYUI_PROFILE === "sd15-lcm" ? "sd15-lcm" : "standard";
           workflow = buildComfyImg2ImgWorkflow(
-            parsed.value.prompt, env.COMFYUI_CHECKPOINT, reference.name, profile,
+            parsed.value.prompt, env.COMFYUI_CHECKPOINT, imagePath, profile,
             Number.isFinite(parsed.value.denoise) ? parsed.value.denoise : 0.55
           );
           if (!workflow) return json({ error: "Prompt, checkpoint ou parâmetros da imagem de referência são inválidos." }, 400);
