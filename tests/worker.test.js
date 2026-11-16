@@ -1436,6 +1436,7 @@ test("capabilities endpoint is authenticated and reports integration readiness w
   assert.equal(body.memory.fullConversationArchive, true);
   assert.equal(JSON.stringify(body).includes("test-openai-secret-value"), false);
   assert.equal(JSON.stringify(body).includes("test-github-evolution-secret-value"), false);
+  assert.equal(JSON.stringify(body).includes("KGAT_test_kaggle_token_long_enough_for_configuration"), false);
 });
 
 test("capabilities endpoint rejects cross-origin and unsupported methods", async () => {
