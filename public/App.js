@@ -1645,8 +1645,14 @@ document.addEventListener("DOMContentLoaded", () => {
         const poll = await fetch("/api/comfyui/jobs/" + encodeURIComponent(job.promptId), { credentials: "same-origin" });
         const state = await poll.json();
         if (!poll.ok) throw new Error(state.error || "Falha ao consultar o workflow.");
-        if (state.state === "failed") throw new Error("O ComfyUI informou falha na geração.");
-        if (Array.isArray(state.outputs) && state.outputs.length) { completed = state; break; }
+        if (state.state === "failed") throw new Error(state.error || "O ComfyUI informou falha na geração.");
+        if (state.state === "completed") {
+          if (!Array.isArray(state.outputs) || state.outputs.length === 0) {
+            throw new Error("O ComfyUI concluiu o workflow, mas não retornou arquivos de mídia. Confira os nós de saída e o histórico do job.");
+          }
+          completed = state;
+          break;
+        }
         status.textContent = "ComfyUI processando... tentativa " + (attempt + 1) + "/90.";
       }
       if (!completed) throw new Error("A geração não terminou dentro de 10 minutos. O job pode continuar no ComfyUI.");
