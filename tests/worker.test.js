@@ -3507,25 +3507,27 @@ test("Kaggle runner start submits a private kernel and persists only pending ses
   assert.equal(pending.sessionId, result.sessionId);
 });
 
-test("protected routes require a callable rate limiter even with a legacy session secret", async () => {
+test("protected routes and health require a callable rate limiter even with a legacy session secret", async () => {
   const baseEnv = {
     NASH_SESSION_SECRET: sessionSecret,
     NASH_LOGIN_PASSWORD: password,
     NASH_MEMORY: memoryBinding(),
   };
+  const missingLimiterHealth = await worker.fetch(req("/api/health"), baseEnv);
+  assert.equal((await missingLimiterHealth.json()).authConfigured, false);
   const missingLimiter = await worker.fetch(req("/api/arsenal"), baseEnv);
   assert.equal(missingLimiter.status, 503);
 
-  const malformedLimiter = await worker.fetch(req("/api/arsenal"), {
-    ...baseEnv,
-    LOGIN_RATE_LIMITER: {},
-  });
+  const malformedEnv = { ...baseEnv, LOGIN_RATE_LIMITER: {} };
+  const malformedHealth = await worker.fetch(req("/api/health"), malformedEnv);
+  assert.equal((await malformedHealth.json()).authConfigured, false);
+  const malformedLimiter = await worker.fetch(req("/api/arsenal"), malformedEnv);
   assert.equal(malformedLimiter.status, 503);
 
-  const configuredButUnauthenticated = await worker.fetch(req("/api/arsenal"), {
-    ...baseEnv,
-    LOGIN_RATE_LIMITER: { async limit() { return { success: true }; } },
-  });
+  const validEnv = { ...baseEnv, LOGIN_RATE_LIMITER: { async limit() { return { success: true }; } } };
+  const configuredHealth = await worker.fetch(req("/api/health"), validEnv);
+  assert.equal((await configuredHealth.json()).authConfigured, true);
+  const configuredButUnauthenticated = await worker.fetch(req("/api/arsenal"), validEnv);
   assert.equal(configuredButUnauthenticated.status, 401);
 });
 
