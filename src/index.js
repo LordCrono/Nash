@@ -2016,7 +2016,7 @@ export default {
       return json({
         configured: Boolean(googleOAuthConfig(env, url.origin)),
         connected: Boolean(token),
-        scopes: ["Gmail leitura", "Drive leitura"],
+        scopes: ["Gmail leitura", "Drive leitura", "Colab runtime GPU (sob demanda)"],
       });
     }
 
