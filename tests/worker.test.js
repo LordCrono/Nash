@@ -3492,13 +3492,13 @@ test("ComfyUI reference generation builds a LoadImage workflow after explicit ap
       body: JSON.stringify({
         approveExecution: true,
         prompt: "preserve the person, change the jacket to red",
-        referenceImage: { name: "reference.png", subfolder: "", type: "input" },
+        referenceImage: { name: "reference.png", subfolder: "references/2026", type: "input" },
         denoise: 0.55
       })
     }), comfyEnv);
     assert.equal(response.status, 202);
     assert.equal(submittedWorkflow["4"].class_type, "LoadImage");
-    assert.equal(submittedWorkflow["4"].inputs.image, "reference.png");
+    assert.equal(submittedWorkflow["4"].inputs.image, "references/2026/reference.png");
     assert.equal(submittedWorkflow["6"].inputs.denoise, 0.55);
   } finally {
     globalThis.fetch = original;
