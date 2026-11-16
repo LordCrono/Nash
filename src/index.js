@@ -1943,7 +1943,6 @@ export default {
       if (!configured(env)) return json({ error: "Autenticação NASH ainda não está configurada." }, 503);
       if (!(await validSession(request, env.NASH_SESSION_SECRET))) return json({ error: "Sessão NASH expirada." }, 401);
       if (!sameOrigin(request, url)) return json({ error: "Origem não autorizada." }, 403);
-      if (!env.NASH_R2 || typeof env.NASH_R2.put !== "function") return json({ error: "A Biblioteca R2 não está conectada para receber a imagem gerada." }, 503);
       if (!env.LOGIN_RATE_LIMITER) return json({ error: "O controle de frequência não está configurado." }, 503);
       const clientIp = request.headers.get("CF-Connecting-IP") || "unknown";
       const limit = await env.LOGIN_RATE_LIMITER.limit({ key: "nash-colab-image:" + clientIp });
@@ -1998,20 +1997,18 @@ export default {
       if (downloaded.size > ASSET_LIMIT_BYTES) {
         return json({ error: "O PNG excede o limite de 25 MB da Biblioteca NASH." }, 413);
       }
-      const asset = await putAsset(env.NASH_R2, downloaded.bytes, {
-        name: "nash-colab-" + executionId.slice(0, 8) + ".png",
-        mimeType: "image/png",
+      return new Response(downloaded.bytes, {
+        status: 200,
+        headers: {
+          "content-type": "image/png",
+          "content-length": String(downloaded.size),
+          "cache-control": "private, no-store",
+          "content-disposition": "inline; filename=\"nash-colab-image.png\"",
+          "x-content-type-options": "nosniff",
+          "x-nash-executor": "google-colab-comfyui",
+          "x-nash-execution-id": executionId,
+        },
       });
-      if (asset.error) return json({ error: asset.error }, asset.status || 502);
-      return json({
-        status: "completed",
-        executor: "google-colab-comfyui",
-        assetId: asset.id,
-        assetUrl: "/api/assets/" + asset.id,
-        mimeType: asset.mimeType,
-        size: asset.size,
-        executionId,
-      }, 201);
     }
 
     if (url.pathname === "/api/colab/operation") {
