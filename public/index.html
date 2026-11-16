@@ -384,6 +384,9 @@
               <option value="huggingface" disabled>SD 1.5 LCM · Hugging Face ZeroGPU (requer Space conectado)</option>
               <option value="flux">FLUX.1 schnell · Cloudflare (cota grátis limitada; atenção ao plano)</option>
             </select>
+            <label class="provider-label" for="image-reference">Imagem de referência (opcional · somente ComfyUI)</label>
+            <input id="image-reference" type="file" accept="image/png,image/jpeg,image/webp">
+            <p class="evolver-description">PNG, JPEG ou WebP até 20 MB. A imagem será enviada ao ComfyUI como entrada do workflow img2img.</p>
             <label class="provider-label" for="image-prompt">O que você gostaria de ver?</label>
             <textarea id="image-prompt" rows="4" maxlength="2048" placeholder="Ex.: capa de álbum trap gótico, skatista em rua molhada à noite, estética cinematográfica..." required></textarea>
             <div class="image-examples">
