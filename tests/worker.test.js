@@ -1419,7 +1419,7 @@ test("capabilities endpoint is authenticated and reports integration readiness w
     cloudflare: true, groq: false, openrouter: false, openai: true, gemini: true, claude: true, deepseek: true, swarm: true,
   });
   assert.deepEqual(body.integrations, {
-    githubEvolution: true, googleSearch: true, googleOAuth: false, colabRuntime: false, kaggleRunner: true,
+    githubEvolution: true, googleSearch: true, googleOAuth: false, colabRuntime: false, kaggleRunner: true, comfyuiKaggleRunnerConfigured: false,
     huggingfaceZeroGpuConfigured: false, comfyui: false, comfyuiEndpointConfigured: false, comfyuiPublicUrl: null,
     comfyuiCheckpointConfigured: false, comfyuiHiggsfield: false, comfyuiSeedance20: false, comfyuiSeedance25: false,
     comfyuiGenjutsu: false, comfyuiVideoWorkflow: false, comfyuiSecondaryConfigured: false, comfyuiSecondaryHealthy: false, imageGeneration: true, videoGeneration: false, r2Storage: false,
