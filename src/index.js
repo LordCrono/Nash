@@ -298,7 +298,19 @@ async function startKaggleComfyRunner(env, origin) {
     action: "issue", nonceHash: await runnerNonceHash(callbackNonce),
     sessionId, kernelSlug, expiresAt: pendingExpiresAt,
   });
-  if (issued.error) return issued;
+  if (issued.error) {
+    if (issued.status === 409) {
+      const current = await comfyRunnerRegistry(env);
+      if (current.session && current.session.expiresAt > Date.now()) {
+        const heartbeatFresh = Number.isFinite(current.session.heartbeatAt) && Date.now() - current.session.heartbeatAt < 120000;
+        return { submitted: false, state: heartbeatFresh ? "ready" : "stale", sessionId: current.session.sessionId, kernelSlug: current.session.kernelSlug };
+      }
+      if (current.pending && current.pending.expiresAt > Date.now()) {
+        return { submitted: false, state: "starting", sessionId: current.pending.sessionId, kernelSlug: current.pending.kernelSlug };
+      }
+    }
+    return issued;
+  }
 
   const machineShape = ["NvidiaTeslaT4", "NvidiaL4", "NvidiaL4X1", "NvidiaTeslaA100"].includes(env.KAGGLE_MACHINE_SHAPE)
     ? env.KAGGLE_MACHINE_SHAPE : "NvidiaTeslaT4";
