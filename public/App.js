@@ -773,17 +773,17 @@ document.addEventListener("DOMContentLoaded", () => {
         if (submitted.status === 401) { showLogin("Sua sessão expirou. Entre novamente."); return; }
         if (!submitted.ok || !job.eventId) throw new Error(job.error || "Não foi possível iniciar a geração ZeroGPU.");
         let output = null;
-        for (let attempt = 0; attempt < 40; attempt += 1) {
-          await new Promise(resolve => window.setTimeout(resolve, 3000));
-          status.textContent = "Fila gratuita ZeroGPU: " + (attempt + 1) + "/40 · aguardando/processando modelo SD 1.5 LCM";
+        for (let attempt = 0; attempt < 120; attempt += 1) {
+          await new Promise(resolve => window.setTimeout(resolve, 5000));
           const poll = await fetch("/api/huggingface/zero-gpu/jobs/" + encodeURIComponent(job.eventId), { credentials: "same-origin" });
           const state = await poll.json();
           if (poll.status === 401) { showLogin("Sua sessão expirou. Entre novamente."); return; }
           if (!poll.ok) throw new Error(state.error || "Não foi possível consultar a fila ZeroGPU.");
           if (state.state === "blocked" || state.state === "failed") throw new Error(state.error || "A geração ZeroGPU não foi concluída.");
           if (state.state === "completed") { output = state.image; break; }
+          if (attempt % 6 === 5) status.textContent = "Fila gratuita ZeroGPU: " + Math.round((attempt + 1) * 5 / 60) + " min · aguardando/processando modelo SD 1.5 LCM";
         }
-        if (!output) throw new Error("A geração ainda está na fila ou excedeu o tempo de espera desta sessão. O prompt foi preservado; tente novamente mais tarde.");
+        if (!output) throw new Error("A geração ainda pode estar na fila após 10 minutos. ID do evento: " + job.eventId + ". O job pode ser consultado novamente sem reenviar o prompt.");
         if (!output.path) throw new Error("O Space concluiu, mas não retornou um caminho de arquivo recuperável.");
         status.textContent = "Recuperando a imagem gerada pelo modelo SD 1.5 LCM…";
         const outputResponse = await fetch("/api/huggingface/zero-gpu/output?" + new URLSearchParams({ path: output.path }), { credentials: "same-origin" });
