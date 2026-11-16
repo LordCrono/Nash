@@ -750,7 +750,7 @@ export default {
         memoryConfigured: Boolean(env.NASH_MEMORY),
         recoveryConfigured: Boolean(legacyConfigured(env) && env.NASH_MEMORY && env.LOGIN_RATE_LIMITER &&
           typeof env.RESEND_API_KEY === "string" && env.RESEND_API_KEY &&
-          typeof env.NASH_OWNER_EMAIL === "string" && /^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(env.NASH_OWNER_EMAIL) &&
+          typeof env.NASH_OWNER_EMAIL === "string" && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(env.NASH_OWNER_EMAIL) &&
           typeof env.NASH_FROM_EMAIL === "string" && env.NASH_FROM_EMAIL.includes("@")),
         comfyuiConfigured: Boolean(normalizeComfyBase(env.COMFYUI_BASE_URL) &&
           typeof env.COMFYUI_API_TOKEN === "string" && env.COMFYUI_API_TOKEN.length >= 16),
