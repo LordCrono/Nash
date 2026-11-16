@@ -124,10 +124,10 @@ test("PNG download rejects unsafe paths before contacting Google", async () => {
 
 test("ComfyUI generation builder emits local-only Python and safely embeds prompts", async () => {
   const { buildComfyImageExecutionCode } = await import("../src/colab-mcp.js");
-  const prompt = 'smoky\\'s skate video\\nno tunnel';
+  const prompt = "smoky's skate video\nno tunnel";
   const built = buildComfyImageExecutionCode(prompt);
   assert.equal(typeof built.code, "string");
-  assert.ok(built.code.split("\\n").length > 30);
+  assert.ok(built.code.split("\n").length > 30);
   assert.ok(built.code.includes('BASE = "http://127.0.0.1:8188"'));
   assert.ok(built.code.includes('"--listen", "127.0.0.1"'));
   assert.ok(built.code.includes(JSON.stringify(prompt)));
