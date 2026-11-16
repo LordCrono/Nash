@@ -1456,7 +1456,7 @@ test("durable task runner executes an allowed tool and persists the completed re
   let toolResultObserved = false;
   const ai = { async run(model, input) {
     calls += 1;
-    assert.equal(model, "@cf/google/gemma-4-26b-a4b-it");
+    assert.equal(model, "@cf/meta/llama-3.2-3b-instruct");
     assert.equal(input.messages[1].content, "Preparar um roteiro de vídeo curto.");
     if (calls === 1) {
       return { response: JSON.stringify({
@@ -1654,7 +1654,7 @@ test("durable task runner records a retry and completes on the next attempt", as
   const ai = { async run() {
     attempts += 1;
     if (attempts === 1) throw new Error("temporary provider interruption");
-    return { response: "Resultado após retomada." };
+    return { response: JSON.stringify({ action: "final", answer: "Resultado após retomada." }) };
   } };
   const binding = memoryBinding("", { AI: ai });
   const taskEnv = { ...env, AI: ai, NASH_MEMORY: binding };
@@ -1673,7 +1673,7 @@ test("durable task runner records a retry and completes on the next attempt", as
   assert.equal(retryRecord.jobs[0].attempts, 1);
   assert.ok(retryRecord.jobs[0].retryAt > Date.now(), "retry must preserve its backoff deadline");
 
-  const readyForRetry = { ...retryRecord, jobs: retryRecord.jobs.map(job => ({ ...job, retryAt: Date.now() - 1 })) };
+  const readyForRetry = { ...retryRecord, jobs: retryRecord.jobs.map(job => ({ ...job, retryAt: Date.now() - 1, nextAttemptAt: new Date(Date.now() - 1).toISOString() })) };
   binding.seed("nash:durable-jobs:v1", readyForRetry);
   await binding.alarm();
   const afterRetry = await worker.fetch(req("/api/jobs", { headers: { cookie } }), taskEnv);
@@ -1688,9 +1688,9 @@ test("durable queue continues with another queued job while a retry is waiting",
   const now = Date.now();
   const jobs = [
     { id: "waiting-retry", title: "Retry pendente", input: "Aguardar janela de retry.", status: "retrying", retryAt: now + 60000, attempts: 1, createdAt: new Date(now).toISOString(), updatedAt: new Date(now).toISOString() },
-    { id: "next-queued", title: "Próxima tarefa", input: "Executar próxima tarefa.", status: "queued", attempts: 0, createdAt: new Date(now).toISOString(), updatedAt: new Date(now).toISOString() },
+    { id: "next-queued", title: "Próxima tarefa", input: "Executar próxima tarefa.", status: "queued", paidInferenceConsent: true, attempts: 0, createdAt: new Date(now).toISOString(), updatedAt: new Date(now).toISOString() },
   ];
-  const ai = { async run() { return { response: "Segunda tarefa concluída." }; } };
+  const ai = { async run() { return { response: JSON.stringify({ action: "final", answer: "Segunda tarefa concluída." }) }; } };
   const binding = memoryBinding("", { AI: ai }, jobs);
   await binding.alarm();
   const cookie = await login({ ...env, AI: ai, NASH_MEMORY: binding });
@@ -2498,7 +2498,7 @@ test("durable task runner uses OpenRouter/free without calling Workers AI when p
   globalThis.fetch = async (url, init) => {
     call = { url: String(url), headers: init.headers, body: JSON.parse(init.body) };
     return new Response(JSON.stringify({
-      choices: [{ message: { content: "Plano executado pelo motor alternativo do NASH." } }],
+      choices: [{ message: { content: JSON.stringify({ action: "final", answer: "Plano executado pelo motor alternativo do NASH." }) } }],
     }), { status: 200, headers: { "content-type": "application/json" } });
   };
   try {
@@ -3046,7 +3046,7 @@ test("durable executor rejects busy Workers AI requests and records a quota bloc
   assert.match(queue.jobs[0].error, /NASH_BACKGROUND_BLOCKED_QUOTA/);
   assert.equal(queue.jobs[0].attempts, 1);
   const notifications = await (await stub.fetch("https://nash-memory.internal/notifications")).json();
-  assert.equal(notifications.items[0].type, "task_failed");
+  assert.equal(notifications.items[0].type, "task_blocked");
 });
 
 test("recurring schedules require authentication and reject unsafe intervals or stale writes", async () => {
@@ -3226,9 +3226,10 @@ test("durable queue never marks a task completed after the agent attempted a blo
 
   await binding.alarm();
   const queue = await (await stub.fetch("https://nash-memory.internal/jobs")).json();
-  assert.equal(queue.jobs[0].status, "failed");
+  assert.equal(queue.jobs[0].status, "blocked");
+  assert.equal(queue.jobs[0].blockedReason, "authorization");
   assert.equal(queue.jobs[0].attempts, 1);
-  assert.match(queue.jobs[0].error, /Execução não comprovada/);
+  assert.match(queue.jobs[0].error, /Tarefa bloqueada \(authorization\)/);
   assert.equal(calls, 2);
 });
 
