@@ -1647,7 +1647,7 @@ document.addEventListener("DOMContentLoaded", () => {
       if (!submitted.ok) throw new Error(job.error || "Não foi possível enviar o workflow.");
       status.textContent = "Workflow enviado. Aguardando geração... ID: " + job.promptId;
       let completed = null;
-      for (let attempt = 0; attempt < 90; attempt += 1) {
+      for (let attempt = 0; attempt < 240; attempt += 1) {
         const waitMs = Math.min(2000 + attempt * 120, 8000);
         await new Promise(resolve => setTimeout(resolve, waitMs));
         const poll = await fetch("/api/comfyui/jobs/" + encodeURIComponent(job.promptId), { credentials: "same-origin" });
@@ -1661,9 +1661,9 @@ document.addEventListener("DOMContentLoaded", () => {
           completed = state;
           break;
         }
-        status.textContent = "ComfyUI processando... tentativa " + (attempt + 1) + "/90.";
+        status.textContent = "ComfyUI processando... tentativa " + (attempt + 1) + "/240.";
       }
-      if (!completed) throw new Error("A geração não terminou dentro de 10 minutos. O job pode continuar no ComfyUI.");
+      if (!completed) throw new Error("A geração não terminou dentro de 30 minutos. O job pode continuar no ComfyUI; consulte o ID do job antes de iniciar outra geração.");
       let rendered = 0;
       for (const output of completed.outputs) {
         const params = new URLSearchParams({ filename: output.filename, subfolder: output.subfolder || "", type: output.type || "output" });
