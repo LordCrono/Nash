@@ -1432,11 +1432,11 @@ document.addEventListener("DOMContentLoaded", () => {
       const data = await response.json();
       if (response.status === 401) { showLogin("Sua sessão expirou. Entre novamente."); return; }
       if (!response.ok) throw new Error(data.error || "Não foi possível consultar a conexão Kaggle.");
-      state.textContent = data.configured ? "CONECTADO" : "NÃO CONECTADO";
+      state.textContent = data.configured ? "TOKEN SALVO" : "NÃO CONECTADO";
       state.classList.toggle("evolver-status-ready", Boolean(data.configured));
       if (data.kernelSlug && byId("kaggle-kernel-slug")) byId("kaggle-kernel-slug").value = data.kernelSlug;
       status.textContent = data.configured
-        ? "Kaggle conectado. O NASH poderá iniciar o ComfyUI quando você solicitar uma geração."
+        ? "Token salvo e criptografado. A autorização será validada no primeiro envio real ao Kaggle."
         : "Gere o token API no Kaggle e conecte-o aqui uma única vez.";
     } catch (error) {
       status.textContent = error.message || "Falha ao consultar a conexão Kaggle.";
@@ -1466,7 +1466,7 @@ document.addEventListener("DOMContentLoaded", () => {
       if (response.status === 401) { showLogin("Sua sessão expirou. Entre novamente."); return; }
       if (!response.ok) throw new Error(data.error || "Não foi possível conectar o Kaggle.");
       tokenInput.value = "";
-      if (status) status.textContent = "Kaggle conectado e token criptografado. A credencial não será exibida novamente.";
+      if (status) status.textContent = "Token criptografado e salvo. A autorização ainda será validada no primeiro envio ao Kaggle.";
       await loadKaggleConnection();
       await loadCapabilities();
     } catch (error) {
