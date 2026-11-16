@@ -24,13 +24,13 @@ test("Kaggle runner refuses invalid input before making a request", async () => 
   assert.equal(shortTitle.status, 400);
 });
 
-test("Kaggle runner submits a private script with bearer auth", async t => {
+test("Kaggle runner submits a private script using the current lower-camel API contract", async t => {
   const originalFetch = globalThis.fetch;
   t.after(() => { globalThis.fetch = originalFetch; });
   let observed;
   globalThis.fetch = async (url, options) => {
     observed = { url: String(url), options, body: JSON.parse(options.body) };
-    return new Response(JSON.stringify({ versionNumber: 7, kernelId: "kernel-123" }), {
+    return new Response(JSON.stringify({ versionNumber: 7, kernelId: 12345 }), {
       status: 200, headers: { "content-type": "application/json" },
     });
   };
@@ -38,17 +38,17 @@ test("Kaggle runner submits a private script with bearer auth", async t => {
   assert.equal(result.submitted, true);
   assert.equal(result.state, "submitted");
   assert.equal(result.version, 7);
-  assert.equal(result.kernelId, "kernel-123");
+  assert.equal(result.kernelId, 12345);
   assert.equal(observed.url, "https://www.kaggle.com/api/v1/kernels/push");
   assert.equal(observed.options.headers.authorization, "Bearer " + env.KAGGLE_API_TOKEN);
-  assert.equal(observed.body.isPrivate, true);
   assert.equal(observed.body.language, "python");
-  assert.equal(observed.body.kernel_type, "script");
-  assert.equal(observed.body.is_private, true);
-  assert.equal(observed.body.enable_gpu, true);
-  assert.equal(observed.body.enable_internet, true);
-  assert.equal(observed.body.machine_shape, "NvidiaTeslaT4");
-  assert.equal("accelerator" in observed.body, false);
+  assert.equal(observed.body.kernelType, "script");
+  assert.equal(observed.body.isPrivate, true);
+  assert.equal(observed.body.enableInternet, true);
+  assert.equal(observed.body.machineShape, "NvidiaTeslaT4");
+  for (const deprecated of ["kernel_type", "is_private", "enable_gpu", "enable_internet", "machine_shape", "accelerator"]) {
+    assert.equal(deprecated in observed.body, false);
+  }
   assert.equal(observed.body.text, input.script);
   assert.equal(JSON.stringify(result).includes(env.KAGGLE_API_TOKEN), false);
 });
