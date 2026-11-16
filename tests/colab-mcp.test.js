@@ -136,3 +136,25 @@ test("ComfyUI generation builder emits local-only Python and safely embeds promp
   assert.equal(built.code.includes("public_url"), false);
   assert.match(buildComfyImageExecutionCode("x".repeat(2001)).error, /2.000 caracteres/);
 });
+
+test("Colab runtime proxy hosts may use Google's documented Colab domain", async () => {
+  const png = new Uint8Array(2048);
+  png.set([137, 80, 78, 71, 13, 10, 26, 10]);
+  let calls = 0;
+  await withFetch(async (url) => {
+    calls += 1;
+    if (calls === 1) return Response.json({ result: { structuredContent: {
+      connectionInfo: {
+        url: "https://runtime-123.prod.colab.dev",
+        token: "short-lived-runtime-secret",
+        expireTime: "2026-11-16T08:00:00Z",
+      },
+    } } });
+    assert.equal(String(url), "https://runtime-123.prod.colab.dev/files/content/NASH_first_image.png");
+    return new Response(png, { headers: { "content-type": "image/png" } });
+  }, async () => {
+    const { downloadColabPng } = await import("../src/colab-mcp.js");
+    const result = await downloadColabPng(token, "runtimes/runtime-1", "content/NASH_first_image.png");
+    assert.equal(result.mimeType, "image/png");
+  });
+});
