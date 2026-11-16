@@ -556,10 +556,11 @@ document.addEventListener("DOMContentLoaded", () => {
       const comfyuiImageOption = document.querySelector('#image-engine option[value="comfyui"]');
       if (comfyuiImageOption) {
         const checkpointReady = Boolean(data.integrations?.comfyuiCheckpointConfigured);
-        comfyuiImageOption.disabled = !checkpointReady;
-        comfyuiImageOption.textContent = checkpointReady
-          ? "ComfyUI local · checkpoint configurado"
-          : "ComfyUI local · requer checkpoint";
+        const kaggleRunnerReady = Boolean(data.integrations?.comfyuiKaggleRunnerConfigured);
+        comfyuiImageOption.disabled = !(checkpointReady || kaggleRunnerReady);
+        comfyuiImageOption.textContent = kaggleRunnerReady
+          ? "ComfyUI remoto · Kaggle gratuito"
+          : checkpointReady ? "ComfyUI local · checkpoint configurado" : "ComfyUI · requer executor";
       }
       if (comfyuiLink) {
         if (typeof comfyuiUrl === "string" && comfyuiUrl.startsWith("https://")) {
