@@ -135,7 +135,7 @@ test("ZeroGPU UI identifies the Diffusers model, not a ComfyUI workflow", async 
 
 test("ZeroGPU selector labels the actual Diffusers executor, never ComfyUI", async () => {
   const ui = await readFile(new URL("../public/App.js", import.meta.url), "utf8");
-  assert.match(ui, /SD 1\.5 LCM · Hugging Face ZeroGPU \(cota limitada\)/);
+  assert.match(ui, /ZeroGPU \\(5 min\\/dia autenticado\\)/);\n  assert.match(ui, /ZeroGPU \\(2 min\\/dia anônimo\\)/);
   assert.doesNotMatch(ui, /ComfyUI · ZeroGPU conectado/);
 });
 
