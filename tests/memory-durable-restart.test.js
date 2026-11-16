@@ -1397,3 +1397,25 @@ test("ComfyUI runner callback is one-time, private, and durable across object re
   assert.equal(heartbeat.status, 200);
   assert.deepEqual(await heartbeat.json(), { heartbeat: true });
 });
+
+test("Kaggle API credential is stored only as encrypted payload and excluded from backup", async () => {
+  const storage = durableStorageHarness();
+  const first = new NashMemory({ storage }, {});
+  const saved = await first.fetch(new Request("https://nash.internal/kaggle-token", {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ encryptedToken: "E".repeat(96), kernelSlug: "smoky/nash-comfyui-runner" }),
+  }));
+  assert.equal(saved.status, 200);
+  const restarted = new NashMemory({ storage }, {});
+  const restored = await restarted.fetch(new Request("https://nash.internal/kaggle-token"));
+  const record = (await restored.json()).record;
+  assert.equal(record.encryptedToken, "E".repeat(96));
+  assert.equal(record.kernelSlug, "smoky/nash-comfyui-runner");
+  const backup = await restarted.fetch(new Request("https://nash.internal/backup"));
+  const backupData = await backup.json();
+  assert.equal(backupData.records.some(item => item.key === "nash:kaggle-api-token:v1"), false);
+  const disconnected = await restarted.fetch(new Request("https://nash.internal/kaggle-token", { method: "DELETE" }));
+  assert.equal(disconnected.status, 200);
+  const afterDelete = await restarted.fetch(new Request("https://nash.internal/kaggle-token"));
+  assert.equal((await afterDelete.json()).record, null);
+});
