@@ -3428,3 +3428,47 @@ test("durable task runner never invokes Workers AI without explicit per-task con
   assert.match(data.jobs[0].error, /PAID_INFERENCE_CONSENT/i);
   assert.equal(aiCalls, 0);
 });
+
+test("durable task runner resumes a verified response-only checkpoint without repeating the model call", async () => {
+  let aiCalls = 0;
+  const ai = { async run() { aiCalls += 1; throw new Error("The saved result should be reused."); } };
+  const missionId = "resume-checkpoint-job";
+  const result = "Resultado já salvo antes da interrupção.";
+  const resultHash = await buildStableFingerprint({ missionId, result });
+  const savedJob = {
+    id: missionId, missionId, title: "Retomar resultado", input: "Gerar um texto.",
+    status: "checkpointed", steps: [], cursor: 0, completedResults: [],
+    checkpoint: { stage: "result_ready", missionId, result, resultHash, cursor: 0, steps: [], completedResults: [] },
+    attempts: 0, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(),
+  };
+  const binding = memoryBinding("", { AI: ai }, [savedJob]);
+  await binding.alarm();
+  const cookie = await login({ ...env, AI: ai, NASH_MEMORY: binding });
+  const response = await worker.fetch(req("/api/jobs", { headers: { cookie } }), { ...env, AI: ai, NASH_MEMORY: binding });
+  const data = await response.json();
+  assert.equal(data.jobs[0].status, "completed");
+  assert.equal(data.jobs[0].result, result);
+  assert.equal(aiCalls, 0);
+});
+
+test("durable task runner rejects a response-only checkpoint with an altered hash", async () => {
+  let aiCalls = 0;
+  const ai = { async run() { aiCalls += 1; return { response: JSON.stringify({ action: "final", answer: "Resposta recalculada após rejeitar o hash." }) }; } };
+  const missionId = "tampered-response-checkpoint-job";
+  const result = "Resposta adulterada não deve ser aceita.";
+  const savedJob = {
+    id: missionId, missionId, title: "Checkpoint adulterado", input: "Gerar um texto.", status: "checkpointed",
+    steps: [], cursor: 0, completedResults: [],
+    checkpoint: { stage: "result_ready", missionId, result, resultHash: "0".repeat(64), cursor: 0, steps: [], completedResults: [] },
+    attempts: 0, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(),
+  };
+  const binding = memoryBinding("", { AI: ai }, [savedJob]);
+  await binding.alarm();
+  const taskEnv = { ...env, AI: ai, NASH_MEMORY: binding };
+  const cookie = await login(taskEnv);
+  const response = await worker.fetch(req("/api/jobs", { headers: { cookie } }), taskEnv);
+  const data = await response.json();
+  assert.equal(data.jobs[0].status, "failed");
+  assert.notEqual(data.jobs[0].result, result);
+  assert.equal(aiCalls, 0);
+});
