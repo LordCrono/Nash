@@ -129,7 +129,7 @@ export async function executeColabCode(accessToken, session, code, executionId) 
     session,
     code,
     executionId,
-  });
+  }, 1, MCP_EXECUTION_TIMEOUT_MS);
   if (result.error) return result;
   const data = result.data;
   if (data.executionError) {
