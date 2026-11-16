@@ -57,7 +57,7 @@ def download_cloudflared() -> pathlib.Path:
 
 def start_gateway(token: str):
     import hmac
-    from aiohttp import ClientSession, web
+    from aiohttp import ClientSession, ClientTimeout, web
 
     async def proxy(request):
         supplied = request.headers.get("Authorization", "")
@@ -134,7 +134,7 @@ def start_gateway(token: str):
                                 headers=response_headers)
 
     async def on_startup(app):
-        app["client"] = ClientSession(timeout=None)
+        app["client"] = ClientSession(timeout=ClientTimeout(total=180))
 
     async def on_cleanup(app):
         await app["client"].close()
