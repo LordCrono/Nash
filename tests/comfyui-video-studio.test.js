@@ -4,7 +4,9 @@ import { readFile } from "node:fs/promises";
 
 test("ComfyUI image generation keeps slow GPU jobs monitored and reports failures", async () => {
   const app = await readFile(new URL("../public/App.js", import.meta.url), "utf8");
-  const imagePolling = app.slice(app.indexOf('let output = null;'), app.indexOf('status.textContent = "Baixando o resultado do ComfyUI…";'));
+  const comfyBranch = app.indexOf('else if (engine === "comfyui" || engine === "auto")');
+  const imageStart = app.indexOf("let output = null;", comfyBranch);
+  const imagePolling = app.slice(imageStart, app.indexOf('status.textContent = "Baixando o resultado do ComfyUI…";', imageStart));
   assert.match(imagePolling, /attempt < 225/);
   assert.match(imagePolling, /setTimeout\(resolve, 8000\)/);
   assert.match(imagePolling, /state\.state === "failed"/);
