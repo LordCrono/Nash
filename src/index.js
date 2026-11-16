@@ -230,6 +230,18 @@ async function runnerNonceHash(value) {
   return [...new Uint8Array(digest)].map(byte => byte.toString(16).padStart(2, "0")).join("");
 }
 
+async function getActiveComfyRunnerEnv(env) {
+  const registry = await comfyRunnerRegistry(env);
+  if (registry.error) return null;
+  const session = registry.session;
+  if (!session || !Number.isSafeInteger(session.expiresAt) || session.expiresAt <= Date.now()) return null;
+  return {
+    ...env,
+    COMFYUI_BASE_URL: session.endpoint,
+    COMFYUI_API_TOKEN: session.gatewayToken,
+  };
+}
+
 async function startKaggleComfyRunner(env, origin) {
   if (!isKaggleRunnerConfigured(env)) {
     return { error: "A autorização do Kaggle ainda não está configurada no servidor.", status: 503, blocked: true };
