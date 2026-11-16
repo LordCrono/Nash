@@ -15,7 +15,7 @@ The target interaction is: **prompt in NASH → NASH starts/recovers a remote GP
 
 Use Kaggle's official public API as the first remote-session control plane, with ComfyUI running inside a private Kaggle notebook/script execution. Keep Hugging Face ZeroGPU as a separate image-only fallback. Do not treat ZeroGPU as a ComfyUI host.
 
-Kaggle's documented CLI supports pushing a notebook/kernel to execute it and querying status/output. The current API also supports a JSON `POST /api/v1/kernels/push` request with notebook code and metadata. Kaggle documents API tokens for automation and OAuth 2.0 Authorization Code + PKCE for third-party applications. OAuth public clients require a client ID registered with Kaggle, so it is not assumed available to NASH.
+Kaggle's documented CLI supports pushing a notebook/kernel to execute it and querying status/output. The public REST endpoint `POST /api/v1/kernels/push` accepts JSON using protobuf JSON lower-camel field names (`newTitle`, `kernelType`, `isPrivate`, `enableInternet`, `machineShape`); the API schema marks `enable_gpu` as deprecated in favor of `machine_shape`. Kaggle documents API tokens for automation and OAuth 2.0 Authorization Code + PKCE for third-party applications. OAuth public clients require a client ID registered with Kaggle, so it is not assumed available to NASH.
 
 References:
 - https://www.kaggle.com/docs/api
@@ -107,7 +107,7 @@ The feature is not complete when a kernel is merely submitted or a health endpoi
 
 ## Integration status
 
-The initial Worker integration exposes only a boolean `kaggleRunnerConfigured` health/capability signal. It does not submit a kernel yet. The current API client is still an initial transport implementation: the direct HTTP push payload/response must be verified against a real authorized Kaggle account before enabling dispatch. Kaggle's documented CLI constructs a `ApiSaveKernelRequest` from kernel metadata and maps accelerator selection to `machine_shape`; a real remote submission remains an acceptance test, not a mocked unit-test claim.
+The initial Worker integration exposes only a boolean `kaggleRunnerConfigured` health/capability signal. It does not submit a kernel yet. The client payload now follows the REST JSON lower-camel field contract and selects GPU through `machineShape`; mocked tests cover this serialization. The response and authorization behavior still require validation against a real authorized Kaggle account before enabling dispatch. Kaggle's documented CLI constructs a `ApiSaveKernelRequest` from kernel metadata and maps accelerator selection to `machine_shape`; a real remote submission remains an acceptance test, not a mocked unit-test claim.
 
 ## Current known gap
 
