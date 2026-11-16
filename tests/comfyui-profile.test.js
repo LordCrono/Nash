@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { buildComfyTxt2ImgWorkflow, getComfyHistory, getComfyOutput } from "../src/comfyui.js";
+import { buildComfyImg2ImgWorkflow, buildComfyTxt2ImgWorkflow, getComfyHistory, getComfyOutput, uploadComfyImage } from "../src/comfyui.js";
 
 test("builds a low-memory SD 1.5 LCM workflow for free GPU sessions", () => {
   const workflow = buildComfyTxt2ImgWorkflow("skateboarder kickflip, 90s film", "DreamShaper8_LCM.safetensors", "sd15-lcm");
@@ -128,4 +128,62 @@ test("natural-language ComfyUI dispatch forwards the configured low-memory profi
   assert.ok(dispatch, "ComfyUI natural-language dispatch must exist");
   assert.match(dispatch[1], /const profile = env\.COMFYUI_PROFILE === "sd15-lcm" \? "sd15-lcm" : "standard";/);
   assert.match(dispatch[1], /buildComfyTxt2ImgWorkflow\(classified\.command, env\.COMFYUI_CHECKPOINT, profile\)/);
+});
+
+test("builds an img2img workflow that loads the uploaded reference image", () => {
+  const workflow = buildComfyImg2ImgWorkflow(
+    "preserve the skateboarder's face, change the jacket to red",
+    "DreamShaper8_LCM.safetensors", "reference_01.png", "sd15-lcm", 0.55
+  );
+  assert.ok(workflow);
+  assert.equal(workflow["4"].class_type, "LoadImage");
+  assert.equal(workflow["4"].inputs.image, "reference_01.png");
+  assert.equal(workflow["5"].class_type, "VAEEncode");
+  assert.deepEqual(workflow["5"].inputs.pixels, ["4", 0]);
+  assert.equal(workflow["6"].inputs.denoise, 0.55);
+  assert.equal(workflow["6"].inputs.steps, 4);
+});
+
+test("rejects unsafe reference image names and invalid img2img settings", () => {
+  assert.equal(buildComfyImg2ImgWorkflow("prompt", "model.safetensors", "../secret.png"), null);
+  assert.equal(buildComfyImg2ImgWorkflow("prompt", "model.safetensors", "ref.png", "sd15-lcm", 1), null);
+});
+
+test("uploads a bounded reference image through the authenticated ComfyUI API", async () => {
+  const original = globalThis.fetch;
+  let received;
+  globalThis.fetch = async (url, options) => {
+    received = { url: String(url), options };
+    return new Response(JSON.stringify({ name: "reference_01.png", subfolder: "", type: "input" }), {
+      headers: { "content-type": "application/json" }
+    });
+  };
+  try {
+    const file = new File([new Uint8Array([137, 80, 78, 71])], "reference 01.png", { type: "image/png" });
+    const result = await uploadComfyImage({
+      COMFYUI_BASE_URL: "https://comfy.example.com",
+      COMFYUI_API_TOKEN: "a".repeat(24)
+    }, file);
+    assert.deepEqual(result, { name: "reference_01.png", subfolder: "", type: "input" });
+    assert.equal(received.url, "https://comfy.example.com/upload/image");
+    assert.equal(received.options.headers.authorization, "Bearer " + "a".repeat(24));
+    assert.match(received.options.body.get("image").name, /^reference_01\.png$/);
+  } finally {
+    globalThis.fetch = original;
+  }
+});
+
+test("rejects unsupported reference image types before contacting ComfyUI", async () => {
+  const original = globalThis.fetch;
+  globalThis.fetch = async () => { throw new Error("fetch should not run"); };
+  try {
+    const file = new File([new Uint8Array([1, 2, 3])], "reference.svg", { type: "image/svg+xml" });
+    const result = await uploadComfyImage({
+      COMFYUI_BASE_URL: "https://comfy.example.com",
+      COMFYUI_API_TOKEN: "a".repeat(24)
+    }, file);
+    assert.equal(result.status, 400);
+  } finally {
+    globalThis.fetch = original;
+  }
 });
