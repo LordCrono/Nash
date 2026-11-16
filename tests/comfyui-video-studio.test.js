@@ -23,3 +23,17 @@ test("Video Studio stops polling when ComfyUI reports completion without media",
   assert.match(videoPolling, /attempt < 240/);
   assert.match(videoPolling, /A geração não terminou dentro de 30 minutos/);
 });
+
+
+test("Video Studio loads the built-in Wan workflow when no custom JSON is selected", async () => {
+  const app = await readFile(new URL("../public/App.js", import.meta.url), "utf8");
+  const html = await readFile(new URL("../public/index.html", import.meta.url), "utf8");
+  const videoStart = app.indexOf('const videoWorkflowForm = byId("video-workflow-form")');
+  const videoHandler = app.slice(videoStart);
+  assert.match(videoHandler, /if \(file\) \{/);
+  assert.match(videoHandler, /\/workflows\/wan2\.1-t2v-1\.3b-api\.json/);
+  assert.match(videoHandler, /presetResponse\.ok/);
+  assert.match(videoHandler, /workflowText = await presetResponse\.text\(\)/);
+  assert.match(html, /id="video-workflow-file"[^>]*accept="application\/json,\.json">/);
+  assert.match(html, /workflow Wan 2\.1 T2V 1\.3B/);
+});
