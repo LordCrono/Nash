@@ -29,7 +29,7 @@ A credencial de atualização continua criptografada com AES-GCM e armazenada no
 ## Configuração Google Cloud
 
 1. Selecione o projeto Google Cloud associado ao OAuth Client ID do NASH.
-2. Ative a API Colab / Colaboratory para esse projeto, se o Console exigir.
+2. Ative a API Colab / Colaboratory e habilite o acesso ao servidor MCP remoto, conforme as exigências atuais do Google Cloud.
 3. Mantenha o OAuth Client Web existente e o redirect URI já cadastrado para o NASH.
 4. Confirme que o escopo Colab aparece na tela de consentimento.
 5. No NASH Preview, use **Conectar conta Google** e aceite a permissão adicional.
@@ -64,7 +64,7 @@ A primeira camada operacional foi adicionada ao branch de desenvolvimento:
 
 **Limitação importante:** o campo `eligible` da API é elegibilidade técnica, não uma garantia contratual de preço. A proteção econômica também depende de o proprietário confirmar que sua conta está no plano gratuito. O NASH não ativa billing, não altera assinatura e não compra créditos. Se a conta ou a disponibilidade não permitir o perfil T4 padrão, a geração deve parar sem tentar aceleradores pagos.
 
-Esta etapa ainda não instala ComfyUI por automação do NASH, não executa workflows enviados pelo Studio e não recupera PNG/MP4 para o NASH. O próximo passo é a camada de sessão Jupyter/MCP, instalação idempotente do ComfyUI e transferência autenticada do arquivo de saída. Não marcar gerador como pronto até a prova real PNG/MP4.
+A automação de instalação e geração inicial de PNG foi conectada ao Studio no código. Ainda não há prova de runtime Colab real, checkpoints/retomada no Durable Object ou geração de vídeo. Não marcar gerador como pronto até a prova real de PNG exibido no Studio.
 
 
 ## Correção de arquitetura — sem túnel público
@@ -87,7 +87,7 @@ Fontes oficiais:
 - https://developers.google.com/colab/api/reference/mcp/tools_list/execute_code
 - https://developers.google.com/colab/api/reference/mcp/tools_list/get_runtime
 
-O módulo `src/colab-mcp.js` implementa chamadas MCP, criação de sessão, execução Python com `executionId`, geração de código ComfyUI restrito a loopback e transferência de PNG com validação de domínio, MIME, tamanho e assinatura binária. A rota autenticada `/api/colab/session` já cria sessões Jupyter. Ainda falta ligar geração/transferência ao fluxo de missões duráveis e ao NASH Studio; não existe ainda prova de PNG gerado por runtime Colab real e entregue à interface.
+O módulo `src/colab-mcp.js` implementa chamadas MCP, criação de sessão, execução Python com `executionId`, geração de código ComfyUI restrito a loopback e transferência de PNG com validação de domínio, MIME, tamanho e assinatura binária. As rotas autenticadas `/api/colab/session` e `/api/colab/comfyui/generate` e a seleção do motor no NASH Studio já estão conectadas no código. Ainda faltam checkpoints/retomada no Durable Object e prova de PNG gerado por runtime Colab real e exibido na interface.
 
 ## Kaggle como executor alternativo
 
