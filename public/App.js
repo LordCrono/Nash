@@ -1433,7 +1433,6 @@ document.addEventListener("DOMContentLoaded", () => {
       if (response.status === 401) { showLogin("Sua sessão expirou. Entre novamente."); return; }
       if (!response.ok) throw new Error(data.error || "Não foi possível consultar a conexão Kaggle.");
       state.textContent = data.configured ? "TOKEN SALVO" : "NÃO CONECTADO";
-      state.classList.toggle("evolver-status-ready", Boolean(data.configured));
       if (data.kernelSlug && byId("kaggle-kernel-slug")) byId("kaggle-kernel-slug").value = data.kernelSlug;
       status.textContent = data.configured
         ? "Token salvo e criptografado. A autorização será validada no primeiro envio real ao Kaggle."
