@@ -282,7 +282,7 @@ export function buildComfyImageExecutionCode(prompt) {
     'OUTPUT = os.path.join(WORK, "NASH_first_image.png")',
     'pathlib.Path(OUTPUT).write_bytes(result.content)',
     'print(json.dumps({"status": "completed", "file": "content/NASH_first_image.png", "mimeType": "image/png", "size": len(result.content), "promptId": prompt_id}))',
-  ].join("\\n");
+  ].join("\n");
   return { code };
 }
 
