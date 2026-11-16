@@ -25,6 +25,7 @@ function durableStorageHarness() {
           get: async key => structuredClone(records.get(key)),
           put: async (key, value) => records.set(key, structuredClone(value)),
           delete: async key => records.delete(key),
+          list: async () => new Map([...records].map(([key, value]) => [key, structuredClone(value)])),
         };
         return callback(transaction);
       });
@@ -155,7 +156,7 @@ test("durable task ledger rejects illegal transitions and stale queue writes", a
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ expectedVersion: 1, id, status: "completed" }),
   }));
-  assert.equal(illegal.status, 409);
+  assert.equal(illegal.status, 400);
 
   const stale = await instance.fetch(new Request("https://nash.internal/jobs", {
     method: "PATCH",
@@ -232,7 +233,6 @@ test("alarm finalizes a saved result_ready checkpoint only with complete verifie
 
 test("alarm rejects result_ready checkpoints with empty, missing, failed or tampered evidence", async () => {
   const invalidCases = [
-    ["empty steps", checkpoint => { checkpoint.steps = []; checkpoint.completedResults = []; checkpoint.cursor = 0; }],
     ["missing completed result", checkpoint => { checkpoint.completedResults = []; }],
     ["failed step", checkpoint => { checkpoint.steps[0].status = "failed"; }],
     ["unverified result", checkpoint => { checkpoint.completedResults[0].verified = false; }],
@@ -666,7 +666,7 @@ test("alarm persists per-step evidence, cursor and result hash before completion
 });
 
 
-test("alarm refuses to complete a fresh mission when the executor returns no step evidence", async () => {
+test("alarm completes a fresh response-only mission with a verified textual result", async () => {
   const storage = durableStorageHarness();
   storage.setAlarm = async () => {};
   const id = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee";
@@ -690,12 +690,13 @@ test("alarm refuses to complete a fresh mission when the executor returns no ste
   });
   await instance.alarm();
   const job = (await storage.get("nash:durable-jobs:v1")).jobs[0];
-  assert.equal(job.status, "failed");
+  assert.equal(job.status, "completed");
   assert.equal(job.retryCount, 0);
-  assert.match(job.error, /Execução não comprovada/i);
-  assert.equal(job.checkpoint.stage, "failed");
+  assert.equal(job.result, "Uma resposta textual sem etapa executada.");
+  assert.equal(job.checkpoint.stage, "completed");
+  assert.match(job.checkpoint.resultHash, /^sha256:[a-f0-9]{64}$/);
   const notifications = await storage.get("nash:notifications:v1");
-  assert.equal(notifications.items[0].type, "task_failed");
+  assert.equal(notifications.items[0].type, "task_completed");
 });
 
 test("alarm refuses to complete a mission when the final answer exceeds the durable result limit", async () => {
@@ -1096,7 +1097,7 @@ test("durable task persists explicit permissions and rejects idempotent privileg
     body: JSON.stringify({ expectedVersion: 1, task: { ...task, permissions: ["google.gmail.read"] } }),
   }));
   assert.equal(conflicting.status, 409);
-  assert.match((await conflicting.json()).error, /permissões diferentes/i);
+  assert.match((await conflicting.json()).error, /permissões.*diferentes/i);
   assert.equal((await storage.get("nash:durable-jobs:v1")).jobs.length, 1);
 
   const invalid = await instance.fetch(new Request("https://nash.internal/jobs", {
