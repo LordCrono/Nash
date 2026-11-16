@@ -1,6 +1,6 @@
 # NASH Autonomous ComfyUI Runner — Architecture Decision
 
-Status: proposed implementation plan  
+Status: implementation in progress (PR #165)  
 Date: 2026-11-16  
 Parent: PR #158 — `feat/nash-comfyui-zerogpu-v2`  
 Isolation: this document does not merge, deploy, change secrets, enable billing, or alter permissions.
@@ -112,3 +112,24 @@ The initial Worker integration exposes only a boolean `kaggleRunnerConfigured` h
 ## Current known gap
 
 PR #158 currently contains manual Colab/Kaggle notebooks and a static Worker ComfyUI endpoint configuration. It does not yet provision Kaggle kernels, register ephemeral tunnels with NASH, or prove a fully autonomous GPU session. This document deliberately records the gap rather than representing the current integration as autonomous.
+
+
+## Implementation progress — PR #165
+
+The current isolated branch now adds the following implementation pieces:
+
+- NASH Advanced Tools has an owner-only Kaggle connection panel. The owner supplies the Kaggle API token and a kernel slug once; the token is encrypted with AES-GCM using a key derived from `NASH_SESSION_SECRET` and stored in the private Durable Object. It is not returned to the browser, included in backups, or written to source.
+- The Worker can submit the private Kaggle Python runner through the official API using the stored credential.
+- The runner template installs ComfyUI, downloads SDXL Base 1.0, starts the authenticated gateway and Cloudflare Quick Tunnel, registers the short-lived endpoint through a one-time callback nonce, and sends heartbeats.
+- The Durable Object stores the pending registration and active session, rejects callback replay, and verifies heartbeat credentials.
+- The ComfyUI image route can start the Kaggle runner automatically when no active ComfyUI endpoint exists, then use the SDXL quality workflow. Studio waits for the runner-ready signal and retries the original prompt. Imported video workflows use the same startup wait path.
+- The API exposes owner-authenticated connect/status/start routes and nonce/token-protected registration/heartbeat callbacks. The public status projection does not expose the tunnel URL or gateway token.
+
+## Still unverified
+
+- The owner has not yet connected a real Kaggle API token through the new NASH panel.
+- No real Kaggle kernel submission, GPU boot, tunnel callback, ComfyUI API call, PNG recovery, or Studio rendering has been demonstrated.
+- GitHub Actions attempts on this branch have repeatedly failed before the first job step (empty step list and runner ID 0); these runs do not provide test results for the code.
+- No MP4 has been generated or recovered.
+
+The next acceptance gate is a real Kaggle authorization and private runner launch, followed by one SDXL PNG delivered back into NASH Studio. Only after that succeeds should the Wan video workflow be enabled.
