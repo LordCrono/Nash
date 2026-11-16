@@ -1,0 +1,36 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+
+async function workflow(path) {
+  return JSON.parse(await readFile(new URL(path, import.meta.url), "utf8"));
+}
+
+test("SDXL quality workflow uses a 1024px high-quality sampling profile", async () => {
+  const graph = await workflow("../public/workflows/sdxl-quality-t2i-api.json");
+  assert.equal(graph["1"].inputs.ckpt_name, "sd_xl_base_1.0.safetensors");
+  assert.deepEqual([graph["4"].inputs.width, graph["4"].inputs.height], [1024, 1024]);
+  assert.equal(graph["5"].inputs.steps, 30);
+  assert.equal(graph["5"].inputs.sampler_name, "dpmpp_2m");
+  assert.equal(graph["5"].inputs.scheduler, "karras");
+  assert.equal(graph["5"].inputs.cfg, 5.5);
+  assert.match(graph["3"].inputs.text, /watermark/);
+  assert.equal(graph["7"].class_type, "SaveImage");
+});
+
+test("SDXL reference workflow encodes the source image and keeps denoise conservative", async () => {
+  const graph = await workflow("../public/workflows/sdxl-reference-img2img-api.json");
+  assert.equal(graph["1"].class_type, "LoadImage");
+  assert.equal(graph["5"].class_type, "VAEEncode");
+  assert.deepEqual(graph["5"].inputs.pixels, ["1", 0]);
+  assert.equal(graph["6"].inputs.denoise, 0.35);
+  assert.equal(graph["6"].inputs.steps, 28);
+  assert.equal(graph["8"].class_type, "SaveImage");
+});
+
+test("Wan 2.1 video workflow remains a ComfyUI graph with a short 33-frame clip", async () => {
+  const graph = await workflow("../public/workflows/wan2.1-t2v-1.3b-api.json");
+  assert.equal(graph["37"].inputs.unet_name, "wan2.1_t2v_1.3B_fp16.safetensors");
+  assert.deepEqual([graph["40"].inputs.width, graph["40"].inputs.height, graph["40"].inputs.length], [832, 480, 33]);
+  assert.equal(graph["50"].class_type, "SaveVideo");
+});
