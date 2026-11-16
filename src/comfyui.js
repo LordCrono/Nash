@@ -134,10 +134,11 @@ export async function uploadComfyImage(env, file) {
 }
 
 export function buildComfyImg2ImgWorkflow(prompt, checkpoint, imageName, profile = "sd15-lcm", denoise = 0.55) {
+  const safeImagePath = typeof imageName === "string" && imageName.length <= 240 &&
+    imageName.split("/").every(part => /^[A-Za-z0-9._-]{1,120}$/.test(part) && part !== "." && part !== "..");
   if (typeof prompt !== "string" || !prompt.trim() || prompt.length > 2048 ||
       typeof checkpoint !== "string" || !checkpoint.trim() || checkpoint.length > 200 ||
-      typeof imageName !== "string" || !/^[A-Za-z0-9._-]{1,240}$/.test(imageName) ||
-      !["standard", "sd15-lcm"].includes(profile) ||
+      !safeImagePath || !["standard", "sd15-lcm"].includes(profile) ||
       !Number.isFinite(denoise) || denoise < 0.1 || denoise > 0.9) return null;
   const settings = profile === "sd15-lcm"
     ? { steps: 4, cfg: 1.5, sampler: "lcm", scheduler: "normal" }
