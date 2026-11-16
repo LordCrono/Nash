@@ -28,7 +28,7 @@ test("ships a native ComfyUI Wan 2.1 T2V API workflow for NASH Studio", async ()
   const references = Object.values(workflow).flatMap(node =>
     Object.values(node.inputs || {}).filter(value =>
       Array.isArray(value) && value.length === 2 &&
-      typeof value[0] === "string" && /^\\d+$/.test(value[0])
+      typeof value[0] === "string" && /^[0-9]+$/.test(value[0])
     )
   );
   assert.ok(references.length > 0, "workflow must contain connected node references");
