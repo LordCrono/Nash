@@ -1528,10 +1528,12 @@ document.addEventListener("DOMContentLoaded", () => {
     const query = new URLSearchParams({ filename: file.filename, subfolder: file.subfolder || "", type: file.type || "output" });
     const url = "/api/comfyui/output?" + query.toString();
     const media = document.createElement("div"); media.className = "generated-media";
-    const element = file.mediaKind === "video" ? document.createElement("video") : document.createElement("img");
-    if (file.mediaKind === "video") { element.controls = true; element.playsInline = true; }
+    const mediaKind = ["video", "audio"].includes(file.mediaKind) ? file.mediaKind : "image";
+    const element = document.createElement(mediaKind === "video" ? "video" : mediaKind === "audio" ? "audio" : "img");
+    if (mediaKind === "video" || mediaKind === "audio") { element.controls = true; if (mediaKind === "video") element.playsInline = true; }
     else { element.alt = "Resultado gerado pelo ComfyUI"; element.loading = "lazy"; }
-    element.src = url; element.className = file.mediaKind === "video" ? "nash-generated-video" : "nash-generated-image";
+    element.src = url;
+    element.className = mediaKind === "video" ? "nash-generated-video" : mediaKind === "audio" ? "nash-generated-audio" : "nash-generated-image";
     const link = document.createElement("a"); link.href = url; link.download = file.filename;
     link.textContent = "Abrir / salvar resultado"; link.className = "generated-download";
     media.append(element, link); messages.appendChild(media); messages.scrollTop = messages.scrollHeight;
