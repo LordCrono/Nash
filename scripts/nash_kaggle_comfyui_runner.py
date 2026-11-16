@@ -63,21 +63,63 @@ def start_gateway(token: str):
         if supplied != "Bearer " + token:
             return web.Response(status=401, text="Unauthorized",
                                 headers={"Cache-Control": "no-store"})
-        if request.path == "/nash-gateway/health":
+        if request.method == "GET" and request.path == "/nash-gateway/health":
             return web.json_response({"status": "online", "service": "nash-comfyui-gateway"})
-        headers = {k: v for k, v in request.headers.items()
-                   if k.lower() not in {"host", "authorization", "content-length",
-                                        "connection", "transfer-encoding"}}
-        body = await request.read() if request.method not in {"GET", "HEAD"} else None
+
+        # Expose only the ComfyUI operations used by NASH. Do not turn the
+        # authenticated tunnel into a general-purpose ComfyUI admin proxy.
+        method = request.method
+        path = request.path
+        query = ""
+        if method == "GET" and path == "/system_stats":
+            pass
+        elif method == "GET" and re.fullmatch(r"/history/[a-f0-9-]{16,80}", path, re.I):
+            pass
+        elif method == "GET" and path == "/view":
+            filename_values = request.query.getall("filename", [])
+            subfolder_values = request.query.getall("subfolder", [])
+            type_values = request.query.getall("type", [])
+            filename = filename_values[0] if len(filename_values) == 1 else ""
+            subfolder = subfolder_values[0] if len(subfolder_values) <= 1 else "!"
+            file_type = type_values[0] if len(type_values) <= 1 else "!"
+            if (not re.fullmatch(r"[A-Za-z0-9._-]{1,240}", filename) or filename in {".", ".."} or
+                    file_type not in {"output", "temp"} or len(subfolder) > 240 or
+                    (subfolder and any(not re.fullmatch(r"[A-Za-z0-9._-]{1,80}", part) or part in {".", ".."}
+                                       for part in subfolder.split("/")))):
+                return web.Response(status=400, text="Invalid output reference")
+            from urllib.parse import urlencode
+            query = "?" + urlencode({"filename": filename, "subfolder": subfolder, "type": file_type})
+        elif method == "GET" and path in {
+            "/object_info/PRYXComfyUIHiggsfieldTextToVideo",
+            "/object_info/PRYXComfyUIHiggsfieldVideoEdit",
+        }:
+            pass
+        elif method == "POST" and path == "/prompt":
+            if request.content_length is not None and request.content_length > 48000:
+                return web.Response(status=413, text="Workflow too large")
+            try:
+                body = await request.read()
+                if not body or len(body) > 48000:
+                    return web.Response(status=413, text="Workflow too large")
+                decoded = json.loads(body)
+                if not isinstance(decoded, dict) or not isinstance(decoded.get("prompt"), dict) or not decoded["prompt"]:
+                    return web.Response(status=400, text="Invalid workflow")
+            except (ValueError, UnicodeDecodeError):
+                return web.Response(status=400, text="Invalid workflow")
+        else:
+            return web.Response(status=404, text="Route not allowed")
+
+        headers = {"Content-Type": "application/json"} if method == "POST" else {}
         async with request.app["client"].request(
-            request.method, UPSTREAM + request.rel_url.path_qs,
-            headers=headers, data=body, allow_redirects=False
+            method, UPSTREAM + path + query,
+            headers=headers, data=body if method == "POST" else None,
+            allow_redirects=False
         ) as upstream:
             payload = await upstream.read()
             response_headers = {k: v for k, v in upstream.headers.items()
-                                if k.lower() not in {"content-length", "content-encoding",
-                                                     "connection", "transfer-encoding"}}
+                                if k.lower() in {"content-type"}}
             response_headers["Cache-Control"] = "no-store"
+            response_headers["X-Content-Type-Options"] = "nosniff"
             return web.Response(body=payload, status=upstream.status,
                                 headers=response_headers)
 
