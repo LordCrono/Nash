@@ -1421,6 +1421,80 @@ document.addEventListener("DOMContentLoaded", () => {
   const refreshCapabilities = byId("capability-refresh");
   if (refreshCapabilities) refreshCapabilities.addEventListener("click", loadCapabilities);
 
+  async function loadKaggleConnection() {
+    const status = byId("kaggle-connect-status");
+    const state = byId("kaggle-connect-state");
+    if (!status || !state) return;
+    try {
+      const response = await fetch("/api/kaggle/connect", { credentials: "same-origin" });
+      const data = await response.json();
+      if (response.status === 401) { showLogin("Sua sessão expirou. Entre novamente."); return; }
+      if (!response.ok) throw new Error(data.error || "Não foi possível consultar a conexão Kaggle.");
+      state.textContent = data.configured ? "CONECTADO" : "NÃO CONECTADO";
+      state.classList.toggle("evolver-status-ready", Boolean(data.configured));
+      if (data.kernelSlug && byId("kaggle-kernel-slug")) byId("kaggle-kernel-slug").value = data.kernelSlug;
+      status.textContent = data.configured
+        ? "Kaggle conectado. O NASH poderá iniciar o ComfyUI quando você solicitar uma geração."
+        : "Gere o token API no Kaggle e conecte-o aqui uma única vez.";
+    } catch (error) {
+      status.textContent = error.message || "Falha ao consultar a conexão Kaggle.";
+    }
+  }
+
+  const kaggleConnectButton = byId("kaggle-connect-button");
+  if (kaggleConnectButton) kaggleConnectButton.addEventListener("click", async () => {
+    const tokenInput = byId("kaggle-api-token");
+    const slugInput = byId("kaggle-kernel-slug");
+    const status = byId("kaggle-connect-status");
+    const apiToken = tokenInput?.value.trim() || "";
+    const kernelSlug = slugInput?.value.trim().toLowerCase() || "";
+    if (!apiToken || !kernelSlug) {
+      if (status) status.textContent = "Informe o token API e o identificador usuario/nash-comfyui-runner.";
+      return;
+    }
+    kaggleConnectButton.disabled = true;
+    if (status) status.textContent = "Criptografando e salvando a autorização Kaggle no armazenamento privado…";
+    try {
+      const response = await fetch("/api/kaggle/connect", {
+        method: "POST", credentials: "same-origin",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ apiToken, kernelSlug }),
+      });
+      const data = await response.json();
+      if (response.status === 401) { showLogin("Sua sessão expirou. Entre novamente."); return; }
+      if (!response.ok) throw new Error(data.error || "Não foi possível conectar o Kaggle.");
+      tokenInput.value = "";
+      if (status) status.textContent = "Kaggle conectado e token criptografado. A credencial não será exibida novamente.";
+      await loadKaggleConnection();
+      await loadCapabilities();
+    } catch (error) {
+      if (status) status.textContent = error.message || "Falha ao conectar o Kaggle.";
+    } finally {
+      kaggleConnectButton.disabled = false;
+    }
+  });
+
+  const kaggleDisconnectButton = byId("kaggle-disconnect-button");
+  if (kaggleDisconnectButton) kaggleDisconnectButton.addEventListener("click", async () => {
+    const status = byId("kaggle-connect-status");
+    kaggleDisconnectButton.disabled = true;
+    try {
+      const response = await fetch("/api/kaggle/connect", { method: "DELETE", credentials: "same-origin" });
+      const data = await response.json();
+      if (response.status === 401) { showLogin("Sua sessão expirou. Entre novamente."); return; }
+      if (!response.ok) throw new Error(data.error || "Não foi possível desconectar o Kaggle.");
+      if (byId("kaggle-api-token")) byId("kaggle-api-token").value = "";
+      if (status) status.textContent = "Conta Kaggle desconectada do NASH.";
+      await loadKaggleConnection();
+      await loadCapabilities();
+    } catch (error) {
+      if (status) status.textContent = error.message || "Falha ao desconectar o Kaggle.";
+    } finally {
+      kaggleDisconnectButton.disabled = false;
+    }
+  });
+  void loadKaggleConnection();
+
   async function loadStudyJournal() {
     const status = byId("study-journal-status");
     const entriesNode = byId("study-journal-entries");
