@@ -1120,6 +1120,7 @@ document.addEventListener("DOMContentLoaded", () => {
           ["GitHub Evolver", "Analisa código e pode preparar propostas/PRs isolados.", data.integrations?.githubEvolution],
           ["Google OAuth", "Login/integração direta com conta Google.", data.integrations?.googleOAuth],
           ["Google Colab", "Executor GPU; nesta versão depende de sessão manual.", data.integrations?.colabRuntime],
+          ["Kaggle ComfyUI Runner", "Executor GPU gratuito com inicialização automática após conectar a conta.", data.integrations?.comfyuiKaggleRunnerConfigured],
           ["ComfyUI — conexão", "Motor local/remoto de imagens; requer gateway HTTPS, token e checkpoint.", data.integrations?.comfyuiEndpointConfigured || data.integrations?.comfyui],
           ["ComfyUI GPU secundária", "Segundo endpoint independente; necessário para failover real entre GPUs.", data.integrations?.comfyuiSecondaryHealthy],
           ["Download do ComfyUI", "Recuperação e salvamento do resultado no aparelho; depende da conexão ComfyUI.", data.integrations?.comfyuiEndpointConfigured || data.integrations?.comfyui],
