@@ -1539,16 +1539,21 @@ document.addEventListener("DOMContentLoaded", () => {
   async function monitorComfyJob(promptId) {
     if (typeof promptId !== "string" || !/^[a-f0-9-]{16,80}$/i.test(promptId)) return;
     if (notice) notice.textContent = "ComfyUI recebeu o workflow. Acompanhando sem bloquear novos comandos…";
-    for (let attempt = 0; attempt < 12; attempt += 1) {
-      const waitMs = Math.min(2500 + attempt * 500, 8000);
-      await new Promise(resolve => setTimeout(resolve, waitMs));
+    // Wan 2.1 pode levar muitos minutos em GPU compartilhada; acompanhe por até 30 min.
+    for (let attempt = 0; attempt < 225; attempt += 1) {
+      await new Promise(resolve => setTimeout(resolve, 8000));
       try {
         const response = await fetch("/api/comfyui/jobs/" + encodeURIComponent(promptId), {
-          credentials: "same-origin", signal: AbortSignal.timeout(8000),
+          credentials: "same-origin", signal: AbortSignal.timeout(10000),
         });
         const data = await response.json();
         if (response.status === 401) { showLogin("Sua sessão expirou. Entre novamente."); return; }
         if (!response.ok) throw new Error(data.error || "Consulta ComfyUI indisponível.");
+        if (data.state === "failed") {
+          if (notice) notice.textContent = "COMFYUI · workflow falhou. Verifique os modelos e o log do executor.";
+          addMessage("O ComfyUI informou falha na execução. ID: " + promptId, "assistant");
+          return;
+        }
         if (data.state === "completed") {
           (data.outputs || []).forEach(addComfyOutput);
           if (notice) notice.textContent = data.outputs?.length
@@ -1556,12 +1561,15 @@ document.addEventListener("DOMContentLoaded", () => {
             : "COMFYUI · CONCLUÍDO, SEM ARQUIVOS DE SAÍDA.";
           return;
         }
+        if (notice && attempt % 15 === 14) {
+          notice.textContent = "COMFYUI · ainda processando · " + Math.round((attempt + 1) * 8 / 60) + " min";
+        }
       } catch {
         if (notice) notice.textContent = "COMFYUI · execução mantida no servidor; consulta temporariamente indisponível.";
       }
     }
-    addMessage("O workflow continua podendo executar. ID para consulta: " + promptId, "assistant");
-    if (notice) notice.textContent = "COMFYUI · execução ainda não finalizada · ID " + promptId;
+    addMessage("O workflow continua podendo executar. O acompanhamento automático chegou a 30 minutos. ID para consulta: " + promptId, "assistant");
+    if (notice) notice.textContent = "COMFYUI · tempo de acompanhamento esgotado · ID " + promptId;
   }
 
   let conversationVersion = 0;
