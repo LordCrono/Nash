@@ -350,6 +350,9 @@ document.addEventListener("DOMContentLoaded", () => {
     }
   });
 
+  const savedColabOption = byId("image-engine")?.querySelector('option[value="colab-comfyui"]');
+  if (savedColabOption && colabRuntimeName && colabSessionName) savedColabOption.disabled = false;
+
   async function loadColabStatus() {
     const status = byId("colab-status"), start = byId("colab-start"), refresh = byId("colab-refresh");
     if (!status) return null;
@@ -486,6 +489,15 @@ document.addEventListener("DOMContentLoaded", () => {
     const response = await fetch("/api/google/disconnect", { method: "POST", credentials: "same-origin" });
     const data = await response.json();
     if (!response.ok) { byId("google-status").textContent = data.error || "Falha ao desconectar."; return; }
+    colabRuntimeName = "";
+    colabSessionName = "";
+    try {
+      sessionStorage.removeItem("nash-colab-runtime");
+      sessionStorage.removeItem("nash-colab-session");
+    } catch {}
+    const colabOption = byId("image-engine")?.querySelector('option[value="colab-comfyui"]');
+    if (colabOption) colabOption.disabled = true;
+    if (byId("image-engine")?.value === "colab-comfyui") byId("image-engine").value = "comfyui";
     byId("gmail-results").replaceChildren();
     byId("drive-results").replaceChildren();
     await loadGoogleStatus();
