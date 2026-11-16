@@ -25,6 +25,10 @@ class ComfyUINotebookGatewayTests(unittest.TestCase):
             self.assertIn("gateway_source.raise_for_status()", code)
             self.assertIn('Path("/content/nash-comfyui-auth-gateway.py").write_bytes(gateway_source.content)', code)
             refs.append(match.group(1))
+            if name == "NASH_ComfyUI_Kaggle.ipynb":
+                self.assertNotIn("/content/", code, "Kaggle notebook must not use the Colab filesystem")
+                self.assertIn('Path(os.path.join(WORK, "nash-comfyui-auth-gateway.py"))', code)
+                self.assertIn('os.path.join(WORK, "nash-comfyui-auth-gateway.py")', code)
         self.assertEqual(refs[0], refs[1], "Colab and Kaggle must use the same gateway revision")
 
 
