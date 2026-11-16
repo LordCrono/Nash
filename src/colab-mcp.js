@@ -298,9 +298,9 @@ export function buildComfyImageExecutionCode(prompt) {
     'result.raise_for_status()',
     'if not result.headers.get("content-type", "").lower().startswith("image/") or not result.content.startswith(bytes([137, 80, 78, 71, 13, 10, 26, 10])) or len(result.content) < 1024:',
     '    raise RuntimeError("ComfyUI returned an invalid PNG")',
-    'OUTPUT = os.path.join(WORK, "NASH_first_image.png")',
+    'OUTPUT = os.path.join(WORK, "NASH_" + prompt_id + ".png")',
     'pathlib.Path(OUTPUT).write_bytes(result.content)',
-    'print(json.dumps({"status": "completed", "file": "content/NASH_first_image.png", "mimeType": "image/png", "size": len(result.content), "promptId": prompt_id}))',
+    'print(json.dumps({"status": "completed", "file": "content/NASH_" + prompt_id + ".png", "mimeType": "image/png", "size": len(result.content), "promptId": prompt_id}))',
   ].join("\n");
   return { code };
 }
