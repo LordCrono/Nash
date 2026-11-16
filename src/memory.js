@@ -989,7 +989,7 @@ export class NashMemory {
           const normalized = normalizeComfyRunnerSession({
             sessionId: body.sessionId, endpoint: body.endpoint, gatewayToken: body.gatewayToken,
             kernelSlug: body.kernelSlug, expiresAt: body.expiresAt,
-            kernelId: pending.kernelId || body.kernelId, version: pending.version || body.version,
+            kernelId: pending.kernelId ? String(pending.kernelId) : body.kernelId, version: pending.version || body.version,
           });
           if (!normalized || normalized.expiresAt > pending.expiresAt + 6 * 60 * 60 * 1000) {
             return json({ error: "Sessão ComfyUI inválida." }, 400);
