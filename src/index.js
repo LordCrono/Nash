@@ -243,11 +243,15 @@ async function getActiveComfyRunnerEnv(env) {
 }
 
 async function startKaggleComfyRunner(env, origin) {
-  if (!isKaggleRunnerConfigured(env)) {
-    return { error: "A autorização do Kaggle ainda não está configurada no servidor.", status: 503, blocked: true };
+  let storedCredential = null;
+  try { storedCredential = await loadKaggleCredential(env); }
+  catch { return { error: "A credencial Kaggle armazenada não pôde ser descriptografada. Reconecte a conta.", status: 503, blocked: true }; }
+  const kaggleToken = storedCredential?.token || (isKaggleRunnerConfigured(env) ? env.KAGGLE_API_TOKEN : null);
+  if (!kaggleToken) {
+    return { error: "Conecte sua conta Kaggle na seção Integrações do NASH antes de iniciar o executor.", status: 503, blocked: true };
   }
-  const kernelSlug = typeof env.KAGGLE_RUNNER_SLUG === "string" ? env.KAGGLE_RUNNER_SLUG.trim()
-    : typeof env.KAGGLE_USERNAME === "string" ? env.KAGGLE_USERNAME.trim().toLowerCase() + "/nash-comfyui-runner" : "";
+  const kernelSlug = storedCredential?.kernelSlug || (typeof env.KAGGLE_RUNNER_SLUG === "string" ? env.KAGGLE_RUNNER_SLUG.trim()
+    : typeof env.KAGGLE_USERNAME === "string" ? env.KAGGLE_USERNAME.trim().toLowerCase() + "/nash-comfyui-runner" : "");
   if (!/^[a-z0-9][a-z0-9-]{1,49}\/[a-z0-9][a-z0-9-]{1,49}$/i.test(kernelSlug)) {
     return { error: "Configure KAGGLE_RUNNER_SLUG no servidor com o formato usuario/nash-comfyui-runner.", status: 503, blocked: true };
   }
@@ -298,7 +302,7 @@ async function startKaggleComfyRunner(env, origin) {
 
   const machineShape = ["NvidiaTeslaT4", "NvidiaL4", "NvidiaL4X1", "NvidiaTeslaA100"].includes(env.KAGGLE_MACHINE_SHAPE)
     ? env.KAGGLE_MACHINE_SHAPE : "NvidiaTeslaT4";
-  const submitted = await submitKaggleKernel(env, {
+  const submitted = await submitKaggleKernel({ ...env, KAGGLE_API_TOKEN: kaggleToken }, {
     slug: kernelSlug,
     title: "NASH ComfyUI Runner",
     script,
