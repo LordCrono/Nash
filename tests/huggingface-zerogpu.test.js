@@ -120,3 +120,16 @@ test("ZeroGPU UI identifies the Diffusers model, not a ComfyUI workflow", async 
   assert.doesNotMatch(ui, /processando workflow ComfyUI/);
   assert.match(adapter, /O modelo Diffusers falhou/);
 });
+
+
+test("ZeroGPU selector labels the actual Diffusers executor, never ComfyUI", async () => {
+  const ui = await readFile(new URL("../public/App.js", import.meta.url), "utf8");
+  assert.match(ui, /SD 1\.5 LCM · Hugging Face ZeroGPU \(cota limitada\)/);
+  assert.doesNotMatch(ui, /ComfyUI · ZeroGPU conectado/);
+});
+
+test("ZeroGPU setup errors describe the Diffusers model, not a missing ComfyUI export", async () => {
+  const app = await readFile(new URL("../huggingface/zero-gpu/app.py", import.meta.url), "utf8");
+  assert.match(app, /Modelo SD 1\.5 LCM não foi carregado/);
+  assert.doesNotMatch(app, /Exporte um workflow ComfyUI/);
+});
