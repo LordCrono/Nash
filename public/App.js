@@ -802,9 +802,36 @@ document.addEventListener("DOMContentLoaded", () => {
           headers: { "content-type": "application/json" },
           body: JSON.stringify(payload),
         });
-        const job = await submitted.json();
+        let job = await submitted.json();
         if (submitted.status === 401) { showLogin("Sua sessão expirou. Entre novamente."); return; }
         if (!submitted.ok) throw new Error(job.error || "Não foi possível iniciar o executor de imagem.");
+        if (job.state === "starting") {
+          status.textContent = "NASH está preparando a GPU gratuita e iniciando o ComfyUI…";
+          let runnerReady = false;
+          for (let attempt = 0; attempt < 180; attempt += 1) {
+            await new Promise(resolve => window.setTimeout(resolve, 10000));
+            const runnerResponse = await fetch("/api/kaggle/runner/status", { credentials: "same-origin" });
+            const runnerStatus = await runnerResponse.json();
+            if (runnerResponse.status === 401) { showLogin("Sua sessão expirou. Entre novamente."); return; }
+            if (!runnerResponse.ok) throw new Error(runnerStatus.error || "Não foi possível acompanhar o executor Kaggle.");
+            if (runnerStatus.runner?.state === "ready") { runnerReady = true; break; }
+            if (!runnerStatus.starting && runnerStatus.runner?.state === "offline") {
+              throw new Error("A sessão gratuita do Kaggle não iniciou. Verifique a autorização ou a disponibilidade da GPU.");
+            }
+            if (attempt % 6 === 5) status.textContent = "Preparando ComfyUI no Kaggle… " + Math.round((attempt + 1) * 10 / 60) + " min";
+          }
+          if (!runnerReady) throw new Error("O Kaggle ainda não disponibilizou a sessão ComfyUI após 30 minutos.");
+          status.textContent = "GPU pronta. Enviando o prompt ao ComfyUI…";
+          const retry = await fetch(endpoint, {
+            method: "POST", credentials: "same-origin",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify(payload),
+          });
+          job = await retry.json();
+          if (retry.status === 401) { showLogin("Sua sessão expirou. Entre novamente."); return; }
+          if (!retry.ok) throw new Error(job.error || "Não foi possível enviar o prompt ao ComfyUI.");
+          if (job.state === "starting") throw new Error("O executor voltou ao estado de inicialização. Tente novamente em instantes.");
+        }
         if (typeof job.dataUri === "string" && job.dataUri.startsWith("data:image/jpeg;base64,")) {
           const imageResponse = await fetch(job.dataUri);
           if (!imageResponse.ok) throw new Error("Não foi possível preparar a imagem do executor automático.");
