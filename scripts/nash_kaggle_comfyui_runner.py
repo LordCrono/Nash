@@ -1,0 +1,203 @@
+#!/usr/bin/env python3
+"""NASH Kaggle ComfyUI runner template.
+
+The Worker replaces __NASH_RUNNER_CONFIG_JSON__ with one short-lived,
+server-generated JSON object before submitting this script to Kaggle.
+Never print CONFIG: it contains short-lived registration and gateway secrets.
+"""
+from __future__ import annotations
+
+import json
+import os
+import pathlib
+import re
+import subprocess
+import sys
+import time
+import urllib.request
+
+import requests
+
+CONFIG = json.loads(r'''__NASH_RUNNER_CONFIG_JSON__''')
+ROOT = pathlib.Path("/kaggle/working")
+COMFY = ROOT / "ComfyUI"
+MODEL = COMFY / "models" / "checkpoints" / "sd_xl_base_1.0.safetensors"
+LOG = ROOT / "nash-comfyui.log"
+TUNNEL_LOG = ROOT / "nash-cloudflared.log"
+UPSTREAM = "http://127.0.0.1:8188"
+GATEWAY_PORT = 8190
+MAX_RUNTIME_SECONDS = 5 * 60 * 60
+
+
+def run(command, **kwargs):
+    subprocess.run(command, check=True, **kwargs)
+
+
+def wait_http(url: str, timeout: int = 240) -> None:
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        try:
+            response = requests.get(url, timeout=5)
+            if response.ok:
+                return
+        except requests.RequestException:
+            pass
+        time.sleep(3)
+    raise RuntimeError("ComfyUI did not become healthy before timeout")
+
+
+def download_cloudflared() -> pathlib.Path:
+    binary = ROOT / "cloudflared"
+    if not binary.exists():
+        url = "https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64"
+        urllib.request.urlretrieve(url, binary)
+        binary.chmod(0o755)
+    return binary
+
+
+def start_gateway(token: str):
+    from aiohttp import ClientSession, web
+
+    async def proxy(request):
+        supplied = request.headers.get("Authorization", "")
+        if supplied != "Bearer " + token:
+            return web.Response(status=401, text="Unauthorized",
+                                headers={"Cache-Control": "no-store"})
+        if request.path == "/nash-gateway/health":
+            return web.json_response({"status": "online", "service": "nash-comfyui-gateway"})
+        headers = {k: v for k, v in request.headers.items()
+                   if k.lower() not in {"host", "authorization", "content-length",
+                                        "connection", "transfer-encoding"}}
+        body = await request.read() if request.method not in {"GET", "HEAD"} else None
+        async with request.app["client"].request(
+            request.method, UPSTREAM + request.rel_url.path_qs,
+            headers=headers, data=body, allow_redirects=False
+        ) as upstream:
+            payload = await upstream.read()
+            response_headers = {k: v for k, v in upstream.headers.items()
+                                if k.lower() not in {"content-length", "content-encoding",
+                                                     "connection", "transfer-encoding"}}
+            response_headers["Cache-Control"] = "no-store"
+            return web.Response(body=payload, status=upstream.status,
+                                headers=response_headers)
+
+    async def on_startup(app):
+        app["client"] = ClientSession(timeout=None)
+
+    async def on_cleanup(app):
+        await app["client"].close()
+
+    app = web.Application(client_max_size=64 * 1024 * 1024)
+    app.on_startup.append(on_startup)
+    app.on_cleanup.append(on_cleanup)
+    app.router.add_route("*", "/{tail:.*}", proxy)
+    runner = web.AppRunner(app)
+    return runner
+
+
+def main():
+    if not CONFIG.get("registerUrl", "").startswith("https://"):
+        raise RuntimeError("Invalid NASH registration URL")
+    if not CONFIG.get("heartbeatUrl", "").startswith("https://"):
+        raise RuntimeError("Invalid NASH heartbeat URL")
+    if not re.fullmatch(r"[A-Za-z0-9_-]{32,256}", CONFIG.get("gatewayToken", "")):
+        raise RuntimeError("Invalid gateway token")
+    if not torch.cuda.is_available():
+        raise RuntimeError("Kaggle GPU is unavailable for this session")
+
+    print("NASH runner: GPU detected:", torch.cuda.get_device_name(0))
+    if not COMFY.exists():
+        run(["git", "clone", "--depth", "1", "https://github.com/Comfy-Org/ComfyUI.git", str(COMFY)])
+    run([sys.executable, "-m", "pip", "install", "-q", "-r", str(COMFY / "requirements.txt")])
+
+    MODEL.parent.mkdir(parents=True, exist_ok=True)
+    if not MODEL.exists() or MODEL.stat().st_size < 5_000_000_000:
+        url = ("https://huggingface.co/stabilityai/stable-diffusion-xl-base-1.0/"
+               "resolve/main/sd_xl_base_1.0.safetensors")
+        run(["wget", "-c", url, "-O", str(MODEL)])
+
+    comfy_log = LOG.open("ab")
+    comfy = subprocess.Popen(
+        [sys.executable, str(COMFY / "main.py"), "--listen", "127.0.0.1",
+         "--port", "8188", "--lowvram", "--disable-auto-launch"],
+        cwd=str(COMFY), stdout=comfy_log, stderr=subprocess.STDOUT
+    )
+    wait_http(UPSTREAM + "/system_stats")
+
+    import torch  # imported after Kaggle's runtime is initialized
+    gateway = start_gateway(CONFIG["gatewayToken"])
+    import asyncio
+    loop = asyncio.new_event_loop()
+    asyncio.set_event_loop(loop)
+    loop.run_until_complete(gateway.setup())
+    loop.run_until_complete(gateway.site if False else asyncio.sleep(0))
+    site = web.TCPSite(gateway, "127.0.0.1", GATEWAY_PORT)
+    loop.run_until_complete(site.start())
+
+    cloudflared = download_cloudflared()
+    tunnel_log = TUNNEL_LOG.open("ab")
+    tunnel = subprocess.Popen(
+        [str(cloudflared), "tunnel", "--url",
+         "http://127.0.0.1:" + str(GATEWAY_PORT), "--no-autoupdate",
+         "--logfile", str(TUNNEL_LOG)],
+        stdout=tunnel_log, stderr=subprocess.STDOUT
+    )
+
+    endpoint = None
+    deadline = time.time() + 150
+    pattern = re.compile(r"https://[a-z0-9-]+\\.trycloudflare\\.com")
+    while time.time() < deadline and tunnel.poll() is None:
+        try:
+            content = TUNNEL_LOG.read_text(errors="ignore")
+            match = pattern.search(content)
+            if match:
+                endpoint = match.group(0)
+                break
+        except OSError:
+            pass
+        time.sleep(2)
+    if not endpoint:
+        raise RuntimeError("Cloudflare Quick Tunnel did not become ready")
+
+    expires_at = int(time.time() * 1000) + MAX_RUNTIME_SECONDS * 1000
+    registration = {
+        "sessionId": CONFIG["sessionId"],
+        "callbackNonce": CONFIG["callbackNonce"],
+        "endpoint": endpoint,
+        "gatewayToken": CONFIG["gatewayToken"],
+        "kernelSlug": CONFIG["kernelSlug"],
+        "expiresAt": expires_at,
+        "kernelId": str(CONFIG.get("kernelId", "")),
+        "version": int(CONFIG.get("version", 1)),
+    }
+    response = requests.post(CONFIG["registerUrl"], json=registration, timeout=20)
+    if response.status_code != 200:
+        raise RuntimeError("NASH rejected the runner registration")
+
+    print("NASH runner registered; ComfyUI is ready.")
+    heartbeat_interval = 45
+    stop_at = time.time() + MAX_RUNTIME_SECONDS
+    while time.time() < stop_at:
+        if comfy.poll() is not None or tunnel.poll() is not None:
+            raise RuntimeError("ComfyUI or Quick Tunnel exited unexpectedly")
+        try:
+            beat = requests.post(CONFIG["heartbeatUrl"], json={
+                "sessionId": CONFIG["sessionId"],
+                "gatewayToken": CONFIG["gatewayToken"],
+            }, timeout=10)
+            if beat.status_code not in (200, 204):
+                print("NASH heartbeat temporarily unavailable:", beat.status_code)
+        except requests.RequestException:
+            print("NASH heartbeat temporarily unavailable")
+        time.sleep(heartbeat_interval)
+
+    tunnel.terminate()
+    comfy.terminate()
+    loop.run_until_complete(gateway.cleanup())
+    loop.close()
+
+
+if __name__ == "__main__":
+    import torch
+    from aiohttp import web
+    main()
