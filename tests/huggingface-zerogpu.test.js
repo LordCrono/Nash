@@ -106,6 +106,17 @@ test("ZeroGPU Space includes a real Diffusers LCM workflow instead of a missing 
 });
 
 
+test("ZeroGPU Studio monitors longer free queue waits and preserves event ID on timeout", async () => {
+  const ui = await readFile(new URL("../public/App.js", import.meta.url), "utf8");
+  const start = ui.indexOf('if (engine === "huggingface-zero-gpu")');
+  const end = ui.indexOf('else if (engine === "comfyui" || engine === "auto")', start);
+  const polling = ui.slice(start, end);
+  assert.match(polling, /attempt < 120/);
+  assert.match(polling, /setTimeout\(resolve, 5000\)/);
+  assert.match(polling, /ID do evento: /);
+  assert.match(polling, /sem reenviar o prompt/);
+});
+
 test("ZeroGPU reserves a short duration for the four-step LCM image job", async () => {
   const app = await readFile(new URL("../huggingface/zero-gpu/app.py", import.meta.url), "utf8");
   assert.match(app, /@spaces\.GPU\(duration=30\)/);
