@@ -7,6 +7,7 @@ import { ownsBackgroundLease } from "./background-lease.js";
 import { buildStableFingerprint, buildTaskFingerprint, buildToolFingerprint, classifyDurableTaskFailure, buildRetrySchedule, isDurableTaskRetryDue, transitionDurableTask } from "./durable-task-policy.js";
 import { createDurableWorkLedgerRecord, isDurableWorkLedgerRecordShape, MAX_DURABLE_WORK_LEDGER_RECORDS, MAX_DURABLE_WORK_LEDGER_RESULT_BYTES } from "./durable-work-ledger.js";
 import { normalizeBackgroundPermissions } from "./background-permissions.js";
+import { normalizeComfyRunnerSession } from "./comfyui-runner-session.js";
 const MEMORY_KEY = "nash:owner-memory:v1";
 const STUDY_KEY = "nash:study-journal:v1";
 const JOBS_KEY = "nash:durable-jobs:v1";
@@ -19,6 +20,8 @@ const CONVERSATION_KEY = "nash:conversation-archive:v1";
 const CHAT_INDEX_KEY = "nash:chats:index:v1";
 const chatRecordKey = id => "nash:chat:v1:" + id;
 const GOOGLE_TOKEN_KEY = "nash:google-refresh-token:v1";
+const COMFY_RUNNER_SESSION_KEY = "nash:comfy-runner-session:v1";
+const COMFY_RUNNER_PENDING_KEY = "nash:comfy-runner-pending:v1";
 const TOOL_RUNS_KEY = "nash:tool-runs:v1";
 const WORK_LEDGER_KEY = "nash:durable-work-ledger:v1";
 const TOOL_RUN_LEASES_KEY = "nash:tool-run-leases:v1";
@@ -877,11 +880,13 @@ export class NashMemory {
     const isAutonomy = url.pathname === "/autonomy";
     const isPassword = url.pathname === "/password";
     const isRecoveryCode = url.pathname === "/recovery-code";
-    if (url.pathname !== "/memory" && !isBackup && !isStudy && !isJobs && !isSchedules && !isNotifications && !isConversation && !isChats && !isGoogleToken && !isToolRuns && !isToolRunLease && !isAutonomy && !isPassword && !isRecoveryCode) return json({ error: "Rota interna não encontrada." }, 404);
+    const isComfyRunnerSession = url.pathname === "/comfy-runner-session";
+    if (url.pathname !== "/memory" && !isBackup && !isStudy && !isJobs && !isSchedules && !isNotifications && !isConversation && !isChats && !isGoogleToken && !isToolRuns && !isToolRunLease && !isAutonomy && !isPassword && !isRecoveryCode && !isComfyRunnerSession) return json({ error: "Rota interna não encontrada." }, 404);
     if (isBackup && !["GET", "POST"].includes(request.method)) return json({ error: "Método não permitido." }, 405);
     if (isStudy && !["GET", "POST", "DELETE"].includes(request.method)) return json({ error: "Método não permitido." }, 405);
     if (isJobs && !["GET", "POST", "PATCH"].includes(request.method)) return json({ error: "Método não permitido." }, 405);
     if (isToolRunLease && !["POST", "DELETE"].includes(request.method)) return json({ error: "Método não permitido." }, 405);
+    if (isComfyRunnerSession && !["GET", "POST", "DELETE"].includes(request.method)) return json({ error: "Método não permitido." }, 405);
     if (isSchedules && !["GET", "POST", "PATCH"].includes(request.method)) return json({ error: "Método não permitido." }, 405);
     if (isNotifications && !["GET", "PATCH"].includes(request.method)) return json({ error: "Método não permitido." }, 405);
     if (isToolRuns && !["GET", "POST"].includes(request.method)) return json({ error: "Método não permitido." }, 405);
@@ -893,6 +898,74 @@ export class NashMemory {
     }
 
     try {
+      if (isComfyRunnerSession) {
+        if (request.method === "GET") {
+          const session = await this.ctx.storage.get(COMFY_RUNNER_SESSION_KEY) || null;
+          return json({ session });
+        }
+        if (request.method === "DELETE") {
+          await this.ctx.storage.delete(COMFY_RUNNER_SESSION_KEY);
+          await this.ctx.storage.delete(COMFY_RUNNER_PENDING_KEY);
+          return json({ cleared: true });
+        }
+        const raw = await request.text();
+        if (new TextEncoder().encode(raw).byteLength > 8192) return json({ error: "Solicitação acima do limite." }, 413);
+        let body;
+        try { body = JSON.parse(raw); } catch { return json({ error: "JSON inválido." }, 400); }
+        if (body?.action === "issue") {
+          if (typeof body.nonceHash !== "string" || !/^[a-f0-9]{64}$/.test(body.nonceHash) ||
+              typeof body.sessionId !== "string" || !/^[a-f0-9-]{36}$/i.test(body.sessionId) ||
+              typeof body.kernelSlug !== "string" || !/^[a-z0-9][a-z0-9-]{1,49}\/[a-z0-9][a-z0-9-]{1,49}$/i.test(body.kernelSlug) ||
+              !Number.isSafeInteger(body.expiresAt) || body.expiresAt <= Date.now() ||
+              body.expiresAt > Date.now() + 15 * 60 * 1000) return json({ error: "Registro pendente inválido." }, 400);
+          await this.ctx.storage.put(COMFY_RUNNER_PENDING_KEY, {
+            nonceHash: body.nonceHash, sessionId: body.sessionId.toLowerCase(),
+            kernelSlug: body.kernelSlug.toLowerCase(), expiresAt: body.expiresAt,
+          });
+          return json({ issued: true });
+        }
+        if (body?.action === "register") {
+          if (typeof body.callbackNonce !== "string" || body.callbackNonce.length < 32 || body.callbackNonce.length > 128) {
+            return json({ error: "Callback inválido." }, 400);
+          }
+          const nonceBytes = new TextEncoder().encode(body.callbackNonce);
+          const nonceDigest = await crypto.subtle.digest("SHA-256", nonceBytes);
+          const nonceHash = [...new Uint8Array(nonceDigest)].map(byte => byte.toString(16).padStart(2, "0")).join("");
+          const pending = await this.ctx.storage.get(COMFY_RUNNER_PENDING_KEY);
+          if (!pending || pending.expiresAt <= Date.now() || pending.sessionId !== String(body.sessionId || "").toLowerCase() ||
+              pending.kernelSlug !== String(body.kernelSlug || "").toLowerCase() || pending.nonceHash !== nonceHash) {
+            return json({ error: "Callback expirado ou não autorizado." }, 401);
+          }
+          const normalized = normalizeComfyRunnerSession({
+            sessionId: body.sessionId, endpoint: body.endpoint, gatewayToken: body.gatewayToken,
+            kernelSlug: body.kernelSlug, expiresAt: body.expiresAt, kernelId: body.kernelId, version: body.version,
+          });
+          if (!normalized || normalized.expiresAt > pending.expiresAt + 6 * 60 * 60 * 1000) {
+            return json({ error: "Sessão ComfyUI inválida." }, 400);
+          }
+          const saved = await this.ctx.storage.transaction(async transaction => {
+            const current = await transaction.get(COMFY_RUNNER_PENDING_KEY);
+            if (!current || current.expiresAt <= Date.now() || current.nonceHash !== nonceHash ||
+                current.sessionId !== normalized.sessionId || current.kernelSlug !== normalized.kernelSlug) return false;
+            await transaction.put(COMFY_RUNNER_SESSION_KEY, normalized);
+            await transaction.delete(COMFY_RUNNER_PENDING_KEY);
+            return true;
+          });
+          return saved ? json({ registered: true }) : json({ error: "Callback já utilizado ou expirado." }, 409);
+        }
+        if (body?.action === "heartbeat") {
+          if (typeof body.sessionId !== "string" || typeof body.gatewayToken !== "string") return json({ error: "Heartbeat inválido." }, 400);
+          const saved = await this.ctx.storage.transaction(async transaction => {
+            const current = await transaction.get(COMFY_RUNNER_SESSION_KEY);
+            if (!current || current.expiresAt <= Date.now() || current.sessionId !== body.sessionId ||
+                current.gatewayToken !== body.gatewayToken) return false;
+            await transaction.put(COMFY_RUNNER_SESSION_KEY, { ...current, heartbeatAt: Date.now(), updatedAt: new Date().toISOString() });
+            return true;
+          });
+          return saved ? json({ heartbeat: true }) : json({ error: "Sessão não autorizada ou expirada." }, 401);
+        }
+        return json({ error: "Ação de sessão inválida." }, 400);
+      }
       if (isRecoveryCode) {
         if (request.method !== "POST") return json({ error: "Método não permitido." }, 405);
         const raw = await request.text();
