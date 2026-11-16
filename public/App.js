@@ -548,9 +548,12 @@ document.addEventListener("DOMContentLoaded", () => {
       const zeroGpuImageOption = document.querySelector('#image-engine option[value="huggingface"]');
       if (zeroGpuImageOption) {
         const zeroGpuReady = Boolean(data.integrations?.huggingfaceZeroGpuConfigured);
+        const zeroGpuAuthenticated = Boolean(data.integrations?.huggingfaceZeroGpuAuthenticated);
         zeroGpuImageOption.disabled = !zeroGpuReady;
         zeroGpuImageOption.textContent = zeroGpuReady
-          ? "SD 1.5 LCM · Hugging Face ZeroGPU (cota limitada)"
+          ? zeroGpuAuthenticated
+            ? "SD 1.5 LCM · ZeroGPU (5 min/dia autenticado)"
+            : "SD 1.5 LCM · ZeroGPU (2 min/dia anônimo)"
           : "SD 1.5 LCM · Hugging Face ZeroGPU requer Space configurado";
       }
       const comfyuiImageOption = document.querySelector('#image-engine option[value="comfyui"]');
