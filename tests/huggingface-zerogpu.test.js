@@ -111,3 +111,12 @@ test("ZeroGPU reserves a short duration for the four-step LCM image job", async 
   assert.match(app, /@spaces\.GPU\(duration=30\)/);
   assert.ok(app.indexOf("import spaces") < app.indexOf("import gradio"));
 });
+
+
+test("ZeroGPU UI identifies the Diffusers model, not a ComfyUI workflow", async () => {
+  const ui = await readFile(new URL("../public/App.js", import.meta.url), "utf8");
+  const adapter = await readFile(new URL("../src/huggingface-zerogpu.js", import.meta.url), "utf8");
+  assert.match(ui, /SD 1\.5 LCM · Hugging Face ZeroGPU/);
+  assert.doesNotMatch(ui, /processando workflow ComfyUI/);
+  assert.match(adapter, /O modelo Diffusers falhou/);
+});
