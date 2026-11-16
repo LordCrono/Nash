@@ -49,3 +49,22 @@ test("ComfyUI output proxy rejects empty MP4 bodies as empty media", async t => 
   assert.equal(result.status, 502);
   assert.match(result.error, /mídia vazia/);
 });
+
+test("ComfyUI output proxy accepts and preserves WAV audio media", async t => {
+  const originalFetch = globalThis.fetch;
+  t.after(() => { globalThis.fetch = originalFetch; });
+  const bytes = new Uint8Array([82, 73, 70, 70, 4, 0, 0, 0, 87, 65, 86, 69]);
+  globalThis.fetch = async (url, options) => {
+    assert.match(String(url), /filename=NASH_voice\.wav/);
+    assert.equal(options.redirect, "manual");
+    return new Response(bytes, { status: 200, headers: { "content-type": "audio/wav" } });
+  };
+
+  const result = await getComfyOutput(env, {
+    filename: "NASH_voice.wav",
+    subfolder: "audio",
+    type: "output",
+  });
+  assert.equal(result.mimeType, "audio/wav");
+  assert.deepEqual(Array.from(new Uint8Array(result.buffer)), Array.from(bytes));
+});
