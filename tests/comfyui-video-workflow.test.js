@@ -19,9 +19,14 @@ test("ships a native ComfyUI Wan 2.1 T2V API workflow for NASH Studio", async ()
   assert.equal(workflow["3"].inputs.steps, 30);
   assert.equal(workflow["49"].class_type, "CreateVideo");
   assert.equal(workflow["49"].inputs.fps, 16);
+  assert.equal(workflow["49"].inputs.bit_depth, "auto");
+  assert.equal(workflow["49"].inputs.codec, "none");
+  assert.equal(workflow["49"].inputs.color_space, "sRGB");
   assert.equal(workflow["50"].class_type, "SaveVideo");
   assert.equal(workflow["50"].inputs.video[0], "49");
   assert.equal(workflow["50"].inputs.format, "auto");
+  assert.equal(workflow["50"].inputs["format.codec"], "auto");
+  assert.equal("codec" in workflow["50"].inputs, false);
   assert.ok(Object.values(workflow).every(node => node && typeof node.class_type === "string"));
 
   const nodeIds = new Set(Object.keys(workflow));
