@@ -3528,3 +3528,17 @@ test("protected routes require a callable rate limiter even with a legacy sessio
   });
   assert.equal(configuredButUnauthenticated.status, 401);
 });
+
+
+test("health reports ZeroGPU authentication as a boolean without exposing the token", async () => {
+  const token = "test-huggingface-token-never-return-this";
+  const response = await worker.fetch(req("/api/health"), {
+    HF_ZERO_GPU_SPACE_URL: "https://nash-test.hf.space",
+    HF_ZERO_GPU_TOKEN: token,
+  });
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.equal(body.huggingfaceZeroGpuConfigured, true);
+  assert.equal(body.huggingfaceZeroGpuAuthenticated, true);
+  assert.equal(JSON.stringify(body).includes(token), false);
+});
