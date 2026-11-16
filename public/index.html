@@ -410,15 +410,15 @@
           </div>
           <p class="evolver-description">Use o mesmo servidor ComfyUI conectado ao gerador de imagens: importe um workflow API com nó de vídeo (por exemplo, PRYX Higgsfield). Não precisa de um segundo servidor. No prompt, use o marcador <code>{{NASH_PROMPT}}</code> no campo de texto que deseja preencher. Configure referências e modelos no workflow antes de exportar. O workflow deve estar no formato API, não no formato visual padrão.</p>
           <form id="video-workflow-form" class="task-form">
-            <label class="provider-label" for="video-workflow-file">Workflow API (.json)</label>
-            <input id="video-workflow-file" type="file" accept="application/json,.json" required>
+            <label class="provider-label" for="video-workflow-file">Workflow API personalizado (.json, opcional)</label>
+            <input id="video-workflow-file" type="file" accept="application/json,.json">
             <label class="provider-label" for="video-prompt">Prompt do vídeo</label>
             <textarea id="video-prompt" rows="3" maxlength="4000" placeholder="Descreva o vídeo que deseja gerar..." required></textarea>
             <div class="image-examples">
               <button id="video-voice-input" type="button" aria-pressed="false">🎙️ Ditar instrução do vídeo</button>
               <span id="video-voice-status" class="evolver-description" role="status" aria-live="polite">Fale a cena, o movimento de câmera e o estilo desejado.</span>
             </div>
-            <p class="evolver-description">Use o mesmo servidor ComfyUI das imagens. Para começar com vídeo aberto, baixe o <a href="/workflows/wan2.1-t2v-1.3b-api.json" download>workflow Wan 2.1 T2V 1.3B (API)</a> e importe no campo abaixo. O notebook permite baixar os modelos Wan ativando ENABLE_WAN_VIDEO. <a href="https://github.com/LordCrono/Nash/blob/feat/nash-comfyui-zerogpu-v2/notebooks/NASH_ComfyUI_Colab.ipynb" target="_blank" rel="noopener">Abrir notebook NASH no Google Colab/GitHub</a> · <a href="https://github.com/LordCrono/Nash/blob/feat/nash-comfyui-zerogpu-v2/docs/NASH_COMFYUI_VIDEO_WAN.md" target="_blank" rel="noopener">Guia Wan 2.1 e requisitos</a></p>
+            <p class="evolver-description">Use o mesmo servidor ComfyUI das imagens. Para gerar sem importar arquivo, o NASH carrega automaticamente o workflow Wan 2.1 T2V 1.3B. Para usar outro modelo, importe um workflow API personalizado no campo opcional. O notebook permite baixar os modelos Wan ativando ENABLE_WAN_VIDEO. <a href="https://github.com/LordCrono/Nash/blob/feat/nash-comfyui-zerogpu-v2/notebooks/NASH_ComfyUI_Colab.ipynb" target="_blank" rel="noopener">Abrir notebook NASH no Google Colab/GitHub</a> · <a href="https://github.com/LordCrono/Nash/blob/feat/nash-comfyui-zerogpu-v2/docs/NASH_COMFYUI_VIDEO_WAN.md" target="_blank" rel="noopener">Guia Wan 2.1 e requisitos</a></p>
             <label class="research-toggle" for="video-approve">
               <input id="video-approve" type="checkbox" required>
               <span>Autorizo executar este workflow. Ele pode gerar custos conforme os nós e modelos selecionados.</span>
