@@ -783,7 +783,7 @@ document.addEventListener("DOMContentLoaded", () => {
           if (state.state === "completed") { output = state.image; break; }
           if (attempt % 6 === 5) status.textContent = "Fila gratuita ZeroGPU: " + Math.round((attempt + 1) * 5 / 60) + " min · aguardando/processando modelo SD 1.5 LCM";
         }
-        if (!output) throw new Error("A geração ainda pode estar na fila após 10 minutos. ID do evento: " + job.eventId + ". O job pode ser consultado novamente sem reenviar o prompt.");
+        if (!output) throw new Error("A geração ainda pode estar na fila após 10 minutos. Guarde o ID do evento para suporte: " + job.eventId + ". O Studio ainda não oferece retomada automática desta consulta.");
         if (!output.path) throw new Error("O Space concluiu, mas não retornou um caminho de arquivo recuperável.");
         status.textContent = "Recuperando a imagem gerada pelo modelo SD 1.5 LCM…";
         const outputResponse = await fetch("/api/huggingface/zero-gpu/output?" + new URLSearchParams({ path: output.path }), { credentials: "same-origin" });
