@@ -301,10 +301,13 @@ document.addEventListener("DOMContentLoaded", () => {
       status.textContent = !data.configured
         ? "OAuth Google ainda não configurado no servidor. Requer Client ID, Client Secret, Redirect URI e memória persistente."
         : data.connected
-          ? "Conta Google conectada. Gmail e Drive disponíveis em modo somente leitura."
+          ? "Conta Google conectada. Gmail/Drive em leitura e autorização Colab para runtimes sob demanda."
           : "OAuth configurado, mas nenhuma conta Google conectada.";
       if (connect) connect.hidden = Boolean(data.connected);
-      if (byId("colab-connect")) byId("colab-connect").hidden = Boolean(data.connected);
+      if (byId("colab-connect")) {
+        byId("colab-connect").hidden = false;
+        byId("colab-connect").textContent = data.connected ? "Atualizar permissões Google para Colab" : "Conectar Google para GPU";
+      }
       if (disconnect) disconnect.hidden = !data.connected;
     } catch (error) {
       status.textContent = error.message || "Não foi possível consultar o estado Google.";
