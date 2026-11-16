@@ -5,6 +5,7 @@ import worker from "../src/index.js";
 import { buildNashPlan } from "../src/core.js";
 import { applyRepositoryProposal, redactSecrets, validateEvolutionProposal, evaluateStudyReport } from "../src/evolver.js";
 import { NashMemory } from "../src/memory.js";
+import { buildStableFingerprint } from "../src/durable-task-policy.js";
 
 const password = "test-password-for-nash";
 const sessionSecret = "test-session-secret-with-at-least-32-characters";
@@ -1524,15 +1525,22 @@ test("durable task runner exposes quota exhaustion without wasting retries", asy
   assert.equal(attempts, 1);
 });
 
-test("durable task runner resumes from a saved result checkpoint without repeating the model call", async () => {
+test("durable task runner resumes a verified response-only checkpoint without repeating the model call", async () => {
   let aiCalls = 0;
   const ai = { async run() { aiCalls += 1; throw new Error("The saved result should be reused."); } };
+  const missionId = "resume-checkpoint-job";
+  const result = "Resultado já salvo antes da interrupção.";
+  const resultHash = await buildStableFingerprint({ missionId, result });
   const savedJob = {
-    id: "resume-checkpoint-job",
+    id: missionId,
+    missionId,
     title: "Retomar resultado",
     input: "Gerar um texto.",
     status: "checkpointed",
-    checkpoint: { stage: "result_ready", result: "Resultado já salvo antes da interrupção." },
+    steps: [],
+    cursor: 0,
+    completedResults: [],
+    checkpoint: { stage: "result_ready", missionId, result, resultHash, cursor: 0, steps: [], completedResults: [] },
     attempts: 0,
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString(),
