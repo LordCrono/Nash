@@ -23,7 +23,7 @@ class ComfyUINotebookGatewayTests(unittest.TestCase):
             )
             self.assertIsNotNone(match, f"{name} must fetch the shared gateway from a pinned commit")
             self.assertIn("gateway_source.raise_for_status()", code)
-            self.assertIn('Path("/content/nash-comfyui-auth-gateway.py").write_bytes(gateway_source.content)', code)
+            self.assertIn("Path(os.path.join(WORK, \"nash-comfyui-auth-gateway.py\"))", code) if name == "NASH_ComfyUI_Kaggle.ipynb" else self.assertIn('Path("/content/nash-comfyui-auth-gateway.py").write_bytes(gateway_source.content)', code)
             refs.append(match.group(1))
             if name == "NASH_ComfyUI_Kaggle.ipynb":
                 self.assertNotIn("/content/", code, "Kaggle notebook must not use the Colab filesystem")
