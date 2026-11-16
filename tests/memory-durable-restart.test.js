@@ -1359,12 +1359,17 @@ test("ComfyUI runner callback is one-time, private, and durable across object re
     body: JSON.stringify({ action: "issue", nonceHash, sessionId, kernelSlug, expiresAt: Date.now() + 10 * 60 * 1000 }),
   }));
   assert.equal(issued.status, 200);
+  const attached = await first.fetch(new Request("https://nash.internal/comfy-runner-session", {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ action: "attach", sessionId, kernelId: 12345, version: 2 }),
+  }));
+  assert.equal(attached.status, 200);
 
   const registration = {
     action: "register", callbackNonce, sessionId, kernelSlug,
     endpoint: "https://nash-runtime.trycloudflare.com/",
     gatewayToken: "g".repeat(48), expiresAt: Date.now() + 5 * 60 * 60 * 1000,
-    kernelId: "kernel-123", version: 2,
+    kernelId: "", version: 1,
   };
   const registered = await first.fetch(new Request("https://nash.internal/comfy-runner-session", {
     method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(registration),
@@ -1383,6 +1388,8 @@ test("ComfyUI runner callback is one-time, private, and durable across object re
   assert.equal(record.sessionId, sessionId);
   assert.equal(record.endpoint, "https://nash-runtime.trycloudflare.com");
   assert.equal(record.gatewayToken, registration.gatewayToken);
+  assert.equal(record.kernelId, "12345");
+  assert.equal(record.version, 2);
 
   const rejectedHeartbeat = await restarted.fetch(new Request("https://nash.internal/comfy-runner-session", {
     method: "POST", headers: { "content-type": "application/json" },
