@@ -1426,3 +1426,19 @@ test("Kaggle API credential is stored only as encrypted payload and excluded fro
   const afterDelete = await restarted.fetch(new Request("https://nash.internal/kaggle-token"));
   assert.equal((await afterDelete.json()).record, null);
 });
+
+test("ComfyUI runner registry admits only one concurrent pending Kaggle launch", async () => {
+  const storage = durableStorageHarness();
+  const memory = new NashMemory({ storage }, {});
+  const issue = {
+    action: "issue",
+    nonceHash: "a".repeat(64),
+    sessionId: "7f2d3f3e-9b1a-4e3d-8a5a-123456789abc",
+    kernelSlug: "smoky/nash-comfyui-runner",
+    expiresAt: Date.now() + 10 * 60 * 1000,
+  };
+  const responses = await Promise.all([1, 2].map(() => memory.fetch(new Request("https://nash.internal/comfy-runner-session", {
+    method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(issue),
+  }))));
+  assert.deepEqual(responses.map(response => response.status).sort(), [200, 409]);
+});
