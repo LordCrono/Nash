@@ -166,7 +166,7 @@ function normalizeRuntimeConnection(data) {
   let url;
   try { url = new URL(info.url); } catch { return null; }
   if (url.protocol !== "https:" || url.username || url.password ||
-      !url.hostname.toLowerCase().endsWith(".googleusercontent.com")) return null;
+      ![".googleusercontent.com", ".colab.dev"].some(suffix => url.hostname.toLowerCase().endsWith(suffix))) return null;
   return { url: url.href.replace(/\/$/, ""), token: info.token };
 }
 
@@ -199,9 +199,28 @@ export async function downloadColabPng(accessToken, runtimeName, relativePath) {
   if (mime !== "image/png" || declaredSize > 60_000_000) {
     return { error: "A saída não é PNG ou excede o limite de 60 MB.", status: 422 };
   }
-  const bytes = new Uint8Array(await response.arrayBuffer());
+  const reader = response.body?.getReader();
+  if (!reader) return { error: "O runtime não entregou um fluxo de arquivo legível.", status: 502 };
+  const chunks = [];
+  let total = 0;
+  while (true) {
+    const part = await reader.read();
+    if (part.done) break;
+    total += part.value.byteLength;
+    if (total > 60_000_000) {
+      await reader.cancel();
+      return { error: "A saída PNG excede o limite de 60 MB.", status: 422 };
+    }
+    chunks.push(part.value);
+  }
+  const bytes = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
   const signature = [137, 80, 78, 71, 13, 10, 26, 10];
-  if (bytes.length < 1024 || bytes.length > 60_000_000 ||
+  if (bytes.length < 1024 ||
       !signature.every((value, index) => bytes[index] === value)) {
     return { error: "A assinatura ou o tamanho do PNG não passou na validação.", status: 422 };
   }
