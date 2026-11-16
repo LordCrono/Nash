@@ -550,8 +550,8 @@ document.addEventListener("DOMContentLoaded", () => {
         const zeroGpuReady = Boolean(data.integrations?.huggingfaceZeroGpuConfigured);
         zeroGpuImageOption.disabled = !zeroGpuReady;
         zeroGpuImageOption.textContent = zeroGpuReady
-          ? "ComfyUI · ZeroGPU conectado (cota limitada)"
-          : "ComfyUI · ZeroGPU requer Space configurado";
+          ? "SD 1.5 LCM · Hugging Face ZeroGPU (cota limitada)"
+          : "SD 1.5 LCM · Hugging Face ZeroGPU requer Space configurado";
       }
       const comfyuiImageOption = document.querySelector('#image-engine option[value="comfyui"]');
       if (comfyuiImageOption) {
