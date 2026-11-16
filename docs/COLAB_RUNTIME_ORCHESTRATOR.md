@@ -87,7 +87,7 @@ Fontes oficiais:
 - https://developers.google.com/colab/api/reference/mcp/tools_list/execute_code
 - https://developers.google.com/colab/api/reference/mcp/tools_list/get_runtime
 
-O módulo `src/colab-mcp.js` implementa a camada de chamadas MCP e execução retomável; ainda precisa ser integrado ao fluxo de missões com checkpoints e transferência validada de PNG/MP4. O módulo não cria runtime nem executa código por conta própria.
+O módulo `src/colab-mcp.js` implementa chamadas MCP, criação de sessão, execução Python com `executionId`, geração de código ComfyUI restrito a loopback e transferência de PNG com validação de domínio, MIME, tamanho e assinatura binária. A rota autenticada `/api/colab/session` já cria sessões Jupyter. Ainda falta ligar geração/transferência ao fluxo de missões duráveis e ao NASH Studio; não existe ainda prova de PNG gerado por runtime Colab real e entregue à interface.
 
 ## Kaggle como executor alternativo
 
@@ -95,3 +95,15 @@ O Kaggle oferece notebooks com GPU gratuita quando há disponibilidade, fila e q
 Referências:
 - https://www.kaggle.com/docs/efficient-gpu-usage
 - https://www.kaggle.com/docs/notebooks
+
+
+## Implementação incremental mais recente
+
+- Os notebooks Colab/Kaggle foram reparados: células Python agora têm quebras de linha válidas; o ComfyUI escuta somente em `127.0.0.1:8188`; o teste de imagem valida a assinatura PNG.
+- Removidos Quick Tunnel, gateway público e impressão de URL/token. Não se deve transformar o runtime gratuito em serviço web público.
+- `src/colab-mcp.js` implementa o cliente MCP oficial, criação de sessão, execução retomável de Python, construção de uma missão de geração de imagem ComfyUI e recuperação de PNG por conexão efêmera do runtime.
+- `POST /api/colab/session` exige sessão NASH e mesma origem; não aceita código Python do frontend.
+- A transferência de arquivo mantém token Colab apenas em memória, aceita somente URL HTTPS do domínio Google esperado e valida PNG com limite de 60 MB.
+- Testes de contrato foram adicionados para MCP/SSE, validação de sessão, UUID4, segurança de prompt, loopback e transferência de PNG. CI ainda precisa executar com sucesso.
+
+**Limite atual:** o Worker ainda não orquestra uma missão completa de geração através do Durable Object nem grava o PNG no armazenamento do NASH. A função de geração existe como bloco técnico testável, mas não está exposta ao usuário como capacidade pronta.
