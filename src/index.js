@@ -312,8 +312,7 @@ async function startKaggleComfyRunner(env, origin) {
     return issued;
   }
 
-  const machineShape = ["NvidiaTeslaT4", "NvidiaL4", "NvidiaL4X1", "NvidiaTeslaA100"].includes(env.KAGGLE_MACHINE_SHAPE)
-    ? env.KAGGLE_MACHINE_SHAPE : "NvidiaTeslaT4";
+  const machineShape = "NvidiaTeslaT4";
   const submitted = await submitKaggleKernel({ ...env, KAGGLE_API_TOKEN: kaggleToken }, {
     slug: kernelSlug,
     title: "NASH ComfyUI Runner",
