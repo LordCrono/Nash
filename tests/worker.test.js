@@ -502,6 +502,7 @@ test("Google OAuth connects with signed state and stores encrypted refresh token
     assert.equal(authUrl.hostname, "accounts.google.com");
     assert.match(authUrl.searchParams.get("scope"), /gmail\.readonly/);
     assert.match(authUrl.searchParams.get("scope"), /drive\.readonly/);
+    assert.match(authUrl.searchParams.get("scope"), /colaboratory/);
     const stateCookie = start.headers.get("set-cookie").split(";")[0];
     const state = decodeURIComponent(stateCookie.split("=").slice(1).join("="));
     const callback = await worker.fetch(req("/api/google/oauth/callback?code=test-code&state=" + encodeURIComponent(state), {
