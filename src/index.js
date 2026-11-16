@@ -1164,21 +1164,47 @@ export default {
       if (!configured(env)) return json({ error: "Autenticação ainda não está configurada neste ambiente." }, 503);
       if (!(await validSession(request, env.NASH_SESSION_SECRET))) return json({ error: "Sessão expirada. Entre novamente." }, 401);
       if (!sameOrigin(request, url)) return json({ error: "Origem não autorizada." }, 403);
-      if (!normalizeComfyBase(env.COMFYUI_BASE_URL) || typeof env.COMFYUI_API_TOKEN !== "string" ||
-          env.COMFYUI_API_TOKEN.length < 16 || typeof env.COMFYUI_CHECKPOINT !== "string" ||
-          !env.COMFYUI_CHECKPOINT.trim()) {
-        return json({ error: "Configure endpoint, token e checkpoint ComfyUI no ambiente Preview." }, 503);
-      }
       if (!env.LOGIN_RATE_LIMITER) return json({ error: "O controle de frequência não está configurado." }, 503);
       const clientIp = request.headers.get("CF-Connecting-IP") || "unknown";
       const limit = await env.LOGIN_RATE_LIMITER.limit({ key: "nash-comfyui-generate:" + clientIp });
       if (!limit.success) return json({ error: "Muitas solicitações ao ComfyUI. Aguarde um minuto." }, 429);
       const parsed = await readJson(request, 5000);
       if (parsed.response) return parsed.response;
-      const profile = env.COMFYUI_PROFILE === "sd15-lcm" ? "sd15-lcm" : "standard";
-      const workflow = buildComfyTxt2ImgWorkflow(parsed.value?.prompt, env.COMFYUI_CHECKPOINT, profile);
-      if (!workflow) return json({ error: "Prompt inválido ou acima do limite permitido." }, 400);
-      const result = await submitComfyWorkflow(env, workflow);
+      const prompt = typeof parsed.value?.prompt === "string" ? parsed.value.prompt.trim() : "";
+      if (!prompt || prompt.length > 2000) return json({ error: "Prompt inválido ou acima do limite permitido." }, 400);
+
+      const runnerEnv = await getActiveComfyRunnerEnv(env);
+      const staticReady = Boolean(normalizeComfyBase(env.COMFYUI_BASE_URL) &&
+        typeof env.COMFYUI_API_TOKEN === "string" && env.COMFYUI_API_TOKEN.length >= 16 &&
+        typeof env.COMFYUI_CHECKPOINT === "string" && env.COMFYUI_CHECKPOINT.trim());
+      if (!runnerEnv && !staticReady) {
+        const started = await startKaggleComfyRunner(env, url.origin);
+        if (started.error) return json(started, started.status || 503);
+        return json({ state: started.state || "starting", runner: started }, 202);
+      }
+
+      let workflow;
+      if (runnerEnv) {
+        if (!env.ASSETS || typeof env.ASSETS.fetch !== "function") {
+          return json({ error: "O workflow de qualidade SDXL não está disponível nos assets." }, 503);
+        }
+        const asset = await env.ASSETS.fetch(new Request(new URL("/workflows/sdxl-quality-t2i-api.json", url.origin)));
+        if (!asset.ok) return json({ error: "O workflow SDXL do ComfyUI não foi encontrado." }, 503);
+        try {
+          workflow = await asset.json();
+          if (!workflow?.["2"]?.inputs || !workflow?.["5"]?.inputs || !workflow?.["7"]) throw new Error("invalid workflow");
+          workflow["2"].inputs.text = prompt;
+          workflow["5"].inputs.seed = crypto.getRandomValues(new Uint32Array(1))[0];
+        } catch {
+          return json({ error: "O workflow SDXL do ComfyUI está inválido." }, 500);
+        }
+      } else {
+        const profile = env.COMFYUI_PROFILE === "sd15-lcm" ? "sd15-lcm" : "standard";
+        workflow = buildComfyTxt2ImgWorkflow(prompt, env.COMFYUI_CHECKPOINT, profile);
+        if (!workflow) return json({ error: "Prompt inválido ou acima do limite permitido." }, 400);
+      }
+      const executorEnv = runnerEnv || env;
+      const result = await submitComfyWorkflow(executorEnv, workflow);
       return result.error ? json({ error: result.error }, result.status) : json(result, 202);
     }
 
