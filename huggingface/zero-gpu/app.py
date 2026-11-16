@@ -1,12 +1,9 @@
-import os
+import spaces  # Import before torch/diffusers so ZeroGPU can patch CUDA placement.
+import gradio as gr
 from pathlib import Path
 
-import gradio as gr
-import spaces
-
-# The exported ComfyUI workflow must be adapted to expose:
-#     generate(prompt: str) -> PIL.Image.Image | str | Path
-# Keep model loading inside the GPU function so ZeroGPU can allocate the device.
+# The Diffusers SD 1.5 LCM pipeline is loaded at module scope in nash_workflow.py.
+# ZeroGPU captures .to('cuda') at startup and allocates real GPU only for this handler.
 try:
     from nash_workflow import generate
 except Exception as exc:  # surfaced as a setup error in the Space UI
