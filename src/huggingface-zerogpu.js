@@ -86,7 +86,7 @@ export async function getHuggingFaceZeroGpuJob(env, eventId) {
       if (item.msg === "queue_full") return { eventId, state: "blocked", reason: "quota_exhausted", error: "A fila gratuita do Space está cheia." };
       if (item.msg === "heartbeat" || item.msg === "estimation") continue;
       if (item.msg === "process_starts") running = true;
-      if (item.msg === "error" || item.success === false) return { eventId, state: "failed", error: "O workflow ComfyUI falhou ou a cota ZeroGPU foi recusada." };
+      if (item.msg === "error" || item.success === false) return { eventId, state: "failed", error: "O modelo Diffusers falhou ou a cota ZeroGPU foi recusada." };
       if (item.msg === "process_completed") {
         const imageData = Array.isArray(item.output?.data) ? item.output.data[0] : null;
         const image = Array.isArray(imageData) ? imageData[0] : imageData;
