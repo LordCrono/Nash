@@ -67,4 +67,6 @@ test("Studio reads generation readiness from /api/capabilities, not the task que
   assert.doesNotMatch(loader, /data\.integrations\?/);
   assert.match(loader, /huggingfaceZeroGpuAuthenticated/);
   assert.match(loader, /comfyuiEndpointConfigured/);
+  const connectionHandlers = app.slice(app.indexOf("const kaggleConnectButton"), app.indexOf("async function loadStudyJournal()"));
+  assert.equal((connectionHandlers.match(/await loadTasks\(\);/g) || []).length, 2);
 });
