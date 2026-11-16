@@ -765,7 +765,7 @@ export default {
         aiConfigured: Boolean(env.AI),
         authConfigured: configured(env),
         memoryConfigured: Boolean(env.NASH_MEMORY),
-        recoveryConfigured: Boolean(legacyConfigured(env) && env.NASH_MEMORY && env.LOGIN_RATE_LIMITER &&
+        recoveryConfigured: Boolean(legacyConfigured(env) && env.NASH_MEMORY && typeof env.LOGIN_RATE_LIMITER?.limit === "function" &&
           typeof env.RESEND_API_KEY === "string" && env.RESEND_API_KEY &&
           typeof env.NASH_OWNER_EMAIL === "string" && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(env.NASH_OWNER_EMAIL) &&
           typeof env.NASH_FROM_EMAIL === "string" && env.NASH_FROM_EMAIL.includes("@")),
@@ -821,7 +821,7 @@ export default {
           const record = await response.json();
           return json(record, response.status);
         }
-        if (!env.LOGIN_RATE_LIMITER) return json({ error: "O controle de frequência não está configurado." }, 503);
+        if (typeof env.LOGIN_RATE_LIMITER?.limit !== "function") return json({ error: "O controle de frequência não está configurado." }, 503);
         const clientIp = request.headers.get("CF-Connecting-IP") || "unknown";
         const limit = await env.LOGIN_RATE_LIMITER.limit({ key: "nash-tool-dispatch:" + clientIp });
         if (!limit.success) return json({ error: "Muitas execuções de ferramentas. Aguarde um minuto." }, 429);
@@ -1020,7 +1020,7 @@ export default {
       if (request.method !== "GET" && !sameOrigin(request, url)) return json({ error: "Origem não autorizada." }, 403);
       if (!env.NASH_R2 || !["put", "get", "list", "delete"].every(method => typeof env.NASH_R2[method] === "function")) return json({ error: "O bucket R2 ainda não está conectado. Configure o binding NASH_R2 no Worker." }, 503);
       if (request.method !== "GET") {
-        if (!env.LOGIN_RATE_LIMITER) return json({ error: "O controle de frequência não está configurado." }, 503);
+        if (typeof env.LOGIN_RATE_LIMITER?.limit !== "function") return json({ error: "O controle de frequência não está configurado." }, 503);
         const clientIp = request.headers.get("CF-Connecting-IP") || "unknown";
         const limit = await env.LOGIN_RATE_LIMITER.limit({ key: "nash-assets:" + clientIp });
         if (!limit.success) return json({ error: "Muitas operações de arquivos. Aguarde um minuto." }, 429);
@@ -1074,7 +1074,7 @@ export default {
       if (!configured(env)) return json({ error: "Autenticação ainda não está configurada neste ambiente." }, 503);
       if (!(await validSession(request, env.NASH_SESSION_SECRET))) return json({ error: "Sessão expirada. Entre novamente." }, 401);
       if (!sameOrigin(request, url)) return json({ error: "Origem não autorizada." }, 403);
-      if (!env.LOGIN_RATE_LIMITER) return json({ error: "O controle de frequência não está configurado." }, 503);
+      if (typeof env.LOGIN_RATE_LIMITER?.limit !== "function") return json({ error: "O controle de frequência não está configurado." }, 503);
       const clientIp = request.headers.get("CF-Connecting-IP") || "unknown";
       const limit = await env.LOGIN_RATE_LIMITER.limit({ key: "nash-compute:" + clientIp });
       if (!limit.success) return json({ error: "Muitas tarefas de computação. Aguarde um minuto." }, 429);
@@ -1159,7 +1159,7 @@ export default {
       if (!(await validSession(request, env.NASH_SESSION_SECRET))) return json({ error: "Sessão expirada. Entre novamente." }, 401);
       if (request.method === "POST") {
         if (!sameOrigin(request, url)) return json({ error: "Origem não autorizada." }, 403);
-        if (!env.LOGIN_RATE_LIMITER) return json({ error: "O controle de frequência não está configurado." }, 503);
+        if (typeof env.LOGIN_RATE_LIMITER?.limit !== "function") return json({ error: "O controle de frequência não está configurado." }, 503);
         const clientIp = request.headers.get("CF-Connecting-IP") || "unknown";
         const limit = await env.LOGIN_RATE_LIMITER.limit({ key: "nash-hf-zerogpu:" + clientIp });
         if (!limit.success) return json({ error: "Limite de solicitações ZeroGPU atingido. Aguarde e tente novamente." }, 429);
@@ -1216,7 +1216,7 @@ export default {
       if (!env.NASH_MEMORY || typeof env.NASH_SESSION_SECRET !== "string" || env.NASH_SESSION_SECRET.length < 32) {
         return json({ error: "O armazenamento criptografado de integrações não está configurado." }, 503);
       }
-      if (!env.LOGIN_RATE_LIMITER) return json({ error: "O controle de frequência não está configurado." }, 503);
+      if (typeof env.LOGIN_RATE_LIMITER?.limit !== "function") return json({ error: "O controle de frequência não está configurado." }, 503);
       const clientIp = request.headers.get("CF-Connecting-IP") || "unknown";
       const limit = await env.LOGIN_RATE_LIMITER.limit({ key: "nash-kaggle-connect:" + clientIp });
       if (!limit.success) return json({ error: "Muitas tentativas de conexão Kaggle. Aguarde um minuto." }, 429);
@@ -1241,7 +1241,7 @@ export default {
       if (!configured(env)) return json({ error: "Autenticação ainda não está configurada neste ambiente." }, 503);
       if (!(await validSession(request, env.NASH_SESSION_SECRET))) return json({ error: "Sessão expirada. Entre novamente." }, 401);
       if (!sameOrigin(request, url)) return json({ error: "Origem não autorizada." }, 403);
-      if (!env.LOGIN_RATE_LIMITER) return json({ error: "O controle de frequência não está configurado." }, 503);
+      if (typeof env.LOGIN_RATE_LIMITER?.limit !== "function") return json({ error: "O controle de frequência não está configurado." }, 503);
       const clientIp = request.headers.get("CF-Connecting-IP") || "unknown";
       const limit = await env.LOGIN_RATE_LIMITER.limit({ key: "nash-kaggle-runner:" + clientIp });
       if (!limit.success) return json({ error: "Muitas solicitações ao executor Kaggle. Aguarde um minuto." }, 429);
@@ -1290,7 +1290,7 @@ export default {
       if (!configured(env)) return json({ error: "Autenticação ainda não está configurada neste ambiente." }, 503);
       if (!(await validSession(request, env.NASH_SESSION_SECRET))) return json({ error: "Sessão expirada. Entre novamente." }, 401);
       if (!sameOrigin(request, url)) return json({ error: "Origem não autorizada." }, 403);
-      if (!env.LOGIN_RATE_LIMITER) return json({ error: "O controle de frequência não está configurado." }, 503);
+      if (typeof env.LOGIN_RATE_LIMITER?.limit !== "function") return json({ error: "O controle de frequência não está configurado." }, 503);
       const clientIp = request.headers.get("CF-Connecting-IP") || "unknown";
       const limit = await env.LOGIN_RATE_LIMITER.limit({ key: "nash-comfyui-generate:" + clientIp });
       if (!limit.success) return json({ error: "Muitas solicitações ao ComfyUI. Aguarde um minuto." }, 429);
@@ -1382,7 +1382,7 @@ export default {
         return json({ error: "ComfyUI não está conectado. O executor Kaggle ainda pode estar inicializando." }, 503);
       }
       if (request.method === "POST") {
-        if (!env.LOGIN_RATE_LIMITER) return json({ error: "O controle de frequência não está configurado." }, 503);
+        if (typeof env.LOGIN_RATE_LIMITER?.limit !== "function") return json({ error: "O controle de frequência não está configurado." }, 503);
         const clientIp = request.headers.get("CF-Connecting-IP") || "unknown";
         const limit = await env.LOGIN_RATE_LIMITER.limit({ key: "nash-comfyui:" + clientIp });
         if (!limit.success) return json({ error: "Muitas solicitações ao ComfyUI. Aguarde um minuto." }, 429);
@@ -1405,7 +1405,7 @@ export default {
       if (!(await validSession(request, env.NASH_SESSION_SECRET))) return json({ error: "Sessão expirada. Entre novamente." }, 401);
       if (!sameOrigin(request, url)) return json({ error: "Origem não autorizada." }, 403);
       if (!env.AI || typeof env.AI.run !== "function") return json({ error: "Workers AI não está disponível neste ambiente." }, 503);
-      if (!env.LOGIN_RATE_LIMITER) return json({ error: "O controle de frequência não está configurado." }, 503);
+      if (typeof env.LOGIN_RATE_LIMITER?.limit !== "function") return json({ error: "O controle de frequência não está configurado." }, 503);
       const clientIp = request.headers.get("CF-Connecting-IP") || "unknown";
       const limit = await env.LOGIN_RATE_LIMITER.limit({ key: "nash-images:" + clientIp });
       if (!limit.success) return json({ error: "Limite de geração atingido. Aguarde um minuto antes de tentar novamente." }, 429);
@@ -1471,7 +1471,7 @@ export default {
       if (!env.NASH_MEMORY) return json({ error: "O armazenamento persistente não está configurado." }, 503);
       let body;
       if (request.method === "POST") {
-        if (!env.LOGIN_RATE_LIMITER) return json({ error: "O controle de frequência não está configurado." }, 503);
+        if (typeof env.LOGIN_RATE_LIMITER?.limit !== "function") return json({ error: "O controle de frequência não está configurado." }, 503);
         const clientIp = request.headers.get("CF-Connecting-IP") || "unknown";
         const limit = await env.LOGIN_RATE_LIMITER.limit({ key: "nash-backup:" + clientIp });
         if (!limit.success) return json({ error: "Muitas operações de backup. Aguarde um minuto." }, 429);
@@ -1501,7 +1501,7 @@ export default {
       if (request.method !== "GET" && !sameOrigin(request, url)) return json({ error: "Origem não autorizada." }, 403);
       if (!env.NASH_MEMORY) return json({ error: "O histórico persistente não está configurado neste ambiente." }, 503);
       if (request.method === "DELETE") {
-        if (!env.LOGIN_RATE_LIMITER) return json({ error: "O controle de frequência não está configurado." }, 503);
+        if (typeof env.LOGIN_RATE_LIMITER?.limit !== "function") return json({ error: "O controle de frequência não está configurado." }, 503);
         const clientIp = request.headers.get("CF-Connecting-IP") || "unknown";
         const limit = await env.LOGIN_RATE_LIMITER.limit({ key: "nash-conversations:" + clientIp });
         if (!limit.success) return json({ error: "Muitas operações no histórico. Aguarde um minuto." }, 429);
@@ -1543,7 +1543,7 @@ export default {
       if (request.method !== "GET" && !sameOrigin(request, url)) return json({ error: "Origem não autorizada." }, 403);
       if (!env.NASH_MEMORY) return json({ error: "O armazenamento persistente de agendamentos não está configurado." }, 503);
       if (request.method !== "GET") {
-        if (!env.LOGIN_RATE_LIMITER) return json({ error: "O controle de frequência não está configurado." }, 503);
+        if (typeof env.LOGIN_RATE_LIMITER?.limit !== "function") return json({ error: "O controle de frequência não está configurado." }, 503);
         const clientIp = request.headers.get("CF-Connecting-IP") || "unknown";
         const limit = await env.LOGIN_RATE_LIMITER.limit({ key: "nash-schedules:" + clientIp });
         if (!limit.success) return json({ error: "Muitas alterações na agenda. Aguarde um minuto." }, 429);
@@ -1579,7 +1579,7 @@ export default {
       if (!env.NASH_MEMORY) return json({ error: "O armazenamento persistente de notificações não está configurado." }, 503);
       let body;
       if (request.method !== "GET") {
-        if (!env.LOGIN_RATE_LIMITER) return json({ error: "O controle de frequência não está configurado." }, 503);
+        if (typeof env.LOGIN_RATE_LIMITER?.limit !== "function") return json({ error: "O controle de frequência não está configurado." }, 503);
         const clientIp = request.headers.get("CF-Connecting-IP") || "unknown";
         const limit = await env.LOGIN_RATE_LIMITER.limit({ key: "nash-notifications:" + clientIp });
         if (!limit.success) return json({ error: "Muitas alterações nas notificações. Aguarde um minuto." }, 429);
@@ -1608,7 +1608,7 @@ export default {
       if (request.method !== "GET" && !sameOrigin(request, url)) return json({ error: "Origem não autorizada." }, 403);
       if (!env.NASH_MEMORY) return json({ error: "O armazenamento persistente de tarefas não está configurado." }, 503);
       if (request.method !== "GET") {
-        if (!env.LOGIN_RATE_LIMITER) return json({ error: "O controle de frequência não está configurado." }, 503);
+        if (typeof env.LOGIN_RATE_LIMITER?.limit !== "function") return json({ error: "O controle de frequência não está configurado." }, 503);
         const clientIp = request.headers.get("CF-Connecting-IP") || "unknown";
         const limit = await env.LOGIN_RATE_LIMITER.limit({ key: "nash-jobs:" + clientIp });
         if (!limit.success) return json({ error: "Muitas operações na fila. Aguarde um minuto." }, 429);
@@ -1661,7 +1661,7 @@ export default {
     if (url.pathname === "/api/password/recovery/request") {
       if (request.method !== "POST") return json({ error: "Método não permitido." }, 405);
       if (!sameOrigin(request, url)) return json({ error: "Origem não autorizada." }, 403);
-      if (!legacyConfigured(env) || !env.NASH_MEMORY || !env.LOGIN_RATE_LIMITER ||
+      if (!legacyConfigured(env) || !env.NASH_MEMORY || typeof env.LOGIN_RATE_LIMITER?.limit !== "function" ||
           typeof env.RESEND_API_KEY !== "string" || !env.RESEND_API_KEY ||
           typeof env.NASH_OWNER_EMAIL !== "string" || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(env.NASH_OWNER_EMAIL) ||
           typeof env.NASH_FROM_EMAIL !== "string" || !env.NASH_FROM_EMAIL.includes("@")) {
@@ -1703,7 +1703,7 @@ export default {
     if (url.pathname === "/api/password/recover") {
       if (request.method !== "POST") return json({ error: "Método não permitido." }, 405);
       if (!sameOrigin(request, url)) return json({ error: "Origem não autorizada." }, 403);
-      if (!legacyConfigured(env) || !env.NASH_MEMORY || !env.LOGIN_RATE_LIMITER) return json({ error: "A recuperação antiga por senha não está disponível neste ambiente. Use o código de acesso por e-mail." }, 503);
+      if (!legacyConfigured(env) || !env.NASH_MEMORY || typeof env.LOGIN_RATE_LIMITER?.limit !== "function") return json({ error: "A recuperação antiga por senha não está disponível neste ambiente. Use o código de acesso por e-mail." }, 503);
       const clientIp = request.headers.get("CF-Connecting-IP") || "unknown";
       const limit = await env.LOGIN_RATE_LIMITER.limit({ key: "nash-recovery-verify:" + clientIp });
       if (!limit.success) return json({ error: "Muitas tentativas. Aguarde um minuto e tente novamente." }, 429);
@@ -1730,7 +1730,7 @@ export default {
     if (url.pathname === "/api/login") {
       if (request.method !== "POST") return json({ error: "Método não permitido." }, 405);
       if (!sameOrigin(request, url)) return json({ error: "Origem não autorizada." }, 403);
-      if (!legacyConfigured(env) || !env.LOGIN_RATE_LIMITER) return json({ error: "O login por senha foi substituído pelo código de acesso por e-mail." }, 503);
+      if (!legacyConfigured(env) || typeof env.LOGIN_RATE_LIMITER?.limit !== "function") return json({ error: "O login por senha foi substituído pelo código de acesso por e-mail." }, 503);
       const clientIp = request.headers.get("CF-Connecting-IP") || "unknown";
       const limit = await env.LOGIN_RATE_LIMITER.limit({ key: "nash-login:" + clientIp });
       if (!limit.success) return json({ error: "Muitas tentativas. Aguarde um minuto e tente novamente." }, 429);
@@ -1768,7 +1768,7 @@ export default {
       if (!(await validSession(request, env.NASH_SESSION_SECRET))) return json({ error: "Sessão expirada. Entre novamente." }, 401);
       if (request.method !== "GET" && !sameOrigin(request, url)) return json({ error: "Origem não autorizada." }, 403);
       if (!env.NASH_MEMORY) return json({ error: "A memória persistente ainda não está configurada neste ambiente." }, 503);
-      if (!env.LOGIN_RATE_LIMITER) return json({ error: "O controle de frequência não está configurado." }, 503);
+      if (typeof env.LOGIN_RATE_LIMITER?.limit !== "function") return json({ error: "O controle de frequência não está configurado." }, 503);
       const clientIp = request.headers.get("CF-Connecting-IP") || "unknown";
       const limit = await env.LOGIN_RATE_LIMITER.limit({ key: "nash-memory:" + clientIp });
       if (!limit.success) return json({ error: "Muitas operações de memória em sequência. Aguarde um minuto." }, 429);
@@ -1810,7 +1810,7 @@ export default {
       if (!(await validSession(request, env.NASH_SESSION_SECRET))) return json({ error: "Sessão expirada. Entre novamente." }, 401);
       if (request.method !== "GET" && !sameOrigin(request, url)) return json({ error: "Origem não autorizada." }, 403);
       if (!env.NASH_MEMORY) return json({ error: "O armazenamento persistente ainda não está configurado neste ambiente." }, 503);
-      if (!env.LOGIN_RATE_LIMITER) return json({ error: "O controle de frequência não está configurado." }, 503);
+      if (typeof env.LOGIN_RATE_LIMITER?.limit !== "function") return json({ error: "O controle de frequência não está configurado." }, 503);
       const clientIp = request.headers.get("CF-Connecting-IP") || "unknown";
       const limit = await env.LOGIN_RATE_LIMITER.limit({ key: "nash-study-journal:" + clientIp });
       if (!limit.success) return json({ error: "Muitas operações no diário em sequência. Aguarde um minuto." }, 429);
@@ -1861,7 +1861,7 @@ export default {
       if (parsed.response) return parsed.response;
       const goal = typeof parsed.value?.goal === "string" ? parsed.value.goal.trim() : "";
       if (!goal || goal.length > 500) return json({ error: "Descreva a missão em até 500 caracteres." }, 400);
-      if (!env.LOGIN_RATE_LIMITER) return json({ error: "O controle de frequência não está configurado." }, 503);
+      if (typeof env.LOGIN_RATE_LIMITER?.limit !== "function") return json({ error: "O controle de frequência não está configurado." }, 503);
       const limit = await env.LOGIN_RATE_LIMITER.limit({ key: "nash-oidc-evolution:" + identity.claims.ref });
       if (!limit.success) return json({ error: "Muitas missões em sequência. Aguarde um minuto." }, 429);
       const result = await proposeFromSnapshot(env, goal, parsed.value?.files);
@@ -1880,7 +1880,7 @@ export default {
       if (!sameOrigin(request, url)) return json({ error: "Origem não autorizada." }, 403);
       if (!configured(env)) return json({ error: "Autenticação ainda não está configurada no servidor." }, 503);
       if (!(await validSession(request, env.NASH_SESSION_SECRET))) return json({ error: "Sessão expirada. Entre novamente." }, 401);
-      if (!env.LOGIN_RATE_LIMITER) return json({ error: "O controle de frequência não está configurado." }, 503);
+      if (typeof env.LOGIN_RATE_LIMITER?.limit !== "function") return json({ error: "O controle de frequência não está configurado." }, 503);
       const parsed = await readJson(request, 2048);
       if (parsed.response) return parsed.response;
       const failure = parsed.value?.failure;
@@ -1989,7 +1989,7 @@ export default {
       if (!env.NASH_MEMORY) return json({ error: "O armazenamento persistente não está configurado." }, 503);
       let body;
       if (request.method === "POST") {
-        if (!env.LOGIN_RATE_LIMITER) return json({ error: "O controle de frequência não está configurado." }, 503);
+        if (typeof env.LOGIN_RATE_LIMITER?.limit !== "function") return json({ error: "O controle de frequência não está configurado." }, 503);
         const clientIp = request.headers.get("CF-Connecting-IP") || "unknown";
         const limit = await env.LOGIN_RATE_LIMITER.limit({ key: "nash-background-evolution:" + clientIp });
         if (!limit.success) return json({ error: "Muitas alterações de autonomia. Aguarde um minuto." }, 429);
@@ -2025,7 +2025,7 @@ export default {
       if (parsed.response) return parsed.response;
       const focus = typeof parsed.value?.focus === "string" ? parsed.value.focus.trim() : "";
       if (focus.length > 300) return json({ error: "O foco da análise deve ter até 300 caracteres." }, 400);
-      if (!env.LOGIN_RATE_LIMITER) return json({ error: "O controle de frequência não está configurado." }, 503);
+      if (typeof env.LOGIN_RATE_LIMITER?.limit !== "function") return json({ error: "O controle de frequência não está configurado." }, 503);
       const clientIp = request.headers.get("CF-Connecting-IP") || "unknown";
       const limit = await env.LOGIN_RATE_LIMITER.limit({ key: "nash-evolver:" + clientIp });
       if (!limit.success) return json({ error: "Muitas análises em sequência. Aguarde um minuto." }, 429);
@@ -2073,7 +2073,7 @@ export default {
       if (!sameOrigin(request, url)) return json({ error: "Origem não autorizada." }, 403);
       if (!configured(env)) return json({ error: "Autenticação ainda não está configurada no servidor." }, 503);
       if (!(await validSession(request, env.NASH_SESSION_SECRET))) return json({ error: "Sessão expirada. Entre novamente." }, 401);
-      if (!env.LOGIN_RATE_LIMITER) return json({ error: "O controle de frequência não está configurado." }, 503);
+      if (typeof env.LOGIN_RATE_LIMITER?.limit !== "function") return json({ error: "O controle de frequência não está configurado." }, 503);
       const parsed = await readJson(request, 2048);
       if (parsed.response) return parsed.response;
       const goal = typeof parsed.value?.goal === "string" ? parsed.value.goal.trim() : "";
@@ -2092,7 +2092,7 @@ export default {
       if (!sameOrigin(request, url)) return json({ error: "Origem não autorizada." }, 403);
       if (!configured(env)) return json({ error: "Autenticação ainda não está configurada no servidor." }, 503);
       if (!(await validSession(request, env.NASH_SESSION_SECRET))) return json({ error: "Sessão expirada. Entre novamente." }, 401);
-      if (!env.LOGIN_RATE_LIMITER) return json({ error: "O controle de frequência não está configurado." }, 503);
+      if (typeof env.LOGIN_RATE_LIMITER?.limit !== "function") return json({ error: "O controle de frequência não está configurado." }, 503);
       const parsed = await readJson(request, 24000);
       if (parsed.response) return parsed.response;
       const proposal = parsed.value?.proposal;
@@ -2111,7 +2111,7 @@ export default {
       if (!sameOrigin(request, url)) return json({ error: "Origem não autorizada." }, 403);
       if (!configured(env)) return json({ error: "Autenticação ainda não está configurada no servidor." }, 503);
       if (!(await validSession(request, env.NASH_SESSION_SECRET))) return json({ error: "Sessão expirada. Entre novamente." }, 401);
-      if (!env.LOGIN_RATE_LIMITER) return json({ error: "O controle de frequência não está configurado." }, 503);
+      if (typeof env.LOGIN_RATE_LIMITER?.limit !== "function") return json({ error: "O controle de frequência não está configurado." }, 503);
       const parsed = await readJson(request, 2048);
       if (parsed.response) return parsed.response;
       const goal = typeof parsed.value?.goal === "string" ? parsed.value.goal.trim() : "";
@@ -2155,7 +2155,7 @@ export default {
       if (!sameOrigin(request, url)) return json({ error: "Origem não autorizada." }, 403);
       if (!configured(env)) return json({ error: "Autenticação ainda não está configurada no servidor." }, 503);
       if (!(await validSession(request, env.NASH_SESSION_SECRET))) return json({ error: "Sessão expirada. Entre novamente." }, 401);
-      if (!env.LOGIN_RATE_LIMITER) return json({ error: "O controle de frequência não está configurado." }, 503);
+      if (typeof env.LOGIN_RATE_LIMITER?.limit !== "function") return json({ error: "O controle de frequência não está configurado." }, 503);
       const clientIp = request.headers.get("CF-Connecting-IP") || "unknown";
       const limit = await env.LOGIN_RATE_LIMITER.limit({ key: "nash-control-preview:" + clientIp });
       if (!limit.success) return json({ error: "Muitas solicitações de Preview. Aguarde um minuto." }, 429);
@@ -2310,7 +2310,7 @@ export default {
       if (typeof env.OPENAI_API_KEY !== "string" || !env.OPENAI_API_KEY.trim()) {
         return json({ error: "Configure OPENAI_API_KEY no Worker para habilitar voz em tempo real." }, 503);
       }
-      if (!env.LOGIN_RATE_LIMITER) return json({ error: "O controle de frequência não está configurado." }, 503);
+      if (typeof env.LOGIN_RATE_LIMITER?.limit !== "function") return json({ error: "O controle de frequência não está configurado." }, 503);
       const clientIp = request.headers.get("CF-Connecting-IP") || "unknown";
       const limit = await env.LOGIN_RATE_LIMITER.limit({ key: "nash-realtime-voice:" + clientIp });
       if (!limit.success) return json({ error: "Muitas tentativas de iniciar voz ao vivo. Aguarde um minuto." }, 429);
@@ -2347,7 +2347,7 @@ export default {
     if (!sameOrigin(request, url)) return json({ error: "Origem não autorizada." }, 403);
     if (!configured(env)) return json({ error: "Autenticação ainda não configurada no servidor." }, 503);
     if (!(await validSession(request, env.NASH_SESSION_SECRET))) return json({ error: "Sessão expirada. Entre novamente." }, 401);
-    if (!env.LOGIN_RATE_LIMITER) return json({ error: "O controle de frequência não está configurado." }, 503);
+    if (typeof env.LOGIN_RATE_LIMITER?.limit !== "function") return json({ error: "O controle de frequência não está configurado." }, 503);
     const clientIp = request.headers.get("CF-Connecting-IP") || "unknown";
     const limit = await env.LOGIN_RATE_LIMITER.limit({ key: "nash-chat:" + clientIp });
     if (!limit.success) return json({ error: "Muitas mensagens em sequência. Aguarde um minuto." }, 429);
