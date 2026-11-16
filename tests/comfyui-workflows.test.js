@@ -34,3 +34,10 @@ test("Wan 2.1 video workflow remains a ComfyUI graph with a short 33-frame clip"
   assert.deepEqual([graph["40"].inputs.width, graph["40"].inputs.height, graph["40"].inputs.length], [832, 480, 33]);
   assert.equal(graph["50"].class_type, "SaveVideo");
 });
+
+test("Kaggle quality notebook detects the Quick Tunnel hostname", async () => {
+  const notebook = JSON.parse(await readFile(new URL("../notebooks/NASH_ComfyUI_Kaggle_Quality.ipynb", import.meta.url), "utf8"));
+  const gatewayCell = notebook.cells[4].source.join("");
+  assert.match(gatewayCell, /re\.search\(r'https:\/\/\[a-z0-9-\]\+\\\.trycloudflare\\\.com'/);
+  assert.doesNotMatch(gatewayCell, /\\\\\\\\\.trycloudflare/);
+});
