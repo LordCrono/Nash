@@ -92,3 +92,15 @@ test("Space publica o mesmo endpoint Gradio esperado pelo Worker", async () => {
   const app = await readFile(new URL("../huggingface/zero-gpu/app.py", import.meta.url), "utf8");
   assert.match(app, /api_name\s*=\s*["\x27]generate_image["\x27]/);
 });
+
+
+test("ZeroGPU Space includes a real Diffusers LCM workflow instead of a missing placeholder", async () => {
+  const workflow = await readFile(new URL("../huggingface/zero-gpu/nash_workflow.py", import.meta.url), "utf8");
+  const requirements = await readFile(new URL("../huggingface/zero-gpu/requirements.txt", import.meta.url), "utf8");
+  assert.match(workflow, /Lykon\/dreamshaper-8-lcm/);
+  assert.match(workflow, /LCMScheduler/);
+  assert.match(workflow, /num_inference_steps=4/);
+  assert.match(workflow, /width=512/);
+  assert.match(requirements, /diffusers/);
+  assert.match(requirements, /transformers/);
+});
