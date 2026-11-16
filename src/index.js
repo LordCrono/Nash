@@ -701,7 +701,7 @@ export default {
             typeof env.NASH_FROM_EMAIL === "string" && env.NASH_FROM_EMAIL.includes("@")),
           comfyuiConfigured: Boolean(normalizeComfyBase(env.COMFYUI_BASE_URL) &&
             typeof env.COMFYUI_API_TOKEN === "string" && env.COMFYUI_API_TOKEN.length >= 16),
-          comfyuiCheckpointConfigured: typeof env.COMFYUI_CHECKPOINT === "string" && Boolean(env.COMFYUI_CHECKPOINT.trim()),
+          comfyuiCheckpointConfigured: Boolean((typeof env.COMFYUI_CHECKPOINT === "string" && env.COMFYUI_CHECKPOINT.trim()) || comfyuiKaggleRunnerConfigured),
           huggingfaceZeroGpuConfigured: Boolean(normalizeHuggingFaceSpace(env.HF_ZERO_GPU_SPACE_URL)),
           kaggleRunnerConfigured: isKaggleRunnerConfigured(env),
         })
@@ -869,6 +869,9 @@ export default {
       if (!(await validSession(request, env.NASH_SESSION_SECRET))) return json({ error: "Sessão expirada. Entre novamente." }, 401);
       const comfyHiggsfield = await getComfyHiggsfieldStatus(env);
       const computePlan = await probeComputePlan(env);
+      const configuredKaggleSlug = typeof env.KAGGLE_RUNNER_SLUG === "string" ? env.KAGGLE_RUNNER_SLUG.trim()
+        : typeof env.KAGGLE_USERNAME === "string" ? env.KAGGLE_USERNAME.trim().toLowerCase() + "/nash-comfyui-runner" : "";
+      const comfyuiKaggleRunnerConfigured = isKaggleRunnerConfigured(env) && /^[a-z0-9][a-z0-9-]{1,49}\\/[a-z0-9][a-z0-9-]{1,49}$/i.test(configuredKaggleSlug);
       return json({
         providers: {
           cloudflare: Boolean(env.AI),
@@ -886,8 +889,9 @@ export default {
           googleOAuth: Boolean(googleOAuthConfig(env, new URL(request.url).origin)),
           colabRuntime: false,
           kaggleRunner: isKaggleRunnerConfigured(env),
+          comfyuiKaggleRunnerConfigured,
           huggingfaceZeroGpuConfigured: Boolean(normalizeHuggingFaceSpace(env.HF_ZERO_GPU_SPACE_URL)),
-          comfyui: Boolean(normalizeComfyBase(env.COMFYUI_BASE_URL) && typeof env.COMFYUI_API_TOKEN === "string" && env.COMFYUI_API_TOKEN.length >= 16),
+          comfyui: Boolean((normalizeComfyBase(env.COMFYUI_BASE_URL) && typeof env.COMFYUI_API_TOKEN === "string" && env.COMFYUI_API_TOKEN.length >= 16) || comfyuiKaggleRunnerConfigured),
           comfyuiEndpointConfigured: Boolean(normalizeComfyBase(env.COMFYUI_BASE_URL) && typeof env.COMFYUI_API_TOKEN === "string" && env.COMFYUI_API_TOKEN.length >= 16),
           comfyuiPublicUrl: normalizeComfyBase(env.COMFYUI_PUBLIC_URL || env.COMFYUI_BASE_URL),
           comfyuiCheckpointConfigured: typeof env.COMFYUI_CHECKPOINT === "string" && Boolean(env.COMFYUI_CHECKPOINT.trim()),
