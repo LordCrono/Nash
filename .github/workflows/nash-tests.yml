@@ -24,6 +24,7 @@ on:
       - feat/nash-authorized-network-layer-v2
   pull_request:
     branches:
+      - feat/nash-autonomous-comfyui-runner-design-v1
       - feat/nash-unified-password-video-studio
       - feat/nash-unified-password-video-studio
       - fix/durable-background-inference-consent-v1
