@@ -543,24 +543,49 @@ document.addEventListener("DOMContentLoaded", () => {
     try {
       const response = await fetch("/api/jobs", { credentials: "same-origin" });
       const data = await response.json();
+      if (response.status === 401) { showLogin("Sua sessão expirou. Entre novamente."); return null; }
+      if (!response.ok) throw new Error(data.error || "Não foi possível carregar as tarefas.");
+
+      // The task queue and integration readiness are separate API resources.
+      // Never infer engine availability from /api/jobs, which only returns jobs.
+      let integrations = {};
+      try {
+        const capabilityResponse = await fetch("/api/capabilities", { credentials: "same-origin" });
+        if (capabilityResponse.status === 401) { showLogin("Sua sessão expirou. Entre novamente."); return null; }
+        if (capabilityResponse.ok) {
+          const capabilityData = await capabilityResponse.json();
+          integrations = capabilityData.integrations || {};
+        }
+      } catch {
+        // Keep the task queue usable, but fail closed for generation engine selectors.
+        integrations = {};
+      }
+
       const comfyuiLink = byId("comfyui-open");
-      const comfyuiUrl = data.integrations?.comfyuiPublicUrl;
+      const comfyuiUrl = integrations.comfyuiPublicUrl;
       const zeroGpuImageOption = document.querySelector('#image-engine option[value="huggingface"]');
       if (zeroGpuImageOption) {
-        const zeroGpuReady = Boolean(data.integrations?.huggingfaceZeroGpuConfigured);
+        const zeroGpuReady = Boolean(integrations.huggingfaceZeroGpuConfigured);
+        const zeroGpuAuthenticated = Boolean(integrations.huggingfaceZeroGpuAuthenticated);
         zeroGpuImageOption.disabled = !zeroGpuReady;
         zeroGpuImageOption.textContent = zeroGpuReady
-          ? "SD 1.5 LCM · Hugging Face ZeroGPU (cota limitada)"
+          ? zeroGpuAuthenticated
+            ? "SD 1.5 LCM · ZeroGPU (5 min/dia autenticado)"
+            : "SD 1.5 LCM · ZeroGPU (2 min/dia anônimo)"
           : "SD 1.5 LCM · Hugging Face ZeroGPU requer Space configurado";
       }
       const comfyuiImageOption = document.querySelector('#image-engine option[value="comfyui"]');
       if (comfyuiImageOption) {
-        const checkpointReady = Boolean(data.integrations?.comfyuiCheckpointConfigured);
-        const kaggleRunnerReady = Boolean(data.integrations?.comfyuiKaggleRunnerConfigured);
-        comfyuiImageOption.disabled = !(checkpointReady || kaggleRunnerReady);
+        const checkpointReady = Boolean(integrations.comfyuiCheckpointConfigured);
+        const endpointReady = Boolean(integrations.comfyuiEndpointConfigured);
+        const kaggleRunnerReady = Boolean(integrations.comfyuiKaggleRunnerConfigured);
+        const comfyuiReady = kaggleRunnerReady || (endpointReady && checkpointReady);
+        comfyuiImageOption.disabled = !comfyuiReady;
         comfyuiImageOption.textContent = kaggleRunnerReady
-          ? "ComfyUI remoto · Kaggle gratuito"
-          : checkpointReady ? "ComfyUI local · checkpoint configurado" : "ComfyUI · requer executor";
+          ? "ComfyUI remoto · Kaggle configurado"
+          : endpointReady && checkpointReady
+            ? "ComfyUI · endpoint + checkpoint configurados"
+            : "ComfyUI · requer endpoint, token, checkpoint ou Kaggle";
       }
       if (comfyuiLink) {
         if (typeof comfyuiUrl === "string" && comfyuiUrl.startsWith("https://")) {
@@ -571,8 +596,6 @@ document.addEventListener("DOMContentLoaded", () => {
           comfyuiLink.removeAttribute("href");
         }
       }
-      if (response.status === 401) { showLogin("Sua sessão expirou. Entre novamente."); return null; }
-      if (!response.ok) throw new Error(data.error || "Não foi possível carregar as tarefas.");
       list.replaceChildren();
       for (const job of [...(data.jobs || [])].reverse()) {
         const card = document.createElement("article");
