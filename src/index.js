@@ -8,6 +8,7 @@ import { buildNashCapabilityPrompt, getNashCapabilityCatalog } from "./capabilit
 import { ASSET_LIMIT_BYTES, listAssets, normalizeAssetMime, readAssetBytes, normalizeAssetName, putAsset, readAsset, removeAsset } from "./assets.js";
 import { buildComfyTxt2ImgWorkflow, getComfyHistory, getComfyHiggsfieldStatus, getComfyOutput, normalizeComfyBase, submitComfyWorkflow } from "./comfyui.js";
 import { normalizeHuggingFaceSpace, submitHuggingFaceZeroGpu, getHuggingFaceZeroGpuJob, getHuggingFaceZeroGpuOutput } from "./huggingface-zerogpu.js";
+import { isKaggleRunnerConfigured } from "./kaggle-runner.js";
 import { inspectRepository, proposeRepositoryChange, proposeFromSnapshot, applyRepositoryProposal, redactSecrets, evaluateStudyReport } from "./evolver.js";
 import { verifyGitHubActionsToken } from "./github-oidc.js";
 import { dispatchPreviewDeployment } from "./control-plane.js";
@@ -585,6 +586,7 @@ export default {
             typeof env.COMFYUI_API_TOKEN === "string" && env.COMFYUI_API_TOKEN.length >= 16),
           comfyuiCheckpointConfigured: typeof env.COMFYUI_CHECKPOINT === "string" && Boolean(env.COMFYUI_CHECKPOINT.trim()),
           huggingfaceZeroGpuConfigured: Boolean(normalizeHuggingFaceSpace(env.HF_ZERO_GPU_SPACE_URL)),
+          kaggleRunnerConfigured: isKaggleRunnerConfigured(env),
         })
       : json({ error: "Método não permitido." }, 405);
 
@@ -766,6 +768,7 @@ export default {
           googleSearch: Boolean(env.GEMINI_API_KEY),
           googleOAuth: Boolean(googleOAuthConfig(env, new URL(request.url).origin)),
           colabRuntime: false,
+          kaggleRunner: isKaggleRunnerConfigured(env),
           huggingfaceZeroGpuConfigured: Boolean(normalizeHuggingFaceSpace(env.HF_ZERO_GPU_SPACE_URL)),
           comfyui: Boolean(normalizeComfyBase(env.COMFYUI_BASE_URL) && typeof env.COMFYUI_API_TOKEN === "string" && env.COMFYUI_API_TOKEN.length >= 16),
           comfyuiEndpointConfigured: Boolean(normalizeComfyBase(env.COMFYUI_BASE_URL) && typeof env.COMFYUI_API_TOKEN === "string" && env.COMFYUI_API_TOKEN.length >= 16),
