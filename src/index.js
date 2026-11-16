@@ -1168,6 +1168,50 @@ export default {
       });
     }
 
+    if (url.pathname === "/api/kaggle/connect") {
+      if (!["GET", "POST", "DELETE"].includes(request.method)) return json({ error: "Método não permitido." }, 405);
+      if (!configured(env)) return json({ error: "Autenticação ainda não está configurada neste ambiente." }, 503);
+      if (!(await validSession(request, env.NASH_SESSION_SECRET))) return json({ error: "Sessão expirada. Entre novamente." }, 401);
+      if (request.method !== "GET" && !sameOrigin(request, url)) return json({ error: "Origem não autorizada." }, 403);
+      if (request.method === "GET") {
+        let credential = null;
+        try { credential = await loadKaggleCredential(env); } catch {}
+        const configuredBySecret = isKaggleRunnerConfigured(env);
+        return json({
+          configured: Boolean(credential || configuredBySecret),
+          kernelSlug: credential?.kernelSlug || env.KAGGLE_RUNNER_SLUG || null,
+          updatedAt: credential?.updatedAt || null,
+        });
+      }
+      if (request.method === "DELETE") {
+        const stub = await getMemoryStub(env);
+        if (!stub) return json({ error: "O armazenamento privado do NASH não está configurado." }, 503);
+        const response = await stub.fetch("https://nash-memory.internal/kaggle-token", { method: "DELETE" });
+        return response.ok ? json({ disconnected: true }) : json({ error: "Não foi possível desconectar a conta Kaggle." }, 502);
+      }
+      if (!env.NASH_MEMORY || typeof env.NASH_SESSION_SECRET !== "string" || env.NASH_SESSION_SECRET.length < 32) {
+        return json({ error: "O armazenamento criptografado de integrações não está configurado." }, 503);
+      }
+      if (!env.LOGIN_RATE_LIMITER) return json({ error: "O controle de frequência não está configurado." }, 503);
+      const clientIp = request.headers.get("CF-Connecting-IP") || "unknown";
+      const limit = await env.LOGIN_RATE_LIMITER.limit({ key: "nash-kaggle-connect:" + clientIp });
+      if (!limit.success) return json({ error: "Muitas tentativas de conexão Kaggle. Aguarde um minuto." }, 429);
+      const parsed = await readJson(request, 3000);
+      if (parsed.response) return parsed.response;
+      const apiToken = typeof parsed.value?.apiToken === "string" ? parsed.value.apiToken.trim() : "";
+      const kernelSlug = typeof parsed.value?.kernelSlug === "string" ? parsed.value.kernelSlug.trim().toLowerCase() : "";
+      if (!/^[A-Za-z0-9_-]{24,512}$/.test(apiToken) ||
+          !/^[a-z0-9][a-z0-9-]{1,49}\/[a-z0-9][a-z0-9-]{1,49}$/.test(kernelSlug)) {
+        return json({ error: "Informe o token API do Kaggle e o identificador usuario/nash-comfyui-runner." }, 400);
+      }
+      try {
+        await storeKaggleCredential(env, apiToken, kernelSlug);
+        return json({ connected: true, kernelSlug });
+      } catch {
+        return json({ error: "Não foi possível salvar a credencial Kaggle criptografada." }, 502);
+      }
+    }
+
     if (url.pathname === "/api/kaggle/runner/start") {
       if (request.method !== "POST") return json({ error: "Método não permitido." }, 405);
       if (!configured(env)) return json({ error: "Autenticação ainda não está configurada neste ambiente." }, 503);
