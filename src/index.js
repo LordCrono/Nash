@@ -701,7 +701,7 @@ export default {
             typeof env.NASH_FROM_EMAIL === "string" && env.NASH_FROM_EMAIL.includes("@")),
           comfyuiConfigured: Boolean(normalizeComfyBase(env.COMFYUI_BASE_URL) &&
             typeof env.COMFYUI_API_TOKEN === "string" && env.COMFYUI_API_TOKEN.length >= 16),
-          comfyuiCheckpointConfigured: Boolean((typeof env.COMFYUI_CHECKPOINT === "string" && env.COMFYUI_CHECKPOINT.trim()) || comfyuiKaggleRunnerConfigured),
+          comfyuiCheckpointConfigured: typeof env.COMFYUI_CHECKPOINT === "string" && Boolean(env.COMFYUI_CHECKPOINT.trim()),
           huggingfaceZeroGpuConfigured: Boolean(normalizeHuggingFaceSpace(env.HF_ZERO_GPU_SPACE_URL)),
           kaggleRunnerConfigured: isKaggleRunnerConfigured(env),
         })
