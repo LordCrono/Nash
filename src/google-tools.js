@@ -74,7 +74,7 @@ export async function googleToolStatus(env) {
   const access = await getGoogleAccessTokenForTools(env);
   return access.error
     ? { connected: false, reason: access.error, status: access.status }
-    : { connected: true, scopes: ["Gmail leitura", "Drive leitura"] };
+    : { connected: true, scopes: ["Gmail leitura", "Drive leitura", "Colab runtime GPU (sob demanda)"] };
 }
 
 export async function searchGoogleGmail(env, query) {
