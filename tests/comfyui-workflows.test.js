@@ -139,3 +139,23 @@ test("Kaggle ComfyUI gateway exposes only the routes required by NASH", async ()
   assert.match(runner, /client_max_size=48 \* 1024/);
   assert.doesNotMatch(gateway, /request\.rel_url\.path_qs/);
 });
+
+
+test("Kaggle gateway event loop runs continuously during synchronous runner waits and shuts down cleanly", async () => {
+  const script = await readFile(new URL("../scripts/nash_kaggle_comfyui_runner.py", import.meta.url), "utf8");
+  const siteStart = script.indexOf("loop.run_until_complete(site.start())");
+  const threadCreate = script.indexOf("gateway_thread = threading.Thread(", siteStart);
+  const threadStart = script.indexOf("gateway_thread.start()", threadCreate);
+  const tunnelHealth = script.indexOf('requests.get(endpoint + "/nash-gateway/health"');
+  assert.ok(siteStart >= 0, "the local gateway site must be initialized");
+  assert.ok(threadCreate > siteStart, "the gateway event-loop thread must be created after site startup");
+  assert.ok(threadStart > threadCreate && threadStart < tunnelHealth,
+    "the gateway event loop must be running before the tunnel health check");
+  assert.match(script, /target=loop\\.run_forever/);
+  assert.match(script, /asyncio\\.run_coroutine_threadsafe\\(gateway\\.cleanup\\(\\), loop\\)/);
+  assert.match(script, /loop\\.call_soon_threadsafe\\(loop\\.stop\\)/);
+  assert.match(script, /gateway_thread\\.join\\(timeout=10\\)/);
+  assert.match(script, /finally:/);
+  assert.match(script, /stop_process\\(tunnel\\)/);
+  assert.match(script, /stop_process\\(comfy\\)/);
+});
