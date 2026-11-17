@@ -45,11 +45,11 @@ test("Kaggle quality notebook detects the Quick Tunnel hostname", async () => {
 test("Kaggle runner bootstrap is designed for unattended private runtime registration", async () => {
   const script = await readFile(new URL("../scripts/nash_kaggle_comfyui_runner.py", import.meta.url), "utf8");
   assert.match(script, /__NASH_RUNNER_CONFIG_JSON__/);
-  assert.match(script, /torch\.cuda\.is_available\(\)/);
+  assert.match(script, /torch\|torchvision\|torchaudio\|xformers\|triton/);
   assert.match(script, /gpu_name = torch\.cuda\.get_device_name\(0\)/);
-  assert.match(script, /protected_packages = re\\.compile/);
-  assert.match(script, /torch\\|torchvision\\|torchaudio\\|xformers\\|triton/);
-  assert.match(script, /safe_requirements\\.write_text/);
+  assert.match(script, /protected_packages = re\.compile\(r"\^\\s\*/);
+  assert.match(script, /torch\|torchvision\|torchaudio\|xformers\|triton/);
+  assert.match(script, /safe_requirements\.write_text\("\\n"\.join\(install_lines\) \+ "\\n"\)/);
   assert.match(script, /nash-comfyui-requirements\\.txt/);
   assert.match(script, /"T4" not in gpu_name\.upper\(\)/);
   assert.match(script, /only the free-tier NVIDIA Tesla T4 is allowed/);
