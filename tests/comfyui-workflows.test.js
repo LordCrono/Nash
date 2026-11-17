@@ -158,4 +158,11 @@ test("Kaggle gateway event loop runs continuously during synchronous runner wait
   assert.match(script, /finally:/);
   assert.match(script, /stop_process\\(tunnel\\)/);
   assert.match(script, /stop_process\\(comfy\\)/);
+  const mainStart = script.indexOf("def main():");
+  const gpuCheck = script.indexOf("torch.cuda.is_available()", mainStart);
+  const torchImport = script.indexOf("import torch", mainStart);
+  const webUse = script.indexOf("web.TCPSite", mainStart);
+  const webImport = script.indexOf("from aiohttp import web", mainStart);
+  assert.ok(torchImport >= 0 && torchImport < gpuCheck, "main() must import torch before validating the GPU");
+  assert.ok(webImport >= 0 && webImport < webUse, "main() must import aiohttp.web before creating the TCP site");
 });
