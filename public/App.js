@@ -782,6 +782,12 @@ document.addEventListener("DOMContentLoaded", () => {
     const image = byId("generated-image");
     const download = byId("image-download");
     if (!prompt) return;
+    if (engine === "comfyui" && !window.confirm(
+      "A geração pode iniciar uma sessão GPU gratuita no Kaggle se ainda não houver um executor ativo. Isso usa a cota gratuita disponível da sua conta Kaggle. Deseja continuar?"
+    )) {
+      status.textContent = "Geração cancelada. Nenhuma sessão Kaggle foi iniciada.";
+      return;
+    }
     button.disabled = true;
     let imageBlob;
     let modelLabel;
