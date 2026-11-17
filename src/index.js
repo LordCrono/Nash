@@ -1129,6 +1129,12 @@ export default {
         error: "Nenhum executor de imagem está disponível.",
         ...(comfyFailure ? { previousExecutorFailure: "ComfyUI indisponível" } : {}),
       }, 503);
+      if (parsed.value?.approvePaidInference !== true) {
+        return json({
+          error: "O FLUX usa Workers AI e pode gerar cobrança conforme o plano e a cota. Autorize explicitamente esta inferência.",
+          blockedBy: "paid_inference_consent",
+        }, 402);
+      }
       try {
         const generated = await env.AI.run("@cf/black-forest-labs/flux-1-schnell", { prompt, steps: 4 });
         if (typeof generated?.image !== "string" || !generated.image ||
@@ -1420,6 +1426,12 @@ export default {
       const prompt = typeof parsed.value?.prompt === "string" ? parsed.value.prompt.trim() : "";
       if (!prompt || prompt.length > 2048 || redactSecrets(prompt) !== prompt) {
         return json({ error: "Descreva a imagem em até 2.048 caracteres e não inclua credenciais." }, 400);
+      }
+      if (parsed.value?.approvePaidInference !== true) {
+        return json({
+          error: "O FLUX usa Workers AI e pode gerar cobrança conforme o plano e a cota. Autorize explicitamente esta geração.",
+          blockedBy: "paid_inference_consent",
+        }, 402);
       }
       try {
         const generated = await env.AI.run("@cf/black-forest-labs/flux-1-schnell", { prompt, steps: 4 });
