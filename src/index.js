@@ -1082,6 +1082,9 @@ export default {
       if (parsed.response) return parsed.response;
       const taskType = parsed.value?.type;
       const engine = parsed.value?.engine || "auto";
+      if (parsed.value?.approveExecution !== true) {
+        return json({ error: "Confirme explicitamente a geração e o possível consumo da cota gratuita do executor." }, 403);
+      }
       const prompt = typeof parsed.value?.prompt === "string" ? parsed.value.prompt.trim() : "";
       if (taskType !== "image" || !["auto", "flux", "comfyui"].includes(engine) ||
           !prompt || prompt.length > 2048 || redactSecrets(prompt) !== prompt) {
