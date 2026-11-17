@@ -559,6 +559,7 @@ export async function dispatchTool(request, { env, buildNashPlan, probeComputePl
           dataUri: "data:" + mimeType + ";base64," + generated.image,
           ...(comfyFailure ? { fallbackFrom: "comfyui", fallbackReason: comfyFailure } : {}),
         };
+      }
     } else if (validation.toolId === "comfyui.status") {
       const history = await getComfyHistory(env, validation.input.promptId);
       output = { executor: "comfyui", promptId: validation.input.promptId, ...history };
