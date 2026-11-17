@@ -156,8 +156,11 @@ def main():
         raise RuntimeError("Invalid gateway token")
     if not torch.cuda.is_available():
         raise RuntimeError("Kaggle GPU is unavailable for this session")
+    gpu_name = torch.cuda.get_device_name(0)
+    if "T4" not in gpu_name.upper():
+        raise RuntimeError("GPU policy violation: only the free-tier NVIDIA Tesla T4 is allowed")
 
-    print("NASH runner: GPU detected:", torch.cuda.get_device_name(0))
+    print("NASH runner: approved free-tier GPU detected:", gpu_name)
     if not COMFY.exists():
         run(["git", "clone", "--depth", "1", "https://github.com/Comfy-Org/ComfyUI.git", str(COMFY)])
     run([sys.executable, "-m", "pip", "install", "-q", "-r", str(COMFY / "requirements.txt")])
