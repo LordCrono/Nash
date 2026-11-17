@@ -46,6 +46,9 @@ test("Kaggle runner bootstrap is designed for unattended private runtime registr
   const script = await readFile(new URL("../scripts/nash_kaggle_comfyui_runner.py", import.meta.url), "utf8");
   assert.match(script, /__NASH_RUNNER_CONFIG_JSON__/);
   assert.match(script, /torch\.cuda\.is_available\(\)/);
+  assert.match(script, /gpu_name = torch\.cuda\.get_device_name\(0\)/);
+  assert.match(script, /"T4" not in gpu_name\.upper\(\)/);
+  assert.match(script, /only the free-tier NVIDIA Tesla T4 is allowed/);
   assert.match(script, /ComfyUI\/main\.py/);
   assert.match(script, /sd_xl_base_1\.0\.safetensors/);
   assert.match(script, /cloudflared.*tunnel|tunnel.*cloudflared/s);
