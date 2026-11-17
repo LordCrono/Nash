@@ -176,20 +176,45 @@ test("Work Ledger survives SQLite-backed Worker restart and is reused by a secon
   try {
     runtime = await startRuntime(persistDir, token);
 
+    const sourceTask = {
+      title: "Work Ledger source mission",
+      input: "Create a deterministic engineering plan and persist its verified tool result.",
+      idempotencyKey: "ledger-source-" + randomUUID(),
+      paidInferenceConsent: true,
+    };
     const createdSource = await call(runtime, "/jobs", "POST", {
       expectedVersion: 0,
-      task: {
-        title: "Work Ledger source mission",
-        input: "Create a deterministic engineering plan and persist its verified tool result.",
-        idempotencyKey: "ledger-source-" + randomUUID(),
-        paidInferenceConsent: true,
-      },
+      task: sourceTask,
     });
     const sourceJob = createdSource.jobs.find(job => job.title === "Work Ledger source mission");
     assert.ok(sourceJob, "the source mission was created");
     assert.equal(sourceJob.status, "queued");
     assert.equal(sourceJob.revision, REVISION);
     assert.equal(sourceJob.paidInferenceConsent, true);
+
+    // The idempotency contract must survive a SQLite-backed process restart,
+    // and a duplicate must never silently change the original permission/consent.
+    const duplicateBeforeRestart = await call(runtime, "/jobs", "POST", {
+      expectedVersion: createdSource.version,
+      task: sourceTask,
+    });
+    assert.equal(duplicateBeforeRestart.deduplicated, true);
+    assert.equal(duplicateBeforeRestart.existingJobId, sourceJob.id);
+    assert.equal(duplicateBeforeRestart.jobs.length, 1);
+
+    const consentConflictBeforeRestart = await fetch(runtime.baseUrl + "/jobs", {
+      method: "POST",
+      headers: {
+        "x-nash-durable-test-token": token,
+        "content-type": "application/json",
+      },
+      body: JSON.stringify({
+        expectedVersion: createdSource.version,
+        task: { ...sourceTask, paidInferenceConsent: false },
+      }),
+    });
+    assert.equal(consentConflictBeforeRestart.status, 409);
+    assert.equal((await consentConflictBeforeRestart.json()).existingJobId, sourceJob.id);
 
     const afterSourceRun = await call(runtime, "/__test/run-alarm", "POST", {});
     const completedSource = afterSourceRun.jobs.find(job => job.id === sourceJob.id);
@@ -239,6 +264,28 @@ test("Work Ledger survives SQLite-backed Worker restart and is reused by a secon
     const restoredQueue = await call(runtime, "/jobs");
     assert.equal(restoredQueue.jobs.find(job => job.id === sourceJob.id)?.status, "completed");
     assert.equal(restoredQueue.jobs.find(job => job.id === reuseJob.id)?.status, "paused");
+
+    const duplicateAfterRestart = await call(runtime, "/jobs", "POST", {
+      expectedVersion: restoredQueue.version,
+      task: sourceTask,
+    });
+    assert.equal(duplicateAfterRestart.deduplicated, true);
+    assert.equal(duplicateAfterRestart.existingJobId, sourceJob.id);
+    assert.equal(duplicateAfterRestart.jobs.length, restoredQueue.jobs.length);
+
+    const consentConflictAfterRestart = await fetch(runtime.baseUrl + "/jobs", {
+      method: "POST",
+      headers: {
+        "x-nash-durable-test-token": token,
+        "content-type": "application/json",
+      },
+      body: JSON.stringify({
+        expectedVersion: restoredQueue.version,
+        task: { ...sourceTask, paidInferenceConsent: false },
+      }),
+    });
+    assert.equal(consentConflictAfterRestart.status, 409);
+    assert.equal((await consentConflictAfterRestart.json()).existingJobId, sourceJob.id);
 
     const resumed = await call(runtime, "/jobs", "PATCH", {
       expectedVersion: restoredQueue.version,
