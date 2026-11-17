@@ -782,10 +782,12 @@ document.addEventListener("DOMContentLoaded", () => {
     const image = byId("generated-image");
     const download = byId("image-download");
     if (!prompt) return;
-    if (engine === "comfyui" && !window.confirm(
-      "A geração pode iniciar uma sessão GPU gratuita no Kaggle se ainda não houver um executor ativo. Isso usa a cota gratuita disponível da sua conta Kaggle. Deseja continuar?"
+    if (!window.confirm(
+      engine === "comfyui"
+        ? "A geração pode iniciar uma sessão GPU gratuita no Kaggle se ainda não houver um executor ativo. Isso usa a cota gratuita disponível da sua conta Kaggle. Deseja continuar?"
+        : "A geração pode consumir a cota gratuita do provedor selecionado. Deseja continuar?"
     )) {
-      status.textContent = "Geração cancelada. Nenhuma sessão Kaggle foi iniciada.";
+      status.textContent = "Geração cancelada. Nenhuma tarefa foi enviada ao executor.";
       return;
     }
     button.disabled = true;
@@ -826,7 +828,7 @@ document.addEventListener("DOMContentLoaded", () => {
       } else if (engine === "comfyui" || engine === "auto") {
         status.textContent = engine === "auto" ? "NASH Compute Manager selecionando o melhor executor…" : "Enviando workflow ao ComfyUI…";
         const endpoint = engine === "auto" ? "/api/compute/execute" : "/api/comfyui/generate";
-        const payload = engine === "auto" ? { type: "image", engine: "auto", prompt } : { prompt, approveExecution: true };
+        const payload = engine === "auto" ? { type: "image", engine: "auto", prompt, approveExecution: true } : { prompt, approveExecution: true };
         const submitted = await fetch(endpoint, {
           method: "POST", credentials: "same-origin",
           headers: { "content-type": "application/json" },
