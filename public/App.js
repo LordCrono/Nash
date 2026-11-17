@@ -1429,8 +1429,25 @@ document.addEventListener("DOMContentLoaded", () => {
         headers["content-type"] = "application/json";
         body = JSON.stringify({ toolId, input });
       }
-      const response = await fetch("/api/tools/execute", { method: "POST", credentials: "same-origin", headers, body });
-      const result = await response.json();
+      let response = await fetch("/api/tools/execute", { method: "POST", credentials: "same-origin", headers, body });
+      let result = await response.json();
+      if (toolId === "image.generate" && result.error?.code === "PAID_INFERENCE_CONSENT_REQUIRED") {
+        const approved = window.confirm(
+          "ComfyUI será tentado primeiro. Se não aceitar o workflow, o fallback FLUX/Workers AI pode gerar cobrança conforme o plano e a cota. Autorizar FLUX somente para esta imagem?"
+        );
+        if (!approved) {
+          status.textContent = "Geração cancelada. Nenhuma inferência paga foi chamada.";
+          await loadToolRuns();
+          return;
+        }
+        input = { ...input, approvePaidInference: true };
+        response = await fetch("/api/tools/execute", {
+          method: "POST", credentials: "same-origin",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ toolId, input }),
+        });
+        result = await response.json();
+      }
       if (response.status === 401) { showLogin("Sua sessão expirou. Entre novamente."); return; }
       const printable = { ...result, output: result.output && typeof result.output === "object" ? { ...result.output } : result.output };
       if (printable.output && typeof printable.output === "object" && typeof printable.output.dataUri === "string") {
