@@ -775,17 +775,20 @@ document.addEventListener("DOMContentLoaded", () => {
   if (imageForm) imageForm.addEventListener("submit", async event => {
     event.preventDefault();
     const prompt = byId("image-prompt").value.trim();
-    const engine = byId("image-engine")?.value || "flux";
+    const engine = byId("image-engine")?.value || "comfyui";
     const button = byId("image-generate");
     const status = byId("image-status");
     const result = byId("image-result");
     const image = byId("generated-image");
     const download = byId("image-download");
     if (!prompt) return;
+    const paidInferenceSelected = engine === "flux";
     if (!window.confirm(
       engine === "comfyui"
         ? "A geração pode iniciar uma sessão GPU gratuita no Kaggle se ainda não houver um executor ativo. Isso usa a cota gratuita disponível da sua conta Kaggle. Deseja continuar?"
-        : "A geração pode consumir a cota gratuita do provedor selecionado. Deseja continuar?"
+        : paidInferenceSelected
+          ? "FLUX.1 schnell usa Workers AI. A cota gratuita é limitada; em contas Workers Paid, o uso acima da cota pode gerar cobrança. Esta confirmação autoriza somente esta imagem. Deseja continuar?"
+          : "A geração pode consumir a cota gratuita do provedor selecionado. Deseja continuar?"
     )) {
       status.textContent = "Geração cancelada. Nenhuma tarefa foi enviada ao executor.";
       return;
@@ -905,7 +908,7 @@ document.addEventListener("DOMContentLoaded", () => {
         const response = await fetch("/api/images/generate", {
           method: "POST", credentials: "same-origin",
           headers: { "content-type": "application/json" },
-          body: JSON.stringify({ prompt }),
+          body: JSON.stringify({ prompt, approvePaidInference: true }),
         });
         const data = await response.json();
         if (response.status === 401) { showLogin("Sua sessão expirou. Entre novamente."); return; }
