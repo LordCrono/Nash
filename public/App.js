@@ -2181,21 +2181,36 @@ document.addEventListener("DOMContentLoaded", () => {
     input.disabled = true; const button = form.querySelector("button[type='submit']"); button.disabled = true;
     if (notice) notice.textContent = "NASH está pensando...";
     try {
-      const response = await fetch("/api/command", {
+      const commandPayload = {
+        command: message,
+        messages: history.slice(-10),
+        provider: providerSelect ? providerSelect.value : "cloudflare",
+        googleSearch: Boolean(googleSearchToggle?.checked),
+        ...(providerSelect?.value === "swarm" ? {
+          agents: byId("swarm-paid-agents")?.checked
+            ? ["cloudflare", "openai", "claude", "gemini", "deepseek", "groq", "openrouter"] : ["cloudflare"],
+          approveExternalAgents: Boolean(byId("swarm-paid-agents")?.checked),
+        } : {}),
+      };
+      let response = await fetch("/api/command", {
         method: "POST", credentials: "same-origin", headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          command: message,
-          messages: history.slice(-10),
-          provider: providerSelect ? providerSelect.value : "cloudflare",
-          googleSearch: Boolean(googleSearchToggle?.checked),
-          ...(providerSelect?.value === "swarm" ? {
-            agents: byId("swarm-paid-agents")?.checked
-              ? ["cloudflare", "openai", "claude", "gemini", "deepseek", "groq", "openrouter"] : ["cloudflare"],
-            approveExternalAgents: Boolean(byId("swarm-paid-agents")?.checked),
-          } : {}),
-        }),
+        body: JSON.stringify(commandPayload),
       });
-      const data = await response.json();
+      let data = await response.json();
+      if (response.status === 402 && data.blockedBy === "paid_inference_consent") {
+        const approved = window.confirm(
+          "Este comando precisa gerar uma imagem com FLUX/Workers AI. A cota gratuita é limitada; em contas Workers Paid, o uso acima da cota pode gerar cobrança. Autorizar somente esta imagem?"
+        );
+        if (!approved) {
+          if (notice) notice.textContent = "Geração cancelada. Nenhuma inferência paga foi chamada.";
+          return;
+        }
+        response = await fetch("/api/command", {
+          method: "POST", credentials: "same-origin", headers: { "content-type": "application/json" },
+          body: JSON.stringify({ ...commandPayload, approvePaidInference: true }),
+        });
+        data = await response.json();
+      }
       if (response.status === 401) { showLogin("Sua sessão expirou. Entre novamente."); return; }
       if (!response.ok) throw new Error(data.error || "Não foi possível executar esse comando.");
       if (data.dataUri) addCommandImage(data.dataUri);
