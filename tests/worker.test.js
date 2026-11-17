@@ -2387,6 +2387,23 @@ test("universal command endpoint routes ordinary language through authenticated 
   assert.equal(data.reply, "Olá! Estou funcionando.");
 });
 
+test("universal command endpoint blocks FLUX without per-request paid inference consent", async () => {
+  let calls = 0;
+  const imageEnv = { ...env, AI: { async run() {
+    calls += 1;
+    return { image: "/9j/4AAQSkZJRgABAQAAAQABAAD/2Q==" };
+  } } };
+  const cookie = await login(imageEnv);
+  const response = await worker.fetch(req("/api/command", {
+    method: "POST",
+    headers: { origin: "https://nash.example", cookie, "content-type": "application/json" },
+    body: JSON.stringify({ command: "Crie uma imagem de um skatista" }),
+  }), imageEnv);
+  assert.equal(response.status, 402);
+  assert.equal((await response.json()).blockedBy, "paid_inference_consent");
+  assert.equal(calls, 0);
+});
+
 test("universal command endpoint returns a real FLUX image payload", async () => {
   const imageEnv = { ...env, AI: { async run(model, input) {
     assert.equal(model, "@cf/black-forest-labs/flux-1-schnell");
@@ -2397,7 +2414,7 @@ test("universal command endpoint returns a real FLUX image payload", async () =>
   const response = await worker.fetch(req("/api/command", {
     method: "POST",
     headers: { origin: "https://nash.example", cookie, "content-type": "application/json" },
-    body: JSON.stringify({ command: "Crie uma imagem de um skatista" }),
+    body: JSON.stringify({ command: "Crie uma imagem de um skatista", approvePaidInference: true }),
   }), imageEnv);
   assert.equal(response.status, 200);
   const data = await response.json();
