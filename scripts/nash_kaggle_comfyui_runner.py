@@ -175,6 +175,8 @@ def main():
         raise RuntimeError("Invalid NASH heartbeat URL")
     if not re.fullmatch(r"[A-Za-z0-9_-]{32,256}", CONFIG.get("gatewayToken", "")):
         raise RuntimeError("Invalid gateway token")
+    import torch
+    from aiohttp import web
     comfy = None
     tunnel = None
     gateway = None
@@ -216,7 +218,6 @@ def main():
         )
         wait_http(UPSTREAM + "/system_stats")
 
-        import torch  # imported after Kaggle's runtime is initialized
         gateway = start_gateway(CONFIG["gatewayToken"])
         import asyncio
         loop = asyncio.new_event_loop()
@@ -314,6 +315,4 @@ def main():
 
 
 if __name__ == "__main__":
-    import torch
-    from aiohttp import web
     main()
