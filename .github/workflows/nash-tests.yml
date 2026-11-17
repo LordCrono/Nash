@@ -46,7 +46,8 @@ permissions:
 jobs:
   unit-tests:
     name: Node.js unit tests
-    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    runs-on: ubuntu-22.04
     steps:
       - name: Check out NASH
         uses: actions/checkout@v4
