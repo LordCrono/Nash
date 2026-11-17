@@ -163,7 +163,17 @@ def main():
     print("NASH runner: approved free-tier GPU detected:", gpu_name)
     if not COMFY.exists():
         run(["git", "clone", "--depth", "1", "https://github.com/Comfy-Org/ComfyUI.git", str(COMFY)])
-    run([sys.executable, "-m", "pip", "install", "-q", "-r", str(COMFY / "requirements.txt")])
+    # Keep Kaggle's CUDA-enabled torch stack intact. Replacing torch after
+    # validating the T4 can silently turn the runtime into a CPU-only install.
+    requirements = COMFY / "requirements.txt"
+    safe_requirements = ROOT / "nash-comfyui-requirements.txt"
+    protected_packages = re.compile(r"^\\s*(torch|torchvision|torchaudio|xformers|triton)(?:\\s|[<=>!~;\\[]|$)", re.I)
+    install_lines = [
+        line for line in requirements.read_text().splitlines()
+        if not protected_packages.match(line)
+    ]
+    safe_requirements.write_text("\\n".join(install_lines) + "\\n")
+    run([sys.executable, "-m", "pip", "install", "-q", "-r", str(safe_requirements)])
 
     MODEL.parent.mkdir(parents=True, exist_ok=True)
     if not MODEL.exists() or MODEL.stat().st_size < 5_000_000_000:
