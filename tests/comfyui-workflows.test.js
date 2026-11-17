@@ -151,13 +151,13 @@ test("Kaggle gateway event loop runs continuously during synchronous runner wait
   assert.ok(threadCreate > siteStart, "the gateway event-loop thread must be created after site startup");
   assert.ok(threadStart > threadCreate && threadStart < tunnelHealth,
     "the gateway event loop must be running before the tunnel health check");
-  assert.match(script, /target=loop\\.run_forever/);
-  assert.match(script, /asyncio\\.run_coroutine_threadsafe\\(gateway\\.cleanup\\(\\), loop\\)/);
-  assert.match(script, /loop\\.call_soon_threadsafe\\(loop\\.stop\\)/);
-  assert.match(script, /gateway_thread\\.join\\(timeout=10\\)/);
+  assert.match(script, /target=loop\.run_forever/);
+  assert.match(script, /asyncio\.run_coroutine_threadsafe\(gateway\.cleanup\(\), loop\)/);
+  assert.match(script, /loop\.call_soon_threadsafe\(loop\.stop\)/);
+  assert.match(script, /gateway_thread\.join\(timeout=10\)/);
   assert.match(script, /finally:/);
-  assert.match(script, /stop_process\\(tunnel\\)/);
-  assert.match(script, /stop_process\\(comfy\\)/);
+  assert.match(script, /stop_process\(tunnel\)/);
+  assert.match(script, /stop_process\(comfy\)/);
   const mainStart = script.indexOf("def main():");
   const gpuCheck = script.indexOf("torch.cuda.is_available()", mainStart);
   const torchImport = script.indexOf("import torch", mainStart);
