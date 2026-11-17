@@ -14,6 +14,7 @@ import re
 import subprocess
 import sys
 import time
+import threading
 import urllib.request
 
 import requests
@@ -31,6 +32,26 @@ MAX_RUNTIME_SECONDS = 5 * 60 * 60
 
 def run(command, **kwargs):
     subprocess.run(command, check=True, **kwargs)
+
+
+def stop_process(process):
+    if process is None or process.poll() is not None:
+        return
+    try:
+        process.terminate()
+    except ProcessLookupError:
+        return
+    try:
+        process.wait(timeout=10)
+    except subprocess.TimeoutExpired:
+        try:
+            process.kill()
+        except ProcessLookupError:
+            pass
+        try:
+            process.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            print("NASH runner: child process did not stop:", process.pid)
 
 
 def wait_http(url: str, timeout: int = 240) -> None:
@@ -154,115 +175,142 @@ def main():
         raise RuntimeError("Invalid NASH heartbeat URL")
     if not re.fullmatch(r"[A-Za-z0-9_-]{32,256}", CONFIG.get("gatewayToken", "")):
         raise RuntimeError("Invalid gateway token")
-    if not torch.cuda.is_available():
-        raise RuntimeError("Kaggle GPU is unavailable for this session")
-    gpu_name = torch.cuda.get_device_name(0)
-    if "T4" not in gpu_name.upper():
-        raise RuntimeError("GPU policy violation: only the free-tier NVIDIA Tesla T4 is allowed")
+    comfy = None
+    tunnel = None
+    gateway = None
+    loop = None
+    gateway_thread = None
+    try:
+        if not torch.cuda.is_available():
+            raise RuntimeError("Kaggle GPU is unavailable for this session")
+        gpu_name = torch.cuda.get_device_name(0)
+        if "T4" not in gpu_name.upper():
+            raise RuntimeError("GPU policy violation: only the free-tier NVIDIA Tesla T4 is allowed")
 
-    print("NASH runner: approved free-tier GPU detected:", gpu_name)
-    if not COMFY.exists():
-        run(["git", "clone", "--depth", "1", "https://github.com/Comfy-Org/ComfyUI.git", str(COMFY)])
-    # Keep Kaggle's CUDA-enabled torch stack intact. Replacing torch after
-    # validating the T4 can silently turn the runtime into a CPU-only install.
-    requirements = COMFY / "requirements.txt"
-    safe_requirements = ROOT / "nash-comfyui-requirements.txt"
-    protected_packages = re.compile(r"^\s*(torch|torchvision|torchaudio|xformers|triton)(?:\s|[<=>!~;\[]|$)", re.I)
-    install_lines = [
-        line for line in requirements.read_text().splitlines()
-        if not protected_packages.match(line)
-    ]
-    safe_requirements.write_text("\n".join(install_lines) + "\n")
-    run([sys.executable, "-m", "pip", "install", "-q", "-r", str(safe_requirements)])
+        print("NASH runner: approved free-tier GPU detected:", gpu_name)
+        if not COMFY.exists():
+            run(["git", "clone", "--depth", "1", "https://github.com/Comfy-Org/ComfyUI.git", str(COMFY)])
+        # Keep Kaggle's CUDA-enabled torch stack intact. Replacing torch after
+        # validating the T4 can silently turn the runtime into a CPU-only install.
+        requirements = COMFY / "requirements.txt"
+        safe_requirements = ROOT / "nash-comfyui-requirements.txt"
+        protected_packages = re.compile(r"^\s*(torch|torchvision|torchaudio|xformers|triton)(?:\s|[<=>!~;\[]|$)", re.I)
+        install_lines = [
+            line for line in requirements.read_text().splitlines()
+            if not protected_packages.match(line)
+        ]
+        safe_requirements.write_text("\n".join(install_lines) + "\n")
+        run([sys.executable, "-m", "pip", "install", "-q", "-r", str(safe_requirements)])
 
-    MODEL.parent.mkdir(parents=True, exist_ok=True)
-    if not MODEL.exists() or MODEL.stat().st_size < 5_000_000_000:
-        url = ("https://huggingface.co/stabilityai/stable-diffusion-xl-base-1.0/"
-               "resolve/main/sd_xl_base_1.0.safetensors")
-        run(["wget", "-c", url, "-O", str(MODEL)])
+        MODEL.parent.mkdir(parents=True, exist_ok=True)
+        if not MODEL.exists() or MODEL.stat().st_size < 5_000_000_000:
+            url = ("https://huggingface.co/stabilityai/stable-diffusion-xl-base-1.0/"
+                   "resolve/main/sd_xl_base_1.0.safetensors")
+            run(["wget", "-c", url, "-O", str(MODEL)])
 
-    comfy_log = LOG.open("ab")
-    comfy = subprocess.Popen(
-        [sys.executable, str(COMFY / "main.py"), "--listen", "127.0.0.1",
-         "--port", "8188", "--lowvram", "--disable-auto-launch"],
-        cwd=str(COMFY), stdout=comfy_log, stderr=subprocess.STDOUT
-    )
-    wait_http(UPSTREAM + "/system_stats")
+        comfy_log = LOG.open("ab")
+        comfy = subprocess.Popen(
+            [sys.executable, str(COMFY / "main.py"), "--listen", "127.0.0.1",
+             "--port", "8188", "--lowvram", "--disable-auto-launch"],
+            cwd=str(COMFY), stdout=comfy_log, stderr=subprocess.STDOUT
+        )
+        wait_http(UPSTREAM + "/system_stats")
 
-    import torch  # imported after Kaggle's runtime is initialized
-    gateway = start_gateway(CONFIG["gatewayToken"])
-    import asyncio
-    loop = asyncio.new_event_loop()
-    asyncio.set_event_loop(loop)
-    loop.run_until_complete(gateway.setup())
-    site = web.TCPSite(gateway, "127.0.0.1", GATEWAY_PORT)
-    loop.run_until_complete(site.start())
+        import torch  # imported after Kaggle's runtime is initialized
+        gateway = start_gateway(CONFIG["gatewayToken"])
+        import asyncio
+        loop = asyncio.new_event_loop()
+        asyncio.set_event_loop(loop)
+        loop.run_until_complete(gateway.setup())
+        site = web.TCPSite(gateway, "127.0.0.1", GATEWAY_PORT)
+        loop.run_until_complete(site.start())
+        gateway_thread = threading.Thread(
+            target=loop.run_forever,
+            name="nash-comfyui-gateway",
+            daemon=True,
+        )
+        gateway_thread.start()
 
-    cloudflared = download_cloudflared()
-    tunnel_log = TUNNEL_LOG.open("ab")
-    tunnel = subprocess.Popen(
-        [str(cloudflared), "tunnel", "--url",
-         "http://127.0.0.1:" + str(GATEWAY_PORT), "--no-autoupdate",
-         "--logfile", str(TUNNEL_LOG)],
-        stdout=tunnel_log, stderr=subprocess.STDOUT
-    )
+        cloudflared = download_cloudflared()
+        tunnel_log = TUNNEL_LOG.open("ab")
+        tunnel = subprocess.Popen(
+            [str(cloudflared), "tunnel", "--url",
+             "http://127.0.0.1:" + str(GATEWAY_PORT), "--no-autoupdate",
+             "--logfile", str(TUNNEL_LOG)],
+            stdout=tunnel_log, stderr=subprocess.STDOUT
+        )
 
-    endpoint = None
-    deadline = time.time() + 150
-    pattern = re.compile(r"https://[a-z0-9-]+\.trycloudflare\.com")
-    while time.time() < deadline and tunnel.poll() is None:
-        try:
-            content = TUNNEL_LOG.read_text(errors="ignore")
-            match = pattern.search(content)
-            if match:
-                endpoint = match.group(0)
-                break
-        except OSError:
-            pass
-        time.sleep(2)
-    if not endpoint:
-        raise RuntimeError("Cloudflare Quick Tunnel did not become ready")
-    tunnel_health = requests.get(endpoint + "/nash-gateway/health",
-                                 headers={"Authorization": "Bearer " + CONFIG["gatewayToken"]}, timeout=15)
-    if not tunnel_health.ok:
-        raise RuntimeError("Cloudflare Quick Tunnel gateway health check failed")
+        endpoint = None
+        deadline = time.time() + 150
+        pattern = re.compile(r"https://[a-z0-9-]+\.trycloudflare\.com")
+        while time.time() < deadline and tunnel.poll() is None:
+            try:
+                content = TUNNEL_LOG.read_text(errors="ignore")
+                match = pattern.search(content)
+                if match:
+                    endpoint = match.group(0)
+                    break
+            except OSError:
+                pass
+            time.sleep(2)
+        if not endpoint:
+            raise RuntimeError("Cloudflare Quick Tunnel did not become ready")
+        tunnel_health = requests.get(endpoint + "/nash-gateway/health",
+                                     headers={"Authorization": "Bearer " + CONFIG["gatewayToken"]}, timeout=15)
+        if not tunnel_health.ok:
+            raise RuntimeError("Cloudflare Quick Tunnel gateway health check failed")
 
-    expires_at = int(time.time() * 1000) + MAX_RUNTIME_SECONDS * 1000
-    registration = {
-        "sessionId": CONFIG["sessionId"],
-        "callbackNonce": CONFIG["callbackNonce"],
-        "endpoint": endpoint,
-        "gatewayToken": CONFIG["gatewayToken"],
-        "kernelSlug": CONFIG["kernelSlug"],
-        "expiresAt": expires_at,
-        "kernelId": str(CONFIG.get("kernelId", "")),
-        "version": int(CONFIG.get("version", 1)),
-    }
-    response = requests.post(CONFIG["registerUrl"], json=registration, timeout=20)
-    if response.status_code != 200:
-        raise RuntimeError("NASH rejected the runner registration")
+        expires_at = int(time.time() * 1000) + MAX_RUNTIME_SECONDS * 1000
+        registration = {
+            "sessionId": CONFIG["sessionId"],
+            "callbackNonce": CONFIG["callbackNonce"],
+            "endpoint": endpoint,
+            "gatewayToken": CONFIG["gatewayToken"],
+            "kernelSlug": CONFIG["kernelSlug"],
+            "expiresAt": expires_at,
+            "kernelId": str(CONFIG.get("kernelId", "")),
+            "version": int(CONFIG.get("version", 1)),
+        }
+        response = requests.post(CONFIG["registerUrl"], json=registration, timeout=20)
+        if response.status_code != 200:
+            raise RuntimeError("NASH rejected the runner registration")
 
-    print("NASH runner registered; ComfyUI is ready.")
-    heartbeat_interval = 45
-    stop_at = time.time() + MAX_RUNTIME_SECONDS
-    while time.time() < stop_at:
-        if comfy.poll() is not None or tunnel.poll() is not None:
-            raise RuntimeError("ComfyUI or Quick Tunnel exited unexpectedly")
-        try:
-            beat = requests.post(CONFIG["heartbeatUrl"], json={
-                "sessionId": CONFIG["sessionId"],
-                "gatewayToken": CONFIG["gatewayToken"],
-            }, timeout=10)
-            if beat.status_code not in (200, 204):
-                print("NASH heartbeat temporarily unavailable:", beat.status_code)
-        except requests.RequestException:
-            print("NASH heartbeat temporarily unavailable")
-        time.sleep(heartbeat_interval)
+        print("NASH runner registered; ComfyUI is ready.")
+        heartbeat_interval = 45
+        stop_at = time.time() + MAX_RUNTIME_SECONDS
+        while time.time() < stop_at:
+            if comfy.poll() is not None or tunnel.poll() is not None:
+                raise RuntimeError("ComfyUI or Quick Tunnel exited unexpectedly")
+            try:
+                beat = requests.post(CONFIG["heartbeatUrl"], json={
+                    "sessionId": CONFIG["sessionId"],
+                    "gatewayToken": CONFIG["gatewayToken"],
+                }, timeout=10)
+                if beat.status_code not in (200, 204):
+                    print("NASH heartbeat temporarily unavailable:", beat.status_code)
+            except requests.RequestException:
+                print("NASH heartbeat temporarily unavailable")
+            time.sleep(heartbeat_interval)
 
-    tunnel.terminate()
-    comfy.terminate()
-    loop.run_until_complete(gateway.cleanup())
-    loop.close()
+
+    finally:
+        stop_process(tunnel)
+        stop_process(comfy)
+        if gateway is not None and loop is not None and not loop.is_closed():
+            try:
+                if gateway_thread is not None and gateway_thread.is_alive():
+                    cleanup = asyncio.run_coroutine_threadsafe(gateway.cleanup(), loop)
+                    cleanup.result(timeout=20)
+                else:
+                    loop.run_until_complete(gateway.cleanup())
+            except Exception as error:
+                print("NASH gateway cleanup failed:", type(error).__name__)
+            finally:
+                if gateway_thread is not None and gateway_thread.is_alive():
+                    loop.call_soon_threadsafe(loop.stop)
+                    gateway_thread.join(timeout=10)
+                if not loop.is_running() and not loop.is_closed():
+                    loop.close()
 
 
 if __name__ == "__main__":
