@@ -2368,7 +2368,7 @@ test("Compute Manager blocks FLUX fallback until the same request explicitly aut
     const data = await authorized.json();
     assert.equal(data.executor, "cloudflare-workers-ai");
     assert.equal(data.fallback, true);
-    assert.match(data.dataUri, /^data:image\\/jpeg;base64,/);
+    assert.match(data.dataUri, /^data:image\/jpeg;base64,/);
     assert.equal(calls, 1);
   } finally { globalThis.fetch = originalFetch; }
 });
