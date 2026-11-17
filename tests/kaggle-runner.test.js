@@ -54,6 +54,14 @@ test("Kaggle runner submits a private script with bearer auth", async t => {
   assert.equal(JSON.stringify(result).includes(env.KAGGLE_API_TOKEN), false);
 });
 
+test("Kaggle runner refuses non-T4 accelerators", async () => {
+  for (const machineShape of ["NvidiaL4", "NvidiaL4X1", "NvidiaTeslaA100"]) {
+    const result = await submitKaggleKernel(env, { ...input, machineShape });
+    assert.equal(result.status, 400);
+    assert.equal(result.blocked, true);
+  }
+});
+
 test("Kaggle runner classifies authorization failures as blocked", async t => {
   const originalFetch = globalThis.fetch;
   t.after(() => { globalThis.fetch = originalFetch; });
