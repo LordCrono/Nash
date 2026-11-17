@@ -95,6 +95,20 @@ test("FLUX image generation requires a separate per-image paid-inference confirm
   assert.ok(consent >= 0 && consent < inference, "Worker must enforce paid consent before calling FLUX");
 });
 
+test("NASH chat asks before a FLUX command and retries only after explicit approval", async () => {
+  const app = await readFile(new URL("../public/App.js", import.meta.url), "utf8");
+  assert.match(app, /response\.status === 402 && data\.blockedBy === "paid_inference_consent"/);
+  assert.match(app, /Autorizar somente esta imagem/);
+  assert.match(app, /approvePaidInference: true/);
+  const worker = await readFile(new URL("../src/index.js", import.meta.url), "utf8");
+  const commandStart = worker.indexOf('if (commandIntent === "image_generation")');
+  const commandEnd = worker.indexOf('if (commandIntent === "task_management")', commandStart);
+  const route = worker.slice(commandStart, commandEnd);
+  const consent = route.indexOf("parsed.value?.approvePaidInference !== true");
+  const inference = route.indexOf('env.AI.run("@cf/black-forest-labs/flux-1-schnell"');
+  assert.ok(consent >= 0 && consent < inference, "command FLUX must be blocked before inference without consent");
+});
+
 test("Compute Manager requires explicit quota consent before execution", async () => {
   const worker = await readFile(new URL("../src/index.js", import.meta.url), "utf8");
   const start = worker.indexOf('if (url.pathname === "/api/compute/execute")');
