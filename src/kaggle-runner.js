@@ -36,8 +36,9 @@ export async function submitKaggleKernel(env, input) {
       new TextEncoder().encode(input.script).byteLength > MAX_SCRIPT_BYTES) {
     return { error: "Os dados do kernel Kaggle são inválidos ou excedem o limite seguro.", status: 400, blocked: true, retryable: false };
   }
-  if (input.machineShape !== undefined &&
-      !["NvidiaTeslaT4", "NvidiaL4", "NvidiaL4X1", "NvidiaTeslaA100"].includes(input.machineShape)) {
+  // NASH free-first policy: this executor must never request a paid/restricted GPU.
+  // Keep the accelerator pinned to the free-tier T4 regardless of caller input.
+  if (input.machineShape !== undefined && input.machineShape !== "NvidiaTeslaT4") {
     return { error: "O formato de máquina solicitado não está na lista permitida.", status: 400, blocked: true, retryable: false };
   }
 
