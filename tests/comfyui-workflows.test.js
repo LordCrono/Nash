@@ -67,6 +67,19 @@ test("ComfyUI image generation confirms possible Kaggle GPU quota use before sub
   assert.ok(confirmation < submit, "consent must be requested before the generation request");
   assert.match(handler, /A geração pode iniciar uma sessão GPU gratuita no Kaggle/);
   assert.match(handler, /Geração cancelada\. Nenhuma sessão Kaggle foi iniciada\./);
+  assert.match(handler, /engine === "auto" \\? \\{ type: "image", engine: "auto", prompt \\} : \\{ prompt, approveExecution: true \\}/);
+});
+
+ 
+test("ComfyUI generation endpoint rejects requests without explicit execution consent", async () => {
+  const worker = await readFile(new URL("../src/index.js", import.meta.url), "utf8");
+  const start = worker.indexOf('if (url.pathname === "/api/comfyui/generate")');
+  const end = worker.indexOf('if (url.pathname === "/api/comfyui/output")', start);
+  const route = worker.slice(start, end);
+  const consent = route.indexOf("parsed.value?.approveExecution !== true");
+  const runnerStart = route.indexOf("startKaggleComfyRunner(env, url.origin)");
+  assert.ok(consent >= 0, "the Worker must reject generation without explicit consent");
+  assert.ok(runnerStart < 0 || consent < runnerStart, "consent must be validated before any Kaggle runner start");
 });
 
 test("Studio reads generation readiness from /api/capabilities, not the task queue", async () => {
