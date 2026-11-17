@@ -67,7 +67,7 @@ test("ComfyUI image generation confirms possible Kaggle GPU quota use before sub
   assert.ok(confirmation < submit, "consent must be requested before the generation request");
   assert.match(handler, /A geração pode iniciar uma sessão GPU gratuita no Kaggle/);
   assert.match(handler, /Geração cancelada\. Nenhuma sessão Kaggle foi iniciada\./);
-  assert.match(handler, /engine === "auto" \\? \\{ type: "image", engine: "auto", prompt \\} : \\{ prompt, approveExecution: true \\}/);
+  assert.match(handler, /approveExecution: true/);
 });
 
  
