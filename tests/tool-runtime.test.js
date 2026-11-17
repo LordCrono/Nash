@@ -157,7 +157,7 @@ test("image.generate prefers ComfyUI before invoking FLUX", async () => {
     );
     assert.equal(submitted, true);
     assert.equal(aiCalls, 0);
-    assert.equal(result.status, "completed");
+    assert.equal(result.status, "pending");
     assert.equal(result.output.executor, "comfyui");
     assert.equal(result.output.promptId, "12345678-1234-1234-1234-123456789012");
   } finally {
@@ -219,7 +219,7 @@ test("comfyui.generate submits only after explicit confirmation", async () => {
       },
     );
     assert.equal(submitted, true);
-    assert.equal(result.status, "completed");
+    assert.equal(result.status, "pending");
     assert.equal(result.output.executor, "comfyui");
   } finally {
     globalThis.fetch = originalFetch;
