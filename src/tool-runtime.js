@@ -157,6 +157,9 @@ export function validateToolRequest(value) {
     if (value.toolId === "image.generate" && input.engine !== undefined && input.engine !== "auto" && input.engine !== "flux") {
       return { valid: false, error: "Motor de imagem não reconhecido." };
     }
+    if (value.toolId === "image.generate" && input.approvePaidInference !== undefined && typeof input.approvePaidInference !== "boolean") {
+      return { valid: false, error: "A autorização de inferência paga deve ser booleana." };
+    }
   } else {
     return { valid: false, unsupported: true, error: "Esta ferramenta ainda não possui executor conectado ao despacho central." };
   }
@@ -519,29 +522,43 @@ export async function dispatchTool(request, { env, buildNashPlan, probeComputePl
       }
     }
     else if (validation.toolId === "image.generate") {
-      let fluxImage = null;
-      let fluxMimeType = null;
-      if (env.AI && typeof env.AI.run === "function") {
-        try {
-          const generated = await env.AI.run("@cf/black-forest-labs/flux-1-schnell", { prompt: validation.input.prompt.trim(), steps: 4 });
-          const detectedMimeType = getSupportedImageMimeType(generated?.image);
-          if (detectedMimeType) {
-            fluxImage = generated.image;
-            fluxMimeType = detectedMimeType;
+      const engine = validation.input.engine || "auto";
+      const prompt = validation.input.prompt.trim();
+      let comfyFailure = null;
+      if (engine === "auto") {
+        const workflow = buildComfyTxt2ImgWorkflow(prompt, env.COMFYUI_CHECKPOINT);
+        if (workflow) {
+          const submitted = await submitComfyWorkflow(env, workflow);
+          if (!submitted.error) {
+            output = { executor: "comfyui", ...submitted };
+            if (submitted.state === "failed") dispatchStatus = "failed";
+            else if (submitted.state !== "completed") dispatchStatus = "pending";
+          } else {
+            comfyFailure = submitted.error;
           }
-        } catch {}
+        } else {
+          comfyFailure = "Nenhum executor ComfyUI está configurado.";
+        }
       }
-      if (fluxImage) {
-        output = { executor: "cloudflare-workers-ai", model: "@cf/black-forest-labs/flux-1-schnell", mimeType: fluxMimeType, dataUri: "data:" + fluxMimeType + ";base64," + fluxImage };
-      } else {
-        const workflow = buildComfyTxt2ImgWorkflow(validation.input.prompt, env.COMFYUI_CHECKPOINT);
-        if (!workflow) throw new Error("No configured image executor is available");
-        const submitted = await submitComfyWorkflow(env, workflow);
-        if (submitted.error) throw new Error("FLUX failed and ComfyUI fallback could not accept the workflow");
-        output = { executor: "comfyui", fallbackFrom: "cloudflare-workers-ai", ...submitted };
-        if (submitted.state === "failed") dispatchStatus = "failed";
-        else if (submitted.state !== "completed") dispatchStatus = "pending";
-      }
+      if (!output) {
+        if (!env.AI || typeof env.AI.run !== "function") {
+          throw new Error(comfyFailure || "Nenhum executor de imagem está disponível.");
+        }
+        if (validation.input.approvePaidInference !== true) {
+          throw Object.assign(new Error("ComfyUI não aceitou o workflow. O fallback FLUX/Workers AI pode gerar cobrança conforme o plano e a cota; autorize esta imagem para continuar."), {
+            code: "PAID_INFERENCE_CONSENT_REQUIRED",
+          });
+        }
+        const generated = await env.AI.run("@cf/black-forest-labs/flux-1-schnell", { prompt, steps: 4 });
+        const mimeType = getSupportedImageMimeType(generated?.image);
+        if (!mimeType) throw new Error("FLUX não retornou uma imagem válida.");
+        output = {
+          executor: "cloudflare-workers-ai",
+          model: "@cf/black-forest-labs/flux-1-schnell",
+          mimeType,
+          dataUri: "data:" + mimeType + ";base64," + generated.image,
+          ...(comfyFailure ? { fallbackFrom: "comfyui", fallbackReason: comfyFailure } : {}),
+        };
     } else if (validation.toolId === "comfyui.status") {
       const history = await getComfyHistory(env, validation.input.promptId);
       output = { executor: "comfyui", promptId: validation.input.promptId, ...history };
@@ -582,6 +599,13 @@ export async function dispatchTool(request, { env, buildNashPlan, probeComputePl
           body: JSON.stringify({ rootRunId: missionResumeLease.rootRunId, leaseId: missionResumeLease.leaseId }),
         });
       } catch {}
+    }
+    if (error?.code === "PAID_INFERENCE_CONSENT_REQUIRED") {
+      return normalizeToolResult({
+        runId, toolId: validation.toolId, status: "blocked",
+        error: { code: "PAID_INFERENCE_CONSENT_REQUIRED", message: error.message },
+        startedAt, completedAt: new Date().toISOString(),
+      });
     }
     const failure = classifyDurableTaskFailure(error);
     return normalizeToolResult({
