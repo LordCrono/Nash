@@ -17,7 +17,7 @@ class ComfyUINotebookGatewayTests(unittest.TestCase):
         self.assertIsNotNone(match, "Kaggle quality notebook must embed gateway source")
         ast.parse(match.group(1))
         self.assertIn("ThreadingHTTPServer", match.group(1))
-        self.assertNotIn(r"\\nfrom http.server", match.group(1))
+        self.assertNotIn(r"\nfrom http.server", match.group(1))
 
     def test_colab_and_kaggle_embed_the_same_authenticated_gateway_source(self):
         expected_gateway = (ROOT / "scripts" / "comfyui_auth_gateway.py").read_text(encoding="utf-8")
