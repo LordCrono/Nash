@@ -133,6 +133,16 @@ test("ZeroGPU UI identifies the Diffusers model, not a ComfyUI workflow", async 
 });
 
 
+test("Studio reads ZeroGPU readiness from capabilities, not the durable jobs payload", async () => {
+  const ui = await readFile(new URL("../public/App.js", import.meta.url), "utf8");
+  const start = ui.indexOf("async function loadTasks()");
+  const end = ui.indexOf('document.querySelectorAll("[data-image-prompt]")', start);
+  const loadTasks = ui.slice(start, end);
+  assert.match(loadTasks, /fetch\("\/api\/capabilities"/);
+  assert.match(loadTasks, /integrations\.huggingfaceZeroGpuConfigured/);
+  assert.doesNotMatch(loadTasks, /data\.integrations\?\.huggingfaceZeroGpuConfigured/);
+});
+
 test("ZeroGPU selector labels the actual Diffusers executor, never ComfyUI", async () => {
   const ui = await readFile(new URL("../public/App.js", import.meta.url), "utf8");
   assert.match(ui, /ZeroGPU \(5 min\/dia autenticado\)/);
