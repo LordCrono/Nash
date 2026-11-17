@@ -66,10 +66,10 @@ test("normalized tool results always expose the shared envelope", () => {
   assert.deepEqual(Object.keys(result), ["contractVersion", "runId", "toolId", "status", "output", "error", "timestamps"]);
 });
 
-test("image.generate invokes FLUX and returns a real image payload envelope", async () => {
+test("image.generate invokes FLUX only with explicit per-request paid consent", async () => {
   let model = "";
   const result = await dispatchTool(
-    { toolId: "image.generate", input: { prompt: "abstract cover art", engine: "auto" } },
+    { toolId: "image.generate", input: { prompt: "abstract cover art", engine: "flux", approvePaidInference: true } },
     {
       env: { AI: { run: async (name, input) => { model = name; assert.equal(input.prompt, "abstract cover art"); return { image: "/9j/4AAQSkZJRgABAQAAAQABAAD/2Q==" }; } } },
       buildNashPlan: () => ({}),
@@ -82,9 +82,24 @@ test("image.generate invokes FLUX and returns a real image payload envelope", as
   assert.equal(result.output.dataUri, "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2Q==");
 });
 
+test("image.generate blocks direct FLUX without per-request paid consent", async () => {
+  let calls = 0;
+  const result = await dispatchTool(
+    { toolId: "image.generate", input: { prompt: "abstract cover art", engine: "flux" } },
+    {
+      env: { AI: { run: async () => { calls += 1; return { image: "/9j/4AAQSkZJRgABAQAAAQABAAD/2Q==" }; } } },
+      buildNashPlan: () => ({}),
+      probeComputePlan: async () => ({}),
+    },
+  );
+  assert.equal(result.status, "blocked");
+  assert.equal(result.error.code, "PAID_INFERENCE_CONSENT_REQUIRED");
+  assert.equal(calls, 0);
+});
+
 test("image.generate rejects non-image base64 payloads instead of reporting false success", async () => {
   const result = await dispatchTool(
-    { toolId: "image.generate", input: { prompt: "abstract cover art", engine: "auto" } },
+    { toolId: "image.generate", input: { prompt: "abstract cover art", engine: "flux", approvePaidInference: true } },
     {
       env: { AI: { run: async () => ({ image: "aGVsbG8=" }) } },
       buildNashPlan: () => ({}),
@@ -103,7 +118,7 @@ test("image.generate detects PNG and WebP signatures instead of forcing JPEG MIM
   ];
   for (const [mimeType, image] of fixtures) {
     const result = await dispatchTool(
-      { toolId: "image.generate", input: { prompt: "abstract cover art", engine: "auto" } },
+      { toolId: "image.generate", input: { prompt: "abstract cover art", engine: "flux", approvePaidInference: true } },
       {
         env: { AI: { run: async () => ({ image }) } },
         buildNashPlan: () => ({}),
@@ -116,9 +131,10 @@ test("image.generate detects PNG and WebP signatures instead of forcing JPEG MIM
   }
 });
 
-test("image.generate falls back from FLUX to a configured ComfyUI executor", async () => {
+test("image.generate prefers ComfyUI before invoking FLUX", async () => {
   const originalFetch = globalThis.fetch;
   let submitted = false;
+  let aiCalls = 0;
   globalThis.fetch = async (url, options) => {
     submitted = String(url).endsWith("/prompt") && options.method === "POST";
     return new Response(JSON.stringify({ prompt_id: "12345678-1234-1234-1234-123456789012", number: 7 }), {
@@ -130,7 +146,7 @@ test("image.generate falls back from FLUX to a configured ComfyUI executor", asy
       { toolId: "image.generate", input: { prompt: "dark skate cover", engine: "auto" } },
       {
         env: {
-          AI: { run: async () => { throw new Error("quota exhausted"); } },
+          AI: { run: async () => { aiCalls += 1; throw new Error("must not call FLUX while ComfyUI accepts the workflow"); } },
           COMFYUI_BASE_URL: "https://comfy.example.com",
           COMFYUI_API_TOKEN: "0123456789abcdef",
           COMFYUI_CHECKPOINT: "checkpoint.safetensors",
@@ -140,13 +156,44 @@ test("image.generate falls back from FLUX to a configured ComfyUI executor", asy
       },
     );
     assert.equal(submitted, true);
+    assert.equal(aiCalls, 0);
     assert.equal(result.status, "completed");
     assert.equal(result.output.executor, "comfyui");
-    assert.equal(result.output.fallbackFrom, "cloudflare-workers-ai");
     assert.equal(result.output.promptId, "12345678-1234-1234-1234-123456789012");
   } finally {
     globalThis.fetch = originalFetch;
   }
+});
+
+test("image.generate blocks FLUX fallback when ComfyUI is unavailable and consent is absent", async () => {
+  let calls = 0;
+  const result = await dispatchTool(
+    { toolId: "image.generate", input: { prompt: "dark skate cover", engine: "auto" } },
+    {
+      env: { AI: { run: async () => { calls += 1; return { image: "/9j/4AAQSkZJRgABAQAAAQABAAD/2Q==" }; } } },
+      buildNashPlan: () => ({}),
+      probeComputePlan: async () => ({}),
+    },
+  );
+  assert.equal(result.status, "blocked");
+  assert.equal(result.error.code, "PAID_INFERENCE_CONSENT_REQUIRED");
+  assert.equal(calls, 0);
+});
+
+test("image.generate permits FLUX fallback only after explicit per-request consent", async () => {
+  let calls = 0;
+  const result = await dispatchTool(
+    { toolId: "image.generate", input: { prompt: "dark skate cover", engine: "auto", approvePaidInference: true } },
+    {
+      env: { AI: { run: async () => { calls += 1; return { image: "/9j/4AAQSkZJRgABAQAAAQABAAD/2Q==" }; } } },
+      buildNashPlan: () => ({}),
+      probeComputePlan: async () => ({}),
+    },
+  );
+  assert.equal(result.status, "completed");
+  assert.equal(result.output.executor, "cloudflare-workers-ai");
+  assert.equal(result.output.fallbackFrom, "comfyui");
+  assert.equal(calls, 1);
 });
 
 test("comfyui.generate submits only after explicit confirmation", async () => {
