@@ -56,6 +56,19 @@ test("Kaggle runner bootstrap is designed for unattended private runtime registr
 });
 
 
+test("ComfyUI image generation confirms possible Kaggle GPU quota use before submitting", async () => {
+  const app = await readFile(new URL("../public/App.js", import.meta.url), "utf8");
+  const start = app.indexOf('const imageForm = byId("image-form")');
+  const end = app.indexOf('const videoForm = byId("video-form")', start);
+  const handler = app.slice(start, end);
+  const confirmation = handler.indexOf('window.confirm(');
+  const submit = handler.indexOf('fetch(endpoint,');
+  assert.ok(confirmation >= 0, "ComfyUI generation must ask for explicit Kaggle quota consent");
+  assert.ok(confirmation < submit, "consent must be requested before the generation request");
+  assert.match(handler, /A geração pode iniciar uma sessão GPU gratuita no Kaggle/);
+  assert.match(handler, /Geração cancelada\. Nenhuma sessão Kaggle foi iniciada\./);
+});
+
 test("Studio reads generation readiness from /api/capabilities, not the task queue", async () => {
   const app = await readFile(new URL("../public/App.js", import.meta.url), "utf8");
   const start = app.indexOf("async function loadTasks()");
