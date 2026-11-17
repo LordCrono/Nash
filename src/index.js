@@ -2402,6 +2402,14 @@ export default {
         if (prompt.length > 2048 || redactSecrets(prompt) !== prompt) {
           return json({ error: "O comando de imagem deve ter até 2.048 caracteres e não pode conter credenciais." }, 400);
         }
+        if (parsed.value?.approvePaidInference !== true) {
+          return json({
+            intent: commandIntent,
+            status: "blocked_paid",
+            error: "O comando de imagem usa FLUX/Workers AI e pode gerar cobrança conforme o plano e a cota. Autorize explicitamente esta geração.",
+            blockedBy: "paid_inference_consent",
+          }, 402);
+        }
         try {
           const generated = await env.AI.run("@cf/black-forest-labs/flux-1-schnell", { prompt, steps: 4 });
           if (typeof generated?.image !== "string" || !generated.image || generated.image.length > 12000000 ||
