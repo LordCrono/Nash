@@ -83,7 +83,7 @@ test("FLUX image generation requires a separate per-image paid-inference confirm
   const start = app.indexOf('const imageForm = byId("image-form")');
   const end = app.indexOf('const videoForm = byId("video-form")', start);
   const handler = app.slice(start, end);
-  assert.match(handler, /FLUX\\.1 schnell usa Workers AI/);
+  assert.match(handler, /FLUX\.1 schnell usa Workers AI/);
   assert.match(handler, /pode gerar cobrança/);
   assert.match(handler, /approvePaidInference: true/);
   const worker = await readFile(new URL("../src/index.js", import.meta.url), "utf8");
