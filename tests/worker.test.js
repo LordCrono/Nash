@@ -1725,7 +1725,7 @@ test("image generation uses FLUX through Workers AI and returns a JPEG data URI"
   const response = await worker.fetch(req("/api/images/generate", {
     method: "POST",
     headers: { origin: "https://nash.example", cookie, "content-type": "application/json" },
-    body: JSON.stringify({ prompt: "Uma capa de álbum trap gótico." }),
+    body: JSON.stringify({ prompt: "Uma capa de álbum trap gótico.", approvePaidInference: true }),
   }), imageEnv);
   assert.equal(response.status, 200);
   const body = await response.json();
@@ -1733,6 +1733,23 @@ test("image generation uses FLUX through Workers AI and returns a JPEG data URI"
   assert.equal(body.model, "@cf/black-forest-labs/flux-1-schnell");
   assert.equal(body.mimeType, "image/jpeg");
   assert.equal(body.dataUri, "data:image/jpeg;base64,aW1hZ2U=");
+});
+
+test("image generation blocks FLUX without per-request paid inference consent", async () => {
+  let calls = 0;
+  const imageEnv = {
+    ...env,
+    AI: { async run() { calls += 1; return { image: "aW1hZ2U=" }; } },
+  };
+  const cookie = await login(imageEnv);
+  const response = await worker.fetch(req("/api/images/generate", {
+    method: "POST",
+    headers: { origin: "https://nash.example", cookie, "content-type": "application/json" },
+    body: JSON.stringify({ prompt: "Uma capa de álbum trap gótico." }),
+  }), imageEnv);
+  assert.equal(response.status, 402);
+  assert.equal((await response.json()).blockedBy, "paid_inference_consent");
+  assert.equal(calls, 0);
 });
 
 test("image generation rejects anonymous, cross-origin, invalid and credential-bearing requests", async () => {
@@ -1773,7 +1790,7 @@ test("image generation reports provider errors without leaking provider details"
   const response = await worker.fetch(req("/api/images/generate", {
     method: "POST",
     headers: { origin: "https://nash.example", cookie, "content-type": "application/json" },
-    body: JSON.stringify({ prompt: "Uma paisagem urbana noturna." }),
+    body: JSON.stringify({ prompt: "Uma paisagem urbana noturna.", approvePaidInference: true }),
   }), imageEnv);
   assert.equal(response.status, 502);
   assert.match((await response.json()).error, /não foi possível gerar/i);
@@ -2310,8 +2327,9 @@ test("Compute Manager fails over from primary to healthy secondary ComfyUI GPU",
   } finally { globalThis.fetch = originalFetch; }
 });
 
-test("Compute Manager falls back to FLUX when ComfyUI health check fails", async () => {
-  const ai = { async run() { return { image: "/9j/4AAQSkZJRgABAQAAAQABAAD/2Q==" }; } };
+test("Compute Manager blocks FLUX fallback until the same request explicitly authorizes paid inference", async () => {
+  let calls = 0;
+  const ai = { async run() { calls += 1; return { image: "/9j/4AAQSkZJRgABAQAAAQABAAD/2Q==" }; } };
   const comfyEnv = {
     ...env,
     AI: ai,
@@ -2323,16 +2341,35 @@ test("Compute Manager falls back to FLUX when ComfyUI health check fails", async
   const originalFetch = globalThis.fetch;
   globalThis.fetch = async () => new Response("ComfyUI unavailable", { status: 503 });
   try {
-    const response = await worker.fetch(req("/api/compute/execute", {
+    const payload = { type: "image", engine: "auto", prompt: "Uma capa cinematográfica", approveExecution: true };
+    const blocked = await worker.fetch(req("/api/compute/execute", {
       method: "POST",
       headers: { origin: "https://nash.example", cookie, "content-type": "application/json" },
-      body: JSON.stringify({ type: "image", engine: "auto", prompt: "Uma capa cinematográfica", approveExecution: true }),
+      body: JSON.stringify(payload),
     }), comfyEnv);
-    assert.equal(response.status, 200);
-    const data = await response.json();
+    assert.equal(blocked.status, 402);
+    assert.equal((await blocked.json()).blockedBy, "paid_inference_consent");
+    assert.equal(calls, 0);
+
+    const directFlux = await worker.fetch(req("/api/compute/execute", {
+      method: "POST",
+      headers: { origin: "https://nash.example", cookie, "content-type": "application/json" },
+      body: JSON.stringify({ ...payload, engine: "flux" }),
+    }), comfyEnv);
+    assert.equal(directFlux.status, 402);
+    assert.equal(calls, 0);
+
+    const authorized = await worker.fetch(req("/api/compute/execute", {
+      method: "POST",
+      headers: { origin: "https://nash.example", cookie, "content-type": "application/json" },
+      body: JSON.stringify({ ...payload, approvePaidInference: true }),
+    }), comfyEnv);
+    assert.equal(authorized.status, 200);
+    const data = await authorized.json();
     assert.equal(data.executor, "cloudflare-workers-ai");
     assert.equal(data.fallback, true);
-    assert.match(data.dataUri, /^data:image\/jpeg;base64,/);
+    assert.match(data.dataUri, /^data:image\\/jpeg;base64,/);
+    assert.equal(calls, 1);
   } finally { globalThis.fetch = originalFetch; }
 });
 
