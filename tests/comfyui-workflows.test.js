@@ -73,11 +73,24 @@ test("ComfyUI image generation confirms possible Kaggle GPU quota use before sub
   assert.ok(confirmation >= 0, "ComfyUI generation must ask for explicit Kaggle quota consent");
   assert.ok(confirmation < submit, "consent must be requested before the generation request");
   assert.match(handler, /A geração pode iniciar uma sessão GPU gratuita no Kaggle/);
-  assert.match(handler, /Geração cancelada\. Nenhuma sessão Kaggle foi iniciada\./);
+  assert.match(handler, /Geração cancelada\. Nenhuma tarefa foi enviada ao executor\./);
   assert.match(handler, /approveExecution: true/);
 });
 
  
+test("Compute Manager requires explicit quota consent before execution", async () => {
+  const worker = await readFile(new URL("../src/index.js", import.meta.url), "utf8");
+  const start = worker.indexOf('if (url.pathname === "/api/compute/execute")');
+  const end = worker.indexOf('if (url.pathname === "/api/compute/plan")', start);
+  const route = worker.slice(start, end);
+  const consent = route.indexOf("parsed.value?.approveExecution !== true");
+  const dispatch = route.indexOf("submitComfyWorkflow");
+  const fallback = route.indexOf('env.AI.run("@cf/black-forest-labs/flux-1-schnell"');
+  assert.ok(consent >= 0, "Compute Manager must reject requests without explicit consent");
+  assert.ok(dispatch < 0 || consent < dispatch, "consent must precede ComfyUI dispatch");
+  assert.ok(fallback < 0 || consent < fallback, "consent must precede FLUX execution");
+});
+
 test("ComfyUI generation endpoint rejects requests without explicit execution consent", async () => {
   const worker = await readFile(new URL("../src/index.js", import.meta.url), "utf8");
   const start = worker.indexOf('if (url.pathname === "/api/comfyui/generate")');
