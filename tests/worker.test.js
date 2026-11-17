@@ -2233,6 +2233,17 @@ test("ComfyUI reports Higgsfield nodes and active Seedance/Genjutsu catalog entr
 });
 
 
+test("Compute Manager rejects image execution without explicit quota consent", async () => {
+  const cookie = await login();
+  const response = await worker.fetch(req("/api/compute/execute", {
+    method: "POST",
+    headers: { origin: "https://nash.example", cookie, "content-type": "application/json" },
+    body: JSON.stringify({ type: "image", engine: "auto", prompt: "smoke test without consent" }),
+  }), env);
+  assert.equal(response.status, 403);
+  assert.match((await response.json()).error, /Confirme explicitamente/);
+});
+
 test("Compute Manager dispatches image work to healthy ComfyUI", async () => {
   const comfyEnv = {
     ...env,
@@ -2253,7 +2264,7 @@ test("Compute Manager dispatches image work to healthy ComfyUI", async () => {
     const response = await worker.fetch(req("/api/compute/execute", {
       method: "POST",
       headers: { origin: "https://nash.example", cookie, "content-type": "application/json" },
-      body: JSON.stringify({ type: "image", engine: "auto", prompt: "Uma capa cinematográfica" }),
+      body: JSON.stringify({ type: "image", engine: "auto", prompt: "Uma capa cinematográfica", approveExecution: true }),
     }), comfyEnv);
     assert.equal(response.status, 202);
     const data = await response.json();
@@ -2288,7 +2299,7 @@ test("Compute Manager fails over from primary to healthy secondary ComfyUI GPU",
     const response = await worker.fetch(req("/api/compute/execute", {
       method: "POST",
       headers: { origin: "https://nash.example", cookie, "content-type": "application/json" },
-      body: JSON.stringify({ type: "image", engine: "auto", prompt: "Arte urbana noturna" }),
+      body: JSON.stringify({ type: "image", engine: "auto", prompt: "Arte urbana noturna", approveExecution: true }),
     }), comfyEnv);
     assert.equal(response.status, 202);
     const data = await response.json();
@@ -2315,7 +2326,7 @@ test("Compute Manager falls back to FLUX when ComfyUI health check fails", async
     const response = await worker.fetch(req("/api/compute/execute", {
       method: "POST",
       headers: { origin: "https://nash.example", cookie, "content-type": "application/json" },
-      body: JSON.stringify({ type: "image", engine: "auto", prompt: "Uma capa cinematográfica" }),
+      body: JSON.stringify({ type: "image", engine: "auto", prompt: "Uma capa cinematográfica", approveExecution: true }),
     }), comfyEnv);
     assert.equal(response.status, 200);
     const data = await response.json();
