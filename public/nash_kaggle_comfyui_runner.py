@@ -167,12 +167,12 @@ def main():
     # validating the T4 can silently turn the runtime into a CPU-only install.
     requirements = COMFY / "requirements.txt"
     safe_requirements = ROOT / "nash-comfyui-requirements.txt"
-    protected_packages = re.compile(r"^\\s*(torch|torchvision|torchaudio|xformers|triton)(?:\\s|[<=>!~;\\[]|$)", re.I)
+    protected_packages = re.compile(r"^\s*(torch|torchvision|torchaudio|xformers|triton)(?:\s|[<=>!~;\[]|$)", re.I)
     install_lines = [
         line for line in requirements.read_text().splitlines()
         if not protected_packages.match(line)
     ]
-    safe_requirements.write_text("\\n".join(install_lines) + "\\n")
+    safe_requirements.write_text("\n".join(install_lines) + "\n")
     run([sys.executable, "-m", "pip", "install", "-q", "-r", str(safe_requirements)])
 
     MODEL.parent.mkdir(parents=True, exist_ok=True)
