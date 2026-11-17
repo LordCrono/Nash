@@ -133,3 +133,17 @@ The current isolated branch now adds the following implementation pieces:
 - No MP4 has been generated or recovered.
 
 The next acceptance gate is a real Kaggle authorization and private runner launch, followed by one SDXL PNG delivered back into NASH Studio. Only after that succeeds should the Wan video workflow be enabled.
+
+## Runtime event-loop correction — 2026-11-17
+
+The Kaggle runner performs synchronous HTTP polling with `requests` while the local ComfyUI gateway is served by `aiohttp`. Calling `AppRunner.setup()` and `TCPSite.start()` through `loop.run_until_complete()` initializes the listener, but each call returns with the event loop stopped. The previous runner then blocked in the synchronous tunnel/bootstrap path, so the gateway could not process the Quick Tunnel health request.
+
+PR #165 now:
+- starts a dedicated daemon thread running `loop.run_forever()` immediately after the gateway site starts and before the tunnel health check;
+- schedules `AppRunner.cleanup()` thread-safely with `asyncio.run_coroutine_threadsafe`;
+- stops and joins the loop thread and terminates ComfyUI/tunnel child processes in `finally`;
+- imports the Kaggle Torch and aiohttp web modules inside `main()` before their first use;
+- keeps the published `public/` runner byte-identical to the audited `scripts/` source and adds a regression contract test.
+
+Local evidence: `python -m py_compile` passed for the updated runner; an isolated Node contract harness passed 1/1; a local aiohttp reproduction timed out with the loop stopped and returned HTTP `ok` after `run_forever()`. These checks do not replace the full repository suite or a real Kaggle GPU/ComfyUI run. No kernel was submitted and no PNG/MP4 was produced.
+
