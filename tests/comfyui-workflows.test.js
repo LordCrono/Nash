@@ -109,6 +109,21 @@ test("NASH chat asks before a FLUX command and retries only after explicit appro
   assert.ok(consent >= 0 && consent < inference, "command FLUX must be blocked before inference without consent");
 });
 
+test("image.generate tool is ComfyUI-first and asks before a potentially billable FLUX fallback", async () => {
+  const runtime = await readFile(new URL("../src/tool-runtime.js", import.meta.url), "utf8");
+  const start = runtime.indexOf('else if (validation.toolId === "image.generate")');
+  const end = runtime.indexOf('else if (validation.toolId === "comfyui.status")', start);
+  const branch = runtime.slice(start, end);
+  const comfy = branch.indexOf("submitComfyWorkflow");
+  const flux = branch.indexOf('env.AI.run("@cf/black-forest-labs/flux-1-schnell"');
+  assert.ok(comfy >= 0 && flux > comfy, "ComfyUI must be attempted before FLUX in auto mode");
+  assert.match(runtime, /PAID_INFERENCE_CONSENT_REQUIRED/);
+  const app = await readFile(new URL("../public/App.js", import.meta.url), "utf8");
+  assert.match(app, /result\.error\?\.code === "PAID_INFERENCE_CONSENT_REQUIRED"/);
+  assert.match(app, /Autorizar FLUX somente para esta imagem/);
+  assert.match(app, /approvePaidInference: true/);
+});
+
 test("Compute Manager requires explicit quota consent before execution", async () => {
   const worker = await readFile(new URL("../src/index.js", import.meta.url), "utf8");
   const start = worker.indexOf('if (url.pathname === "/api/compute/execute")');
