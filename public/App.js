@@ -543,12 +543,17 @@ document.addEventListener("DOMContentLoaded", () => {
     try {
       const response = await fetch("/api/jobs", { credentials: "same-origin" });
       const data = await response.json();
+      // Integration status belongs to /api/capabilities, not the durable /api/jobs payload.
+      const capabilitiesResponse = await fetch("/api/capabilities", { credentials: "same-origin" });
+      const capabilities = capabilitiesResponse.ok ? await capabilitiesResponse.json() : {};
+      if (capabilitiesResponse.status === 401) { showLogin("Sua sessão expirou. Entre novamente."); return null; }
+      const integrations = capabilities.integrations || {};
       const comfyuiLink = byId("comfyui-open");
-      const comfyuiUrl = data.integrations?.comfyuiPublicUrl;
+      const comfyuiUrl = integrations.comfyuiPublicUrl;
       const zeroGpuImageOption = document.querySelector('#image-engine option[value="huggingface"]');
       if (zeroGpuImageOption) {
-        const zeroGpuReady = Boolean(data.integrations?.huggingfaceZeroGpuConfigured);
-        const zeroGpuAuthenticated = Boolean(data.integrations?.huggingfaceZeroGpuAuthenticated);
+        const zeroGpuReady = Boolean(integrations.huggingfaceZeroGpuConfigured);
+        const zeroGpuAuthenticated = Boolean(integrations.huggingfaceZeroGpuAuthenticated);
         zeroGpuImageOption.disabled = !zeroGpuReady;
         zeroGpuImageOption.textContent = zeroGpuReady
           ? zeroGpuAuthenticated
@@ -558,7 +563,7 @@ document.addEventListener("DOMContentLoaded", () => {
       }
       const comfyuiImageOption = document.querySelector('#image-engine option[value="comfyui"]');
       if (comfyuiImageOption) {
-        const checkpointReady = Boolean(data.integrations?.comfyuiCheckpointConfigured);
+        const checkpointReady = Boolean(integrations.comfyuiCheckpointConfigured);
         comfyuiImageOption.disabled = !checkpointReady;
         comfyuiImageOption.textContent = checkpointReady
           ? "ComfyUI local · checkpoint configurado"
