@@ -1296,6 +1296,9 @@ export default {
       if (!limit.success) return json({ error: "Muitas solicitações ao ComfyUI. Aguarde um minuto." }, 429);
       const parsed = await readJson(request, 5000);
       if (parsed.response) return parsed.response;
+      if (parsed.value?.approveExecution !== true) {
+        return json({ error: "Confirme explicitamente a geração e o possível uso da cota GPU Kaggle." }, 403);
+      }
       const prompt = typeof parsed.value?.prompt === "string" ? parsed.value.prompt.trim() : "";
       if (!prompt || prompt.length > 2000) return json({ error: "Prompt inválido ou acima do limite permitido." }, 400);
 
