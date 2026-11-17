@@ -73,6 +73,21 @@ test("health reports status and missing configuration", async () => {
   assert.equal(r.status, 200);
   assert.deepEqual(await r.json(), { status: "online", aiConfigured: false, authConfigured: false, memoryConfigured: false, recoveryConfigured: false, comfyuiConfigured: false, comfyuiCheckpointConfigured: false, kaggleRunnerConfigured: false, huggingfaceZeroGpuConfigured: false });
 });
+test("ComfyUI generation requires explicit consent before starting a Kaggle runner", async () => {
+  const cookie = await login();
+  const response = await worker.fetch(req("/api/comfyui/generate", {
+    method: "POST",
+    headers: {
+      origin: "https://nash.example",
+      cookie,
+      "content-type": "application/json",
+      "cf-connecting-ip": "203.0.113.20",
+    },
+    body: JSON.stringify({ prompt: "smoke test without consent" }),
+  }), env);
+  assert.equal(response.status, 403);
+  assert.match((await response.json()).error, /Confirme explicitamente/);
+});
 test("login refuses missing server secrets", async () => {
   const r = await worker.fetch(req("/api/login", { method: "POST", headers: { origin: "https://nash.example", "content-type": "application/json" }, body: JSON.stringify({ password }) }), {});
   assert.equal(r.status, 503);
