@@ -205,3 +205,16 @@ test("Studio img2img preserves upload subfolder and rejects path traversal", asy
   const app = await readFile(new URL("../public/App.js", import.meta.url), "utf8");
   assert.match(app, /referenceSubfolder: comfyReferenceUploaded\.subfolder \|\| ""/);
 });
+
+test("Studio reference upload requests explicit consent and waits for runner before upload", async () => {
+  const app = await readFile(new URL("../public/App.js", import.meta.url), "utf8");
+  const start = app.indexOf('comfyReferenceUploadButton.addEventListener("click"');
+  const end = app.indexOf('const imageForm = byId("image-form")', start);
+  const handler = app.slice(start, end);
+  assert.match(handler, /\/api\/kaggle\/runner\/status/);
+  assert.match(handler, /window\.confirm\("O executor ComfyUI ainda não está ativo/);
+  assert.match(handler, /approveExecution: true/);
+  assert.match(handler, /\/api\/kaggle\/runner\/start/);
+  assert.match(handler, /state\.runner\?\.state === "ready"/);
+  assert.ok(handler.indexOf("runner/start") < handler.indexOf("upload-image"), "runner startup precedes upload");
+});
