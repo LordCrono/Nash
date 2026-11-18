@@ -166,4 +166,20 @@ test("Kaggle gateway event loop runs continuously during synchronous runner wait
   assert.ok(torchImport >= 0 && torchImport < gpuCheck, "main() must import torch before validating the GPU");
   assert.ok(webImport >= 0 && webImport < webUse, "main() must import aiohttp.web before creating the TCP site");
 });
-\ntest("Kaggle quality notebook embedded gateway is valid Python source", async () => {\n  const notebook = JSON.parse(await readFile(new URL("../notebooks/NASH_ComfyUI_Kaggle_Quality.ipynb", import.meta.url), "utf8"));\n  const cell = notebook.cells[4];\n  const source = Array.isArray(cell.source) ? cell.source.join("") : cell.source;\n  const match = source.match(/gateway_code\\s*=\\s*'''([\\s\\S]*?)'''/);\n  assert.ok(match, "gateway source must be embedded");\n  assert.equal((match[1].match(/\\n/g) || []).length, 0, "gateway source must not contain literal escaped newlines");\n  assert.match(match[1], /ThreadingHTTPServer/);\n  const { spawnSync } = await import("node:child_process");\n  const parsed = spawnSync("python3", ["-c", "import ast,sys; ast.parse(sys.stdin.read())"], { input: match[1], encoding: "utf8" });\n  if (parsed.error?.code === "ENOENT") {\n    const fallback = spawnSync("python", ["-c", "import ast,sys; ast.parse(sys.stdin.read())"], { input: match[1], encoding: "utf8" });\n    assert.equal(fallback.status, 0, fallback.stderr);\n  } else assert.equal(parsed.status, 0, parsed.stderr);\n});\n
+
+
+test("Kaggle quality notebook embedded gateway is valid Python source", async () => {
+  const notebook = JSON.parse(await readFile(new URL("../notebooks/NASH_ComfyUI_Kaggle_Quality.ipynb", import.meta.url), "utf8"));
+  const cell = notebook.cells[4];
+  const source = Array.isArray(cell.source) ? cell.source.join("") : cell.source;
+  const match = source.match(/gateway_code\s*=\s*'''([\s\S]*?)'''/);
+  assert.ok(match, "gateway source must be embedded");
+  assert.ok(!match[1].includes("\\n"), "gateway source must not contain literal escaped newlines");
+  assert.match(match[1], /ThreadingHTTPServer/);
+  const { spawnSync } = await import("node:child_process");
+  const parsed = spawnSync("python3", ["-c", "import ast,sys; ast.parse(sys.stdin.read())"], { input: match[1], encoding: "utf8" });
+  if (parsed.error?.code === "ENOENT") {
+    const fallback = spawnSync("python", ["-c", "import ast,sys; ast.parse(sys.stdin.read())"], { input: match[1], encoding: "utf8" });
+    assert.equal(fallback.status, 0, fallback.stderr);
+  } else assert.equal(parsed.status, 0, parsed.stderr);
+});
