@@ -227,3 +227,14 @@ test("reference upload treats an active busy runner as available", async () => {
   assert.match(handler, /\["ready", "busy"\]\.includes\(runnerStatus\.runner\?\.state\)/);
   assert.match(handler, /\["ready", "busy"\]\.includes\(state\.runner\?\.state\)/);
 });
+
+test("Kaggle runner copies stay synchronized and build valid upstream headers", async () => {
+  const publicRunner = await readFile(new URL("../public/nash_kaggle_comfyui_runner.py", import.meta.url), "utf8");
+  const scriptRunner = await readFile(new URL("../scripts/nash_kaggle_comfyui_runner.py", import.meta.url), "utf8");
+  assert.equal(scriptRunner, publicRunner);
+  assert.match(scriptRunner, /if method == "POST":\\s+headers = \\(/);
+  assert.match(scriptRunner, /if path == "\\/upload\\/image"/);
+  assert.match(scriptRunner, /else:\\s+headers = \\{\\}/);
+  assert.doesNotMatch(scriptRunner, /if method == "POST else/);
+});
+
