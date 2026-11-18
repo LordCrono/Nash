@@ -797,8 +797,38 @@ document.addEventListener("DOMContentLoaded", () => {
         return;
       }
       comfyReferenceUploadButton.disabled = true;
-      if (comfyReferenceUploadStatus) comfyReferenceUploadStatus.textContent = "Enviando imagem para o ComfyUI…";
+      if (comfyReferenceUploadStatus) comfyReferenceUploadStatus.textContent = "Verificando executor ComfyUI…";
       try {
+        const statusResponse = await fetch("/api/kaggle/runner/status", { credentials: "same-origin", cache: "no-store" });
+        const runnerStatus = await statusResponse.json();
+        if (statusResponse.status === 401) { showLogin("Sua sessão expirou. Entre novamente."); return; }
+        if (!statusResponse.ok) throw new Error(runnerStatus.error || "Não foi possível consultar o executor.");
+        if (runnerStatus.runner?.state !== "ready") {
+          if (!window.confirm("O executor ComfyUI ainda não está ativo. Autorizar a inicialização da sessão GPU gratuita do Kaggle para enviar a referência? A cota gratuita é limitada.")) {
+            if (comfyReferenceUploadStatus) comfyReferenceUploadStatus.textContent = "Upload cancelado. Nenhuma sessão GPU foi iniciada.";
+            return;
+          }
+          const startResponse = await fetch("/api/kaggle/runner/start", {
+            method: "POST", credentials: "same-origin", headers: { "content-type": "application/json" },
+            body: JSON.stringify({ approveExecution: true }),
+          });
+          const startData = await startResponse.json();
+          if (startResponse.status === 401) { showLogin("Sua sessão expirou. Entre novamente."); return; }
+          if (!startResponse.ok) throw new Error(startData.error || "Não foi possível iniciar o executor.");
+          if (comfyReferenceUploadStatus) comfyReferenceUploadStatus.textContent = "Aguardando sessão GPU gratuita e ComfyUI…";
+          let ready = false;
+          for (let attempt = 0; attempt < 90; attempt += 1) {
+            await new Promise(resolve => window.setTimeout(resolve, 10000));
+            const poll = await fetch("/api/kaggle/runner/status", { credentials: "same-origin", cache: "no-store" });
+            const state = await poll.json();
+            if (poll.status === 401) { showLogin("Sua sessão expirou. Entre novamente."); return; }
+            if (!poll.ok) throw new Error(state.error || "Falha ao consultar inicialização do executor.");
+            if (state.runner?.state === "ready") { ready = true; break; }
+            if (state.runner?.state === "stale" || (!state.starting && !state.runner?.configured)) throw new Error("O executor não ficou pronto. Verifique a conexão Kaggle.");
+          }
+          if (!ready) throw new Error("Tempo esgotado aguardando o executor Kaggle. Tente novamente.");
+        }
+        if (comfyReferenceUploadStatus) comfyReferenceUploadStatus.textContent = "Enviando imagem de referência…";
         const form = new FormData();
         form.append("image", selected, selected.name);
         const response = await fetch("/api/comfyui/upload-image", { method: "POST", credentials: "same-origin", body: form });
@@ -806,7 +836,7 @@ document.addEventListener("DOMContentLoaded", () => {
         if (response.status === 401) { showLogin("Sua sessão expirou. Entre novamente."); return; }
         if (!response.ok) throw new Error(data.error || "Upload não concluído.");
         comfyReferenceUploaded = data;
-        if (comfyReferenceUploadStatus) comfyReferenceUploadStatus.textContent = "Referência enviada ao ComfyUI: " + data.name + ". O workflow img2img ainda precisa estar conectado para usá-la.";
+        if (comfyReferenceUploadStatus) comfyReferenceUploadStatus.textContent = "Referência enviada ao ComfyUI: " + data.name + ". Agora ela será usada no workflow img2img.";
       } catch (error) {
         comfyReferenceUploaded = null;
         if (comfyReferenceUploadStatus) comfyReferenceUploadStatus.textContent = error.message || "Falha no upload. Confirme que o executor está ativo.";
