@@ -1317,7 +1317,9 @@ export default {
 
       let workflow;
       const referenceFilename = typeof parsed.value?.referenceFilename === "string" ? parsed.value.referenceFilename.trim() : "";
-      if (referenceFilename && !/^[A-Za-z0-9._-]{1,240}$/.test(referenceFilename)) return json({ error: "Nome da imagem de referência inválido." }, 400);
+      const referenceSubfolder = typeof parsed.value?.referenceSubfolder === "string" ? parsed.value.referenceSubfolder.trim() : "";
+      if (referenceFilename && (!/^[A-Za-z0-9._-]{1,240}$/.test(referenceFilename) || referenceFilename === "." || referenceFilename === "..")) return json({ error: "Nome da imagem de referência inválido." }, 400);
+      if (referenceSubfolder && (referenceSubfolder.length > 500 || !referenceSubfolder.split("/").every(part => /^[A-Za-z0-9._-]{1,120}$/.test(part) && part !== "." && part !== ".."))) return json({ error: "Subpasta da imagem de referência inválida." }, 400);
       if (runnerEnv) {
         if (referenceFilename) {
           if (!env.ASSETS || typeof env.ASSETS.fetch !== "function") return json({ error: "Workflow img2img não está disponível nos assets." }, 503);
@@ -1326,7 +1328,7 @@ export default {
           try {
             workflow = await asset.json();
             if (!workflow?.["1"]?.inputs || !workflow?.["3"]?.inputs || !workflow?.["6"]?.inputs) throw new Error("invalid workflow");
-            workflow["1"].inputs.image = referenceFilename;
+            workflow["1"].inputs.image = referenceSubfolder ? referenceSubfolder + "/" + referenceFilename : referenceFilename;
             workflow["3"].inputs.text = prompt;
             workflow["6"].inputs.seed = crypto.getRandomValues(new Uint32Array(1))[0];
           } catch { return json({ error: "Workflow SDXL img2img inválido." }, 500); }
