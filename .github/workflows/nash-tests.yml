@@ -3,6 +3,7 @@ name: NASH Tests
 on:
   push:
     branches:
+      - feat/nash-autonomous-comfyui-runner-design-v1
       - feat/nash-comfyui-zerogpu-v2
       - feat/nash-comfyui-kaggle-session-registry-v1
       - feat/nash-comfyui-autopilot-foundation-v1
@@ -26,7 +27,6 @@ on:
     branches:
       - feat/nash-comfyui-autopilot-foundation-v1
       - feat/nash-autonomous-comfyui-runner-design-v1
-      - feat/nash-unified-password-video-studio
       - feat/nash-unified-password-video-studio
       - fix/durable-background-inference-consent-v1
       - feat/durable-background-inference-consent-v1
