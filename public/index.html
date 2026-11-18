@@ -401,6 +401,12 @@
               <option value="huggingface" disabled>SD 1.5 LCM · Hugging Face ZeroGPU (requer Space conectado)</option>
               <option value="flux">FLUX.1 schnell · Cloudflare (cota grátis limitada; atenção ao plano)</option>
             </select>
+            <div class="image-examples" id="comfy-reference-upload">
+              <label class="provider-label" for="comfy-reference-file">Imagem de referência (ComfyUI · até 12 MB)</label>
+              <input id="comfy-reference-file" type="file" accept="image/png,image/jpeg,image/webp">
+              <button id="comfy-reference-upload-button" type="button">📤 Enviar referência para sessão ComfyUI</button>
+              <p id="comfy-reference-upload-status" class="evolver-description" role="status" aria-live="polite">A referência será enviada ao executor ComfyUI ativo. Primeiro inicie a sessão GPU com uma geração, se estiver offline.</p>
+            </div>
             <label class="provider-label" for="image-prompt">O que você gostaria de ver?</label>
             <textarea id="image-prompt" rows="4" maxlength="2048" placeholder="Ex.: capa de álbum trap gótico, skatista em rua molhada à noite, estética cinematográfica..." required></textarea>
             <div class="image-examples">
