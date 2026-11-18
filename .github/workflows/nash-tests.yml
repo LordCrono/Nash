@@ -3,6 +3,7 @@ name: NASH Tests
 on:
   push:
     branches:
+      - fix/kaggle-quality-gateway-newlines-v2
       - feat/nash-comfyui-zerogpu-v2
       - feat/nash-comfyui-kaggle-session-registry-v1
       - feat/nash-comfyui-autopilot-foundation-v1
