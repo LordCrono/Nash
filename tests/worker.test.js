@@ -3619,3 +3619,19 @@ test("ComfyUI image upload validates multipart and safely handles upstream respo
   assert.equal(observed.options.redirect, "manual");
   assert.equal(observed.options.body, payload);
 });
+
+test("ComfyUI upload API requires same-origin session and multipart content", async () => {
+  const cookie = await login();
+  const unauth = await worker.fetch(req("/api/comfyui/upload-image", {
+    method: "POST", headers: { origin: "https://nash.example", "content-type": "multipart/form-data; boundary=x" }, body: "--x--",
+  }), env);
+  assert.equal(unauth.status, 401);
+  const wrongOrigin = await worker.fetch(req("/api/comfyui/upload-image", {
+    method: "POST", headers: { origin: "https://evil.example", cookie, "content-type": "multipart/form-data; boundary=x" }, body: "--x--",
+  }), env);
+  assert.equal(wrongOrigin.status, 403);
+  const invalidType = await worker.fetch(req("/api/comfyui/upload-image", {
+    method: "POST", headers: { origin: "https://nash.example", cookie, "content-type": "image/png" }, body: new Uint8Array([1]),
+  }), env);
+  assert.equal(invalidType.status, 415);
+});
