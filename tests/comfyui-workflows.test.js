@@ -215,7 +215,7 @@ test("Studio reference upload requests explicit consent and waits for runner bef
   assert.match(handler, /window\.confirm\("O executor ComfyUI ainda não está ativo/);
   assert.match(handler, /approveExecution: true/);
   assert.match(handler, /\/api\/kaggle\/runner\/start/);
-  assert.match(handler, /state\.runner\?\.state === "ready"/);
+  assert.match(handler, /\["ready", "busy"\]\.includes\(state\.runner\?\.state\)/);
   assert.ok(handler.indexOf("runner/start") < handler.indexOf("upload-image"), "runner startup precedes upload");
 });
 
