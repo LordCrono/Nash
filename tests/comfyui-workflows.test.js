@@ -218,3 +218,12 @@ test("Studio reference upload requests explicit consent and waits for runner bef
   assert.match(handler, /state\.runner\?\.state === "ready"/);
   assert.ok(handler.indexOf("runner/start") < handler.indexOf("upload-image"), "runner startup precedes upload");
 });
+
+test("reference upload treats an active busy runner as available", async () => {
+  const app = await readFile(new URL("../public/App.js", import.meta.url), "utf8");
+  const start = app.indexOf('comfyReferenceUploadButton.addEventListener("click"');
+  const end = app.indexOf('const imageForm = byId("image-form")', start);
+  const handler = app.slice(start, end);
+  assert.match(handler, /\["ready", "busy"\]\.includes\(runnerStatus\.runner\?\.state\)/);
+  assert.match(handler, /\["ready", "busy"\]\.includes\(state\.runner\?\.state\)/);
+});
