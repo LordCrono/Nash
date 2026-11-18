@@ -192,3 +192,16 @@ test("SDXL reference workflow accepts uploaded image and preserves image-to-imag
   assert.deepEqual(graph["6"].inputs.latent_image, ["5", 0]);
   assert.equal(graph["8"].class_type, "SaveImage");
 });
+
+test("Studio img2img preserves upload subfolder and rejects path traversal", async () => {
+  const worker = await readFile(new URL("../src/index.js", import.meta.url), "utf8");
+  const start = worker.indexOf('if (url.pathname === "/api/comfyui/generate")');
+  const end = worker.indexOf('if (url.pathname === "/api/comfyui/upload-image")', start);
+  const route = worker.slice(start, end);
+  assert.match(route, /referenceSubfolder/);
+  assert.match(route, /referenceSubfolder\.split\("\/"\)\.every/);
+  assert.match(route, /part !== "\.\."/);
+  assert.match(route, /referenceSubfolder \? referenceSubfolder \+ "\/" \+ referenceFilename : referenceFilename/);
+  const app = await readFile(new URL("../public/App.js", import.meta.url), "utf8");
+  assert.match(app, /referenceSubfolder: comfyReferenceUploaded\.subfolder \|\| ""/);
+});
