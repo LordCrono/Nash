@@ -200,7 +200,7 @@ test("Studio img2img preserves upload subfolder and rejects path traversal", asy
   const route = worker.slice(start, end);
   assert.match(route, /referenceSubfolder/);
   assert.match(route, /referenceSubfolder\.split\("\/"\)\.every/);
-  assert.match(route, /part !== "\.\.\."/);
+  assert.match(route, /part !== "\.\."/);
   assert.match(route, /referenceSubfolder \? referenceSubfolder \+ "\/" \+ referenceFilename : referenceFilename/);
   const app = await readFile(new URL("../public/App.js", import.meta.url), "utf8");
   assert.match(app, /referenceSubfolder: comfyReferenceUploaded\.subfolder \|\| ""/);
