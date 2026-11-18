@@ -166,3 +166,19 @@ test("Kaggle gateway event loop runs continuously during synchronous runner wait
   assert.ok(torchImport >= 0 && torchImport < gpuCheck, "main() must import torch before validating the GPU");
   assert.ok(webImport >= 0 && webImport < webUse, "main() must import aiohttp.web before creating the TCP site");
 });
+
+
+test("Kaggle gateways expose only bounded multipart image uploads", async () => {
+  const runner = await readFile(new URL("../public/nash_kaggle_comfyui_runner.py", import.meta.url), "utf8");
+  const notebook = JSON.parse(await readFile(new URL("../notebooks/NASH_ComfyUI_Kaggle_Quality.ipynb", import.meta.url), "utf8"));
+  const cell = notebook.cells[4];
+  const source = Array.isArray(cell.source) ? cell.source.join("") : cell.source;
+  assert.match(runner, /path == "\/upload\/image"/);
+  assert.match(runner, /12_000_000/);
+  assert.match(runner, /multipart\/form-data; boundary=/);
+  assert.match(runner, /Content-Type.*request\.headers\.get\("Content-Type"/);
+  assert.match(source, /path==["']\/upload\/image["']/);
+  assert.match(source, /12000000/);
+  assert.match(source, /multipart\/form-data; boundary=/);
+  assert.match(source, /relay\("POST","\/upload\/image",b,content_type\)/);
+});
