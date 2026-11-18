@@ -232,9 +232,8 @@ test("Kaggle runner copies stay synchronized and build valid upstream headers", 
   const publicRunner = await readFile(new URL("../public/nash_kaggle_comfyui_runner.py", import.meta.url), "utf8");
   const scriptRunner = await readFile(new URL("../scripts/nash_kaggle_comfyui_runner.py", import.meta.url), "utf8");
   assert.equal(scriptRunner, publicRunner);
-  assert.match(scriptRunner, /if method == "POST":\\s+headers = \\(/);
-  assert.match(scriptRunner, /if path == "\\/upload\\/image"/);
-  assert.match(scriptRunner, /else:\\s+headers = \\{\\}/);
+  assert.match(scriptRunner, /if method == "POST":\s+headers = \(/);
+  assert.match(scriptRunner, /if path == "\/upload\/image"/);
+  assert.match(scriptRunner, /else:\s+headers = \{\}/);
   assert.doesNotMatch(scriptRunner, /if method == "POST else/);
 });
-
