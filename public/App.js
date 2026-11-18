@@ -832,12 +832,30 @@ document.addEventListener("DOMContentLoaded", () => {
         status.textContent = engine === "auto" ? "NASH Compute Manager selecionando o melhor executor…" : "Enviando workflow ao ComfyUI…";
         const endpoint = engine === "auto" ? "/api/compute/execute" : "/api/comfyui/generate";
         const payload = engine === "auto" ? { type: "image", engine: "auto", prompt, approveExecution: true } : { prompt, approveExecution: true };
-        const submitted = await fetch(endpoint, {
-          method: "POST", credentials: "same-origin",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify(payload),
-        });
-        let job = await submitted.json();
+        const submitComfyOrCompute = async (requestPayload) => {
+          let response = await fetch(endpoint, {
+            method: "POST", credentials: "same-origin",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify(requestPayload),
+          });
+          let responseData = await response.json();
+          if (response.status === 402 && responseData.blockedBy === "paid_inference_consent") {
+            const approved = window.confirm(
+              "ComfyUI não conseguiu aceitar esta imagem. O fallback FLUX/Workers AI pode gerar cobrança conforme seu plano e a cota. Autorizar FLUX somente para esta imagem?"
+            );
+            if (!approved) throw new Error("Geração cancelada. Nenhuma inferência paga foi chamada.");
+            response = await fetch(endpoint, {
+              method: "POST", credentials: "same-origin",
+              headers: { "content-type": "application/json" },
+              body: JSON.stringify({ ...requestPayload, approvePaidInference: true }),
+            });
+            responseData = await response.json();
+          }
+          return { response, data: responseData };
+        };
+        const initialSubmission = await submitComfyOrCompute(payload);
+        const submitted = initialSubmission.response;
+        let job = initialSubmission.data;
         if (submitted.status === 401) { showLogin("Sua sessão expirou. Entre novamente."); return; }
         if (!submitted.ok) throw new Error(job.error || "Não foi possível iniciar o executor de imagem.");
         if (job.state === "stale") throw new Error("A sessão Kaggle perdeu o heartbeat. O executor precisa ser reiniciado.");
