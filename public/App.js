@@ -877,12 +877,9 @@ document.addEventListener("DOMContentLoaded", () => {
           }
           if (!runnerReady) throw new Error("O Kaggle ainda não disponibilizou a sessão ComfyUI após 30 minutos.");
           status.textContent = "GPU pronta. Enviando o prompt ao ComfyUI…";
-          const retry = await fetch(endpoint, {
-            method: "POST", credentials: "same-origin",
-            headers: { "content-type": "application/json" },
-            body: JSON.stringify(payload),
-          });
-          job = await retry.json();
+          const retriedSubmission = await submitComfyOrCompute(payload);
+          const retry = retriedSubmission.response;
+          job = retriedSubmission.data;
           if (retry.status === 401) { showLogin("Sua sessão expirou. Entre novamente."); return; }
           if (!retry.ok) throw new Error(job.error || "Não foi possível enviar o prompt ao ComfyUI.");
           if (job.state === "starting") throw new Error("O executor voltou ao estado de inicialização. Tente novamente em instantes.");
