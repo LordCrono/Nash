@@ -182,3 +182,13 @@ test("Kaggle gateways expose only bounded multipart image uploads", async () => 
   assert.match(source, /multipart\/form-data; boundary=/);
   assert.match(source, /relay\("POST","\/upload\/image",b,content_type\)/);
 });
+
+test("SDXL reference workflow accepts uploaded image and preserves image-to-image latent path", async () => {
+  const graph = await workflow("../public/workflows/sdxl-reference-img2img-api.json");
+  assert.equal(graph["1"].class_type, "LoadImage");
+  assert.equal(graph["1"].inputs.image, "{{NASH_REFERENCE_FILENAME}}");
+  assert.deepEqual(graph["5"].inputs.pixels, ["1", 0]);
+  assert.equal(graph["6"].inputs.denoise, 0.35);
+  assert.deepEqual(graph["6"].inputs.latent_image, ["5", 0]);
+  assert.equal(graph["8"].class_type, "SaveImage");
+});

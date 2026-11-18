@@ -871,7 +871,7 @@ document.addEventListener("DOMContentLoaded", () => {
       } else if (engine === "comfyui" || engine === "auto") {
         status.textContent = engine === "auto" ? "NASH Compute Manager selecionando o melhor executor…" : "Enviando workflow ao ComfyUI…";
         const endpoint = engine === "auto" ? "/api/compute/execute" : "/api/comfyui/generate";
-        const payload = engine === "auto" ? { type: "image", engine: "auto", prompt, approveExecution: true } : { prompt, approveExecution: true };
+        const payload = engine === "auto" ? { type: "image", engine: "auto", prompt, approveExecution: true } : { prompt, approveExecution: true, ...(comfyReferenceUploaded?.name ? { referenceFilename: comfyReferenceUploaded.name } : {}) };
         const submitted = await fetch(endpoint, {
           method: "POST", credentials: "same-origin",
           headers: { "content-type": "application/json" },
