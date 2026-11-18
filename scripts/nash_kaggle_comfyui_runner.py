@@ -128,10 +128,21 @@ def start_gateway(token: str):
                     return web.Response(status=400, text="Invalid workflow")
             except (ValueError, UnicodeDecodeError):
                 return web.Response(status=400, text="Invalid workflow")
+        elif method == "POST" and path == "/upload/image":
+            if request.content_length is not None and request.content_length > 12_000_000:
+                return web.Response(status=413, text="Image upload too large")
+            content_type = request.headers.get("Content-Type", "")
+            if not content_type.lower().startswith("multipart/form-data; boundary="):
+                return web.Response(status=400, text="Multipart image upload required")
+            body = await request.read()
+            if not body or len(body) > 12_000_000:
+                return web.Response(status=413, text="Image upload too large")
         else:
             return web.Response(status=404, text="Route not allowed")
 
-        headers = {"Content-Type": "application/json"} if method == "POST" else {}
+        headers = ({"Content-Type": request.headers.get("Content-Type", "")}
+                   if method == "POST" and path == "/upload/image"
+                   else {"Content-Type": "application/json"} if method == "POST else {})
         async with request.app["client"].request(
             method, UPSTREAM + path + query,
             headers=headers, data=body if method == "POST" else None,
