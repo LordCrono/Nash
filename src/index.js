@@ -1316,7 +1316,21 @@ export default {
       }
 
       let workflow;
+      const referenceFilename = typeof parsed.value?.referenceFilename === "string" ? parsed.value.referenceFilename.trim() : "";
+      if (referenceFilename && !/^[A-Za-z0-9._-]{1,240}$/.test(referenceFilename)) return json({ error: "Nome da imagem de referência inválido." }, 400);
       if (runnerEnv) {
+        if (referenceFilename) {
+          if (!env.ASSETS || typeof env.ASSETS.fetch !== "function") return json({ error: "Workflow img2img não está disponível nos assets." }, 503);
+          const asset = await env.ASSETS.fetch(new Request(new URL("/workflows/sdxl-reference-img2img-api.json", url.origin)));
+          if (!asset.ok) return json({ error: "Workflow SDXL img2img não encontrado." }, 503);
+          try {
+            workflow = await asset.json();
+            if (!workflow?.["1"]?.inputs || !workflow?.["3"]?.inputs || !workflow?.["6"]?.inputs) throw new Error("invalid workflow");
+            workflow["1"].inputs.image = referenceFilename;
+            workflow["3"].inputs.text = prompt;
+            workflow["6"].inputs.seed = crypto.getRandomValues(new Uint32Array(1))[0];
+          } catch { return json({ error: "Workflow SDXL img2img inválido." }, 500); }
+        } else {
         if (!env.ASSETS || typeof env.ASSETS.fetch !== "function") {
           return json({ error: "O workflow de qualidade SDXL não está disponível nos assets." }, 503);
         }
@@ -1329,6 +1343,7 @@ export default {
           workflow["5"].inputs.seed = crypto.getRandomValues(new Uint32Array(1))[0];
         } catch {
           return json({ error: "O workflow SDXL do ComfyUI está inválido." }, 500);
+        }
         }
       } else {
         const profile = env.COMFYUI_PROFILE === "sd15-lcm" ? "sd15-lcm" : "standard";
