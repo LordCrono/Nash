@@ -6,7 +6,7 @@ import { dispatchTool } from "./tool-runtime.js";
 import { runAgentToolLoop, getAgentExecutionStatus, AUTONOMOUS_TOOL_ALLOWLIST } from "./agent-orchestrator.js";
 import { buildNashCapabilityPrompt, getNashCapabilityCatalog } from "./capability-catalog.js";
 import { ASSET_LIMIT_BYTES, listAssets, normalizeAssetMime, readAssetBytes, normalizeAssetName, putAsset, readAsset, removeAsset } from "./assets.js";
-import { buildComfyTxt2ImgWorkflow, getComfyHistory, getComfyHiggsfieldStatus, getComfyOutput, normalizeComfyBase, submitComfyWorkflow } from "./comfyui.js";
+import { buildComfyTxt2ImgWorkflow, getComfyHistory, getComfyHiggsfieldStatus, getComfyOutput, normalizeComfyBase, submitComfyWorkflow, uploadComfyImage } from "./comfyui.js";
 import { normalizeHuggingFaceSpace, submitHuggingFaceZeroGpu, getHuggingFaceZeroGpuJob, getHuggingFaceZeroGpuOutput } from "./huggingface-zerogpu.js";
 import { isKaggleRunnerConfigured, submitKaggleKernel } from "./kaggle-runner.js";
 import { publicComfyRunnerSession } from "./comfyui-runner-session.js";
@@ -1338,6 +1338,41 @@ export default {
       const executorEnv = runnerEnv || env;
       const result = await submitComfyWorkflow(executorEnv, workflow);
       return result.error ? json({ error: result.error }, result.status) : json(result, 202);
+    }
+
+
+    if (url.pathname === "/api/comfyui/upload-image") {
+      if (request.method !== "POST") return json({ error: "Método não permitido." }, 405);
+      if (!configured(env)) return json({ error: "Autenticação ainda não está configurada neste ambiente." }, 503);
+      if (!(await validSession(request, env.NASH_SESSION_SECRET))) return json({ error: "Sessão expirada. Entre novamente." }, 401);
+      if (!sameOrigin(request, url)) return json({ error: "Origem não autorizada." }, 403);
+      if (typeof env.LOGIN_RATE_LIMITER?.limit !== "function") return json({ error: "O controle de frequência não está configurado." }, 503);
+      const clientIp = request.headers.get("CF-Connecting-IP") || "unknown";
+      const limit = await env.LOGIN_RATE_LIMITER.limit({ key: "nash-comfyui-upload:" + clientIp });
+      if (!limit.success) return json({ error: "Muitos uploads. Aguarde um minuto." }, 429);
+      if (request.headers.get("content-length") && Number(request.headers.get("content-length")) > 12000000) return json({ error: "Imagem acima do limite de 12 MB." }, 413);
+      const contentType = request.headers.get("content-type") || "";
+      if (!/^multipart\/form-data;\s*boundary=/i.test(contentType)) return json({ error: "Envie uma imagem no formato multipart." }, 415);
+      const reader = request.body?.getReader();
+      if (!reader) return json({ error: "Upload vazio." }, 400);
+      const chunks = []; let total = 0;
+      try {
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          total += value.byteLength;
+          if (total > 12000000) { await reader.cancel(); return json({ error: "Imagem acima do limite de 12 MB." }, 413); }
+          chunks.push(value);
+        }
+      } catch { return json({ error: "Falha ao receber a imagem." }, 400); }
+      finally { try { reader.releaseLock(); } catch {} }
+      if (!total) return json({ error: "Upload vazio." }, 400);
+      const bytes = new Uint8Array(total); let offset = 0;
+      for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength; }
+      const runnerEnv = await getActiveComfyRunnerEnv(env);
+      if (!runnerEnv) return json({ error: "Executor ComfyUI Kaggle não está ativo. Inicie o runner primeiro." }, 503);
+      const result = await uploadComfyImage(runnerEnv, bytes, contentType);
+      return result.error ? json({ error: result.error }, result.status || 502) : json(result, 201);
     }
 
     if (url.pathname === "/api/comfyui/output") {

@@ -217,3 +217,29 @@ export function buildComfyTxt2ImgWorkflow(prompt, checkpoint, profile = "standar
     "7": { class_type: "SaveImage", inputs: { filename_prefix: "NASH", images: ["6", 0] } }
   };
 }
+
+export async function uploadComfyImage(env, body, contentType) {
+  if (!configured(env)) return { error: "ComfyUI não está configurado com endpoint HTTPS e token válidos.", status: 503 };
+  if (!(body instanceof Uint8Array) || body.byteLength < 1 || body.byteLength > 12_000_000 ||
+      typeof contentType !== "string" || !/^multipart\/form-data;\s*boundary=[A-Za-z0-9'()+_,.\/:=?-]{1,200}$/i.test(contentType)) {
+    return { error: "Upload multipart inválido ou acima do limite de 12 MB.", status: 400 };
+  }
+  const base = normalizeComfyBase(env.COMFYUI_BASE_URL);
+  try {
+    const response = await fetch(apiUrl(base, "upload/image"), {
+      method: "POST", redirect: "manual",
+      headers: { authorization: "Bearer " + env.COMFYUI_API_TOKEN, "content-type": contentType },
+      body, signal: AbortSignal.timeout(60000),
+    });
+    if (response.status >= 300 && response.status < 400) return { error: "Redirecionamento ComfyUI bloqueado.", status: 502 };
+    if (!response.ok) return { error: "ComfyUI recusou o upload da imagem.", status: response.status };
+    let data;
+    try { data = await response.json(); } catch { return { error: "Resposta inválida do ComfyUI no upload.", status: 502 }; }
+    if (typeof data?.name !== "string" || !/^[A-Za-z0-9._-]{1,240}$/.test(data.name) || data.name === "." || data.name === "..") {
+      return { error: "ComfyUI não retornou um nome de arquivo seguro.", status: 502 };
+    }
+    return { uploaded: true, name: data.name, subfolder: typeof data.subfolder === "string" ? data.subfolder : "", type: typeof data.type === "string" ? data.type : "input" };
+  } catch (error) {
+    return { error: "Não foi possível alcançar ComfyUI para enviar a imagem.", status: error?.name === "TimeoutError" ? 504 : 502 };
+  }
+}

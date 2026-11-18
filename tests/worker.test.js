@@ -1,4 +1,4 @@
-import { buildComfyTxt2ImgWorkflow, getComfyHiggsfieldStatus, getComfyHistory, getComfyOutput, normalizeComfyBase, submitComfyWorkflow } from "../src/comfyui.js";
+import { buildComfyTxt2ImgWorkflow, getComfyHiggsfieldStatus, getComfyHistory, getComfyOutput, normalizeComfyBase, submitComfyWorkflow, uploadComfyImage } from "../src/comfyui.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import worker from "../src/index.js";
@@ -3597,4 +3597,41 @@ test("login and recovery fail closed when the rate limiter binding is malformed"
   const health = await healthResponse.json();
   assert.equal(health.authConfigured, false);
   assert.equal(health.recoveryConfigured, false);
+});
+
+test("ComfyUI image upload validates multipart and safely handles upstream response", async t => {
+  const validEnv = { COMFYUI_BASE_URL: "https://runner.example.trycloudflare.com", COMFYUI_API_TOKEN: "session-token-value-long-enough" };
+  const bad = await uploadComfyImage(validEnv, new Uint8Array([1]), "image/png");
+  assert.equal(bad.status, 400);
+  const oldFetch = globalThis.fetch;
+  t.after(() => { globalThis.fetch = oldFetch; });
+  let observed;
+  globalThis.fetch = async (url, options) => {
+    observed = { url: String(url), options };
+    return new Response(JSON.stringify({ name: "reference.png", subfolder: "", type: "input" }), { status: 200, headers: { "content-type": "application/json" } });
+  };
+  const payload = new Uint8Array([1,2,3]);
+  const result = await uploadComfyImage(validEnv, payload, "multipart/form-data; boundary=abc123");
+  assert.deepEqual(result, { uploaded: true, name: "reference.png", subfolder: "", type: "input" });
+  assert.equal(observed.url, "https://runner.example.trycloudflare.com/upload/image");
+  assert.equal(observed.options.headers.authorization, "Bearer " + validEnv.COMFYUI_API_TOKEN);
+  assert.equal(observed.options.headers["content-type"], "multipart/form-data; boundary=abc123");
+  assert.equal(observed.options.redirect, "manual");
+  assert.equal(observed.options.body, payload);
+});
+
+test("ComfyUI upload API requires same-origin session and multipart content", async () => {
+  const cookie = await login();
+  const unauth = await worker.fetch(req("/api/comfyui/upload-image", {
+    method: "POST", headers: { origin: "https://nash.example", "content-type": "multipart/form-data; boundary=x" }, body: "--x--",
+  }), env);
+  assert.equal(unauth.status, 401);
+  const wrongOrigin = await worker.fetch(req("/api/comfyui/upload-image", {
+    method: "POST", headers: { origin: "https://evil.example", cookie, "content-type": "multipart/form-data; boundary=x" }, body: "--x--",
+  }), env);
+  assert.equal(wrongOrigin.status, 403);
+  const invalidType = await worker.fetch(req("/api/comfyui/upload-image", {
+    method: "POST", headers: { origin: "https://nash.example", cookie, "content-type": "image/png" }, body: new Uint8Array([1]),
+  }), env);
+  assert.equal(invalidType.status, 415);
 });
