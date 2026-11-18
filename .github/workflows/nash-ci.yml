@@ -33,6 +33,7 @@ on:
       - "nash/evolution/**"
   pull_request:
     branches:
+      - feat/nash-comfyui-autopilot-foundation-v1
       - feat/nash-autonomous-comfyui-runner-design-v1
       - feat/nash-unified-password-video-studio
       - fix/durable-background-inference-consent-v1
