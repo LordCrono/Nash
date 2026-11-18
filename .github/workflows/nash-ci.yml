@@ -3,6 +3,7 @@ name: NASH CI
 on:
   push:
     branches:
+      - fix/comfyui-runner-upload-accept-busy-v1
       - feat/nash-comfyui-zerogpu-v2
       - feat/nash-comfyui-kaggle-session-registry-v1
       - feat/nash-comfyui-autopilot-foundation-v1
