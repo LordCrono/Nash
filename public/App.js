@@ -771,6 +771,49 @@ document.addEventListener("DOMContentLoaded", () => {
       if (videoVoiceStatus) videoVoiceStatus.textContent = "Não foi possível iniciar o microfone. Verifique as permissões.";
     }
   });
+
+  const comfyReferenceFile = byId("comfy-reference-file");
+  const comfyReferenceUploadButton = byId("comfy-reference-upload-button");
+  const comfyReferenceUploadStatus = byId("comfy-reference-upload-status");
+  let comfyReferenceUploaded = null;
+  if (comfyReferenceFile && comfyReferenceUploadButton) {
+    comfyReferenceFile.addEventListener("change", () => {
+      comfyReferenceUploaded = null;
+      const selected = comfyReferenceFile.files?.[0];
+      if (comfyReferenceUploadStatus) comfyReferenceUploadStatus.textContent = selected
+        ? selected.name + " selecionada. Envie quando o ComfyUI estiver conectado."
+        : "A referência será enviada ao executor ComfyUI ativo.";
+    });
+    comfyReferenceUploadButton.addEventListener("click", async () => {
+      const selected = comfyReferenceFile.files?.[0];
+      if (!selected) { if (comfyReferenceUploadStatus) comfyReferenceUploadStatus.textContent = "Escolha uma imagem primeiro."; return; }
+      if (!/^image\/(png|jpeg|webp)$/i.test(selected.type) || selected.size > 12_000_000 || !selected.size) {
+        if (comfyReferenceUploadStatus) comfyReferenceUploadStatus.textContent = "Formato inválido. Use PNG, JPG ou WEBP até 12 MB.";
+        return;
+      }
+      const imageEngine = byId("image-engine");
+      if (imageEngine && imageEngine.value !== "comfyui") {
+        if (comfyReferenceUploadStatus) comfyReferenceUploadStatus.textContent = "Selecione ComfyUI como motor para enviar a referência.";
+        return;
+      }
+      comfyReferenceUploadButton.disabled = true;
+      if (comfyReferenceUploadStatus) comfyReferenceUploadStatus.textContent = "Enviando imagem para o ComfyUI…";
+      try {
+        const form = new FormData();
+        form.append("image", selected, selected.name);
+        const response = await fetch("/api/comfyui/upload-image", { method: "POST", credentials: "same-origin", body: form });
+        const data = await response.json();
+        if (response.status === 401) { showLogin("Sua sessão expirou. Entre novamente."); return; }
+        if (!response.ok) throw new Error(data.error || "Upload não concluído.");
+        comfyReferenceUploaded = data;
+        if (comfyReferenceUploadStatus) comfyReferenceUploadStatus.textContent = "Referência enviada ao ComfyUI: " + data.name + ". O workflow img2img ainda precisa estar conectado para usá-la.";
+      } catch (error) {
+        comfyReferenceUploaded = null;
+        if (comfyReferenceUploadStatus) comfyReferenceUploadStatus.textContent = error.message || "Falha no upload. Confirme que o executor está ativo.";
+      } finally { comfyReferenceUploadButton.disabled = false; }
+    });
+  }
+
   const imageForm = byId("image-form");
   if (imageForm) imageForm.addEventListener("submit", async event => {
     event.preventDefault();
