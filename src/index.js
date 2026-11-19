@@ -1227,14 +1227,18 @@ export default {
       if (!env.NASH_MEMORY) return json({ error: "O histórico persistente de missões não está configurado." }, 503);
       const rawLimit = url.searchParams.get("limit");
       const limit = rawLimit === null ? 100 : Number(rawLimit);
+      const rawBefore = url.searchParams.get("before");
+      const before = rawBefore === null ? null : Number(rawBefore);
       if (!Number.isSafeInteger(limit) || limit < 1 || limit > 200 ||
-          [...url.searchParams.keys()].some(key => key !== "limit")) {
-        return json({ error: "Parâmetros de auditoria inválidos. Use limit entre 1 e 200." }, 400);
+          (before !== null && (!Number.isSafeInteger(before) || before < 1)) ||
+          [...url.searchParams.keys()].some(key => !["limit", "before"].includes(key))) {
+        return json({ error: "Parâmetros de auditoria inválidos. Use limit entre 1 e 200 e before como cursor positivo." }, 400);
       }
       try {
         const stub = await getMemoryStub(env);
         const target = new URL("https://nash-memory.internal/jobs/audit");
         target.searchParams.set("limit", String(limit));
+        if (before !== null) target.searchParams.set("before", String(before));
         const response = await stub.fetch(target);
         const result = await response.json();
         return json(result, response.status);
