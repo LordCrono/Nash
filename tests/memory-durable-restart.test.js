@@ -1521,6 +1521,30 @@ test("durable mission audit records lifecycle events with a verifiable hash chai
     assert.equal(audit.events[index].previousHash, audit.events[index - 1].hash);
   }
   assert.equal(audit.headHash, audit.events.at(-1).hash);
+
+  const latestPageResponse = await restarted.fetch(new Request("https://nash.internal/jobs/audit?limit=2"));
+  const latestPage = await latestPageResponse.json();
+  assert.equal(latestPage.integrity.valid, true);
+  assert.deepEqual(latestPage.events.map(event => event.sequence), [5, 6]);
+  assert.equal(latestPage.nextBeforeSequence, 5);
+
+  const middlePageResponse = await restarted.fetch(new Request("https://nash.internal/jobs/audit?limit=2&before=5"));
+  const middlePage = await middlePageResponse.json();
+  assert.equal(middlePage.integrity.valid, true);
+  assert.deepEqual(middlePage.events.map(event => event.sequence), [3, 4]);
+  assert.equal(middlePage.nextBeforeSequence, 3);
+  assert.equal(latestPage.events[0].previousHash, middlePage.events.at(-1).hash);
+
+  const firstPageResponse = await restarted.fetch(new Request("https://nash.internal/jobs/audit?limit=2&before=3"));
+  const firstPage = await firstPageResponse.json();
+  assert.equal(firstPage.integrity.valid, true);
+  assert.deepEqual(firstPage.events.map(event => event.sequence), [1, 2]);
+  assert.equal(firstPage.nextBeforeSequence, null);
+  assert.equal(middlePage.events[0].previousHash, firstPage.events.at(-1).hash);
+
+  const invalidCursor = await restarted.fetch(new Request("https://nash.internal/jobs/audit?before=999"));
+  assert.equal(invalidCursor.status, 400);
+
   const serialized = JSON.stringify(audit.events);
   for (const privateValue of [privateInput, privateResult, privateAnswer, "Private audit title"]) {
     assert.equal(serialized.includes(privateValue), false);
