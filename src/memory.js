@@ -777,7 +777,7 @@ export class NashMemory {
         }
         return { retry, attempts, status };
       });
-      console.error("NASH durable task execution failed:", error);
+      console.error("NASH durable task execution failed:", redactSecrets(String(error?.message || error || "Falha desconhecida no executor.")).slice(0, 320));
       await this.scheduleNextAlarm();
       return;
     }
