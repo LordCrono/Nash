@@ -17,7 +17,11 @@ function durableStorageHarness() {
     async get(key) { return structuredClone(records.get(key)); },
     async put(key, value) { records.set(key, structuredClone(value)); },
     async delete(key) { return records.delete(key); },
-    async list() { return new Map([...records].map(([key, value]) => [key, structuredClone(value)])); },
+    async list(options = {}) {
+      let entries = [...records].filter(([key]) => !options.prefix || key.startsWith(options.prefix));
+      if (Number.isSafeInteger(options.limit)) entries = entries.slice(0, options.limit);
+      return new Map(entries.map(([key, value]) => [key, structuredClone(value)]));
+    },
     async deleteAlarm() {},
     async transaction(callback) {
       const run = transactionTail.then(async () => {
@@ -26,7 +30,11 @@ function durableStorageHarness() {
           get: async key => structuredClone(working.get(key)),
           put: async (key, value) => working.set(key, structuredClone(value)),
           delete: async key => working.delete(key),
-          list: async () => new Map([...working].map(([key, value]) => [key, structuredClone(value)])),
+          list: async (options = {}) => {
+            let entries = [...working].filter(([key]) => !options.prefix || key.startsWith(options.prefix));
+            if (Number.isSafeInteger(options.limit)) entries = entries.slice(0, options.limit);
+            return new Map(entries.map(([key, value]) => [key, structuredClone(value)]));
+          },
         };
         const result = await callback(transaction);
         records.clear();
