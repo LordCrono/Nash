@@ -130,6 +130,12 @@ function isDurableJobAuditEvent(value, sequence) {
 
 async function appendDurableJobAuditEvent(transaction, input) {
   const storedHead = await transaction.get(JOB_AUDIT_HEAD_KEY);
+  if (!storedHead) {
+    const existingEvents = await transaction.list({ prefix: JOB_AUDIT_EVENT_PREFIX, limit: 1 });
+    if (existingEvents?.size) {
+      throw new Error("NASH_DURABLE_AUDIT_CORRUPT: registros de auditoria existem sem cabeçalho.");
+    }
+  }
   const head = storedHead || emptyDurableJobAuditHead();
   if (!isDurableJobAuditHead(head)) {
     throw new Error("NASH_DURABLE_AUDIT_CORRUPT: cabeçalho do histórico de missões inválido.");
@@ -202,77 +208,95 @@ async function appendDurableJobAuditEvent(transaction, input) {
 }
 
 async function readDurableJobAudit(storage, limit = 100) {
-  const storedHead = await storage.get(JOB_AUDIT_HEAD_KEY);
-  const head = storedHead || emptyDurableJobAuditHead();
-  if (!isDurableJobAuditHead(head)) {
-    return {
-      version: 1, events: [],
-      integrity: { valid: false, scope: "latest_window", reason: "invalid_head" },
-    };
-  }
+  return storage.transaction(async transaction => {
+    const storedHead = await transaction.get(JOB_AUDIT_HEAD_KEY);
+    if (!storedHead) {
+      const existingEvents = await transaction.list({ prefix: JOB_AUDIT_EVENT_PREFIX, limit: 1 });
+      const hasOrphanedEvents = Boolean(existingEvents?.size);
+      return {
+        version: 1,
+        nextSequence: 1,
+        retainedFromSequence: 1,
+        headHash: null,
+        events: [],
+        integrity: {
+          valid: !hasOrphanedEvents,
+          scope: "latest_window",
+          reason: hasOrphanedEvents ? "missing_head" : null,
+        },
+      };
+    }
+    const head = storedHead;
+    if (!isDurableJobAuditHead(head)) {
+      return {
+        version: 1, events: [],
+        integrity: { valid: false, scope: "latest_window", reason: "invalid_head" },
+      };
+    }
 
-  const lastSequence = head.nextSequence - 1;
-  const firstSequence = lastSequence === 0
-    ? 1
-    : Math.max(head.retainedFromSequence, lastSequence - limit + 1);
-  const events = [];
-  let previousHash = null;
-  let valid = true;
-  for (let sequence = firstSequence; sequence <= lastSequence; sequence += 1) {
-    const entry = await storage.get(durableJobAuditEventKey(sequence));
-    if (!isDurableJobAuditEvent(entry, sequence)) { valid = false; break; }
-    if (sequence === firstSequence) {
-      if (sequence === 1 ? entry.previousHash !== null : !DURABLE_JOB_AUDIT_HASH.test(entry.previousHash || "")) {
+    const lastSequence = head.nextSequence - 1;
+    const firstSequence = lastSequence === 0
+      ? 1
+      : Math.max(head.retainedFromSequence, lastSequence - limit + 1);
+    const events = [];
+    let previousHash = null;
+    let valid = true;
+    for (let sequence = firstSequence; sequence <= lastSequence; sequence += 1) {
+      const entry = await transaction.get(durableJobAuditEventKey(sequence));
+      if (!isDurableJobAuditEvent(entry, sequence)) { valid = false; break; }
+      if (sequence === firstSequence) {
+        if (sequence === 1 ? entry.previousHash !== null : !DURABLE_JOB_AUDIT_HASH.test(entry.previousHash || "")) {
+          valid = false;
+          break;
+        }
+      } else if (entry.previousHash !== previousHash) {
         valid = false;
         break;
       }
-    } else if (entry.previousHash !== previousHash) {
-      valid = false;
-      break;
+      const expectedHash = await buildStableFingerprint(durableJobAuditHashInput(entry));
+      if (expectedHash !== entry.hash) { valid = false; break; }
+      events.push(entry);
+      previousHash = entry.hash;
     }
-    const expectedHash = await buildStableFingerprint(durableJobAuditHashInput(entry));
-    if (expectedHash !== entry.hash) { valid = false; break; }
-    events.push(entry);
-    previousHash = entry.hash;
-  }
-  if (lastSequence === 0) valid = head.headHash === null;
-  else if (events.length !== lastSequence - firstSequence + 1 || previousHash !== head.headHash) valid = false;
+    if (lastSequence === 0) valid = head.headHash === null;
+    else if (events.length !== lastSequence - firstSequence + 1 || previousHash !== head.headHash) valid = false;
 
-  const safeEvents = valid ? events.map(entry => ({
-    sequence: entry.sequence,
-    id: entry.id,
-    jobId: entry.jobId,
-    missionId: entry.missionId,
-    event: entry.event,
-    actor: entry.actor,
-    fromStatus: entry.fromStatus,
-    toStatus: entry.toStatus,
-    stage: entry.stage,
-    stepId: entry.stepId,
-    toolId: entry.toolId,
-    attempt: entry.attempt,
-    retryCount: entry.retryCount,
-    failureKind: entry.failureKind,
-    failureReason: entry.failureReason,
-    resultHash: entry.resultHash,
-    occurredAt: entry.occurredAt,
-    previousHash: entry.previousHash,
-    hash: entry.hash,
-  })) : [];
+    const safeEvents = valid ? events.map(entry => ({
+      sequence: entry.sequence,
+      id: entry.id,
+      jobId: entry.jobId,
+      missionId: entry.missionId,
+      event: entry.event,
+      actor: entry.actor,
+      fromStatus: entry.fromStatus,
+      toStatus: entry.toStatus,
+      stage: entry.stage,
+      stepId: entry.stepId,
+      toolId: entry.toolId,
+      attempt: entry.attempt,
+      retryCount: entry.retryCount,
+      failureKind: entry.failureKind,
+      failureReason: entry.failureReason,
+      resultHash: entry.resultHash,
+      occurredAt: entry.occurredAt,
+      previousHash: entry.previousHash,
+      hash: entry.hash,
+    })) : [];
 
-  return {
-    version: 1,
-    nextSequence: head.nextSequence,
-    retainedFromSequence: head.retainedFromSequence,
-    headHash: head.headHash,
-    events: safeEvents,
-    integrity: {
-      valid,
-      scope: "latest_window",
-      checkedFromSequence: lastSequence === 0 ? null : firstSequence,
-      checkedToSequence: lastSequence === 0 ? null : lastSequence,
-    },
-  };
+    return {
+      version: 1,
+      nextSequence: head.nextSequence,
+      retainedFromSequence: head.retainedFromSequence,
+      headHash: head.headHash,
+      events: safeEvents,
+      integrity: {
+        valid,
+        scope: "latest_window",
+        checkedFromSequence: lastSequence === 0 ? null : firstSequence,
+        checkedToSequence: lastSequence === 0 ? null : lastSequence,
+      },
+    };
+  });
 }
 
 
