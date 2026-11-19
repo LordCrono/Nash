@@ -3472,3 +3472,26 @@ test("durable task runner rejects a response-only checkpoint with an altered has
   assert.notEqual(data.jobs[0].result, result);
   assert.equal(aiCalls, 0);
 });
+
+test("durable mission audit API requires a session and is read-only", async () => {
+  const taskEnv = { ...env, NASH_MEMORY: memoryBinding() };
+  const anonymous = await worker.fetch(req("/api/jobs/audit"), taskEnv);
+  assert.equal(anonymous.status, 401);
+
+  const cookie = await login(taskEnv);
+  const writeAttempt = await worker.fetch(req("/api/jobs/audit", {
+    method: "POST",
+    headers: { origin: "https://nash.example", cookie, "content-type": "application/json" },
+    body: "{}",
+  }), taskEnv);
+  assert.equal(writeAttempt.status, 405);
+
+  const response = await worker.fetch(req("/api/jobs/audit?limit=50", { headers: { cookie } }), taskEnv);
+  assert.equal(response.status, 200);
+  const audit = await response.json();
+  assert.equal(audit.integrity.valid, true);
+  assert.deepEqual(audit.events, []);
+
+  const invalidLimit = await worker.fetch(req("/api/jobs/audit?limit=201", { headers: { cookie } }), taskEnv);
+  assert.equal(invalidLimit.status, 400);
+});
