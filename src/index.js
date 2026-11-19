@@ -1220,6 +1220,30 @@ export default {
       }
     }
 
+    if (url.pathname === "/api/jobs/audit") {
+      if (request.method !== "GET") return json({ error: "Método não permitido." }, 405);
+      if (!configured(env)) return json({ error: "Autenticação ainda não está configurada neste ambiente." }, 503);
+      if (!(await validSession(request, env.NASH_SESSION_SECRET))) return json({ error: "Sessão expirada. Entre novamente." }, 401);
+      if (!env.NASH_MEMORY) return json({ error: "O histórico persistente de missões não está configurado." }, 503);
+      const rawLimit = url.searchParams.get("limit");
+      const limit = rawLimit === null ? 100 : Number(rawLimit);
+      if (!Number.isSafeInteger(limit) || limit < 1 || limit > 200 ||
+          [...url.searchParams.keys()].some(key => key !== "limit")) {
+        return json({ error: "Parâmetros de auditoria inválidos. Use limit entre 1 e 200." }, 400);
+      }
+      try {
+        const stub = await getMemoryStub(env);
+        const target = new URL("https://nash-memory.internal/jobs/audit");
+        target.searchParams.set("limit", String(limit));
+        const response = await stub.fetch(target);
+        const result = await response.json();
+        return json(result, response.status);
+      } catch (error) {
+        console.error("NASH durable mission audit read failed:", redactSecrets(String(error?.message || error)).slice(0, 240));
+        return json({ error: "Não foi possível verificar o histórico persistente de missões." }, 502);
+      }
+    }
+
     if (url.pathname === "/api/jobs") {
       if (!["GET", "POST", "PATCH"].includes(request.method)) return json({ error: "Método não permitido." }, 405);
       if (!configured(env)) return json({ error: "Autenticação ainda não está configurada neste ambiente." }, 503);
