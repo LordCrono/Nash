@@ -1424,12 +1424,12 @@ test("alarm redacts provider credentials before logging durable executor failure
     console.error = originalConsoleError;
   }
 
-  const logged = diagnostics.join("\\n");
-  assert.match(logged, /\\[REDACTED API KEY\\]/);
+  const logged = diagnostics.join("\n");
+  assert.match(logged, /\[REDACTED API KEY\]/);
   assert.equal(logged.includes(syntheticCredential), false);
 
   const job = (await storage.get("nash:durable-jobs:v1")).jobs[0];
   assert.equal(job.status, "failed");
   assert.equal(job.error.includes(syntheticCredential), false);
-  assert.match(job.error, /\\[REDACTED API KEY\\]/);
+  assert.match(job.error, /\[REDACTED API KEY\]/);
 });
