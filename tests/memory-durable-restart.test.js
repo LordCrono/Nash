@@ -1562,3 +1562,38 @@ test("durable mission audit detects tampering and blocks subsequent task-state w
   const queue = await storage.get("nash:durable-jobs:v1");
   assert.equal(queue.jobs[0].status, "queued");
 });
+
+test("durable mission audit refuses to reset its sequence when the head record is missing", async () => {
+  const storage = durableStorageHarness();
+  storage.setAlarm = async () => {};
+  const instance = new NashMemory({ storage }, {});
+  const created = await instance.fetch(new Request("https://nash.internal/jobs", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      expectedVersion: 0,
+      task: { title: "Audit head loss", input: "Preserve the existing audit sequence." },
+    }),
+  }));
+  assert.equal(created.status, 200);
+  const before = await created.json();
+  assert.equal(before.version, 1);
+
+  await storage.delete("nash:durable-job-audit:v1:head");
+  const read = await instance.fetch(new Request("https://nash.internal/jobs/audit"));
+  assert.equal(read.status, 409);
+  assert.equal((await read.json()).integrity.reason, "missing_head");
+
+  const nextWrite = await instance.fetch(new Request("https://nash.internal/jobs", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      expectedVersion: 1,
+      task: { title: "Second audit task", input: "This write must roll back." },
+    }),
+  }));
+  assert.equal(nextWrite.status, 500);
+  const after = await storage.get("nash:durable-jobs:v1");
+  assert.equal(after.version, 1);
+  assert.equal(after.jobs.length, 1);
+});
