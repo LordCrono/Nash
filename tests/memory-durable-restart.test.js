@@ -10,8 +10,8 @@ import { runBackgroundAgentJob } from "../src/background-agent.js";
 // This is not a substitute for a deployed Cloudflare SQLite integration test.
 function durableStorageHarness() {
   const records = new Map();
-  // Cloudflare Durable Object storage transactions are serialized. Keep the
-  // test double faithful when two alarm() calls overlap.
+  // Cloudflare Durable Object storage transactions are serialized and roll
+  // back every write when the callback throws.
   let transactionTail = Promise.resolve();
   const storage = {
     async get(key) { return structuredClone(records.get(key)); },
@@ -21,12 +21,17 @@ function durableStorageHarness() {
     async deleteAlarm() {},
     async transaction(callback) {
       const run = transactionTail.then(async () => {
+        const working = new Map([...records].map(([key, value]) => [key, structuredClone(value)]));
         const transaction = {
-          get: async key => structuredClone(records.get(key)),
-          put: async (key, value) => records.set(key, structuredClone(value)),
-          delete: async key => records.delete(key),
+          get: async key => structuredClone(working.get(key)),
+          put: async (key, value) => working.set(key, structuredClone(value)),
+          delete: async key => working.delete(key),
+          list: async () => new Map([...working].map(([key, value]) => [key, structuredClone(value)])),
         };
-        return callback(transaction);
+        const result = await callback(transaction);
+        records.clear();
+        for (const [key, value] of working) records.set(key, value);
+        return result;
       });
       transactionTail = run.catch(() => {});
       return run;
