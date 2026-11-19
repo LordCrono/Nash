@@ -207,21 +207,23 @@ async function appendDurableJobAuditEvent(transaction, input) {
   return entry;
 }
 
-async function readDurableJobAudit(storage, limit = 100) {
+async function readDurableJobAudit(storage, limit = 100, before = null) {
   return storage.transaction(async transaction => {
     const storedHead = await transaction.get(JOB_AUDIT_HEAD_KEY);
     if (!storedHead) {
       const existingEvents = await transaction.list({ prefix: JOB_AUDIT_EVENT_PREFIX, limit: 1 });
       const hasOrphanedEvents = Boolean(existingEvents?.size);
+      if (!hasOrphanedEvents && before !== null && before > 1) return { invalidCursor: true };
       return {
         version: 1,
         nextSequence: 1,
         retainedFromSequence: 1,
         headHash: null,
+        nextBeforeSequence: null,
         events: [],
         integrity: {
           valid: !hasOrphanedEvents,
-          scope: "latest_window",
+          scope: "page",
           reason: hasOrphanedEvents ? "missing_head" : null,
         },
       };
@@ -230,18 +232,36 @@ async function readDurableJobAudit(storage, limit = 100) {
     if (!isDurableJobAuditHead(head)) {
       return {
         version: 1, events: [],
-        integrity: { valid: false, scope: "latest_window", reason: "invalid_head" },
+        integrity: { valid: false, scope: "page", reason: "invalid_head" },
+      };
+    }
+    if (before !== null && before > head.nextSequence) return { invalidCursor: true };
+
+    const lastSequence = head.nextSequence - 1;
+    const endSequence = before === null ? lastSequence : Math.min(lastSequence, before - 1);
+    if (endSequence < head.retainedFromSequence) {
+      return {
+        version: 1,
+        nextSequence: head.nextSequence,
+        retainedFromSequence: head.retainedFromSequence,
+        headHash: head.headHash,
+        nextBeforeSequence: null,
+        events: [],
+        integrity: {
+          valid: true,
+          scope: "page",
+          reason: endSequence < 0 ? null : "cursor_before_retention",
+          checkedFromSequence: null,
+          checkedToSequence: null,
+        },
       };
     }
 
-    const lastSequence = head.nextSequence - 1;
-    const firstSequence = lastSequence === 0
-      ? 1
-      : Math.max(head.retainedFromSequence, lastSequence - limit + 1);
+    const firstSequence = Math.max(head.retainedFromSequence, endSequence - limit + 1);
     const events = [];
     let previousHash = null;
     let valid = true;
-    for (let sequence = firstSequence; sequence <= lastSequence; sequence += 1) {
+    for (let sequence = firstSequence; sequence <= endSequence; sequence += 1) {
       const entry = await transaction.get(durableJobAuditEventKey(sequence));
       if (!isDurableJobAuditEvent(entry, sequence)) { valid = false; break; }
       if (sequence === firstSequence) {
@@ -258,8 +278,8 @@ async function readDurableJobAudit(storage, limit = 100) {
       events.push(entry);
       previousHash = entry.hash;
     }
-    if (lastSequence === 0) valid = head.headHash === null;
-    else if (events.length !== lastSequence - firstSequence + 1 || previousHash !== head.headHash) valid = false;
+    if (events.length !== endSequence - firstSequence + 1) valid = false;
+    if (valid && endSequence === lastSequence && previousHash !== head.headHash) valid = false;
 
     const safeEvents = valid ? events.map(entry => ({
       sequence: entry.sequence,
@@ -288,12 +308,13 @@ async function readDurableJobAudit(storage, limit = 100) {
       nextSequence: head.nextSequence,
       retainedFromSequence: head.retainedFromSequence,
       headHash: head.headHash,
+      nextBeforeSequence: firstSequence > head.retainedFromSequence ? firstSequence : null,
       events: safeEvents,
       integrity: {
         valid,
-        scope: "latest_window",
-        checkedFromSequence: lastSequence === 0 ? null : firstSequence,
-        checkedToSequence: lastSequence === 0 ? null : lastSequence,
+        scope: "page",
+        checkedFromSequence: firstSequence,
+        checkedToSequence: endSequence,
       },
     };
   });
@@ -1203,11 +1224,15 @@ export class NashMemory {
       if (isJobsAudit) {
         const rawLimit = url.searchParams.get("limit");
         const limit = rawLimit === null ? 100 : Number(rawLimit);
+        const rawBefore = url.searchParams.get("before");
+        const before = rawBefore === null ? null : Number(rawBefore);
         if (!Number.isSafeInteger(limit) || limit < 1 || limit > 200 ||
-            [...url.searchParams.keys()].some(key => key !== "limit")) {
-          return json({ error: "Parâmetros de auditoria inválidos. Use limit entre 1 e 200." }, 400);
+            (before !== null && (!Number.isSafeInteger(before) || before < 1)) ||
+            [...url.searchParams.keys()].some(key => !["limit", "before"].includes(key))) {
+          return json({ error: "Parâmetros de auditoria inválidos. Use limit entre 1 e 200 e before como cursor positivo." }, 400);
         }
-        const audit = await readDurableJobAudit(this.ctx.storage, limit);
+        const audit = await readDurableJobAudit(this.ctx.storage, limit, before);
+        if (audit.invalidCursor) return json({ error: "Cursor de auditoria fora da sequência disponível." }, 400);
         return json(audit, audit.integrity.valid ? 200 : 409);
       }
       if (isRecoveryCode) {
