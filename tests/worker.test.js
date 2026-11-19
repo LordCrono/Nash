@@ -3494,4 +3494,7 @@ test("durable mission audit API requires a session and is read-only", async () =
 
   const invalidLimit = await worker.fetch(req("/api/jobs/audit?limit=201", { headers: { cookie } }), taskEnv);
   assert.equal(invalidLimit.status, 400);
+
+  const invalidCursor = await worker.fetch(req("/api/jobs/audit?before=999", { headers: { cookie } }), taskEnv);
+  assert.equal(invalidCursor.status, 400);
 });
