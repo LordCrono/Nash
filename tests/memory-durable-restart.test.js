@@ -1378,3 +1378,58 @@ test("alarm completes a fresh response-only mission with a verified textual resu
   const notifications = await storage.get("nash:notifications:v1");
   assert.equal(notifications.items[0].type, "task_completed");
 });
+
+test("alarm redacts provider credentials before logging durable executor failures", async () => {
+  const storage = durableStorageHarness();
+  storage.setAlarm = async () => {};
+  const now = Date.now();
+  const id = "abababab-abab-4bab-8bab-abababababab";
+  await storage.put("nash:durable-jobs:v1", {
+    version: 1,
+    updatedAt: new Date(now).toISOString(),
+    jobs: [{
+      id,
+      missionId: id,
+      title: "Redact executor diagnostics",
+      input: "Fail with a synthetic provider credential",
+      status: "queued",
+      attempts: 0,
+      retryCount: 0,
+      steps: [],
+      cursor: 0,
+      completedResults: [],
+      checkpoint: null,
+      createdAt: new Date(now).toISOString(),
+      updatedAt: new Date(now).toISOString(),
+    }],
+  });
+
+  const syntheticCredential = "sk-" + "A".repeat(32);
+  const diagnostics = [];
+  const originalConsoleError = console.error;
+  console.error = (...values) => {
+    diagnostics.push(values.map(value =>
+      typeof value === "string" ? value : String(value?.message || value)
+    ).join(" "));
+  };
+
+  try {
+    const instance = new NashMemory({ storage }, {}, {
+      runBackgroundAgentJob: async () => {
+        throw new Error("Provider failure included " + syntheticCredential);
+      },
+    });
+    await instance.alarm();
+  } finally {
+    console.error = originalConsoleError;
+  }
+
+  const logged = diagnostics.join("\\n");
+  assert.match(logged, /\\[REDACTED API KEY\\]/);
+  assert.equal(logged.includes(syntheticCredential), false);
+
+  const job = (await storage.get("nash:durable-jobs:v1")).jobs[0];
+  assert.equal(job.status, "failed");
+  assert.equal(job.error.includes(syntheticCredential), false);
+  assert.match(job.error, /\\[REDACTED API KEY\\]/);
+});
