@@ -2,6 +2,61 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { validateComfyReferenceMultipart } from "../src/comfyui.js";
+import { getKaggleKernelStatus } from "../src/kaggle-runner.js";
+
+test("Kaggle kernel status probe uses the official read-only RPC and normalizes running state", async () => {
+  const originalFetch = globalThis.fetch;
+  let requestSeen = null;
+  globalThis.fetch = async (url, options) => {
+    requestSeen = { url: String(url), options };
+    return new Response(JSON.stringify({ status: "RUNNING" }), {
+      status: 200, headers: { "content-type": "application/json" },
+    });
+  };
+  try {
+    const result = await getKaggleKernelStatus(
+      { KAGGLE_API_TOKEN: "k".repeat(32) },
+      "ExampleUser/nash-comfyui-runner",
+    );
+    assert.deepEqual(result, { checked: true, state: "running", failureMessage: null });
+    assert.equal(requestSeen.url, "https://api.kaggle.com/v1/kernels.KernelsApiService/GetKernelSessionStatus");
+    assert.equal(requestSeen.options.method, "POST");
+    assert.equal(requestSeen.options.redirect, "manual");
+    assert.equal(requestSeen.options.headers.authorization, "Bearer " + "k".repeat(32));
+    assert.deepEqual(JSON.parse(requestSeen.options.body), {
+      userName: "exampleuser", kernelSlug: "nash-comfyui-runner",
+    });
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("Kaggle kernel status probe rejects invalid slugs before network access", async () => {
+  const originalFetch = globalThis.fetch;
+  let called = false;
+  globalThis.fetch = async () => { called = true; throw new Error("network must not be called"); };
+  try {
+    const result = await getKaggleKernelStatus(
+      { KAGGLE_API_TOKEN: "k".repeat(32) },
+      "../unsafe",
+    );
+    assert.equal(result.status, 400);
+    assert.equal(called, false);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("Kaggle runner status route exposes external kernel state without changing session state", async () => {
+  const worker = await readFile(new URL("../src/index.js", import.meta.url), "utf8");
+  const start = worker.indexOf('if (url.pathname === "/api/kaggle/runner/status")');
+  const end = worker.indexOf('if (url.pathname === "/api/comfyui/generate")', start);
+  const route = worker.slice(start, end);
+  assert.match(route, /getKaggleKernelStatus\(/);
+  assert.match(route, /kernelStatus/);
+  assert.match(route, /checked: true/);
+  assert.doesNotMatch(route, /action:\s*["'](?:cancel|retire|clear)["']/);
+});
 
 async function workflow(path) {
   return JSON.parse(await readFile(new URL(path, import.meta.url), "utf8"));
