@@ -1271,6 +1271,54 @@ export default {
       return result.error ? json({ error: result.error }, result.status || 401) : json({ heartbeat: true });
     }
 
+    if (url.pathname === "/api/kaggle/runner/reconcile") {
+      if (request.method !== "POST") return json({ error: "Método não permitido." }, 405);
+      if (!configured(env)) return json({ error: "Autenticação ainda não está configurada neste ambiente." }, 503);
+      if (!(await validSession(request, env.NASH_SESSION_SECRET))) return json({ error: "Sessão expirada. Entre novamente." }, 401);
+      if (!sameOrigin(request, url)) return json({ error: "Origem não autorizada." }, 403);
+      if (typeof env.LOGIN_RATE_LIMITER?.limit !== "function") return json({ error: "O controle de frequência não está configurado." }, 503);
+      const clientIp = request.headers.get("CF-Connecting-IP") || "unknown";
+      const limit = await env.LOGIN_RATE_LIMITER.limit({ key: "nash-kaggle-reconcile:" + clientIp });
+      if (!limit.success) return json({ error: "Muitas reconciliações Kaggle. Aguarde um minuto." }, 429);
+      const parsed = await readJson(request, 2000);
+      if (parsed.response) return parsed.response;
+      if (parsed.value?.confirmTerminalRetirement !== true) {
+        return json({ error: "Confirme explicitamente a reconciliação de uma sessão Kaggle terminal." }, 403);
+      }
+      const snapshot = await comfyRunnerRegistry(env);
+      if (snapshot.error) return json({ error: snapshot.error }, snapshot.status || 502);
+      const session = snapshot.session;
+      if (!session || session.expiresAt <= Date.now()) {
+        return json({ retired: false, reason: "no_active_session" });
+      }
+      let credential;
+      try {
+        const storedCredential = await loadKaggleCredential(env);
+        const token = storedCredential?.token || (isKaggleRunnerConfigured(env) ? env.KAGGLE_API_TOKEN : null);
+        if (!token) return json({ error: "Credencial Kaggle indisponível; sessão preservada." }, 503);
+        credential = await getKaggleKernelStatus({ ...env, KAGGLE_API_TOKEN: token }, session.kernelSlug);
+      } catch {
+        return json({ error: "Consulta Kaggle falhou; sessão preservada." }, 502);
+      }
+      if (credential?.checked !== true) {
+        return json({ error: "Estado Kaggle não confirmado; sessão preservada." }, 502);
+      }
+      const terminalStates = new Set(["complete", "error", "cancel_acknowledged"]);
+      if (!terminalStates.has(credential.state)) {
+        return json({ retired: false, reason: "kernel_not_terminal", kernelState: credential.state });
+      }
+      const retired = await comfyRunnerRegistry(env, {
+        action: "retire-terminal",
+        sessionId: session.sessionId,
+        kernelSlug: session.kernelSlug,
+        expectedHeartbeatAt: Number.isFinite(session.heartbeatAt) ? session.heartbeatAt : null,
+        expectedExpiresAt: session.expiresAt,
+        kernelState: credential.state,
+      });
+      if (retired.error) return json({ error: retired.error }, retired.status || 409);
+      return json({ retired: retired.retired === true, kernelState: credential.state });
+    }
+
     if (url.pathname === "/api/kaggle/runner/status") {
       if (request.method !== "GET") return json({ error: "Método não permitido." }, 405);
       if (!configured(env)) return json({ error: "Autenticação ainda não está configurada neste ambiente." }, 503);
@@ -1282,7 +1330,9 @@ export default {
         runner.state = "stale";
       }
       let kernelStatus = { checked: false, state: "unknown" };
-      if (result.session && result.session.expiresAt > Date.now()) {
+      // Query Kaggle only when the local heartbeat is stale; healthy Studio polling must not
+      // consume Kaggle RPC quota or add an external dependency to every status refresh.
+      if (runner.state === "stale" && result.session && result.session.expiresAt > Date.now()) {
         try {
           const storedCredential = await loadKaggleCredential(env);
           const token = storedCredential?.token || (isKaggleRunnerConfigured(env) ? env.KAGGLE_API_TOKEN : null);

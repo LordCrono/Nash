@@ -64,12 +64,56 @@ test("Kaggle kernel status probe rejects invalid slugs before network access", a
   }
 });
 
+test("Studio only offers Kaggle reconciliation for a confirmed terminal kernel state", async () => {
+  const app = await readFile(new URL("../public/App.js", import.meta.url), "utf8");
+  const start = app.indexOf("async function reconcileTerminalKaggleSession(statusNode)");
+  const end = app.indexOf('const imageForm = byId("image-form")', start);
+  const helper = app.slice(start, end);
+  assert.match(helper, /snapshot\.runner\?\.state !== "stale"/);
+  assert.match(helper, /snapshot\.kernelStatus\?\.checked === true/);
+  assert.match(helper, /\["complete", "error", "cancel_acknowledged"\]/);
+  assert.match(helper, /confirmTerminalRetirement: true/);
+  assert.match(helper, /kernelState === "running" \|\| kernelState === "queued"/);
+  assert.match(helper, /sessão foi preservada/);
+  assert.ok(helper.indexOf("window.confirm(") < helper.indexOf('fetch("/api/kaggle/runner/reconcile"'));
+});
+
+test("Durable runner registry only retires a terminal Kaggle session using an exact snapshot", async () => {
+  const memory = await readFile(new URL("../src/memory.js", import.meta.url), "utf8");
+  const start = memory.indexOf('if (body?.action === "retire-terminal")');
+  const end = memory.indexOf('return json({ error: "Ação de sessão inválida." }, 400);', start);
+  const action = memory.slice(start, end);
+  assert.match(action, /terminalStates = new Set\(\["complete", "error", "cancel_acknowledged"\]\)/);
+  assert.match(action, /current\.sessionId !== body\.sessionId/);
+  assert.match(action, /current\.kernelSlug !== body\.kernelSlug\.toLowerCase\(\)/);
+  assert.match(action, /current\.heartbeatAt\) : null\) !== body\.expectedHeartbeatAt/);
+  assert.match(action, /current\.expiresAt !== body\.expectedExpiresAt/);
+  assert.match(action, /this\.ctx\.storage\.transaction/);
+  assert.match(action, /transaction\.delete\(COMFY_RUNNER_SESSION_KEY\)/);
+});
+
+test("Kaggle reconciliation requires user confirmation and preserves sessions on unknown or active states", async () => {
+  const worker = await readFile(new URL("../src/index.js", import.meta.url), "utf8");
+  const start = worker.indexOf('if (url.pathname === "/api/kaggle/runner/reconcile")');
+  const end = worker.indexOf('if (url.pathname === "/api/kaggle/runner/status")', start);
+  const route = worker.slice(start, end);
+  assert.match(route, /confirmTerminalRetirement !== true/);
+  assert.match(route, /credential\?\.checked !== true/);
+  assert.match(route, /terminalStates = new Set\(\["complete", "error", "cancel_acknowledged"\]\)/);
+  assert.match(route, /action: "retire-terminal"/);
+  assert.match(route, /expectedHeartbeatAt/);
+  assert.match(route, /expectedExpiresAt/);
+  assert.match(route, /Sessão preservada/);
+  assert.ok(route.indexOf("getKaggleKernelStatus(") < route.indexOf('action: "retire-terminal"'));
+});
+
 test("Kaggle runner status route exposes external kernel state without changing session state", async () => {
   const worker = await readFile(new URL("../src/index.js", import.meta.url), "utf8");
   const start = worker.indexOf('if (url.pathname === "/api/kaggle/runner/status")');
   const end = worker.indexOf('if (url.pathname === "/api/comfyui/generate")', start);
   const route = worker.slice(start, end);
   assert.match(route, /getKaggleKernelStatus\(/);
+  assert.match(route, /runner\.state === "stale" && result\.session/);
   assert.match(route, /kernelStatus/);
   assert.match(route, /checked: true/);
   assert.doesNotMatch(route, /action:\s*["'](?:cancel|retire|clear)["']/);
