@@ -15,6 +15,55 @@ function unsafeHost(hostname) {
 }
 const MAX_WORKFLOW_BYTES = 48000;
 
+const MAX_REFERENCE_FILE_BYTES = 12_000_000;
+const MAX_REFERENCE_MULTIPART_BYTES = 12_100_000;
+
+export async function validateComfyReferenceMultipart(body, contentType) {
+  const boundaryPattern = /^multipart\/form-data;\s*boundary=[A-Za-z0-9'()+_,.\/:=?-]{1,200}$/i;
+  if (!(body instanceof Uint8Array) || body.byteLength < 1 || body.byteLength > MAX_REFERENCE_MULTIPART_BYTES ||
+      typeof contentType !== "string" || !boundaryPattern.test(contentType)) {
+    return { valid: false, error: "Upload multipart inválido ou acima do limite do envelope.", status: 400 };
+  }
+  let form;
+  try {
+    const request = new Request("https://nash.internal/reference-upload", {
+      method: "POST",
+      headers: { "content-type": contentType },
+      body,
+    });
+    form = await request.formData();
+  } catch {
+    return { valid: false, error: "Não foi possível interpretar o multipart da imagem.", status: 400 };
+  }
+  const entries = [...form.entries()];
+  if (entries.length !== 1 || entries[0][0] !== "image") {
+    return { valid: false, error: "Envie exatamente um arquivo no campo image.", status: 400 };
+  }
+  const file = entries[0][1];
+  const mime = typeof file?.type === "string" ? file.type.toLowerCase() : "";
+  if (!file || typeof file.arrayBuffer !== "function" || typeof file.slice !== "function" ||
+      typeof file.size !== "number" || file.size < 1 || file.size > MAX_REFERENCE_FILE_BYTES ||
+      typeof file.name !== "string" || !file.name.trim() || file.name.length > 240 ||
+      /[\\/\u0000-\u001f\u007f]/.test(file.name) ||
+      !["image/png", "image/jpeg", "image/webp"].includes(mime)) {
+    return { valid: false, error: "Arquivo inválido. Use PNG, JPG ou WEBP de até 12 MB.", status: 400 };
+  }
+  let signature;
+  try { signature = new Uint8Array(await file.slice(0, 12).arrayBuffer()); }
+  catch { return { valid: false, error: "Não foi possível validar o conteúdo da imagem.", status: 400 }; }
+  const png = signature.length >= 8 &&
+    signature[0] === 0x89 && signature[1] === 0x50 && signature[2] === 0x4e && signature[3] === 0x47 &&
+    signature[4] === 0x0d && signature[5] === 0x0a && signature[6] === 0x1a && signature[7] === 0x0a;
+  const jpeg = signature.length >= 3 && signature[0] === 0xff && signature[1] === 0xd8 && signature[2] === 0xff;
+  const webp = signature.length >= 12 &&
+    String.fromCharCode(...signature.slice(0, 4)) === "RIFF" &&
+    String.fromCharCode(...signature.slice(8, 12)) === "WEBP";
+  if (!((mime === "image/png" && png) || (mime === "image/jpeg" && jpeg) || (mime === "image/webp" && webp))) {
+    return { valid: false, error: "O conteúdo do arquivo não corresponde ao MIME da imagem.", status: 415 };
+  }
+  return { valid: true, fileBytes: file.size, mime };
+}
+
 export function normalizeComfyBase(value) {
   if (typeof value !== "string" || !value.trim()) return null;
   try {
@@ -220,10 +269,8 @@ export function buildComfyTxt2ImgWorkflow(prompt, checkpoint, profile = "standar
 
 export async function uploadComfyImage(env, body, contentType) {
   if (!configured(env)) return { error: "ComfyUI não está configurado com endpoint HTTPS e token válidos.", status: 503 };
-  if (!(body instanceof Uint8Array) || body.byteLength < 1 || body.byteLength > 12_000_000 ||
-      typeof contentType !== "string" || !/^multipart\/form-data;\s*boundary=[A-Za-z0-9'()+_,.\/:=?-]{1,200}$/i.test(contentType)) {
-    return { error: "Upload multipart inválido ou acima do limite de 12 MB.", status: 400 };
-  }
+  const validation = await validateComfyReferenceMultipart(body, contentType);
+  if (!validation.valid) return { error: validation.error, status: validation.status || 400 };
   const base = normalizeComfyBase(env.COMFYUI_BASE_URL);
   try {
     const response = await fetch(apiUrl(base, "upload/image"), {
