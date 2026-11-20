@@ -1621,3 +1621,110 @@ test("durable mission audit refuses to reset its sequence when the head record i
   assert.equal(after.version, 1);
   assert.equal(after.jobs.length, 1);
 });
+
+
+test("durable mission audit records manual lifecycle and blocked/transient executor outcomes", async () => {
+  const storage = durableStorageHarness();
+  storage.setAlarm = async () => {};
+  const instance = new NashMemory({ storage }, {}, {
+    runBackgroundAgentJob: async ({ input }) => {
+      const blocked = input.includes("BLOCKED_AUDIT_FAILURE");
+      const error = new Error(blocked ? "Forbidden by test fixture" : "Temporary upstream failure");
+      error.status = blocked ? 403 : 503;
+      throw error;
+    },
+  });
+
+  const send = async (method, body) => {
+    const response = await instance.fetch(new Request("https://nash.internal/jobs", {
+      method,
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(body),
+    }));
+    assert.equal(response.status, 200);
+    return response.json();
+  };
+
+  let queue = await send("POST", {
+    expectedVersion: 0,
+    task: { title: "Manual audit lifecycle", input: "Pause, resume and cancel this task." },
+  });
+  const manualJob = queue.jobs[0];
+  let version = queue.version;
+
+  for (const action of ["pause", "resume", "cancel"]) {
+    queue = await send("PATCH", { expectedVersion: version, id: manualJob.id, action });
+    version = queue.version;
+  }
+
+  queue = await send("POST", {
+    expectedVersion: version,
+    task: { title: "Blocked audit failure", input: "BLOCKED_AUDIT_FAILURE" },
+  });
+  const blockedJob = queue.jobs.find(item => item.title === "Blocked audit failure");
+  version = queue.version;
+
+  queue = await send("POST", {
+    expectedVersion: version,
+    task: { title: "Transient audit failure", input: "TRANSIENT_AUDIT_FAILURE" },
+  });
+  const transientJob = queue.jobs.find(item => item.title === "Transient audit failure");
+
+  await instance.alarm();
+  await instance.alarm();
+
+  let persisted = await storage.get("nash:durable-jobs:v1");
+  assert.equal(persisted.jobs.find(item => item.id === blockedJob.id)?.status, "blocked");
+  assert.equal(persisted.jobs.find(item => item.id === transientJob.id)?.status, "retrying");
+
+  queue = await send("PATCH", {
+    expectedVersion: persisted.version,
+    id: blockedJob.id,
+    action: "retry",
+  });
+  queue = await send("PATCH", {
+    expectedVersion: queue.version,
+    id: blockedJob.id,
+    action: "cancel",
+  });
+
+  const response = await instance.fetch(new Request("https://nash.internal/jobs/audit?limit=100"));
+  assert.equal(response.status, 200);
+  const audit = await response.json();
+  assert.equal(audit.integrity.valid, true);
+  assert.deepEqual(audit.events.map(event => event.event), [
+    "task_queued",
+    "task_paused",
+    "task_resumed",
+    "task_cancelled",
+    "task_queued",
+    "task_queued",
+    "task_started",
+    "task_blocked",
+    "task_started",
+    "task_retry_scheduled",
+    "task_retry_requested",
+    "task_cancelled",
+  ]);
+
+  const blockedEvent = audit.events.find(event => event.event === "task_blocked");
+  assert.equal(blockedEvent.jobId, blockedJob.id);
+  assert.equal(blockedEvent.fromStatus, "running");
+  assert.equal(blockedEvent.toStatus, "blocked");
+  assert.equal(blockedEvent.failureKind, "blocked");
+  assert.equal(blockedEvent.failureReason, "authorization");
+
+  const retryEvent = audit.events.find(event => event.event === "task_retry_scheduled");
+  assert.equal(retryEvent.jobId, transientJob.id);
+  assert.equal(retryEvent.fromStatus, "running");
+  assert.equal(retryEvent.toStatus, "retrying");
+  assert.equal(retryEvent.failureKind, "transient");
+  assert.equal(retryEvent.failureReason, "temporary_provider_or_network_failure");
+
+  const manualRetryEvent = audit.events.find(event => event.event === "task_retry_requested");
+  assert.equal(manualRetryEvent.jobId, blockedJob.id);
+  assert.equal(manualRetryEvent.actor, "user");
+  assert.equal(manualRetryEvent.fromStatus, "blocked");
+  assert.equal(manualRetryEvent.toStatus, "queued");
+  assert.equal(queue.jobs.find(item => item.id === blockedJob.id)?.status, "cancelled");
+});
