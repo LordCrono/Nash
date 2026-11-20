@@ -184,11 +184,11 @@ test("Kaggle gateways expose only bounded multipart image uploads", async () => 
   const cell = notebook.cells[4];
   const source = Array.isArray(cell.source) ? cell.source.join("") : cell.source;
   assert.match(runner, /path == "\/upload\/image"/);
-  assert.match(runner, /12_000_000/);
+  assert.match(runner, /12_100_000/);
   assert.match(runner, /multipart\/form-data; boundary=/);
   assert.match(runner, /Content-Type.*request\.headers\.get\("Content-Type"/);
   assert.match(source, /path==["']\/upload\/image["']/);
-  assert.match(source, /12000000/);
+  assert.match(source, /12100000/);
   assert.match(source, /multipart\/form-data; boundary=/);
   assert.match(source, /relay\("POST","\/upload\/image",b,content_type\)/);
 });
