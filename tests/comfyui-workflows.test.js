@@ -1,9 +1,19 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
+import { validateComfyReferenceMultipart } from "../src/comfyui.js";
 
 async function workflow(path) {
   return JSON.parse(await readFile(new URL(path, import.meta.url), "utf8"));
+}
+
+
+async function makeReferenceMultipart(bytes, { mime = "image/png", filename = "reference.png", extraField = false } = {}) {
+  const form = new FormData();
+  form.append("image", new Blob([bytes], { type: mime }), filename);
+  if (extraField) form.append("unexpected", "value");
+  const request = new Request("https://nash.internal/reference-upload", { method: "POST", body: form });
+  return { body: new Uint8Array(await request.arrayBuffer()), contentType: request.headers.get("content-type") };
 }
 
 test("SDXL quality workflow uses a 1024px high-quality sampling profile", async () => {
@@ -136,7 +146,7 @@ test("Kaggle ComfyUI gateway exposes only the routes required by NASH", async ()
   assert.match(gateway, /hmac\.compare_digest/);
   assert.match(gateway, /60_000_000/);
   assert.match(runner, /ClientTimeout\(total=180\)/);
-  assert.match(runner, /client_max_size=12_000_000/);
+  assert.match(runner, /client_max_size=12_100_000/);
   assert.doesNotMatch(gateway, /request\.rel_url\.path_qs/);
 });
 
@@ -236,4 +246,50 @@ test("Kaggle runner copies stay synchronized and build valid upstream headers", 
   assert.match(scriptRunner, /if path == "\/upload\/image"/);
   assert.match(scriptRunner, /else:\s+headers = \{\}/);
   assert.doesNotMatch(scriptRunner, /if method == "POST else/);
+});
+
+
+test("reference upload accepts a 12 MB image plus bounded multipart overhead", async () => {
+  const bytes = new Uint8Array(12_000_000);
+  bytes.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+  const upload = await makeReferenceMultipart(bytes);
+  assert.ok(upload.body.byteLength > 12_000_000, "multipart envelope must include its boundary and headers");
+  assert.ok(upload.body.byteLength <= 12_100_000, "multipart envelope must remain within the separate envelope budget");
+  const result = await validateComfyReferenceMultipart(upload.body, upload.contentType);
+  assert.equal(result.valid, true);
+  assert.equal(result.fileBytes, 12_000_000);
+  assert.equal(result.mime, "image/png");
+});
+
+test("reference upload rejects oversized files, extra fields, unsafe names and spoofed MIME", async () => {
+  const oversized = new Uint8Array(12_000_001);
+  oversized.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+  const tooLarge = await makeReferenceMultipart(oversized);
+  assert.equal((await validateComfyReferenceMultipart(tooLarge.body, tooLarge.contentType)).valid, false);
+
+  const validPng = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+  const extra = await makeReferenceMultipart(validPng, { extraField: true });
+  assert.equal((await validateComfyReferenceMultipart(extra.body, extra.contentType)).valid, false);
+
+  const unsafeName = await makeReferenceMultipart(validPng, { filename: "../reference.png" });
+  assert.equal((await validateComfyReferenceMultipart(unsafeName.body, unsafeName.contentType)).valid, false);
+
+  const spoofed = await makeReferenceMultipart(validPng, { mime: "image/jpeg", filename: "reference.jpg" });
+  assert.equal((await validateComfyReferenceMultipart(spoofed.body, spoofed.contentType)).valid, false);
+});
+
+test("Worker and Kaggle gateway use a separate 12.1 MB multipart envelope budget", async () => {
+  const worker = await readFile(new URL("../src/index.js", import.meta.url), "utf8");
+  const routeStart = worker.indexOf('if (url.pathname === "/api/comfyui/upload-image")');
+  const routeEnd = worker.indexOf('if (url.pathname === "/api/comfyui/output")', routeStart);
+  const route = worker.slice(routeStart, routeEnd);
+  assert.match(route, /> 12100000/);
+  const helper = await readFile(new URL("../src/comfyui.js", import.meta.url), "utf8");
+  assert.match(helper, /MAX_REFERENCE_FILE_BYTES = 12_000_000/);
+  assert.match(helper, /MAX_REFERENCE_MULTIPART_BYTES = 12_100_000/);
+  const publicRunner = await readFile(new URL("../public/nash_kaggle_comfyui_runner.py", import.meta.url), "utf8");
+  const scriptRunner = await readFile(new URL("../scripts/nash_kaggle_comfyui_runner.py", import.meta.url), "utf8");
+  assert.equal(publicRunner, scriptRunner);
+  assert.match(publicRunner, /client_max_size=12_100_000/);
+  assert.match(publicRunner, /len\\(body\\) > 12_100_000/);
 });
