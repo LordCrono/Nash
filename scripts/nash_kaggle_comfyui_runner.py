@@ -219,6 +219,10 @@ def main():
         ]
         safe_requirements.write_text("\n".join(install_lines) + "\n")
         run([sys.executable, "-m", "pip", "install", "-q", "-r", str(safe_requirements)])
+        # Validate CUDA in a fresh interpreter: the already-imported torch module
+        # can hide an on-disk package replacement performed by pip.
+        cuda_check = "import torch; assert torch.cuda.is_available(), 'CUDA unavailable after dependency install'; name=torch.cuda.get_device_name(0); assert 'T4' in name.upper(), 'unexpected GPU after dependency install'; print('NASH post-install CUDA check:', name, torch.__version__, torch.version.cuda)"
+        run([sys.executable, "-c", cuda_check])
 
         MODEL.parent.mkdir(parents=True, exist_ok=True)
         if not MODEL.exists() or MODEL.stat().st_size < 5_000_000_000:

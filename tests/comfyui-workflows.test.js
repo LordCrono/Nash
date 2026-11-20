@@ -61,6 +61,8 @@ test("Kaggle runner bootstrap is designed for unattended private runtime registr
   assert.match(script, /torch\|torchvision\|torchaudio\|xformers\|triton/);
   assert.match(script, /safe_requirements\.write_text\("\\n"\.join\(install_lines\) \+ "\\n"\)/);
   assert.match(script, /nash-comfyui-requirements\\.txt/);
+  assert.match(script, /cuda_check = "import torch; assert torch\.cuda\.is_available\(\)/);
+  assert.match(script, /run\(\[sys\.executable, "-c", cuda_check\]\)/);
   assert.match(script, /"T4" not in gpu_name\.upper\(\)/);
   assert.match(script, /only the free-tier NVIDIA Tesla T4 is allowed/);
   assert.match(script, /ComfyUI\/main\.py/);
