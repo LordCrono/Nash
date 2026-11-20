@@ -291,5 +291,5 @@ test("Worker and Kaggle gateway use a separate 12.1 MB multipart envelope budget
   const scriptRunner = await readFile(new URL("../scripts/nash_kaggle_comfyui_runner.py", import.meta.url), "utf8");
   assert.equal(publicRunner, scriptRunner);
   assert.match(publicRunner, /client_max_size=12_100_000/);
-  assert.match(publicRunner, /len\\(body\\) > 12_100_000/);
+  assert.match(publicRunner, /len\(body\) > 12_100_000/);
 });
