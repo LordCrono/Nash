@@ -1132,7 +1132,7 @@ export default {
       try {
         const generated = await env.AI.run("@cf/black-forest-labs/flux-1-schnell", { prompt, steps: 4 });
         if (typeof generated?.image !== "string" || !generated.image ||
-            generated.image.length > 12100000 || !/^[A-Za-z0-9+/]+={0,2}$/.test(generated.image)) {
+            generated.image.length > 12000000 || !/^[A-Za-z0-9+/]+={0,2}$/.test(generated.image)) {
           throw new Error("Image model returned an invalid image payload");
         }
         return json({
@@ -1476,7 +1476,7 @@ export default {
       try {
         const generated = await env.AI.run("@cf/black-forest-labs/flux-1-schnell", { prompt, steps: 4 });
         if (typeof generated?.image !== "string" || !generated.image ||
-            generated.image.length > 12100000 || !/^[A-Za-z0-9+/]+={0,2}$/.test(generated.image)) {
+            generated.image.length > 12000000 || !/^[A-Za-z0-9+/]+={0,2}$/.test(generated.image)) {
           throw new Error("Image model returned an invalid image payload");
         }
         return json({
@@ -2444,7 +2444,7 @@ export default {
         }
         try {
           const generated = await env.AI.run("@cf/black-forest-labs/flux-1-schnell", { prompt, steps: 4 });
-          if (typeof generated?.image !== "string" || !generated.image || generated.image.length > 12100000 ||
+          if (typeof generated?.image !== "string" || !generated.image || generated.image.length > 12000000 ||
               !/^[A-Za-z0-9+/]+={0,2}$/.test(generated.image)) return json({ error: "O gerador não retornou uma imagem válida." }, 502);
           return json({ intent: commandIntent, status: "completed", reply: "Imagem gerada com FLUX. Você pode abrir, salvar ou compartilhar o resultado.", model: "@cf/black-forest-labs/flux-1-schnell", mimeType: "image/jpeg", dataUri: "data:image/jpeg;base64," + generated.image });
         } catch (error) {
