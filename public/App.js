@@ -844,6 +844,35 @@ document.addEventListener("DOMContentLoaded", () => {
     });
   }
 
+  async function reconcileTerminalKaggleSession(statusNode) {
+    const response = await fetch("/api/kaggle/runner/status", { credentials: "same-origin", cache: "no-store" });
+    const snapshot = await response.json();
+    if (response.status === 401) { showLogin("Sua sessão expirou. Entre novamente."); return false; }
+    if (!response.ok) throw new Error(snapshot.error || "Não foi possível consultar o estado Kaggle.");
+    if (snapshot.runner?.state !== "stale") return false;
+    const kernelState = snapshot.kernelStatus?.checked === true ? snapshot.kernelStatus.state : "unknown";
+    const terminal = ["complete", "error", "cancel_acknowledged"].includes(kernelState);
+    if (!terminal) {
+      if (statusNode) statusNode.textContent = kernelState === "running" || kernelState === "queued"
+        ? "O Kaggle ainda informa kernel " + kernelState.toUpperCase() + ", mas o heartbeat NASH está atrasado. A sessão foi preservada para evitar duplicar a GPU."
+        : "Heartbeat atrasado e estado Kaggle não confirmado. A sessão foi preservada.";
+      return false;
+    }
+    if (!window.confirm("O Kaggle confirmou que a sessão está em estado terminal (" + kernelState.toUpperCase() + "). Autorizar a reconciliação segura do registro para permitir uma nova tentativa?")) return false;
+    const retired = await fetch("/api/kaggle/runner/reconcile", {
+      method: "POST", credentials: "same-origin",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ confirmTerminalRetirement: true }),
+    });
+    const result = await retired.json();
+    if (retired.status === 401) { showLogin("Sua sessão expirou. Entre novamente."); return false; }
+    if (!retired.ok) throw new Error(result.error || "Não foi possível reconciliar a sessão Kaggle.");
+    if (result.retired === true && statusNode) {
+      statusNode.textContent = "Sessão Kaggle terminal reconciliada com segurança. Envie a geração novamente para iniciar uma nova tentativa.";
+    }
+    return result.retired === true;
+  }
+
   const imageForm = byId("image-form");
   if (imageForm) imageForm.addEventListener("submit", async event => {
     event.preventDefault();
@@ -910,7 +939,11 @@ document.addEventListener("DOMContentLoaded", () => {
         let job = await submitted.json();
         if (submitted.status === 401) { showLogin("Sua sessão expirou. Entre novamente."); return; }
         if (!submitted.ok) throw new Error(job.error || "Não foi possível iniciar o executor de imagem.");
-        if (job.state === "stale") throw new Error("A sessão Kaggle perdeu o heartbeat. O executor precisa ser reiniciado.");
+        if (job.state === "stale") {
+          const reconciled = await reconcileTerminalKaggleSession(status);
+          if (reconciled) throw new Error("Sessão terminal reconciliada. Agora envie a geração novamente.");
+          throw new Error("O executor está com heartbeat atrasado. Consulte o estado Kaggle antes de tentar novamente.");
+        }
         if (job.state === "starting" || job.state === "ready") {
           status.textContent = "NASH está preparando a GPU gratuita e iniciando o ComfyUI…";
           let runnerReady = false;
@@ -920,7 +953,11 @@ document.addEventListener("DOMContentLoaded", () => {
             const runnerStatus = await runnerResponse.json();
             if (runnerResponse.status === 401) { showLogin("Sua sessão expirou. Entre novamente."); return; }
             if (!runnerResponse.ok) throw new Error(runnerStatus.error || "Não foi possível acompanhar o executor Kaggle.");
-            if (runnerStatus.runner?.state === "stale") throw new Error("O executor Kaggle perdeu o heartbeat. Reconecte o executor antes de continuar.");
+            if (runnerStatus.runner?.state === "stale") {
+              const reconciled = await reconcileTerminalKaggleSession(status);
+              if (reconciled) throw new Error("Sessão terminal reconciliada. Envie a geração novamente.");
+              throw new Error("O executor Kaggle está com heartbeat atrasado; a sessão foi preservada.");
+            }
             if (runnerStatus.runner?.state === "ready") { runnerReady = true; break; }
             if (!runnerStatus.starting && runnerStatus.runner?.state === "offline") {
               throw new Error("A sessão gratuita do Kaggle não iniciou. Verifique a autorização ou a disponibilidade da GPU.");
