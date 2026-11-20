@@ -64,6 +64,20 @@ test("Kaggle kernel status probe rejects invalid slugs before network access", a
   }
 });
 
+test("Studio only offers Kaggle reconciliation for a confirmed terminal kernel state", async () => {
+  const app = await readFile(new URL("../public/App.js", import.meta.url), "utf8");
+  const start = app.indexOf("async function reconcileTerminalKaggleSession(statusNode)");
+  const end = app.indexOf('const imageForm = byId("image-form")', start);
+  const helper = app.slice(start, end);
+  assert.match(helper, /snapshot\.runner\?\.state !== "stale"/);
+  assert.match(helper, /snapshot\.kernelStatus\?\.checked === true/);
+  assert.match(helper, /\["complete", "error", "cancel_acknowledged"\]/);
+  assert.match(helper, /confirmTerminalRetirement: true/);
+  assert.match(helper, /kernelState === "running" \|\| kernelState === "queued"/);
+  assert.match(helper, /sessão foi preservada/);
+  assert.ok(helper.indexOf("window.confirm(") < helper.indexOf('fetch("/api/kaggle/runner/reconcile"'));
+});
+
 test("Durable runner registry only retires a terminal Kaggle session using an exact snapshot", async () => {
   const memory = await readFile(new URL("../src/memory.js", import.meta.url), "utf8");
   const start = memory.indexOf('if (body?.action === "retire-terminal")');
