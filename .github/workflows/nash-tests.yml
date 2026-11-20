@@ -3,6 +3,7 @@ name: NASH Tests
 on:
   push:
     branches:
+      - fix/comfyui-reference-upload-file-envelope-v1
       - fix/comfyui-runner-upload-accept-busy-v1
       - feat/nash-autonomous-comfyui-runner-design-v1
       - feat/nash-comfyui-zerogpu-v2
