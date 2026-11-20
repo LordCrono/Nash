@@ -33,26 +33,6 @@ on:
       - feat/nash-audit-catalog-79
       - "nash/evolution/**"
   pull_request:
-    branches:
-      - feat/nash-comfyui-autopilot-foundation-v1
-      - feat/nash-autonomous-comfyui-runner-design-v1
-      - feat/nash-unified-password-video-studio
-      - fix/durable-background-inference-consent-v1
-      - feat/durable-background-inference-consent-v1
-      - fix/durable-failure-checkpoint-recovery-v1
-      - fix/mission-checkpoint-evidence-guards
-      - feat/nash-durable-task-state-machine-v1
-      - feat/durable-work-ledger-v1
-      - fix/background-tool-failure-classification-v1
-      - feat/nash90s-integrations-catalog
-      - feat/session-auth
-      - feat/nash-evolver-foundation
-      - feat/nash-chatgpt-mcp
-      - feat/nash-actions-evolver
-      - feat/nash-oidc-evolution
-      - feat/nash-multi-model-council
-      - feat/nash-interface-capability-table-v1
-      - integration/nash-iphone-test-v1
   workflow_dispatch:
 
 permissions:
