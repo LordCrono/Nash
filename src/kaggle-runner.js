@@ -34,7 +34,7 @@ export async function getKaggleKernelStatus(env, slug) {
   }
   const [userName, kernelSlug] = slug.toLowerCase().split("/");
   try {
-    const response = await fetch("https://api.kaggle.com/v1/kernels.KernelsApiService/GetKernelSessionStatus", {
+    const response = await fetch(KAGGLE_API_ORIGIN + "/api/v1/kernels.KernelsApiService/GetKernelSessionStatus", {
       method: "POST",
       redirect: "manual",
       headers: {
