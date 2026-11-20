@@ -19,7 +19,7 @@ test("Kaggle kernel status probe uses the official read-only RPC and normalizes 
       "ExampleUser/nash-comfyui-runner",
     );
     assert.deepEqual(result, { checked: true, state: "running", failureMessage: null });
-    assert.equal(requestSeen.url, "https://api.kaggle.com/v1/kernels.KernelsApiService/GetKernelSessionStatus");
+    assert.equal(requestSeen.url, "https://www.kaggle.com/api/v1/kernels.KernelsApiService/GetKernelSessionStatus");
     assert.equal(requestSeen.options.method, "POST");
     assert.equal(requestSeen.options.redirect, "manual");
     assert.equal(requestSeen.options.headers.authorization, "Bearer " + "k".repeat(32));
