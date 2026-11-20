@@ -31,6 +31,23 @@ test("Kaggle kernel status probe uses the official read-only RPC and normalizes 
   }
 });
 
+test("Kaggle kernel status probe accepts the official numeric enum representation", async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => new Response(JSON.stringify({
+    status: 1,
+  }), { status: 200, headers: { "content-type": "application/json" } });
+  try {
+    const result = await getKaggleKernelStatus(
+      { KAGGLE_API_TOKEN: "k".repeat(32) },
+      "exampleuser/nash-comfyui-runner",
+    );
+    assert.equal(result.checked, true);
+    assert.equal(result.state, "running");
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
 test("Kaggle kernel status probe rejects invalid slugs before network access", async () => {
   const originalFetch = globalThis.fetch;
   let called = false;
