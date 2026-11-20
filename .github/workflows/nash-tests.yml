@@ -14,7 +14,12 @@ on:
       - fix/mission-checkpoint-evidence-guards
       - feat/nash-durable-task-state-machine-v1
       - feat/durable-work-ledger-v1
-      - feat/durable-mission-tool-permissions-v2
+      - feat/nash-durable-task-state-machine-v1
+      - feat/durable-work-ledger-v1
+      - feat/nash-durable-task-state-machine-v1
+      - feat/durable-work-ledger-v1
+      - feat/nash-durable-task-state-machine-v1
+      - feat/durable-work-ledger-v1
       - fix/background-tool-failure-classification-v1
       - fix/durable-failure-checkpoint-recovery-v1
       - fix/durable-background-inference-consent-v1
@@ -26,22 +31,6 @@ on:
       - feat/nash-authorized-network-layer
       - feat/nash-authorized-network-layer-v2
   pull_request:
-    branches:
-      - feat/nash-comfyui-autopilot-foundation-v1
-      - feat/nash-autonomous-comfyui-runner-design-v1
-      - feat/nash-unified-password-video-studio
-      - fix/durable-background-inference-consent-v1
-      - feat/durable-background-inference-consent-v1
-      - fix/durable-failure-checkpoint-recovery-v1
-      - fix/mission-checkpoint-evidence-guards
-      - feat/nash-durable-task-state-machine-v1
-      - feat/durable-work-ledger-v1
-      - fix/background-tool-failure-classification-v1
-      - feat/nash90s-integrations-catalog
-      - feat/nash-33-capabilities-runtime-v2
-      - feat/nash-console-inspired-dashboard
-      - feat/nash-multichat-provider-resilience
-      - feat/nash-33-capability-arsenal
 
 permissions:
   contents: read
