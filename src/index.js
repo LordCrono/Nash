@@ -8,7 +8,7 @@ import { buildNashCapabilityPrompt, getNashCapabilityCatalog } from "./capabilit
 import { ASSET_LIMIT_BYTES, listAssets, normalizeAssetMime, readAssetBytes, normalizeAssetName, putAsset, readAsset, removeAsset } from "./assets.js";
 import { buildComfyTxt2ImgWorkflow, getComfyHistory, getComfyHiggsfieldStatus, getComfyOutput, normalizeComfyBase, submitComfyWorkflow, uploadComfyImage } from "./comfyui.js";
 import { normalizeHuggingFaceSpace, submitHuggingFaceZeroGpu, getHuggingFaceZeroGpuJob, getHuggingFaceZeroGpuOutput } from "./huggingface-zerogpu.js";
-import { isKaggleRunnerConfigured, submitKaggleKernel } from "./kaggle-runner.js";
+import { isKaggleRunnerConfigured, submitKaggleKernel, getKaggleKernelStatus } from "./kaggle-runner.js";
 import { publicComfyRunnerSession } from "./comfyui-runner-session.js";
 import { inspectRepository, proposeRepositoryChange, proposeFromSnapshot, applyRepositoryProposal, redactSecrets, evaluateStudyReport } from "./evolver.js";
 import { verifyGitHubActionsToken } from "./github-oidc.js";
@@ -1281,8 +1281,24 @@ export default {
       if (runner.configured && (!Number.isFinite(result.session?.heartbeatAt) || Date.now() - result.session.heartbeatAt > 120000)) {
         runner.state = "stale";
       }
+      let kernelStatus = { checked: false, state: "unknown" };
+      if (result.session && result.session.expiresAt > Date.now()) {
+        try {
+          const storedCredential = await loadKaggleCredential(env);
+          const token = storedCredential?.token || (isKaggleRunnerConfigured(env) ? env.KAGGLE_API_TOKEN : null);
+          if (token) {
+            const checked = await getKaggleKernelStatus({ ...env, KAGGLE_API_TOKEN: token }, result.session.kernelSlug);
+            kernelStatus = checked.checked === true
+              ? { checked: true, state: checked.state, ...(checked.failureMessage ? { failureMessage: checked.failureMessage } : {}) }
+              : { checked: false, state: "unavailable", error: checked.error || "Consulta de status indisponível." };
+          }
+        } catch {
+          kernelStatus = { checked: false, state: "unavailable", error: "Não foi possível consultar o estado do kernel Kaggle." };
+        }
+      }
       return json({
         runner,
+        kernelStatus,
         starting: Boolean(result.pending && result.pending.expiresAt > Date.now()),
         pendingExpiresAt: result.pending?.expiresAt || null,
       });
