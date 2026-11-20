@@ -1367,7 +1367,7 @@ export default {
       const clientIp = request.headers.get("CF-Connecting-IP") || "unknown";
       const limit = await env.LOGIN_RATE_LIMITER.limit({ key: "nash-comfyui-upload:" + clientIp });
       if (!limit.success) return json({ error: "Muitos uploads. Aguarde um minuto." }, 429);
-      if (request.headers.get("content-length") && Number(request.headers.get("content-length")) > 12000000) return json({ error: "Imagem acima do limite de 12 MB." }, 413);
+      if (request.headers.get("content-length") && Number(request.headers.get("content-length")) > 12100000) return json({ error: "Envelope multipart acima do limite de 12,1 MB." }, 413);
       const contentType = request.headers.get("content-type") || "";
       if (!/^multipart\/form-data;\s*boundary=/i.test(contentType)) return json({ error: "Envie uma imagem no formato multipart." }, 415);
       const reader = request.body?.getReader();
@@ -1378,7 +1378,7 @@ export default {
           const { done, value } = await reader.read();
           if (done) break;
           total += value.byteLength;
-          if (total > 12000000) { await reader.cancel(); return json({ error: "Imagem acima do limite de 12 MB." }, 413); }
+          if (total > 12100000) { await reader.cancel(); return json({ error: "Envelope multipart acima do limite de 12,1 MB." }, 413); }
           chunks.push(value);
         }
       } catch { return json({ error: "Falha ao receber a imagem." }, 400); }
