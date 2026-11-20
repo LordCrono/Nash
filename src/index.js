@@ -1330,7 +1330,9 @@ export default {
         runner.state = "stale";
       }
       let kernelStatus = { checked: false, state: "unknown" };
-      if (result.session && result.session.expiresAt > Date.now()) {
+      // Query Kaggle only when the local heartbeat is stale; healthy Studio polling must not
+      // consume Kaggle RPC quota or add an external dependency to every status refresh.
+      if (runner.state === "stale" && result.session && result.session.expiresAt > Date.now()) {
         try {
           const storedCredential = await loadKaggleCredential(env);
           const token = storedCredential?.token || (isKaggleRunnerConfigured(env) ? env.KAGGLE_API_TOKEN : null);
