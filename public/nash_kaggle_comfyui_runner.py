@@ -140,9 +140,14 @@ def start_gateway(token: str):
         else:
             return web.Response(status=404, text="Route not allowed")
 
-        headers = ({"Content-Type": request.headers.get("Content-Type", "")}
-                   if method == "POST" and path == "/upload/image"
-                   else {"Content-Type": "application/json"} if method == "POST else {})
+        if method == "POST":
+            headers = (
+                {"Content-Type": request.headers.get("Content-Type", "")}
+                if path == "/upload/image"
+                else {"Content-Type": "application/json"}
+            )
+        else:
+            headers = {}
         async with request.app["client"].request(
             method, UPSTREAM + path + query,
             headers=headers, data=body if method == "POST" else None,
@@ -171,7 +176,7 @@ def start_gateway(token: str):
     async def on_cleanup(app):
         await app["client"].close()
 
-    app = web.Application(client_max_size=48 * 1024)
+    app = web.Application(client_max_size=12_000_000)
     app.on_startup.append(on_startup)
     app.on_cleanup.append(on_cleanup)
     app.router.add_route("*", "/{tail:.*}", proxy)

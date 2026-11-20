@@ -136,7 +136,7 @@ test("Kaggle ComfyUI gateway exposes only the routes required by NASH", async ()
   assert.match(gateway, /hmac\.compare_digest/);
   assert.match(gateway, /60_000_000/);
   assert.match(runner, /ClientTimeout\(total=180\)/);
-  assert.match(runner, /client_max_size=48 \* 1024/);
+  assert.match(runner, /client_max_size=12_000_000/);
   assert.doesNotMatch(gateway, /request\.rel_url\.path_qs/);
 });
 
@@ -215,6 +215,25 @@ test("Studio reference upload requests explicit consent and waits for runner bef
   assert.match(handler, /window\.confirm\("O executor ComfyUI ainda não está ativo/);
   assert.match(handler, /approveExecution: true/);
   assert.match(handler, /\/api\/kaggle\/runner\/start/);
-  assert.match(handler, /state\.runner\?\.state === "ready"/);
+  assert.match(handler, /\["ready", "busy"\]\.includes\(state\.runner\?\.state\)/);
   assert.ok(handler.indexOf("runner/start") < handler.indexOf("upload-image"), "runner startup precedes upload");
+});
+
+test("reference upload treats an active busy runner as available", async () => {
+  const app = await readFile(new URL("../public/App.js", import.meta.url), "utf8");
+  const start = app.indexOf('comfyReferenceUploadButton.addEventListener("click"');
+  const end = app.indexOf('const imageForm = byId("image-form")', start);
+  const handler = app.slice(start, end);
+  assert.match(handler, /\["ready", "busy"\]\.includes\(runnerStatus\.runner\?\.state\)/);
+  assert.match(handler, /\["ready", "busy"\]\.includes\(state\.runner\?\.state\)/);
+});
+
+test("Kaggle runner copies stay synchronized and build valid upstream headers", async () => {
+  const publicRunner = await readFile(new URL("../public/nash_kaggle_comfyui_runner.py", import.meta.url), "utf8");
+  const scriptRunner = await readFile(new URL("../scripts/nash_kaggle_comfyui_runner.py", import.meta.url), "utf8");
+  assert.equal(scriptRunner, publicRunner);
+  assert.match(scriptRunner, /if method == "POST":\s+headers = \(/);
+  assert.match(scriptRunner, /if path == "\/upload\/image"/);
+  assert.match(scriptRunner, /else:\s+headers = \{\}/);
+  assert.doesNotMatch(scriptRunner, /if method == "POST else/);
 });

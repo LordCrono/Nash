@@ -803,7 +803,7 @@ document.addEventListener("DOMContentLoaded", () => {
         const runnerStatus = await statusResponse.json();
         if (statusResponse.status === 401) { showLogin("Sua sessão expirou. Entre novamente."); return; }
         if (!statusResponse.ok) throw new Error(runnerStatus.error || "Não foi possível consultar o executor.");
-        if (runnerStatus.runner?.state !== "ready") {
+        if (!["ready", "busy"].includes(runnerStatus.runner?.state)) {
           if (!window.confirm("O executor ComfyUI ainda não está ativo. Autorizar a inicialização da sessão GPU gratuita do Kaggle para enviar a referência? A cota gratuita é limitada.")) {
             if (comfyReferenceUploadStatus) comfyReferenceUploadStatus.textContent = "Upload cancelado. Nenhuma sessão GPU foi iniciada.";
             return;
@@ -823,7 +823,7 @@ document.addEventListener("DOMContentLoaded", () => {
             const state = await poll.json();
             if (poll.status === 401) { showLogin("Sua sessão expirou. Entre novamente."); return; }
             if (!poll.ok) throw new Error(state.error || "Falha ao consultar inicialização do executor.");
-            if (state.runner?.state === "ready") { ready = true; break; }
+            if (["ready", "busy"].includes(state.runner?.state)) { ready = true; break; }
             if (state.runner?.state === "stale" || (!state.starting && !state.runner?.configured)) throw new Error("O executor não ficou pronto. Verifique a conexão Kaggle.");
           }
           if (!ready) throw new Error("Tempo esgotado aguardando o executor Kaggle. Tente novamente.");
