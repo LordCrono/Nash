@@ -113,6 +113,7 @@ test("Kaggle runner status route exposes external kernel state without changing 
   const end = worker.indexOf('if (url.pathname === "/api/comfyui/generate")', start);
   const route = worker.slice(start, end);
   assert.match(route, /getKaggleKernelStatus\(/);
+  assert.match(route, /runner\.state === "stale" && result\.session/);
   assert.match(route, /kernelStatus/);
   assert.match(route, /checked: true/);
   assert.doesNotMatch(route, /action:\s*["'](?:cancel|retire|clear)["']/);
