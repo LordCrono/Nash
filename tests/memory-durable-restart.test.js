@@ -10,23 +10,36 @@ import { runBackgroundAgentJob } from "../src/background-agent.js";
 // This is not a substitute for a deployed Cloudflare SQLite integration test.
 function durableStorageHarness() {
   const records = new Map();
-  // Cloudflare Durable Object storage transactions are serialized. Keep the
-  // test double faithful when two alarm() calls overlap.
+  // Cloudflare Durable Object storage transactions are serialized and roll
+  // back every write when the callback throws.
   let transactionTail = Promise.resolve();
   const storage = {
     async get(key) { return structuredClone(records.get(key)); },
     async put(key, value) { records.set(key, structuredClone(value)); },
     async delete(key) { return records.delete(key); },
-    async list() { return new Map([...records].map(([key, value]) => [key, structuredClone(value)])); },
+    async list(options = {}) {
+      let entries = [...records].filter(([key]) => !options.prefix || key.startsWith(options.prefix));
+      if (Number.isSafeInteger(options.limit)) entries = entries.slice(0, options.limit);
+      return new Map(entries.map(([key, value]) => [key, structuredClone(value)]));
+    },
     async deleteAlarm() {},
     async transaction(callback) {
       const run = transactionTail.then(async () => {
+        const working = new Map([...records].map(([key, value]) => [key, structuredClone(value)]));
         const transaction = {
-          get: async key => structuredClone(records.get(key)),
-          put: async (key, value) => records.set(key, structuredClone(value)),
-          delete: async key => records.delete(key),
+          get: async key => structuredClone(working.get(key)),
+          put: async (key, value) => working.set(key, structuredClone(value)),
+          delete: async key => working.delete(key),
+          list: async (options = {}) => {
+            let entries = [...working].filter(([key]) => !options.prefix || key.startsWith(options.prefix));
+            if (Number.isSafeInteger(options.limit)) entries = entries.slice(0, options.limit);
+            return new Map(entries.map(([key, value]) => [key, structuredClone(value)]));
+          },
         };
-        return callback(transaction);
+        const result = await callback(transaction);
+        records.clear();
+        for (const [key, value] of working) records.set(key, value);
+        return result;
       });
       transactionTail = run.catch(() => {});
       return run;
@@ -1432,4 +1445,286 @@ test("alarm redacts provider credentials before logging durable executor failure
   assert.equal(job.status, "failed");
   assert.equal(job.error.includes(syntheticCredential), false);
   assert.match(job.error, /\[REDACTED API KEY\]/);
+});
+
+test("durable mission audit records lifecycle events with a verifiable hash chain and no task content", async () => {
+  const storage = durableStorageHarness();
+  storage.setAlarm = async () => {};
+  const privateInput = "PRIVATE_AUDIT_INPUT_SENTINEL";
+  const privateResult = "PRIVATE_AUDIT_RESULT_SENTINEL";
+  const privateAnswer = "PRIVATE_AUDIT_FINAL_SENTINEL";
+  const instance = new NashMemory({ storage }, {}, {
+    runBackgroundAgentJob: async ({ onStep }) => {
+      const inputFingerprint = await buildToolFingerprint("delta.plan", {
+        mode: "direct",
+        objective: "durable-audit-ledger-test",
+      });
+      const result = { plan: privateResult };
+      await onStep({
+        stage: "tool_started",
+        toolId: "delta.plan",
+        inputFingerprint,
+        status: "running",
+      });
+      await onStep({
+        stage: "tool_finished",
+        toolId: "delta.plan",
+        inputFingerprint,
+        status: "completed",
+        result,
+      });
+      return {
+        answer: privateAnswer,
+        steps: [{
+          toolId: "delta.plan",
+          status: "completed",
+          result: { status: "completed", output: result },
+        }],
+        stopped: "final",
+      };
+    },
+  });
+
+  const created = await instance.fetch(new Request("https://nash.internal/jobs", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      expectedVersion: 0,
+      task: { title: "Private audit title", input: privateInput },
+    }),
+  }));
+  assert.equal(created.status, 200);
+  const queue = await created.json();
+  const jobId = queue.jobs[0].id;
+
+  await instance.alarm();
+
+  // Recreate the Durable Object wrapper while retaining the same persistent storage.
+  const restarted = new NashMemory({ storage }, {});
+  const response = await restarted.fetch(new Request("https://nash.internal/jobs/audit?limit=100"));
+  assert.equal(response.status, 200);
+  const audit = await response.json();
+  assert.equal(audit.integrity.valid, true);
+  assert.equal(audit.events.length, 6);
+  assert.deepEqual(audit.events.map(event => event.event), [
+    "task_queued",
+    "task_started",
+    "step_started",
+    "step_completed",
+    "result_checkpointed",
+    "task_completed",
+  ]);
+  assert.ok(audit.events.every(event => event.jobId === jobId));
+  assert.deepEqual(audit.events.map(event => event.sequence), [1, 2, 3, 4, 5, 6]);
+  assert.equal(audit.events[0].previousHash, null);
+  for (let index = 1; index < audit.events.length; index += 1) {
+    assert.equal(audit.events[index].previousHash, audit.events[index - 1].hash);
+  }
+  assert.equal(audit.headHash, audit.events.at(-1).hash);
+
+  const latestPageResponse = await restarted.fetch(new Request("https://nash.internal/jobs/audit?limit=2"));
+  const latestPage = await latestPageResponse.json();
+  assert.equal(latestPage.integrity.valid, true);
+  assert.deepEqual(latestPage.events.map(event => event.sequence), [5, 6]);
+  assert.equal(latestPage.nextBeforeSequence, 5);
+
+  const middlePageResponse = await restarted.fetch(new Request("https://nash.internal/jobs/audit?limit=2&before=5"));
+  const middlePage = await middlePageResponse.json();
+  assert.equal(middlePage.integrity.valid, true);
+  assert.deepEqual(middlePage.events.map(event => event.sequence), [3, 4]);
+  assert.equal(middlePage.nextBeforeSequence, 3);
+  assert.equal(latestPage.events[0].previousHash, middlePage.events.at(-1).hash);
+
+  const firstPageResponse = await restarted.fetch(new Request("https://nash.internal/jobs/audit?limit=2&before=3"));
+  const firstPage = await firstPageResponse.json();
+  assert.equal(firstPage.integrity.valid, true);
+  assert.deepEqual(firstPage.events.map(event => event.sequence), [1, 2]);
+  assert.equal(firstPage.nextBeforeSequence, null);
+  assert.equal(middlePage.events[0].previousHash, firstPage.events.at(-1).hash);
+
+  const invalidCursor = await restarted.fetch(new Request("https://nash.internal/jobs/audit?before=999"));
+  assert.equal(invalidCursor.status, 400);
+
+  const serialized = JSON.stringify(audit.events);
+  for (const privateValue of [privateInput, privateResult, privateAnswer, "Private audit title"]) {
+    assert.equal(serialized.includes(privateValue), false);
+  }
+  for (const event of audit.events) {
+    assert.equal(Object.hasOwn(event, "input"), false);
+    assert.equal(Object.hasOwn(event, "result"), false);
+    assert.equal(Object.hasOwn(event, "title"), false);
+    assert.equal(Object.hasOwn(event, "error"), false);
+  }
+});
+
+test("durable mission audit detects tampering and blocks subsequent task-state writes", async () => {
+  const storage = durableStorageHarness();
+  storage.setAlarm = async () => {};
+  const instance = new NashMemory({ storage }, {});
+  const created = await instance.fetch(new Request("https://nash.internal/jobs", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      expectedVersion: 0,
+      task: { title: "Audit tamper test", input: "Keep the task queued if the audit chain is altered." },
+    }),
+  }));
+  assert.equal(created.status, 200);
+
+  const eventKey = "nash:durable-job-audit:v1:event:0000000000000001";
+  const originalEvent = await storage.get(eventKey);
+  assert.equal(originalEvent.event, "task_queued");
+  await storage.put(eventKey, { ...originalEvent, event: "task_failed" });
+
+  const auditResponse = await instance.fetch(new Request("https://nash.internal/jobs/audit"));
+  assert.equal(auditResponse.status, 409);
+  const audit = await auditResponse.json();
+  assert.equal(audit.integrity.valid, false);
+  assert.deepEqual(audit.events, []);
+
+  await assert.rejects(instance.alarm(), /NASH_DURABLE_AUDIT_CORRUPT/);
+  const queue = await storage.get("nash:durable-jobs:v1");
+  assert.equal(queue.jobs[0].status, "queued");
+});
+
+test("durable mission audit refuses to reset its sequence when the head record is missing", async () => {
+  const storage = durableStorageHarness();
+  storage.setAlarm = async () => {};
+  const instance = new NashMemory({ storage }, {});
+  const created = await instance.fetch(new Request("https://nash.internal/jobs", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      expectedVersion: 0,
+      task: { title: "Audit head loss", input: "Preserve the existing audit sequence." },
+    }),
+  }));
+  assert.equal(created.status, 200);
+  const before = await created.json();
+  assert.equal(before.version, 1);
+
+  await storage.delete("nash:durable-job-audit:v1:head");
+  const read = await instance.fetch(new Request("https://nash.internal/jobs/audit"));
+  assert.equal(read.status, 409);
+  assert.equal((await read.json()).integrity.reason, "missing_head");
+
+  const nextWrite = await instance.fetch(new Request("https://nash.internal/jobs", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      expectedVersion: 1,
+      task: { title: "Second audit task", input: "This write must roll back." },
+    }),
+  }));
+  assert.equal(nextWrite.status, 500);
+  const after = await storage.get("nash:durable-jobs:v1");
+  assert.equal(after.version, 1);
+  assert.equal(after.jobs.length, 1);
+});
+
+
+test("durable mission audit records manual lifecycle and blocked/transient executor outcomes", async () => {
+  const storage = durableStorageHarness();
+  storage.setAlarm = async () => {};
+  const instance = new NashMemory({ storage }, {}, {
+    runBackgroundAgentJob: async ({ input }) => {
+      const blocked = input.includes("BLOCKED_AUDIT_FAILURE");
+      const error = new Error(blocked ? "Forbidden by test fixture" : "Temporary upstream failure");
+      error.status = blocked ? 403 : 503;
+      throw error;
+    },
+  });
+
+  const send = async (method, body) => {
+    const response = await instance.fetch(new Request("https://nash.internal/jobs", {
+      method,
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(body),
+    }));
+    assert.equal(response.status, 200);
+    return response.json();
+  };
+
+  let queue = await send("POST", {
+    expectedVersion: 0,
+    task: { title: "Manual audit lifecycle", input: "Pause, resume and cancel this task." },
+  });
+  const manualJob = queue.jobs[0];
+  let version = queue.version;
+
+  for (const action of ["pause", "resume", "cancel"]) {
+    queue = await send("PATCH", { expectedVersion: version, id: manualJob.id, action });
+    version = queue.version;
+  }
+
+  queue = await send("POST", {
+    expectedVersion: version,
+    task: { title: "Blocked audit failure", input: "BLOCKED_AUDIT_FAILURE" },
+  });
+  const blockedJob = queue.jobs.find(item => item.title === "Blocked audit failure");
+  version = queue.version;
+
+  queue = await send("POST", {
+    expectedVersion: version,
+    task: { title: "Transient audit failure", input: "TRANSIENT_AUDIT_FAILURE" },
+  });
+  const transientJob = queue.jobs.find(item => item.title === "Transient audit failure");
+
+  await instance.alarm();
+  await instance.alarm();
+
+  let persisted = await storage.get("nash:durable-jobs:v1");
+  assert.equal(persisted.jobs.find(item => item.id === blockedJob.id)?.status, "blocked");
+  assert.equal(persisted.jobs.find(item => item.id === transientJob.id)?.status, "retrying");
+
+  queue = await send("PATCH", {
+    expectedVersion: persisted.version,
+    id: blockedJob.id,
+    action: "retry",
+  });
+  queue = await send("PATCH", {
+    expectedVersion: queue.version,
+    id: blockedJob.id,
+    action: "cancel",
+  });
+
+  const response = await instance.fetch(new Request("https://nash.internal/jobs/audit?limit=100"));
+  assert.equal(response.status, 200);
+  const audit = await response.json();
+  assert.equal(audit.integrity.valid, true);
+  assert.deepEqual(audit.events.map(event => event.event), [
+    "task_queued",
+    "task_paused",
+    "task_resumed",
+    "task_cancelled",
+    "task_queued",
+    "task_queued",
+    "task_started",
+    "task_blocked",
+    "task_started",
+    "task_retry_scheduled",
+    "task_retry_requested",
+    "task_cancelled",
+  ]);
+
+  const blockedEvent = audit.events.find(event => event.event === "task_blocked");
+  assert.equal(blockedEvent.jobId, blockedJob.id);
+  assert.equal(blockedEvent.fromStatus, "running");
+  assert.equal(blockedEvent.toStatus, "blocked");
+  assert.equal(blockedEvent.failureKind, "blocked");
+  assert.equal(blockedEvent.failureReason, "authorization");
+
+  const retryEvent = audit.events.find(event => event.event === "task_retry_scheduled");
+  assert.equal(retryEvent.jobId, transientJob.id);
+  assert.equal(retryEvent.fromStatus, "running");
+  assert.equal(retryEvent.toStatus, "retrying");
+  assert.equal(retryEvent.failureKind, "transient");
+  assert.equal(retryEvent.failureReason, "temporary_provider_or_network_failure");
+
+  const manualRetryEvent = audit.events.find(event => event.event === "task_retry_requested");
+  assert.equal(manualRetryEvent.jobId, blockedJob.id);
+  assert.equal(manualRetryEvent.actor, "user");
+  assert.equal(manualRetryEvent.fromStatus, "blocked");
+  assert.equal(manualRetryEvent.toStatus, "queued");
+  assert.equal(queue.jobs.find(item => item.id === blockedJob.id)?.status, "cancelled");
 });

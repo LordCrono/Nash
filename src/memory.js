@@ -10,6 +10,9 @@ import { normalizeBackgroundPermissions } from "./background-permissions.js";
 const MEMORY_KEY = "nash:owner-memory:v1";
 const STUDY_KEY = "nash:study-journal:v1";
 const JOBS_KEY = "nash:durable-jobs:v1";
+const JOB_AUDIT_HEAD_KEY = "nash:durable-job-audit:v1:head";
+const JOB_AUDIT_EVENT_PREFIX = "nash:durable-job-audit:v1:event:";
+const MAX_DURABLE_JOB_AUDIT_EVENTS = 5000;
 const SCHEDULES_KEY = "nash:recurring-schedules:v1";
 const NOTIFICATIONS_KEY = "nash:notifications:v1";
 const MAX_SCHEDULES = 30;
@@ -63,6 +66,260 @@ function isBackupStorageKey(key) {
 function isPlainRecord(value) {
   return Boolean(value && typeof value === "object" && !Array.isArray(value));
 }
+
+const DURABLE_JOB_AUDIT_HASH = /^sha256:[a-f0-9]{64}$/;
+const DURABLE_JOB_AUDIT_EVENTS = new Set([
+  "task_queued", "task_started", "task_reclaimed", "step_started", "step_completed",
+  "step_reused", "step_failed", "result_checkpointed", "task_completed",
+  "task_retry_scheduled", "task_blocked", "task_failed", "task_paused",
+  "task_resumed", "task_retry_requested", "task_cancelled",
+]);
+const DURABLE_JOB_AUDIT_STAGES = new Set([
+  "started", "tool_started", "tool_finished", "tool_reused", "result_ready",
+  "completed", "retry_scheduled", "blocked", "failed", "paused",
+  "resume_requested", "cancelled",
+]);
+const durableJobAuditEventKey = sequence =>
+  JOB_AUDIT_EVENT_PREFIX + String(sequence).padStart(16, "0");
+const emptyDurableJobAuditHead = () => ({
+  version: 1,
+  nextSequence: 1,
+  retainedFromSequence: 1,
+  headHash: null,
+  updatedAt: null,
+});
+
+function isDurableJobAuditHead(value) {
+  if (!isPlainRecord(value) || value.version !== 1 ||
+      !Number.isSafeInteger(value.nextSequence) || value.nextSequence < 1 ||
+      !Number.isSafeInteger(value.retainedFromSequence) || value.retainedFromSequence < 1 ||
+      value.retainedFromSequence > value.nextSequence) return false;
+  if (value.nextSequence === 1) return value.retainedFromSequence === 1 && value.headHash === null;
+  return value.retainedFromSequence <= value.nextSequence - 1 &&
+    DURABLE_JOB_AUDIT_HASH.test(value.headHash || "");
+}
+
+function durableJobAuditHashInput(event) {
+  const { hash, ...body } = event;
+  return { kind: "nash-durable-job-audit-event-v1", ...body };
+}
+
+function isDurableJobAuditEvent(value, sequence) {
+  const failure = value?.failureKind && value?.failureReason
+    ? normalizeDurableFailure({ kind: value.failureKind, reason: value.failureReason })
+    : null;
+  return isPlainRecord(value) && value.version === 1 && value.sequence === sequence &&
+    typeof value.id === "string" && value.id.length <= 64 &&
+    typeof value.jobId === "string" && value.jobId.length > 0 && value.jobId.length <= 128 &&
+    typeof value.missionId === "string" && value.missionId.length > 0 && value.missionId.length <= 128 &&
+    DURABLE_JOB_AUDIT_EVENTS.has(value.event) &&
+    ["user", "scheduler", "executor"].includes(value.actor) &&
+    (value.fromStatus === null || JOB_STATUSES.has(value.fromStatus)) &&
+    (value.toStatus === null || JOB_STATUSES.has(value.toStatus)) &&
+    (value.stage === null || DURABLE_JOB_AUDIT_STAGES.has(value.stage)) &&
+    (value.stepId === null || (typeof value.stepId === "string" && /^step-[1-8]$/.test(value.stepId))) &&
+    (value.toolId === null || (typeof value.toolId === "string" && /^[a-z][a-z0-9]*(?:\.[a-z][a-z0-9]*){1,3}$/.test(value.toolId))) &&
+    Number.isSafeInteger(value.attempt) && value.attempt >= 0 &&
+    Number.isSafeInteger(value.retryCount) && value.retryCount >= 0 &&
+    ((value.failureKind === null && value.failureReason === null) || Boolean(failure)) &&
+    (value.resultHash === null || DURABLE_JOB_AUDIT_HASH.test(value.resultHash)) &&
+    typeof value.occurredAt === "string" && Number.isFinite(Date.parse(value.occurredAt)) &&
+    (value.previousHash === null || DURABLE_JOB_AUDIT_HASH.test(value.previousHash)) &&
+    DURABLE_JOB_AUDIT_HASH.test(value.hash || "");
+}
+
+async function appendDurableJobAuditEvent(transaction, input) {
+  const storedHead = await transaction.get(JOB_AUDIT_HEAD_KEY);
+  if (!storedHead) {
+    const existingEvents = await transaction.list({ prefix: JOB_AUDIT_EVENT_PREFIX, limit: 1 });
+    if (existingEvents?.size) {
+      throw new Error("NASH_DURABLE_AUDIT_CORRUPT: registros de auditoria existem sem cabeçalho.");
+    }
+  }
+  const head = storedHead || emptyDurableJobAuditHead();
+  if (!isDurableJobAuditHead(head)) {
+    throw new Error("NASH_DURABLE_AUDIT_CORRUPT: cabeçalho do histórico de missões inválido.");
+  }
+
+  const previousSequence = head.nextSequence - 1;
+  if (previousSequence > 0) {
+    const previous = await transaction.get(durableJobAuditEventKey(previousSequence));
+    if (!isDurableJobAuditEvent(previous, previousSequence) ||
+        previous.hash !== head.headHash ||
+        await buildStableFingerprint(durableJobAuditHashInput(previous)) !== previous.hash) {
+      throw new Error("NASH_DURABLE_AUDIT_CORRUPT: cadeia de auditoria inconsistente; alteração de estado bloqueada.");
+    }
+  } else if (head.headHash !== null) {
+    throw new Error("NASH_DURABLE_AUDIT_CORRUPT: raiz da cadeia de auditoria inválida.");
+  }
+
+  const job = isPlainRecord(input?.job) ? input.job : {};
+  const jobId = typeof job.id === "string" ? job.id : input?.jobId;
+  const missionId = typeof job.missionId === "string" ? job.missionId : jobId;
+  const event = input?.event;
+  const actor = input?.actor || "executor";
+  if (typeof jobId !== "string" || !jobId.trim() || jobId.length > 128 ||
+      typeof missionId !== "string" || !missionId.trim() || missionId.length > 128 ||
+      !DURABLE_JOB_AUDIT_EVENTS.has(event) ||
+      !["user", "scheduler", "executor"].includes(actor)) {
+    throw new Error("NASH_DURABLE_AUDIT_INVALID: evento de auditoria fora do contrato.");
+  }
+
+  const failure = normalizeDurableFailure(input.failure);
+  const sequence = head.nextSequence;
+  const payload = {
+    version: 1,
+    sequence,
+    id: crypto.randomUUID(),
+    jobId,
+    missionId,
+    event,
+    actor,
+    fromStatus: JOB_STATUSES.has(input.fromStatus) ? input.fromStatus : null,
+    toStatus: JOB_STATUSES.has(input.toStatus) ? input.toStatus : null,
+    stage: DURABLE_JOB_AUDIT_STAGES.has(input.stage) ? input.stage : null,
+    stepId: typeof input.stepId === "string" && /^step-[1-8]$/.test(input.stepId) ? input.stepId : null,
+    toolId: typeof input.toolId === "string" && /^[a-z][a-z0-9]*(?:\.[a-z][a-z0-9]*){1,3}$/.test(input.toolId) ? input.toolId : null,
+    attempt: Number.isSafeInteger(input.attempt) && input.attempt >= 0 ? input.attempt : 0,
+    retryCount: Number.isSafeInteger(input.retryCount) && input.retryCount >= 0 ? input.retryCount : 0,
+    failureKind: failure?.kind || null,
+    failureReason: failure?.reason || null,
+    resultHash: DURABLE_JOB_AUDIT_HASH.test(input.resultHash || "") ? input.resultHash : null,
+    occurredAt: new Date().toISOString(),
+    previousHash: head.headHash,
+  };
+  const hash = await buildStableFingerprint(durableJobAuditHashInput(payload));
+  const entry = { ...payload, hash };
+  await transaction.put(durableJobAuditEventKey(sequence), entry);
+
+  const nextSequence = sequence + 1;
+  const retainedFromSequence = Math.max(1, nextSequence - MAX_DURABLE_JOB_AUDIT_EVENTS);
+  if (sequence > MAX_DURABLE_JOB_AUDIT_EVENTS) {
+    await transaction.delete(durableJobAuditEventKey(sequence - MAX_DURABLE_JOB_AUDIT_EVENTS));
+  }
+  await transaction.put(JOB_AUDIT_HEAD_KEY, {
+    version: 1,
+    nextSequence,
+    retainedFromSequence,
+    headHash: hash,
+    updatedAt: payload.occurredAt,
+  });
+  return entry;
+}
+
+async function readDurableJobAudit(storage, limit = 100, before = null) {
+  return storage.transaction(async transaction => {
+    const storedHead = await transaction.get(JOB_AUDIT_HEAD_KEY);
+    if (!storedHead) {
+      const existingEvents = await transaction.list({ prefix: JOB_AUDIT_EVENT_PREFIX, limit: 1 });
+      const hasOrphanedEvents = Boolean(existingEvents?.size);
+      if (!hasOrphanedEvents && before !== null && before > 1) return { invalidCursor: true };
+      return {
+        version: 1,
+        nextSequence: 1,
+        retainedFromSequence: 1,
+        headHash: null,
+        nextBeforeSequence: null,
+        events: [],
+        integrity: {
+          valid: !hasOrphanedEvents,
+          scope: "page",
+          reason: hasOrphanedEvents ? "missing_head" : null,
+        },
+      };
+    }
+    const head = storedHead;
+    if (!isDurableJobAuditHead(head)) {
+      return {
+        version: 1, events: [],
+        integrity: { valid: false, scope: "page", reason: "invalid_head" },
+      };
+    }
+    if (before !== null && before > head.nextSequence) return { invalidCursor: true };
+
+    const lastSequence = head.nextSequence - 1;
+    const endSequence = before === null ? lastSequence : Math.min(lastSequence, before - 1);
+    if (endSequence < head.retainedFromSequence) {
+      return {
+        version: 1,
+        nextSequence: head.nextSequence,
+        retainedFromSequence: head.retainedFromSequence,
+        headHash: head.headHash,
+        nextBeforeSequence: null,
+        events: [],
+        integrity: {
+          valid: true,
+          scope: "page",
+          reason: endSequence < 0 ? null : "cursor_before_retention",
+          checkedFromSequence: null,
+          checkedToSequence: null,
+        },
+      };
+    }
+
+    const firstSequence = Math.max(head.retainedFromSequence, endSequence - limit + 1);
+    const events = [];
+    let previousHash = null;
+    let valid = true;
+    for (let sequence = firstSequence; sequence <= endSequence; sequence += 1) {
+      const entry = await transaction.get(durableJobAuditEventKey(sequence));
+      if (!isDurableJobAuditEvent(entry, sequence)) { valid = false; break; }
+      if (sequence === firstSequence) {
+        if (sequence === 1 ? entry.previousHash !== null : !DURABLE_JOB_AUDIT_HASH.test(entry.previousHash || "")) {
+          valid = false;
+          break;
+        }
+      } else if (entry.previousHash !== previousHash) {
+        valid = false;
+        break;
+      }
+      const expectedHash = await buildStableFingerprint(durableJobAuditHashInput(entry));
+      if (expectedHash !== entry.hash) { valid = false; break; }
+      events.push(entry);
+      previousHash = entry.hash;
+    }
+    if (events.length !== endSequence - firstSequence + 1) valid = false;
+    if (valid && endSequence === lastSequence && previousHash !== head.headHash) valid = false;
+
+    const safeEvents = valid ? events.map(entry => ({
+      sequence: entry.sequence,
+      id: entry.id,
+      jobId: entry.jobId,
+      missionId: entry.missionId,
+      event: entry.event,
+      actor: entry.actor,
+      fromStatus: entry.fromStatus,
+      toStatus: entry.toStatus,
+      stage: entry.stage,
+      stepId: entry.stepId,
+      toolId: entry.toolId,
+      attempt: entry.attempt,
+      retryCount: entry.retryCount,
+      failureKind: entry.failureKind,
+      failureReason: entry.failureReason,
+      resultHash: entry.resultHash,
+      occurredAt: entry.occurredAt,
+      previousHash: entry.previousHash,
+      hash: entry.hash,
+    })) : [];
+
+    return {
+      version: 1,
+      nextSequence: head.nextSequence,
+      retainedFromSequence: head.retainedFromSequence,
+      headHash: head.headHash,
+      nextBeforeSequence: firstSequence > head.retainedFromSequence ? firstSequence : null,
+      events: safeEvents,
+      integrity: {
+        valid,
+        scope: "page",
+        checkedFromSequence: firstSequence,
+        checkedToSequence: endSequence,
+      },
+    };
+  });
+}
+
 
 function validateBackupRecordValue(key, value) {
   const validMessage = item => isPlainRecord(item) &&
@@ -378,6 +635,10 @@ export class NashMemory {
           createdAt,
           updatedAt: createdAt,
         });
+        await appendDurableJobAuditEvent(transaction, {
+          job: jobs[jobs.length - 1], event: "task_queued", actor: "scheduler",
+          fromStatus: null, toStatus: "queued",
+        });
         changed = true;
         schedules.push({ ...schedule, status: "scheduled", runs: (schedule.runs || 0) + 1,
           lastRunAt: createdAt, nextRunAt: new Date(now + schedule.intervalMs).toISOString(), updatedAt: createdAt });
@@ -484,7 +745,18 @@ export class NashMemory {
       } : item);
       const next = { jobs, version: record.version + 1, updatedAt: new Date().toISOString() };
       await transaction.put(JOBS_KEY, next);
-      return jobs.find(item => item.id === job.id);
+      const claimedJob = jobs.find(item => item.id === job.id);
+      await appendDurableJobAuditEvent(transaction, {
+        job: claimedJob,
+        event: currentJob.status === "running" ? "task_reclaimed" : "task_started",
+        actor: "executor",
+        fromStatus: currentJob.status,
+        toStatus: "running",
+        stage: "started",
+        attempt: claimedJob.attempts,
+        retryCount: claimedJob.retryCount,
+      });
+      return claimedJob;
     });
     if (!started) { await this.scheduleNextAlarm(); return; }
     await this.ctx.storage.setAlarm(started.leaseUntil);
@@ -606,6 +878,27 @@ export class NashMemory {
                 updatedAt: savedAt,
               } : item);
               await transaction.put(JOBS_KEY, { jobs, version: record.version + 1, updatedAt: savedAt });
+              const auditEvent = checkpoint.stage === "tool_started"
+                ? "step_started"
+                : checkpoint.stage === "tool_reused" || checkpoint.ledgerReused === true
+                  ? "step_reused"
+                  : checkpoint.status === "completed" && !truncated && safeResult !== null
+                    ? "step_completed"
+                    : "step_failed";
+              await appendDurableJobAuditEvent(transaction, {
+                job: currentJob,
+                event: auditEvent,
+                actor: "executor",
+                fromStatus: currentJob.status,
+                toStatus: currentJob.status,
+                stage: checkpoint.stage,
+                stepId: checkpointStepId,
+                toolId: checkpoint.toolId,
+                attempt: currentJob.attempts,
+                retryCount: currentJob.retryCount,
+                failure: checkpoint.failure,
+                resultHash,
+              });
               if (checkpoint.stage === "tool_finished" && checkpoint.status === "completed" && !truncated && safeResult !== null && resultHash) {
                 const workRecord = createDurableWorkLedgerRecord({
                   fingerprint,
@@ -677,6 +970,17 @@ export class NashMemory {
             updatedAt: new Date().toISOString(),
           } : item);
           await transaction.put(JOBS_KEY, { jobs, version: record.version + 1, updatedAt: new Date().toISOString() });
+          await appendDurableJobAuditEvent(transaction, {
+            job: currentJob,
+            event: "result_checkpointed",
+            actor: "executor",
+            fromStatus: currentJob.status,
+            toStatus: currentJob.status,
+            stage: "result_ready",
+            attempt: currentJob.attempts,
+            retryCount: currentJob.retryCount,
+            resultHash,
+          });
         });
       }
       await this.ctx.storage.transaction(async transaction => {
@@ -714,6 +1018,17 @@ export class NashMemory {
         } : item);
         const updatedAt = new Date().toISOString();
         await transaction.put(JOBS_KEY, { jobs, version: record.version + 1, updatedAt });
+        await appendDurableJobAuditEvent(transaction, {
+          job: currentJob,
+          event: "task_completed",
+          actor: "executor",
+          fromStatus: currentJob.status,
+          toStatus: "completed",
+          stage: "completed",
+          attempt: currentJob.attempts,
+          retryCount: currentJob.retryCount,
+          resultHash,
+        });
         const notificationRecord = await transaction.get(NOTIFICATIONS_KEY) || { items: [], version: 0, updatedAt: null };
         const notification = { id: crypto.randomUUID(), jobId: job.id, type: "task_completed",
           title: "Tarefa concluída: " + currentJob.title, message: result.slice(0, 500),
@@ -765,6 +1080,17 @@ export class NashMemory {
           updatedAt,
         } : item);
         await transaction.put(JOBS_KEY, { jobs, version: record.version + 1, updatedAt });
+        await appendDurableJobAuditEvent(transaction, {
+          job: currentJob,
+          event: status === "blocked" ? "task_blocked" : retry ? "task_retry_scheduled" : "task_failed",
+          actor: "executor",
+          fromStatus: currentJob.status,
+          toStatus: status,
+          stage: status === "blocked" ? "blocked" : retry ? "retry_scheduled" : "failed",
+          attempt: attempts,
+          retryCount: retryPlan.retryCount,
+          failure: classification,
+        });
         if (!retry) {
           const notificationRecord = await transaction.get(NOTIFICATIONS_KEY) || { items: [], version: 0, updatedAt: null };
           const notification = { id: crypto.randomUUID(), jobId: job.id,
@@ -867,6 +1193,7 @@ export class NashMemory {
     const isBackup = url.pathname === "/backup";
     const isStudy = url.pathname === "/study";
     const isJobs = url.pathname === "/jobs";
+    const isJobsAudit = url.pathname === "/jobs/audit";
     const isSchedules = url.pathname === "/schedules";
     const isNotifications = url.pathname === "/notifications";
     const isConversation = url.pathname === "/conversations";
@@ -877,8 +1204,9 @@ export class NashMemory {
     const isAutonomy = url.pathname === "/autonomy";
     const isPassword = url.pathname === "/password";
     const isRecoveryCode = url.pathname === "/recovery-code";
-    if (url.pathname !== "/memory" && !isBackup && !isStudy && !isJobs && !isSchedules && !isNotifications && !isConversation && !isChats && !isGoogleToken && !isToolRuns && !isToolRunLease && !isAutonomy && !isPassword && !isRecoveryCode) return json({ error: "Rota interna não encontrada." }, 404);
+    if (url.pathname !== "/memory" && !isBackup && !isStudy && !isJobs && !isJobsAudit && !isSchedules && !isNotifications && !isConversation && !isChats && !isGoogleToken && !isToolRuns && !isToolRunLease && !isAutonomy && !isPassword && !isRecoveryCode) return json({ error: "Rota interna não encontrada." }, 404);
     if (isBackup && !["GET", "POST"].includes(request.method)) return json({ error: "Método não permitido." }, 405);
+    if (isJobsAudit && request.method !== "GET") return json({ error: "Método não permitido." }, 405);
     if (isStudy && !["GET", "POST", "DELETE"].includes(request.method)) return json({ error: "Método não permitido." }, 405);
     if (isJobs && !["GET", "POST", "PATCH"].includes(request.method)) return json({ error: "Método não permitido." }, 405);
     if (isToolRunLease && !["POST", "DELETE"].includes(request.method)) return json({ error: "Método não permitido." }, 405);
@@ -893,6 +1221,20 @@ export class NashMemory {
     }
 
     try {
+      if (isJobsAudit) {
+        const rawLimit = url.searchParams.get("limit");
+        const limit = rawLimit === null ? 100 : Number(rawLimit);
+        const rawBefore = url.searchParams.get("before");
+        const before = rawBefore === null ? null : Number(rawBefore);
+        if (!Number.isSafeInteger(limit) || limit < 1 || limit > 200 ||
+            (before !== null && (!Number.isSafeInteger(before) || before < 1)) ||
+            [...url.searchParams.keys()].some(key => !["limit", "before"].includes(key))) {
+          return json({ error: "Parâmetros de auditoria inválidos. Use limit entre 1 e 200 e before como cursor positivo." }, 400);
+        }
+        const audit = await readDurableJobAudit(this.ctx.storage, limit, before);
+        if (audit.invalidCursor) return json({ error: "Cursor de auditoria fora da sequência disponível." }, 400);
+        return json(audit, audit.integrity.valid ? 200 : 409);
+      }
       if (isRecoveryCode) {
         if (request.method !== "POST") return json({ error: "Método não permitido." }, 405);
         const raw = await request.text();
@@ -1456,6 +1798,7 @@ export class NashMemory {
           const current = await transaction.get(JOBS_KEY) || { jobs: [], version: 0, updatedAt: null };
           if (body.expectedVersion !== current.version) return { conflict: true, version: current.version };
           let jobs = [...current.jobs];
+          let auditPayload = null;
           if (request.method === "POST") {
             const task = body.task;
             if (!task || typeof task !== "object" || Array.isArray(task) ||
@@ -1509,6 +1852,10 @@ export class NashMemory {
               createdAt,
               updatedAt: createdAt,
             });
+            auditPayload = {
+              job: jobs[jobs.length - 1], event: "task_queued", actor: "user",
+              fromStatus: null, toStatus: "queued",
+            };
             if (jobs.length > MAX_JOBS) {
               const overflow = jobs.length - MAX_JOBS;
               const terminal = jobs.filter(item => ["completed", "failed", "cancelled"].includes(item.status));
@@ -1527,9 +1874,22 @@ export class NashMemory {
             const transition = transitionDurableTask(currentJob, action);
             if (!transition.ok) return { invalidTransition: true, message: transition.error };
             jobs[index] = transition.job;
+            auditPayload = {
+              job: transition.job,
+              event: action === "cancel" ? "task_cancelled"
+                : action === "pause" ? "task_paused"
+                  : action === "resume" ? "task_resumed" : "task_retry_requested",
+              actor: "user",
+              fromStatus: currentJob.status,
+              toStatus: transition.job.status,
+              stage: transition.job.checkpoint?.stage,
+              attempt: transition.job.attempts,
+              retryCount: transition.job.retryCount,
+            };
           }
           const next = { jobs, version: current.version + 1, updatedAt: new Date().toISOString() };
           await transaction.put(JOBS_KEY, next);
+          if (auditPayload) await appendDurableJobAuditEvent(transaction, auditPayload);
           return { record: next };
         });
         if (outcome.conflict) return json({ error: "A fila foi atualizada em outra solicitação. Recarregue antes de salvar.", version: outcome.version }, 409);
