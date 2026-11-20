@@ -14,12 +14,7 @@ on:
       - fix/mission-checkpoint-evidence-guards
       - feat/nash-durable-task-state-machine-v1
       - feat/durable-work-ledger-v1
-      - feat/nash-durable-task-state-machine-v1
-      - feat/durable-work-ledger-v1
-      - feat/nash-durable-task-state-machine-v1
-      - feat/durable-work-ledger-v1
-      - feat/nash-durable-task-state-machine-v1
-      - feat/durable-work-ledger-v1
+      - feat/durable-mission-tool-permissions-v2
       - fix/background-tool-failure-classification-v1
       - fix/durable-failure-checkpoint-recovery-v1
       - fix/durable-background-inference-consent-v1
