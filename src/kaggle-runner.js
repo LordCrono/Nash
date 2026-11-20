@@ -22,6 +22,58 @@ function safeFailure(status, retryable = false) {
 }
 
 /**
+ * Read the latest execution state for a Kaggle kernel through Kaggle's official
+ * generated SDK RPC. This operation is read-only; it never cancels or replaces a session.
+ */
+export async function getKaggleKernelStatus(env, slug) {
+  if (!isKaggleRunnerConfigured(env)) {
+    return { error: "A consulta de status do Kaggle não está autorizada neste ambiente.", status: 503, blocked: true };
+  }
+  if (typeof slug !== "string" || !SAFE_SLUG.test(slug)) {
+    return { error: "Identificador do kernel Kaggle inválido.", status: 400, blocked: true };
+  }
+  const [userName, kernelSlug] = slug.toLowerCase().split("/");
+  try {
+    const response = await fetch("https://api.kaggle.com/v1/kernels.KernelsApiService/GetKernelSessionStatus", {
+      method: "POST",
+      redirect: "manual",
+      headers: {
+        authorization: "Bearer " + env.KAGGLE_API_TOKEN,
+        "content-type": "application/json",
+        accept: "application/json",
+      },
+      body: JSON.stringify({ userName, kernelSlug }),
+      signal: AbortSignal.timeout(10000),
+    });
+    if (response.status >= 300 && response.status < 400) {
+      return { error: "O Kaggle tentou redirecionar a consulta de status; o redirecionamento foi bloqueado.", status: 502 };
+    }
+    if (!response.ok) return safeFailure(response.status, response.status >= 500);
+    const raw = await response.text();
+    if (raw.length > 16000) return { error: "A resposta de status do Kaggle excedeu o limite seguro.", status: 502 };
+    let data;
+    try { data = JSON.parse(raw); } catch {
+      return { error: "O Kaggle retornou um status inválido.", status: 502 };
+    }
+    const statusNames = ["QUEUED", "RUNNING", "COMPLETE", "ERROR", "CANCEL_REQUESTED", "CANCEL_ACKNOWLEDGED", "NEW_SCRIPT"];
+    const status = typeof data?.status === "string" ? data.status.toUpperCase()
+      : Number.isInteger(data?.status) && data.status >= 0 && data.status < statusNames.length
+        ? statusNames[data.status] : "";
+    if (!statusNames.includes(status)) return { error: "O Kaggle não retornou um estado de kernel reconhecido.", status: 502 };
+    const failureMessage = typeof data.failureMessage === "string" ? data.failureMessage
+      : typeof data.failure_message === "string" ? data.failure_message : "";
+    return {
+      checked: true,
+      state: status.toLowerCase(),
+      failureMessage: status === "ERROR" && failureMessage ? failureMessage.slice(0, 240) : null,
+    };
+  } catch (error) {
+    const timedOut = error?.name === "TimeoutError" || error?.name === "AbortError";
+    return { error: timedOut ? "A consulta de status do Kaggle excedeu o tempo limite." : "Não foi possível consultar o status do kernel Kaggle.", status: timedOut ? 504 : 502, retryable: true };
+  }
+}
+
+/**
  * Submit a private Python kernel to Kaggle using its documented public API.
  * The API token is server-side only and is never included in returned values.
  */
