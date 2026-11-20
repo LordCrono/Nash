@@ -55,14 +55,17 @@ export async function getKaggleKernelStatus(env, slug) {
     try { data = JSON.parse(raw); } catch {
       return { error: "O Kaggle retornou um status inválido.", status: 502 };
     }
-    const status = typeof data?.status === "string" ? data.status.toUpperCase() : "";
-    const allowed = new Set(["QUEUED", "RUNNING", "COMPLETE", "ERROR", "CANCEL_REQUESTED", "CANCEL_ACKNOWLEDGED", "NEW_SCRIPT"]);
-    if (!allowed.has(status)) return { error: "O Kaggle não retornou um estado de kernel reconhecido.", status: 502 };
+    const statusNames = ["QUEUED", "RUNNING", "COMPLETE", "ERROR", "CANCEL_REQUESTED", "CANCEL_ACKNOWLEDGED", "NEW_SCRIPT"];
+    const status = typeof data?.status === "string" ? data.status.toUpperCase()
+      : Number.isInteger(data?.status) && data.status >= 0 && data.status < statusNames.length
+        ? statusNames[data.status] : "";
+    if (!statusNames.includes(status)) return { error: "O Kaggle não retornou um estado de kernel reconhecido.", status: 502 };
+    const failureMessage = typeof data.failureMessage === "string" ? data.failureMessage
+      : typeof data.failure_message === "string" ? data.failure_message : "";
     return {
       checked: true,
       state: status.toLowerCase(),
-      failureMessage: status === "ERROR" && typeof data.failureMessage === "string"
-        ? data.failureMessage.slice(0, 240) : null,
+      failureMessage: status === "ERROR" && failureMessage ? failureMessage.slice(0, 240) : null,
     };
   } catch (error) {
     const timedOut = error?.name === "TimeoutError" || error?.name === "AbortError";
