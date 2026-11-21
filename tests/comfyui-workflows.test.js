@@ -455,11 +455,13 @@ test("active ComfyUI runner resolver rejects invalid, future, expired, and stale
     };
     const cases = [
       ["valid heartbeat", { ...validSession }, true],
+      ["heartbeat exactly at 120-second boundary", { ...validSession, heartbeatAt: now - 120_000 }, true],
       ["future heartbeat", { ...validSession, heartbeatAt: now + 1 }, false],
       ["string heartbeat", { ...validSession, heartbeatAt: String(now - 30_000) }, false],
       ["unsafe integer heartbeat", { ...validSession, heartbeatAt: Number.MAX_SAFE_INTEGER + 1 }, false],
       ["stale heartbeat", { ...validSession, heartbeatAt: now - 120_001 }, false],
       ["expired session", { ...validSession, expiresAt: now }, false],
+      ["invalid expiry type", { ...validSession, expiresAt: String(now + 60_000) }, false],
     ];
     for (const [label, session, expectedActive] of cases) {
       const resolver = makeResolver(async () => ({ session }));
