@@ -12,6 +12,7 @@ on:
       - fix/durable-background-inference-consent-v1
       - fix/durable-execution-error-log-redaction-v1
       - feat/durable-job-audit-ledger-v1
+      - fix/durable-job-audit-read-rate-limit-v1
       - feat/nash90s-integrations-catalog
       - feat/nash-evolver-foundation
       - feat/nash-chatgpt-mcp
@@ -31,6 +32,7 @@ on:
     branches:
       - fix/durable-failure-checkpoint-recovery-v1
       - fix/durable-execution-error-log-redaction-v1
+      - feat/durable-job-audit-ledger-v1
       - fix/mission-checkpoint-evidence-guards
       - feat/nash-durable-task-state-machine-v1
       - feat/durable-work-ledger-v1
