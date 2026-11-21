@@ -803,6 +803,10 @@ document.addEventListener("DOMContentLoaded", () => {
         const runnerStatus = await statusResponse.json();
         if (statusResponse.status === 401) { showLogin("Sua sessão expirou. Entre novamente."); return; }
         if (!statusResponse.ok) throw new Error(runnerStatus.error || "Não foi possível consultar o executor.");
+        if (runnerStatus.runner?.state === "stale") {
+          const reconciled = await reconcileTerminalKaggleSession(comfyReferenceUploadStatus);
+          if (!reconciled) throw new Error("O heartbeat está atrasado e o estado Kaggle não autorizou a liberação. A sessão foi preservada.");
+        }
         if (!["ready", "busy"].includes(runnerStatus.runner?.state)) {
           if (!window.confirm("O executor ComfyUI ainda não está ativo. Autorizar a inicialização da sessão GPU gratuita do Kaggle para enviar a referência? A cota gratuita é limitada.")) {
             if (comfyReferenceUploadStatus) comfyReferenceUploadStatus.textContent = "Upload cancelado. Nenhuma sessão GPU foi iniciada.";
