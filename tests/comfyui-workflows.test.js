@@ -84,7 +84,7 @@ test("ComfyUI does not reuse an expired or stale-heartbeat Kaggle endpoint", asy
   const end = worker.indexOf("async function startKaggleComfyRunner", start);
   const helper = worker.slice(start, end);
   assert.ok(start >= 0 && end > start, "active runner resolver must be present");
-  assert.match(helper, /session\.expiresAt <= Date\.now\(\)/);
+  assert.match(helper, /session\.expiresAt <= now/);
   assert.match(helper, /!Number\.isSafeInteger\(session\.heartbeatAt\)/);
   assert.match(helper, /session\.heartbeatAt > now/);
   assert.match(helper, /now - session\.heartbeatAt > 120000/);
