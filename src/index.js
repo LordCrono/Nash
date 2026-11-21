@@ -234,8 +234,10 @@ async function getActiveComfyRunnerEnv(env) {
   const registry = await comfyRunnerRegistry(env);
   if (registry.error) return null;
   const session = registry.session;
-  if (!session || !Number.isSafeInteger(session.expiresAt) || session.expiresAt <= Date.now() ||
-      !Number.isFinite(session.heartbeatAt) || Date.now() - session.heartbeatAt > 120000) return null;
+  const now = Date.now();
+  if (!session || !Number.isSafeInteger(session.expiresAt) || session.expiresAt <= now ||
+      !Number.isSafeInteger(session.heartbeatAt) || session.heartbeatAt > now ||
+      now - session.heartbeatAt > 120000) return null;
   return {
     ...env,
     COMFYUI_BASE_URL: session.endpoint,
