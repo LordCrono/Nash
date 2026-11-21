@@ -78,6 +78,29 @@ test("Studio only offers Kaggle reconciliation for a confirmed terminal kernel s
   assert.ok(helper.indexOf("window.confirm(") < helper.indexOf('fetch("/api/kaggle/runner/reconcile"'));
 });
 
+test("ComfyUI does not reuse an expired or stale-heartbeat Kaggle endpoint", async () => {
+  const worker = await readFile(new URL("../src/index.js", import.meta.url), "utf8");
+  const start = worker.indexOf("async function getActiveComfyRunnerEnv(env)");
+  const end = worker.indexOf("async function startKaggleComfyRunner", start);
+  const helper = worker.slice(start, end);
+  assert.ok(start >= 0 && end > start, "active runner resolver must be present");
+  assert.match(helper, /session\.expiresAt <= Date\.now\(\)/);
+  assert.match(helper, /!Number\.isFinite\(session\.heartbeatAt\)/);
+  assert.match(helper, /Date\.now\(\) - session\.heartbeatAt > 120000/);
+});
+
+test("Studio reconciles a stale runner before starting a replacement for reference upload", async () => {
+  const app = await readFile(new URL("../public/App.js", import.meta.url), "utf8");
+  const start = app.indexOf('comfyReferenceUploadButton.addEventListener("click"');
+  const end = app.indexOf("async function reconcileTerminalKaggleSession", start);
+  const handler = app.slice(start, end);
+  assert.ok(start >= 0 && end > start, "reference upload handler must be present");
+  assert.match(handler, /runnerStatus\.runner\?\.state === "stale"/);
+  assert.match(handler, /await reconcileTerminalKaggleSession\(comfyReferenceUploadStatus\)/);
+  assert.ok(handler.indexOf("reconcileTerminalKaggleSession") < handler.indexOf('fetch("/api/kaggle/runner/start"'));
+});
+
+
 test("Durable runner registry only retires a terminal Kaggle session using an exact snapshot", async () => {
   const memory = await readFile(new URL("../src/memory.js", import.meta.url), "utf8");
   const start = memory.indexOf('if (body?.action === "retire-terminal")');
