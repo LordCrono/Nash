@@ -41,6 +41,11 @@ export function normalizeComfyRunnerSession(value, now = Date.now()) {
   };
 }
 
+export function isComfyRunnerHeartbeatFresh(session, now = Date.now()) {
+  return Boolean(session && Number.isSafeInteger(session.heartbeatAt) &&
+    session.heartbeatAt <= now && now - session.heartbeatAt <= 120000);
+}
+
 export function isComfyRunnerSessionExpired(session, now = Date.now()) {
   return !session || !Number.isSafeInteger(session.expiresAt) || session.expiresAt <= now;
 }
