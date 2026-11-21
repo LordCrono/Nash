@@ -434,3 +434,45 @@ test("Worker and Kaggle gateway use a separate 12.1 MB multipart envelope budget
   assert.match(publicRunner, /client_max_size=12_100_000/);
   assert.match(publicRunner, /len\(body\) > 12_100_000/);
 });
+
+
+test("active ComfyUI runner resolver rejects invalid, future, expired, and stale heartbeats at runtime", async () => {
+  const worker = await readFile(new URL("../src/index.js", import.meta.url), "utf8");
+  const start = worker.indexOf("async function getActiveComfyRunnerEnv(env)");
+  const end = worker.indexOf("async function startKaggleComfyRunner", start);
+  assert.ok(start >= 0 && end > start, "active runner resolver must be present");
+  const resolverSource = worker.slice(start, end).trim();
+  const makeResolver = new Function("comfyRunnerRegistry", "return (" + resolverSource + ");");
+  const now = 1_800_000_000_000;
+  const originalNow = Date.now;
+  Date.now = () => now;
+  try {
+    const validSession = {
+      endpoint: "https://nash-test.trycloudflare.com",
+      gatewayToken: "test-token-never-used-for-network",
+      expiresAt: now + 60_000,
+      heartbeatAt: now - 30_000,
+    };
+    const cases = [
+      ["valid heartbeat", { ...validSession }, true],
+      ["future heartbeat", { ...validSession, heartbeatAt: now + 1 }, false],
+      ["string heartbeat", { ...validSession, heartbeatAt: String(now - 30_000) }, false],
+      ["unsafe integer heartbeat", { ...validSession, heartbeatAt: Number.MAX_SAFE_INTEGER + 1 }, false],
+      ["stale heartbeat", { ...validSession, heartbeatAt: now - 120_001 }, false],
+      ["expired session", { ...validSession, expiresAt: now }, false],
+    ];
+    for (const [label, session, expectedActive] of cases) {
+      const resolver = makeResolver(async () => ({ session }));
+      const result = await resolver({});
+      assert.equal(Boolean(result), expectedActive, label);
+      if (expectedActive) {
+        assert.equal(result.COMFYUI_BASE_URL, validSession.endpoint);
+        assert.equal(result.COMFYUI_API_TOKEN, validSession.gatewayToken);
+      }
+    }
+    const missingResolver = makeResolver(async () => ({ session: null }));
+    assert.equal(await missingResolver({}), null, "missing session");
+  } finally {
+    Date.now = originalNow;
+  }
+});
