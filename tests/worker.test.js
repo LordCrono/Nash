@@ -3473,6 +3473,36 @@ test("durable task runner rejects a response-only checkpoint with an altered has
   assert.equal(aiCalls, 0);
 });
 
+test("durable mission audit API rate limits history reads by client IP and fails closed", async () => {
+  const taskEnv = { ...env, NASH_MEMORY: memoryBinding() };
+  const cookie = await login(taskEnv);
+  let receivedKey = null;
+  const trackedEnv = {
+    ...taskEnv,
+    LOGIN_RATE_LIMITER: {
+      async limit({ key }) { receivedKey = key; return { success: true }; },
+    },
+  };
+  const allowed = await worker.fetch(req("/api/jobs/audit?limit=20", {
+    headers: { cookie, "cf-connecting-ip": "203.0.113.27" },
+  }), trackedEnv);
+  assert.equal(allowed.status, 200);
+  assert.equal(receivedKey, "nash-jobs-audit:203.0.113.27");
+
+  const blockedEnv = {
+    ...taskEnv,
+    LOGIN_RATE_LIMITER: { async limit() { return { success: false }; } },
+  };
+  const blocked = await worker.fetch(req("/api/jobs/audit", { headers: { cookie } }), blockedEnv);
+  assert.equal(blocked.status, 429);
+
+  const unconfigured = await worker.fetch(req("/api/jobs/audit", { headers: { cookie } }), {
+    ...taskEnv,
+    LOGIN_RATE_LIMITER: undefined,
+  });
+  assert.equal(unconfigured.status, 503);
+});
+
 test("durable mission audit API requires a session and is read-only", async () => {
   const taskEnv = { ...env, NASH_MEMORY: memoryBinding() };
   const anonymous = await worker.fetch(req("/api/jobs/audit"), taskEnv);
