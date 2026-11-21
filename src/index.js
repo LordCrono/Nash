@@ -9,7 +9,7 @@ import { ASSET_LIMIT_BYTES, listAssets, normalizeAssetMime, readAssetBytes, norm
 import { buildComfyTxt2ImgWorkflow, getComfyHistory, getComfyHiggsfieldStatus, getComfyOutput, normalizeComfyBase, submitComfyWorkflow, uploadComfyImage } from "./comfyui.js";
 import { normalizeHuggingFaceSpace, submitHuggingFaceZeroGpu, getHuggingFaceZeroGpuJob, getHuggingFaceZeroGpuOutput } from "./huggingface-zerogpu.js";
 import { isKaggleRunnerConfigured, submitKaggleKernel, getKaggleKernelStatus } from "./kaggle-runner.js";
-import { publicComfyRunnerSession } from "./comfyui-runner-session.js";
+import { isComfyRunnerHeartbeatFresh, publicComfyRunnerSession } from "./comfyui-runner-session.js";
 import { inspectRepository, proposeRepositoryChange, proposeFromSnapshot, applyRepositoryProposal, redactSecrets, evaluateStudyReport } from "./evolver.js";
 import { verifyGitHubActionsToken } from "./github-oidc.js";
 import { dispatchPreviewDeployment } from "./control-plane.js";
@@ -236,8 +236,7 @@ async function getActiveComfyRunnerEnv(env) {
   const session = registry.session;
   const now = Date.now();
   if (!session || !Number.isSafeInteger(session.expiresAt) || session.expiresAt <= now ||
-      !Number.isSafeInteger(session.heartbeatAt) || session.heartbeatAt > now ||
-      now - session.heartbeatAt > 120000) return null;
+      !isComfyRunnerHeartbeatFresh(session, now)) return null;
   return {
     ...env,
     COMFYUI_BASE_URL: session.endpoint,
@@ -260,8 +259,9 @@ async function startKaggleComfyRunner(env, origin) {
   }
   const existing = await comfyRunnerRegistry(env);
   if (existing.error) return existing;
-  if (existing.session && existing.session.expiresAt > Date.now()) {
-    const heartbeatFresh = Number.isFinite(existing.session.heartbeatAt) && Date.now() - existing.session.heartbeatAt < 120000;
+  const existingNow = Date.now();
+  if (existing.session && Number.isSafeInteger(existing.session.expiresAt) && existing.session.expiresAt > existingNow) {
+    const heartbeatFresh = isComfyRunnerHeartbeatFresh(existing.session, existingNow);
     return {
       submitted: false,
       state: heartbeatFresh ? "ready" : "stale",
@@ -304,8 +304,9 @@ async function startKaggleComfyRunner(env, origin) {
   if (issued.error) {
     if (issued.status === 409) {
       const current = await comfyRunnerRegistry(env);
-      if (current.session && current.session.expiresAt > Date.now()) {
-        const heartbeatFresh = Number.isFinite(current.session.heartbeatAt) && Date.now() - current.session.heartbeatAt < 120000;
+      const currentNow = Date.now();
+      if (current.session && Number.isSafeInteger(current.session.expiresAt) && current.session.expiresAt > currentNow) {
+        const heartbeatFresh = isComfyRunnerHeartbeatFresh(current.session, currentNow);
         return { submitted: false, state: heartbeatFresh ? "ready" : "stale", sessionId: current.session.sessionId, kernelSlug: current.session.kernelSlug };
       }
       if (current.pending && current.pending.expiresAt > Date.now()) {
@@ -1328,12 +1329,13 @@ export default {
       if (!(await validSession(request, env.NASH_SESSION_SECRET))) return json({ error: "Sessão expirada. Entre novamente." }, 401);
       const result = await comfyRunnerRegistry(env);
       if (result.error) return json({ error: result.error }, result.status || 502);
-      const runner = publicComfyRunnerSession(result.session);
-      if (runner.configured && (!Number.isFinite(result.session?.heartbeatAt) || Date.now() - result.session.heartbeatAt > 120000)) {
+      const now = Date.now();
+      const runner = publicComfyRunnerSession(result.session, now);
+      if (runner.configured && !isComfyRunnerHeartbeatFresh(result.session, now)) {
         runner.state = "stale";
       }
       let kernelStatus = { checked: false, state: "unknown" };
-      if (result.session && result.session.expiresAt > Date.now()) {
+      if (result.session && Number.isSafeInteger(result.session.expiresAt) && result.session.expiresAt > now) {
         try {
           const storedCredential = await loadKaggleCredential(env);
           const token = storedCredential?.token || (isKaggleRunnerConfigured(env) ? env.KAGGLE_API_TOKEN : null);
@@ -1350,7 +1352,7 @@ export default {
       return json({
         runner,
         kernelStatus,
-        starting: Boolean(result.pending && result.pending.expiresAt > Date.now()),
+        starting: Boolean(result.pending && result.pending.expiresAt > now),
         pendingExpiresAt: result.pending?.expiresAt || null,
       });
     }
