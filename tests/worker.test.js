@@ -3610,12 +3610,25 @@ test("ComfyUI image upload validates multipart and safely handles upstream respo
     observed = { url: String(url), options };
     return new Response(JSON.stringify({ name: "reference.png", subfolder: "", type: "input" }), { status: 200, headers: { "content-type": "application/json" } });
   };
-  const payload = new Uint8Array([1,2,3]);
-  const result = await uploadComfyImage(validEnv, payload, "multipart/form-data; boundary=abc123");
+  const form = new FormData();
+  const pngSignature = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+  form.append("image", new Blob([pngSignature], { type: "image/png" }), "reference.png");
+  const multipartRequest = new Request("https://nash.internal/reference-upload", {
+    method: "POST",
+    body: form,
+  });
+  const payload = new Uint8Array(await multipartRequest.arrayBuffer());
+  const contentType = multipartRequest.headers.get("content-type");
+  const mismatchedContentType = contentType.replace(/boundary=[^;]+/i, "boundary=deliberately-wrong");
+  const rejectedBoundary = await uploadComfyImage(validEnv, payload, mismatchedContentType);
+  assert.equal(rejectedBoundary.status, 400);
+  assert.equal(observed, undefined, "a mismatched multipart boundary must be rejected before upstream fetch");
+
+  const result = await uploadComfyImage(validEnv, payload, contentType);
   assert.deepEqual(result, { uploaded: true, name: "reference.png", subfolder: "", type: "input" });
   assert.equal(observed.url, "https://runner.example.trycloudflare.com/upload/image");
   assert.equal(observed.options.headers.authorization, "Bearer " + validEnv.COMFYUI_API_TOKEN);
-  assert.equal(observed.options.headers["content-type"], "multipart/form-data; boundary=abc123");
+  assert.equal(observed.options.headers["content-type"], contentType);
   assert.equal(observed.options.redirect, "manual");
   assert.equal(observed.options.body, payload);
 });
