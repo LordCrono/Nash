@@ -3503,6 +3503,38 @@ test("durable mission audit API rate limits history reads by client IP and fails
   assert.equal(unconfigured.status, 503);
 });
 
+test("durable mission audit API fails closed when the rate limiter throws or returns an invalid result", async () => {
+  const taskEnv = { ...env, NASH_MEMORY: memoryBinding() };
+  const cookie = await login(taskEnv);
+  const headers = { cookie };
+
+  const unavailable = await worker.fetch(req("/api/jobs/audit", { headers }), {
+    ...taskEnv,
+    LOGIN_RATE_LIMITER: {
+      async limit() { throw new Error("synthetic limiter outage"); },
+    },
+  });
+  assert.equal(unavailable.status, 503);
+  assert.deepEqual(await unavailable.json(), {
+    error: "O controle de frequência está temporariamente indisponível.",
+  });
+
+  const malformed = await worker.fetch(req("/api/jobs/audit", { headers }), {
+    ...taskEnv,
+    LOGIN_RATE_LIMITER: { async limit() { return {}; } },
+  });
+  assert.equal(malformed.status, 503);
+  assert.deepEqual(await malformed.json(), {
+    error: "O controle de frequência está temporariamente indisponível.",
+  });
+
+  const empty = await worker.fetch(req("/api/jobs/audit", { headers }), {
+    ...taskEnv,
+    LOGIN_RATE_LIMITER: { async limit() { return null; } },
+  });
+  assert.equal(empty.status, 503);
+});
+
 test("durable mission audit API requires a session and is read-only", async () => {
   const taskEnv = { ...env, NASH_MEMORY: memoryBinding() };
   const anonymous = await worker.fetch(req("/api/jobs/audit"), taskEnv);
