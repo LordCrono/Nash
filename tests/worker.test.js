@@ -3619,6 +3619,11 @@ test("ComfyUI image upload validates multipart and safely handles upstream respo
   });
   const payload = new Uint8Array(await multipartRequest.arrayBuffer());
   const contentType = multipartRequest.headers.get("content-type");
+  const mismatchedContentType = contentType.replace(/boundary=[^;]+/i, "boundary=deliberately-wrong");
+  const rejectedBoundary = await uploadComfyImage(validEnv, payload, mismatchedContentType);
+  assert.equal(rejectedBoundary.status, 400);
+  assert.equal(observed, undefined, "a mismatched multipart boundary must be rejected before upstream fetch");
+
   const result = await uploadComfyImage(validEnv, payload, contentType);
   assert.deepEqual(result, { uploaded: true, name: "reference.png", subfolder: "", type: "input" });
   assert.equal(observed.url, "https://runner.example.trycloudflare.com/upload/image");
