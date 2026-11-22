@@ -1225,6 +1225,18 @@ export default {
       if (!configured(env)) return json({ error: "Autenticação ainda não está configurada neste ambiente." }, 503);
       if (!(await validSession(request, env.NASH_SESSION_SECRET))) return json({ error: "Sessão expirada. Entre novamente." }, 401);
       if (!env.NASH_MEMORY) return json({ error: "O histórico persistente de missões não está configurado." }, 503);
+      if (!env.LOGIN_RATE_LIMITER) return json({ error: "O controle de frequência não está configurado." }, 503);
+      const clientIp = request.headers.get("CF-Connecting-IP") || "unknown";
+      let rateLimit;
+      try {
+        rateLimit = await env.LOGIN_RATE_LIMITER.limit({ key: "nash-jobs-audit:" + clientIp });
+      } catch {
+        return json({ error: "O controle de frequência está temporariamente indisponível." }, 503);
+      }
+      if (!rateLimit || typeof rateLimit.success !== "boolean") {
+        return json({ error: "O controle de frequência está temporariamente indisponível." }, 503);
+      }
+      if (!rateLimit.success) return json({ error: "Muitas consultas ao histórico de missões. Aguarde um minuto." }, 429);
       const rawLimit = url.searchParams.get("limit");
       const limit = rawLimit === null ? 100 : Number(rawLimit);
       const rawBefore = url.searchParams.get("before");
