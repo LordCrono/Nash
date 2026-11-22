@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { validateComfyReferenceMultipart } from "../src/comfyui.js";
 import { getKaggleKernelStatus } from "../src/kaggle-runner.js";
+import { isComfyRunnerHeartbeatFresh } from "../src/comfyui-runner-session.js";
 
 test("Kaggle kernel status probe uses the official read-only RPC and normalizes running state", async () => {
   const originalFetch = globalThis.fetch;
@@ -85,9 +86,35 @@ test("ComfyUI does not reuse an expired or stale-heartbeat Kaggle endpoint", asy
   const helper = worker.slice(start, end);
   assert.ok(start >= 0 && end > start, "active runner resolver must be present");
   assert.match(helper, /session\.expiresAt <= now/);
-  assert.match(helper, /!Number\.isSafeInteger\(session\.heartbeatAt\)/);
-  assert.match(helper, /session\.heartbeatAt > now/);
-  assert.match(helper, /now - session\.heartbeatAt > 120000/);
+  assert.match(helper, /!isComfyRunnerHeartbeatFresh\(session, now\)/);
+});
+
+test("ComfyUI heartbeat freshness rejects missing, invalid, future and stale timestamps", () => {
+  const now = 1_800_000_000_000;
+  assert.equal(isComfyRunnerHeartbeatFresh({ heartbeatAt: now }, now), true);
+  assert.equal(isComfyRunnerHeartbeatFresh({ heartbeatAt: now - 120000 }, now), true);
+  assert.equal(isComfyRunnerHeartbeatFresh({ heartbeatAt: now - 120001 }, now), false);
+  assert.equal(isComfyRunnerHeartbeatFresh({ heartbeatAt: now + 1 }, now), false);
+  assert.equal(isComfyRunnerHeartbeatFresh({ heartbeatAt: Number.NaN }, now), false);
+  assert.equal(isComfyRunnerHeartbeatFresh({ heartbeatAt: "1800000000000" }, now), false);
+  assert.equal(isComfyRunnerHeartbeatFresh({}, now), false);
+});
+
+test("ComfyUI start and status paths share the strict heartbeat freshness predicate", async () => {
+  const worker = await readFile(new URL("../src/index.js", import.meta.url), "utf8");
+  const start = worker.indexOf("async function startKaggleComfyRunner(env, origin)");
+  const end = worker.indexOf("const GOOGLE_SCOPES", start);
+  const startHelper = worker.slice(start, end);
+  assert.ok(start >= 0 && end > start);
+  assert.match(startHelper, /isComfyRunnerHeartbeatFresh\(existing\.session, existingNow\)/);
+  assert.match(startHelper, /isComfyRunnerHeartbeatFresh\(current\.session, currentNow\)/);
+
+  const statusStart = worker.indexOf('if (url.pathname === "/api/kaggle/runner/status")');
+  const statusEnd = worker.indexOf('if (url.pathname === "/api/comfyui/generate")', statusStart);
+  const statusRoute = worker.slice(statusStart, statusEnd);
+  assert.ok(statusStart >= 0 && statusEnd > statusStart);
+  assert.match(statusRoute, /publicComfyRunnerSession\(result\.session, now\)/);
+  assert.match(statusRoute, /!isComfyRunnerHeartbeatFresh\(result\.session, now\)/);
 });
 
 test("Studio reconciles a stale runner before starting a replacement for reference upload", async () => {
