@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { randomUUID } from "node:crypto";
+import { buildStableFingerprint } from "../src/durable-task-policy.js";
 import test from "node:test";
 
 const enabled = process.env.NASH_DURABLE_WORK_LEDGER_SQLITE_INTEGRATION === "1" ||
@@ -251,6 +252,38 @@ test("Work Ledger survives SQLite-backed Worker restart and is reused by a secon
     assert.equal(reuseJob.revision, REVISION);
     assert.equal(reuseJob.paidInferenceConsent, true);
 
+    const responseOnlyText = "Resposta textual persistida e verificada pelo checkpoint SHA-256.";
+    const createdResponseOnly = await call(runtime, "/jobs", "POST", {
+      expectedVersion: createdReuse.version,
+      task: {
+        title: "Response-only text mission",
+        input: "NASH_TEST_RESPONSE_ONLY=" + responseOnlyText,
+        idempotencyKey: "response-only-" + randomUUID(),
+        paidInferenceConsent: true,
+      },
+    });
+    const responseOnlyJob = createdResponseOnly.jobs.find(job => job.title === "Response-only text mission");
+    assert.ok(responseOnlyJob, "the response-only mission was created");
+    assert.equal(responseOnlyJob.status, "queued");
+
+    const afterResponseOnlyRun = await call(runtime, "/__test/run-alarm", "POST", {});
+    const completedResponseOnly = afterResponseOnlyRun.jobs.find(job => job.id === responseOnlyJob.id);
+    assert.equal(completedResponseOnly.status, "completed");
+    assert.equal(completedResponseOnly.result, responseOnlyText);
+    assert.deepEqual(completedResponseOnly.steps, []);
+    assert.deepEqual(completedResponseOnly.completedResults, []);
+    assert.equal(completedResponseOnly.cursor, 0);
+    assert.equal(completedResponseOnly.checkpoint.stage, "completed");
+    assert.equal(completedResponseOnly.checkpoint.cursor, 0);
+    assert.equal(completedResponseOnly.checkpoint.resultHash, await buildStableFingerprint({
+      missionId: responseOnlyJob.missionId,
+      result: responseOnlyText,
+    }));
+
+    const ledgerAfterResponseOnly = await call(runtime, "/__test/ledger");
+    assert.equal(ledgerAfterResponseOnly.version, 1, "a response-only answer must not create a tool Work Ledger record");
+    assert.equal(ledgerAfterResponseOnly.records.length, 1);
+
     const alarmBeforeRestart = await call(runtime, "/__test/set-alarm", "POST", { delayMs: 300000 });
     assert.ok(Number.isFinite(alarmBeforeRestart.alarmAt));
     await stopRuntime(runtime);
@@ -264,6 +297,12 @@ test("Work Ledger survives SQLite-backed Worker restart and is reused by a secon
     const restoredQueue = await call(runtime, "/jobs");
     assert.equal(restoredQueue.jobs.find(job => job.id === sourceJob.id)?.status, "completed");
     assert.equal(restoredQueue.jobs.find(job => job.id === reuseJob.id)?.status, "paused");
+    const restoredResponseOnly = restoredQueue.jobs.find(job => job.id === responseOnlyJob.id);
+    assert.equal(restoredResponseOnly?.status, "completed");
+    assert.equal(restoredResponseOnly?.result, responseOnlyText);
+    assert.deepEqual(restoredResponseOnly?.steps, []);
+    assert.deepEqual(restoredResponseOnly?.completedResults, []);
+    assert.equal(restoredResponseOnly?.checkpoint?.resultHash, completedResponseOnly.checkpoint.resultHash);
 
     const duplicateAfterRestart = await call(runtime, "/jobs", "POST", {
       expectedVersion: restoredQueue.version,
