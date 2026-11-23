@@ -2,8 +2,9 @@
 """NASH Kaggle ComfyUI runner template.
 
 The Worker replaces __NASH_RUNNER_CONFIG_JSON__ with one short-lived,
-server-generated JSON object before submitting this script to Kaggle.
-Never print CONFIG: it contains short-lived registration and gateway secrets.
+server-generated bootstrap object before submitting this script to Kaggle.
+The gateway bearer token is generated only inside the running kernel process.
+Never print CONFIG: it contains the one-time registration nonce.
 """
 from __future__ import annotations
 
@@ -11,6 +12,7 @@ import json
 import os
 import pathlib
 import re
+import secrets
 import subprocess
 import sys
 import time
@@ -189,8 +191,9 @@ def main():
         raise RuntimeError("Invalid NASH registration URL")
     if not CONFIG.get("heartbeatUrl", "").startswith("https://"):
         raise RuntimeError("Invalid NASH heartbeat URL")
-    if not re.fullmatch(r"[A-Za-z0-9_-]{32,256}", CONFIG.get("gatewayToken", "")):
-        raise RuntimeError("Invalid gateway token")
+    gateway_token = secrets.token_urlsafe(48)
+    if not re.fullmatch(r"[A-Za-z0-9_-]{32,256}", gateway_token):
+        raise RuntimeError("Could not create gateway token")
     import torch
     from aiohttp import web
     comfy = None
@@ -238,7 +241,7 @@ def main():
         )
         wait_http(UPSTREAM + "/system_stats")
 
-        gateway = start_gateway(CONFIG["gatewayToken"])
+        gateway = start_gateway(gateway_token)
         import asyncio
         loop = asyncio.new_event_loop()
         asyncio.set_event_loop(loop)
@@ -277,7 +280,7 @@ def main():
         if not endpoint:
             raise RuntimeError("Cloudflare Quick Tunnel did not become ready")
         tunnel_health = requests.get(endpoint + "/nash-gateway/health",
-                                     headers={"Authorization": "Bearer " + CONFIG["gatewayToken"]}, timeout=15)
+                                     headers={"Authorization": "Bearer " + gateway_token}, timeout=15)
         if not tunnel_health.ok:
             raise RuntimeError("Cloudflare Quick Tunnel gateway health check failed")
 
@@ -286,7 +289,7 @@ def main():
             "sessionId": CONFIG["sessionId"],
             "callbackNonce": CONFIG["callbackNonce"],
             "endpoint": endpoint,
-            "gatewayToken": CONFIG["gatewayToken"],
+            "gatewayToken": gateway_token,
             "kernelSlug": CONFIG["kernelSlug"],
             "expiresAt": expires_at,
             "kernelId": str(CONFIG.get("kernelId", "")),
@@ -305,7 +308,7 @@ def main():
             try:
                 beat = requests.post(CONFIG["heartbeatUrl"], json={
                     "sessionId": CONFIG["sessionId"],
-                    "gatewayToken": CONFIG["gatewayToken"],
+                    "gatewayToken": gateway_token,
                 }, timeout=10)
                 if beat.status_code not in (200, 204):
                     print("NASH heartbeat temporarily unavailable:", beat.status_code)
