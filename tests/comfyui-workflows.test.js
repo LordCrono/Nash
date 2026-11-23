@@ -237,16 +237,16 @@ test("Kaggle runner bootstrap is designed for unattended private runtime registr
   assert.ok(script.includes("trycloudflare\\.com"));
   assert.match(script, /registerUrl/);
   assert.match(script, /heartbeatUrl/);
-  assert.doesNotMatch(script, /print\\(CONFIG\\)/);
+  assert.doesNotMatch(script, /print\(CONFIG\)/);
 });
 
 test("Kaggle runner generates its gateway bearer token at runtime instead of embedding it in the private kernel source", async () => {
   const script = await readFile(new URL("../scripts/nash_kaggle_comfyui_runner.py", import.meta.url), "utf8");
   const worker = await readFile(new URL("../src/index.js", import.meta.url), "utf8");
-  assert.match(script, /gateway_token = secrets\\.token_urlsafe\\(48\\)/);
-  assert.match(script, /start_gateway\\(gateway_token\\)/);
+  assert.match(script, /gateway_token = secrets\.token_urlsafe\(48\)/);
+  assert.match(script, /start_gateway\(gateway_token\)/);
   assert.match(script, /"gatewayToken": gateway_token/);
-  assert.doesNotMatch(script, /CONFIG(?:\\.get\\("gatewayToken"|\\["gatewayToken"\\])/);
+  assert.doesNotMatch(script, /CONFIG(?:\.get\("gatewayToken"|\["gatewayToken"\])/);
   const start = worker.indexOf("async function startKaggleComfyRunner(env, origin)");
   const end = worker.indexOf("const GOOGLE_SCOPES", start);
   const helper = worker.slice(start, end);
