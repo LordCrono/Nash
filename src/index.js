@@ -225,6 +225,22 @@ async function comfyRunnerRegistry(env, body = null) {
   }
 }
 
+async function enforceKaggleRunnerCallbackRateLimit(request, env, action) {
+  if (typeof env.LOGIN_RATE_LIMITER?.limit !== "function") {
+    return { error: "O controle de frequência do executor não está configurado.", status: 503 };
+  }
+  const clientIp = request.headers.get("CF-Connecting-IP") || "unknown";
+  try {
+    const limit = await env.LOGIN_RATE_LIMITER.limit({
+      key: "nash-kaggle-runner-" + action + ":" + clientIp,
+    });
+    if (limit?.success === true) return null;
+    return { error: "Muitas solicitações do executor Kaggle. Aguarde um minuto.", status: 429 };
+  } catch {
+    return { error: "O controle de frequência do executor está indisponível.", status: 503 };
+  }
+}
+
 async function runnerNonceHash(value) {
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
   return [...new Uint8Array(digest)].map(byte => byte.toString(16).padStart(2, "0")).join("");
@@ -1260,6 +1276,8 @@ export default {
 
     if (url.pathname === "/api/kaggle/runner/register") {
       if (request.method !== "POST") return json({ error: "Método não permitido." }, 405);
+      const rateLimit = await enforceKaggleRunnerCallbackRateLimit(request, env, "register");
+      if (rateLimit) return json({ error: rateLimit.error }, rateLimit.status);
       const parsed = await readJson(request, 10000);
       if (parsed.response) return parsed.response;
       const result = await comfyRunnerRegistry(env, { action: "register", ...(parsed.value || {}) });
@@ -1268,6 +1286,8 @@ export default {
 
     if (url.pathname === "/api/kaggle/runner/heartbeat") {
       if (request.method !== "POST") return json({ error: "Método não permitido." }, 405);
+      const rateLimit = await enforceKaggleRunnerCallbackRateLimit(request, env, "heartbeat");
+      if (rateLimit) return json({ error: rateLimit.error }, rateLimit.status);
       const parsed = await readJson(request, 3000);
       if (parsed.response) return parsed.response;
       const result = await comfyRunnerRegistry(env, { action: "heartbeat", ...(parsed.value || {}) });
