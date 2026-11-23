@@ -51,6 +51,15 @@ export class NashMemory extends BaseNashMemory {
       AI: {
         async run(_model, options) {
           const messages = Array.isArray(options?.messages) ? options.messages : [];
+          const responseOnlyMessage = messages.find(message =>
+            message?.role === "user" &&
+            typeof message.content === "string" &&
+            message.content.startsWith("NASH_TEST_RESPONSE_ONLY=")
+          );
+          if (responseOnlyMessage) {
+            const answer = responseOnlyMessage.content.slice("NASH_TEST_RESPONSE_ONLY=".length).trim();
+            return { response: JSON.stringify({ action: "final", answer: answer || "Resposta textual local verificada." }) };
+          }
           const taskMessage = messages.find(message =>
             message?.role === "user" &&
             typeof message.content === "string" &&
