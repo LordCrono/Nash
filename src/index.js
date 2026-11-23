@@ -289,12 +289,11 @@ async function startKaggleComfyRunner(env, origin) {
 
   const sessionId = crypto.randomUUID();
   const callbackNonce = b64url(crypto.getRandomValues(new Uint8Array(32)));
-  const gatewayToken = b64url(crypto.getRandomValues(new Uint8Array(48)));
   const pendingExpiresAt = Date.now() + 90 * 60 * 1000;
   const config = {
     registerUrl: origin + "/api/kaggle/runner/register",
     heartbeatUrl: origin + "/api/kaggle/runner/heartbeat",
-    sessionId, callbackNonce, gatewayToken, kernelSlug,
+    sessionId, callbackNonce, kernelSlug,
   };
   const script = template.replace(marker, JSON.stringify(config));
   const issued = await comfyRunnerRegistry(env, {
