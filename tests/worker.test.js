@@ -3525,6 +3525,10 @@ test("Kaggle runner start submits a private kernel and persists only pending ses
   assert.equal(observed.body.enableInternet, true);
   assert.equal(observed.body.machineShape, "NvidiaTeslaT4");
   assert.equal(observed.body.text.includes(apiToken), false);
+  const runnerConfig = JSON.parse(observed.body.text.slice("CONFIG = ".length));
+  assert.equal(Object.hasOwn(runnerConfig, "gatewayToken"), false);
+  assert.equal(observed.body.text.includes('"gatewayToken"'), false);
+  assert.match(runnerConfig.callbackNonce, /^[A-Za-z0-9_-]{32,128}$/);
 
   const pendingResponse = await memory.get("nash-owner-memory").fetch(new Request("https://nash.internal/comfy-runner-session"));
   const pending = (await pendingResponse.json()).pending;
