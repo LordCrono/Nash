@@ -3652,3 +3652,63 @@ test("ComfyUI upload API requires same-origin session and multipart content", as
   }), env);
   assert.equal(invalidType.status, 415);
 });
+
+
+test("Kaggle runner registration callback fails closed and rate limits by client IP", async () => {
+  const makeRequest = () => req("/api/kaggle/runner/register", {
+    method: "POST",
+    headers: { "content-type": "application/json", "cf-connecting-ip": "203.0.113.41" },
+    body: "{}",
+  });
+
+  const missing = await worker.fetch(makeRequest(), {});
+  assert.equal(missing.status, 503);
+
+  const malformed = await worker.fetch(makeRequest(), { LOGIN_RATE_LIMITER: {} });
+  assert.equal(malformed.status, 503);
+
+  const throwing = await worker.fetch(makeRequest(), {
+    LOGIN_RATE_LIMITER: { async limit() { throw new Error("test-only limiter failure"); } },
+  });
+  assert.equal(throwing.status, 503);
+
+  let receivedKey = null;
+  const blocked = await worker.fetch(makeRequest(), {
+    LOGIN_RATE_LIMITER: { async limit({ key }) { receivedKey = key; return { success: false }; } },
+  });
+  assert.equal(blocked.status, 429);
+  assert.equal(receivedKey, "nash-kaggle-runner-register:203.0.113.41");
+
+  const allowed = await worker.fetch(makeRequest(), {
+    LOGIN_RATE_LIMITER: { async limit({ key }) { receivedKey = key; return { success: true }; } },
+  });
+  assert.equal(allowed.status, 503);
+  assert.match((await allowed.json()).error, /registro durável do executor/i);
+  assert.equal(receivedKey, "nash-kaggle-runner-register:203.0.113.41");
+});
+
+test("Kaggle runner heartbeat callback fails closed and uses an isolated client-IP rate-limit key", async () => {
+  const makeRequest = () => req("/api/kaggle/runner/heartbeat", {
+    method: "POST",
+    headers: { "content-type": "application/json", "cf-connecting-ip": "203.0.113.42" },
+    body: "{}",
+  });
+
+  const missing = await worker.fetch(makeRequest(), {});
+  assert.equal(missing.status, 503);
+
+  let receivedKey = null;
+  const blocked = await worker.fetch(makeRequest(), {
+    LOGIN_RATE_LIMITER: { async limit({ key }) { receivedKey = key; return { success: false }; } },
+  });
+  assert.equal(blocked.status, 429);
+  assert.equal(receivedKey, "nash-kaggle-runner-heartbeat:203.0.113.42");
+
+  const allowed = await worker.fetch(makeRequest(), {
+    LOGIN_RATE_LIMITER: { async limit({ key }) { receivedKey = key; return { success: true }; } },
+  });
+  assert.equal(allowed.status, 503);
+  assert.match((await allowed.json()).error, /registro durável do executor/i);
+  assert.equal(receivedKey, "nash-kaggle-runner-heartbeat:203.0.113.42");
+});
+
