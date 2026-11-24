@@ -3560,3 +3560,100 @@ test("durable mission audit API requires a session and is read-only", async () =
   const invalidCursor = await worker.fetch(req("/api/jobs/audit?before=999", { headers: { cookie } }), taskEnv);
   assert.equal(invalidCursor.status, 400);
 });
+
+
+test("durable job mutations fail closed when the rate limiter throws or returns an invalid result", async () => {
+  const taskEnv = { ...env, NASH_MEMORY: memoryBinding() };
+  const cookie = await login(taskEnv);
+  const invalidLimiters = [
+    { name: "throws", limiter: { async limit() { throw new Error("synthetic limiter outage"); } } },
+    { name: "string success", limiter: { async limit() { return { success: "true" }; } } },
+    { name: "missing success", limiter: { async limit() { return {}; } } },
+    { name: "null result", limiter: { async limit() { return null; } } },
+  ];
+
+  for (const { name, limiter } of invalidLimiters) {
+    const response = await worker.fetch(req("/api/jobs", {
+      method: "POST",
+      headers: { origin: "https://nash.example", cookie, "content-type": "application/json" },
+      body: JSON.stringify({
+        expectedVersion: 0,
+        task: {
+          title: "Rate limiter regression",
+          input: "This mission must not be enqueued while the rate limiter is unavailable.",
+          paidInferenceConsent: false,
+        },
+      }),
+    }), { ...taskEnv, LOGIN_RATE_LIMITER: limiter });
+    assert.equal(response.status, 503, name);
+    assert.deepEqual(await response.json(), {
+      error: "O controle de frequência está temporariamente indisponível.",
+    }, name);
+  }
+
+  const queueResponse = await worker.fetch(req("/api/jobs", { headers: { cookie } }), taskEnv);
+  assert.equal(queueResponse.status, 200);
+  const queue = await queueResponse.json();
+  assert.equal(queue.version, 0);
+  assert.deepEqual(queue.jobs, []);
+
+  const limited = await worker.fetch(req("/api/jobs", {
+    method: "POST",
+    headers: { origin: "https://nash.example", cookie, "content-type": "application/json" },
+    body: JSON.stringify({
+      expectedVersion: 0,
+      task: {
+        title: "Rate limiter blocked mission",
+        input: "This mission must be rejected by the configured rate limit.",
+        paidInferenceConsent: false,
+      },
+    }),
+  }), {
+    ...taskEnv,
+    LOGIN_RATE_LIMITER: { async limit() { return { success: false }; } },
+  });
+  assert.equal(limited.status, 429);
+});
+
+test("tool dispatch fails closed when the rate limiter throws or returns an invalid result", async () => {
+  const taskEnv = { ...env, NASH_MEMORY: memoryBinding() };
+  const cookie = await login(taskEnv);
+  const invalidLimiters = [
+    { name: "throws", limiter: { async limit() { throw new Error("synthetic limiter outage"); } } },
+    { name: "string success", limiter: { async limit() { return { success: "true" }; } } },
+    { name: "missing success", limiter: { async limit() { return {}; } } },
+    { name: "null result", limiter: { async limit() { return null; } } },
+  ];
+
+  for (const { name, limiter } of invalidLimiters) {
+    const response = await worker.fetch(req("/api/tools/execute", {
+      method: "POST",
+      headers: { origin: "https://nash.example", cookie, "content-type": "application/json" },
+      body: JSON.stringify({
+        toolId: "core.plan",
+        input: { command: "Criar um plano local de teste sem executar ações externas." },
+      }),
+    }), { ...taskEnv, LOGIN_RATE_LIMITER: limiter });
+    assert.equal(response.status, 503, name);
+    assert.deepEqual(await response.json(), {
+      error: "O controle de frequência está temporariamente indisponível.",
+    }, name);
+  }
+
+  const history = await worker.fetch(req("/api/tools/runs", { headers: { cookie } }), taskEnv);
+  assert.equal(history.status, 200);
+  assert.deepEqual((await history.json()).runs, []);
+
+  const limited = await worker.fetch(req("/api/tools/execute", {
+    method: "POST",
+    headers: { origin: "https://nash.example", cookie, "content-type": "application/json" },
+    body: JSON.stringify({
+      toolId: "core.plan",
+      input: { command: "Criar um plano local de teste sem executar ações externas." },
+    }),
+  }), {
+    ...taskEnv,
+    LOGIN_RATE_LIMITER: { async limit() { return { success: false }; } },
+  });
+  assert.equal(limited.status, 429);
+});
