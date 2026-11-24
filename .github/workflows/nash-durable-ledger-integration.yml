@@ -13,9 +13,9 @@ permissions:
 
 jobs:
   durable-work-ledger-sqlite:
-    name: Work Ledger SQLite restart integration
+    name: Work Ledger full suite and SQLite restart integration
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 30
     steps:
       - name: Check out NASH
         uses: actions/checkout@v4
@@ -25,5 +25,7 @@ jobs:
           node-version: 22
       - name: Install local test dependencies
         run: npm install --no-audit --no-fund
+      - name: Run full Node.js test suite
+        run: node --test
       - name: Run SQLite-backed restart and reuse test
         run: npm run test:durable-work-ledger-sqlite
