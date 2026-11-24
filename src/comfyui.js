@@ -267,6 +267,35 @@ export function buildComfyTxt2ImgWorkflow(prompt, checkpoint, profile = "standar
   };
 }
 
+
+
+/**
+ * Low-latency SD 1.5 LCM image-to-image workflow for the free Kaggle T4 runner.
+ * Uses the same checkpoint and sampler profile as the runner's text-to-image path.
+ */
+export function buildComfyLcmImg2ImgWorkflow(prompt, checkpoint, filename, subfolder = "") {
+  if (typeof prompt !== "string" || !prompt.trim() || prompt.length > 2048 ||
+      typeof checkpoint !== "string" || !checkpoint.trim() || checkpoint.length > 200 ||
+      typeof filename !== "string" || !/^[A-Za-z0-9._-]{1,240}$/.test(filename) || filename === "." || filename === ".." ||
+      typeof subfolder !== "string" || subfolder.length > 240 ||
+      (subfolder && !subfolder.split("/").every(part => /^[A-Za-z0-9._-]{1,80}$/.test(part) && part !== "." && part !== ".."))) return null;
+  const image = subfolder ? subfolder + "/" + filename : filename;
+  return {
+    "1": { class_type: "LoadImage", inputs: { image } },
+    "2": { class_type: "CheckpointLoaderSimple", inputs: { ckpt_name: checkpoint.trim() } },
+    "3": { class_type: "CLIPTextEncode", inputs: { text: prompt.trim(), clip: ["2", 1] } },
+    "4": { class_type: "CLIPTextEncode", inputs: { text: "low quality, blurry, malformed, watermark", clip: ["2", 1] } },
+    "5": { class_type: "VAEEncode", inputs: { pixels: ["1", 0], vae: ["2", 2] } },
+    "6": { class_type: "KSampler", inputs: {
+      seed: Date.now() % 4294967295, steps: 4, cfg: 1.5, sampler_name: "lcm",
+      scheduler: "normal", denoise: 0.45, model: ["2", 0], positive: ["3", 0],
+      negative: ["4", 0], latent_image: ["5", 0]
+    } },
+    "7": { class_type: "VAEDecode", inputs: { samples: ["6", 0], vae: ["2", 2] } },
+    "8": { class_type: "SaveImage", inputs: { filename_prefix: "NASH/first-png-img2img", images: ["7", 0] } }
+  };
+}
+
 export async function uploadComfyImage(env, body, contentType) {
   if (!configured(env)) return { error: "ComfyUI não está configurado com endpoint HTTPS e token válidos.", status: 503 };
   const validation = await validateComfyReferenceMultipart(body, contentType);
