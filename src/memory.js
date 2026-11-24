@@ -213,7 +213,7 @@ function summarizeLedgerCheckpointSteps(steps) {
 
 async function hasCompleteDurableStepEvidence({ missionId, steps, completedResults, cursor }) {
   if (typeof missionId !== "string" || !missionId.trim() ||
-      !Array.isArray(steps) || steps.length > 8 ||
+      !Array.isArray(steps) || steps.length < 1 || steps.length > 8 ||
       !Array.isArray(completedResults) || completedResults.length !== steps.length ||
       !Number.isSafeInteger(cursor) || cursor !== steps.length) return false;
 
@@ -637,7 +637,7 @@ export class NashMemory {
           },
         });
         if (!execution || execution.stopped !== "final" || !Array.isArray(execution.steps) ||
-            execution.steps.length > 8 ||
+            execution.steps.length < 1 || execution.steps.length > 8 ||
             execution.steps.some(step => step?.status !== "completed" || step?.truncated === true || !hasMissionEvidence(step?.result))) {
           throw new Error("NASH_BACKGROUND_EXECUTION_UNVERIFIED: há etapas pendentes, bloqueadas, falhas ou incompletas.");
         }
