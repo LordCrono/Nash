@@ -1346,7 +1346,7 @@ test("alarm fails closed on unknown persisted failure kinds without throwing or 
   });
 });
 
-test("alarm completes a fresh response-only mission with a verified textual result", async () => {
+test("alarm rejects a response-only mission without verified executor evidence", async () => {
   const storage = durableStorageHarness();
   storage.setAlarm = async () => {};
   const id = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee";
@@ -1370,11 +1370,10 @@ test("alarm completes a fresh response-only mission with a verified textual resu
   });
   await instance.alarm();
   const job = (await storage.get("nash:durable-jobs:v1")).jobs[0];
-  assert.equal(job.status, "completed");
-  assert.equal(job.retryCount, 0);
-  assert.equal(job.result, "Uma resposta textual sem etapa executada.");
-  assert.equal(job.checkpoint.stage, "completed");
-  assert.match(job.checkpoint.resultHash, /^sha256:[a-f0-9]{64}$/);
+  assert.equal(job.status, "failed");
+  assert.match(job.error, /Execução não comprovada/i);
+  assert.equal(job.result, undefined);
+  assert.equal(job.checkpoint.stage, "failed");
   const notifications = await storage.get("nash:notifications:v1");
-  assert.equal(notifications.items[0].type, "task_completed");
+  assert.equal(notifications.items[0].type, "task_failed");
 });
