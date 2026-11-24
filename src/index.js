@@ -6,7 +6,7 @@ import { dispatchTool } from "./tool-runtime.js";
 import { runAgentToolLoop, getAgentExecutionStatus, AUTONOMOUS_TOOL_ALLOWLIST } from "./agent-orchestrator.js";
 import { buildNashCapabilityPrompt, getNashCapabilityCatalog } from "./capability-catalog.js";
 import { ASSET_LIMIT_BYTES, listAssets, normalizeAssetMime, readAssetBytes, normalizeAssetName, putAsset, readAsset, removeAsset } from "./assets.js";
-import { buildComfyTxt2ImgWorkflow, getComfyHistory, getComfyHiggsfieldStatus, getComfyOutput, normalizeComfyBase, submitComfyWorkflow, uploadComfyImage } from "./comfyui.js";
+import { buildComfyLcmImg2ImgWorkflow, buildComfyTxt2ImgWorkflow, getComfyHistory, getComfyHiggsfieldStatus, getComfyOutput, normalizeComfyBase, submitComfyWorkflow, uploadComfyImage } from "./comfyui.js";
 import { normalizeHuggingFaceSpace, submitHuggingFaceZeroGpu, getHuggingFaceZeroGpuJob, getHuggingFaceZeroGpuOutput } from "./huggingface-zerogpu.js";
 import { isKaggleRunnerConfigured, submitKaggleKernel, getKaggleKernelStatus } from "./kaggle-runner.js";
 import { isComfyRunnerHeartbeatFresh, publicComfyRunnerSession } from "./comfyui-runner-session.js";
@@ -1409,32 +1409,13 @@ export default {
       if (referenceFilename && (!/^[A-Za-z0-9._-]{1,240}$/.test(referenceFilename) || referenceFilename === "." || referenceFilename === "..")) return json({ error: "Nome da imagem de referência inválido." }, 400);
       if (referenceSubfolder && (referenceSubfolder.length > 500 || !referenceSubfolder.split("/").every(part => /^[A-Za-z0-9._-]{1,120}$/.test(part) && part !== "." && part !== ".."))) return json({ error: "Subpasta da imagem de referência inválida." }, 400);
       if (runnerEnv) {
-        if (referenceFilename) {
-          if (!env.ASSETS || typeof env.ASSETS.fetch !== "function") return json({ error: "Workflow img2img não está disponível nos assets." }, 503);
-          const asset = await env.ASSETS.fetch(new Request(new URL("/workflows/sdxl-reference-img2img-api.json", url.origin)));
-          if (!asset.ok) return json({ error: "Workflow SDXL img2img não encontrado." }, 503);
-          try {
-            workflow = await asset.json();
-            if (!workflow?.["1"]?.inputs || !workflow?.["3"]?.inputs || !workflow?.["6"]?.inputs) throw new Error("invalid workflow");
-            workflow["1"].inputs.image = referenceSubfolder ? referenceSubfolder + "/" + referenceFilename : referenceFilename;
-            workflow["3"].inputs.text = prompt;
-            workflow["6"].inputs.seed = crypto.getRandomValues(new Uint32Array(1))[0];
-          } catch { return json({ error: "Workflow SDXL img2img inválido." }, 500); }
-        } else {
-        if (!env.ASSETS || typeof env.ASSETS.fetch !== "function") {
-          return json({ error: "O workflow de qualidade SDXL não está disponível nos assets." }, 503);
-        }
-        const asset = await env.ASSETS.fetch(new Request(new URL("/workflows/sdxl-quality-t2i-api.json", url.origin)));
-        if (!asset.ok) return json({ error: "O workflow SDXL do ComfyUI não foi encontrado." }, 503);
-        try {
-          workflow = await asset.json();
-          if (!workflow?.["2"]?.inputs || !workflow?.["5"]?.inputs || !workflow?.["7"]) throw new Error("invalid workflow");
-          workflow["2"].inputs.text = prompt;
-          workflow["5"].inputs.seed = crypto.getRandomValues(new Uint32Array(1))[0];
-        } catch {
-          return json({ error: "O workflow SDXL do ComfyUI está inválido." }, 500);
-        }
-        }
+        // First-PNG path: the Kaggle T4 runner carries the 2.13 GB SD 1.5 LCM
+        // checkpoint, not the 6.9 GB SDXL model. Keep both workflows aligned.
+        const checkpoint = "DreamShaper8_LCM.safetensors";
+        workflow = referenceFilename
+          ? buildComfyLcmImg2ImgWorkflow(prompt, checkpoint, referenceFilename, referenceSubfolder)
+          : buildComfyTxt2ImgWorkflow(prompt, checkpoint, "sd15-lcm");
+        if (!workflow) return json({ error: "Prompt ou referência inválidos para o perfil rápido SD 1.5 LCM." }, 400);
       } else {
         const profile = env.COMFYUI_PROFILE === "sd15-lcm" ? "sd15-lcm" : "standard";
         workflow = buildComfyTxt2ImgWorkflow(prompt, env.COMFYUI_CHECKPOINT, profile);
