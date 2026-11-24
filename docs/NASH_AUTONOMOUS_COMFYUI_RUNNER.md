@@ -75,7 +75,7 @@ If Kaggle later provides NASH with a registered OAuth public-client ID, prefer O
 ## Cost and safety invariants
 
 - Free-first; no paid GPU, paid model, billing activation, or credit purchase.
-- No automatic fallback to a paid provider.
+- No fallback to a potentially billable provider without per-request `approvePaidInference: true`; missing consent returns HTTP 402 before model invocation.
 - No secrets in source, logs, browser responses, notebook output, or GitHub comments.
 - No automatic merge, production deploy, account permission changes, or destructive Kaggle kernel deletion.
 - Kaggle GPU availability, quota, runtime limits, and queue time are external constraints; report them honestly.
