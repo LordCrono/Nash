@@ -881,17 +881,20 @@ document.addEventListener("DOMContentLoaded", () => {
   if (imageForm) imageForm.addEventListener("submit", async event => {
     event.preventDefault();
     const prompt = byId("image-prompt").value.trim();
-    const engine = byId("image-engine")?.value || "flux";
+    const engine = byId("image-engine")?.value || "comfyui";
     const button = byId("image-generate");
     const status = byId("image-status");
     const result = byId("image-result");
     const image = byId("generated-image");
     const download = byId("image-download");
     if (!prompt) return;
+    const paidInferenceSelected = engine === "flux";
     if (!window.confirm(
       engine === "comfyui"
         ? "A geração pode iniciar uma sessão GPU gratuita no Kaggle se ainda não houver um executor ativo. Isso usa a cota gratuita disponível da sua conta Kaggle. Deseja continuar?"
-        : "A geração pode consumir a cota gratuita do provedor selecionado. Deseja continuar?"
+        : paidInferenceSelected
+          ? "FLUX.1 schnell usa Workers AI. A cota gratuita é limitada; em contas Workers Paid, o uso acima da cota pode gerar cobrança. Esta confirmação autoriza somente esta imagem. Deseja continuar?"
+          : "A geração pode consumir a cota gratuita do provedor selecionado. Deseja continuar?"
     )) {
       status.textContent = "Geração cancelada. Nenhuma tarefa foi enviada ao executor.";
       return;
@@ -935,12 +938,30 @@ document.addEventListener("DOMContentLoaded", () => {
         status.textContent = engine === "auto" ? "NASH Compute Manager selecionando o melhor executor…" : "Enviando workflow ao ComfyUI…";
         const endpoint = engine === "auto" ? "/api/compute/execute" : "/api/comfyui/generate";
         const payload = engine === "auto" ? { type: "image", engine: "auto", prompt, approveExecution: true } : { prompt, approveExecution: true, ...(comfyReferenceUploaded?.name ? { referenceFilename: comfyReferenceUploaded.name, referenceSubfolder: comfyReferenceUploaded.subfolder || "" } : {}) };
-        const submitted = await fetch(endpoint, {
-          method: "POST", credentials: "same-origin",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify(payload),
-        });
-        let job = await submitted.json();
+        const submitComfyOrCompute = async (requestPayload) => {
+          let response = await fetch(endpoint, {
+            method: "POST", credentials: "same-origin",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify(requestPayload),
+          });
+          let responseData = await response.json();
+          if (response.status === 402 && responseData.blockedBy === "paid_inference_consent") {
+            const approved = window.confirm(
+              "ComfyUI não conseguiu aceitar esta imagem. O fallback FLUX/Workers AI pode gerar cobrança conforme seu plano e a cota. Autorizar FLUX somente para esta imagem?"
+            );
+            if (!approved) throw new Error("Geração cancelada. Nenhuma inferência paga foi chamada.");
+            response = await fetch(endpoint, {
+              method: "POST", credentials: "same-origin",
+              headers: { "content-type": "application/json" },
+              body: JSON.stringify({ ...requestPayload, approvePaidInference: true }),
+            });
+            responseData = await response.json();
+          }
+          return { response, data: responseData };
+        };
+        const initialSubmission = await submitComfyOrCompute(payload);
+        const submitted = initialSubmission.response;
+        let job = initialSubmission.data;
         if (submitted.status === 401) { showLogin("Sua sessão expirou. Entre novamente."); return; }
         if (!submitted.ok) throw new Error(job.error || "Não foi possível iniciar o executor de imagem.");
         if (job.state === "stale") {
@@ -970,12 +991,9 @@ document.addEventListener("DOMContentLoaded", () => {
           }
           if (!runnerReady) throw new Error("O Kaggle ainda não disponibilizou a sessão ComfyUI após 30 minutos.");
           status.textContent = "GPU pronta. Enviando o prompt ao ComfyUI…";
-          const retry = await fetch(endpoint, {
-            method: "POST", credentials: "same-origin",
-            headers: { "content-type": "application/json" },
-            body: JSON.stringify(payload),
-          });
-          job = await retry.json();
+          const retriedSubmission = await submitComfyOrCompute(payload);
+          const retry = retriedSubmission.response;
+          job = retriedSubmission.data;
           if (retry.status === 401) { showLogin("Sua sessão expirou. Entre novamente."); return; }
           if (!retry.ok) throw new Error(job.error || "Não foi possível enviar o prompt ao ComfyUI.");
           if (job.state === "starting") throw new Error("O executor voltou ao estado de inicialização. Tente novamente em instantes.");
@@ -1019,7 +1037,7 @@ document.addEventListener("DOMContentLoaded", () => {
         const response = await fetch("/api/images/generate", {
           method: "POST", credentials: "same-origin",
           headers: { "content-type": "application/json" },
-          body: JSON.stringify({ prompt }),
+          body: JSON.stringify({ prompt, approvePaidInference: true }),
         });
         const data = await response.json();
         if (response.status === 401) { showLogin("Sua sessão expirou. Entre novamente."); return; }
@@ -1540,8 +1558,25 @@ document.addEventListener("DOMContentLoaded", () => {
         headers["content-type"] = "application/json";
         body = JSON.stringify({ toolId, input });
       }
-      const response = await fetch("/api/tools/execute", { method: "POST", credentials: "same-origin", headers, body });
-      const result = await response.json();
+      let response = await fetch("/api/tools/execute", { method: "POST", credentials: "same-origin", headers, body });
+      let result = await response.json();
+      if (toolId === "image.generate" && result.error?.code === "PAID_INFERENCE_CONSENT_REQUIRED") {
+        const approved = window.confirm(
+          "ComfyUI será tentado primeiro. Se não aceitar o workflow, o fallback FLUX/Workers AI pode gerar cobrança conforme o plano e a cota. Autorizar FLUX somente para esta imagem?"
+        );
+        if (!approved) {
+          status.textContent = "Geração cancelada. Nenhuma inferência paga foi chamada.";
+          await loadToolRuns();
+          return;
+        }
+        input = { ...input, approvePaidInference: true };
+        response = await fetch("/api/tools/execute", {
+          method: "POST", credentials: "same-origin",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ toolId, input }),
+        });
+        result = await response.json();
+      }
       if (response.status === 401) { showLogin("Sua sessão expirou. Entre novamente."); return; }
       const printable = { ...result, output: result.output && typeof result.output === "object" ? { ...result.output } : result.output };
       if (printable.output && typeof printable.output === "object" && typeof printable.output.dataUri === "string") {
@@ -2292,21 +2327,36 @@ document.addEventListener("DOMContentLoaded", () => {
     input.disabled = true; const button = form.querySelector("button[type='submit']"); button.disabled = true;
     if (notice) notice.textContent = "NASH está pensando...";
     try {
-      const response = await fetch("/api/command", {
+      const commandPayload = {
+        command: message,
+        messages: history.slice(-10),
+        provider: providerSelect ? providerSelect.value : "cloudflare",
+        googleSearch: Boolean(googleSearchToggle?.checked),
+        ...(providerSelect?.value === "swarm" ? {
+          agents: byId("swarm-paid-agents")?.checked
+            ? ["cloudflare", "openai", "claude", "gemini", "deepseek", "groq", "openrouter"] : ["cloudflare"],
+          approveExternalAgents: Boolean(byId("swarm-paid-agents")?.checked),
+        } : {}),
+      };
+      let response = await fetch("/api/command", {
         method: "POST", credentials: "same-origin", headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          command: message,
-          messages: history.slice(-10),
-          provider: providerSelect ? providerSelect.value : "cloudflare",
-          googleSearch: Boolean(googleSearchToggle?.checked),
-          ...(providerSelect?.value === "swarm" ? {
-            agents: byId("swarm-paid-agents")?.checked
-              ? ["cloudflare", "openai", "claude", "gemini", "deepseek", "groq", "openrouter"] : ["cloudflare"],
-            approveExternalAgents: Boolean(byId("swarm-paid-agents")?.checked),
-          } : {}),
-        }),
+        body: JSON.stringify(commandPayload),
       });
-      const data = await response.json();
+      let data = await response.json();
+      if (response.status === 402 && data.blockedBy === "paid_inference_consent") {
+        const approved = window.confirm(
+          "Este comando precisa gerar uma imagem com FLUX/Workers AI. A cota gratuita é limitada; em contas Workers Paid, o uso acima da cota pode gerar cobrança. Autorizar somente esta imagem?"
+        );
+        if (!approved) {
+          if (notice) notice.textContent = "Geração cancelada. Nenhuma inferência paga foi chamada.";
+          return;
+        }
+        response = await fetch("/api/command", {
+          method: "POST", credentials: "same-origin", headers: { "content-type": "application/json" },
+          body: JSON.stringify({ ...commandPayload, approvePaidInference: true }),
+        });
+        data = await response.json();
+      }
       if (response.status === 401) { showLogin("Sua sessão expirou. Entre novamente."); return; }
       if (!response.ok) throw new Error(data.error || "Não foi possível executar esse comando.");
       if (data.dataUri) addCommandImage(data.dataUri);
