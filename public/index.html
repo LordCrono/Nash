@@ -207,7 +207,7 @@
              <select id="tool-execute-select">
                <option value="core.plan">Planejar comando · NASH Core</option>
                <option value="compute.inspect">Inspecionar executores</option>
-               <option value="image.generate">Gerar imagem · FLUX / fallback ComfyUI</option>
+               <option value="image.generate">Gerar imagem · ComfyUI primeiro / FLUX com consentimento</option>
                <option value="comfyui.generate">Gerar imagem · ComfyUI direto</option>
                <option value="comfyui.status">Consultar workflow ComfyUI · recuperar estado</option>
                <option value="voice.realtime">Criar sessão de voz em tempo real</option>
@@ -399,7 +399,7 @@
             <select id="image-engine" aria-label="Motor de geração">
               <option value="comfyui" selected>ComfyUI · servidor HTTPS conectado</option>
               <option value="huggingface" disabled>SD 1.5 LCM · Hugging Face ZeroGPU (requer Space conectado)</option>
-              <option value="flux">FLUX.1 schnell · Cloudflare (cota grátis limitada; atenção ao plano)</option>
+              <option value="flux">FLUX.1 schnell · Cloudflare (cota limitada; pode haver cobrança; confirmação por imagem)</option>
             </select>
             <div class="image-examples" id="comfy-reference-upload">
               <label class="provider-label" for="comfy-reference-file">Imagem de referência (ComfyUI · até 12 MB)</label>
