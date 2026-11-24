@@ -63,9 +63,9 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-      - name: Validate ComfyUI gateway syntax
-        run: python -m py_compile scripts/nash_comfyui_gateway.py scripts/comfyui_auth_gateway.py scripts/nash_kaggle_comfyui_runner.py huggingface/zero-gpu/app.py huggingface/zero-gpu/nash_workflow.py
-      - name: Test ComfyUI gateway redirect isolation
+      - name: Validate ComfyUI gateway and runner syntax
+        run: python -m py_compile scripts/nash_comfyui_gateway.py scripts/comfyui_auth_gateway.py scripts/nash_kaggle_comfyui_runner.py public/nash_kaggle_comfyui_runner.py huggingface/zero-gpu/app.py huggingface/zero-gpu/nash_workflow.py
+      - name: Test ComfyUI gateway and runner contracts
         run: python -m unittest discover -s tests -p "test_comfyui_*.py"
 
       - name: Install dependencies
