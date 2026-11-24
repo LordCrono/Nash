@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """NASH Kaggle ComfyUI runner template.
 
-The Worker replaces __NASH_RUNNER_CONFIG_JSON__ with one short-lived,
+The Worker replaces the bootstrap placeholder with one short-lived,
 server-generated bootstrap object before submitting this script to Kaggle.
 The gateway bearer token is generated only inside the running kernel process.
 Never print CONFIG: it contains the one-time registration nonce.
