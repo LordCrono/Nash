@@ -3712,3 +3712,22 @@ test("Kaggle runner heartbeat callback fails closed and uses an isolated client-
   assert.equal(receivedKey, "nash-kaggle-runner-heartbeat:203.0.113.42");
 });
 
+test("Kaggle runner callbacks reject wrong methods before rate limiting and malformed bodies after blocking", async () => {
+  for (const pathname of ["/api/kaggle/runner/register", "/api/kaggle/runner/heartbeat"]) {
+    let calls = 0;
+    const env = { LOGIN_RATE_LIMITER: { async limit() { calls += 1; return { success: true }; } } };
+    const wrongMethod = await worker.fetch(req(pathname, { method: "GET" }), env);
+    assert.equal(wrongMethod.status, 405);
+    assert.equal(calls, 0);
+
+    const blockedMalformed = await worker.fetch(req(pathname, {
+      method: "POST",
+      headers: { "content-type": "application/json", "cf-connecting-ip": "203.0.113.43" },
+      body: "{",
+    }), {
+      LOGIN_RATE_LIMITER: { async limit() { calls += 1; return { success: "true" }; } },
+    });
+    assert.equal(blockedMalformed.status, 429);
+    assert.equal(calls, 1);
+  }
+});
