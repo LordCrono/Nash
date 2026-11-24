@@ -1,4 +1,4 @@
-import { buildComfyTxt2ImgWorkflow, getComfyHiggsfieldStatus, getComfyHistory, getComfyOutput, normalizeComfyBase, submitComfyWorkflow, uploadComfyImage } from "../src/comfyui.js";
+import { buildComfyLcmImg2ImgWorkflow, buildComfyTxt2ImgWorkflow, getComfyHiggsfieldStatus, getComfyHistory, getComfyOutput, normalizeComfyBase, submitComfyWorkflow, uploadComfyImage } from "../src/comfyui.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import worker from "../src/index.js";
@@ -3730,4 +3730,23 @@ test("Kaggle runner callbacks reject wrong methods before rate limiting and malf
     assert.equal(blockedMalformed.status, 429);
     assert.equal(calls, 1);
   }
+});
+
+
+test("Kaggle first-PNG workflow matches the SD 1.5 LCM checkpoint and fast sampler", () => {
+  const textToImage = buildComfyTxt2ImgWorkflow("smoky hip-hop portrait", "DreamShaper8_LCM.safetensors", "sd15-lcm");
+  assert.equal(textToImage["1"].inputs.ckpt_name, "DreamShaper8_LCM.safetensors");
+  assert.deepEqual(
+    [textToImage["4"].inputs.width, textToImage["4"].inputs.height, textToImage["5"].inputs.steps, textToImage["5"].inputs.cfg, textToImage["5"].inputs.sampler_name],
+    [512, 512, 4, 1.5, "lcm"]
+  );
+
+  const imageToImage = buildComfyLcmImg2ImgWorkflow("preserve the reference", "DreamShaper8_LCM.safetensors", "reference.png", "input");
+  assert.equal(imageToImage["1"].inputs.image, "input/reference.png");
+  assert.equal(imageToImage["2"].inputs.ckpt_name, "DreamShaper8_LCM.safetensors");
+  assert.deepEqual(
+    [imageToImage["6"].inputs.steps, imageToImage["6"].inputs.cfg, imageToImage["6"].inputs.sampler_name],
+    [4, 1.5, "lcm"]
+  );
+  assert.equal(buildComfyLcmImg2ImgWorkflow("prompt", "DreamShaper8_LCM.safetensors", "../unsafe.png"), null);
 });
