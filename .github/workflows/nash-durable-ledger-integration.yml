@@ -6,7 +6,7 @@ on:
       - integration/durable-work-ledger-sqlite-current-head-v1
   pull_request:
     branches:
-      - fix/durable-background-inference-consent-v1
+      - feat/nash-unified-password-video-studio
 
 permissions:
   contents: read
