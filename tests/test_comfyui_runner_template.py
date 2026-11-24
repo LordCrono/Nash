@@ -22,8 +22,12 @@ class ComfyUIRunnerTemplateTests(unittest.TestCase):
 
         self.assertEqual(source.count("__NASH_RUNNER_CONFIG_JSON__"), 1)
         self.assertIn("DreamShaper8_LCM.safetensors", source)
-        self.assertIn("NvidiaTeslaT4", source)
+        self.assertIn('if "T4" not in gpu_name.upper():', source)
         self.assertNotIn("sd_xl_base_1.0.safetensors", source)
+
+    def test_worker_pins_the_kaggle_request_to_the_free_t4(self):
+        adapter = (ROOT / "src" / "kaggle-runner.js").read_text(encoding="utf-8")
+        self.assertIn('machineShape: input.machineShape || "NvidiaTeslaT4"', adapter)
 
     def test_ci_compiles_the_same_runner_asset_used_by_worker(self):
         workflow = (
