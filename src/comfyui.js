@@ -188,6 +188,20 @@ export async function getComfyHistory(env, promptId) {
   return { promptId, state, outputs };
 }
 
+function isValidPngPayload(bytes) {
+  if (!(bytes instanceof Uint8Array) || bytes.byteLength < 33) return false;
+  const signature = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
+  if (!signature.every((value, index) => bytes[index] === value)) return false;
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const chunkType = String.fromCharCode(bytes[12], bytes[13], bytes[14], bytes[15]);
+  const width = view.getUint32(16, false);
+  const height = view.getUint32(20, false);
+  return view.getUint32(8, false) === 13 &&
+    chunkType === "IHDR" &&
+    width > 0 && height > 0 &&
+    width <= 8192 && height <= 8192;
+}
+
 export async function getComfyOutput(env, file) {
   if (!file || typeof file !== "object" || Array.isArray(file) ||
       typeof file.filename !== "string" || file.filename.length > 240 ||
@@ -238,6 +252,9 @@ export async function getComfyOutput(env, file) {
     const bytes = new Uint8Array(total);
     let offset = 0;
     for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength; }
+    if (mimeType === "image/png" && !isValidPngPayload(bytes)) {
+      return { error: "ComfyUI retornou uma PNG inválida ou com dimensões fora do limite.", status: 502 };
+    }
     return { buffer: bytes.buffer, mimeType };
   } catch {
     return { error: "Não foi possível recuperar a mídia do ComfyUI.", status: 502 };
