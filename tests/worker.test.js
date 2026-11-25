@@ -3657,3 +3657,50 @@ test("tool dispatch fails closed when the rate limiter throws or returns an inva
   });
   assert.equal(limited.status, 429);
 });
+
+
+test("durable job and tool mutations fail closed when the rate limiter is not configured", async () => {
+  const taskEnv = { ...env, NASH_MEMORY: memoryBinding() };
+  const cookie = await login(taskEnv);
+  const missingLimiterEnv = { ...taskEnv, LOGIN_RATE_LIMITER: undefined };
+
+  const jobResponse = await worker.fetch(req("/api/jobs", {
+    method: "POST",
+    headers: { origin: "https://nash.example", cookie, "content-type": "application/json" },
+    body: JSON.stringify({
+      expectedVersion: 0,
+      task: {
+        title: "Rate limiter missing regression",
+        input: "This mission must not be enqueued without rate limiting.",
+        paidInferenceConsent: false,
+      },
+    }),
+  }), missingLimiterEnv);
+  assert.equal(jobResponse.status, 503);
+  assert.deepEqual(await jobResponse.json(), {
+    error: "O controle de frequência não está configurado.",
+  });
+
+  const queueResponse = await worker.fetch(req("/api/jobs", { headers: { cookie } }), taskEnv);
+  assert.equal(queueResponse.status, 200);
+  const queue = await queueResponse.json();
+  assert.equal(queue.version, 0);
+  assert.deepEqual(queue.jobs, []);
+
+  const toolResponse = await worker.fetch(req("/api/tools/execute", {
+    method: "POST",
+    headers: { origin: "https://nash.example", cookie, "content-type": "application/json" },
+    body: JSON.stringify({
+      toolId: "core.plan",
+      input: { command: "Criar um plano local de teste sem executar ações externas." },
+    }),
+  }), missingLimiterEnv);
+  assert.equal(toolResponse.status, 503);
+  assert.deepEqual(await toolResponse.json(), {
+    error: "O controle de frequência não está configurado.",
+  });
+
+  const history = await worker.fetch(req("/api/tools/runs", { headers: { cookie } }), taskEnv);
+  assert.equal(history.status, 200);
+  assert.deepEqual((await history.json()).runs, []);
+});
