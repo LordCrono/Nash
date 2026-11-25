@@ -1,6 +1,74 @@
 /** Versioned read-only checkpoint ledger with monotonic revisions and divergence detection. */
-const stable=(v)=>Array.isArray(v)?v.map(stable):v&&typeof v==="object"?Object.fromEntries(Object.keys(v).sort().map(k=>[k,stable(v[k])])):v;
-export const ledgerFingerprint=(v)=>JSON.stringify(stable(v));
-export function validateCheckpointLedger(records=[]){if(!Array.isArray(records))return {status:"invalid_input",findings:[{type:"invalid_ledger"}],mutated:false};const findings=[],last=new Map(),ids=new Set();for(const r of records){if(!r||typeof r!=="object"||typeof r.missionId!=="string"||!r.missionId.trim()||!Number.isSafeInteger(r.revision)||r.revision<1||typeof r.fingerprint!=="string"){findings.push({type:"invalid_record"});continue;}if(r.fingerprint!==ledgerFingerprint(r.checkpoint))findings.push({type:"fingerprint_mismatch",missionId:r.missionId,revision:r.revision});const key=r.missionId+":"+r.revision;if(ids.has(key))findings.push({type:"duplicate_revision",missionId:r.missionId,revision:r.revision});ids.add(key);const prev=last.get(r.missionId);if(prev&&r.revision<=prev.revision)findings.push({type:"non_monotonic_revision",missionId:r.missionId,revision:r.revision,previousRevision:prev.revision});if(!prev||r.revision>prev.revision)last.set(r.missionId,r);}return {status:findings.length?"inconsistent":"consistent",findings,mutated:false};}
-export function createCheckpointLedgerRecord({missionId,revision,checkpoint}={}){if(typeof missionId!=="string"||!missionId.trim()||!Number.isSafeInteger(revision)||revision<1||checkpoint==null)throw new TypeError("invalid ledger record input");return {schemaVersion:1,missionId,revision,fingerprint:ledgerFingerprint(checkpoint),checkpoint:stable(checkpoint)};}
-export function detectLedgerDivergence(checkpoints=[],ledgerRecords=[]){const findings=[],latest=new Map();for(const r of ledgerRecords||[])if(r&&typeof r.missionId==="string"&&Number.isSafeInteger(r.revision)){const p=latest.get(r.missionId);if(!p||r.revision>p.revision)latest.set(r.missionId,r);}for(const c of checkpoints||[]){if(!c||typeof c.missionId!=="string")continue;const r=latest.get(c.missionId);if(!r)continue;const fp=ledgerFingerprint(c);if(fp!==r.fingerprint)findings.push({type:"checkpoint_divergence",missionId:c.missionId,revision:r.revision,expectedFingerprint:r.fingerprint,actualFingerprint:fp});}for(const r of latest.values())if(!(checkpoints||[]).some(c=>c&&c.missionId===r.missionId))findings.push({type:"ledger_checkpoint_missing",missionId:r.missionId,revision:r.revision});return {status:findings.length?"divergent":"consistent",findings,mutated:false};}
+const stable = (value, seen = new WeakSet()) => {
+  if (value === null || typeof value === "string" || typeof value === "boolean") return value;
+  if (typeof value === "number" && Number.isFinite(value)) return value;
+  if (typeof value !== "object") throw new TypeError("checkpoint must be JSON-safe");
+  if (seen.has(value)) throw new TypeError("checkpoint must not contain cycles");
+  seen.add(value);
+  let result;
+  if (Array.isArray(value)) result = value.map((item) => stable(item, seen));
+  else if (Object.getPrototypeOf(value) === Object.prototype || Object.getPrototypeOf(value) === null) {
+    result = Object.fromEntries(Object.keys(value).sort().map((key) => [key, stable(value[key], seen)]));
+  } else throw new TypeError("checkpoint must contain plain JSON objects");
+  seen.delete(value);
+  return result;
+};
+
+export const ledgerFingerprint = (value) => JSON.stringify(stable(value));
+const validMissionId = (value) => typeof value === "string" && value.trim().length > 0;
+const validCheckpoint = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
+
+function isStructurallyValidRecord(record) {
+  return record && typeof record === "object" && record.schemaVersion === 1 &&
+    validMissionId(record.missionId) && Number.isSafeInteger(record.revision) && record.revision >= 1 &&
+    typeof record.fingerprint === "string" && validCheckpoint(record.checkpoint);
+}
+
+function isIntegrityValidRecord(record) {
+  if (!isStructurallyValidRecord(record)) return false;
+  try { return record.fingerprint === ledgerFingerprint(record.checkpoint); }
+  catch { return false; }
+}
+
+export function validateCheckpointLedger(records = []) {
+  if (!Array.isArray(records)) return { status: "invalid_input", findings: [{ type: "invalid_ledger" }], mutated: false };
+  const findings = [], last = new Map(), ids = new Set();
+  for (const record of records) {
+    if (!isStructurallyValidRecord(record)) { findings.push({ type: "invalid_record" }); continue; }
+    if (!isIntegrityValidRecord(record)) findings.push({ type: "fingerprint_mismatch", missionId: record.missionId, revision: record.revision });
+    const key = record.missionId + ":" + record.revision;
+    if (ids.has(key)) findings.push({ type: "duplicate_revision", missionId: record.missionId, revision: record.revision });
+    ids.add(key);
+    const previous = last.get(record.missionId);
+    if (previous && record.revision <= previous.revision) findings.push({ type: "non_monotonic_revision", missionId: record.missionId, revision: record.revision, previousRevision: previous.revision });
+    if (!previous || record.revision > previous.revision) last.set(record.missionId, record);
+  }
+  return { status: findings.length ? "inconsistent" : "consistent", findings, mutated: false };
+}
+
+export function createCheckpointLedgerRecord({ missionId, revision, checkpoint } = {}) {
+  if (!validMissionId(missionId) || !Number.isSafeInteger(revision) || revision < 1 || !validCheckpoint(checkpoint)) throw new TypeError("invalid ledger record input");
+  const normalized = stable(checkpoint);
+  return { schemaVersion: 1, missionId, revision, fingerprint: ledgerFingerprint(normalized), checkpoint: normalized };
+}
+
+export function detectLedgerDivergence(checkpoints = [], ledgerRecords = []) {
+  if (!Array.isArray(checkpoints) || !Array.isArray(ledgerRecords)) return { status: "invalid_input", findings: [{ type: "invalid_divergence_input" }], mutated: false };
+  const findings = [], latest = new Map();
+  for (const record of ledgerRecords) {
+    if (!isIntegrityValidRecord(record)) continue;
+    const previous = latest.get(record.missionId);
+    if (!previous || record.revision > previous.revision) latest.set(record.missionId, record);
+  }
+  for (const checkpoint of checkpoints) {
+    if (!checkpoint || typeof checkpoint !== "object" || typeof checkpoint.missionId !== "string") continue;
+    const record = latest.get(checkpoint.missionId);
+    if (!record) continue;
+    let actualFingerprint;
+    try { actualFingerprint = ledgerFingerprint(checkpoint); }
+    catch { findings.push({ type: "invalid_checkpoint_payload", missionId: checkpoint.missionId }); continue; }
+    if (actualFingerprint !== record.fingerprint) findings.push({ type: "checkpoint_divergence", missionId: checkpoint.missionId, revision: record.revision, expectedFingerprint: record.fingerprint, actualFingerprint });
+  }
+  for (const record of latest.values()) if (!checkpoints.some((checkpoint) => checkpoint && checkpoint.missionId === record.missionId)) findings.push({ type: "ledger_checkpoint_missing", missionId: record.missionId, revision: record.revision });
+  return { status: findings.length ? "divergent" : "consistent", findings, mutated: false };
+}
