@@ -46,6 +46,21 @@ function pngBytes() {
   return output;
 }
 
+function updatePngChunkCrc(bytes, type) {
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  let offset = 8;
+  while (offset + 12 <= bytes.byteLength) {
+    const length = view.getUint32(offset, false);
+    const chunkType = String.fromCharCode(bytes[offset + 4], bytes[offset + 5], bytes[offset + 6], bytes[offset + 7]);
+    const crcOffset = offset + 8 + length;
+    if (chunkType === type) {
+      view.setUint32(crcOffset, pngCrc32(bytes.subarray(offset + 4, crcOffset)), false);
+      return crcOffset;
+    }
+    offset = crcOffset + 4;
+  }
+  throw new Error("PNG chunk not found: " + type);
+}
 
 test("ComfyUI output proxy accepts and preserves MP4 media", async t => {
   const originalFetch = globalThis.fetch;
@@ -125,6 +140,25 @@ test("ComfyUI output proxy accepts PNG only when signature and IHDR dimensions a
   assert.deepEqual(Array.from(new Uint8Array(result.buffer)), Array.from(bytes));
 });
 
+test("ComfyUI output proxy rejects PNG with an invalid IDAT CRC", async t => {
+  const originalFetch = globalThis.fetch;
+  t.after(() => { globalThis.fetch = originalFetch; });
+  const bytes = pngBytes();
+  const crcOffset = updatePngChunkCrc(bytes, "IDAT");
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  view.setUint32(crcOffset, view.getUint32(crcOffset, false) ^ 1, false);
+  globalThis.fetch = async () => new Response(bytes, {
+    status: 200,
+    headers: { "content-type": "image/png" },
+  });
+
+  const result = await getComfyOutput(env, {
+    filename: "NASH_00001.png", subfolder: "", type: "output",
+  });
+  assert.equal(result.status, 502);
+  assert.match(result.error, /PNG inválida/);
+});
+
 test("ComfyUI output proxy rejects PNG MIME with a non-PNG signature", async t => {
   const originalFetch = globalThis.fetch;
   t.after(() => { globalThis.fetch = originalFetch; });
@@ -145,8 +179,10 @@ test("ComfyUI output proxy rejects PNG with zero or excessive IHDR dimensions", 
   t.after(() => { globalThis.fetch = originalFetch; });
   const zeroWidth = pngBytes();
   new DataView(zeroWidth.buffer).setUint32(16, 0, false);
+  updatePngChunkCrc(zeroWidth, "IHDR");
   const excessiveHeight = pngBytes();
   new DataView(excessiveHeight.buffer).setUint32(20, 9000, false);
+  updatePngChunkCrc(excessiveHeight, "IHDR");
   for (const bytes of [zeroWidth, excessiveHeight]) {
     globalThis.fetch = async () => new Response(bytes, {
       status: 200,

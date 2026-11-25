@@ -215,13 +215,13 @@ function isValidPngPayload(bytes) {
     const dataStart = offset + 8;
     const crcOffset = dataStart + length;
     const expectedCrc = view.getUint32(crcOffset, false);
+    if (pngCrc32(bytes.subarray(offset + 4, crcOffset)) !== expectedCrc) return false;
 
     if (!hasHeader) {
       if (type !== "IHDR" || length !== 13) return false;
       const width = view.getUint32(dataStart, false);
       const height = view.getUint32(dataStart + 4, false);
-      if (width < 1 || height < 1 || width > 8192 || height > 8192 ||
-          pngCrc32(bytes.subarray(offset + 4, crcOffset)) !== expectedCrc) return false;
+      if (width < 1 || height < 1 || width > 8192 || height > 8192) return false;
       hasHeader = true;
     } else if (type === "IHDR") {
       return false;
@@ -230,8 +230,7 @@ function isValidPngPayload(bytes) {
     if (type === "IDAT") hasImageData = true;
     offset = crcOffset + 4;
     if (type === "IEND") {
-      if (length !== 0 || offset !== bytes.byteLength ||
-          pngCrc32(bytes.subarray(offset - 8, offset - 4)) !== expectedCrc) return false;
+      if (length !== 0 || offset !== bytes.byteLength) return false;
       hasEnd = true;
       break;
     }
