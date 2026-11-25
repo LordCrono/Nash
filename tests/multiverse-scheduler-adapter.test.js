@@ -1,0 +1,8 @@
+import test from "node:test";import assert from "node:assert/strict";
+import {linuxInventoryAdapter} from "../src/multiverse-linux-adapter.js";
+import {planMissionQueue} from "../src/multiverse-scheduler.js";
+const now=1000000;
+test("adapter normalizes supplied evidence and never executes",()=>{const r=linuxInventoryAdapter({evidence:{checkedAt:now,detected:true,available:true,authorized:true,free:true,running:true,capabilities:["python","python"]},now});assert.equal(r.status,"ok");assert.deepEqual(r.candidate.capabilities,["python"]);assert.equal(r.executionStarted,false);});
+test("adapter rejects stale evidence",()=>assert.equal(linuxInventoryAdapter({evidence:{checkedAt:now-600000},now}).status,"stale_or_invalid"));
+test("scheduler prioritizes missions deterministically and only plans",()=>{const c={platform:"linux",checkedAt:now,detected:true,available:true,authorized:true,free:true,running:true,capabilities:["python"]};const r=planMissionQueue({missions:[{id:"low",priority:1,requiredCapabilities:[]},{id:"high",priority:9,requiredCapabilities:["python"]}],inventory:[c],now});assert.deepEqual(r.plans.map(x=>x.missionId),["high","low"]);assert.equal(r.plans[0].status,"planned_not_executed");assert.equal(r.executionStarted,false);});
+test("scheduler blocks unauthorized candidate and invalid mission input",()=>{const c={platform:"linux",checkedAt:now,detected:true,available:true,authorized:false,free:true,running:true,capabilities:["python"]};assert.equal(planMissionQueue({missions:[{id:"m",priority:2,requiredCapabilities:["python"]}],inventory:[c],now}).plans[0].status,"blocked");assert.equal(planMissionQueue({missions:[{}]}).status,"invalid");});

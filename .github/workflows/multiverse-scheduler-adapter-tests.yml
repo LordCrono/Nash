@@ -1,0 +1,17 @@
+name: NASH Scheduler and Linux Adapter Contract Tests
+on:
+  pull_request:
+    paths:
+      - 'src/multiverse-linux-adapter.js'
+      - 'src/multiverse-scheduler.js'
+      - 'tests/multiverse-scheduler-adapter.test.js'
+      - '.github/workflows/multiverse-scheduler-adapter-tests.yml'
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - run: node --test tests/multiverse-scheduler-adapter.test.js
