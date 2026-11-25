@@ -39,5 +39,25 @@ class ComfyUINotebookGatewayTests(unittest.TestCase):
         self.assertEqual(embedded_sources[0], embedded_sources[1])
 
 
+    def test_kaggle_image_notebook_preserves_cuda_runtime(self):
+        notebook = json.loads((ROOT / "notebooks" / "NASH_ComfyUI_Kaggle.ipynb").read_text(encoding="utf-8"))
+        cell = notebook["cells"][2]
+        source = "".join(cell.get("source", [])) if isinstance(cell.get("source", []), list) else cell.get("source", "")
+        tree = ast.parse(source)
+        protected_assignment = next(
+            node for node in ast.walk(tree)
+            if isinstance(node, ast.Assign)
+            and any(isinstance(target, ast.Name) and target.id == "protected" for target in node.targets)
+        )
+        protected_pattern = re.compile(ast.literal_eval(protected_assignment.value.args[0]), re.I)
+        protected_names = ["torch", "torch==2.0", "torchvision", "torchaudio>=2", "xformers", "triton"]
+        safe_names = ["numpy==1.2", "requests>=2", "pillow"]
+        self.assertTrue(all(protected_pattern.match(name) for name in protected_names))
+        self.assertFalse(any(protected_pattern.match(name) for name in safe_names))
+        self.assertIn("safe_requirements", source)
+        self.assertIn("subprocess.run([sys.executable, \\"-c\\", cuda_check], check=True)", source)
+        self.assertIn("torch.cuda.is_available()", source)
+
+
 if __name__ == "__main__":
     unittest.main()
