@@ -12,6 +12,7 @@ const TOKEN_HEADER = "x-nash-durable-test-token";
 const OBJECT_NAME = "nash-durable-work-ledger-sqlite-integration";
 const JOBS_KEY = "nash:durable-jobs:v1";
 const WORK_LEDGER_KEY = "nash:durable-work-ledger:v1";
+const NOTIFICATIONS_KEY = "nash:notifications:v1";
 const TEST_NETWORK_CALLS_KEY = "nash:test-network-call-count:v1";
 const TEST_AI_STATE_KEY = "nash:test-ai-state:v1";
 
@@ -129,6 +130,12 @@ export class NashMemory extends BaseNashMemory {
       });
     }
 
+    if (url.pathname === "/__test/notifications" && request.method === "GET") {
+      return json(await this.ctx.storage.get(NOTIFICATIONS_KEY) || {
+        items: [], version: 0, updatedAt: null,
+      });
+    }
+
     if (url.pathname === "/__test/metrics" && request.method === "GET") {
       return json({ networkCalls: Number(await this.ctx.storage.get(TEST_NETWORK_CALLS_KEY)) || 0 });
     }
@@ -189,6 +196,7 @@ export default {
       "/jobs",
       "/__test/run-alarm",
       "/__test/ledger",
+      "/__test/notifications",
       "/__test/metrics",
       "/__test/expire-lease",
       "/__test/get-alarm",
@@ -200,7 +208,7 @@ export default {
     if (url.pathname === "/jobs" && !["GET", "POST", "PATCH"].includes(request.method)) {
       return new Response("Method not allowed", { status: 405 });
     }
-    const testGetPaths = new Set(["/__test/ledger", "/__test/metrics"]);
+    const testGetPaths = new Set(["/__test/ledger", "/__test/notifications", "/__test/metrics"]);
     if (testGetPaths.has(url.pathname) && request.method !== "GET") {
       return new Response("Method not allowed", { status: 405 });
     }
