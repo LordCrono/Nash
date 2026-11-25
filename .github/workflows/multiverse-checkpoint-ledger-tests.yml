@@ -1,0 +1,16 @@
+name: Checkpoint Ledger tests
+on:
+  pull_request:
+    paths:
+      - 'src/multiverse-checkpoint-ledger.js'
+      - 'tests/multiverse-checkpoint-ledger.test.js'
+      - 'src/multiverse-mission-reconciler.js'
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - run: node --experimental-default-type=module --test tests/multiverse-checkpoint-ledger.test.js
