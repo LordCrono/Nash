@@ -3429,9 +3429,9 @@ test("durable task runner never invokes Workers AI without explicit per-task con
   assert.equal(aiCalls, 0);
 });
 
-test("durable task runner resumes a verified response-only checkpoint without repeating the model call", async () => {
+test("durable task runner rejects a response-only checkpoint even when its hash is valid", async () => {
   let aiCalls = 0;
-  const ai = { async run() { aiCalls += 1; throw new Error("The saved result should be reused."); } };
+  const ai = { async run() { aiCalls += 1; throw new Error("The saved result must be rejected without replay."); } };
   const missionId = "resume-checkpoint-job";
   const result = "Resultado já salvo antes da interrupção.";
   const resultHash = await buildStableFingerprint({ missionId, result });
@@ -3443,11 +3443,22 @@ test("durable task runner resumes a verified response-only checkpoint without re
   };
   const binding = memoryBinding("", { AI: ai }, [savedJob]);
   await binding.alarm();
-  const cookie = await login({ ...env, AI: ai, NASH_MEMORY: binding });
-  const response = await worker.fetch(req("/api/jobs", { headers: { cookie } }), { ...env, AI: ai, NASH_MEMORY: binding });
+  const taskEnv = { ...env, AI: ai, NASH_MEMORY: binding };
+  const cookie = await login(taskEnv);
+  const response = await worker.fetch(req("/api/jobs", { headers: { cookie } }), taskEnv);
   const data = await response.json();
-  assert.equal(data.jobs[0].status, "completed");
-  assert.equal(data.jobs[0].result, result);
+  assert.equal(data.jobs[0].status, "failed");
+  assert.equal(data.jobs[0].result, undefined);
+  assert.deepEqual(data.jobs[0].steps, []);
+  assert.deepEqual(data.jobs[0].completedResults, []);
+  assert.equal(data.jobs[0].cursor, 0);
+  assert.equal(data.jobs[0].checkpoint.stage, "failed");
+  assert.deepEqual(data.jobs[0].checkpoint.failure, {
+    kind: "unverified",
+    reason: "execution_unverified",
+  });
+  assert.equal(data.jobs[0].checkpoint.resultHash, undefined);
+  assert.match(data.jobs[0].error, /Execução não comprovada/);
   assert.equal(aiCalls, 0);
 });
 
