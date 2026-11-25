@@ -54,6 +54,9 @@ class ComfyUINotebookGatewayTests(unittest.TestCase):
         safe_names = ["numpy==1.2", "requests>=2", "pillow"]
         self.assertTrue(all(protected_pattern.match(name) for name in protected_names))
         self.assertFalse(any(protected_pattern.match(name) for name in safe_names))
+        requirements_lines = protected_names + safe_names
+        filtered_lines = [line for line in requirements_lines if not protected_pattern.match(line)]
+        self.assertEqual(filtered_lines, safe_names)
         self.assertIn("safe_requirements", source)
         self.assertIn("subprocess.run([sys.executable, \\"-c\\", cuda_check], check=True)", source)
         self.assertIn("torch.cuda.is_available()", source)
