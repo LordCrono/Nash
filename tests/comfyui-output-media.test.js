@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { deflateSync } from "node:zlib";
 import { getComfyOutput } from "../src/comfyui.js";
 
 const env = {
@@ -7,17 +8,42 @@ const env = {
   COMFYUI_API_TOKEN: "test-token-that-is-long-enough",
 };
 const file = { filename: "NASH_00001.mp4", subfolder: "video", type: "output" };
-function pngBytes(width = 512, height = 512) {
-  const bytes = new Uint8Array(33);
-  bytes.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a], 0);
-  const view = new DataView(bytes.buffer);
-  view.setUint32(8, 13, false);
-  bytes.set([0x49, 0x48, 0x44, 0x52], 12);
-  view.setUint32(16, width, false);
-  view.setUint32(20, height, false);
-  bytes[24] = 8;
-  bytes[25] = 2;
-  return bytes;
+function pngCrc32(bytes) {
+  let crc = 0xffffffff;
+  for (const byte of bytes) {
+    crc ^= byte;
+    for (let bit = 0; bit < 8; bit++) crc = (crc & 1) ? (crc >>> 1) ^ 0xedb88320 : crc >>> 1;
+  }
+  return (crc ^ 0xffffffff) >>> 0;
+}
+
+function pngChunk(type, data) {
+  const chunk = new Uint8Array(12 + data.length);
+  const view = new DataView(chunk.buffer);
+  view.setUint32(0, data.length, false);
+  chunk.set([...type].map(char => char.charCodeAt(0)), 4);
+  chunk.set(data, 8);
+  view.setUint32(8 + data.length, pngCrc32(chunk.subarray(4, 8 + data.length)), false);
+  return chunk;
+}
+
+function pngBytes() {
+  const header = new Uint8Array(13);
+  const view = new DataView(header.buffer);
+  view.setUint32(0, 1, false);
+  view.setUint32(4, 1, false);
+  header[8] = 8;
+  header[9] = 6;
+  const rawPixel = new Uint8Array([0, 0, 0, 0, 0]);
+  const compressed = new Uint8Array(deflateSync(rawPixel));
+  const chunks = [pngChunk("IHDR", header), pngChunk("IDAT", compressed), pngChunk("IEND", new Uint8Array())];
+  const signature = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+  const output = new Uint8Array(signature.length + chunks.reduce((total, chunk) => total + chunk.length, 0));
+  let offset = 0;
+  output.set(signature, offset);
+  offset += signature.length;
+  for (const chunk of chunks) { output.set(chunk, offset); offset += chunk.length; }
+  return output;
 }
 
 
@@ -86,7 +112,7 @@ test("ComfyUI output proxy accepts and preserves WAV audio media", async t => {
 test("ComfyUI output proxy accepts PNG only when signature and IHDR dimensions are valid", async t => {
   const originalFetch = globalThis.fetch;
   t.after(() => { globalThis.fetch = originalFetch; });
-  const bytes = pngBytes(512, 512);
+  const bytes = pngBytes();
   globalThis.fetch = async () => new Response(bytes, {
     status: 200,
     headers: { "content-type": "image/png" },
@@ -117,7 +143,11 @@ test("ComfyUI output proxy rejects PNG MIME with a non-PNG signature", async t =
 test("ComfyUI output proxy rejects PNG with zero or excessive IHDR dimensions", async t => {
   const originalFetch = globalThis.fetch;
   t.after(() => { globalThis.fetch = originalFetch; });
-  for (const bytes of [pngBytes(0, 512), pngBytes(512, 9000)]) {
+  const zeroWidth = pngBytes();
+  new DataView(zeroWidth.buffer).setUint32(16, 0, false);
+  const excessiveHeight = pngBytes();
+  new DataView(excessiveHeight.buffer).setUint32(20, 9000, false);
+  for (const bytes of [zeroWidth, excessiveHeight]) {
     globalThis.fetch = async () => new Response(bytes, {
       status: 200,
       headers: { "content-type": "image/png" },
