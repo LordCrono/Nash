@@ -1105,7 +1105,7 @@ export default {
         return json({ error: "Confirme explicitamente a geração e o possível consumo da cota gratuita do executor." }, 403);
       }
       const prompt = typeof parsed.value?.prompt === "string" ? parsed.value.prompt.trim() : "";
-      if (taskType !== "image" || !["auto", "flux", "comfyui"].includes(engine) ||
+      if (taskType !== "image" || !["auto", "free-only", "flux", "comfyui"].includes(engine) ||
           !prompt || prompt.length > 2048 || redactSecrets(prompt) !== prompt) {
         return json({ error: "Tarefa de imagem, motor ou prompt inválido." }, 400);
       }
@@ -1116,7 +1116,7 @@ export default {
         return json({ error: "ComfyUI exige endpoint HTTPS, token e checkpoint configurados." }, 503);
       }
       let comfyFailure = null;
-      if (engine === "auto" || engine === "comfyui") {
+      if (engine === "auto" || engine === "free-only" || engine === "comfyui") {
         const plan = await probeComputePlan(env);
         const candidates = engine === "comfyui"
           ? plan.executors.filter(item => item.id === "comfyui" && item.canExecuteNow)
@@ -1143,7 +1143,7 @@ export default {
         if (!candidates.length) comfyFailure = "Nenhum executor ComfyUI passou no health check autenticado.";
         if (engine === "comfyui") return json({ error: comfyFailure || "ComfyUI indisponível." }, 502);
       }
-      if (engine === "comfyui") return json({ error: comfyFailure || "ComfyUI indisponível." }, 502);
+      if (engine === "comfyui" || engine === "free-only") return json({ error: comfyFailure || "Executor gratuito indisponível. Nenhum fallback pago foi acionado.", blockedBy: engine === "free-only" ? "free_executor_unavailable" : undefined }, 502);
       if (!env.AI || typeof env.AI.run !== "function") return json({
         error: "Nenhum executor de imagem está disponível.",
         ...(comfyFailure ? { previousExecutorFailure: "ComfyUI indisponível" } : {}),

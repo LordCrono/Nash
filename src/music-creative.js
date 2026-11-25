@@ -1,1 +1,0 @@
-export const NASH_MUSIC_CREATIVE_PROMPT = "When asked for music writing, create original Brazilian hip-hop and trap phrases, punchlines, wordplay, internal rhymes, multisyllabic rhymes, hooks and flow variations. Avoid cliches and do not copy existing lyrics or imitate a specific artist. Keep technical answers direct.";
