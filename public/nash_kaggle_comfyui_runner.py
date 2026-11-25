@@ -25,6 +25,7 @@ CONFIG = json.loads(r'''__NASH_RUNNER_CONFIG_JSON__''')
 ROOT = pathlib.Path("/kaggle/working")
 COMFY = ROOT / "ComfyUI"
 MODEL = COMFY / "models" / "checkpoints" / "DreamShaper8_LCM.safetensors"
+MODEL_MIN_BYTES = 2_000_000_000  # Reject interrupted downloads before ComfyUI attempts to load the checkpoint.
 LOG = ROOT / "nash-comfyui.log"
 TUNNEL_LOG = ROOT / "nash-cloudflared.log"
 UPSTREAM = "http://127.0.0.1:8188"
@@ -228,7 +229,7 @@ def main():
         run([sys.executable, "-c", cuda_check])
 
         MODEL.parent.mkdir(parents=True, exist_ok=True)
-        if not MODEL.exists() or MODEL.stat().st_size < 1_500_000_000:
+        if not MODEL.exists() or MODEL.stat().st_size < MODEL_MIN_BYTES:
             url = ("https://huggingface.co/Lykon/dreamshaper-8-lcm/"
                    "resolve/main/DreamShaper8_LCM.safetensors")
             run(["wget", "-c", url, "-O", str(MODEL)])
