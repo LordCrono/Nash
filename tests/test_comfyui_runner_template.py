@@ -22,8 +22,12 @@ class ComfyUIRunnerTemplateTests(unittest.TestCase):
 
         self.assertEqual(source.count("__NASH_RUNNER_CONFIG_JSON__"), 1)
         self.assertIn("DreamShaper8_LCM.safetensors", source)
-        self.assertIn("MODEL_MIN_BYTES = 2_000_000_000", source)
-        self.assertIn("MODEL.stat().st_size < MODEL_MIN_BYTES", source)
+        self.assertIn("MODEL_SIZE_BYTES = 2_133_804_992", source)
+        self.assertIn('MODEL_SHA256 = "a4f3e1526c5dc4fcbe342f5c410d83ae202c7a415fcefcbb92e0f93fcd0a87c3"', source)
+        self.assertIn("def model_is_valid() -> bool:", source)
+        self.assertIn("hashlib.sha256()", source)
+        self.assertIn("if not model_is_valid():", source)
+        self.assertIn("DreamShaper LCM checkpoint failed size/SHA-256 verification", source)
         self.assertIn('if "T4" not in gpu_name.upper():', source)
         self.assertNotIn("sd_xl_base_1.0.safetensors", source)
 
