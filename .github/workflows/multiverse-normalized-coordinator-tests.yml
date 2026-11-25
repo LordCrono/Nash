@@ -1,0 +1,18 @@
+name: NASH Normalized Coordinator Tests
+on:
+  pull_request:
+    paths:
+      - 'src/multiverse-normalized-coordinator.js'
+      - 'src/multiverse-inventory.js'
+      - 'src/multiverse-singularity.js'
+      - 'tests/multiverse-normalized-coordinator.test.js'
+      - '.github/workflows/multiverse-normalized-coordinator-tests.yml'
+jobs:
+  integration-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - run: node --test tests/multiverse-normalized-coordinator.test.js
