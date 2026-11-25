@@ -188,18 +188,56 @@ export async function getComfyHistory(env, promptId) {
   return { promptId, state, outputs };
 }
 
+function pngCrc32(bytes) {
+  let crc = 0xffffffff;
+  for (const byte of bytes) {
+    crc ^= byte;
+    for (let bit = 0; bit < 8; bit++) crc = (crc & 1) ? (crc >>> 1) ^ 0xedb88320 : crc >>> 1;
+  }
+  return (crc ^ 0xffffffff) >>> 0;
+}
+
 function isValidPngPayload(bytes) {
-  if (!(bytes instanceof Uint8Array) || bytes.byteLength < 33) return false;
+  if (!(bytes instanceof Uint8Array) || bytes.byteLength < 57) return false;
   const signature = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
   if (!signature.every((value, index) => bytes[index] === value)) return false;
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  const chunkType = String.fromCharCode(bytes[12], bytes[13], bytes[14], bytes[15]);
-  const width = view.getUint32(16, false);
-  const height = view.getUint32(20, false);
-  return view.getUint32(8, false) === 13 &&
-    chunkType === "IHDR" &&
-    width > 0 && height > 0 &&
-    width <= 8192 && height <= 8192;
+  let offset = 8;
+  let chunkCount = 0;
+  let hasHeader = false;
+  let hasImageData = false;
+  let hasEnd = false;
+
+  while (offset + 12 <= bytes.byteLength && chunkCount++ < 10000) {
+    const length = view.getUint32(offset, false);
+    if (length > bytes.byteLength - offset - 12) return false;
+    const type = String.fromCharCode(bytes[offset + 4], bytes[offset + 5], bytes[offset + 6], bytes[offset + 7]);
+    const dataStart = offset + 8;
+    const crcOffset = dataStart + length;
+    const expectedCrc = view.getUint32(crcOffset, false);
+
+    if (!hasHeader) {
+      if (type !== "IHDR" || length !== 13) return false;
+      const width = view.getUint32(dataStart, false);
+      const height = view.getUint32(dataStart + 4, false);
+      if (width < 1 || height < 1 || width > 8192 || height > 8192 ||
+          pngCrc32(bytes.subarray(offset + 4, crcOffset)) !== expectedCrc) return false;
+      hasHeader = true;
+    } else if (type === "IHDR") {
+      return false;
+    }
+
+    if (type === "IDAT") hasImageData = true;
+    offset = crcOffset + 4;
+    if (type === "IEND") {
+      if (length !== 0 || offset !== bytes.byteLength ||
+          pngCrc32(bytes.subarray(offset - 8, offset - 4)) !== expectedCrc) return false;
+      hasEnd = true;
+      break;
+    }
+  }
+
+  return hasHeader && hasImageData && hasEnd;
 }
 
 export async function getComfyOutput(env, file) {
