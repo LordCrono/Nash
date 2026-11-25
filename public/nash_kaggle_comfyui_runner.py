@@ -8,6 +8,7 @@ Never print CONFIG: it contains the one-time registration nonce.
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import pathlib
