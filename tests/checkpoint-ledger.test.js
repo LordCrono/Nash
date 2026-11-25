@@ -1,9 +1,84 @@
-import test from "node:test";import assert from "node:assert/strict";import {validateCheckpointLedger,createCheckpointLedgerRecord,detectLedgerDivergence} from "../src/checkpoint-ledger.js";import {reconcileMissionSnapshot,isReconciliationIdempotent} from "../src/multiverse-mission-reconciler.js";
-test("record fingerprint/version",()=>{const r=createCheckpointLedgerRecord({missionId:"m",revision:1,checkpoint:{cursor:2,state:"ok"}});assert.equal(r.schemaVersion,1);assert.equal(r.fingerprint,'{"cursor":2,"state":"ok"}');});
-test("revision duplication/regression",()=>{const r=validateCheckpointLedger([{missionId:"m",revision:2,fingerprint:"b"},{missionId:"m",revision:2,fingerprint:"c"},{missionId:"m",revision:1,fingerprint:"a"}]);assert.ok(r.findings.some(x=>x.type==="duplicate_revision"));assert.ok(r.findings.some(x=>x.type==="non_monotonic_revision"));});
-test("divergence and missing checkpoint",()=>{const l=[createCheckpointLedgerRecord({missionId:"m",revision:1,checkpoint:{missionId:"m",cursor:1}}),createCheckpointLedgerRecord({missionId:"ghost",revision:1,checkpoint:{missionId:"ghost"}})];const d=detectLedgerDivergence([{missionId:"m",cursor:2}],l);assert.ok(d.findings.some(x=>x.type==="checkpoint_divergence"));assert.ok(d.findings.some(x=>x.type==="ledger_checkpoint_missing"));});
-test("integrated read-only reconcile",()=>{const c={missionId:"m",cursor:1},l=[createCheckpointLedgerRecord({missionId:"m",revision:1,checkpoint:c})];const r=reconcileMissionSnapshot({missions:[{id:"m",status:"planned"}],checkpoints:[c],ledgerRecords:l});assert.equal(r.status,"consistent");assert.equal(r.mutated,false);});
-test("integrated divergence",()=>{const l=[createCheckpointLedgerRecord({missionId:"m",revision:1,checkpoint:{missionId:"m",cursor:1}})];const r=reconcileMissionSnapshot({missions:[{id:"m",status:"planned"}],checkpoints:[{missionId:"m",cursor:9}],ledgerRecords:l});assert.ok(r.findings.some(x=>x.type==="checkpoint_divergence"));});
-test("repeatable and immutable",()=>{const s={missions:[{id:"m",status:"planned"}],checkpoints:[{missionId:"m",cursor:1}],ledgerRecords:[createCheckpointLedgerRecord({missionId:"m",revision:1,checkpoint:{missionId:"m",cursor:1}})]};const b=JSON.stringify(s);assert.equal(isReconciliationIdempotent(s),true);reconcileMissionSnapshot(s);assert.equal(JSON.stringify(s),b);});
-test("malformed record flagged",()=>assert.equal(validateCheckpointLedger([{}]).status,"inconsistent"));
-test("rejects fingerprint mismatch",()=>{const r=createCheckpointLedgerRecord({missionId:"m",revision:1,checkpoint:{cursor:1}});const altered={...r,fingerprint:"tampered"};assert.ok(validateCheckpointLedger([altered]).findings.some(x=>x.type==="fingerprint_mismatch"));});
+import test from "node:test";
+import assert from "node:assert/strict";
+import { validateCheckpointLedger, createCheckpointLedgerRecord, detectLedgerDivergence } from "../src/checkpoint-ledger.js";
+import { reconcileMissionSnapshot, isReconciliationIdempotent } from "../src/multiverse-mission-reconciler.js";
+
+const checkpoint = (cursor) => ({ missionId: "m", cursor });
+
+test("record fingerprint, schema and canonical key order", () => {
+  const record = createCheckpointLedgerRecord({ missionId: "m", revision: 1, checkpoint: { state: "ok", cursor: 2 } });
+  assert.equal(record.schemaVersion, 1);
+  assert.equal(record.fingerprint, '{"cursor":2,"state":"ok"}');
+  assert.deepEqual(record.checkpoint, { cursor: 2, state: "ok" });
+});
+
+test("rejects malformed schema, invalid checkpoint and unsafe revision", () => {
+  const valid = createCheckpointLedgerRecord({ missionId: "m", revision: 1, checkpoint: checkpoint(1) });
+  assert.ok(validateCheckpointLedger([{ ...valid, schemaVersion: 2 }]).findings.some((item) => item.type === "invalid_record"));
+  assert.throws(() => createCheckpointLedgerRecord({ missionId: "m", revision: 0, checkpoint: checkpoint(1) }), TypeError);
+  assert.throws(() => createCheckpointLedgerRecord({ missionId: "m", revision: 1, checkpoint: null }), TypeError);
+});
+
+test("detects duplicate revision and non-monotonic append order", () => {
+  const records = [
+    createCheckpointLedgerRecord({ missionId: "m", revision: 2, checkpoint: checkpoint(2) }),
+    createCheckpointLedgerRecord({ missionId: "m", revision: 2, checkpoint: checkpoint(2) }),
+    createCheckpointLedgerRecord({ missionId: "m", revision: 1, checkpoint: checkpoint(1) }),
+  ];
+  const result = validateCheckpointLedger(records);
+  assert.ok(result.findings.some((item) => item.type === "duplicate_revision"));
+  assert.ok(result.findings.some((item) => item.type === "non_monotonic_revision"));
+});
+
+test("detects checkpoint divergence and ledger-only checkpoints", () => {
+  const records = [
+    createCheckpointLedgerRecord({ missionId: "m", revision: 1, checkpoint: checkpoint(1) }),
+    createCheckpointLedgerRecord({ missionId: "ghost", revision: 1, checkpoint: { missionId: "ghost" } }),
+  ];
+  const result = detectLedgerDivergence([checkpoint(2)], records);
+  assert.ok(result.findings.some((item) => item.type === "checkpoint_divergence"));
+  assert.ok(result.findings.some((item) => item.type === "ledger_checkpoint_missing"));
+});
+
+test("integrated read-only reconciliation", () => {
+  const cp = checkpoint(1), record = createCheckpointLedgerRecord({ missionId: "m", revision: 1, checkpoint: cp });
+  const result = reconcileMissionSnapshot({ missions: [{ id: "m", status: "planned" }], checkpoints: [cp], ledgerRecords: [record] });
+  assert.equal(result.status, "consistent");
+  assert.equal(result.mutated, false);
+  assert.equal(result.executionStarted, false);
+});
+
+test("integrated reconciliation flags divergence", () => {
+  const record = createCheckpointLedgerRecord({ missionId: "m", revision: 1, checkpoint: checkpoint(1) });
+  const result = reconcileMissionSnapshot({ missions: [{ id: "m", status: "planned" }], checkpoints: [checkpoint(9)], ledgerRecords: [record] });
+  assert.ok(result.findings.some((item) => item.type === "checkpoint_divergence"));
+});
+
+test("tampered records are excluded from divergence comparisons", () => {
+  const valid = createCheckpointLedgerRecord({ missionId: "m", revision: 1, checkpoint: checkpoint(1) });
+  const tampered = { ...valid, fingerprint: "tampered" };
+  const result = detectLedgerDivergence([checkpoint(2)], [tampered]);
+  assert.equal(result.findings.length, 0);
+  assert.ok(validateCheckpointLedger([tampered]).findings.some((item) => item.type === "fingerprint_mismatch"));
+});
+
+test("invalid JSON and cyclic checkpoints are rejected without crashing validation", () => {
+  const cycle = {}; cycle.self = cycle;
+  assert.throws(() => createCheckpointLedgerRecord({ missionId: "m", revision: 1, checkpoint: cycle }), TypeError);
+  assert.equal(validateCheckpointLedger([cycle]).status, "inconsistent");
+});
+
+test("repeatable reconciliation and input immutability", () => {
+  const cp = checkpoint(1), record = createCheckpointLedgerRecord({ missionId: "m", revision: 1, checkpoint: cp });
+  const snapshot = { missions: [{ id: "m", status: "planned" }], checkpoints: [cp], ledgerRecords: [record] };
+  const before = JSON.stringify(snapshot);
+  assert.equal(isReconciliationIdempotent(snapshot), true);
+  reconcileMissionSnapshot(snapshot);
+  assert.equal(JSON.stringify(snapshot), before);
+});
+
+test("invalid input arrays fail closed", () => {
+  assert.equal(validateCheckpointLedger({}).status, "invalid_input");
+  assert.equal(detectLedgerDivergence({}, []).status, "invalid_input");
+  assert.equal(reconcileMissionSnapshot({ missions: {}, checkpoints: [] }).status, "invalid_input");
+});
