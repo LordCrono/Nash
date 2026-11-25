@@ -1,0 +1,11 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { coordinateMultiverse } from "../src/multiverse-singularity.js";
+const stamp=1000000;
+const base={platform:"linux",detected:true,available:true,authorized:true,free:true,running:true,checkedAt:stamp,capabilities:["python","comfyui"]};
+test("auto selects eligible Linux without executing",()=>{const r=coordinateMultiverse({mission:"probe",requiredCapabilities:["python"],inventory:[base],now:stamp+1});assert.equal(r.status,"selected_not_executed");assert.equal(r.selected,"linux");assert.equal(r.executionStarted,false);});
+test("blocks unauthorized or stale candidates",()=>{for(const item of [{...base,authorized:false},{...base,checkedAt:stamp-6*60*1000}])assert.equal(coordinateMultiverse({mission:"x",inventory:[item],now:stamp}).status,"blocked");});
+test("explicit target does not silently switch",()=>{assert.equal(coordinateMultiverse({target:"linux",mission:"x",inventory:[{...base,platform:"windows"}],now:stamp}).status,"blocked");});
+test("selection is deterministic Linux-first",()=>{const r=coordinateMultiverse({mission:"x",inventory:[{...base,platform:"android"},{...base,platform:"windows"},base],now:stamp});assert.equal(r.selected,"linux");});
+test("rejects invalid request",()=>{assert.equal(coordinateMultiverse({target:"bogus",mission:"x"}).status,"invalid");assert.equal(coordinateMultiverse({mission:"",inventory:[]}).status,"invalid");});
+test("blocks missing required capability",()=>{assert.equal(coordinateMultiverse({mission:"x",requiredCapabilities:["gpu"],inventory:[base],now:stamp}).status,"blocked");});
