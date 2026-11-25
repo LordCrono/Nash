@@ -82,3 +82,12 @@ test("invalid input arrays fail closed", () => {
   assert.equal(detectLedgerDivergence({}, []).status, "invalid_input");
   assert.equal(reconcileMissionSnapshot({ missions: {}, checkpoints: [] }).status, "invalid_input");
 });
+
+test("reconciler safely reports non-JSON snapshots", () => {
+  const mission = { id: "m", status: "planned" };
+  mission.circular = mission;
+  const result = reconcileMissionSnapshot({ missions: [mission], checkpoints: [], ledgerRecords: [] });
+  assert.equal(result.status, "inconsistent");
+  assert.equal(result.digest, null);
+  assert.ok(result.findings.some((item) => item.type === "invalid_snapshot_payload"));
+});
