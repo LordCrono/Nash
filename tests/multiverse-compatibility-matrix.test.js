@@ -1,0 +1,17 @@
+import test from "node:test";import assert from "node:assert/strict";
+import {linuxInventoryAdapter} from "../src/multiverse-linux-adapter.js";
+import {windowsInventoryAdapter} from "../src/multiverse-windows-adapter.js";
+import {androidInventoryAdapter} from "../src/multiverse-android-adapter.js";
+import {planMissionQueue} from "../src/multiverse-scheduler.js";
+const now=3000000;
+const ev=(platform,extra={})=>({id:platform,checkedAt:now,detected:true,available:true,authorized:true,free:true,running:true,capabilities:["core"],...extra});
+const adapters={linux:linuxInventoryAdapter,windows:windowsInventoryAdapter,android:androidInventoryAdapter};
+const inventory=Object.keys(adapters).map(p=>adapters[p]({evidence:ev(p),now}).candidate);
+test("compatibility matrix: all three adapters normalize and interoperate",()=>{for(const p of Object.keys(adapters)){const c=adapters[p]({evidence:ev(p),now});assert.equal(c.status,"ok");assert.equal(c.candidate.platform,p);assert.equal(c.executionStarted,false);}const plans=planMissionQueue({missions:Object.keys(adapters).map(p=>({id:p,priority:1,requiredCapabilities:["core"],target:p})),inventory,now});assert.deepEqual(plans.plans.map(x=>x.selectedPlatform),["linux","windows","android"]);assert.ok(plans.plans.every(x=>x.status==="planned_not_executed"));assert.equal(plans.executionStarted,false);});
+test("scheduler orders priority descending then ID deterministically",()=>{const r=planMissionQueue({missions:[{id:"z",priority:2,requiredCapabilities:[]},{id:"b",priority:5,requiredCapabilities:[]},{id:"a",priority:5,requiredCapabilities:[]}],inventory:[],now});assert.deepEqual(r.plans.map(x=>x.missionId),["a","b","z"]);});
+test("auto target chooses platform preference deterministically",()=>{const r=planMissionQueue({missions:[{id:"auto",priority:1,requiredCapabilities:["core"],target:"auto"}],inventory:[inventory[2],inventory[1],inventory[0]],now});assert.equal(r.plans[0].selectedPlatform,"linux");});
+test("denied, unavailable, non-free, and non-running candidates are blocked",()=>{for(const override of [{authorized:false},{available:false},{free:false},{running:false}]){const c=windowsInventoryAdapter({evidence:ev("windows",override),now}).candidate;const r=planMissionQueue({missions:[{id:"m",priority:1,requiredCapabilities:["core"],target:"windows"}],inventory:[c],now});assert.equal(r.plans[0].status,"blocked");}});
+test("stale evidence across adapters cannot produce a candidate",()=>{for(const p of Object.keys(adapters)){const r=adapters[p]({evidence:{...ev(p),checkedAt:now-300001},now});assert.equal(r.status,"stale_or_invalid");assert.equal(r.candidate,null);}});
+test("invalid mission payload and non-array inventory rejected",()=>{assert.equal(planMissionQueue({missions:[{id:"x",priority:NaN,requiredCapabilities:[]}],inventory:[],now}).status,"invalid");assert.equal(planMissionQueue({missions:[],inventory:{},now}).status,"invalid");});
+test("capability mismatch and platform target mismatch block selection",()=>{const r=planMissionQueue({missions:[{id:"cap",priority:1,requiredCapabilities:["missing"],target:"linux"},{id:"target",priority:1,requiredCapabilities:["core"],target:"windows"}],inventory:[inventory[0]],now});assert.ok(r.plans.every(x=>x.status==="blocked"));});
+test("mission planning is non-executing in every scenario",()=>{const r=planMissionQueue({missions:[{id:"safe",priority:1,requiredCapabilities:["core"]}],inventory,now});assert.equal(r.executionStarted,false);assert.ok(r.plans.every(x=>x.executionStarted===false));});
