@@ -1,0 +1,16 @@
+name: NASH Mission Scheduler Tests
+on:
+  pull_request:
+    paths:
+      - 'src/multiverse-mission-scheduler.js'
+      - 'tests/multiverse-mission-scheduler.test.js'
+      - '.github/workflows/multiverse-mission-scheduler-tests.yml'
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - run: node --test tests/multiverse-mission-scheduler.test.js
