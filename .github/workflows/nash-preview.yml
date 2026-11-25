@@ -16,7 +16,6 @@ on:
       - feat/nash-agent-tool-loop
       - feat/nash-audit-catalog-79
       - feat/nash-partial-capabilities-repair
-      - fix/comfyui-first-png-lcm-fast-path-v1
   pull_request:
     branches:
       - feat/nash-unified-password-video-studio
