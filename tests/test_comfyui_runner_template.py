@@ -23,6 +23,7 @@ class ComfyUIRunnerTemplateTests(unittest.TestCase):
         self.assertEqual(source.count("__NASH_RUNNER_CONFIG_JSON__"), 1)
         self.assertIn("DreamShaper8_LCM.safetensors", source)
         self.assertIn("MODEL_SIZE_BYTES = 2_133_804_992", source)
+        self.assertIn("import hashlib", source)
         self.assertIn('MODEL_SHA256 = "a4f3e1526c5dc4fcbe342f5c410d83ae202c7a415fcefcbb92e0f93fcd0a87c3"', source)
         self.assertIn("def model_is_valid() -> bool:", source)
         self.assertIn("hashlib.sha256()", source)
