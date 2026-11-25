@@ -8,3 +8,5 @@ test("reports ledger orphan and malformed record",()=>{const r=createLedgerRecor
 test("bridge integrates read-only reconciler",()=>{const snapshot={missions:[mission],checkpoints:[{missionId:"m1",cursor:3}]};const r=createLedgerRecord({missionId:"m1",revision:1,checkpoint:cp});const out=reconcileWithLedger(snapshot,[r]);assert.equal(out.status,"consistent");assert.equal(out.mutated,false);assert.equal(out.executionStarted,false);});
 test("fingerprint deterministic with object key order",()=>assert.equal(stableFingerprint({b:2,a:1}),stableFingerprint({a:1,b:2})));
 test("input is immutable",()=>{const s={missions:[mission],ledger:[createLedgerRecord({missionId:"m1",revision:1,checkpoint:cp})]};const before=JSON.stringify(s);validateCheckpointLedger({missions:s.missions,ledger:s.ledger});assert.equal(JSON.stringify(s),before);});
+
+test("detects non-monotonic append order",()=>{const ledger=[createLedgerRecord({missionId:"m1",revision:2,checkpoint:cp}),createLedgerRecord({missionId:"m1",revision:1,checkpoint:cp})];assert.ok(validateCheckpointLedger({missions:[mission],ledger}).findings.some(x=>x.type==="non_monotonic_revision"));});
