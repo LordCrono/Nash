@@ -7,8 +7,8 @@ export function validateCheckpointLedger({missions=[],ledger=[]}={}){
  const findings=[],groups=new Map();
  for(const r of ledger){if(!r||typeof r!=="object"||typeof r.missionId!=="string"||!Number.isSafeInteger(r.revision)||r.revision<1||!r.checkpoint){findings.push({type:"invalid_ledger_record"});continue;}
  if(r.fingerprint!==stableFingerprint(r.checkpoint))findings.push({type:"fingerprint_mismatch",missionId:r.missionId,revision:r.revision});
- const g=groups.get(r.missionId)||[];g.push(r);groups.set(r.missionId,g);}
- for(const [id,records] of groups){records.sort((a,b)=>a.revision-b.revision);for(let i=1;i<records.length;i++)if(records[i].revision<=records[i-1].revision)findings.push({type:"non_monotonic_revision",missionId:id});}
+ const g=groups.get(r.missionId)||[];if(g.length&&r.revision<=g[g.length-1].revision)findings.push({type:"non_monotonic_revision",missionId:r.missionId});g.push(r);groups.set(r.missionId,g);}
+ 
  for(const m of missions){if(!m||typeof m.id!=="string")continue;const records=groups.get(m.id)||[];if(records.length){const latest=records.reduce((a,b)=>a.revision>b.revision?a:b);const cp=m.checkpoint??m.checkpointSnapshot;if(cp&&stableFingerprint(cp)!==latest.fingerprint)findings.push({type:"checkpoint_divergence",missionId:m.id,revision:latest.revision});}}
  for(const id of groups.keys())if(!missions.some(m=>m&&m.id===id))findings.push({type:"orphan_ledger",missionId:id});
  return {status:findings.length?"inconsistent":"consistent",findings,mutated:false};
