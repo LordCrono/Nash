@@ -22,6 +22,8 @@ class ComfyUIRunnerTemplateTests(unittest.TestCase):
 
         self.assertEqual(source.count("__NASH_RUNNER_CONFIG_JSON__"), 1)
         self.assertIn("DreamShaper8_LCM.safetensors", source)
+        self.assertIn("MODEL_MIN_BYTES = 2_000_000_000", source)
+        self.assertIn("MODEL.stat().st_size < MODEL_MIN_BYTES", source)
         self.assertIn('if "T4" not in gpu_name.upper():', source)
         self.assertNotIn("sd_xl_base_1.0.safetensors", source)
 
