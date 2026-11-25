@@ -252,7 +252,7 @@ test("Work Ledger survives SQLite-backed Worker restart and is reused by a secon
     assert.equal(reuseJob.revision, REVISION);
     assert.equal(reuseJob.paidInferenceConsent, true);
 
-    const responseOnlyText = "Resposta textual persistida e verificada pelo checkpoint SHA-256.";
+    const responseOnlyText = "Resposta textual sem evidência de execução.";
     const createdResponseOnly = await call(runtime, "/jobs", "POST", {
       expectedVersion: createdReuse.version,
       task: {
@@ -267,21 +267,28 @@ test("Work Ledger survives SQLite-backed Worker restart and is reused by a secon
     assert.equal(responseOnlyJob.status, "queued");
 
     const afterResponseOnlyRun = await call(runtime, "/__test/run-alarm", "POST", {});
-    const completedResponseOnly = afterResponseOnlyRun.jobs.find(job => job.id === responseOnlyJob.id);
-    assert.equal(completedResponseOnly.status, "completed");
-    assert.equal(completedResponseOnly.result, responseOnlyText);
-    assert.deepEqual(completedResponseOnly.steps, []);
-    assert.deepEqual(completedResponseOnly.completedResults, []);
-    assert.equal(completedResponseOnly.cursor, 0);
-    assert.equal(completedResponseOnly.checkpoint.stage, "completed");
-    assert.equal(completedResponseOnly.checkpoint.cursor, 0);
-    assert.equal(completedResponseOnly.checkpoint.resultHash, await buildStableFingerprint({
-      missionId: responseOnlyJob.missionId,
-      result: responseOnlyText,
-    }));
+    const failedResponseOnly = afterResponseOnlyRun.jobs.find(job => job.id === responseOnlyJob.id);
+    assert.equal(failedResponseOnly.status, "failed", "text alone must never complete a mission");
+    assert.equal(failedResponseOnly.result, undefined, "unverified text must not be persisted as a completed result");
+    assert.deepEqual(failedResponseOnly.steps, []);
+    assert.deepEqual(failedResponseOnly.completedResults, []);
+    assert.equal(failedResponseOnly.cursor, 0);
+    assert.equal(failedResponseOnly.checkpoint.stage, "failed");
+    assert.deepEqual(failedResponseOnly.checkpoint.failure, {
+      kind: "unverified",
+      reason: "execution_unverified",
+    });
+    assert.equal(failedResponseOnly.checkpoint.resultHash, undefined);
+    assert.match(failedResponseOnly.error, /Execução não comprovada/);
+
+    const notificationsAfterFailure = await call(runtime, "/__test/notifications");
+    const responseOnlyNotifications = notificationsAfterFailure.items.filter(item => item.jobId === responseOnlyJob.id);
+    assert.equal(responseOnlyNotifications.length, 1);
+    assert.equal(responseOnlyNotifications[0].type, "task_failed");
+    assert.equal(responseOnlyNotifications.some(item => item.type === "task_completed"), false);
 
     const ledgerAfterResponseOnly = await call(runtime, "/__test/ledger");
-    assert.equal(ledgerAfterResponseOnly.version, 1, "a response-only answer must not create a tool Work Ledger record");
+    assert.equal(ledgerAfterResponseOnly.version, 1, "a response-only failure must not create a Work Ledger record");
     assert.equal(ledgerAfterResponseOnly.records.length, 1);
 
     const alarmBeforeRestart = await call(runtime, "/__test/set-alarm", "POST", { delayMs: 300000 });
@@ -298,11 +305,21 @@ test("Work Ledger survives SQLite-backed Worker restart and is reused by a secon
     assert.equal(restoredQueue.jobs.find(job => job.id === sourceJob.id)?.status, "completed");
     assert.equal(restoredQueue.jobs.find(job => job.id === reuseJob.id)?.status, "paused");
     const restoredResponseOnly = restoredQueue.jobs.find(job => job.id === responseOnlyJob.id);
-    assert.equal(restoredResponseOnly?.status, "completed");
-    assert.equal(restoredResponseOnly?.result, responseOnlyText);
+    assert.equal(restoredResponseOnly?.status, "failed");
+    assert.equal(restoredResponseOnly?.result, undefined);
     assert.deepEqual(restoredResponseOnly?.steps, []);
     assert.deepEqual(restoredResponseOnly?.completedResults, []);
-    assert.equal(restoredResponseOnly?.checkpoint?.resultHash, completedResponseOnly.checkpoint.resultHash);
+    assert.equal(restoredResponseOnly?.checkpoint?.stage, "failed");
+    assert.deepEqual(restoredResponseOnly?.checkpoint?.failure, {
+      kind: "unverified",
+      reason: "execution_unverified",
+    });
+
+    const notificationsAfterRestart = await call(runtime, "/__test/notifications");
+    const restoredResponseOnlyNotifications = notificationsAfterRestart.items.filter(item => item.jobId === responseOnlyJob.id);
+    assert.equal(restoredResponseOnlyNotifications.length, 1);
+    assert.equal(restoredResponseOnlyNotifications[0].type, "task_failed");
+    assert.equal(restoredResponseOnlyNotifications.some(item => item.type === "task_completed"), false);
 
     const duplicateAfterRestart = await call(runtime, "/jobs", "POST", {
       expectedVersion: restoredQueue.version,
