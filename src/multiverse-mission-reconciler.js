@@ -1,7 +1,5 @@
 /** Read-only mission snapshot reconciliation with optional checkpoint-ledger checks. */
-import { validateCheckpointLedger, detectLedgerDivergence } from "./checkpoint-ledger.js";
-const stable = (value) => Array.isArray(value) ? value.map(stable) : value && typeof value === "object" ? Object.fromEntries(Object.keys(value).sort().map((key) => [key, stable(value[key])])) : value;
-const fingerprint = (value) => JSON.stringify(stable(value));
+import { ledgerFingerprint, validateCheckpointLedger, detectLedgerDivergence } from "./checkpoint-ledger.js";
 
 export function reconcileMissionSnapshot({ missions = [], checkpoints = [], ledgerRecords = [] } = {}) {
   if (!Array.isArray(missions) || !Array.isArray(checkpoints) || !Array.isArray(ledgerRecords)) return { status: "invalid_input", findings: [], digest: null, executionStarted: false, mutated: false };
@@ -22,10 +20,13 @@ export function reconcileMissionSnapshot({ missions = [], checkpoints = [], ledg
   for (const mission of missions) if (mission && typeof mission.id === "string" && mission.status === "completed" && !byMission.has(mission.id)) findings.push({ type: "missing_checkpoint", missionId: mission.id });
   for (const checkpoint of checkpoints) if (checkpoint && typeof checkpoint.missionId === "string" && !missions.some((mission) => mission && mission.id === checkpoint.missionId)) findings.push({ type: "orphan_checkpoint", missionId: checkpoint.missionId });
   findings.push(...validateCheckpointLedger(ledgerRecords).findings, ...detectLedgerDivergence(checkpoints, ledgerRecords).findings);
-  return { status: findings.length ? "inconsistent" : "consistent", findings, digest: fingerprint({ missions, checkpoints, ledgerRecords }), executionStarted: false, mutated: false };
+  let digest = null;
+  try { digest = ledgerFingerprint({ missions, checkpoints, ledgerRecords }); }
+  catch { findings.push({ type: "invalid_snapshot_payload" }); }
+  return { status: findings.length ? "inconsistent" : "consistent", findings, digest, executionStarted: false, mutated: false };
 }
 
 export function isReconciliationIdempotent(snapshot) {
   const first = reconcileMissionSnapshot(snapshot), second = reconcileMissionSnapshot(snapshot);
-  return first.digest === second.digest && fingerprint(first.findings) === fingerprint(second.findings) && first.mutated === false && second.mutated === false;
+  return first.digest === second.digest && ledgerFingerprint(first.findings) === ledgerFingerprint(second.findings) && first.mutated === false && second.mutated === false;
 }
