@@ -15,7 +15,7 @@ const stable = (value, seen = new WeakSet()) => {
 };
 const fingerprint = (value) => JSON.stringify(stable(value));
 const invalid = () => ({status:"invalid_input", findings:[{type:"invalid_snapshot"}], digest:null, executionStarted:false, mutated:false});
-export function reconcileMissionSnapshot(snapshot = {}) {
+function reconcileMissionSnapshotUnsafe(snapshot = {}) {
  if (!snapshot || typeof snapshot !== "object" || Array.isArray(snapshot)) return invalid();
  const {missions = [], checkpoints = [], ledgerRecords = []} = snapshot;
  if (!Array.isArray(missions) || !Array.isArray(checkpoints) || !Array.isArray(ledgerRecords)) return invalid();
@@ -39,7 +39,7 @@ export function reconcileMissionSnapshot(snapshot = {}) {
  catch { findings.push({type:"invalid_snapshot_payload"}); }
  return {status:findings.length?"inconsistent":"consistent",findings,digest,executionStarted:false,mutated:false};
 }
-export function isReconciliationIdempotent(snapshot) {
+export function reconcileMissionSnapshot(snapshot = {}) {\n try { return reconcileMissionSnapshotUnsafe(snapshot); } catch { return invalid(); }\n}\nexport function isReconciliationIdempotent(snapshot) {
  const first=reconcileMissionSnapshot(snapshot), second=reconcileMissionSnapshot(snapshot);
  try { return first.digest===second.digest && fingerprint(first.findings)===fingerprint(second.findings) && first.mutated===false && second.mutated===false; }
  catch { return false; }
