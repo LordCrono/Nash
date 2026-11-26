@@ -91,3 +91,31 @@ test("reconciler safely reports non-JSON snapshots", () => {
   assert.equal(result.digest, null);
   assert.ok(result.findings.some((item) => item.type === "invalid_snapshot_payload"));
 });
+
+
+test("direct validation fails closed on getter and Proxy record traps", () => {
+  const proxyRecord = new Proxy({}, { get() { throw new Error("record trap"); } });
+  const proxyResult = validateCheckpointLedger([proxyRecord]);
+  assert.equal(proxyResult.status, "inconsistent");
+  assert.ok(proxyResult.findings.some((item) => item.type === "invalid_record_payload"));
+
+  const getterRecord = {};
+  Object.defineProperty(getterRecord, "schemaVersion", { get() { throw new Error("schema getter"); } });
+  const getterResult = validateCheckpointLedger([getterRecord]);
+  assert.equal(getterResult.status, "inconsistent");
+  assert.ok(getterResult.findings.some((item) => item.type === "invalid_record_payload"));
+});
+
+test("direct divergence detection fails closed on ledger and checkpoint traps", () => {
+  const proxyRecord = new Proxy({}, { get() { throw new Error("ledger trap"); } });
+  const ledgerResult = detectLedgerDivergence([], [proxyRecord]);
+  assert.equal(ledgerResult.status, "divergent");
+  assert.ok(ledgerResult.findings.some((item) => item.type === "invalid_divergence_payload"));
+
+  const badCheckpoint = {};
+  Object.defineProperty(badCheckpoint, "missionId", { get() { throw new Error("checkpoint getter"); } });
+  const validRecord = createCheckpointLedgerRecord({ missionId: "m", revision: 1, checkpoint: checkpoint(1) });
+  const checkpointResult = detectLedgerDivergence([badCheckpoint], [validRecord]);
+  assert.equal(checkpointResult.status, "divergent");
+  assert.ok(checkpointResult.findings.some((item) => item.type === "invalid_divergence_payload"));
+});
