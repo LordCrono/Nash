@@ -30,7 +30,7 @@ function isIntegrityValidRecord(record) {
   catch { return false; }
 }
 
-export function validateCheckpointLedger(records = []) {
+function validateCheckpointLedgerUnsafe(records = []) {
   if (!Array.isArray(records)) return { status: "invalid_input", findings: [{ type: "invalid_ledger" }], mutated: false };
   const findings = [], last = new Map(), ids = new Set();
   for (const record of records) {
@@ -46,13 +46,18 @@ export function validateCheckpointLedger(records = []) {
   return { status: findings.length ? "inconsistent" : "consistent", findings, mutated: false };
 }
 
+export function validateCheckpointLedger(records = []) {
+  try { return validateCheckpointLedgerUnsafe(records); }
+  catch { return { status: "inconsistent", findings: [{ type: "invalid_record_payload" }], mutated: false }; }
+}
+
 export function createCheckpointLedgerRecord({ missionId, revision, checkpoint } = {}) {
   if (!validMissionId(missionId) || !Number.isSafeInteger(revision) || revision < 1 || !validCheckpoint(checkpoint)) throw new TypeError("invalid ledger record input");
   const normalized = stable(checkpoint);
   return { schemaVersion: 1, missionId, revision, fingerprint: ledgerFingerprint(normalized), checkpoint: normalized };
 }
 
-export function detectLedgerDivergence(checkpoints = [], ledgerRecords = []) {
+function detectLedgerDivergenceUnsafe(checkpoints = [], ledgerRecords = []) {
   if (!Array.isArray(checkpoints) || !Array.isArray(ledgerRecords)) return { status: "invalid_input", findings: [{ type: "invalid_divergence_input" }], mutated: false };
   const findings = [], latest = new Map();
   for (const record of ledgerRecords) {
@@ -71,4 +76,9 @@ export function detectLedgerDivergence(checkpoints = [], ledgerRecords = []) {
   }
   for (const record of latest.values()) if (!checkpoints.some((checkpoint) => checkpoint && checkpoint.missionId === record.missionId)) findings.push({ type: "ledger_checkpoint_missing", missionId: record.missionId, revision: record.revision });
   return { status: findings.length ? "divergent" : "consistent", findings, mutated: false };
+}
+
+export function detectLedgerDivergence(checkpoints = [], ledgerRecords = []) {
+  try { return detectLedgerDivergenceUnsafe(checkpoints, ledgerRecords); }
+  catch { return { status: "divergent", findings: [{ type: "invalid_divergence_payload" }], mutated: false }; }
 }
