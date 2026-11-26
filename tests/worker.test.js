@@ -3704,3 +3704,17 @@ test("durable job and tool mutations fail closed when the rate limiter is not co
   assert.equal(history.status, 200);
   assert.deepEqual((await history.json()).runs, []);
 });
+
+
+test("durable mission audit API rejects non-boolean rate-limit success values", async () => {
+  const taskEnv = { ...env, NASH_MEMORY: memoryBinding() };
+  const cookie = await login(taskEnv);
+  const response = await worker.fetch(req("/api/jobs/audit", { headers: { cookie } }), {
+    ...taskEnv,
+    LOGIN_RATE_LIMITER: { async limit() { return { success: "true" }; } },
+  });
+  assert.equal(response.status, 503);
+  assert.deepEqual(await response.json(), {
+    error: "O controle de frequência está temporariamente indisponível.",
+  });
+});
