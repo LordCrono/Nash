@@ -44,6 +44,7 @@ export function reconcileMissionSnapshot(snapshot = {}) {
 }
 export function isReconciliationIdempotent(snapshot) {
  const first=reconcileMissionSnapshot(snapshot), second=reconcileMissionSnapshot(snapshot);
+ if (first.digest === null || second.digest === null) return false;
  try { return first.digest===second.digest && fingerprint(first.findings)===fingerprint(second.findings) && first.mutated===false && second.mutated===false; }
  catch { return false; }
 }
