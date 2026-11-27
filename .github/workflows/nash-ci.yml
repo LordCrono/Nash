@@ -21,6 +21,7 @@ on:
   pull_request:
     branches:
       - fix/nash-auth-health-readiness
+      - fix/nash-auth-configured-requires-limiter
       - feat/session-auth
       - feat/nash-evolver-foundation
       - feat/nash-chatgpt-mcp
