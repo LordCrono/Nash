@@ -39,8 +39,12 @@ function reconcileMissionSnapshotUnsafe(snapshot = {}) {
  catch { findings.push({type:"invalid_snapshot_payload"}); }
  return {status:findings.length?"inconsistent":"consistent",findings,digest,executionStarted:false,mutated:false};
 }
-export function reconcileMissionSnapshot(snapshot = {}) {\n try { return reconcileMissionSnapshotUnsafe(snapshot); } catch { return invalid(); }\n}\nexport function isReconciliationIdempotent(snapshot) {
+export function reconcileMissionSnapshot(snapshot = {}) {
+ try { return reconcileMissionSnapshotUnsafe(snapshot); } catch { return invalid(); }
+}
+export function isReconciliationIdempotent(snapshot) {
  const first=reconcileMissionSnapshot(snapshot), second=reconcileMissionSnapshot(snapshot);
+ if (first.digest === null || second.digest === null) return false;
  try { return first.digest===second.digest && fingerprint(first.findings)===fingerprint(second.findings) && first.mutated===false && second.mutated===false; }
  catch { return false; }
 }
