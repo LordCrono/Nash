@@ -15,10 +15,13 @@ on:
       - feat/nash-33-capabilities-runtime-v2
       - feat/nash-interface-polish-v1
       - feat/nash-partial-capabilities-repair
+      - fix/nash-auth-configured-requires-limiter
       - feat/nash-audit-catalog-79
       - "nash/evolution/**"
   pull_request:
     branches:
+      - fix/nash-auth-health-readiness
+      - fix/nash-auth-configured-requires-limiter
       - feat/session-auth
       - feat/nash-evolver-foundation
       - feat/nash-chatgpt-mcp

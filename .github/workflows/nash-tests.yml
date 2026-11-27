@@ -3,6 +3,7 @@ name: NASH Tests
 on:
   push:
     branches:
+      - fix/nash-auth-configured-requires-limiter
       - feat/nash-clean-ui-and-provider-audit
       - feat/nash-console-inspired-dashboard
       - feat/nash-multichat-provider-resilience
@@ -11,6 +12,8 @@ on:
       - feat/nash-authorized-network-layer-v2
   pull_request:
     branches:
+      - fix/nash-auth-health-readiness
+      - fix/nash-auth-configured-requires-limiter
       - feat/nash-33-capabilities-runtime-v2
       - feat/nash-console-inspired-dashboard
       - feat/nash-multichat-provider-resilience
