@@ -1,0 +1,25 @@
+name: NASH hosted runner diagnostic
+
+on:
+  push:
+    branches:
+      - diag/nash-actions-runner-allocation-2026-11-27
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    name: Minimal hosted runner probe
+    runs-on: ubuntu-22.04
+    timeout-minutes: 5
+    steps:
+      - name: Record runner startup and basic tools
+        run: |
+          echo "NASH_RUNNER_PROBE_STARTED"
+          echo "runner_os=$RUNNER_OS"
+          echo "runner_arch=$RUNNER_ARCH"
+          uname -a
+          python3 --version
+          node --version
+          echo "NASH_RUNNER_PROBE_FINISHED"
