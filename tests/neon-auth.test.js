@@ -80,6 +80,54 @@ test("Neon OTP proxy fails closed when the rate limiter is missing", async () =>
   assert.equal(response.status, 503);
 });
 
+test("Neon OTP proxy fails closed on malformed or thrown rate limiter results", async () => {
+  const originalFetch = globalThis.fetch;
+  let upstreamCalled = false;
+  globalThis.fetch = async () => { upstreamCalled = true; throw new Error("must not be called"); };
+  const limiters = [
+    { async limit() { return { success: "true" }; } },
+    { async limit() { return {}; } },
+    { async limit() { return null; } },
+    { async limit() { throw new Error("rate limiter unavailable"); } },
+    { async limit() { return new Proxy({ success: true }, { get() { throw new Error("success getter trap"); } }); } },
+  ];
+  try {
+    for (const limiter of limiters) {
+      const request = new Request(origin + "/api/auth/email-otp/send-verification-otp", {
+        method: "POST",
+        headers: { origin, "content-type": "application/json" },
+        body: JSON.stringify({ email: NASH_OWNER_EMAIL, type: "sign-in" }),
+      });
+      const response = await proxyNeonAuth(request, new URL(request.url), { ...testEnv, LOGIN_RATE_LIMITER: limiter });
+      assert.equal(response.status, 503);
+      assert.equal(upstreamCalled, false);
+    }
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("Neon OTP proxy keeps a boolean denial as HTTP 429", async () => {
+  const originalFetch = globalThis.fetch;
+  let upstreamCalled = false;
+  globalThis.fetch = async () => { upstreamCalled = true; throw new Error("must not be called"); };
+  try {
+    const request = new Request(origin + "/api/auth/email-otp/send-verification-otp", {
+      method: "POST",
+      headers: { origin, "content-type": "application/json" },
+      body: JSON.stringify({ email: NASH_OWNER_EMAIL, type: "sign-in" }),
+    });
+    const response = await proxyNeonAuth(request, new URL(request.url), {
+      ...testEnv,
+      LOGIN_RATE_LIMITER: { async limit() { return { success: false }; } },
+    });
+    assert.equal(response.status, 429);
+    assert.equal(upstreamCalled, false);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
 test("Neon OTP proxy only sends sign-in codes to the registered NASH owner", async () => {
   const originalFetch = globalThis.fetch;
   let called = false;
