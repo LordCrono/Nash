@@ -1316,32 +1316,41 @@ export default {
       }
       const snapshot = await comfyRunnerRegistry(env);
       if (snapshot.error) return json({ error: snapshot.error }, snapshot.status || 502);
-      const session = snapshot.session;
-      if (!session || session.expiresAt <= Date.now()) {
-        return json({ retired: false, reason: "no_active_session" });
-      }
+      const now = Date.now();
+      const session = snapshot.session && snapshot.session.expiresAt > now ? snapshot.session : null;
+      const pending = !session && snapshot.pending && snapshot.pending.expiresAt > now ? snapshot.pending : null;
+      const target = session || pending;
+      if (!target) return json({ retired: false, reason: "no_active_session" });
       let credential;
       try {
         const storedCredential = await loadKaggleCredential(env);
         const token = storedCredential?.token || (isKaggleRunnerConfigured(env) ? env.KAGGLE_API_TOKEN : null);
-        if (!token) return json({ error: "Credencial Kaggle indisponível; sessão preservada." }, 503);
-        credential = await getKaggleKernelStatus({ ...env, KAGGLE_API_TOKEN: token }, session.kernelSlug);
+        if (!token) return json({ error: "Credencial Kaggle indisponível; registro preservado." }, 503);
+        credential = await getKaggleKernelStatus({ ...env, KAGGLE_API_TOKEN: token }, target.kernelSlug);
       } catch {
-        return json({ error: "Consulta Kaggle falhou; sessão preservada." }, 502);
+        return json({ error: "Consulta Kaggle falhou; registro preservado." }, 502);
       }
       if (credential?.checked !== true) {
-        return json({ error: "Estado Kaggle não confirmado; sessão preservada." }, 502);
+        return json({ error: "Estado Kaggle não confirmado; registro preservado." }, 502);
       }
       const terminalStates = new Set(["complete", "error", "cancel_acknowledged"]);
       if (!terminalStates.has(credential.state)) {
         return json({ retired: false, reason: "kernel_not_terminal", kernelState: credential.state });
       }
-      const retired = await comfyRunnerRegistry(env, {
+      const retired = await comfyRunnerRegistry(env, session ? {
         action: "retire-terminal",
         sessionId: session.sessionId,
         kernelSlug: session.kernelSlug,
         expectedHeartbeatAt: Number.isFinite(session.heartbeatAt) ? session.heartbeatAt : null,
         expectedExpiresAt: session.expiresAt,
+        kernelState: credential.state,
+      } : {
+        action: "retire-pending-terminal",
+        sessionId: pending.sessionId,
+        kernelSlug: pending.kernelSlug,
+        expectedExpiresAt: pending.expiresAt,
+        expectedKernelId: pending.kernelId ?? null,
+        expectedVersion: pending.version ?? null,
         kernelState: credential.state,
       });
       if (retired.error) return json({ error: retired.error }, retired.status || 409);
@@ -1355,17 +1364,26 @@ export default {
       const result = await comfyRunnerRegistry(env);
       if (result.error) return json({ error: result.error }, result.status || 502);
       const now = Date.now();
-      const runner = publicComfyRunnerSession(result.session, now);
-      if (runner.configured && !isComfyRunnerHeartbeatFresh(result.session, now)) {
-        runner.state = "stale";
+      const session = result.session && result.session.expiresAt > now ? result.session : null;
+      const pending = !session && result.pending && result.pending.expiresAt > now ? result.pending : null;
+      const runner = publicComfyRunnerSession(session, now);
+      if (runner.configured && !isComfyRunnerHeartbeatFresh(session, now)) runner.state = "stale";
+      if (pending) {
+        runner.configured = true;
+        runner.state = "starting";
+        runner.sessionId = pending.sessionId;
+        runner.kernelSlug = pending.kernelSlug;
+        runner.heartbeatAt = null;
+        runner.expiresAt = pending.expiresAt;
       }
       let kernelStatus = { checked: false, state: "unknown" };
-      if (result.session && Number.isSafeInteger(result.session.expiresAt) && result.session.expiresAt > now) {
+      const target = session || pending;
+      if (target) {
         try {
-          const storedCredential = await loadKaggleCredential(env);
-          const token = storedCredential?.token || (isKaggleRunnerConfigured(env) ? env.KAGGLE_API_TOKEN : null);
+          const storedKaggleCredential = await loadKaggleCredential(env);
+          const token = storedKaggleCredential?.token || (isKaggleRunnerConfigured(env) ? env.KAGGLE_API_TOKEN : null);
           if (token) {
-            const checked = await getKaggleKernelStatus({ ...env, KAGGLE_API_TOKEN: token }, result.session.kernelSlug);
+            const checked = await getKaggleKernelStatus({ ...env, KAGGLE_API_TOKEN: token }, target.kernelSlug);
             kernelStatus = checked.checked === true
               ? { checked: true, state: checked.state, ...(checked.failureMessage ? { failureMessage: checked.failureMessage } : {}) }
               : { checked: false, state: "unavailable", error: checked.error || "Consulta de status indisponível." };
@@ -1374,10 +1392,13 @@ export default {
           kernelStatus = { checked: false, state: "unavailable", error: "Não foi possível consultar o estado do kernel Kaggle." };
         }
       }
+      if (pending && kernelStatus.checked === true && ["complete", "error", "cancel_acknowledged"].includes(kernelStatus.state)) {
+        runner.state = "stale";
+      }
       return json({
         runner,
         kernelStatus,
-        starting: Boolean(result.pending && result.pending.expiresAt > now),
+        starting: Boolean(pending && runner.state === "starting"),
         pendingExpiresAt: result.pending?.expiresAt || null,
       });
     }
