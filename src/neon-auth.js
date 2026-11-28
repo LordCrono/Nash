@@ -98,7 +98,11 @@ export function isMemoryBindingConfigured(env) {
 }
 
 export function isLoginRateLimiterConfigured(env) {
-  return typeof env?.LOGIN_RATE_LIMITER?.limit === "function";
+  try {
+    return typeof env?.LOGIN_RATE_LIMITER?.limit === "function";
+  } catch {
+    return false;
+  }
 }
 
 export function isNeonAuthConfigured(env) {
@@ -123,12 +127,21 @@ export async function proxyNeonAuth(request, url, env) {
     return json({ error: "Origem não autorizada." }, 403);
   }
   if (route.action === "send" || route.action === "verify") {
-    if (typeof env?.LOGIN_RATE_LIMITER?.limit !== "function") {
-      return json({ error: "O controle de frequência da autenticação não está configurado." }, 503);
-    }
     const ip = request.headers.get("CF-Connecting-IP") || "unknown";
-    const limit = await env.LOGIN_RATE_LIMITER.limit({ key: "nash-neon-otp:" + route.action + ":" + ip });
-    if (!limit.success) return json({ error: "Muitas tentativas. Aguarde um minuto e tente novamente." }, 429);
+    try {
+      const limiter = env?.LOGIN_RATE_LIMITER;
+      const limitMethod = limiter?.limit;
+      if (typeof limitMethod !== "function") {
+        return json({ error: "O controle de frequência da autenticação não está configurado." }, 503);
+      }
+      const limit = await limitMethod.call(limiter, { key: "nash-neon-otp:" + route.action + ":" + ip });
+      if (!limit || typeof limit.success !== "boolean") {
+        return json({ error: "O controle de frequência da autenticação está temporariamente indisponível." }, 503);
+      }
+      if (!limit.success) return json({ error: "Muitas tentativas. Aguarde um minuto e tente novamente." }, 429);
+    } catch {
+      return json({ error: "O controle de frequência da autenticação está temporariamente indisponível." }, 503);
+    }
   }
 
   let body;
