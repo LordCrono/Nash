@@ -3804,3 +3804,58 @@ test("Kaggle first-PNG workflow matches the SD 1.5 LCM checkpoint and fast sampl
   );
   assert.equal(buildComfyLcmImg2ImgWorkflow("prompt", "DreamShaper8_LCM.safetensors", "../unsafe.png"), null);
 });
+
+
+test("Kaggle pending runner can be reconciled only after Kaggle confirms a terminal state", async t => {
+  const memory = memoryBinding();
+  const kaggleEnv = { ...env, NASH_MEMORY: memory, KAGGLE_API_TOKEN: "KGAT_test_token_that_is_long_enough_123456" };
+  const cookie = await login(kaggleEnv);
+  const pending = {
+    nonceHash: "a".repeat(64),
+    sessionId: "7f2d3f3e-9b1a-4e3d-8a5a-123456789abc",
+    kernelSlug: "smoky/nash-comfyui-runner",
+    expiresAt: Date.now() + 60 * 60 * 1000,
+    kernelId: null,
+    version: null,
+  };
+  memory.seed("nash:comfy-runner-pending:v1", pending);
+  const originalFetch = globalThis.fetch;
+  let kernelState = "RUNNING";
+  globalThis.fetch = async url => {
+    assert.equal(String(url), "https://www.kaggle.com/api/v1/kernels.KernelsApiService/GetKernelSessionStatus");
+    return new Response(JSON.stringify({ status: kernelState }), { status: 200, headers: { "content-type": "application/json" } });
+  };
+  t.after(() => { globalThis.fetch = originalFetch; });
+
+  const statusRunning = await worker.fetch(req("/api/kaggle/runner/status", { headers: { cookie } }), kaggleEnv);
+  assert.equal(statusRunning.status, 200);
+  const runningSnapshot = await statusRunning.json();
+  assert.equal(runningSnapshot.runner.state, "starting");
+  assert.equal(runningSnapshot.starting, true);
+  assert.equal(runningSnapshot.kernelStatus.state, "running");
+
+  const reconcileRunning = await worker.fetch(req("/api/kaggle/runner/reconcile", {
+    method: "POST", headers: { origin: "https://nash.example", cookie, "content-type": "application/json" },
+    body: JSON.stringify({ confirmTerminalRetirement: true }),
+  }), kaggleEnv);
+  assert.equal(reconcileRunning.status, 200);
+  assert.equal((await reconcileRunning.json()).retired, false);
+  const preserved = await memory.get().fetch("https://nash.internal/comfy-runner-session");
+  assert.equal((await preserved.json()).pending.sessionId, pending.sessionId);
+
+  kernelState = "ERROR";
+  const statusTerminal = await worker.fetch(req("/api/kaggle/runner/status", { headers: { cookie } }), kaggleEnv);
+  const terminalSnapshot = await statusTerminal.json();
+  assert.equal(terminalSnapshot.runner.state, "stale");
+  assert.equal(terminalSnapshot.starting, false);
+  assert.equal(terminalSnapshot.kernelStatus.state, "error");
+
+  const reconcileTerminal = await worker.fetch(req("/api/kaggle/runner/reconcile", {
+    method: "POST", headers: { origin: "https://nash.example", cookie, "content-type": "application/json" },
+    body: JSON.stringify({ confirmTerminalRetirement: true }),
+  }), kaggleEnv);
+  assert.equal(reconcileTerminal.status, 200);
+  assert.deepEqual(await reconcileTerminal.json(), { retired: true, kernelState: "error" });
+  const cleared = await memory.get().fetch("https://nash.internal/comfy-runner-session");
+  assert.equal((await cleared.json()).pending, null);
+});
