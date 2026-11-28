@@ -1026,7 +1026,7 @@ export class NashMemory {
           const terminalStates = new Set(["complete", "error", "cancel_acknowledged"]);
           if (typeof body.sessionId !== "string" || !/^[a-f0-9-]{36}$/i.test(body.sessionId) ||
               typeof body.kernelSlug !== "string" ||
-              !/^[a-z0-9][a-z0-9-]{1,49}\\/[a-z0-9][a-z0-9-]{1,49}$/i.test(body.kernelSlug) ||
+              !new RegExp("^[a-z0-9][a-z0-9-]{1,49}/[a-z0-9][a-z0-9-]{1,49}$", "i").test(body.kernelSlug) ||
               !terminalStates.has(body.kernelState) ||
               !Number.isSafeInteger(body.expectedExpiresAt) ||
               !(body.expectedKernelId === null || (Number.isSafeInteger(body.expectedKernelId) && body.expectedKernelId > 0)) ||
