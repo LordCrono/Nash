@@ -1022,6 +1022,29 @@ export class NashMemory {
           });
           return saved ? json({ heartbeat: true }) : json({ error: "Sessão não autorizada ou expirada." }, 401);
         }
+        if (body?.action === "retire-pending-terminal") {
+          const terminalStates = new Set(["complete", "error", "cancel_acknowledged"]);
+          if (typeof body.sessionId !== "string" || !/^[a-f0-9-]{36}$/i.test(body.sessionId) ||
+              typeof body.kernelSlug !== "string" ||
+              !/^[a-z0-9][a-z0-9-]{1,49}\\/[a-z0-9][a-z0-9-]{1,49}$/i.test(body.kernelSlug) ||
+              !terminalStates.has(body.kernelState) ||
+              !Number.isSafeInteger(body.expectedExpiresAt) ||
+              !(body.expectedKernelId === null || (Number.isSafeInteger(body.expectedKernelId) && body.expectedKernelId > 0)) ||
+              !(body.expectedVersion === null || (Number.isSafeInteger(body.expectedVersion) && body.expectedVersion > 0))) {
+            return json({ error: "Snapshot pendente de reconciliação terminal inválido." }, 400);
+          }
+          const retired = await this.ctx.storage.transaction(async transaction => {
+            const active = await transaction.get(COMFY_RUNNER_SESSION_KEY);
+            const current = await transaction.get(COMFY_RUNNER_PENDING_KEY);
+            if (active && active.expiresAt > Date.now()) return false;
+            if (!current || current.sessionId !== body.sessionId || current.kernelSlug !== body.kernelSlug ||
+                current.expiresAt !== body.expectedExpiresAt ||
+                current.kernelId !== body.expectedKernelId || current.version !== body.expectedVersion) return false;
+            await transaction.delete(COMFY_RUNNER_PENDING_KEY);
+            return true;
+          });
+          return retired ? json({ retired: true }) : json({ error: "Registro pendente mudou ou já foi reconciliado." }, 409);
+        }
         if (body?.action === "retire-terminal") {
           const terminalStates = new Set(["complete", "error", "cancel_acknowledged"]);
           if (typeof body.sessionId !== "string" || !/^[a-f0-9-]{36}$/i.test(body.sessionId) ||
