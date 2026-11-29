@@ -1,12 +1,14 @@
 /** Read-only Linux adapter contract. Consumes caller-supplied evidence only; never probes or launches. */
-export function linuxInventoryAdapter({ evidence, now = Date.now() } = {}) {
- if (!evidence || typeof evidence !== "object" || Array.isArray(evidence)) return { status:"invalid", candidate:null, executionStarted:false };
- const checkedAt = typeof evidence.checkedAt === "number" ? evidence.checkedAt : Date.parse(evidence.checkedAt);
- if (!Number.isFinite(checkedAt) || !Number.isFinite(now) || now < checkedAt || now-checkedAt>300000)
-  return { status:"stale_or_invalid", candidate:null, executionStarted:false };
- const candidate = { id: typeof evidence.id==="string"&&evidence.id.trim()?evidence.id.trim():"linux-evidence",
- platform:"linux", checkedAt, detected:evidence.detected===true, available:evidence.available===true,
- authorized:evidence.authorized===true, free:evidence.free===true, running:evidence.running===true,
- capabilities:Array.isArray(evidence.capabilities)?[...new Set(evidence.capabilities.filter(x=>typeof x==="string"))].sort():[] };
- return {status:"ok",candidate,executionStarted:false,source:"provided_evidence_only"};
+const invalid=()=>({status:"invalid",candidate:null,executionStarted:false});
+export function linuxInventoryAdapter(input={}) {
+ try {
+  const {evidence,now=Date.now()}=input??{};
+  if(!evidence||typeof evidence!=="object"||Array.isArray(evidence)) return invalid();
+  const checkedAt=typeof evidence.checkedAt==="number"?evidence.checkedAt:Date.parse(evidence.checkedAt);
+  if(!Number.isFinite(checkedAt)||!Number.isFinite(now)||now<checkedAt||now-checkedAt>300000) return {status:"stale_or_invalid",candidate:null,executionStarted:false};
+  const candidate={id:typeof evidence.id==="string"&&evidence.id.trim()?evidence.id.trim():"linux-evidence",platform:"linux",checkedAt,detected:evidence.detected===true,available:evidence.available===true,authorized:evidence.authorized===true,free:evidence.free===true,running:evidence.running===true,capabilities:Array.isArray(evidence.capabilities)?[...new Set(evidence.capabilities.filter(x=>typeof x==="string"))].sort():[]};
+  return {status:"ok",candidate,executionStarted:false,source:"provided_evidence_only"};
+ } catch {
+  return invalid();
+ }
 }
