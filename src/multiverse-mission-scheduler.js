@@ -1,7 +1,7 @@
 // Deterministic, read-only mission planner. It never executes missions or allocates resources.
 const STATES = new Set(["pending","blocked","completed","cancelled"]);
 const invalid = () => ({status:"invalid",plan:[],executionStarted:false});
-const valid = m => m&&typeof m==="object"&&typeof m.id==="string"&&m.id.trim()&&!STATES.has(undefined)&&STATES.has(m.status)&&Number.isFinite(m.priority)&&Array.isArray(m.dependsOn)&&m.dependsOn.every(x=>typeof x==="string")&&Number.isFinite(m.createdAt);
+const valid = m => m&&typeof m==="object"&&typeof m.id==="string"&&m.id.trim()&&STATES.has(m.status)&&Number.isFinite(m.priority)&&Array.isArray(m.dependsOn)&&m.dependsOn.every(x=>typeof x==="string")&&Number.isFinite(m.createdAt);
 
 export function planMissions(input={}) {
  try {
