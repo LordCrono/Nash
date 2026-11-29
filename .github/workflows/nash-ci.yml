@@ -14,6 +14,7 @@ on:
       - feat/durable-job-audit-ledger-v1
       - fix/durable-job-audit-read-rate-limit-v1
       - fix/durable-mission-rate-limit-fail-closed-v1
+      - fix/durable-rate-limit-binding-traps-v1
       - feat/nash90s-integrations-catalog
       - feat/nash-evolver-foundation
       - feat/nash-chatgpt-mcp
@@ -32,6 +33,7 @@ on:
   pull_request:
     branches:
       - fix/durable-failure-checkpoint-recovery-v1
+      - fix/durable-mission-rate-limit-fail-closed-v1
       - fix/durable-job-audit-read-rate-limit-v1
       - fix/durable-execution-error-log-redaction-v1
       - feat/durable-job-audit-ledger-v1
