@@ -201,10 +201,12 @@ async function getMemoryStub(env) {
 }
 
 async function checkRateLimit(env, key) {
-  const limiter = env?.LOGIN_RATE_LIMITER;
-  if (!limiter || typeof limiter.limit !== "function") return "missing";
   try {
-    const result = await limiter.limit({ key });
+    const limiter = env?.LOGIN_RATE_LIMITER;
+    if (!limiter) return "missing";
+    const limit = limiter.limit;
+    if (typeof limit !== "function") return "missing";
+    const result = await limit.call(limiter, { key });
     if (!result || typeof result.success !== "boolean") return "unavailable";
     return result.success ? "allowed" : "limited";
   } catch {
