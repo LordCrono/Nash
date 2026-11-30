@@ -1,8 +1,9 @@
-import test from "node:test";import assert from "node:assert/strict";
-import {linuxInventoryAdapter} from "../src/multiverse-linux-adapter.js";
-import {windowsInventoryAdapter} from "../src/multiverse-windows-adapter.js";
-import {androidInventoryAdapter} from "../src/multiverse-android-adapter.js";
-import {planMissionQueue} from "../src/multiverse-scheduler.js";
+import test from "node:test";
+import assert from "node:assert/strict";
+import { linuxInventoryAdapter } from "../src/multiverse-linux-adapter.js";
+import { windowsInventoryAdapter } from "../src/multiverse-windows-adapter.js";
+import { androidInventoryAdapter } from "../src/multiverse-android-adapter.js";
+import { planMissionQueue } from "../src/multiverse-scheduler.js";
 const now=3000000;
 const ev=(platform,extra={})=>({id:platform,checkedAt:now,detected:true,available:true,authorized:true,free:true,running:true,capabilities:["core"],...extra});
 const adapters={linux:linuxInventoryAdapter,windows:windowsInventoryAdapter,android:androidInventoryAdapter};
@@ -20,4 +21,4 @@ test("scheduler fails closed on inventory candidate property traps",()=>{const c
 test("scheduler fails closed on required-capability array traps",()=>{const caps=new Proxy(["core"],{get(t,p){if(p==="every")throw Error("capability trap");return Reflect.get(t,p);}});const r=planMissionQueue({missions:[{id:"m",priority:1,requiredCapabilities:caps}],inventory,now});assert.deepEqual(r,{status:"invalid",plans:[],executionStarted:false});});
 test("scheduler fails closed on input and inventory collection traps",()=>{const input=new Proxy({}, {get(t,p){if(p==="missions")throw Error("input trap");return Reflect.get(t,p);}});assert.deepEqual(planMissionQueue(input),{status:"invalid",plans:[],executionStarted:false});const inv=new Proxy([inventory[0]],{get(t,p){if(p==="filter")throw Error("inventory trap");return Reflect.get(t,p);}});assert.deepEqual(planMissionQueue({missions:[{id:"m",priority:1,requiredCapabilities:["core"]}],inventory:inv,now}),{status:"invalid",plans:[],executionStarted:false});});
 test("scheduler rejects duplicate mission IDs and malformed capability entries",()=>{assert.equal(planMissionQueue({missions:[{id:"a",priority:1,requiredCapabilities:[]},{id:"a",priority:2,requiredCapabilities:[]}],inventory:[],now}).status,"invalid");assert.equal(planMissionQueue({missions:[{id:"b",priority:1,requiredCapabilities:[1]}],inventory:[],now}).status,"invalid");});
-\ntest("all platform adapters fail closed on trapped input/evidence/capabilities",()=>{const bad={status:"invalid",candidate:null,executionStarted:false};for(const adapter of Object.values(adapters)){const inputTrap=new Proxy({}, {get(t,p){if(p==="evidence")throw Error("input trap");return Reflect.get(t,p);}});assert.deepEqual(adapter(inputTrap),bad);const evidenceTrap={get checkedAt(){throw Error("evidence trap");}};assert.deepEqual(adapter({evidence:evidenceTrap,now}),bad);const capsTrap=new Proxy([],{get(t,p){if(p==="filter")throw Error("capabilities trap");return Reflect.get(t,p);}});assert.deepEqual(adapter({evidence:{checkedAt:now,capabilities:capsTrap},now}),bad);}});\n
+test("all platform adapters fail closed on trapped input/evidence/capabilities",()=>{const bad={status:"invalid",candidate:null,executionStarted:false};for(const adapter of Object.values(adapters)){const inputTrap=new Proxy({}, {get(t,p){if(p==="evidence")throw Error("input trap");return Reflect.get(t,p);}});assert.deepEqual(adapter(inputTrap),bad);const evidenceTrap={get checkedAt(){throw Error("evidence trap");}};assert.deepEqual(adapter({evidence:evidenceTrap,now}),bad);const capsTrap=new Proxy([],{get(t,p){if(p==="filter")throw Error("capabilities trap");return Reflect.get(t,p);}});assert.deepEqual(adapter({evidence:{checkedAt:now,capabilities:capsTrap},now}),bad);}});
