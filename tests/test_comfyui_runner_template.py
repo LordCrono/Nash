@@ -47,9 +47,9 @@ class ComfyUIRunnerTemplateTests(unittest.TestCase):
             ROOT / ".github" / "workflows" / "nash-preview.yml"
         ).read_text(encoding="utf-8")
         self.assertIn("pull_request:", workflow)
-        self.assertRegex(
+        self.assertIn(
+            "  preview:\n    if: github.event_name != 'pull_request'\n",
             workflow,
-            r"(?m)^  preview:\n    if: github\\.event_name != 'pull_request'\n",
         )
 
 
