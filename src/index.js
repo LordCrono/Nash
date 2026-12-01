@@ -2445,7 +2445,7 @@ export default {
           }));
           return json({ messages, resultSizeEstimate: searchData.resultSizeEstimate || 0 });
         }
-        const escapedQuery = query.replace(/\\/g, "\\\\").replace(/'/g, "\\'");
+        const escapedQuery = query.replaceAll("\\", "\\\\").replaceAll("'", "\\'");
         const driveUrl = new URL("https://www.googleapis.com/drive/v3/files");
         driveUrl.search = new URLSearchParams({
           q: "trashed = false and name contains '" + escapedQuery + "'",
