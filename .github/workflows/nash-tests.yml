@@ -44,5 +44,10 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 22
+      - name: Validate Worker module syntax
+        run: |
+          git rev-parse HEAD
+          grep -n "escapedQuery" src/index.js
+          node --check src/index.js
       - name: Run test suite
         run: node --test
