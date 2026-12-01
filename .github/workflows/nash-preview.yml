@@ -30,6 +30,7 @@ concurrency:
 
 jobs:
   preview:
+    if: github.event_name != 'pull_request'
     name: Deploy isolated Cloudflare Preview
     runs-on: ubuntu-latest
     steps:
