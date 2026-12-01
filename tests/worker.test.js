@@ -3782,3 +3782,49 @@ test("rate limiter binding and method property traps fail closed across protecte
   assert.equal(runsResponse.status, 200);
   assert.deepEqual((await runsResponse.json()).runs, []);
 });
+
+
+test("rate limiter success-result property traps fail closed across protected mission routes", async () => {
+  const taskEnv = { ...env, NASH_MEMORY: memoryBinding() };
+  const cookie = await login(taskEnv);
+  const trappedResult = {};
+  Object.defineProperty(trappedResult, "success", {
+    get() { throw new Error("synthetic success-result getter trap"); },
+  });
+  const trappedEnv = {
+    ...taskEnv,
+    LOGIN_RATE_LIMITER: { async limit() { return trappedResult; } },
+  };
+
+  const audit = await worker.fetch(req("/api/jobs/audit", { headers: { cookie } }), trappedEnv);
+  assert.equal(audit.status, 503);
+
+  const job = await worker.fetch(req("/api/jobs", {
+    method: "POST",
+    headers: { origin: "https://nash.example", cookie, "content-type": "application/json" },
+    body: JSON.stringify({
+      expectedVersion: 0,
+      task: { title: "Success result trap regression", input: "No task must be enqueued.", paidInferenceConsent: false },
+    }),
+  }), trappedEnv);
+  assert.equal(job.status, 503);
+
+  const tool = await worker.fetch(req("/api/tools/execute", {
+    method: "POST",
+    headers: { origin: "https://nash.example", cookie, "content-type": "application/json" },
+    body: JSON.stringify({
+      toolId: "core.plan",
+      input: { command: "No tool must execute while the limiter result is unavailable." },
+    }),
+  }), trappedEnv);
+  assert.equal(tool.status, 503);
+
+  const queueResponse = await worker.fetch(req("/api/jobs", { headers: { cookie } }), taskEnv);
+  const queue = await queueResponse.json();
+  assert.equal(queue.version, 0);
+  assert.deepEqual(queue.jobs, []);
+
+  const runsResponse = await worker.fetch(req("/api/tools/runs", { headers: { cookie } }), taskEnv);
+  assert.equal(runsResponse.status, 200);
+  assert.deepEqual((await runsResponse.json()).runs, []);
+});
