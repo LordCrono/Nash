@@ -2142,7 +2142,12 @@ test("ComfyUI API requires a valid NASH session and same-origin submission", asy
     method: "POST", headers: { origin: "https://nash.example", cookie, "content-type": "application/json" },
     body: JSON.stringify({ workflow: { "1": { class_type: "Test", inputs: {} } } }),
   }), env);
-  assert.equal(unconfigured.status, 503);
+  assert.equal(unconfigured.status, 403);
+  const approvedWithoutRunner = await worker.fetch(req("/api/comfyui/jobs", {
+    method: "POST", headers: { origin: "https://nash.example", cookie, "content-type": "application/json" },
+    body: JSON.stringify({ workflow: { "1": { class_type: "Test", inputs: {} } }, approveExecution: true }),
+  }), env);
+  assert.equal(approvedWithoutRunner.status, 503);
 });
 
 
