@@ -1527,14 +1527,6 @@ export default {
       } : (await getActiveComfyRunnerEnv(env)) || env;
       const comfyConfigured = Boolean(normalizeComfyBase(jobsExecutorEnv.COMFYUI_BASE_URL) &&
         typeof jobsExecutorEnv.COMFYUI_API_TOKEN === "string" && jobsExecutorEnv.COMFYUI_API_TOKEN.length >= 16);
-      if (!comfyConfigured && request.method === "POST") {
-        const started = await startKaggleComfyRunner(env, url.origin);
-        if (started.error) return json(started, started.status || 503);
-        return json({ state: started.state || "starting", runner: started }, 202);
-      }
-      if (!comfyConfigured) {
-        return json({ error: "ComfyUI não está conectado. O executor Kaggle ainda pode estar inicializando." }, 503);
-      }
       if (request.method === "POST") {
         if (typeof env.LOGIN_RATE_LIMITER?.limit !== "function") return json({ error: "O controle de frequência não está configurado." }, 503);
         const clientIp = request.headers.get("CF-Connecting-IP") || "unknown";
@@ -1542,9 +1534,17 @@ export default {
         if (!limit.success) return json({ error: "Muitas solicitações ao ComfyUI. Aguarde um minuto." }, 429);
         const parsed = await readJson(request, 50000);
         if (parsed.response) return parsed.response;
-        if (parsed.value?.approveExecution !== true) return json({ error: "Confirme explicitamente a execução deste workflow antes de enviá-lo ao ComfyUI." }, 403);
+        if (parsed.value?.approveExecution !== true) return json({ error: "Confirme explicitamente a execução deste workflow ou a inicialização do executor Kaggle." }, 403);
+        if (!comfyConfigured) {
+          const started = await startKaggleComfyRunner(env, url.origin);
+          if (started.error) return json(started, started.status || 503);
+          return json({ state: started.state || "starting", runner: started }, 202);
+        }
         const result = await submitComfyWorkflow(jobsExecutorEnv, parsed.value?.workflow);
         return result.error ? json({ error: result.error }, result.status) : json(result, 202);
+      }
+      if (!comfyConfigured) {
+        return json({ error: "ComfyUI não está conectado. O executor Kaggle ainda pode estar inicializando." }, 503);
       }
       const promptId = url.pathname.startsWith("/api/comfyui/jobs/")
         ? url.pathname.slice("/api/comfyui/jobs/".length) : "";
