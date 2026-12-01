@@ -119,3 +119,53 @@ PWA (iPhone / Android / desktop)
 A suíte CI mais recente validou os testes automatizados do Worker, incluindo autenticação e contrato da rota FLUX. O Preview smoke test confirmou health, bindings, login/sessão, shell PWA, memória recuperada em nova sessão, execução de tarefa textual e geração real de imagem com FLUX. Consulte a execução mais recente do workflow para o SHA e a URL efêmera do Preview.
 
 Essa evidência não valida chamadas reais aos provedores opcionais, MCP OAuth externo, Colab, ComfyUI, geração de vídeo ou um ciclo completo de autoevolução.
+
+
+## Plano de evolução do Studio com executor Colab
+
+> Plano de arquitetura; não representa implementação nem geração de imagem/vídeo já disponível.
+
+### Studio orientado a nós
+
+O futuro Studio deverá representar cada etapa como nó conectado por portas tipadas e validar o grafo antes de executar. Nós planejados:
+
+- **Entrada**: texto, imagem de referência e seleção de arquivos.
+- **Prompt**: prompt positivo, negativo e templates.
+- **Modelo**: checkpoint e identificação/versão de modelo.
+- **Sampler**: sampler, scheduler, steps, CFG, seed e resolução.
+- **Composição**: proporção, dimensões, ControlNet/IP-Adapter quando a compatibilidade estiver confirmada.
+- **Execução**: fila, estado, cancelamento, tentativas e logs resumidos.
+- **Saída**: prévia, download e metadados de execução.
+
+### Contrato mínimo de configuração
+
+Cada execução deverá registrar prompt, modelo, sampler, steps, CFG, seed, proporção/dimensões, referência(s), versão do workflow, timestamps, estado e mensagem de erro sanitizada. Valores ausentes devem ser explicitados como defaults; seeds aleatórias devem ser preservadas para reprodutibilidade quando o backend permitir.
+
+### Executor Colab sob demanda
+
+- Usar somente APIs oficiais e um fluxo de autorização OAuth claramente apresentado, se disponível e suportado.
+- Não armazenar tokens de sessão em logs, prompts, arquivos do repositório ou frontend persistente.
+- Solicitar consentimento antes de iniciar runtime ou consumir recursos; permitir cancelamento e indicar o estado.
+- Definir timeout, limites de fila, política de retries e encerramento explícito do runtime.
+- Tratar desconexão, quota, runtime indisponível e incompatibilidade de modelo como estados previsíveis, sem loops de retry.
+- O executor deve ser isolado do Worker de produção e enviar somente resultados/metadados autorizados.
+- Fallback: instruções para exportar workflow e executar manualmente em ambiente compatível; não alegar fallback automático.
+- Não presumir GPU gratuita, disponibilidade, quota, estabilidade ou custo zero. Exibir limites e riscos antes da execução e nunca iniciar cobrança.
+
+### Etapas de implementação
+
+1. Prototipar UI do grafo e validação local do workflow sem backend.
+2. Definir contrato de jobs e armazenamento temporário de resultados.
+3. Implementar executor de teste com backend mock e validar cancelamento, timeout, erros e quota.
+4. Investigar autenticação/execução Colab por APIs oficiais e revisar viabilidade antes de integrar.
+5. Implementar integração somente após revisão de segurança e aprovação explícita.
+6. Validar geração real, fidelidade de referência, cleanup e limites; documentar evidências.
+
+### Critérios de aceite
+
+- Grafo inválido não inicia execução.
+- Parâmetros e seed são recuperáveis para reproduzir.
+- Cancelamento, timeout e falha são estados visíveis e testados.
+- Credenciais nunca são expostas.
+- Runtime não inicia sem consentimento.
+- Nenhuma UI/documentação declara integração pronta antes de testes reais.
