@@ -2146,6 +2146,52 @@ test("ComfyUI API requires a valid NASH session and same-origin submission", asy
 });
 
 
+test("ComfyUI jobs endpoint requires explicit consent before starting Kaggle", async t => {
+  const memory = memoryBinding();
+  const kaggleEnv = {
+    ...env,
+    NASH_MEMORY: memory,
+    ASSETS: { async fetch() { return new Response("CONFIG = __NASH_RUNNER_CONFIG_JSON__"); } },
+  };
+  const cookie = await login(kaggleEnv);
+  const apiToken = "KGAT_test_token_that_is_long_enough_123456";
+  const kernelSlug = "smoky/nash-comfyui-runner";
+  const connected = await worker.fetch(req("/api/kaggle/connect", {
+    method: "POST",
+    headers: { origin: "https://nash.example", cookie, "content-type": "application/json" },
+    body: JSON.stringify({ apiToken, kernelSlug }),
+  }), kaggleEnv);
+  assert.equal(connected.status, 200);
+
+  const originalFetch = globalThis.fetch;
+  t.after(() => { globalThis.fetch = originalFetch; });
+  let kaggleCalls = 0;
+  globalThis.fetch = async url => {
+    kaggleCalls += 1;
+    assert.equal(String(url), "https://www.kaggle.com/api/v1/kernels/push");
+    return new Response(JSON.stringify({ versionNumber: 2, kernelId: 12345 }), {
+      status: 200, headers: { "content-type": "application/json" },
+    });
+  };
+  const workflow = { "1": { class_type: "Test", inputs: {} } };
+  const denied = await worker.fetch(req("/api/comfyui/jobs", {
+    method: "POST",
+    headers: { origin: "https://nash.example", cookie, "content-type": "application/json" },
+    body: JSON.stringify({ workflow }),
+  }), kaggleEnv);
+  assert.equal(denied.status, 403);
+  assert.equal(kaggleCalls, 0);
+
+  const approved = await worker.fetch(req("/api/comfyui/jobs", {
+    method: "POST",
+    headers: { origin: "https://nash.example", cookie, "content-type": "application/json" },
+    body: JSON.stringify({ workflow, approveExecution: true }),
+  }), kaggleEnv);
+  assert.equal(approved.status, 202);
+  assert.equal((await approved.json()).state, "starting");
+  assert.equal(kaggleCalls, 1);
+});
+
 test("ComfyUI text-to-image workflow validates prompt and checkpoint and wires all nodes", () => {
   assert.equal(buildComfyTxt2ImgWorkflow("", "model.safetensors"), null);
   assert.equal(buildComfyTxt2ImgWorkflow("A test", ""), null);
