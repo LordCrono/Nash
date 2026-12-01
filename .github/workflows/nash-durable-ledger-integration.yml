@@ -24,8 +24,10 @@ jobs:
         with:
           node-version: 22
       - name: Install local test dependencies
+        id: install_dependencies
         run: npm install --no-audit --no-fund
       - name: Run full Node.js test suite
         run: node --test
       - name: Run SQLite-backed restart and reuse test
+        if: always() && steps.install_dependencies.outcome == 'success'
         run: npm run test:durable-work-ledger-sqlite
