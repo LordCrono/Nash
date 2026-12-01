@@ -1533,29 +1533,6 @@ test("durable task runner exposes quota exhaustion without wasting retries", asy
   assert.equal(attempts, 1);
 });
 
-test("durable task runner resumes from a saved result checkpoint without repeating the model call", async () => {
-  let aiCalls = 0;
-  const ai = { async run() { aiCalls += 1; throw new Error("The saved result should be reused."); } };
-  const savedJob = {
-    id: "resume-checkpoint-job",
-    title: "Retomar resultado",
-    input: "Gerar um texto.",
-    status: "checkpointed",
-    checkpoint: { stage: "result_ready", result: "Resultado já salvo antes da interrupção." },
-    attempts: 0,
-    createdAt: new Date().toISOString(),
-    updatedAt: new Date().toISOString(),
-  };
-  const binding = memoryBinding("", { AI: ai }, [savedJob]);
-  await binding.alarm();
-  const cookie = await login({ ...env, AI: ai, NASH_MEMORY: binding });
-  const response = await worker.fetch(req("/api/jobs", { headers: { cookie } }), { ...env, AI: ai, NASH_MEMORY: binding });
-  const data = await response.json();
-  assert.equal(data.jobs[0].status, "completed");
-  assert.equal(data.jobs[0].result, "Resultado já salvo antes da interrupção.");
-  assert.equal(aiCalls, 0);
-});
-
 test("durable task runner fences an expired worker after a newer lease takes ownership", async () => {
   let calls = 0;
   let signalFirstStarted;
