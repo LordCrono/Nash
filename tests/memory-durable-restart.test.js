@@ -12,12 +12,20 @@ function durableStorageHarness() {
   const records = new Map();
   // Cloudflare Durable Object storage transactions are serialized. Keep the
   // test double faithful when two alarm() calls overlap.
+  const listRecords = (options = {}) => {
+    const prefix = typeof options.prefix === "string" ? options.prefix : "";
+    const entries = [...records.entries()]
+      .filter(([key]) => key.startsWith(prefix))
+      .sort(([a], [b]) => a.localeCompare(b));
+    const limit = Number.isSafeInteger(options.limit) && options.limit >= 0 ? options.limit : entries.length;
+    return new Map(entries.slice(0, limit).map(([key, value]) => [key, structuredClone(value)]));
+  };
   let transactionTail = Promise.resolve();
   const storage = {
     async get(key) { return structuredClone(records.get(key)); },
     async put(key, value) { records.set(key, structuredClone(value)); },
     async delete(key) { return records.delete(key); },
-    async list() { return new Map([...records].map(([key, value]) => [key, structuredClone(value)])); },
+    async list(options = {}) { return listRecords(options); },
     async deleteAlarm() {},
     async transaction(callback) {
       const run = transactionTail.then(async () => {
@@ -25,6 +33,7 @@ function durableStorageHarness() {
           get: async key => structuredClone(records.get(key)),
           put: async (key, value) => records.set(key, structuredClone(value)),
           delete: async key => records.delete(key),
+          list: async options => listRecords(options || {}),
         };
         return callback(transaction);
       });
