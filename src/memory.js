@@ -736,6 +736,8 @@ export class NashMemory {
         const status = classification.kind === "blocked" ? "blocked" : retry ? "retrying" : "failed";
         const safeError = redactSecrets(String(error?.message || error || "Falha desconhecida no executor.")).slice(0, 320);
         const updatedAt = new Date().toISOString();
+        const preserveResultReadyCheckpoint = currentJob.checkpoint?.stage === "result_ready" &&
+          await isValidResultReadyJob(currentJob);
         const jobs = record.jobs.map(item => item.id === job.id ? {
           ...item,
           status,
@@ -753,7 +755,7 @@ export class NashMemory {
               : classification.kind === "unverified"
                 ? "Execução não comprovada; tarefa encerrada sem declarar sucesso: " + safeError
                 : "Falha não recuperável do executor: " + safeError,
-          checkpoint: currentJob.checkpoint?.stage === "result_ready" ? currentJob.checkpoint : {
+          checkpoint: preserveResultReadyCheckpoint ? currentJob.checkpoint : {
             stage: status === "blocked" ? "blocked" : retry ? "retry_scheduled" : "failed",
             missionId: currentJob.missionId || currentJob.id,
             cursor: currentJob.cursor || 0,
