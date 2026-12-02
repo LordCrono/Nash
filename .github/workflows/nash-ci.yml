@@ -3,6 +3,7 @@ name: NASH CI
 on:
   push:
     branches:
+      - fix/comfyui-first-png-lcm-fast-path-v1
       - fix/comfyui-reference-upload-file-envelope-v1
       - fix/comfyui-heartbeat-freshness-consistency-v1
       - security/comfyui-runner-callback-rate-limit-v1
