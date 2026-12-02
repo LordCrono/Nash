@@ -265,7 +265,7 @@ test("comfyui.status does not report completion when history has no output files
       },
     );
     assert.equal(result.status, "pending");
-    assert.equal(result.output.state, "unknown");
+    assert.equal(result.output.state, "pending");
     assert.deepEqual(result.output.outputs, []);
   } finally {
     globalThis.fetch = originalFetch;
