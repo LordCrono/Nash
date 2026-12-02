@@ -1007,7 +1007,8 @@ document.addEventListener("DOMContentLoaded", () => {
         } else {
         let output = null;
         for (let attempt = 0; attempt < 225; attempt += 1) {
-          await new Promise(resolve => window.setTimeout(resolve, 8000));
+          const pollDelay = Math.min(2000 + attempt * 120, 8000);
+          await new Promise(resolve => window.setTimeout(resolve, pollDelay));
           const executorQuery = job.executor === "comfyui-secondary" ? "?executor=secondary" : "";
           const poll = await fetch("/api/comfyui/jobs/" + encodeURIComponent(job.promptId) + executorQuery, { credentials: "same-origin" });
           const state = await poll.json();
