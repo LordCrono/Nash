@@ -113,8 +113,8 @@ test("ComfyUI start and status paths share the strict heartbeat freshness predic
   const statusEnd = worker.indexOf('if (url.pathname === "/api/comfyui/generate")', statusStart);
   const statusRoute = worker.slice(statusStart, statusEnd);
   assert.ok(statusStart >= 0 && statusEnd > statusStart);
-  assert.match(statusRoute, /publicComfyRunnerSession\(result\.session, now\)/);
-  assert.match(statusRoute, /!isComfyRunnerHeartbeatFresh\(result\.session, now\)/);
+  assert.match(statusRoute, /publicComfyRunnerSession\(session, now\)/);
+  assert.match(statusRoute, /!isComfyRunnerHeartbeatFresh\(session, now\)/);
 });
 
 test("Studio reconciles a stale runner before starting a replacement for reference upload", async () => {
@@ -137,7 +137,7 @@ test("Durable runner registry only retires a terminal Kaggle session using an ex
   assert.match(action, /terminalStates = new Set\(\["complete", "error", "cancel_acknowledged"\]\)/);
   assert.match(action, /current\.sessionId !== body\.sessionId/);
   assert.match(action, /current\.kernelSlug !== body\.kernelSlug\.toLowerCase\(\)/);
-  assert.match(action, /current\.heartbeatAt\) : null\) !== body\.expectedHeartbeatAt/);
+  assert.match(action, /Number\.isFinite\(current\.heartbeatAt\) \? current\.heartbeatAt : null/);
   assert.match(action, /current\.expiresAt !== body\.expectedExpiresAt/);
   assert.match(action, /this\.ctx\.storage\.transaction/);
   assert.match(action, /transaction\.delete\(COMFY_RUNNER_SESSION_KEY\)/);
@@ -154,7 +154,7 @@ test("Kaggle reconciliation requires user confirmation and preserves sessions on
   assert.match(route, /action: "retire-terminal"/);
   assert.match(route, /expectedHeartbeatAt/);
   assert.match(route, /expectedExpiresAt/);
-  assert.match(route, /Sessão preservada/);
+  assert.match(route, /preservado/);
   assert.ok(route.indexOf("getKaggleKernelStatus(") < route.indexOf('action: "retire-terminal"'));
 });
 
@@ -231,8 +231,10 @@ test("Kaggle runner bootstrap is designed for unattended private runtime registr
   assert.match(script, /run\(\[sys\.executable, "-c", cuda_check\]\)/);
   assert.match(script, /"T4" not in gpu_name\.upper\(\)/);
   assert.match(script, /only the free-tier NVIDIA Tesla T4 is allowed/);
-  assert.match(script, /ComfyUI\/main\.py/);
-  assert.match(script, /sd_xl_base_1\.0\.safetensors/);
+  assert.match(script, /COMFY \/ "main\.py"/);
+  assert.match(script, /DreamShaper8_LCM\.safetensors/);
+  assert.match(script, /MODEL_SIZE_BYTES = 2_133_804_992/);
+  assert.match(script, /MODEL_SHA256 = "a4f3e1526c5dc4fcbe342f5c410d83ae202c7a415fcefcbb92e0f93fcd0a87c3"/);
   assert.match(script, /cloudflared.*tunnel|tunnel.*cloudflared/s);
   assert.ok(script.includes("trycloudflare\\.com"));
   assert.match(script, /registerUrl/);
@@ -441,7 +443,10 @@ test("Studio img2img preserves upload subfolder and rejects path traversal", asy
   assert.match(route, /referenceSubfolder/);
   assert.match(route, /referenceSubfolder\.split\("\/"\)\.every/);
   assert.match(route, /part !== "\.\."/);
-  assert.match(route, /referenceSubfolder \? referenceSubfolder \+ "\/" \+ referenceFilename : referenceFilename/);
+  assert.match(route, /buildComfyLcmImg2ImgWorkflow\(prompt, checkpoint, referenceFilename, referenceSubfolder\)/);
+  const comfy = await readFile(new URL("../src/comfyui.js", import.meta.url), "utf8");
+  assert.match(comfy, /const image = subfolder \? subfolder \+ "\/" \+ filename : filename/);
+  assert.match(comfy, /part !== "\.\."/);
   const app = await readFile(new URL("../public/App.js", import.meta.url), "utf8");
   assert.match(app, /referenceSubfolder: comfyReferenceUploaded\.subfolder \|\| ""/);
 });
