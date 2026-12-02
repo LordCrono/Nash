@@ -28,16 +28,19 @@ test("navigation expands advanced tools before focusing a nested destination", (
 });
 
 test("PWA shell cache is versioned with the refreshed UI assets", () => {
-  assert.ok(serviceWorker.includes("nash-shell-v33"));
-  assert.ok(serviceWorker.includes("/style.css?v=nash-poll-backoff-1"));
-  assert.ok(serviceWorker.includes("/App.js?v=nash-network-1"));
+  assert.ok(serviceWorker.includes("nash-shell-v45"));
+  assert.ok(serviceWorker.includes("/style.css?v=nash-task-consent-1"));
+  assert.ok(serviceWorker.includes("/App.js?v=nash-comfyui-poll-backoff-v45"));
 });
 
 
-test("ComfyUI status polling backs off to reduce network requests during long jobs", () => {
-  assert.ok(app.includes("attempt < 36"));
-  assert.ok(app.includes("Math.min(2000 + attempt * 200, 6000)"));
-  assert.ok(app.includes("attempt < 90"));
-  assert.ok(app.includes("Math.min(2000 + attempt * 120, 8000)"));
-  assert.ok(!app.includes("attempt < 300"));
+test("ComfyUI image job polling backs off and remains bounded", () => {
+  const submit = app.indexOf("const initialSubmission = await submitComfyOrCompute(payload);");
+  const pollStart = app.indexOf("for (let attempt = 0; attempt < 225; attempt += 1)", submit);
+  const pollEnd = app.indexOf("if (!output)", pollStart);
+  assert.ok(submit >= 0 && pollStart > submit && pollEnd > pollStart);
+  const pollBlock = app.slice(pollStart, pollEnd);
+  assert.match(pollBlock, /Math.min\(2000 \+ attempt \* 120, 8000\)/);
+  assert.match(pollBlock, /setTimeout\(resolve, pollDelay\)/);
+  assert.ok(!pollBlock.includes("attempt < 300"));
 });
