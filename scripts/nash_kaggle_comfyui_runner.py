@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
 """NASH Kaggle ComfyUI runner template.
 
-The Worker replaces __NASH_RUNNER_CONFIG_JSON__ with one short-lived,
+The Worker replaces the bootstrap placeholder with one short-lived,
 server-generated bootstrap object before submitting this script to Kaggle.
 The gateway bearer token is generated only inside the running kernel process.
 Never print CONFIG: it contains the one-time registration nonce.
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import pathlib
@@ -24,7 +25,19 @@ import requests
 CONFIG = json.loads(r'''__NASH_RUNNER_CONFIG_JSON__''')
 ROOT = pathlib.Path("/kaggle/working")
 COMFY = ROOT / "ComfyUI"
-MODEL = COMFY / "models" / "checkpoints" / "sd_xl_base_1.0.safetensors"
+MODEL = COMFY / "models" / "checkpoints" / "DreamShaper8_LCM.safetensors"
+MODEL_SIZE_BYTES = 2_133_804_992
+MODEL_SHA256 = "a4f3e1526c5dc4fcbe342f5c410d83ae202c7a415fcefcbb92e0f93fcd0a87c3"
+
+
+def model_is_valid() -> bool:
+    if not MODEL.is_file() or MODEL.stat().st_size != MODEL_SIZE_BYTES:
+        return False
+    digest = hashlib.sha256()
+    with MODEL.open("rb") as model_file:
+        for chunk in iter(lambda: model_file.read(8 * 1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest() == MODEL_SHA256
 LOG = ROOT / "nash-comfyui.log"
 TUNNEL_LOG = ROOT / "nash-cloudflared.log"
 UPSTREAM = "http://127.0.0.1:8188"
@@ -228,10 +241,14 @@ def main():
         run([sys.executable, "-c", cuda_check])
 
         MODEL.parent.mkdir(parents=True, exist_ok=True)
-        if not MODEL.exists() or MODEL.stat().st_size < 5_000_000_000:
-            url = ("https://huggingface.co/stabilityai/stable-diffusion-xl-base-1.0/"
-                   "resolve/main/sd_xl_base_1.0.safetensors")
+        if not model_is_valid():
+            # Discard an incomplete or corrupted checkpoint before downloading.
+            MODEL.unlink(missing_ok=True)
+            url = ("https://huggingface.co/Lykon/dreamshaper-8-lcm/"
+                   "resolve/main/DreamShaper8_LCM.safetensors")
             run(["wget", "-c", url, "-O", str(MODEL)])
+            if not model_is_valid():
+                raise RuntimeError("DreamShaper LCM checkpoint failed size/SHA-256 verification")
 
         comfy_log = LOG.open("ab")
         comfy = subprocess.Popen(
