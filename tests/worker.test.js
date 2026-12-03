@@ -2926,7 +2926,7 @@ test("backup restore rejects malformed durable records before changing storage",
   const memory = await (await internal("/memory")).json();
   assert.equal(memory.content, "must remain intact");
 
-  const validPagedBackup = structuredClone(original);
+  const validPagedBackup = structuredClone(backup);
   validPagedBackup.records.push(
     { key: "nash:conversation-archive:v1", value: { messageCount: 1, version: 1, updatedAt: new Date().toISOString() } },
     { key: "nash:conversation-archive:v1:page:0", value: [{ role: "user", content: "Página válida" }] },
