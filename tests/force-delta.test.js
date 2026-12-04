@@ -60,7 +60,7 @@ test("Force Delta reverse audit dispatches a read-only repository inspection", a
     GITHUB_READ_TOKEN: "test-read-token",
     NASH_EVOLVER_REF: "feat/nash-agent-tool-loop",
     AI: { async run(model, input) {
-      assert.equal(model, "@cf/meta/llama-3.2-3b-instruct");
+      assert.equal(model, "@cf/google/gemma-4-26b-a4b-it");
       assert.match(input.messages[1].content, /===== src\/force-delta.js =====/);
       return { response: "RESUMO DO ESTUDO: auditoria de leitura concluída.\nMAPA DO SISTEMA: módulos identificados." };
     } },
