@@ -29,8 +29,15 @@ export function compactCheckpointValue(value, depth = 0) {
       return values.some(isNashCheckpointTruncatedMarker) ? truncatedMarker() : values;
     }
     if (!item || typeof item !== "object") return item;
-    if (!Array.isArray(item) && currentDepth <= 1 && Array.isArray(item.steps) &&
+    const planningStages = Array.isArray(item.steps) ? item.steps : Array.isArray(item.stages) ? item.stages : null;
+    if (!Array.isArray(item) && currentDepth <= 1 && planningStages &&
         (typeof item.intent === "string" || typeof item.objective === "string" || typeof item.engine === "string")) {
+      const compactStages = planningStages.slice(0, 2).map(step => ({
+        ...(typeof step.title === "string" ? { title: step.title.slice(0, 80) } : {}),
+        ...(typeof step.state === "string" ? { state: step.state } : {}),
+        ...(typeof step.status === "string" ? { status: step.status } : {}),
+        ...(typeof step.id === "string" ? { id: step.id.slice(0, 80) } : {}),
+      }));
       return {
         ...(typeof item.status === "string" ? { status: item.status } : {}),
         ...(typeof item.engine === "string" ? { engine: item.engine.slice(0, 80) } : {}),
@@ -38,11 +45,7 @@ export function compactCheckpointValue(value, depth = 0) {
         ...(typeof item.objective === "string" ? { objective: item.objective.slice(0, 120) } : {}),
         ...(typeof item.mode === "string" ? { mode: item.mode.slice(0, 60) } : {}),
         ...(typeof item.route === "string" ? { route: item.route.slice(0, 60) } : {}),
-        steps: item.steps.slice(0, 2).map(step => ({
-          ...(typeof step.title === "string" ? { title: step.title.slice(0, 80) } : {}),
-          ...(typeof step.state === "string" ? { state: step.state } : {}),
-          ...(typeof step.status === "string" ? { status: step.status } : {}),
-        })),
+        ...(Array.isArray(item.steps) ? { steps: compactStages } : { stages: compactStages }),
       };
     }
     if (isNashCheckpointTruncatedMarker(item) || seen.has(item) || currentDepth >= 2) return truncatedMarker();
