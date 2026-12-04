@@ -449,7 +449,12 @@ export async function dispatchTool(request, { env, buildNashPlan, probeComputePl
         item.runId !== runId &&
         item.toolId === "mission.resume" &&
         findRootMission(item)?.runId === rootRun.runId);
-      const latestContinuation = continuationRuns.at(-1);
+      const resumableContinuations = continuationRuns.filter(item => {
+        if (item.status !== "running") return true;
+        const startedAt = Date.parse(item.timestamps?.startedAt || "");
+        return Number.isFinite(startedAt) && Date.now() - startedAt > 120000;
+      });
+      const latestContinuation = resumableContinuations.at(-1);
       const stateRecord = latestContinuation || requestedRun;
       const originalSteps = rootRun.input?.steps;
       if (!Array.isArray(originalSteps) || !isMissionStepCountValid(originalSteps.length)) throw new Error("O registro original não contém uma missão recuperável.");
