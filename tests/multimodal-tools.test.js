@@ -119,23 +119,21 @@ test("mission.run persists a checkpoint before and after each sequential step", 
 
 test("mission.run passes a prior ComfyUI prompt ID into the next step through a safe reference", async () => {
   const originalFetch = globalThis.fetch;
-  globalThis.fetch = async url => {
-    if (String(url).endsWith("/prompt")) return new Response(JSON.stringify({ prompt_id: promptId }), { status: 200, headers: { "content-type": "application/json" } });
-    return new Response(JSON.stringify({ [promptId]: { outputs: {} } }), { status: 200, headers: { "content-type": "application/json" } });
-  };
+  globalThis.fetch = async () => new Response(JSON.stringify({
+    [promptId]: { status: { status_str: "success", completed: true }, outputs: { "9": { videos: [{ filename: "nash.mp4", subfolder: "", type: "output" }] } } },
+  }), { status: 200, headers: { "content-type": "application/json" } });
   try {
     const result = await dispatchTool({
       toolId: "mission.run",
       input: { steps: [
-        { toolId: "video.submit", input: { workflow: { "1": { class_type: "EmptyLatentVideo", inputs: {} } }, confirmed: true } },
-        { toolId: "video.status", input: { promptId: { $ref: "steps.0.output.promptId" } } },
+        { toolId: "video.status", input: { promptId } },
+        { toolId: "video.retrieve", input: { promptId: { $ref: "steps.0.output.promptId" }, file: { filename: "nash.mp4", subfolder: "", type: "output" } } },
       ] },
     }, { env: { COMFYUI_BASE_URL: "https://comfy.example.com", COMFYUI_API_TOKEN: "0123456789abcdef" }, ...baseDeps });
     assert.equal(result.status, "completed");
     assert.equal(result.output.steps[1].output.promptId, promptId);
   } finally { globalThis.fetch = originalFetch; }
 });
-
 test("mission.run rejects references to future steps without executing them", async () => {
   const result = await dispatchTool({
     toolId: "mission.run",
@@ -147,13 +145,12 @@ test("mission.run rejects references to future steps without executing them", as
 test("mission.run stops after a failed step instead of reporting false completion", async () => {
   const result = await dispatchTool({
     toolId: "mission.run",
-    input: { steps: [{ toolId: "audio.synthesize", input: { text: "Olá", confirmed: true } }] },
+    input: { steps: [{ toolId: "comfyui.status", input: { promptId: "invalid" } }] },
   }, { env: {}, ...baseDeps });
   assert.equal(result.status, "failed");
   assert.equal(result.output.completed, false);
   assert.equal(result.output.stoppedAt, 0);
 });
-
 test("voice.realtime creates a short-lived session through the shared dispatcher", async () => {
   const originalFetch = globalThis.fetch;
   globalThis.fetch = async () => new Response(JSON.stringify({ value: "ek_test_ephemeral", expires_at: 1790000000 }), { status: 200, headers: { "content-type": "application/json" } });
