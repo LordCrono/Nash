@@ -226,7 +226,7 @@ test("Kaggle runner bootstrap is designed for unattended private runtime registr
   assert.match(script, /protected_packages = re\.compile\(r"\^\\s\*/);
   assert.match(script, /torch\|torchvision\|torchaudio\|xformers\|triton/);
   assert.match(script, /safe_requirements\.write_text\("\\n"\.join\(install_lines\) \+ "\\n"\)/);
-  assert.match(script, /nash-comfyui-requirements\\.txt/);
+  assert.match(script, /nash-comfyui-requirements\.txt/);
   assert.match(script, /cuda_check = "import torch; assert torch\.cuda\.is_available\(\)/);
   assert.match(script, /run\(\[sys\.executable, "-c", cuda_check\]\)/);
   assert.match(script, /"T4" not in gpu_name\.upper\(\)/);
@@ -365,7 +365,7 @@ test("Kaggle ComfyUI gateway exposes only the routes required by NASH", async ()
   const publishedRunner = await readFile(new URL("../public/nash_kaggle_comfyui_runner.py", import.meta.url), "utf8");
   assert.equal(publishedRunner, runner, "the Worker-served runner must match the audited source template");
   const gateway = runner.slice(runner.indexOf("async def proxy(request):"), runner.indexOf("async def on_startup(app):"));
-  assert.match(gateway, /request\.method == "GET" and request\.path == "\/system_stats"/);
+  assert.match(gateway, /method == "GET" and path == "\/system_stats"/);
   assert.match(gateway, /\/history\/\[a-f0-9-\]\{16,80\}/);
   assert.match(gateway, /request\.path == "\/view"/);
   assert.match(gateway, /request\.path == "\/prompt"/);
