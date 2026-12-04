@@ -79,7 +79,7 @@ async function login(loginEnv = env) {
 test("health reports status and missing configuration", async () => {
   const r = await worker.fetch(req("/api/health"), {});
   assert.equal(r.status, 200);
-  assert.deepEqual(await r.json(), { status: "online", aiConfigured: false, authConfigured: false, memoryConfigured: false, recoveryConfigured: false, comfyuiConfigured: false, comfyuiCheckpointConfigured: false, kaggleRunnerConfigured: false, huggingfaceZeroGpuConfigured: false });
+  assert.deepEqual(await r.json(), { status: "online", aiConfigured: false, authConfigured: false, memoryConfigured: false, recoveryConfigured: false, comfyuiConfigured: false, comfyuiCheckpointConfigured: false, huggingfaceZeroGpuConfigured: false, huggingfaceZeroGpuAuthenticated: false, kaggleRunnerConfigured: false });
 });
 test("ComfyUI generation requires explicit consent before starting a Kaggle runner", async () => {
   const cookie = await login();
