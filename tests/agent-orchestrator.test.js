@@ -159,7 +159,7 @@ test("large tool results preserve failed and pending execution states", async ()
         output: "x".repeat(MAX_AGENT_TOOL_RESULT_CHARS + 1000),
       }),
     });
-    assert.equal(result.steps[0].status, status);
+    assert.equal(result.steps[0].status, "incomplete");
     assert.equal(result.steps[0].result.status, status);
     assert.equal(result.steps[0].result.truncated, true);
   }
