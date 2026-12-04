@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   buildStableFingerprint,
+  stableSerialize,
   buildTaskFingerprint,
   buildToolFingerprint,
   classifyDurableTaskFailure,
@@ -83,4 +84,69 @@ test("explicit provider classifications distinguish blocked configuration, quota
   assert.equal(classifyDurableTaskFailure(Object.assign(new Error("NASH_BACKGROUND_TRANSIENT: HTTP 503"), { retryable: true })).kind, "transient");
   assert.equal(classifyDurableTaskFailure(new Error("No authorized inference fallback; openrouter HTTP 503")).kind, "transient");
   assert.equal(classifyDurableTaskFailure(Object.assign(new Error("Payment required"), { status: 402 })).reason, "quota");
+});
+
+
+test("stable serialization allows shared acyclic references but rejects actual cycles", async () => {
+  const shared = { nested: { b: 2, a: 1 }, value: 1 };
+  const graph = { first: shared, second: shared, list: [shared, shared] };
+  const expanded = {
+    first: { nested: { a: 1, b: 2 }, value: 1 },
+    second: { nested: { a: 1, b: 2 }, value: 1 },
+    list: [
+      { nested: { a: 1, b: 2 }, value: 1 },
+      { nested: { a: 1, b: 2 }, value: 1 },
+    ],
+  };
+  assert.equal(stableSerialize(graph), stableSerialize(expanded));
+  assert.equal(await buildStableFingerprint(graph), await buildStableFingerprint(expanded));
+  const circular = {};
+  circular.self = circular;
+  assert.throws(() => stableSerialize(circular), /estrutura circular/i);
+});
+
+
+test("pause and resume preserve the current retry budget and checkpoint progress", () => {
+  const job = {
+    id: "job-1", status: "running", retryCount: 2, attempts: 4,
+    checkpoint: { stage: "tool_finished" }, cursor: 1,
+    completedResults: [{ stepId: "step-1" }],
+  };
+  const paused = transitionDurableTask(job, "pause", 1000);
+  const resumed = transitionDurableTask(paused.job, "resume", 2000);
+  assert.equal(resumed.job.status, "queued");
+  assert.equal(resumed.job.cursor, 1);
+  assert.equal(resumed.job.completedResults.length, 1);
+  assert.equal(resumed.job.retryCount, 2);
+  assert.equal(resumed.job.attempts, 4);
+});
+
+test("resuming a blocked task clears the active block and starts a fresh retry budget", () => {
+  const blocked = transitionDurableTask({
+    id: "job-blocked", status: "blocked", retryCount: 3, attempts: 7,
+    blockedReason: "quota", error: "quota exhausted",
+    checkpoint: { stage: "blocked", reason: "quota" },
+  }, "resume", 3000);
+  assert.equal(blocked.job.status, "queued");
+  assert.equal(blocked.job.retryCount, 0);
+  assert.equal(blocked.job.attempts, 7);
+  assert.equal(blocked.job.blockedReason, null);
+  assert.equal(blocked.job.error, null);
+  assert.equal(blocked.job.checkpoint.previousBlockedReason, "quota");
+  assert.equal(blocked.job.checkpoint.previousRetryCount, 3);
+  assert.equal(blocked.job.checkpoint.retryBudgetReset, true);
+});
+
+test("manual retry after exhaustion resets only the retry budget, not lifetime attempts", () => {
+  const retried = transitionDurableTask({
+    id: "job-failed", status: "failed", retryCount: 3, attempts: 9,
+    blockedReason: null, error: "maximum transient retries reached",
+    checkpoint: { stage: "failed" },
+  }, "retry", 4000);
+  assert.equal(retried.job.status, "queued");
+  assert.equal(retried.job.retryCount, 0);
+  assert.equal(retried.job.attempts, 9);
+  assert.equal(retried.job.blockedReason, null);
+  assert.equal(retried.job.checkpoint.previousRetryCount, 3);
+  assert.equal(retried.job.checkpoint.retryBudgetReset, true);
 });
