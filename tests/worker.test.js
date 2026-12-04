@@ -2219,7 +2219,7 @@ test("ComfyUI studio generation route requires session, same origin and configur
   const missingCheckpoint = await worker.fetch(req("/api/comfyui/generate", {
     method: "POST",
     headers: { origin: "https://nash.example", cookie: cookieWithoutCheckpoint, "content-type": "application/json" },
-    body: JSON.stringify({ prompt: "A test image" }),
+    body: JSON.stringify({ prompt: "A test image", approveExecution: true }),
   }), missingCheckpointEnv);
   assert.equal(missingCheckpoint.status, 503);
 
