@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   parseAgentDecision, validateAgentToolDecision, runAgentToolLoop, getAgentExecutionStatus,
-  AUTONOMOUS_TOOL_ALLOWLIST, MAX_AGENT_TOOL_STEPS
+  AUTONOMOUS_TOOL_ALLOWLIST, MAX_AGENT_TOOL_STEPS, MAX_AGENT_TOOL_RESULT_CHARS
 } from "../src/agent-orchestrator.js";
 
 test("agent execution is complete only when every tool step completed", () => {
