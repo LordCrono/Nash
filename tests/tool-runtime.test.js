@@ -299,7 +299,7 @@ test("comfyui.status retrieves persisted workflow completion and output metadata
 test("central dispatcher executes an allowlisted public network read", async () => {
   const originalFetch = globalThis.fetch;
   globalThis.fetch = async url => {
-    assert.equal(String(url), "https://api.example.com/status");
+    assert.equal(String(url), "https://api.example.com/allowlisted-public-read");
     return new Response('{"connected":true}', { status: 200, headers: { "content-type": "application/json" } });
   };
   try {
