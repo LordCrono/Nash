@@ -609,7 +609,6 @@ async function runNashAgent(messages, env, systemPrompt, provider, options = {})
       const serialized = JSON.stringify(safe);
       return serialized.length > 2000 ? { truncated: true, excerpt: serialized.slice(0, 2000) } : safe;
     };
-    const checkpoints = Array.from(checkpointsByStep.values()).slice(-8);
     const stored = await stub.fetch("https://nash-memory.internal/tool-runs", {
       method: "POST", headers: { "content-type": "application/json" },
       body: JSON.stringify({ run: { ...result, input: request.input, output: storedOutput(result.output), ...(checkpoints.length ? { checkpoints } : {}) } }),
