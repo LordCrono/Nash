@@ -66,7 +66,7 @@ test("chat autonomously plans, dispatches a safe tool, reads its result and comp
     NASH_MEMORY: createMemoryBinding(),
     AI: {
       async run(model, input) {
-        assert.equal(model, "@cf/meta/llama-3.2-3b-instruct");
+        assert.equal(model, "@cf/google/gemma-4-26b-a4b-it");
         calls++;
         if (calls === 1) {
           assert.match(input.messages[0].content, /core\.plan/);
@@ -261,7 +261,7 @@ test("SWARM coordinator preserves structured tool decisions and executes a safe 
     AI: {
       async run(model, input) {
         calls++;
-        assert.equal(model, "@cf/meta/llama-3.2-3b-instruct");
+        assert.equal(model, "@cf/google/gemma-4-26b-a4b-it");
         return { response: calls <= 2 ? toolDecision : finalDecision };
       },
     },
