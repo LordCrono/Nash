@@ -5,7 +5,7 @@ import worker from "../src/index.js";
 import { buildNashPlan } from "../src/core.js";
 import { applyRepositoryProposal, redactSecrets, validateEvolutionProposal, evaluateStudyReport } from "../src/evolver.js";
 import { NashMemory } from "../src/memory.js";
-import { buildStableFingerprint } from "../src/durable-task-policy.js";
+import { buildStableFingerprint, buildToolFingerprint } from "../src/durable-task-policy.js";
 
 const password = "test-password-for-nash";
 const sessionSecret = "test-session-secret-with-at-least-32-characters";
@@ -1556,15 +1556,34 @@ test("durable task runner resumes from a saved result checkpoint without repeati
   const ai = { async run() { aiCalls += 1; throw new Error("The saved result should be reused."); } };
   const savedResult = "Resultado já salvo antes da interrupção.";
   const savedMissionId = "resume-checkpoint-job";
+  const savedStepId = "resume-checkpoint-step";
+  const savedInput = { command: "Planejar uma tarefa segura" };
+  const savedInputFingerprint = await buildToolFingerprint("core.plan", savedInput);
+  const savedResultHash = await buildStableFingerprint(savedResult);
+  const savedSteps = [{
+    stepId: savedStepId,
+    toolId: "core.plan",
+    status: "completed",
+    inputFingerprint: savedInputFingerprint,
+    resultHash: savedResultHash,
+  }];
+  const savedCompletedResults = [{
+    stepId: savedStepId,
+    toolId: "core.plan",
+    inputFingerprint: savedInputFingerprint,
+    resultHash: savedResultHash,
+    verified: true,
+    result: savedResult,
+  }];
   const savedJob = {
     id: "resume-checkpoint-job",
     missionId: savedMissionId,
     title: "Retomar resultado",
     input: "Gerar um texto.",
     status: "checkpointed",
-    steps: [],
-    cursor: 0,
-    completedResults: [],
+    steps: savedSteps,
+    cursor: 1,
+    completedResults: savedCompletedResults,
     retryCount: 0,
     permissions: [],
     paidInferenceConsent: false,
@@ -1573,9 +1592,9 @@ test("durable task runner resumes from a saved result checkpoint without repeati
       missionId: savedMissionId,
       result: savedResult,
       resultHash: await buildStableFingerprint({ missionId: savedMissionId, result: savedResult }),
-      cursor: 0,
-      steps: [],
-      completedResults: [],
+      cursor: 1,
+      steps: savedSteps,
+      completedResults: savedCompletedResults,
     },
     attempts: 0,
     createdAt: new Date().toISOString(),
