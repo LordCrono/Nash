@@ -1736,7 +1736,7 @@ test("durable task runner records a retry and completes on the next attempt", as
   await binding.alarm();
   const afterRetry = await worker.fetch(req("/api/jobs", { headers: { cookie } }), taskEnv);
   const completed = await afterRetry.json();
-  assert.equal(completed.jobs[0].status, "completed");
+  assert.equal(completed.jobs[0].status, "completed", completed.jobs[0].error);
   assert.equal(completed.jobs[0].result, "Resultado após retomada.");
   assert.equal(completed.jobs[0].attempts, 1);
 });
