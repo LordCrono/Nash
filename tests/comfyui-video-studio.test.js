@@ -8,7 +8,8 @@ test("ComfyUI image generation keeps slow GPU jobs monitored and reports failure
   const imageStart = app.indexOf("let output = null;", comfyBranch);
   const imagePolling = app.slice(imageStart, app.indexOf('status.textContent = "Baixando o resultado do ComfyUI…";', imageStart));
   assert.match(imagePolling, /attempt < 225/);
-  assert.match(imagePolling, /setTimeout\(resolve, 8000\)/);
+  assert.match(imagePolling, /const pollDelay = Math\.min\(2000 \+ attempt \* 120, 8000\)/);
+  assert.match(imagePolling, /window\.setTimeout\(resolve, pollDelay\)/);
   assert.match(imagePolling, /state\.state === "failed"/);
   assert.match(imagePolling, /ID da tarefa: /);
 });
