@@ -2946,6 +2946,7 @@ test("evolver inspection uses a configured external provider when Workers AI is 
     GITHUB_READ_TOKEN: "test-read-token",
     OPENAI_API_KEY: "test-openai-key",
     NASH_EVOLVER_REF: "feat/nash-chatgpt-mcp",
+    NASH_ALLOW_PAID_FALLBACK: "true",
   };
   const r = await worker.fetch(req("/api/evolution/inspect", {
     method: "POST",
