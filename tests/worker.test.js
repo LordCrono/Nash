@@ -2779,11 +2779,12 @@ test("tool dispatch preserves structured results in durable mission checkpoints"
   const history = await historyResponse.json();
   const saved = history.runs.find(item => item.runId === result.runId);
   assert.ok(saved);
-  assert.equal(saved.checkpoints.length, 1);
-  assert.equal(saved.checkpoints[0].stage, "step_finished");
-  assert.equal(saved.checkpoints[0].status, "completed");
-  assert.match(saved.checkpoints[0].runId, /^[a-f0-9-]{36}$/i);
-  assert.equal(saved.checkpoints[0].result.engine, "NASH Force Delta");
+  assert.equal(saved.checkpoints.length, 2);
+  const finishedCheckpoint = saved.checkpoints.find(item => item.stage === "step_finished");
+  assert.ok(finishedCheckpoint);
+  assert.equal(finishedCheckpoint.status, "completed");
+  assert.match(finishedCheckpoint.runId, /^[a-f0-9-]{36}$/i);
+  assert.equal(finishedCheckpoint.result.engine, "NASH Force Delta");
 });
 
 test("tool registry exposes executable route contracts and honest availability", async () => {
