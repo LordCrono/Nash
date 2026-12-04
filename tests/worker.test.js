@@ -1651,7 +1651,7 @@ test("durable task runner fences an expired worker after a newer lease takes own
 
   await binding.alarm();
   const afterNewOwner = await (await stub.fetch("https://nash-memory.internal/jobs")).json();
-  assert.equal(afterNewOwner.jobs[0].status, "completed");
+  assert.equal(afterNewOwner.jobs[0].status, "completed", afterNewOwner.jobs[0].error);
   assert.equal(afterNewOwner.jobs[0].result, "Resultado do novo lease.");
 
   releaseFirst({ response: JSON.stringify({ action: "final", answer: "Resultado obsoleto do worker antigo." }) });
