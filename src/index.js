@@ -508,6 +508,7 @@ async function runNashAgent(messages, env, systemPrompt, provider, options = {})
 
   const observedSources = [];
   const observedAgents = [];
+  let observedPartial = false;
   const generate = async ({ messages: transcript, systemPrompt: agentPrompt }) => {
     if (provider === "cloudflare") {
       const generated = await env.AI.run(MODEL, {
@@ -521,6 +522,7 @@ async function runNashAgent(messages, env, systemPrompt, provider, options = {})
     if (provider === "swarm") {
       const council = await runNashSwarm(transcript, env, agentPrompt, options.googleSearch === true, options.selectedAgents || null, true);
       if (Array.isArray(council.agents)) observedAgents.push(...council.agents);
+      observedPartial = observedPartial || council.partial === true;
       if (council.error) throw Object.assign(new Error(council.diagnostic || council.error), { status: council.status || 502 });
       if (Array.isArray(council.sources)) observedSources.push(...council.sources);
       return { answer: council.answer, model: council.model, agents: council.agents, sources: council.sources };
@@ -625,7 +627,7 @@ async function runNashAgent(messages, env, systemPrompt, provider, options = {})
   try {
     const loopResult = await runAgentToolLoop({ messages, systemPrompt: agentSystemPrompt, generate, execute, availableTools: availableAgentTools, maxSteps: Number.isInteger(options.maxSteps) ? options.maxSteps : 3 });
     const sources = observedSources.filter((item, index, all) => all.findIndex(other => other.url === item.url) === index).slice(0, 8);
-    return { ...loopResult, ...(sources.length ? { sources } : {}), ...(observedAgents.length ? { agents: observedAgents.slice(0, 21) } : {}) };
+    return { ...loopResult, ...(sources.length ? { sources } : {}), ...(observedAgents.length ? { agents: observedAgents.slice(0, 21) } : {}), ...(provider === "swarm" ? { partial: observedPartial } : {}) };
   } catch (error) {
     const rawMessage = String(error?.message || "Falha no ciclo de ferramentas");
     const quotaFailure = /daily free allocation|neurons.*allocation|quota|cota diária gratuita|rate.?limit|429/i.test(rawMessage);
@@ -2703,6 +2705,7 @@ export default {
         const conversationArchive = await archiveConversationTurn(env, messages.at(-1).content, result.answer);
         return json({
           reply: result.answer, model: result.model, provider, ...(result.agents ? { agents: result.agents } : {}),
+          ...(typeof result.partial === "boolean" ? { partial: result.partial } : {}),
           memory: memoryContext.status, conversationArchive,
           ...(result.sources ? { sources: result.sources } : {}),
           ...(result.steps?.length ? { toolExecutions: result.steps } : {}),
