@@ -3060,6 +3060,7 @@ test("backup restore rejects malformed durable records before changing storage",
   const internal = (path, options = {}) => stub.fetch("https://nash-memory.internal" + path, options);
   const exported = await internal("/backup");
   const backup = await exported.json();
+  const original = structuredClone(backup);
   const jobs = backup.records.find(record => record.key === "nash:durable-jobs:v1");
   assert.ok(jobs);
   jobs.value.jobs = [null];
