@@ -15,6 +15,7 @@ test("NASH arsenal reports connected resources without exposing secret values", 
     OPENROUTER_API_KEY: "provider-secret-do-not-return",
     AI: { run() {} },
     NASH_MEMORY: { get() {} },
+    LOGIN_RATE_LIMITER: { limit() {} },
     NASH_R2: { put() {}, get() {}, list() {}, delete() {} },
     COMFYUI_BASE_URL: "https://gpu.example.com",
     COMFYUI_API_TOKEN: "comfy-token-do-not-return",
@@ -40,7 +41,7 @@ test("NASH arsenal reports connected resources without exposing secret values", 
 });
 
 test("NASH arsenal recognizes Neon Managed Auth without legacy password secrets", () => {
-  const result = buildNashArsenal({ NASH_MEMORY: { get() {} } });
+  const result = buildNashArsenal({ NASH_MEMORY: { get() {} }, LOGIN_RATE_LIMITER: { limit() {} } });
   assert.equal(result.capabilities[0].status, "available");
   assert.match(result.capabilities[0].reason, /Neon Managed Auth/);
 });
