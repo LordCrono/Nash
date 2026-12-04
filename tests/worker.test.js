@@ -5,6 +5,7 @@ import worker from "../src/index.js";
 import { buildNashPlan } from "../src/core.js";
 import { applyRepositoryProposal, redactSecrets, validateEvolutionProposal, evaluateStudyReport } from "../src/evolver.js";
 import { NashMemory } from "../src/memory.js";
+import { buildStableFingerprint } from "../src/durable-task-policy.js";
 
 const password = "test-password-for-nash";
 const sessionSecret = "test-session-secret-with-at-least-32-characters";
@@ -1553,12 +1554,29 @@ test("durable task runner exposes quota exhaustion without wasting retries", asy
 test("durable task runner resumes from a saved result checkpoint without repeating the model call", async () => {
   let aiCalls = 0;
   const ai = { async run() { aiCalls += 1; throw new Error("The saved result should be reused."); } };
+  const savedResult = "Resultado já salvo antes da interrupção.";
+  const savedMissionId = "resume-checkpoint-job";
   const savedJob = {
     id: "resume-checkpoint-job",
+    missionId: savedMissionId,
     title: "Retomar resultado",
     input: "Gerar um texto.",
     status: "checkpointed",
-    checkpoint: { stage: "result_ready", result: "Resultado já salvo antes da interrupção." },
+    steps: [],
+    cursor: 0,
+    completedResults: [],
+    retryCount: 0,
+    permissions: [],
+    paidInferenceConsent: false,
+    checkpoint: {
+      stage: "result_ready",
+      missionId: savedMissionId,
+      result: savedResult,
+      resultHash: await buildStableFingerprint({ missionId: savedMissionId, result: savedResult }),
+      cursor: 0,
+      steps: [],
+      completedResults: [],
+    },
     attempts: 0,
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString(),
@@ -1672,7 +1690,7 @@ test("durable task runner records a retry and completes on the next attempt", as
   const ai = { async run() {
     attempts += 1;
     if (attempts === 1) throw new Error("temporary provider interruption");
-    return { response: "Resultado após retomada." };
+    return { response: JSON.stringify({ action: "final", answer: "Resultado após retomada." }) };
   } };
   const binding = memoryBinding("", { AI: ai });
   const taskEnv = { ...env, AI: ai, NASH_MEMORY: binding };
@@ -1708,7 +1726,7 @@ test("durable queue continues with another queued job while a retry is waiting",
     { id: "waiting-retry", title: "Retry pendente", input: "Aguardar janela de retry.", status: "retrying", retryAt: now + 60000, attempts: 1, createdAt: new Date(now).toISOString(), updatedAt: new Date(now).toISOString() },
     { id: "next-queued", title: "Próxima tarefa", input: "Executar próxima tarefa.", status: "queued", attempts: 0, createdAt: new Date(now).toISOString(), updatedAt: new Date(now).toISOString() },
   ];
-  const ai = { async run() { return { response: "Segunda tarefa concluída." }; } };
+  const ai = { async run() { return { response: JSON.stringify({ action: "final", answer: "Segunda tarefa concluída." }) }; } };
   const binding = memoryBinding("", { AI: ai }, jobs);
   await binding.alarm();
   const cookie = await login({ ...env, AI: ai, NASH_MEMORY: binding });
