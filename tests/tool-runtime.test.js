@@ -304,7 +304,7 @@ test("central dispatcher executes an allowlisted public network read", async () 
   };
   try {
     const result = await dispatchTool(
-      { toolId: "network.fetch", input: { url: "https://api.example.com/retry-classification-transient" } },
+      { toolId: "network.fetch", input: { url: "https://api.example.com/allowlisted-public-read" } },
       {
         env: { NASH_NETWORK_ALLOWED_HOSTS: "api.example.com" },
         buildNashPlan: () => ({}),
