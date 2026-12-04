@@ -1163,7 +1163,8 @@ test("evolver proposal returns an approval-only proposal and performs no writes"
     NASH_EVOLVER_REF: "feat/nash-chatgpt-mcp",
     AI: { async run(model, input) {
       assert.equal(model, "@cf/google/gemma-4-26b-a4b-it");
-      assert.equal(input.response_format, undefined);\n      assert.equal(input.max_completion_tokens, 4500);
+      assert.equal(input.response_format, undefined);
+      assert.equal(input.max_completion_tokens, 4500);
       assert.match(input.messages[1].content, /Missão: melhorar a interface/);
       return { response: JSON.stringify({
         title: "Refinar interface",
