@@ -70,7 +70,12 @@ jobs:
         run: python -m unittest discover -s tests -p "test_comfyui_*.py"
 
       - name: Install dependencies
+        id: install_dependencies
         run: npm install --no-audit --no-fund
 
       - name: Run tests
         run: npm test
+
+      - name: Verify Durable Work Ledger SQLite restart
+        if: always() && steps.install_dependencies.outcome == 'success'
+        run: npm run test:durable-work-ledger-sqlite
