@@ -2701,7 +2701,7 @@ export default {
         const result = env.AI && typeof env.AI.run === "function"
           ? await runNashAgent(messages, env, systemPrompt, "swarm", { googleSearch, selectedAgents: selectedSwarmAgents, maxSteps: 2 })
           : await runNashSwarm(messages, env, systemPrompt, googleSearch, selectedSwarmAgents);
-        if (result.error) return json({ error: result.diagnostic || result.error, ...(result.agents ? { agents: result.agents } : {}) }, result.status || 502);
+        if (result.error) return json({ error: result.error, ...(result.agents ? { agents: result.agents } : {}) }, result.status || 502);
         const conversationArchive = await archiveConversationTurn(env, messages.at(-1).content, result.answer);
         return json({
           reply: result.answer, model: result.model, provider, ...(result.agents ? { agents: result.agents } : {}),
