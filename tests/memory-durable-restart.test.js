@@ -164,7 +164,7 @@ test("durable task ledger rejects illegal transitions and stale queue writes", a
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ expectedVersion: 1, id, status: "completed" }),
   }));
-  assert.equal(illegal.status, 409);
+  assert.equal(illegal.status, 400);
 
   const stale = await instance.fetch(new Request("https://nash.internal/jobs", {
     method: "PATCH",
@@ -1105,7 +1105,7 @@ test("durable task persists explicit permissions and rejects idempotent privileg
     body: JSON.stringify({ expectedVersion: 1, task: { ...task, permissions: ["google.gmail.read"] } }),
   }));
   assert.equal(conflicting.status, 409);
-  assert.match((await conflicting.json()).error, /permissões.*diferentes/i);
+  assert.match((await conflicting.json()).error, /permissões ou consentimento.*diferentes/i);
   assert.equal((await storage.get("nash:durable-jobs:v1")).jobs.length, 1);
 
   const invalid = await instance.fetch(new Request("https://nash.internal/jobs", {
