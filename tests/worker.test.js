@@ -3126,8 +3126,7 @@ test("backup restore rejects malformed durable records before changing storage",
 
   const validPagedBackup = structuredClone(original);
   validPagedBackup.records.push(
-    { key: "nash:conversation-archive:v1", value: { messageCount: 1, version: 1, updatedAt: new Date().toISOString() } },
-    { key: "nash:conversation-archive:v1:page:0", value: [{ role: "user", content: "Página válida" }] },
+    { key: "nash:conversation-archive:v1", value: { messages: [{ role: "user", content: "Página válida" }], messageCount: 1, version: 1, updatedAt: new Date().toISOString() } },
     { key: "nash:tool-runs:v1", value: { runs: [{ runId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", toolId: "mission.run", status: "pending" }], version: 1, updatedAt: new Date().toISOString() } },
   );
   const validCanonical = JSON.stringify([...validPagedBackup.records].sort((a, b) => a.key.localeCompare(b.key)));
@@ -3136,7 +3135,7 @@ test("backup restore rejects malformed durable records before changing storage",
   const restored = await internal("/backup", {
     method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(validPagedBackup),
   });
-  assert.equal(restored.status, 200, "valid paged conversation backups must remain restorable");
+  assert.equal(restored.status, 200, "valid conversation backups must remain restorable");
   const history = await (await internal("/conversation?limit=10")).json();
   assert.equal(history.messages[0].content, "Página válida");
 });
