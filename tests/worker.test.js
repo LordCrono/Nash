@@ -1731,7 +1731,7 @@ test("durable task runner records a retry and completes on the next attempt", as
   assert.equal(retryRecord.jobs[0].attempts, 1);
   assert.ok(retryRecord.jobs[0].retryAt > Date.now(), "retry must preserve its backoff deadline");
 
-  const readyForRetry = { ...retryRecord, jobs: retryRecord.jobs.map(job => ({ ...job, retryAt: Date.now() - 1 })) };
+  const readyForRetry = { ...retryRecord, jobs: retryRecord.jobs.map(job => ({ ...job, retryAt: Date.now() - 1, nextAttemptAt: new Date(Date.now() - 1).toISOString() })) };
   binding.seed("nash:durable-jobs:v1", readyForRetry);
   await binding.alarm();
   const afterRetry = await worker.fetch(req("/api/jobs", { headers: { cookie } }), taskEnv);
@@ -1745,7 +1745,7 @@ test("durable task runner records a retry and completes on the next attempt", as
 test("durable queue continues with another queued job while a retry is waiting", async () => {
   const now = Date.now();
   const jobs = [
-    { id: "waiting-retry", title: "Retry pendente", input: "Aguardar janela de retry.", status: "retrying", retryAt: now + 60000, attempts: 1, createdAt: new Date(now).toISOString(), updatedAt: new Date(now).toISOString() },
+    { id: "waiting-retry", title: "Retry pendente", input: "Aguardar janela de retry.", status: "retrying", retryAt: now + 60000, nextAttemptAt: new Date(now + 60000).toISOString(), attempts: 1, createdAt: new Date(now).toISOString(), updatedAt: new Date(now).toISOString() },
     { id: "next-queued", title: "Próxima tarefa", input: "Executar próxima tarefa.", status: "queued", paidInferenceConsent: true, permissions: [], attempts: 0, createdAt: new Date(now).toISOString(), updatedAt: new Date(now).toISOString() },
   ];
   const ai = { async run() { return { response: JSON.stringify({ action: "final", answer: "Segunda tarefa concluída." }) }; } };
