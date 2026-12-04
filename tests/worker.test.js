@@ -27,13 +27,21 @@ function memoryBinding(initialContent = "", doEnv = {}, initialJobs = []) {
     content: initialContent, version: initialContent ? 1 : 0,
     updatedAt: initialContent ? "2026-11-04T12:00:00.000Z" : null,
   }]]);
+  const listData = (options = {}) => {
+    const prefix = typeof options.prefix === "string" ? options.prefix : "";
+    const entries = [...data.entries()]
+      .filter(([key]) => key.startsWith(prefix))
+      .sort(([a], [b]) => a.localeCompare(b));
+    const limit = Number.isSafeInteger(options.limit) && options.limit >= 0 ? options.limit : entries.length;
+    return new Map(entries.slice(0, limit).map(([key, value]) => [key, structuredClone(value)]));
+  };
   let transactionQueue = Promise.resolve();
   const instance = new NashMemory({
     storage: {
       async get(key) { return data.get(key); },
       async put(key, value) { data.set(key, structuredClone(value)); },
       async delete(key) { data.delete(key); },
-      async list() { return new Map([...data.entries()].map(([key, value]) => [key, structuredClone(value)])); },
+      async list(options = {}) { return listData(options); },
       async setAlarm() {},
       async transaction(callback) {
         const previous = transactionQueue;
@@ -45,7 +53,7 @@ function memoryBinding(initialContent = "", doEnv = {}, initialJobs = []) {
             get: async key => data.get(key),
             put: async (key, value) => data.set(key, structuredClone(value)),
             delete: async key => data.delete(key),
-            list: async () => new Map([...data.entries()].map(([key, value]) => [key, structuredClone(value)])),
+            list: async options => listData(options || {}),
           });
         } finally { release(); }
       },
