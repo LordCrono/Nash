@@ -369,12 +369,12 @@ test("chat can enqueue and cancel a durable background task", async () => {
   assert.equal(third.status, 200);
   const retried = await third.json();
   assert.equal(retried.toolExecutions[0].toolId, "tasks.manage");
-  assert.equal(retried.toolExecutions[0].result.output.job.status, "retrying");
+  assert.equal(retried.toolExecutions[0].result.output.job.status, "queued");
 
   const finalQueue = await worker.fetch(request("/api/jobs", { headers: { cookie } }), env);
   const finalJobs = await finalQueue.json();
   const retryJob = finalJobs.jobs.find(item => item.id === retryJobId);
-  assert.equal(retryJob.status, "retrying");
+  assert.equal(retryJob.status, "queued");
   assert.equal(retryJob.attempts, 1);
   assert.equal(calls, 6);
 });
