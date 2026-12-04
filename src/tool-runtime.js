@@ -343,7 +343,7 @@ export async function dispatchTool(request, { env, buildNashPlan, probeComputePl
         }
         const response = await queueStub.fetch("https://nash-memory.internal/jobs", {
           method: "PATCH", headers: { "content-type": "application/json" },
-          body: JSON.stringify({ expectedVersion: queue.version, id: job.id, status }),
+          body: JSON.stringify({ expectedVersion: queue.version, id: job.id, action: "retry" }),
         });
         const updated = await response.json();
         if (!response.ok) throw new Error(updated.error || "Não foi possível atualizar a tarefa.");
