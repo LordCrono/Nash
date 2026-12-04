@@ -30,12 +30,12 @@ export async function runBackgroundAgentJob({ input, env, onStep, completedResul
     let primaryFailure = null;
     if (allowPaidInference && env.AI && typeof env.AI.run === "function") {
       try {
-        const response = await env.AI.run("@cf/meta/llama-3.2-3b-instruct", {
+        const response = await env.AI.run("@cf/google/gemma-4-26b-a4b-it", {
           messages: [{ role: "system", content: prompt }, ...messages],
-          max_tokens: 1100,
+          max_completion_tokens: 1100,
         }, { rejectIfBusy: true });
         if (typeof response?.response === "string" && response.response.trim()) {
-          return { answer: response.response.trim(), model: "@cf/meta/llama-3.2-3b-instruct" };
+          return { answer: response.response.trim(), model: "@cf/google/gemma-4-26b-a4b-it" };
         }
         primaryFailure = new Error("Workers AI returned no text");
       } catch (error) {
