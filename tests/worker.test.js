@@ -1755,7 +1755,7 @@ test("durable queue continues with another queued job while a retry is waiting",
   const response = await worker.fetch(req("/api/jobs", { headers: { cookie } }), { ...env, AI: ai, NASH_MEMORY: binding });
   const record = await response.json();
   assert.equal(record.jobs.find(job => job.id === "waiting-retry").status, "retrying");
-  assert.equal(record.jobs.find(job => job.id === "next-queued").status, "completed");
+  assert.equal(record.jobs.find(job => job.id === "next-queued").status, "completed", record.jobs.find(job => job.id === "next-queued").error);
 });
 
 test("image generation uses FLUX through Workers AI and returns a JPEG data URI", async () => {
