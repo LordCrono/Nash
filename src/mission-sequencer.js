@@ -36,7 +36,7 @@ function hasMissionEvidenceValue(value, seen) {
       value.completed === false || value.verified === false) return false;
   // A completed planning artifact is valid evidence even when its proposed
   // downstream actions are still pending; it does not claim those actions ran.
-  if (value.status === "ready" && Array.isArray(value.steps) &&
+  if (["ready", "blocked", "requires_confirmation"].includes(value.status) && Array.isArray(value.steps) &&
       (typeof value.intent === "string" || typeof value.objective === "string" || typeof value.mode === "string")) return true;
   for (const key of ["status", "state"]) {
     if (typeof value[key] === "string" && NEGATIVE_MISSION_STATES.has(value[key].trim().toLowerCase())) return false;
