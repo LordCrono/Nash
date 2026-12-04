@@ -3159,7 +3159,7 @@ test("durable executor rejects busy Workers AI requests and records a quota bloc
   const binding = memoryBinding("", {
     AI: { async run(model, input, options) {
       receivedOptions = options;
-      assert.equal(model, "@cf/meta/llama-3.2-3b-instruct");
+      assert.equal(model, "@cf/google/gemma-4-26b-a4b-it");
       assert.equal(input.messages[1].role, "user");
       throw new Error("Capacity temporarily exceeded");
     } },
@@ -3374,7 +3374,7 @@ test("durable task runner safely resumes an expired job interrupted after tool_s
   let modelCalls = 0;
   const ai = { async run(model, input) {
     modelCalls += 1;
-    assert.equal(model, "@cf/meta/llama-3.2-3b-instruct");
+    assert.equal(model, "@cf/google/gemma-4-26b-a4b-it");
     if (modelCalls === 1) {
       return { response: JSON.stringify({
         action: "tool",
