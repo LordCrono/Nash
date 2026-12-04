@@ -322,7 +322,12 @@ export async function dispatchTool(request, { env, buildNashPlan, probeComputePl
         });
         const updated = await response.json();
         if (!response.ok) throw new Error(updated.error || "Não foi possível enfileirar a tarefa.");
-        output = { queued: true, job: updated.jobs.at(-1), version: updated.version };
+        const refreshed = Array.isArray(updated.jobs) ? updated : await readQueue();
+        const createdJob = [...(refreshed.jobs || [])].reverse().find(item =>
+          item && item.title === validation.input.title.trim() && item.input === validation.input.task.trim());
+        if (!createdJob) throw new Error("A fila não confirmou a criação da tarefa; nenhuma execução foi iniciada.");
+        output = { queued: true, job: createdJob, version: refreshed.version };
+
       } else {
         const job = (queue.jobs || []).find(item => item.id === validation.input.id);
         if (!job) throw new Error("Tarefa não encontrada.");
