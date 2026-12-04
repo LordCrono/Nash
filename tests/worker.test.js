@@ -417,7 +417,7 @@ test("Anthropic Messages adapter uses the current API version and system prompt"
   let requestBody;
   t.mock.method(globalThis, "fetch", async (url, options) => {
     assert.equal(String(url), "https://api.anthropic.com/v1/messages");
-    assert.equal(options.headers.authorization, "Bearer test-anthropic-api-key");
+    assert.equal(options.headers["x-api-key"], "test-anthropic-api-key");
     assert.equal(options.headers["anthropic-version"], "2026-10-21");
     requestBody = JSON.parse(options.body);
     return Response.json({
@@ -1119,14 +1119,14 @@ test("evolver inspection reads a bounded GitHub snapshot and returns a report", 
     NASH_MEMORY: studyMemory,
     AI: { async run(model, input) {
       assert.equal(model, "@cf/google/gemma-4-26b-a4b-it");
-      assert.equal(input.max_tokens, 2200);
+      assert.equal(input.max_completion_tokens, 2200);
       assert.match(input.messages[1].content, /APRENDIZADO_ANTERIOR/);
       assert.match(input.messages[0].content, /NASH STUDY ENGINE/);
       assert.match(input.messages[0].content, /TESTE SIMULADO/);
       assert.match(input.messages[0].content, /não alegue aprendizagem permanente/i);
       assert.match(input.messages[1].content, /===== src\/index.js =====\nsafe source content/);
       assert.match(input.messages[1].content, /===== src\/force-delta.js =====\nsafe source content/);
-      return { response: "RESUMO DO ESTUDO: snapshot recebido." };
+      return { response: "RESUMO DO ESTUDO: snapshot recebido.\nMAPA DO SISTEMA: módulos identificados.\nO QUE NASH JÁ SABE FAZER: executar planejamento.\nO QUE AINDA NÃO FAZ: executar sem credenciais.\nEVIDÊNCIAS E NÍVEL DE CONFIANÇA: snapshot de leitura.\nLACUNAS DE CONHECIMENTO: validação de runtime.\nPLANO DE ESTUDO: revisar módulos.\nPRÓXIMA MISSÃO DE EVOLUÇÃO: testar o núcleo.\nTESTES DE ACEITAÇÃO: suíte automatizada.\nAÇÕES QUE EXIGEM APROVAÇÃO HUMANA: deploy e escrita." };
     } },
   };
   const r = await worker.fetch(req("/api/evolution/inspect", {
@@ -1162,8 +1162,8 @@ test("evolver proposal returns an approval-only proposal and performs no writes"
     GITHUB_READ_TOKEN: "test-read-token",
     NASH_EVOLVER_REF: "feat/nash-chatgpt-mcp",
     AI: { async run(model, input) {
-      assert.equal(model, "@cf/meta/llama-3.3-70b-instruct-fp8-fast");
-      assert.deepEqual(input.response_format, { type: "json_object" });
+      assert.equal(model, "@cf/google/gemma-4-26b-a4b-it");
+      assert.equal(input.response_format, undefined);\n      assert.equal(input.max_completion_tokens, 4500);
       assert.match(input.messages[1].content, /Missão: melhorar a interface/);
       return { response: JSON.stringify({
         title: "Refinar interface",
@@ -1445,7 +1445,7 @@ test("capabilities endpoint is authenticated and reports integration readiness w
     githubEvolution: true, googleSearch: true, googleOAuth: false, colabRuntime: false, kaggleRunner: true, comfyuiKaggleRunnerConfigured: false,
     huggingfaceZeroGpuConfigured: false, comfyui: false, comfyuiEndpointConfigured: false, comfyuiPublicUrl: null,
     comfyuiCheckpointConfigured: false, comfyuiHiggsfield: false, comfyuiSeedance20: false, comfyuiSeedance25: false,
-    comfyuiGenjutsu: false, comfyuiVideoWorkflow: false, comfyuiSecondaryConfigured: false, comfyuiSecondaryHealthy: false, imageGeneration: true, videoGeneration: false, r2Storage: false,
+    comfyuiGenjutsu: false, comfyuiVideoWorkflow: false, comfyuiSecondaryConfigured: false, comfyuiSecondaryHealthy: false, huggingfaceZeroGpuAuthenticated: false, imageGeneration: true, videoGeneration: false, r2Storage: false,
   });
   assert.equal(body.voice.realtimeConversation, true);
   assert.equal(body.operations.persistentJobQueue, true);
