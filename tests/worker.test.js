@@ -2039,14 +2039,14 @@ test("ComfyUI output retrieval validates file path and image MIME type", async (
   globalThis.fetch = async (url, init) => {
     calledUrl = new URL(String(url));
     auth = init.headers.authorization;
-    return new Response(new Uint8Array([137, 80, 78, 71]), {
-      status: 200, headers: { "content-type": "image/png" },
+    return new Response(new Uint8Array([255, 216, 255, 217]), {
+      status: 200, headers: { "content-type": "image/jpeg" },
     });
   };
   const env = { COMFYUI_BASE_URL: "https://comfy.example.com", COMFYUI_API_TOKEN: "test-comfy-token-123456" };
   try {
     const result = await getComfyOutput(env, { filename: "result.png", subfolder: "batch-1", type: "output" });
-    assert.equal(result.mimeType, "image/png");
+    assert.equal(result.mimeType, "image/jpeg");
     assert.equal(result.buffer.byteLength, 4);
     assert.equal(calledUrl.pathname, "/view");
     assert.equal(calledUrl.searchParams.get("filename"), "result.png");
@@ -2255,7 +2255,7 @@ test("ComfyUI studio generation route requires session, same origin and configur
     const response = await worker.fetch(req("/api/comfyui/generate", {
       method: "POST",
       headers: { origin: "https://nash.example", cookie, "content-type": "application/json" },
-      body: JSON.stringify({ prompt: "Uma capa de álbum trap" }),
+      body: JSON.stringify({ prompt: "Uma capa de álbum trap", approveExecution: true }),
     }), comfyEnv);
     assert.equal(response.status, 202);
     const result = await response.json();
