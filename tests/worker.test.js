@@ -418,7 +418,7 @@ test("Anthropic Messages adapter uses the current API version and system prompt"
   t.mock.method(globalThis, "fetch", async (url, options) => {
     assert.equal(String(url), "https://api.anthropic.com/v1/messages");
     assert.equal(options.headers["x-api-key"], "test-anthropic-api-key");
-    assert.equal(options.headers["anthropic-version"], "2026-10-21");
+    assert.equal(options.headers["anthropic-version"], "2023-06-01");
     requestBody = JSON.parse(options.body);
     return Response.json({
       content: [{ type: "text", text: "Claude funcionando." }],
@@ -2632,7 +2632,7 @@ test("durable task runner uses OpenRouter/free without calling Workers AI when p
   globalThis.fetch = async (url, init) => {
     call = { url: String(url), headers: init.headers, body: JSON.parse(init.body) };
     return new Response(JSON.stringify({
-      choices: [{ message: { content: "Plano executado pelo motor alternativo do NASH." } }],
+      choices: [{ message: { content: JSON.stringify({ action: "final", answer: "Plano executado pelo motor alternativo do NASH." }) } }],
     }), { status: 200, headers: { "content-type": "application/json" } });
   };
   try {
@@ -2963,7 +2963,7 @@ test("evolver inspection uses a configured external provider when Workers AI is 
 
 
 test("recurring schedules enqueue durable jobs, advance their interval and can be paused", async () => {
-  const ai = { async run() { return { response: "Tarefa recorrente executada." }; } };
+  const ai = { async run() { return { response: JSON.stringify({ action: "final", answer: "Tarefa recorrente executada." }) }; } };
   const binding = memoryBinding("", { AI: ai });
   const scheduleEnv = { ...env, AI: ai, NASH_MEMORY: binding };
   const cookie = await login(scheduleEnv);
