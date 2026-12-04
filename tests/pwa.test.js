@@ -82,7 +82,7 @@ test("ZeroGPU is unavailable in the Studio until a Space URL is configured", asy
 test("image studio defaults to ComfyUI and keeps quota-consuming FLUX explicit", async () => {
   const html = await read("../public/index.html");
   assert.match(html, /<option value="comfyui" selected>/);
-  assert.match(html, /<option value="flux">[^<]*pode consumir cota/);
+  assert.match(html, /<option value="flux">[^<]*cota limitada; pode haver cobrança/);
   assert.match(html, /modo padrão usa ComfyUI/i);
 });
 
