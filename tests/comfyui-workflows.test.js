@@ -367,8 +367,8 @@ test("Kaggle ComfyUI gateway exposes only the routes required by NASH", async ()
   const gateway = runner.slice(runner.indexOf("async def proxy(request):"), runner.indexOf("async def on_startup(app):"));
   assert.match(gateway, /method == "GET" and path == "\/system_stats"/);
   assert.match(gateway, /\/history\/\[a-f0-9-\]\{16,80\}/);
-  assert.match(gateway, /request\.path == "\/view"/);
-  assert.match(gateway, /request\.path == "\/prompt"/);
+  assert.match(gateway, /method == "GET" and path == "\/view"/);
+  assert.match(gateway, /method == "POST" and path == "\/prompt"/);
   assert.match(gateway, /object_info\/PRYXComfyUIHiggsfieldTextToVideo/);
   assert.match(gateway, /object_info\/PRYXComfyUIHiggsfieldVideoEdit/);
   assert.match(gateway, /return web\.Response\(status=404, text="Route not allowed"\)/);
