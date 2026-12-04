@@ -1566,6 +1566,9 @@ test("durable task runner resumes from a saved result checkpoint without repeati
     status: "completed",
     inputFingerprint: savedInputFingerprint,
     resultHash: savedResultHash,
+    ledgerReused: false,
+    sourceMissionId: null,
+    sourceStepId: null,
   }];
   const savedCompletedResults = [{
     stepId: savedStepId,
