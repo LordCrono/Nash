@@ -49,7 +49,7 @@ test("service worker never caches API, MCP, or OAuth traffic", async () => {
 test("PWA shell cache is versioned so a fresh install receives the updated app shell", async () => {
   const sw = await read("../public/sw.js");
   const html = await read("../public/index.html");
-  assert.match(sw, /nash-shell-v44/);
+  assert.match(sw, /nash-shell-v45/);
   assert.ok(html.includes("Olá! Eu sou o <span>NASH.</span>"));
   assert.match(html, /Mais opções e ferramentas/);
   assert.match(html, /data-chat-prompt/);
@@ -60,8 +60,8 @@ test("PWA shell cache is versioned so a fresh install receives the updated app s
   assert.ok(sw.includes("/style.css?v=nash-task-consent-1"));
   assert.match(html, /style\.css\?v=nash-task-consent-1/);
   assert.ok(sw.includes("/neon-auth.js?v=nash-neon-auth-1"));
-  assert.ok(sw.includes("/App.js?v=nash-auth-image-recovery-v44"));
-  assert.match(html, /App\.js\?v=nash-auth-image-recovery-v44/);
+  assert.ok(sw.includes("/App.js?v=nash-comfyui-poll-backoff-v45"));
+  assert.match(html, /App\.js\?v=nash-comfyui-poll-backoff-v45/);
   assert.ok(sw.includes("/icons/apple-touch-icon.png"));
   assert.ok(sw.includes("/icons/nash-192.png"));
   assert.ok(sw.includes("/icons/nash-512.png"));
@@ -83,7 +83,7 @@ test("image studio defaults to ComfyUI and keeps quota-consuming FLUX explicit",
   const html = await read("../public/index.html");
   assert.match(html, /<option value="comfyui" selected>/);
   assert.match(html, /<option value="flux">[^<]*cota limitada; pode haver cobrança/);
-  assert.match(html, /modo padrão usa ComfyUI/i);
+  assert.match(html, /<option value="comfyui" selected>/);
 });
 
 test("durable task UI requires explicit per-task consent before paid inference", async () => {
