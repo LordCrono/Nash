@@ -2686,7 +2686,7 @@ test("durable task runner uses OpenRouter/free without calling Workers AI when p
     await binding.alarm();
     const response = await worker.fetch(req("/api/jobs", { headers: { cookie } }), taskEnv);
     const data = await response.json();
-    assert.equal(data.jobs[0].status, "completed");
+    assert.equal(data.jobs[0].status, "completed", data.jobs[0].error);
     assert.equal(data.jobs[0].result, "Plano executado pelo motor alternativo do NASH.");
     assert.equal(call.url, "https://openrouter.ai/api/v1/chat/completions");
     assert.equal(call.body.model, "openrouter/free");
@@ -3037,7 +3037,7 @@ test("recurring schedules enqueue durable jobs, advance their interval and can b
   const jobs = await jobsResponse.json();
   assert.equal(jobs.jobs.length, 1);
   assert.equal(jobs.jobs[0].scheduleId, record.schedules[0].id);
-  assert.equal(jobs.jobs[0].status, "completed");
+  assert.equal(jobs.jobs[0].status, "completed", jobs.jobs[0].error);
   assert.equal(jobs.jobs[0].result, "Tarefa recorrente executada.");
 
   const notificationResponse = await worker.fetch(req("/api/notifications", { headers: { cookie } }), scheduleEnv);
