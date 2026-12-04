@@ -224,9 +224,12 @@ function summarizeLedgerCheckpointSteps(steps) {
 
 async function hasCompleteDurableStepEvidence({ missionId, steps, completedResults, cursor }) {
   if (typeof missionId !== "string" || !missionId.trim() ||
-      !Array.isArray(steps) || steps.length < 1 || steps.length > 8 ||
+      !Array.isArray(steps) || steps.length > 8 ||
       !Array.isArray(completedResults) || completedResults.length !== steps.length ||
       !Number.isSafeInteger(cursor) || cursor !== steps.length) return false;
+  // Text-only tasks can complete without tool steps; the mission ID and
+  // result-ready checksum still authenticate the stored result.
+  if (steps.length === 0) return cursor === 0 && completedResults.length === 0;
 
   const stepIds = new Set();
   const fingerprints = new Set();
