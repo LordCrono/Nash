@@ -565,7 +565,7 @@ async function runNashAgent(messages, env, systemPrompt, provider, options = {})
     if (!started.ok) return { status: "blocked", error: "Não foi possível criar o registro de auditoria; ferramenta não iniciada." };
 
     let checkpointSequence = 0;
-    const checkpointsByStep = new Map();
+    const checkpoints = [];
 
     const onCheckpoint = async checkpoint => {
       const checkpointRecord = {
@@ -580,8 +580,8 @@ async function runNashAgent(messages, env, systemPrompt, provider, options = {})
         error: typeof checkpoint.error === "string" ? checkpoint.error.slice(0, 120) : null,
         savedAt: new Date().toISOString(),
       };
-      if (Number.isInteger(checkpointRecord.stepIndex)) checkpointsByStep.set(checkpointRecord.stepIndex, checkpointRecord);
-      const checkpoints = Array.from(checkpointsByStep.values()).slice(-8);
+      checkpoints.push(checkpointRecord);
+      if (checkpoints.length > 8) checkpoints.shift();
       const savedCheckpoint = await stub.fetch("https://nash-memory.internal/tool-runs", {
         method: "POST", headers: { "content-type": "application/json" },
         body: JSON.stringify({ run: { ...initial, checkpoints, output: { checkpoint: {
