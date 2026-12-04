@@ -331,23 +331,22 @@ export async function dispatchTool(request, { env, buildNashPlan, probeComputePl
       } else {
         const job = (queue.jobs || []).find(item => item.id === validation.input.id);
         if (!job) throw new Error("Tarefa não encontrada.");
-        let status;
         if (action === "cancel") {
           if (!["queued", "running", "retrying"].includes(job.status)) throw new Error("Somente tarefas pendentes ou em execução podem ser canceladas.");
-          status = "cancelled";
         } else {
           if (job.status !== "failed") throw new Error("Somente tarefas com falha podem ser retomadas.");
           const failureText = JSON.stringify({ error: job.error, checkpoint: job.checkpoint }).toLowerCase();
           if (/quota|cota|allocation|429|rate.?limit/.test(failureText)) throw new Error("Retomada bloqueada: a tarefa falhou por limite de quota. Aguarde a renovação ou ajuste um provedor autorizado.");
-          status = "retrying";
         }
         const response = await queueStub.fetch("https://nash-memory.internal/jobs", {
           method: "PATCH", headers: { "content-type": "application/json" },
-          body: JSON.stringify({ expectedVersion: queue.version, id: job.id, action: "retry" }),
+          body: JSON.stringify({ expectedVersion: queue.version, id: job.id, action }),
         });
         const updated = await response.json();
         if (!response.ok) throw new Error(updated.error || "Não foi possível atualizar a tarefa.");
-        output = { job: updated.jobs.find(item => item.id === job.id), version: updated.version };
+        const updatedJob = (updated.jobs || []).find(item => item.id === job.id);
+        if (!updatedJob) throw new Error("A fila não confirmou a atualização da tarefa.");
+        output = { cancelled: action === "cancel", retried: action === "retry", job: updatedJob, version: updated.version };
       }
     } else if (validation.toolId === "mission.run") {
       const results = Array.isArray(resumeState?.results) ? [...resumeState.results] : [];
