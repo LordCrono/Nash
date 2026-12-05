@@ -5,6 +5,19 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta name="theme-color" content="#09090f">
   <meta name="description" content="NASH — Sua inteligência, sua evolução. IA pessoal, modular e gratuita, no PC, iPhone e Android.">
+  <link rel="canonical" href="https://lordcrono.github.io/Nash/">
+  <!-- Open Graph / Twitter Card -->
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="NASH">
+  <meta property="og:title" content="NASH — Sua inteligência, sua evolução">
+  <meta property="og:description" content="IA pessoal, modular e gratuita, no PC, iPhone e Android. Local primeiro, nuvem gratuita como reserva.">
+  <meta property="og:url" content="https://lordcrono.github.io/Nash/">
+  <meta property="og:image" content="https://lordcrono.github.io/Nash/icon-512.png">
+  <meta property="og:locale" content="pt_BR">
+  <meta name="twitter:card" content="summary">
+  <meta name="twitter:title" content="NASH — Sua inteligência, sua evolução">
+  <meta name="twitter:description" content="IA pessoal, modular e gratuita, no PC, iPhone e Android. Local primeiro, nuvem gratuita como reserva.">
+  <meta name="twitter:image" content="https://lordcrono.github.io/Nash/icon-512.png">
   <!-- PWA / iOS -->
   <link rel="manifest" href="manifest.json">
   <meta name="mobile-web-app-capable" content="yes">
@@ -15,16 +28,21 @@
   <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
   <link rel="icon" type="image/svg+xml" href="icon.svg">
   <title>NASH — Sua inteligência, sua evolução</title>
+  <!-- CSS crítico: preload para o navegador buscar antes, sem bloquear o resto -->
+  <link rel="preload" href="style.css" as="style">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
+  <noscript>
+    <p style="padding:16px;text-align:center">O NASH precisa de JavaScript ativado para conversar. Ative o JavaScript no navegador e recarregue a página.</p>
+  </noscript>
   <main class="app">
     <header class="topbar">
       <div class="brand">NASH<span>.</span></div>
       <div class="topbar-actions">
         <div class="status">
           <span class="status-dot"></span>
-          <span class="status-text">Sistema inicial</span>
+          <span class="status-text">A carregar…</span>
         </div>
         <button type="button" id="settings-open" class="settings-button" aria-label="Configurar chaves e provedores" aria-haspopup="dialog">Configurar</button>
       </div>
@@ -146,7 +164,10 @@
     </section>
   </div>
 
+  <!-- Roteador em segundo plano (defer): o chat não espera por ele para
+       abrir. App.js sem defer: roda logo após o HTML, então o campo de
+       mensagem funciona mesmo com internet lenta, antes do roteador chegar. -->
   <script src="nash-router.js" defer></script>
-  <script src="App.js" defer></script>
+  <script src="App.js"></script>
 </body>
 </html>

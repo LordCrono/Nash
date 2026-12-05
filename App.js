@@ -15,11 +15,23 @@
  *   ponto visual não sumir ao trocar o texto.
  * - Lógica de chat e fallback do roteador v3: sem nenhuma mudança.
  *
+ * Otimização para navegador (0.1-browser-opt):
+ * - O script roda no fim do <body> sem "defer": a interface inicializa
+ *   na hora, sem esperar o DOMContentLoaded (que aguardaria o
+ *   nash-router.js com defer). O campo de mensagem funciona mesmo
+ *   com 3G lento, antes do roteador terminar de carregar.
+ * - Ao enviar, o app espera até 3s pelo roteador antes de cair no
+ *   modo local — uma mensagem enviada cedo ainda usa a IA.
+ * - Status inicial "Pronto" ao carregar: o chat já pode ser usado.
+ *
  * As chaves NÃO vão no código: o usuário as digita na interface
  * e elas ficam só no localStorage do navegador.
  */
 
-document.addEventListener("DOMContentLoaded", () => {
+// O script está no fim do <body>, então o DOM já existe. Se por algum
+// motivo o formulário ainda não estiver lá (script movido para o <head>,
+// por exemplo), espera o DOMContentLoaded uma única vez.
+function initNash() {
   const form = document.getElementById("chat-form");
   const input = document.getElementById("user-input");
 
@@ -296,10 +308,35 @@ document.addEventListener("DOMContentLoaded", () => {
     );
   }
 
+  // Espera o roteador (carregado com defer, em segundo plano) ficar
+  // pronto por até maxMs, checando a cada 100ms. Em internet lenta, a
+  // mensagem enviada antes do roteador chegar ainda usa a IA em vez
+  // de cair direto no modo local. Sem roteador, resolve null.
+  function waitForRouter(maxMs) {
+    return new Promise(function (resolve) {
+      if (window.NashRouter && typeof window.NashRouter.chat === "function") {
+        resolve(window.NashRouter);
+        return;
+      }
+      var waited = 0;
+      var timer = setInterval(function () {
+        waited += 100;
+        if (window.NashRouter && typeof window.NashRouter.chat === "function") {
+          clearInterval(timer);
+          resolve(window.NashRouter);
+        } else if (waited >= maxMs) {
+          clearInterval(timer);
+          resolve(null);
+        }
+      }, 100);
+    });
+  }
+
   async function handleRouterResponse() {
-    const router = window.NashRouter;
-    if (!router || typeof router.chat !== "function") {
+    const router = await waitForRouter(3000);
+    if (!router) {
       handleLocalResponse();
+      setStatus("modo local");
       return;
     }
 
@@ -345,5 +382,15 @@ document.addEventListener("DOMContentLoaded", () => {
     handleRouterResponse();
   });
 
+  // A interface já está pronta: o chat funciona agora, mesmo que o
+  // roteador ainda esteja a carregar em segundo plano.
+  setStatus("Pronto");
+
   console.log("NASH CORE: interface inicial carregada.");
-});
+}
+
+if (document.getElementById("chat-form")) {
+  initNash();
+} else {
+  document.addEventListener("DOMContentLoaded", initNash, { once: true });
+}
