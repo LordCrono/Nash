@@ -130,3 +130,11 @@ Status: Arquitetura planejada.
 Implementação: Pendente de desenvolvimento e validação.
 
 Este documento poderá ser atualizado conforme decisões técnicas forem tomadas e justificadas.
+
+---
+
+Atualização — 05/12/2026
+
+Arquivo renomeado de `ARQUITETURA.md.` (com ponto extra no final) para `ARQUITETURA.md`, sem alterar nenhuma decisão ou conteúdo. O arquivo antigo com o ponto extra foi removido na mesma branch.
+
+Implementação do 0.1: a seção 5 (integração com modelos de IA) está implementada para o 0.1 pelo roteador híbrido v3 (`nash-router.js`, fundido na main pela PR #230): local primeiro (Ollama, LM Studio, Jan, llama.cpp, GPT4All, WebLLM) e nuvem gratuita (Gemini, Groq, OpenRouter, Mistral, Cloudflare, NVIDIA, Cohere, SambaNova), com Colab/Kaggle sob demanda. Os demais módulos da seção 3 continuam planejados, não implementados.
