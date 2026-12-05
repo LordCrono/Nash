@@ -161,6 +161,19 @@
           <div class="settings-test-results" id="settings-test-results" role="status" aria-live="polite"></div>
         </fieldset>
 
+        <fieldset>
+          <legend>Evolução — Agente</legend>
+          <p class="agent-note">O Nash Agent percebe o estado do Nash, planeja, testa e propõe melhorias. Ele nunca muda arquivos, chaves ou configurações — só propõe. Tudo fica neste navegador.</p>
+          <label class="field">
+            <span>Meta do agente</span>
+            <input type="text" id="agent-goal" placeholder="Ex.: fazer o Gemini responder de verdade" autocomplete="off" autocapitalize="off" spellcheck="false">
+          </label>
+          <button type="button" id="agent-run" class="settings-test">Rodar ciclo do agente</button>
+          <small>O ciclo percebe, planeja, age, verifica e registra no log — sem sair deste navegador.</small>
+          <div class="agent-log" id="agent-log" role="status" aria-live="polite"></div>
+          <div class="agent-proposals" id="agent-proposals"></div>
+        </fieldset>
+
         <p class="settings-feedback" id="settings-feedback" role="status" aria-live="polite"></p>
 
         <div class="settings-actions">
@@ -172,9 +185,12 @@
   </div>
 
   <!-- Roteador em segundo plano (defer): o chat não espera por ele para
-       abrir. App.js sem defer: roda logo após o HTML, então o campo de
+       abrir. O agente também vai com defer, depois do roteador e antes
+       do App.js, para o painel Evolução encontrá-lo pronto.
+       App.js sem defer: roda logo após o HTML, então o campo de
        mensagem funciona mesmo com internet lenta, antes do roteador chegar. -->
   <script src="nash-router.js" defer></script>
+  <script src="nash-agent.js" defer></script>
   <script src="App.js"></script>
 </body>
 </html>
