@@ -6,9 +6,17 @@
  * respostas de provedores nem qualquer requisição de rede do roteador:
  * o fetch só atende os arquivos listados em APP_SHELL; todo o resto
  * vai direto para a rede.
+ *
+ * VERSÃO DO CACHE: aumente SHELL_VERSION a cada deploy que mudar
+ * qualquer arquivo do shell. Sem isso, o navegador continua servindo
+ * os arquivos antigos do cache (foi o que aconteceu no deploy da
+ * correção do Gemini: a página nova carregou com o App.js antigo,
+ * sem o botão "Testar conexão" funcionando e sem a correção ?key=).
  */
 
-var CACHE_NAME = "nash-0.1-shell";
+// Aumente este número a cada deploy que mudar o shell do app.
+var SHELL_VERSION = 2;
+var CACHE_NAME = "nash-0.1-shell-v" + SHELL_VERSION;
 var APP_SHELL = [
   "./",
   "./index.html",
@@ -36,7 +44,10 @@ self.addEventListener("install", function (event) {
         // a funcionar — o service worker nunca quebra a página.
         return Promise.all(
           APP_SHELL.map(function (path) {
-            return cache.add(shellUrl(path)).catch(function () {
+            // cache: 'reload' ignora o cache HTTP do navegador/CDN, para
+            // o deploy novo não ficar preso atrás de um arquivo velho.
+            var req = new Request(shellUrl(path), { cache: "reload" });
+            return cache.add(req).catch(function () {
               /* arquivo indisponível: segue sem ele */
             });
           })
