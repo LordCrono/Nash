@@ -31,7 +31,16 @@ self.addEventListener("install", function (event) {
     caches
       .open(CACHE_NAME)
       .then(function (cache) {
-        return cache.addAll(APP_SHELL.map(shellUrl));
+        // Arquivo por arquivo: se um falhar (ex.: 404 num deploy
+        // parcial), os outros ainda entram no cache e o app continua
+        // a funcionar — o service worker nunca quebra a página.
+        return Promise.all(
+          APP_SHELL.map(function (path) {
+            return cache.add(shellUrl(path)).catch(function () {
+              /* arquivo indisponível: segue sem ele */
+            });
+          })
+        );
       })
       .then(function () {
         return self.skipWaiting();
