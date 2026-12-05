@@ -15,6 +15,10 @@
  *   - Kaggle Notebooks — segunda GPU gratuita sob demanda, além do
  *     Colab, desativada por padrão (URL configurável pelo usuário).
  *   - Gemini free (Google AI Studio) — contexto longo, boa qualidade.
+ *     AGENT 0.1: o modelo não é mais fixo — o roteador descobre o
+ *     flash estável que a chave pode usar (GET /v1beta/models) e
+ *     guarda a escolha por 7 dias; sem isso, chaves novas davam
+ *     HTTP 404 com o modelo fixo 'gemini-2.5-flash'.
  *   - Groq free — resposta rápida.
  *   - OpenRouter :free — reserva, vários modelos gratuitos.
  *   - Mistral Free mode — código e volume.
@@ -54,6 +58,10 @@
   var USAGE_KEY = STORAGE_PREFIX + 'usage';
   var CONFIG_KEY = STORAGE_PREFIX + 'config';
   var KEY_PREFIX = STORAGE_PREFIX + 'key:';
+  // Modelo do Gemini descoberto via GET /v1beta/models (ver
+  // discoverGeminiModel): { model, at } em JSON. Cache de 7 dias.
+  var GEMINI_MODEL_KEY = STORAGE_PREFIX + 'gemini-model';
+  var GEMINI_MODEL_TTL_MS = 7 * 24 * 60 * 60 * 1000;
   var COOLDOWN_MS = 10 * 60 * 1000; // 10 minutos após 429/limite
 
   // Provedores que precisam de chave (Ollama não precisa; Colab só se o
@@ -513,40 +521,199 @@
     });
   }
 
+  // ---------- descoberta de modelo do Gemini (AGENT 0.1) ----------
+  //
+  // Problema real (05/12/2026): o roteador fixava o modelo
+  // 'gemini-2.5-flash' e o Google devolvia HTTP 404 com a chave nova
+  // do AI Studio — o nome do modelo disponível para aquela chave e
+  // conta muda com o tempo. Em vez de adivinhar o nome, o roteador
+  // agora pergunta ao próprio Google quais modelos a chave pode usar
+  // (GET /v1beta/models) e escolhe um flash estável. A escolha fica
+  // em cache no navegador por 7 dias (nash:gemini-model).
+  //
+  // Regras de escolha (pickGeminiModel): só modelos com 'flash' no
+  // nome; NUNCA experimental/-exp/-preview; prefere flash estável
+  // (não-lite) da geração mais nova; flash-lite só se não houver
+  // outro flash. Se a lista não trouxer nenhum flash, volta null e
+  // quem chamou usa o modelo configurado como fallback.
+
+  function stripModelsPrefix(name) {
+    return String(name || '').replace(/^models\//, '');
+  }
+
+  function geminiVersionOf(name) {
+    var m = /gemini-(\d+)\.(\d+)/.exec(String(name || ''));
+    if (!m) return 0;
+    return parseInt(m[1], 10) * 100 + parseInt(m[2], 10);
+  }
+
+  // Pura e testável: recebe a lista de modelos (strings ou objetos
+  // {name, supportedGenerationMethods}) e devolve o nome escolhido
+  // ou null quando nenhum flash estável existe na lista.
+  function pickGeminiModel(models) {
+    var list = (models || []).map(function (entry) {
+      if (typeof entry === 'string') return { name: entry, methods: null };
+      return { name: entry && entry.name, methods: entry && entry.supportedGenerationMethods };
+    }).filter(function (entry) {
+      var name = stripModelsPrefix(entry.name);
+      if (!name || name.indexOf('flash') === -1) return false;
+      // Nunca experimental / prévia.
+      if (/(^|-)exp(-|$)|preview/i.test(name)) return false;
+      // Só modelos que geram conteúdo (quando a API informa o campo).
+      if (entry.methods && entry.methods.indexOf('generateContent') === -1) return false;
+      return true;
+    });
+    if (!list.length) return null;
+    list.sort(function (a, b) {
+      var na = stripModelsPrefix(a.name);
+      var nb = stripModelsPrefix(b.name);
+      var liteA = na.indexOf('lite') !== -1 ? 1 : 0;
+      var liteB = nb.indexOf('lite') !== -1 ? 1 : 0;
+      if (liteA !== liteB) return liteA - liteB; // estável antes de lite
+      var va = geminiVersionOf(na);
+      var vb = geminiVersionOf(nb);
+      if (va !== vb) return vb - va; // geração mais nova primeiro
+      if (na < nb) return -1;
+      if (na > nb) return 1;
+      return 0;
+    });
+    return stripModelsPrefix(list[0].name);
+  }
+
+  // Último erro da descoberta (só texto, nunca a chave). Serve para
+  // o diagnóstico mostrar o motivo real quando a lista falha.
+  var lastGeminiDiscoveryError = null;
+
+  function readCachedGeminiModel() {
+    try {
+      var raw = storeGet(GEMINI_MODEL_KEY);
+      if (!raw) return null;
+      var parsed = JSON.parse(raw);
+      if (!parsed || !parsed.model || !parsed.at) return null;
+      if (Date.now() - parsed.at > GEMINI_MODEL_TTL_MS) return null;
+      return parsed.model;
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function saveCachedGeminiModel(model) {
+    try {
+      storeSet(GEMINI_MODEL_KEY, JSON.stringify({ model: model, at: Date.now() }));
+    } catch (e) { /* sem storage: segue sem cache */ }
+  }
+
+  // Pergunta ao Google os modelos que esta chave pode usar e escolhe
+  // um flash estável. Resolve { model, source } onde source é
+  // 'discovered' ou 'fallback'. Nunca rejeita por falta de modelo:
+  // se a lista falhar, usa o modelo configurado e guarda o erro real
+  // em lastGeminiDiscoveryError (ex.: 'HTTP 404').
+  function discoverGeminiModel(key, opts) {
+    opts = opts || {};
+    var fallback = opts.fallback || 'gemini-2.5-flash';
+    var url = 'https://generativelanguage.googleapis.com/v1beta/models' +
+      '?key=' + encodeURIComponent(key) + '&pageSize=100';
+    return fetchWithTimeout(url, { method: 'GET' }, opts.timeoutMs || 15000)
+      .then(function (res) {
+        if (!res.ok) {
+          var err = new Error('HTTP ' + res.status);
+          err.status = res.status;
+          throw err;
+        }
+        return res.json();
+      })
+      .then(function (json) {
+        var picked = pickGeminiModel(json && json.models);
+        if (!picked) {
+          lastGeminiDiscoveryError = 'Nenhum modelo flash disponível para esta chave.';
+          return { model: fallback, source: 'fallback' };
+        }
+        lastGeminiDiscoveryError = null;
+        saveCachedGeminiModel(picked);
+        return { model: picked, source: 'discovered' };
+      })
+      .catch(function (err) {
+        lastGeminiDiscoveryError = err && err.status
+          ? 'HTTP ' + err.status
+          : (err && err.message ? String(err.message) : 'erro desconhecido');
+        return { model: fallback, source: 'fallback' };
+      });
+  }
+
+  // Modelo efetivo do Gemini para esta chamada: cache válido primeiro,
+  // senão descobre na hora; se a descoberta falhar, o configurado.
+  // opts.force=true ignora o cache e descobre de novo.
+  function resolveGeminiModel(cfg, key, opts) {
+    opts = opts || {};
+    var fallback = (cfg && cfg.model) || 'gemini-2.5-flash';
+    if (!opts.force) {
+      var cached = readCachedGeminiModel();
+      if (cached) {
+        return Promise.resolve({ model: cached, source: 'discovered' });
+      }
+    }
+    return discoverGeminiModel(key, { fallback: fallback });
+  }
+
+  // Último modelo do Gemini realmente usado numa chamada bem-sucedida
+  // ou tentada, e como ele foi escolhido. O chat() e o diagnóstico
+  // leem daqui para mostrar o modelo de verdade, não o configurado.
+  var geminiModelInfo = { model: null, source: null, discoveryError: null };
+
+  function getGeminiModelInfo() {
+    return {
+      model: geminiModelInfo.model,
+      source: geminiModelInfo.source,
+      discoveryError: lastGeminiDiscoveryError
+    };
+  }
+
   function callGemini(cfg, key, messages) {
     // Gemini usa formato próprio (contents/parts), não OpenAI.
     // A chave vai como parâmetro ?key= na URL, NÃO no header
     // 'x-goog-api-key': chaves novas do Google AI Studio (formato 'AQ.')
     // devolvem 404 de corpo vazio quando a chave vai só no header.
     // Com ?key=, a mesma chave funciona (ver FIX-DIAGNOSTICO.md).
-    var model = encodeURIComponent(cfg.model || 'gemini-2.5-flash');
-    var url = 'https://generativelanguage.googleapis.com/v1beta/models/' + model +
-      ':generateContent?key=' + encodeURIComponent(key);
+    //
+    // O modelo NÃO é mais fixo: resolveGeminiModel descobre o flash
+    // estável que esta chave pode usar (cache de 7 dias) e só usa o
+    // modelo configurado quando a descoberta falha. O modelo usado
+    // fica em geminiModelInfo para o chat e o diagnóstico mostrarem.
     var contents = (messages || []).map(function (m) {
       return {
         role: m.role === 'assistant' ? 'model' : 'user',
         parts: [{ text: String(m.content || '') }]
       };
     });
-    return fetchWithTimeout(url, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json'
-      },
-      body: JSON.stringify({ contents: contents })
-    }, cfg.timeoutMs || 30000).then(function (res) {
-      if (!res.ok) {
-        var err = new Error('HTTP ' + res.status);
-        err.status = res.status;
-        throw err;
-      }
-      return res.json();
-    }).then(function (json) {
-      var parts = json && json.candidates && json.candidates[0] &&
-        json.candidates[0].content && json.candidates[0].content.parts;
-      var text = parts ? parts.map(function (p) { return p.text || ''; }).join('').trim() : '';
-      if (!text) throw new Error('Resposta vazia do Gemini.');
-      return text;
+    return resolveGeminiModel(cfg, key).then(function (resolved) {
+      geminiModelInfo = {
+        model: resolved.model,
+        source: resolved.source,
+        discoveryError: lastGeminiDiscoveryError
+      };
+      var url = 'https://generativelanguage.googleapis.com/v1beta/models/' +
+        encodeURIComponent(resolved.model) +
+        ':generateContent?key=' + encodeURIComponent(key);
+      return fetchWithTimeout(url, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({ contents: contents })
+      }, cfg.timeoutMs || 30000).then(function (res) {
+        if (!res.ok) {
+          var err = new Error('HTTP ' + res.status);
+          err.status = res.status;
+          throw err;
+        }
+        return res.json();
+      }).then(function (json) {
+        var parts = json && json.candidates && json.candidates[0] &&
+          json.candidates[0].content && json.candidates[0].content.parts;
+        var text = parts ? parts.map(function (p) { return p.text || ''; }).join('').trim() : '';
+        if (!text) throw new Error('Resposta vazia do Gemini.');
+        return text;
+      });
     });
   }
 
@@ -600,23 +767,32 @@
     });
   }
 
+  // callProvider resolve { text, model }: o modelo de VERDADE que
+  // foi usado na chamada (no Gemini, o descoberto; nos demais, o
+  // configurado). O chat() e o diagnóstico usam esse modelo, e não
+  // o da config, para não mentir sobre o que respondeu.
   function callProvider(name, cfg, messages) {
-    if (name === 'ollama') return callOllama(cfg, messages);
-    if (name === 'lmstudio') return callOpenAICompatible(cfg, '', messages);
-    if (name === 'jan') return callOpenAICompatible(cfg, '', messages);
-    if (name === 'llamacpp') return callOpenAICompatible(cfg, '', messages);
-    if (name === 'gpt4all') return callOpenAICompatible(cfg, '', messages);
-    if (name === 'webllm') return callWebLLM(cfg, messages);
-    if (name === 'gemini') return callGemini(cfg, getKey('gemini'), messages);
-    if (name === 'groq') return callOpenAICompatible(cfg, getKey('groq'), messages);
-    if (name === 'openrouter') return callOpenAICompatible(cfg, getKey('openrouter'), messages);
-    if (name === 'mistral') return callOpenAICompatible(cfg, getKey('mistral'), messages);
-    if (name === 'cloudflare') return callOpenAICompatible(cfg, getKey('cloudflare'), messages);
-    if (name === 'nvidia') return callOpenAICompatible(cfg, getKey('nvidia'), messages);
-    if (name === 'cohere') return callOpenAICompatible(cfg, getKey('cohere'), messages);
-    if (name === 'sambanova') return callOpenAICompatible(cfg, getKey('sambanova'), messages);
-    if (name === 'colab') return callOnDemand(cfg, messages, 'Colab');
-    if (name === 'kaggle') return callOnDemand(cfg, messages, 'Kaggle');
+    function wrap(promise, modelOf) {
+      return promise.then(function (text) {
+        return { text: text, model: modelOf() };
+      });
+    }
+    if (name === 'ollama') return wrap(callOllama(cfg, messages), function () { return (cfg && cfg.model) || null; });
+    if (name === 'lmstudio') return wrap(callOpenAICompatible(cfg, '', messages), function () { return (cfg && cfg.model) || null; });
+    if (name === 'jan') return wrap(callOpenAICompatible(cfg, '', messages), function () { return (cfg && cfg.model) || null; });
+    if (name === 'llamacpp') return wrap(callOpenAICompatible(cfg, '', messages), function () { return (cfg && cfg.model) || null; });
+    if (name === 'gpt4all') return wrap(callOpenAICompatible(cfg, '', messages), function () { return (cfg && cfg.model) || null; });
+    if (name === 'webllm') return wrap(callWebLLM(cfg, messages), function () { return (cfg && cfg.model) || null; });
+    if (name === 'gemini') return wrap(callGemini(cfg, getKey('gemini'), messages), function () { return geminiModelInfo.model; });
+    if (name === 'groq') return wrap(callOpenAICompatible(cfg, getKey('groq'), messages), function () { return (cfg && cfg.model) || null; });
+    if (name === 'openrouter') return wrap(callOpenAICompatible(cfg, getKey('openrouter'), messages), function () { return (cfg && cfg.model) || null; });
+    if (name === 'mistral') return wrap(callOpenAICompatible(cfg, getKey('mistral'), messages), function () { return (cfg && cfg.model) || null; });
+    if (name === 'cloudflare') return wrap(callOpenAICompatible(cfg, getKey('cloudflare'), messages), function () { return (cfg && cfg.model) || null; });
+    if (name === 'nvidia') return wrap(callOpenAICompatible(cfg, getKey('nvidia'), messages), function () { return (cfg && cfg.model) || null; });
+    if (name === 'cohere') return wrap(callOpenAICompatible(cfg, getKey('cohere'), messages), function () { return (cfg && cfg.model) || null; });
+    if (name === 'sambanova') return wrap(callOpenAICompatible(cfg, getKey('sambanova'), messages), function () { return (cfg && cfg.model) || null; });
+    if (name === 'colab') return wrap(callOnDemand(cfg, messages, 'Colab'), function () { return (cfg && cfg.model) || null; });
+    if (name === 'kaggle') return wrap(callOnDemand(cfg, messages, 'Kaggle'), function () { return (cfg && cfg.model) || null; });
     return Promise.reject(new Error('Provedor desconhecido: ' + name));
   }
 
@@ -688,12 +864,12 @@
       chain = chain.then(function (done) {
         if (done) return done;
         var cfg = config[name];
-        return callProvider(name, cfg, messages).then(function (text) {
+        return callProvider(name, cfg, messages).then(function (res) {
           recordUsage(name, estTokens, true, false);
           return {
-            text: text,
+            text: res.text,
             provider: name,
-            model: cfg.model || null,
+            model: res.model || cfg.model || null,
             classification: classification,
             fallbackUsed: attempts.length > 0,
             attempts: attempts.concat([{ provider: name, ok: true }])
@@ -766,9 +942,14 @@
     var cfg = config[name];
     var start = Date.now();
     var label = providerLabel(name);
-    function done(ok, error) {
+    function done(ok, error, extra) {
       var res = { provider: name, label: label, ok: ok, ms: Date.now() - start };
       if (!ok) res.error = error;
+      // Modelo de verdade usado na tentativa (no Gemini, o descoberto
+      // ou o fallback; nos demais, o configurado). Nunca inclui chave.
+      if (extra && extra.model) res.model = extra.model;
+      if (extra && extra.modelSource) res.modelSource = extra.modelSource;
+      if (extra && extra.discoveryError) res.discoveryError = extra.discoveryError;
       return res;
     }
     if (!cfg || !cfg.enabled) return Promise.resolve(done(false, 'provedor desativado'));
@@ -780,12 +961,27 @@
     }
     var key = KEYED_PROVIDERS.indexOf(name) !== -1 ? getKey(name) : '';
     return callProvider(name, cfg, [{ role: 'user', content: 'diga oi' }])
-      .then(function () { return done(true); })
+      .then(function (res) {
+        var extra = { model: res.model };
+        if (name === 'gemini') {
+          var info = getGeminiModelInfo();
+          extra.modelSource = info.source;
+          extra.discoveryError = info.discoveryError;
+        }
+        return done(true, null, extra);
+      })
       .catch(function (err) {
         var error = err && err.status
           ? 'HTTP ' + err.status
           : (err && err.message ? String(err.message) : 'erro desconhecido');
-        return done(false, scrubKey(error, key));
+        var extra = {};
+        if (name === 'gemini') {
+          var info = getGeminiModelInfo();
+          extra.model = info.model;
+          extra.modelSource = info.source;
+          extra.discoveryError = info.discoveryError;
+        }
+        return done(false, scrubKey(error, key), extra);
       });
   }
 
@@ -823,6 +1019,12 @@
     probeLocals: probeLocals,
     testProvider: testProvider,
     testAll: testAll,
+    // Descoberta de modelo do Gemini (AGENT 0.1): o modelo efetivo
+    // não é mais fixo — é descoberto via GET /v1beta/models.
+    pickGeminiModel: pickGeminiModel,
+    discoverGeminiModel: discoverGeminiModel,
+    resolveGeminiModel: resolveGeminiModel,
+    getGeminiModelInfo: getGeminiModelInfo,
     LOCAL_ORDER: LOCAL_ORDER.slice(),
     DEFAULT_CONFIG: clone(DEFAULT_CONFIG),
     KEYED_PROVIDERS: KEYED_PROVIDERS.slice(),

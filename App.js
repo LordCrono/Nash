@@ -76,6 +76,10 @@ function initNash() {
     return window.NashRouter || null;
   }
 
+  // A seção Evolução (mais abaixo) atribui aqui a função que
+  // redesenha log e propostas — openSettings chama ela ao abrir.
+  var renderAgentFn = function () {};
+
   function setFeedback(text) {
     if (feedbackEl) feedbackEl.textContent = text || "";
   }
@@ -125,6 +129,7 @@ function initNash() {
     });
     refreshKeyStatus();
     refreshConfigFields();
+    renderAgentFn();
     setFeedback("");
     overlay.hidden = false;
     var first = document.getElementById("key-gemini");
@@ -264,6 +269,162 @@ function initNash() {
           });
       });
     }
+
+    // ---------- Evolução — Nash Agent (só propõe, nunca aplica) ----------
+    // O agente vive em nash-agent.js e guarda tudo em localStorage.
+    // A UI só mostra o log e as propostas, exporta Markdown e marca
+    // status. Nenhum botão aqui muda arquivos, chaves ou configs.
+    var agentGoalInput = document.getElementById("agent-goal");
+    var agentRunBtn = document.getElementById("agent-run");
+    var agentLogEl = document.getElementById("agent-log");
+    var agentProposalsEl = document.getElementById("agent-proposals");
+
+    function agent() {
+      return window.NashAgent || null;
+    }
+
+    function renderAgentLog() {
+      if (!agentLogEl) return;
+      var a = agent();
+      var entries = [];
+      try {
+        entries = a && typeof a.getLog === "function" ? a.getLog() : [];
+      } catch (e) {
+        entries = [];
+      }
+      agentLogEl.textContent = "";
+      var last = entries.slice(-5);
+      if (!last.length) {
+        var empty = document.createElement("div");
+        empty.textContent = "Log de evolução vazio — rode um ciclo do agente.";
+        agentLogEl.appendChild(empty);
+        return;
+      }
+      last.forEach(function (entry) {
+        var line = document.createElement("div");
+        line.textContent = "[" + (entry.type || "log") + "] " + (entry.text || "");
+        agentLogEl.appendChild(line);
+      });
+    }
+
+    function renderProposals() {
+      if (!agentProposalsEl) return;
+      var a = agent();
+      var list = [];
+      try {
+        list = a && typeof a.listProposals === "function" ? a.listProposals() : [];
+      } catch (e) {
+        list = [];
+      }
+      agentProposalsEl.textContent = "";
+      if (!list.length) {
+        var empty = document.createElement("div");
+        empty.textContent = "Nenhuma proposta de evolução ainda.";
+        agentProposalsEl.appendChild(empty);
+        return;
+      }
+      list.forEach(function (p) {
+        var card = document.createElement("div");
+        card.className = "agent-proposal";
+        var title = document.createElement("strong");
+        title.textContent = p.title;
+        card.appendChild(title);
+        var status = document.createElement("span");
+        status.className = "agent-proposal-status";
+        status.textContent = " · " + p.status;
+        card.appendChild(status);
+        var why = document.createElement("p");
+        why.textContent = p.why || "";
+        card.appendChild(why);
+        if (p.changes) {
+          var changes = document.createElement("p");
+          changes.textContent = "O que muda: " + p.changes;
+          card.appendChild(changes);
+        }
+        var actions = document.createElement("div");
+        actions.className = "agent-proposal-actions";
+        var exportBtn = document.createElement("button");
+        exportBtn.type = "button";
+        exportBtn.textContent = "Exportar Markdown";
+        exportBtn.addEventListener("click", function () {
+          var md = a.exportProposal(p.id);
+          if (!md) return;
+          var blob = new Blob([md], { type: "text/markdown;charset=utf-8" });
+          var url = URL.createObjectURL(blob);
+          var link = document.createElement("a");
+          link.href = url;
+          link.download = "nash-proposta-" + p.id + ".md";
+          document.body.appendChild(link);
+          link.click();
+          document.body.removeChild(link);
+          setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+        });
+        actions.appendChild(exportBtn);
+        var applyBtn = document.createElement("button");
+        applyBtn.type = "button";
+        applyBtn.textContent = "Aplicada";
+        applyBtn.addEventListener("click", function () {
+          a.markProposal(p.id, "aplicada");
+          renderProposals();
+          renderAgentLog();
+        });
+        actions.appendChild(applyBtn);
+        var refuseBtn = document.createElement("button");
+        refuseBtn.type = "button";
+        refuseBtn.textContent = "Recusada";
+        refuseBtn.addEventListener("click", function () {
+          a.markProposal(p.id, "recusada");
+          renderProposals();
+          renderAgentLog();
+        });
+        actions.appendChild(refuseBtn);
+        card.appendChild(actions);
+        agentProposalsEl.appendChild(card);
+      });
+    }
+
+    function renderAgent() {
+      renderAgentLog();
+      renderProposals();
+      var a = agent();
+      if (agentGoalInput && a && typeof a.getGoal === "function") {
+        try {
+          var g = a.getGoal();
+          if (g && !agentGoalInput.value) agentGoalInput.value = g;
+        } catch (e) { /* sem meta salva: segue */ }
+      }
+    }
+
+    if (agentRunBtn) {
+      agentRunBtn.addEventListener("click", function () {
+        var a = agent();
+        if (!a || typeof a.setGoal !== "function") {
+          if (agentLogEl) agentLogEl.textContent = "Agente indisponível: recarregue a página e tente de novo.";
+          return;
+        }
+        var goal = agentGoalInput ? agentGoalInput.value.trim() : "";
+        agentRunBtn.disabled = true;
+        if (agentLogEl) agentLogEl.textContent = "Rodando ciclo do agente…";
+        Promise.resolve()
+          .then(function () { return a.setGoal(goal); })
+          .then(function () {
+            renderAgent();
+          })
+          .catch(function (e) {
+            console.error("NASH: falha no ciclo do agente.", e);
+            if (agentLogEl) agentLogEl.textContent = "O ciclo falhou. Tente de novo.";
+          })
+          .finally(function () {
+            agentRunBtn.disabled = false;
+          });
+      });
+    }
+
+    // Redesenha log e propostas sempre que o painel abre (o
+    // nash-agent.js carrega com defer, então pode chegar depois
+    // do App.js) e uma vez agora, para o caso de já estar pronto.
+    renderAgentFn = renderAgent;
+    renderAgent();
   }
 
   // Localiza a área da conversa.
