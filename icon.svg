@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="NASH">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#27203e"/>
+      <stop offset="1" stop-color="#09090f"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="url(#bg)"/>
+  <rect x="14" y="14" width="484" height="484" rx="100" fill="none" stroke="#7256b5" stroke-width="10"/>
+  <text x="256" y="348" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="280" font-weight="800" fill="#f4f4fa">N</text>
+  <circle cx="392" cy="392" r="14" fill="#a78bfa"/>
+</svg>

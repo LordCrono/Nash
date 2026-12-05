@@ -1,10 +1,19 @@
-
 <!DOCTYPE html>
 <html lang="pt-BR">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta name="theme-color" content="#09090f">
+  <meta name="description" content="NASH — Sua inteligência, sua evolução. IA pessoal, modular e gratuita, no PC, iPhone e Android.">
+  <!-- PWA / iOS -->
+  <link rel="manifest" href="manifest.json">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="NASH">
+  <link rel="apple-touch-icon" href="icon-192.png">
+  <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
+  <link rel="icon" type="image/svg+xml" href="icon.svg">
   <title>NASH — Sua inteligência, sua evolução</title>
   <link rel="stylesheet" href="style.css">
 </head>
@@ -12,9 +21,12 @@
   <main class="app">
     <header class="topbar">
       <div class="brand">NASH<span>.</span></div>
-      <div class="status">
-        <span class="status-dot"></span>
-        Sistema inicial
+      <div class="topbar-actions">
+        <div class="status">
+          <span class="status-dot"></span>
+          <span class="status-text">Sistema inicial</span>
+        </div>
+        <button type="button" id="settings-open" class="settings-button" aria-label="Configurar chaves e provedores" aria-haspopup="dialog">Configurar</button>
       </div>
     </header>
 
@@ -47,6 +59,7 @@
           type="text"
           placeholder="Escreva sua mensagem..."
           autocomplete="off"
+          enterkeyhint="send"
           required
         >
         <button type="submit" aria-label="Enviar">↑</button>
@@ -56,8 +69,84 @@
 
     <footer>FEITO PARA EVOLUIR. CONSTRUÍDO SEM LIMITES.</footer>
   </main>
+
+  <!-- Painel de configuração — chaves só no localStorage, nunca em arquivo -->
+  <div id="settings-overlay" class="settings-overlay" hidden>
+    <section class="settings-panel" role="dialog" aria-modal="true" aria-labelledby="settings-title">
+      <div class="settings-head">
+        <h2 id="settings-title">Configurar o NASH</h2>
+        <button type="button" id="settings-close" class="settings-close" aria-label="Fechar configurações">✕</button>
+      </div>
+      <p class="settings-intro">
+        Cole aqui suas chaves gratuitas. Elas ficam só neste navegador
+        (localStorage) e nunca vão para o repositório nem para nenhum arquivo.
+      </p>
+
+      <form id="settings-form" class="settings-form" autocomplete="off">
+        <fieldset>
+          <legend>Chaves gratuitas na nuvem</legend>
+
+          <label class="field">
+            <span>Gemini <em class="key-status" data-key-status="gemini"></em></span>
+            <input type="password" id="key-gemini" inputmode="text" placeholder="Cole a chave do Google AI Studio" autocomplete="off" autocapitalize="off" spellcheck="false">
+            <small>Google AI Studio — aistudio.google.com</small>
+          </label>
+
+          <label class="field">
+            <span>Groq <em class="key-status" data-key-status="groq"></em></span>
+            <input type="password" id="key-groq" inputmode="text" placeholder="Cole a chave do Groq Console" autocomplete="off" autocapitalize="off" spellcheck="false">
+            <small>Groq Console — console.groq.com</small>
+          </label>
+
+          <label class="field">
+            <span>OpenRouter <em class="key-status" data-key-status="openrouter"></em></span>
+            <input type="password" id="key-openrouter" inputmode="text" placeholder="Opcional — modelos :free" autocomplete="off" autocapitalize="off" spellcheck="false">
+            <small>Opcional — openrouter.ai</small>
+          </label>
+
+          <label class="field">
+            <span>Mistral <em class="key-status" data-key-status="mistral"></em></span>
+            <input type="password" id="key-mistral" inputmode="text" placeholder="Opcional — modo gratuito" autocomplete="off" autocapitalize="off" spellcheck="false">
+            <small>Opcional — console.mistral.ai</small>
+          </label>
+        </fieldset>
+
+        <fieldset>
+          <legend>GPU sob demanda (opcional)</legend>
+
+          <label class="field">
+            <span>Endpoint do Colab</span>
+            <input type="url" id="endpoint-colab" inputmode="url" placeholder="https://seu-endereco.ngrok-free.app/v1" autocomplete="off" autocapitalize="off" spellcheck="false">
+            <small>URL pública do túnel do notebook nash-colab-ollama.ipynb</small>
+          </label>
+
+          <label class="field">
+            <span>Endpoint do Kaggle</span>
+            <input type="url" id="endpoint-kaggle" inputmode="url" placeholder="https://seu-endpoint-kaggle/v1" autocomplete="off" autocapitalize="off" spellcheck="false">
+            <small>Segunda GPU sob demanda, se você ligar uma</small>
+          </label>
+        </fieldset>
+
+        <fieldset>
+          <legend>Como o Nash escolhe</legend>
+          <label class="toggle">
+            <input type="checkbox" id="toggle-local-first" checked>
+            <span>Local primeiro, nuvem gratuita como reserva</span>
+          </label>
+          <small>Desligado, a nuvem passa a ser tentada antes dos provedores locais.</small>
+        </fieldset>
+
+        <p class="settings-feedback" id="settings-feedback" role="status" aria-live="polite"></p>
+
+        <div class="settings-actions">
+          <button type="submit" class="settings-save">Salvar</button>
+          <button type="button" id="settings-clear" class="settings-clear">Apagar chaves</button>
+        </div>
+      </form>
+    </section>
+  </div>
+
   <script src="nash-router.js" defer></script>
   <script src="App.js" defer></script>
 </body>
 </html>
-

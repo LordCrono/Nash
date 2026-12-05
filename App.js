@@ -1,23 +1,22 @@
 /**
  * NASH 0.1 — App.js integrado ao roteador híbrido
  * ------------------------------------------------
- * Cópia de trabalho em ~/workspace/nash-hybrid/ — NÃO é o App.js do
- * repositório ainda. Não foi feito push para o GitHub.
+ * Versão multiplataforma (PC, iPhone, Android, tablet) + painel de
+ * chaves para uso sem console. Workspace apenas — sem push.
  *
- * O que mudou em relação ao App.js original:
- * - Mantida toda a lógica de UI: form #chat-form, input #user-input,
- *   área #messages, preservação da mensagem inicial.
- * - handleLocalResponse() virou handleRouterResponse(): tenta o
- *   window.NashRouter.chat() e, se tudo falhar, cai no texto local
- *   original, sem quebrar a interface.
- * - Mostra um "pensando…" temporário e, quando possível, atualiza o
- *   status no topo com o provedor usado (ex.: "via Groq · grátis").
+ * O que mudou em relação ao App.js integrado v3:
+ * - Painel "Configurar": abre na própria página, salva as chaves com
+ *   NashRouter.setKey() (só localStorage, nash:key:<provedor>), os
+ *   endpoints de Colab/Kaggle e o local-first com NashRouter.setConfig().
+ *   "Apagar chaves" usa NashRouter.clearKeys(). Nenhum valor de chave
+ *   é exibido nem pré-preenchido: o painel mostra só "salva / sem chave".
+ * - Registro do service worker (PWA), só se o navegador suportar.
+ * - Status no topo agora usa o <span class="status-text">, para o
+ *   ponto visual não sumir ao trocar o texto.
+ * - Lógica de chat e fallback do roteador v3: sem nenhuma mudança.
  *
- * Para usar no repositório, o index.html precisa carregar nesta ordem:
- *   <script src="nash-router.js"></script>
- *   <script src="App.js" defer></script>
  * As chaves NÃO vão no código: o usuário as digita na interface
- * (veja nash-config.example.js) e elas ficam só no localStorage.
+ * e elas ficam só no localStorage do navegador.
  */
 
 document.addEventListener("DOMContentLoaded", () => {
@@ -27,6 +26,182 @@ document.addEventListener("DOMContentLoaded", () => {
   if (!form || !input) {
     console.error("NASH: formulário ou campo de mensagem não encontrado.");
     return;
+  }
+
+  // ---------- Service worker (PWA, offline do app shell) ----------
+  if ("serviceWorker" in navigator) {
+    window.addEventListener("load", () => {
+      navigator.serviceWorker.register("sw.js").catch((e) => {
+        console.warn("NASH: service worker não registrado.", e);
+      });
+    });
+  }
+
+  // ---------- Painel de configuração (chaves, sem console) ----------
+  // Provedores com campo de chave no painel. A lista é só de UI: quem
+  // decide se o provedor é tentado é o roteador (sem chave, ele pula).
+  var KEY_FIELDS = [
+    { provider: "gemini", inputId: "key-gemini" },
+    { provider: "groq", inputId: "key-groq" },
+    { provider: "openrouter", inputId: "key-openrouter" },
+    { provider: "mistral", inputId: "key-mistral" }
+  ];
+
+  var overlay = document.getElementById("settings-overlay");
+  var settingsForm = document.getElementById("settings-form");
+  var feedbackEl = document.getElementById("settings-feedback");
+  var localFirstToggle = document.getElementById("toggle-local-first");
+  var colabInput = document.getElementById("endpoint-colab");
+  var kaggleInput = document.getElementById("endpoint-kaggle");
+
+  function router() {
+    return window.NashRouter || null;
+  }
+
+  function setFeedback(text) {
+    if (feedbackEl) feedbackEl.textContent = text || "";
+  }
+
+  // Mostra só se existe chave salva — nunca o valor da chave.
+  function refreshKeyStatus() {
+    var r = router();
+    KEY_FIELDS.forEach(function (f) {
+      var badge = document.querySelector(
+        '[data-key-status="' + f.provider + '"]'
+      );
+      if (!badge) return;
+      var saved = false;
+      try {
+        saved = !!(r && typeof r.getKey === "function" && r.getKey(f.provider));
+      } catch (e) {
+        saved = false;
+      }
+      badge.classList.toggle("saved", saved);
+    });
+  }
+
+  function refreshConfigFields() {
+    var r = router();
+    if (!r || typeof r.getConfig !== "function") return;
+    try {
+      var cfg = r.getConfig();
+      if (localFirstToggle) localFirstToggle.checked = cfg.localFirst !== false;
+      if (colabInput && cfg.colab && cfg.colab.baseUrl) {
+        colabInput.value = cfg.colab.baseUrl;
+      }
+      if (kaggleInput && cfg.kaggle && cfg.kaggle.baseUrl) {
+        kaggleInput.value = cfg.kaggle.baseUrl;
+      }
+    } catch (e) {
+      /* config ilegível: mantém os valores padrão do formulário */
+    }
+  }
+
+  function openSettings() {
+    if (!overlay) return;
+    // Nunca pré-preenche valores de chave: o campo fica vazio e o
+    // selo "salva" indica que já existe uma guardada.
+    KEY_FIELDS.forEach(function (f) {
+      var el = document.getElementById(f.inputId);
+      if (el) el.value = "";
+    });
+    refreshKeyStatus();
+    refreshConfigFields();
+    setFeedback("");
+    overlay.hidden = false;
+    var first = document.getElementById("key-gemini");
+    if (first) first.focus();
+  }
+
+  function closeSettings() {
+    if (!overlay) return;
+    overlay.hidden = true;
+    setFeedback("");
+    var openBtn = document.getElementById("settings-open");
+    if (openBtn) openBtn.focus();
+  }
+
+  var openBtn = document.getElementById("settings-open");
+  if (openBtn) openBtn.addEventListener("click", openSettings);
+  var closeBtn = document.getElementById("settings-close");
+  if (closeBtn) closeBtn.addEventListener("click", closeSettings);
+  if (overlay) {
+    overlay.addEventListener("click", (event) => {
+      if (event.target === overlay) closeSettings();
+    });
+  }
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && overlay && !overlay.hidden) closeSettings();
+  });
+
+  if (settingsForm) {
+    settingsForm.addEventListener("submit", (event) => {
+      event.preventDefault();
+      var r = router();
+      if (!r || typeof r.setKey !== "function") {
+        setFeedback("Roteador não carregado. Recarregue a página e tente de novo.");
+        return;
+      }
+
+      try {
+        var savedKeys = [];
+        KEY_FIELDS.forEach(function (f) {
+          var el = document.getElementById(f.inputId);
+          var value = el ? el.value.trim() : "";
+          // Campo vazio = manter a chave já salva (não apaga, não grava vazio).
+          if (value) {
+            r.setKey(f.provider, value);
+            savedKeys.push(f.provider);
+            el.value = "";
+          }
+        });
+
+        var patch = {
+          localFirst: localFirstToggle ? localFirstToggle.checked : true
+        };
+        var colabUrl = colabInput ? colabInput.value.trim() : "";
+        var kaggleUrl = kaggleInput ? kaggleInput.value.trim() : "";
+        patch.colab = { enabled: !!colabUrl, baseUrl: colabUrl };
+        patch.kaggle = { enabled: !!kaggleUrl, baseUrl: kaggleUrl };
+        if (typeof r.setConfig === "function") r.setConfig(patch);
+
+        refreshKeyStatus();
+        setFeedback(
+          savedKeys.length
+            ? "Salvo. Chave(s) guardada(s) neste navegador: " + savedKeys.join(", ") + "."
+            : "Salvo. Nenhuma chave nova — as já salvas foram mantidas."
+        );
+      } catch (e) {
+        console.error("NASH: falha ao salvar configurações.", e);
+        setFeedback("Não consegui salvar. Verifique os campos e tente de novo.");
+      }
+    });
+
+    var clearBtn = document.getElementById("settings-clear");
+    if (clearBtn) {
+      clearBtn.addEventListener("click", () => {
+        var r = router();
+        try {
+          if (r && typeof r.clearKeys === "function") r.clearKeys();
+          if (r && typeof r.setConfig === "function") {
+            r.setConfig({
+              colab: { enabled: false, baseUrl: "" },
+              kaggle: { enabled: false, baseUrl: "" }
+            });
+          }
+        } catch (e) {
+          console.error("NASH: falha ao apagar chaves.", e);
+        }
+        if (colabInput) colabInput.value = "";
+        if (kaggleInput) kaggleInput.value = "";
+        KEY_FIELDS.forEach(function (f) {
+          var el = document.getElementById(f.inputId);
+          if (el) el.value = "";
+        });
+        refreshKeyStatus();
+        setFeedback("Chaves apagadas deste navegador.");
+      });
+    }
   }
 
   // Localiza a área da conversa.
@@ -81,9 +256,15 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 
   function setStatus(text) {
+    // Novo layout: o texto fica em .status-text; sem ele, cai no
+    // comportamento antigo (troca o texto mantendo o ponto).
+    const textEl = document.querySelector(".status-text");
+    if (textEl) {
+      textEl.textContent = text;
+      return;
+    }
     const statusEl = document.querySelector(".status");
     if (!statusEl) return;
-    // Mantém o ponto visual e troca só o texto.
     const dot = statusEl.querySelector(".status-dot");
     statusEl.textContent = text;
     if (dot) statusEl.prepend(dot);
