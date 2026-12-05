@@ -24,6 +24,12 @@
  *   modo local — uma mensagem enviada cedo ainda usa a IA.
  * - Status inicial "Pronto" ao carregar: o chat já pode ser usado.
  *
+ * Correção do Gemini + diagnóstico (0.1-router-fix):
+ * - O roteador agora envia a chave do Gemini como ?key= na URL (o
+ *   header x-goog-api-key devolvia 404 vazio com chaves novas 'AQ.').
+ * - Botão "Testar conexão" no painel: roda NashRouter.testAll() e
+ *   mostra uma linha por provedor (OK / falhou — motivo / sem chave).
+ *
  * As chaves NÃO vão no código: o usuário as digita na interface
  * e elas ficam só no localStorage do navegador.
  */
@@ -212,6 +218,50 @@ function initNash() {
         });
         refreshKeyStatus();
         setFeedback("Chaves apagadas deste navegador.");
+        if (testResultsEl) testResultsEl.textContent = "";
+      });
+    }
+
+    // "Testar conexão": roda NashRouter.testAll() e mostra uma linha
+    // por provedor ("Gemini: OK" / "Gemini: falhou — HTTP 404" /
+    // "Groq: falhou — sem chave"). Usa só textContent, então nenhum
+    // valor vindo do roteador vira HTML. Limpa os resultados ao apagar.
+    var testBtn = document.getElementById("settings-test");
+    var testResultsEl = document.getElementById("settings-test-results");
+    if (testBtn) {
+      testBtn.addEventListener("click", () => {
+        var r = router();
+        if (!r || typeof r.testAll !== "function") {
+          if (testResultsEl) {
+            testResultsEl.textContent =
+              "Diagnóstico indisponível: roteador não carregado. Recarregue a página e tente de novo.";
+          }
+          return;
+        }
+        testBtn.disabled = true;
+        if (testResultsEl) testResultsEl.textContent = "Testando conexão…";
+        r.testAll()
+          .then((results) => {
+            if (!testResultsEl) return;
+            testResultsEl.textContent = "";
+            (results || []).forEach((res) => {
+              var line = document.createElement("div");
+              line.textContent =
+                res.label +
+                ": " +
+                (res.ok ? "OK" : "falhou — " + (res.error || "erro desconhecido"));
+              testResultsEl.appendChild(line);
+            });
+          })
+          .catch((e) => {
+            console.error("NASH: falha no diagnóstico.", e);
+            if (testResultsEl) {
+              testResultsEl.textContent = "Não consegui testar. Recarregue a página e tente de novo.";
+            }
+          })
+          .finally(() => {
+            testBtn.disabled = false;
+          });
       });
     }
   }

@@ -515,8 +515,13 @@
 
   function callGemini(cfg, key, messages) {
     // Gemini usa formato próprio (contents/parts), não OpenAI.
+    // A chave vai como parâmetro ?key= na URL, NÃO no header
+    // 'x-goog-api-key': chaves novas do Google AI Studio (formato 'AQ.')
+    // devolvem 404 de corpo vazio quando a chave vai só no header.
+    // Com ?key=, a mesma chave funciona (ver FIX-DIAGNOSTICO.md).
     var model = encodeURIComponent(cfg.model || 'gemini-2.5-flash');
-    var url = 'https://generativelanguage.googleapis.com/v1beta/models/' + model + ':generateContent';
+    var url = 'https://generativelanguage.googleapis.com/v1beta/models/' + model +
+      ':generateContent?key=' + encodeURIComponent(key);
     var contents = (messages || []).map(function (m) {
       return {
         role: m.role === 'assistant' ? 'model' : 'user',
@@ -526,8 +531,7 @@
     return fetchWithTimeout(url, {
       method: 'POST',
       headers: {
-        'Content-Type': 'application/json',
-        'x-goog-api-key': key
+        'Content-Type': 'application/json'
       },
       body: JSON.stringify({ contents: contents })
     }, cfg.timeoutMs || 30000).then(function (res) {
@@ -718,6 +722,93 @@
     });
   }
 
+  // ---------- diagnóstico de conexão (painel "Testar conexão") ----------
+
+  // Nome de exibição de cada provedor. Usado só nos resultados do
+  // diagnóstico — nunca inclui valores de chave.
+  var PROVIDER_LABELS = {
+    ollama: 'Ollama', lmstudio: 'LM Studio', jan: 'Jan', llamacpp: 'llama.cpp',
+    gpt4all: 'GPT4All', webllm: 'WebLLM', gemini: 'Gemini', groq: 'Groq',
+    openrouter: 'OpenRouter', mistral: 'Mistral', cloudflare: 'Cloudflare',
+    nvidia: 'NVIDIA', cohere: 'Cohere', sambanova: 'SambaNova',
+    colab: 'Colab', kaggle: 'Kaggle'
+  };
+
+  // Provedores testados pelo "Testar conexão": os de nuvem com chave e
+  // as GPUs sob demanda com endpoint. Os locais já têm probeLocals().
+  var TESTABLE_PROVIDERS = [
+    'gemini', 'groq', 'openrouter', 'mistral', 'cloudflare',
+    'nvidia', 'cohere', 'sambanova', 'colab', 'kaggle'
+  ];
+
+  function providerLabel(name) {
+    return PROVIDER_LABELS[name] || name;
+  }
+
+  // Remove um valor de chave de uma mensagem de erro, por precaução:
+  // nenhuma mensagem que o diagnóstico devolve pode conter a chave.
+  function scrubKey(text, key) {
+    if (!text || !key) return text;
+    return String(text).split(key).join('[chave]');
+  }
+
+  /**
+   * testProvider(name) — testa UM provedor com um prompt mínimo
+   * ("diga oi") e resolve { provider, label, ok, ms } ou
+   * { provider, label, ok: false, error, ms }, onde error traz o
+   * status HTTP quando há um (ex.: "HTTP 404") ou a mensagem do
+   * erro (ex.: erro de CORS). Provedor sem chave/endpoint não é
+   * chamado: volta como { ok: false, error: 'sem chave' }.
+   * Nunca inclui valores de chave no resultado.
+   */
+  function testProvider(name) {
+    var config = getConfig();
+    var cfg = config[name];
+    var start = Date.now();
+    var label = providerLabel(name);
+    function done(ok, error) {
+      var res = { provider: name, label: label, ok: ok, ms: Date.now() - start };
+      if (!ok) res.error = error;
+      return res;
+    }
+    if (!cfg || !cfg.enabled) return Promise.resolve(done(false, 'provedor desativado'));
+    if (KEYED_PROVIDERS.indexOf(name) !== -1 && !getKey(name)) {
+      return Promise.resolve(done(false, 'sem chave'));
+    }
+    if ((name === 'colab' || name === 'kaggle' || name === 'cloudflare') && !cfg.baseUrl) {
+      return Promise.resolve(done(false, 'sem endpoint configurado'));
+    }
+    var key = KEYED_PROVIDERS.indexOf(name) !== -1 ? getKey(name) : '';
+    return callProvider(name, cfg, [{ role: 'user', content: 'diga oi' }])
+      .then(function () { return done(true); })
+      .catch(function (err) {
+        var error = err && err.status
+          ? 'HTTP ' + err.status
+          : (err && err.message ? String(err.message) : 'erro desconhecido');
+        return done(false, scrubKey(error, key));
+      });
+  }
+
+  /**
+   * testAll() — testa todos os provedores de nuvem/endpoint do painel.
+   * Os que têm chave/endpoint são chamados de verdade; os sem chave
+   * voltam como { ok: false, error: 'sem chave' }, sem chamada de rede.
+   * Resolve um array de resultados no formato de testProvider().
+   * Nunca inclui valores de chave nos resultados.
+   */
+  function testAll() {
+    var chain = Promise.resolve([]);
+    TESTABLE_PROVIDERS.forEach(function (name) {
+      chain = chain.then(function (results) {
+        return testProvider(name).then(function (res) {
+          results.push(res);
+          return results;
+        });
+      });
+    });
+    return chain;
+  }
+
   var api = {
     chat: chat,
     classify: classify,
@@ -730,6 +821,8 @@
     getUsage: getUsage,
     probeOllama: probeOllama,
     probeLocals: probeLocals,
+    testProvider: testProvider,
+    testAll: testAll,
     LOCAL_ORDER: LOCAL_ORDER.slice(),
     DEFAULT_CONFIG: clone(DEFAULT_CONFIG),
     KEYED_PROVIDERS: KEYED_PROVIDERS.slice(),

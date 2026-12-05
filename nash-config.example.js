@@ -88,6 +88,9 @@ window.NASH_CONFIG_EXAMPLE = {
     enabled: true,
     model: 'gemini-2.5-flash'
     // chave: NÃO colocar aqui. Use NashRouter.setKey('gemini', 'SUA_CHAVE_AQUI')
+    // A chave é enviada como ?key= na URL (não no header x-goog-api-key):
+    // chaves novas do AI Studio (formato 'AQ.') devolvem 404 de corpo
+    // vazio quando vão só no header. Ver FIX-DIAGNOSTICO.md.
   },
   groq: {
     enabled: true,
