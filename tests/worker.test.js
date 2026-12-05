@@ -2806,7 +2806,18 @@ test("evolver inspection uses a configured external provider when Workers AI is 
 
 
 test("recurring schedules enqueue durable jobs, advance their interval and can be paused", async () => {
-  const ai = { async run() { return { response: "Tarefa recorrente executada." }; } };
+  let calls = 0;
+  const ai = { async run() {
+    calls += 1;
+    if (calls === 1) {
+      return { response: JSON.stringify({
+        action: "tool",
+        toolId: "core.plan",
+        input: { command: "planejar resumo diário" },
+      }) };
+    }
+    return { response: JSON.stringify({ action: "final", answer: "Tarefa recorrente executada." }) };
+  } };
   const binding = memoryBinding("", { AI: ai });
   const scheduleEnv = { ...env, AI: ai, NASH_MEMORY: binding };
   const cookie = await login(scheduleEnv);
@@ -2842,6 +2853,7 @@ test("recurring schedules enqueue durable jobs, advance their interval and can b
   assert.equal(jobs.jobs[0].scheduleId, record.schedules[0].id);
   assert.equal(jobs.jobs[0].status, "completed");
   assert.equal(jobs.jobs[0].result, "Tarefa recorrente executada.");
+  assert.equal(calls, 2, "the schedule must execute a verified tool step before finalizing");
 
   const notificationResponse = await worker.fetch(req("/api/notifications", { headers: { cookie } }), scheduleEnv);
   assert.equal(notificationResponse.status, 200);
