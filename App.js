@@ -30,6 +30,15 @@
  * - Botão "Testar conexão" no painel: roda NashRouter.testAll() e
  *   mostra uma linha por provedor (OK / falhou — motivo / sem chave).
  *
+ * Agente executor (0.2):
+ * - O Nash Agent agora EXECUTA melhorias de verdade: com um token
+ *   do GitHub salvo no painel (só localStorage, nash:key:github),
+ *   ele cria branch nash/evolucao-*, commita os arquivos e abre PR.
+ *   Nunca envia direto para a main e nunca funde o próprio PR.
+ * - A seção "Evolução" virou "Melhorias": cada item tem o botão
+ *   "Executar melhoria" e o ciclo do agente termina executando a
+ *   próxima melhoria, em vez de só listar propostas.
+ *
  * As chaves NÃO vão no código: o usuário as digita na interface
  * e elas ficam só no localStorage do navegador.
  */
@@ -102,6 +111,20 @@ function initNash() {
     });
   }
 
+  // Mostra só se existe token do GitHub salvo — nunca o valor.
+  function refreshGithubStatus() {
+    var a = window.NashAgent || null;
+    var badge = document.querySelector('[data-key-status="github"]');
+    if (!badge) return;
+    var saved = false;
+    try {
+      saved = !!(a && typeof a.getGithubStatus === "function" && a.getGithubStatus().hasToken);
+    } catch (e) {
+      saved = false;
+    }
+    badge.classList.toggle("saved", saved);
+  }
+
   function refreshConfigFields() {
     var r = router();
     if (!r || typeof r.getConfig !== "function") return;
@@ -127,7 +150,12 @@ function initNash() {
       var el = document.getElementById(f.inputId);
       if (el) el.value = "";
     });
+    // Nunca pré-preenche o token: o campo fica vazio e o selo
+    // "salvo" indica que já existe um guardado.
+    var tokenEl = document.getElementById("key-github");
+    if (tokenEl) tokenEl.value = "";
     refreshKeyStatus();
+    refreshGithubStatus();
     refreshConfigFields();
     renderAgentFn();
     setFeedback("");
@@ -188,10 +216,23 @@ function initNash() {
         patch.kaggle = { enabled: !!kaggleUrl, baseUrl: kaggleUrl };
         if (typeof r.setConfig === "function") r.setConfig(patch);
 
+        var tokenInput = document.getElementById("key-github");
+        var tokenValue = tokenInput ? tokenInput.value.trim() : "";
+        var tokenSaved = false;
+        if (tokenValue) {
+          var a = window.NashAgent || null;
+          if (a && typeof a.setGithubToken === "function") {
+            tokenSaved = a.setGithubToken(tokenValue);
+            if (tokenInput) tokenInput.value = "";
+          }
+        }
         refreshKeyStatus();
+        refreshGithubStatus();
         setFeedback(
-          savedKeys.length
-            ? "Salvo. Chave(s) guardada(s) neste navegador: " + savedKeys.join(", ") + "."
+          savedKeys.length || tokenSaved
+            ? "Salvo. " +
+              (savedKeys.length ? "Chave(s) guardada(s) neste navegador: " + savedKeys.join(", ") + ". " : "") +
+              (tokenSaved ? "Token do GitHub guardado neste navegador." : "")
             : "Salvo. Nenhuma chave nova — as já salvas foram mantidas."
         );
       } catch (e) {
@@ -224,6 +265,22 @@ function initNash() {
         refreshKeyStatus();
         setFeedback("Chaves apagadas deste navegador.");
         if (testResultsEl) testResultsEl.textContent = "";
+      });
+    }
+
+    var clearTokenBtn = document.getElementById("settings-clear-token");
+    if (clearTokenBtn) {
+      clearTokenBtn.addEventListener("click", function () {
+        var a = window.NashAgent || null;
+        try {
+          if (a && typeof a.clearGithubToken === "function") a.clearGithubToken();
+        } catch (e) {
+          console.error("NASH: falha ao apagar token do GitHub.", e);
+        }
+        var tokenInput = document.getElementById("key-github");
+        if (tokenInput) tokenInput.value = "";
+        refreshGithubStatus();
+        setFeedback("Token do GitHub apagado deste navegador.");
       });
     }
 
@@ -270,14 +327,15 @@ function initNash() {
       });
     }
 
-    // ---------- Evolução — Nash Agent (só propõe, nunca aplica) ----------
+    // ---------- Evolução — Nash Agent EXECUTOR (0.2) ----------
     // O agente vive em nash-agent.js e guarda tudo em localStorage.
-    // A UI só mostra o log e as propostas, exporta Markdown e marca
-    // status. Nenhum botão aqui muda arquivos, chaves ou configs.
+    // A UI mostra o log, as melhorias e o log de execução, e dispara
+    // a execução (branch + PR). O agente nunca funde o próprio PR.
     var agentGoalInput = document.getElementById("agent-goal");
     var agentRunBtn = document.getElementById("agent-run");
     var agentLogEl = document.getElementById("agent-log");
-    var agentProposalsEl = document.getElementById("agent-proposals");
+    var agentImprovementsEl = document.getElementById("agent-improvements");
+    var agentExecutionsEl = document.getElementById("agent-executions");
 
     function agent() {
       return window.NashAgent || null;
@@ -307,85 +365,167 @@ function initNash() {
       });
     }
 
-    function renderProposals() {
-      if (!agentProposalsEl) return;
+    var IMPROVEMENT_STATUS_LABELS = {
+      pendente: "pendente",
+      executando: "executando…",
+      "pr-aberta": "PR aberta",
+      fundida: "fundida",
+      recusada: "recusada"
+    };
+
+    function renderImprovements() {
+      if (!agentImprovementsEl) return;
       var a = agent();
       var list = [];
       try {
-        list = a && typeof a.listProposals === "function" ? a.listProposals() : [];
+        list = a && typeof a.listImprovements === "function" ? a.listImprovements() : [];
       } catch (e) {
         list = [];
       }
-      agentProposalsEl.textContent = "";
+      agentImprovementsEl.textContent = "";
       if (!list.length) {
         var empty = document.createElement("div");
-        empty.textContent = "Nenhuma proposta de evolução ainda.";
-        agentProposalsEl.appendChild(empty);
+        empty.textContent = "Nenhuma melhoria ainda.";
+        agentImprovementsEl.appendChild(empty);
         return;
       }
-      list.forEach(function (p) {
+      var hasToken = false;
+      try {
+        hasToken = !!(a && typeof a.getGithubStatus === "function" && a.getGithubStatus().hasToken);
+      } catch (e) {
+        hasToken = false;
+      }
+      list.forEach(function (imp) {
         var card = document.createElement("div");
-        card.className = "agent-proposal";
+        card.className = "agent-improvement";
         var title = document.createElement("strong");
-        title.textContent = p.title;
+        title.textContent = imp.title;
         card.appendChild(title);
         var status = document.createElement("span");
-        status.className = "agent-proposal-status";
-        status.textContent = " · " + p.status;
+        status.className = "agent-improvement-status";
+        status.textContent = " · " + (IMPROVEMENT_STATUS_LABELS[imp.status] || imp.status);
         card.appendChild(status);
         var why = document.createElement("p");
-        why.textContent = p.why || "";
+        why.textContent = imp.why || "";
         card.appendChild(why);
-        if (p.changes) {
+        if (imp.changes) {
           var changes = document.createElement("p");
-          changes.textContent = "O que muda: " + p.changes;
+          changes.textContent = "O que muda: " + imp.changes;
           card.appendChild(changes);
         }
+        if (imp.prUrl) {
+          var prLine = document.createElement("p");
+          var prLink = document.createElement("a");
+          prLink.href = imp.prUrl;
+          prLink.target = "_blank";
+          prLink.rel = "noopener";
+          prLink.textContent = "Ver PR" + (imp.prNumber ? " #" + imp.prNumber : "");
+          prLine.appendChild(prLink);
+          card.appendChild(prLine);
+        }
         var actions = document.createElement("div");
-        actions.className = "agent-proposal-actions";
+        actions.className = "agent-improvement-actions";
+        var canExecute = imp.status === "pendente" && imp.edits && imp.edits.length;
+        if (canExecute) {
+          var execBtn = document.createElement("button");
+          execBtn.type = "button";
+          execBtn.textContent = "Executar melhoria";
+          execBtn.disabled = !hasToken;
+          if (!hasToken) {
+            execBtn.title = "Salve o token do GitHub no campo acima para executar.";
+          }
+          execBtn.addEventListener("click", function () {
+            execBtn.disabled = true;
+            execBtn.textContent = "Executando…";
+            Promise.resolve()
+              .then(function () { return a.executeImprovement(imp); })
+              .then(function (res) {
+                if (res && res.ok) {
+                  setFeedback("Melhoria executada: PR aberta — " + res.prUrl);
+                } else {
+                  setFeedback("Não consegui executar: " + ((res && res.error) || "erro desconhecido"));
+                }
+                renderAgent();
+              })
+              .catch(function (e) {
+                console.error("NASH: falha ao executar melhoria.", e);
+                setFeedback("Não consegui executar. Tente de novo.");
+                renderAgent();
+              });
+          });
+          actions.appendChild(execBtn);
+          if (!hasToken) {
+            var hint = document.createElement("small");
+            hint.textContent = "Para executar, salve o token do GitHub no campo acima (GitHub → Settings → Developer settings → Personal access tokens → Fine-grained tokens, só o repo LordCrono/Nash).";
+            actions.appendChild(hint);
+          }
+        }
         var exportBtn = document.createElement("button");
         exportBtn.type = "button";
         exportBtn.textContent = "Exportar Markdown";
         exportBtn.addEventListener("click", function () {
-          var md = a.exportProposal(p.id);
+          var md = a.exportImprovement(imp.id);
           if (!md) return;
           var blob = new Blob([md], { type: "text/markdown;charset=utf-8" });
           var url = URL.createObjectURL(blob);
           var link = document.createElement("a");
           link.href = url;
-          link.download = "nash-proposta-" + p.id + ".md";
+          link.download = "nash-melhoria-" + imp.id + ".md";
           document.body.appendChild(link);
           link.click();
           document.body.removeChild(link);
           setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
         });
         actions.appendChild(exportBtn);
-        var applyBtn = document.createElement("button");
-        applyBtn.type = "button";
-        applyBtn.textContent = "Aplicada";
-        applyBtn.addEventListener("click", function () {
-          a.markProposal(p.id, "aplicada");
-          renderProposals();
-          renderAgentLog();
-        });
-        actions.appendChild(applyBtn);
-        var refuseBtn = document.createElement("button");
-        refuseBtn.type = "button";
-        refuseBtn.textContent = "Recusada";
-        refuseBtn.addEventListener("click", function () {
-          a.markProposal(p.id, "recusada");
-          renderProposals();
-          renderAgentLog();
-        });
-        actions.appendChild(refuseBtn);
+        if (imp.status === "pendente") {
+          var refuseBtn = document.createElement("button");
+          refuseBtn.type = "button";
+          refuseBtn.textContent = "Recusada";
+          refuseBtn.addEventListener("click", function () {
+            a.markImprovement(imp.id, "recusada");
+            renderAgent();
+          });
+          actions.appendChild(refuseBtn);
+        }
         card.appendChild(actions);
-        agentProposalsEl.appendChild(card);
+        agentImprovementsEl.appendChild(card);
+      });
+    }
+
+    function renderExecutions() {
+      if (!agentExecutionsEl) return;
+      var a = agent();
+      var list = [];
+      try {
+        list = a && typeof a.getExecutions === "function" ? a.getExecutions() : [];
+      } catch (e) {
+        list = [];
+      }
+      agentExecutionsEl.textContent = "";
+      if (!list.length) {
+        var empty = document.createElement("div");
+        empty.textContent = "Nenhuma execução ainda — execute uma melhoria acima.";
+        agentExecutionsEl.appendChild(empty);
+        return;
+      }
+      list.slice(-5).forEach(function (ex) {
+        var line = document.createElement("div");
+        line.textContent = ex.title + " — branch " + ex.branch + " — ";
+        var link = document.createElement("a");
+        link.href = ex.prUrl;
+        link.target = "_blank";
+        link.rel = "noopener";
+        link.textContent = "PR" + (ex.prNumber ? " #" + ex.prNumber : "");
+        line.appendChild(link);
+        agentExecutionsEl.appendChild(line);
       });
     }
 
     function renderAgent() {
       renderAgentLog();
-      renderProposals();
+      renderImprovements();
+      renderExecutions();
+      refreshGithubStatus();
       var a = agent();
       if (agentGoalInput && a && typeof a.getGoal === "function") {
         try {
@@ -420,7 +560,7 @@ function initNash() {
       });
     }
 
-    // Redesenha log e propostas sempre que o painel abre (o
+    // Redesenha log, melhorias e execuções sempre que o painel abre (o
     // nash-agent.js carrega com defer, então pode chegar depois
     // do App.js) e uma vez agora, para o caso de já estar pronto.
     renderAgentFn = renderAgent;

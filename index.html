@@ -130,6 +130,17 @@
         </fieldset>
 
         <fieldset>
+          <legend>GitHub — executar melhorias</legend>
+          <p class="agent-note">O agente executa melhorias de verdade no repositório usando um token do GitHub. O token fica só neste navegador (localStorage) e nunca é exibido nem vai para nenhum arquivo.</p>
+          <label class="field">
+            <span>Token do GitHub <em class="key-status" data-key-status="github"></em></span>
+            <input type="password" id="key-github" inputmode="text" placeholder="Cole o token (fine-grained, só o repo Nash)" autocomplete="off" autocapitalize="off" spellcheck="false">
+            <small>Como criar: GitHub → Settings → Developer settings → Personal access tokens → Fine-grained tokens → Generate new token. Repositório: só LordCrono/Nash. Permissões: Contents (Read and write) e Pull requests (Read and write). Validade: até 90 dias. Sem o token, o agente só mostra as melhorias — não executa.</small>
+          </label>
+          <button type="button" id="settings-clear-token" class="settings-clear">Apagar token</button>
+        </fieldset>
+
+        <fieldset>
           <legend>GPU sob demanda (opcional)</legend>
 
           <label class="field">
@@ -162,16 +173,19 @@
         </fieldset>
 
         <fieldset>
-          <legend>Evolução — Agente</legend>
-          <p class="agent-note">O Nash Agent percebe o estado do Nash, planeja, testa e propõe melhorias. Ele nunca muda arquivos, chaves ou configurações — só propõe. Tudo fica neste navegador.</p>
+          <legend>Evolução — Agente executor</legend>
+          <p class="agent-note">O Nash Agent percebe o estado do Nash, planeja e EXECUTA melhorias de verdade: cria a branch, commita os arquivos e abre a PR no GitHub. Ele nunca envia direto para a main e nunca funde o próprio PR — a revisão é humana. Sem token do GitHub, ele só mostra as melhorias.</p>
           <label class="field">
             <span>Meta do agente</span>
-            <input type="text" id="agent-goal" placeholder="Ex.: fazer o Gemini responder de verdade" autocomplete="off" autocapitalize="off" spellcheck="false">
+            <input type="text" id="agent-goal" placeholder="Ex.: executar a melhoria do Mistral 402" autocomplete="off" autocapitalize="off" spellcheck="false">
           </label>
           <button type="button" id="agent-run" class="settings-test">Rodar ciclo do agente</button>
-          <small>O ciclo percebe, planeja, age, verifica e registra no log — sem sair deste navegador.</small>
+          <small>O ciclo percebe, planeja, executa a próxima melhoria, verifica e registra no log.</small>
           <div class="agent-log" id="agent-log" role="status" aria-live="polite"></div>
-          <div class="agent-proposals" id="agent-proposals"></div>
+          <h3 class="agent-subhead">Melhorias</h3>
+          <div class="agent-improvements" id="agent-improvements"></div>
+          <h3 class="agent-subhead">Execuções</h3>
+          <div class="agent-executions" id="agent-executions" role="status" aria-live="polite"></div>
         </fieldset>
 
         <p class="settings-feedback" id="settings-feedback" role="status" aria-live="polite"></p>
