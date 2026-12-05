@@ -474,6 +474,31 @@ footer {
   margin-bottom: 12px;
 }
 
+/* Diagnóstico ("Testar conexão"): botão e linhas de resultado. */
+.settings-test {
+  min-height: 48px;
+  padding: 0 16px;
+  border: 1px solid var(--accent);
+  border-radius: 10px;
+  background: transparent;
+  color: var(--accent-light);
+  font-size: 16px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.settings-test:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+
+.settings-test-results {
+  margin-top: 10px;
+  font-size: 14px;
+  line-height: 1.6;
+  color: var(--text);
+}
+
 .settings-actions {
   display: flex;
   gap: 10px;
