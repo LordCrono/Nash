@@ -1,35 +1,50 @@
 /**
- * NASH AGENT 0.1 — Núcleo do agente do Nash
- * ------------------------------------------
- * O Nash deixa de ser só um chat que responde e passa a ser um
- * AGENTE: ele percebe o próprio estado, planeja, age, verifica o
- * resultado e lembra — sempre junto com o Muse, nunca sozinho.
+ * NASH AGENT 0.2 — Executor: o Nash EXECUTA melhorias, não só propõe
+ * --------------------------------------------------------------------
+ * Mudança de direção (05/12/2026, pedido do usuário): a ideia não é
+ * criar propostas, e sim executar as melhorias juntos. O agente 0.1
+ * só propunha; o 0.2 executa de verdade, pelo navegador, usando a
+ * API REST do GitHub com um token de acesso pessoal (fine-grained)
+ * que o usuário salva no painel Configurar.
  *
- * Ciclo do agente (perceive → plan → act → verify → remember):
- *   1. perceber — levanta o estado: provedores com chave salva,
- *      último diagnóstico, propostas abertas, log de evolução.
- *   2. planejar — monta 2 a 4 passos curtos em pt-BR para a meta.
- *   3. agir — executa cada passo: testar provedor (NashRouter),
- *      raciocinar com a melhor IA disponível, criar proposta.
- *   4. verificar — confere se o resultado bate com a meta.
- *   5. lembrar — grava tudo no log de evolução (localStorage).
+ * Ciclo do agente (detectar → implementar → testar → abrir PR →
+ * revisar com o Muse → fundir):
+ *   1. detectar — perceber o estado (provedores com chave, erros
+ *      recentes, melhorias pendentes) e escolher a próxima melhoria.
+ *   2. implementar — aplicar as edições da melhoria nos arquivos
+ *      lidos do repositório (em memória, nunca na main direto).
+ *   3. testar — cada edição é verificada antes de ir ao GitHub
+ *      (o trecho a trocar precisa existir exatamente uma vez).
+ *   4. abrir PR — cria a branch nash/evolucao-<slug>-<data>, commita
+ *      os arquivos nela e abre o PR para a main, com o link guardado
+ *      no log de execução.
+ *   5. revisar com o Muse — o PR fica aberto para revisão humana.
+ *      O agente NUNCA funde o próprio PR.
+ *   6. fundir — quem funde é uma pessoa (o usuário ou o Muse).
  *
- * REGRAS DE SEGURANÇA (nunca mudam sem revisão humana):
- * - O agente NUNCA muda arquivos de produção, chaves, configurações
- *   ou pagamentos. Ele só PROPÕE — quem aplica é uma pessoa (ou o
- *   Muse, por PR revisada).
- * - O agente NUNCA lê valores de chave: só verifica se existe chave
- *   salva (sim/não) e mostra o erro HTTP do provedor.
- * - O agente NUNCA inventa que uma IA respondeu: se só há fallback
- *   local, o passo de raciocínio é marcado como "sem IA real".
- * - Tudo que o agente faz fica no log de evolução, neste navegador.
+ * REGRAS DE GUARDA (VISION.md e DECISOES.md — nunca mudam sem
+ * revisão humana):
+ * - O agente NUNCA toca em chaves, segredos, pagamentos ou
+ *   configurações de produção. O token do GitHub só vive no
+ *   localStorage deste navegador (nash:key:github) e nunca é
+ *   exibido, registrado em log ou enviado para outro lugar além
+ *   de api.github.com.
+ * - O agente NUNCA envia nada direto para a main: sempre branch +
+ *   PR, e nunca funde o próprio PR.
+ * - O agente NUNCA apaga arquivos nem branches.
+ * - O agente só muda arquivos de código e documentação, dentro
+ *   da lista de caminhos permitidos (sem .github/workflows,
+ *   sem arquivos ocultos, sem segredos).
+ * - O agente NUNCA inventa que uma IA respondeu: sem IA real,
+ *   o passo de raciocínio é marcado como "sem IA real".
+ * - Tudo que o agente faz fica no log de evolução e no log de
+ *   execução, neste navegador.
  *
  * Uso no navegador (depois de nash-router.js, antes de App.js):
  *   <script src="nash-router.js" defer></script>
  *   <script src="nash-agent.js" defer></script>
  *   <script src="App.js"></script>
- *   // window.NashAgent.setGoal('fazer o Gemini responder de verdade')
- *   // window.NashAgent.listProposals()
+ *   // window.NashAgent.executeImprovement(window.NashAgent.listImprovements()[1])
  *
  * Uso em Node para teste:
  *   const Agent = require('./nash-agent.js');
@@ -40,9 +55,16 @@
 
   var STORAGE_PREFIX = 'nash:';
   var LOG_KEY = STORAGE_PREFIX + 'agent-log';
-  var PROPOSALS_KEY = STORAGE_PREFIX + 'agent-proposals';
+  var IMPROVEMENTS_KEY = STORAGE_PREFIX + 'agent-improvements';
+  var OLD_PROPOSALS_KEY = STORAGE_PREFIX + 'agent-proposals';
   var GOAL_KEY = STORAGE_PREFIX + 'agent-goal';
+  var EXECUTIONS_KEY = STORAGE_PREFIX + 'agent-executions';
+  var GITHUB_TOKEN_KEY = STORAGE_PREFIX + 'key:github';
   var MAX_LOG_ENTRIES = 200;
+
+  var GITHUB_OWNER = 'LordCrono';
+  var GITHUB_REPO = 'Nash';
+  var GITHUB_API = 'https://api.github.com';
 
   // ---------- armazenamento seguro (nunca quebra sem localStorage) ----------
 
@@ -63,6 +85,12 @@
     var s = safeStorage();
     if (!s) return;
     try { s.setItem(key, value); } catch (e) { /* storage cheio/bloqueado */ }
+  }
+
+  function storeRemove(key) {
+    var s = safeStorage();
+    if (!s) return;
+    try { s.removeItem(key); } catch (e) { /* segue sem apagar */ }
   }
 
   function loadJSON(key, fallback) {
@@ -94,6 +122,13 @@
     return global.NashRouter || null;
   }
 
+  // Remove o valor do token de qualquer texto, por precaução: nenhum
+  // erro ou log do executor pode vazar o token.
+  function scrubToken(text, token) {
+    if (!text || !token) return text;
+    return String(text).split(token).join('[token]');
+  }
+
   // ---------- log de evolução (remember) ----------
 
   function log(type, text) {
@@ -110,126 +145,624 @@
     return Array.isArray(entries) ? entries.slice() : [];
   }
 
-  // ---------- propostas de evolução ----------
+  // ---------- token do GitHub (só localStorage, nunca exibido) ----------
 
-  function listProposals() {
-    var list = loadJSON(PROPOSALS_KEY, []);
+  function getGithubToken() {
+    var t = storeGet(GITHUB_TOKEN_KEY);
+    return t ? String(t).trim() : '';
+  }
+
+  // Guarda o token do GitHub (fine-grained, só repo LordCrono/Nash).
+  // O valor nunca é devolvido por nenhuma função nem registrado.
+  function setGithubToken(token) {
+    var t = String(token || '').trim();
+    if (!t) return false;
+    storeSet(GITHUB_TOKEN_KEY, t);
+    log('github', 'Token do GitHub salvo neste navegador (valor nunca registrado).');
+    return true;
+  }
+
+  function clearGithubToken() {
+    storeRemove(GITHUB_TOKEN_KEY);
+    log('github', 'Token do GitHub apagado deste navegador.');
+    return true;
+  }
+
+  // Só diz se existe token — nunca o valor.
+  function getGithubStatus() {
+    return {
+      hasToken: !!getGithubToken(),
+      owner: GITHUB_OWNER,
+      repo: GITHUB_REPO
+    };
+  }
+
+  // ---------- melhorias (antes "propostas" no 0.1) ----------
+
+  function listImprovements() {
+    var list = loadJSON(IMPROVEMENTS_KEY, []);
     return Array.isArray(list) ? list.slice() : [];
   }
 
-  function saveProposals(list) {
-    saveJSON(PROPOSALS_KEY, list);
+  function saveImprovements(list) {
+    saveJSON(IMPROVEMENTS_KEY, list);
   }
 
-  // Cria uma proposta a partir de texto livre. Primeira linha vira o
-  // título (até 80 caracteres); o resto vira o motivo. Nunca altera
-  // nada fora do localStorage — propor não é aplicar.
-  function proposeEvolution(text) {
+  function findImprovement(id) {
+    var found = null;
+    listImprovements().forEach(function (p) {
+      if (p.id === id) found = p;
+    });
+    return found;
+  }
+
+  function updateImprovement(updated) {
+    var list = listImprovements();
+    var found = null;
+    list.forEach(function (p) {
+      if (p.id === updated.id) {
+        Object.keys(updated).forEach(function (k) { p[k] = updated[k]; });
+        p.updatedAt = nowISO();
+        found = p;
+      }
+    });
+    if (found) saveImprovements(list);
+    return found;
+  }
+
+  // Cria uma melhoria a partir de texto livre (sem edições: só vira
+  // executável quando alguém anexar as edições na revisão). Primeira
+  // linha vira o título (até 80 caracteres); o resto vira o motivo.
+  function createImprovement(text, edits) {
     var raw = String(text || '').trim();
     if (!raw) return null;
     var lines = raw.split(/\r?\n/).map(function (l) { return l.trim(); }).filter(Boolean);
     var title = lines[0] || raw;
     if (title.length > 80) title = title.slice(0, 77) + '...';
     var why = lines.slice(1).join('\n') || raw;
-    var proposal = {
-      id: newId('prop'),
+    var improvement = {
+      id: newId('imp'),
       title: title,
       why: why,
       changes: '',
-      status: 'proposta',
+      edits: Array.isArray(edits) ? edits : [],
+      status: 'pendente',
+      branch: null,
+      prUrl: null,
+      prNumber: null,
       createdAt: nowISO(),
       updatedAt: nowISO()
     };
-    var list = listProposals();
-    list.push(proposal);
-    saveProposals(list);
-    log('propose', 'Proposta criada: ' + proposal.title);
-    return proposal;
+    var list = listImprovements();
+    list.push(improvement);
+    saveImprovements(list);
+    log('improve', 'Melhoria criada: ' + improvement.title);
+    return improvement;
   }
 
-  function markProposal(id, status) {
-    var allowed = ['proposta', 'aplicada', 'recusada'];
+  // Status permitidos: pendente | executando | pr-aberta | fundida | recusada
+  function markImprovement(id, status) {
+    var allowed = ['pendente', 'pr-aberta', 'fundida', 'recusada'];
     if (allowed.indexOf(status) === -1) return null;
-    var list = listProposals();
-    var found = null;
-    list.forEach(function (p) {
-      if (p.id === id) {
-        p.status = status;
-        p.updatedAt = nowISO();
-        found = p;
-      }
-    });
+    var found = findImprovement(id);
     if (!found) return null;
-    saveProposals(list);
-    log('propose', 'Proposta "' + found.title + '" marcada como ' + status + '.');
-    return found;
+    found.status = status;
+    return updateImprovement(found);
   }
 
-  function exportProposal(id) {
-    var found = null;
-    listProposals().forEach(function (p) {
-      if (p.id === id) found = p;
-    });
+  function exportImprovement(id) {
+    var found = findImprovement(id);
     if (!found) return null;
     var lines = [
-      '# Proposta de evolução — ' + found.title,
+      '# Melhoria — ' + found.title,
       '',
       '**Status:** ' + found.status,
       '**Criada em:** ' + found.createdAt,
       '**Atualizada em:** ' + found.updatedAt,
-      '',
+      ''
+    ];
+    if (found.prUrl) lines.push('**PR:** ' + found.prUrl, '');
+    lines.push(
       '## Por quê',
       found.why || '(sem motivo registrado)',
       '',
       '## O que muda',
       found.changes || '(a definir na revisão)',
       '',
+      '## Edições',
+      (found.edits || []).map(function (e) {
+        return '- ' + e.path + ' (' + (e.kind || 'replace') + ')';
+      }).join('\n') || '(sem edições anexadas)',
+      '',
       '## Origem',
-      'NASH AGENT 0.1 — proposta local, criada no navegador. ',
-      'Propor não é aplicar: a mudança só vai para o repositório ',
-      'depois de revisão humana, via PR.'
-    ];
+      'NASH AGENT 0.2 — melhoria executável, criada no navegador. ',
+      'A mudança só vai para o repositório por branch + PR, depois ',
+      'de revisão humana. O agente nunca funde o próprio PR.'
+    );
     return lines.join('\n');
   }
 
+  // A próxima melhoria executável: a primeira pendente que já tem
+  // edições anexadas. Sem edições, não há o que executar.
+  function topExecutable() {
+    var list = listImprovements();
+    for (var i = 0; i < list.length; i++) {
+      if (list[i].status === 'pendente' && list[i].edits && list[i].edits.length) {
+        return list[i];
+      }
+    }
+    return null;
+  }
+
+  // ---------- sementes: 3 melhorias reais do estado atual ----------
+
+  // Edições no formato que o executor aplica:
+  //   { kind: 'replace', path, oldText, newText } — troca um trecho que
+  //   precisa existir exatamente uma vez no arquivo atual da main.
+  //   { kind: 'append', path, text } — acrescenta no fim do arquivo.
+  //   { kind: 'full', path, content } — substitui o arquivo inteiro.
+  var SEED_MISTRAL_EDITS = [
+    {
+      kind: 'replace',
+      path: 'nash-router.js',
+      oldText: '  var COOLDOWN_MS = 10 * 60 * 1000; // 10 minutos após 429/limite',
+      newText: '  var COOLDOWN_MS = 10 * 60 * 1000; // 10 minutos após 429/limite\n' +
+        '  // Mistral sem créditos (HTTP 402): quando o Mistral devolve 402, o\n' +
+        '  // agente marca aqui por 24h e o roteador o deixa por último na ordem\n' +
+        '  // até os créditos voltarem. Ver AGENTE.md (executor 0.2).\n' +
+        "  var MISTRAL_NO_CREDITS_KEY = STORAGE_PREFIX + 'mistral-no-credits';\n" +
+        '  var MISTRAL_NO_CREDITS_TTL_MS = 24 * 60 * 60 * 1000;\n' +
+        '  function setMistralNoCredits() { storeSet(MISTRAL_NO_CREDITS_KEY, String(Date.now())); }\n' +
+        '  function clearMistralNoCredits() { storeRemove(MISTRAL_NO_CREDITS_KEY); }\n' +
+        '  function isMistralNoCredits() {\n' +
+        '    var at = parseInt(storeGet(MISTRAL_NO_CREDITS_KEY) || "0", 10);\n' +
+        '    if (!at) return false;\n' +
+        '    if (Date.now() - at > MISTRAL_NO_CREDITS_TTL_MS) { clearMistralNoCredits(); return false; }\n' +
+        '    return true;\n' +
+        '  }'
+    },
+    {
+      kind: 'replace',
+      path: 'nash-router.js',
+      oldText: "    if (status === 401 || status === 403) return 'auth';",
+      newText: "    if (status === 402) return 'no_credits';\n    if (status === 401 || status === 403) return 'auth';"
+    },
+    {
+      kind: 'replace',
+      path: 'nash-router.js',
+      oldText: '          var kind = errorKind(err && err.status, err && err.message);\n          var is429 = kind === \'rate_limited\';\n          recordUsage(name, estTokens, false, is429);',
+      newText: '          var kind = errorKind(err && err.status, err && err.message);\n          var is429 = kind === \'rate_limited\';\n          recordUsage(name, estTokens, false, is429);\n          if (name === \'mistral\' && err && err.status === 402) setMistralNoCredits();'
+    },
+    {
+      kind: 'replace',
+      path: 'nash-router.js',
+      oldText: '      .catch(function (err) {\n        var error = err && err.status\n          ? \'HTTP \' + err.status\n          : (err && err.message ? String(err.message) : \'erro desconhecido\');',
+      newText: '      .catch(function (err) {\n        if (name === \'mistral\' && err && err.status === 402) {\n          setMistralNoCredits();\n          return done(false, \'HTTP 402 — sem créditos: verifique o plano gratuito em console.mistral.ai\');\n        }\n        var error = err && err.status\n          ? \'HTTP \' + err.status\n          : (err && err.message ? String(err.message) : \'erro desconhecido\');'
+    },
+    {
+      kind: 'replace',
+      path: 'nash-router.js',
+      oldText: '    var cloud = (cloudOrders[kind] || cloudOrders.simple).slice();',
+      newText: '    var cloud = (cloudOrders[kind] || cloudOrders.simple).slice();\n    // Mistral sem créditos (402 recente): vai para o fim da fila da\n    // nuvem até os créditos voltarem — continua tentando, por último.\n    if (isMistralNoCredits()) {\n      var mi = cloud.indexOf(\'mistral\');\n      if (mi !== -1) { cloud.splice(mi, 1); cloud.push(\'mistral\'); }\n    }'
+    },
+    {
+      kind: 'replace',
+      path: 'nash-router.js',
+      oldText: '    testProvider: testProvider,\n    testAll: testAll,',
+      newText: '    testProvider: testProvider,\n    testAll: testAll,\n    isMistralNoCredits: isMistralNoCredits,'
+    }
+  ];
+
+  var SEED_GROQ_EDITS = [
+    {
+      kind: 'append',
+      path: 'HYBRID.md',
+      text: '\n## Como desbloquear Groq e OpenRouter (pelo iPhone)\n\n- **Groq (`signup_blocked`)**: o cadastro recusa a conta quando ela não pertence a nenhuma organização. Tente criar a conta pelo iPhone, em console.groq.com, ou com outro e-mail; se pedir convite de organização, só um administrador da organização resolve.\n- **OpenRouter (Turnstile)**: a verificação humana do Cloudflare trava no navegador da nuvem. Conclua o cadastro no navegador do próprio iPhone, em openrouter.ai, e crie a chave gratuita lá.\n- Sem esses dois, o Nash continua funcionando com Gemini e Mistral — eles são reserva, não bloqueio.\n'
+    },
+    {
+      kind: 'replace',
+      path: 'index.html',
+      oldText: '<small>Groq Console — console.groq.com</small>',
+      newText: '<small>Groq Console — console.groq.com · Se o cadastro travar (signup_blocked), tente criar a conta pelo iPhone.</small>'
+    },
+    {
+      kind: 'replace',
+      path: 'index.html',
+      oldText: '<small>Opcional — openrouter.ai</small>',
+      newText: '<small>Opcional — openrouter.ai · Se a verificação humana (Turnstile) travar, conclua o cadastro no iPhone.</small>'
+    }
+  ];
+
   // Sementes reais, do estado atual do Nash em 05/12/2026. Só cria
-  // quando ainda não existe nenhuma proposta salva.
-  function seedProposals() {
-    if (listProposals().length) return listProposals();
+  // quando ainda não existe nenhuma melhoria salva. Migra as propostas
+  // do 0.1 (nash:agent-proposals), se existirem, em vez de duplicar.
+  function seedImprovements() {
+    if (listImprovements().length) return listImprovements();
+    var old = loadJSON(OLD_PROPOSALS_KEY, []);
+    if (Array.isArray(old) && old.length) {
+      var migrated = old.map(function (p) {
+        var status = p.status === 'aplicada' ? 'fundida' : (p.status === 'recusada' ? 'recusada' : 'pendente');
+        return {
+          id: newId('imp'),
+          title: p.title,
+          why: p.why || '',
+          changes: p.changes || '',
+          edits: [],
+          status: status,
+          branch: null,
+          prUrl: null,
+          prNumber: null,
+          createdAt: p.createdAt || nowISO(),
+          updatedAt: nowISO()
+        };
+      });
+      saveImprovements(migrated);
+      log('improve', 'Propostas do agente 0.1 migradas para melhorias (' + migrated.length + ').');
+      return migrated;
+    }
     var seeds = [
       {
         title: 'Gemini: descoberta automática de modelo',
         why: 'O roteador fixava o modelo gemini-2.5-flash e o Google devolvia HTTP 404 com as chaves novas do AI Studio (formato AQ.). A chave estava salva e válida, mas o nome do modelo não existia mais para aquela conta.',
-        changes: 'No roteador, antes de chamar o generateContent, listar os modelos com GET /v1beta/models?key=, escolher um flash estável (nunca experimental) e guardar a escolha por 7 dias. O diagnóstico (Testar conexão) passa a mostrar o modelo realmente usado.'
+        changes: 'No roteador, antes de chamar o generateContent, listar os modelos com GET /v1beta/models?key=, escolher um flash estável (nunca experimental) e guardar a escolha por 7 dias. O diagnóstico (Testar conexão) passa a mostrar o modelo realmente usado.',
+        edits: [],
+        status: 'fundida',
+        branch: 'nash-agent',
+        prUrl: 'https://github.com/LordCrono/Nash/pull/236',
+        prNumber: 236
       },
       {
-        title: 'Mistral 402: verificar créditos gratuitos e modelo alternativo',
-        why: 'O teste de conexão retorna HTTP 402 no Mistral mesmo com a chave salva — 402 é "pagamento necessário", ou seja, a conta pode estar sem créditos gratuitos ou o modelo escolhido não está no plano gratuito.',
-        changes: 'Abrir o console.mistral.ai e confirmar se o modo gratuito está ativo e se há créditos; testar mistral-small-latest e, como alternativa, ministral-8b-latest. Se o gratuito exigir verificação por telefone, documentar o passo a passo em HYBRID.md.'
+        title: 'Mistral 402: avisar "sem créditos" e deixar o Mistral por último',
+        why: 'O teste de conexão retorna HTTP 402 no Mistral mesmo com a chave salva — 402 é "pagamento necessário", ou seja, a conta está sem créditos gratuitos. Hoje o Nash só mostra "HTTP 402" e continua tentando o Mistral no meio da fila.',
+        changes: 'No roteador: (1) erro 402 vira tipo no_credits; (2) o diagnóstico passa a mostrar "HTTP 402 — sem créditos: verifique o plano gratuito em console.mistral.ai"; (3) depois de um 402, o Mistral vai para o fim da ordem da nuvem por 24h. Nada muda no modelo nem na chave.',
+        edits: SEED_MISTRAL_EDITS,
+        status: 'pendente',
+        branch: null,
+        prUrl: null,
+        prNumber: null
       },
       {
-        title: 'Groq e OpenRouter: desbloquear o cadastro pelo iPhone',
+        title: 'Groq e OpenRouter: ajuda de desbloqueio no app e na documentação',
         why: 'O Groq recusa o cadastro (signup_blocked: a conta não pertence a nenhuma organização, pede convite de administrador) e o OpenRouter trava na verificação humana do Cloudflare (Turnstile) no navegador da nuvem. Sem esses dois, o Nash perde seus provedores mais rápidos e variados.',
-        changes: 'Tentar o cadastro do Groq com outro e-mail ou com convite de organização; concluir o Turnstile do OpenRouter no navegador do próprio iPhone (não no da nuvem) e criar a chave gratuita. Registrar o resultado em HYBRID.md e no log de evolução.'
+        changes: 'Acrescentar em HYBRID.md o passo a passo de desbloqueio pelo iPhone e mostrar a dica nos campos de Groq e OpenRouter do painel Configurar.',
+        edits: SEED_GROQ_EDITS,
+        status: 'pendente',
+        branch: null,
+        prUrl: null,
+        prNumber: null
       }
     ];
     var list = seeds.map(function (s) {
       return {
-        id: newId('prop'),
+        id: newId('imp'),
         title: s.title,
         why: s.why,
         changes: s.changes,
-        status: 'proposta',
+        edits: s.edits,
+        status: s.status,
+        branch: s.branch,
+        prUrl: s.prUrl,
+        prNumber: s.prNumber,
         createdAt: nowISO(),
         updatedAt: nowISO()
       };
     });
-    saveProposals(list);
-    log('propose', '3 propostas iniciais criadas a partir do estado atual do Nash.');
+    saveImprovements(list);
+    log('improve', '3 melhorias iniciais criadas a partir do estado atual do Nash.');
     return list;
   }
 
-  // ---------- ciclo do agente ----------
+  // ---------- aplicação de edições (em memória, antes do GitHub) ----------
+
+  // Aplica UMA edição a um texto e devolve o texto novo. Lança erro se
+  // o trecho não existir ou existir mais de uma vez (nunca aplica
+  // troca ambígua).
+  function applyEditToText(text, edit) {
+    var source = String(text == null ? '' : text);
+    if (!edit || !edit.path) throw new Error('Edição inválida: sem caminho.');
+    if (edit.kind === 'full') {
+      if (typeof edit.content !== 'string') throw new Error('Edição full sem conteúdo: ' + edit.path);
+      return edit.content;
+    }
+    if (edit.kind === 'append') {
+      if (typeof edit.text !== 'string') throw new Error('Edição append sem texto: ' + edit.path);
+      return source + edit.text;
+    }
+    if (edit.kind === 'replace' || !edit.kind) {
+      if (typeof edit.oldText !== 'string' || typeof edit.newText !== 'string') {
+        throw new Error('Edição replace sem oldText/newText: ' + edit.path);
+      }
+      var first = source.indexOf(edit.oldText);
+      if (first === -1) throw new Error('Trecho não encontrado em ' + edit.path + ' — o arquivo mudou desde a revisão.');
+      if (source.indexOf(edit.oldText, first + edit.oldText.length) !== -1) {
+        throw new Error('Trecho ambíguo em ' + edit.path + ' — aparece mais de uma vez.');
+      }
+      return source.slice(0, first) + edit.newText + source.slice(first + edit.oldText.length);
+    }
+    throw new Error('Tipo de edição desconhecido: ' + (edit.kind || '?'));
+  }
+
+  function applyEditsToText(text, edits) {
+    var out = String(text == null ? '' : text);
+    (edits || []).forEach(function (edit) {
+      out = applyEditToText(out, edit);
+    });
+    return out;
+  }
+
+  // ---------- guarda do executor (GUARD) ----------
+
+  // Caminhos que o executor pode mudar: código e documentação do app.
+  // Fora: arquivos ocultos (começam com '.'), workflows do GitHub
+  // (o executor não mexe na automação), segredos e qualquer caminho
+  // que tente sair do repositório ('..' ou '/').
+  function editPathAllowed(path) {
+    if (typeof path !== 'string' || !path) return false;
+    if (path.indexOf('..') !== -1) return false;
+    if (path.charAt(0) === '/' || path.charAt(0) === '.') return false;
+    if (path.indexOf('.github/workflows/') === 0) return false;
+    var lower = path.toLowerCase();
+    if (/\.pem$|\.key$|\.env$/.test(lower)) return false;
+    if (lower.indexOf('secret') !== -1 || lower.indexOf('token') !== -1 || lower.indexOf('chave') !== -1) return false;
+    if (!/^[A-Za-z0-9._\-\/]+$/.test(path)) return false;
+    return true;
+  }
+
+  function validateEdits(edits) {
+    if (!Array.isArray(edits) || !edits.length) return 'Melhoria sem edições — nada para executar.';
+    for (var i = 0; i < edits.length; i++) {
+      var e = edits[i];
+      if (!e || !e.path) return 'Edição inválida: sem caminho.';
+      if (!editPathAllowed(e.path)) return 'Caminho fora do escopo do executor: ' + e.path;
+      if (e.kind === 'replace' && (typeof e.oldText !== 'string' || typeof e.newText !== 'string')) {
+        return 'Edição replace incompleta em ' + e.path + '.';
+      }
+      if (e.kind === 'full' && typeof e.content !== 'string') return 'Edição full incompleta em ' + e.path + '.';
+      if (e.kind === 'append' && typeof e.text !== 'string') return 'Edição append incompleta em ' + e.path + '.';
+      if (e.kind && ['replace', 'full', 'append'].indexOf(e.kind) === -1) return 'Tipo de edição desconhecido em ' + e.path + '.';
+    }
+    return null;
+  }
+
+  function slugify(text) {
+    var s = String(text || '').toLowerCase();
+    try { s = s.normalize('NFD').replace(/[\u0300-\u036f]/g, ''); } catch (e) { /* sem normalize: segue */ }
+    s = s.replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40);
+    return s || 'melhoria';
+  }
+
+  function branchNameFor(improvement) {
+    var d = new Date();
+    var ymd = d.getFullYear() +
+      String(d.getMonth() + 1).padStart(2, '0') +
+      String(d.getDate()).padStart(2, '0');
+    return 'nash/evolucao-' + slugify(improvement.title) + '-' + ymd;
+  }
+
+  // ---------- base64 UTF-8 (navegador e Node) ----------
+
+  function toBase64(text) {
+    var s = String(text == null ? '' : text);
+    if (typeof Buffer !== 'undefined' && Buffer.from) {
+      return Buffer.from(s, 'utf8').toString('base64');
+    }
+    return btoa(unescape(encodeURIComponent(s)));
+  }
+
+  function fromBase64(b64) {
+    var s = String(b64 || '').replace(/\s/g, '');
+    if (typeof Buffer !== 'undefined' && Buffer.from) {
+      return Buffer.from(s, 'base64').toString('utf8');
+    }
+    return decodeURIComponent(escape(atob(s)));
+  }
+
+  // ---------- chamadas à API do GitHub ----------
+
+  function ghFetch(path, method, token, body) {
+    var fetchFn = global.fetch;
+    if (typeof fetchFn !== 'function') {
+      return Promise.reject(new Error('fetch indisponível neste ambiente.'));
+    }
+    var headers = {
+      'Accept': 'application/vnd.github+json',
+      'X-GitHub-Api-Version': '2022-11-28',
+      'Authorization': 'Bearer ' + token
+    };
+    if (body !== undefined) headers['Content-Type'] = 'application/json';
+    return fetchFn(GITHUB_API + path, {
+      method: method,
+      headers: headers,
+      body: body !== undefined ? JSON.stringify(body) : undefined
+    }).then(function (res) {
+      if (res.ok) return res.json().catch(function () { return {}; });
+      return res.json().catch(function () { return {}; }).then(function (json) {
+        var msg = (json && json.message) ? String(json.message) : ('HTTP ' + res.status);
+        throw new Error('GitHub HTTP ' + res.status + ': ' + scrubToken(msg, token));
+      });
+    }).catch(function (err) {
+      // Nunca deixa o token vazar numa mensagem de erro de rede.
+      if (err && err.message) err.message = scrubToken(err.message, token);
+      throw err;
+    });
+  }
+
+  // Lê um arquivo da main. Volta { text, sha } ou { text: '', sha: null }
+  // quando o arquivo ainda não existe (criação, não erro).
+  function readRepoFile(path, token) {
+    return ghFetch('/repos/' + GITHUB_OWNER + '/' + GITHUB_REPO + '/contents/' + path + '?ref=main', 'GET', token)
+      .then(function (json) {
+        if (!json || typeof json.content !== 'string') return { text: '', sha: null };
+        return { text: fromBase64(json.content), sha: json.sha || null };
+      })
+      .catch(function (err) {
+        if (err && /HTTP 404/.test(err.message || '')) return { text: '', sha: null };
+        throw err;
+      });
+  }
+
+  // ---------- log de execução ----------
+
+  function getExecutions() {
+    var list = loadJSON(EXECUTIONS_KEY, []);
+    return Array.isArray(list) ? list.slice() : [];
+  }
+
+  function recordExecution(entry) {
+    var list = getExecutions();
+    list.push(entry);
+    saveJSON(EXECUTIONS_KEY, list);
+    return list;
+  }
+
+  // ---------- EXECUTOR: branch + commit + PR (nunca main direto) ----------
+
+  /**
+   * executeImprovement(improvement) — executa uma melhoria de verdade:
+   * lê os arquivos da main, aplica as edições em memória, cria a
+   * branch nash/evolucao-<slug>-<data>, commita nela e abre o PR.
+   * Resolve { ok: true, branch, prUrl, prNumber } ou
+   * { ok: false, error } — nunca rejeita por erro de execução, para
+   * o ciclo do agente registrar a falha em vez de travar.
+   */
+  function executeImprovement(improvement) {
+    var imp = improvement && improvement.id ? findImprovement(improvement.id) || improvement : improvement;
+    if (!imp || !imp.title) return Promise.resolve({ ok: false, error: 'Melhoria inválida.' });
+    if (imp.status === 'fundida') return Promise.resolve({ ok: false, error: 'Melhoria já aplicada.' });
+    if (imp.status === 'recusada') return Promise.resolve({ ok: false, error: 'Melhoria recusada.' });
+    var guardError = validateEdits(imp.edits);
+    if (guardError) return Promise.resolve({ ok: false, error: guardError });
+    var token = getGithubToken();
+    if (!token) return Promise.resolve({ ok: false, error: 'sem token do GitHub' });
+
+    var branch = branchNameFor(imp);
+    var commitMessage = 'feat(agent): ' + imp.title;
+    var prTitle = 'feat(agent): ' + imp.title;
+    var prBody = [
+      'Melhoria executada pelo NASH AGENT 0.2 a partir do navegador.',
+      '',
+      '## Por quê',
+      imp.why || '(sem motivo registrado)',
+      '',
+      '## O que muda',
+      imp.changes || '(ver arquivos alterados)',
+      '',
+      '## Revisão necessária',
+      'Esta PR foi aberta pelo agente e precisa de revisão humana antes de fundir. O agente nunca funde o próprio PR.',
+      '',
+      'Arquivos alterados: ' + imp.edits.map(function (e) { return e.path; }).join(', ')
+    ].join('\n');
+
+    // Marca "executando" antes de tocar na rede.
+    imp.status = 'executando';
+    imp.branch = branch;
+    updateImprovement(imp);
+    log('execute', 'Executando "' + imp.title + '" na branch ' + branch + '…');
+
+    var baseSha = null;
+    return ghFetch('/repos/' + GITHUB_OWNER + '/' + GITHUB_REPO + '/git/ref/heads/main', 'GET', token)
+      .then(function (ref) {
+        baseSha = ref && ref.object && ref.object.sha;
+        if (!baseSha) throw new Error('Não consegui ler a main do repositório.');
+        return ghFetch('/repos/' + GITHUB_OWNER + '/' + GITHUB_REPO + '/git/refs', 'POST', token, {
+          ref: 'refs/heads/' + branch,
+          sha: baseSha
+        });
+      })
+      .then(function () {
+        // Um arquivo por vez, na ordem das edições: lê cada arquivo
+        // uma única vez, aplica todas as edições dele em sequência e
+        // commita uma vez — senão uma edição apagaria a anterior.
+        var byPath = {};
+        var paths = [];
+        imp.edits.forEach(function (edit) {
+          if (!byPath[edit.path]) { byPath[edit.path] = []; paths.push(edit.path); }
+          byPath[edit.path].push(edit);
+        });
+        var chain = Promise.resolve();
+        paths.forEach(function (path) {
+          chain = chain.then(function () {
+            return readRepoFile(path, token).then(function (current) {
+              var newText;
+              try {
+                newText = applyEditsToText(current.text, byPath[path]);
+              } catch (e) {
+                throw new Error('Edição falhou em ' + path + ': ' + e.message);
+              }
+              var body = {
+                message: commitMessage,
+                content: toBase64(newText),
+                branch: branch
+              };
+              if (current.sha) body.sha = current.sha;
+              return ghFetch('/repos/' + GITHUB_OWNER + '/' + GITHUB_REPO + '/contents/' + path, 'PUT', token, body);
+            });
+          });
+        });
+        return chain;
+      })
+      .then(function () {
+        return ghFetch('/repos/' + GITHUB_OWNER + '/' + GITHUB_REPO + '/pulls', 'POST', token, {
+          title: prTitle,
+          head: branch,
+          base: 'main',
+          body: prBody
+        });
+      })
+      .then(function (pr) {
+        var prUrl = (pr && pr.html_url) || ('https://github.com/' + GITHUB_OWNER + '/' + GITHUB_REPO + '/pull/' + (pr && pr.number));
+        var prNumber = pr && pr.number ? pr.number : null;
+        imp.status = 'pr-aberta';
+        imp.prUrl = prUrl;
+        imp.prNumber = prNumber;
+        updateImprovement(imp);
+        recordExecution({
+          at: nowISO(),
+          improvementId: imp.id,
+          title: imp.title,
+          branch: branch,
+          prUrl: prUrl,
+          prNumber: prNumber,
+          result: 'pr-aberta'
+        });
+        log('execute', 'PR aberta para "' + imp.title + '": ' + prUrl);
+        return { ok: true, branch: branch, prUrl: prUrl, prNumber: prNumber };
+      })
+      .catch(function (err) {
+        var message = scrubToken(err && err.message ? err.message : 'erro desconhecido', token);
+        imp.status = 'pendente';
+        imp.branch = null;
+        updateImprovement(imp);
+        log('execute', 'Falha ao executar "' + imp.title + '": ' + message);
+        return { ok: false, error: message };
+      });
+  }
+
+  // Lista as PRs abertas do agente (branch nash/evolucao-*).
+  function listPullRequests() {
+    var token = getGithubToken();
+    if (!token) return Promise.resolve({ ok: false, error: 'sem token do GitHub' });
+    return ghFetch('/repos/' + GITHUB_OWNER + '/' + GITHUB_REPO + '/pulls?state=open&per_page=20', 'GET', token)
+      .then(function (prs) {
+        var mine = (prs || []).filter(function (pr) {
+          return pr && pr.head && pr.head.ref && pr.head.ref.indexOf('nash/evolucao-') === 0;
+        }).map(function (pr) {
+          return {
+            number: pr.number,
+            title: pr.title,
+            url: pr.html_url,
+            branch: pr.head.ref,
+            state: pr.state
+          };
+        });
+        return { ok: true, prs: mine };
+      })
+      .catch(function (err) {
+        return { ok: false, error: scrubToken(err && err.message ? err.message : 'erro desconhecido', token) };
+      });
+  }
+
+  // ---------- ciclo do agente (0.1, agora terminando em EXECUÇÃO) ----------
 
   // 1. PERCEBER — estado atual, sem tocar na rede e sem ler chaves.
   function perceive() {
@@ -248,44 +781,46 @@
       });
     });
     var withKey = providers.filter(function (p) { return p.hasKey; }).map(function (p) { return p.name; });
-    var proposals = listProposals();
-    var open = proposals.filter(function (p) { return p.status === 'proposta'; }).length;
+    var improvements = listImprovements();
+    var pending = improvements.filter(function (p) { return p.status === 'pendente'; }).length;
+    var executable = improvements.filter(function (p) { return p.status === 'pendente' && p.edits && p.edits.length; }).length;
     return {
       at: nowISO(),
       goal: loadJSON(GOAL_KEY, '') || '',
       routerAvailable: !!r,
       providersWithKey: withKey,
       providers: providers,
-      openProposals: open,
-      totalProposals: proposals.length,
+      openImprovements: pending,
+      executableImprovements: executable,
+      totalImprovements: improvements.length,
+      githubToken: getGithubStatus().hasToken,
       logEntries: getLog().length
     };
   }
 
-  // 2. PLANEJAR — 2 a 4 passos curtos em pt-BR para a meta.
-  // Regras fixas (sem depender de IA): a meta escolhe o passo
-  // específico; raciocinar e registrar sempre fecham o ciclo.
+  // 2. PLANEJAR — 2 a 4 passos curtos em pt-BR para a meta. O ciclo
+  // agora termina EXECUTANDO a próxima melhoria, não só propondo.
   function plan(state, goal) {
     var g = String(goal || '').toLowerCase();
     var steps = [
-      { id: 'perceber', action: 'perceive', text: 'Levantar o estado atual: provedores com chave, propostas abertas e log de evolução.' }
+      { id: 'perceber', action: 'perceive', text: 'Levantar o estado atual: provedores com chave, melhorias pendentes e log de evolução.' }
     ];
     if (/gemini|modelo|404/.test(g)) {
       steps.push({ id: 'testar-gemini', action: 'test-gemini', text: 'Testar o Gemini com a chave salva e verificar qual modelo foi descoberto.' });
     } else if (/mistral|402|cr[eé]dito/.test(g)) {
       steps.push({ id: 'testar-mistral', action: 'test-mistral', text: 'Testar o Mistral e registrar o erro exato para decidir o próximo passo.' });
     } else if (/groq|openrouter|cadastro|desbloquear|conta/.test(g)) {
+      steps.push({ id: 'testar-provedores', action: 'test-all', text: 'Testar os provedores com chave para atualizar o estado das melhorias.' });
+    } else if (/melhoria|evolu/.test(g)) {
+      steps.push({ id: 'testar-provedores', action: 'test-all', text: 'Testar todos os provedores com chave para atualizar o estado das melhorias.' });
+    }
+    var top = topExecutable();
+    if (top) {
       steps.push({
-        id: 'propor-desbloqueio', action: 'propose',
-        text: 'Criar proposta com o passo a passo para desbloquear o cadastro do provedor.',
-        proposal: {
-          title: 'Desbloquear cadastro do provedor',
-          why: 'Meta do usuário: ' + (goal || ''),
-          changes: 'Passo a passo de desbloqueio a definir na revisão, com o resultado registrado no log.'
-        }
+        id: 'executar-melhoria', action: 'execute',
+        text: 'Executar a melhoria "' + top.title + '" (branch + PR no GitHub).',
+        improvementId: top.id
       });
-    } else if (/proposta|evolu/.test(g)) {
-      steps.push({ id: 'revisar-propostas', action: 'test-all', text: 'Testar todos os provedores com chave para atualizar o estado das propostas.' });
     }
     steps.push({ id: 'raciocinar', action: 'reason', text: 'Pedir ao melhor provedor disponível um resumo do estado e o próximo passo.' });
     steps.push({ id: 'registrar', action: 'remember', text: 'Registrar o resultado do ciclo no log de evolução.' });
@@ -297,7 +832,8 @@
     var withKey = state.providersWithKey.length ? state.providersWithKey.join(', ') : 'nenhum';
     return 'Meta: ' + (state.goal || '(sem meta)') +
       '. Provedores com chave salva: ' + withKey +
-      '. Propostas abertas: ' + state.openProposals + ' de ' + state.totalProposals +
+      '. Melhorias pendentes: ' + state.openImprovements + ' de ' + state.totalImprovements +
+      ' (' + state.executableImprovements + ' executáveis). Token do GitHub: ' + (state.githubToken ? 'salvo' : 'sem token') +
       '. Roteador disponível: ' + (state.routerAvailable ? 'sim' : 'não') + '.';
   }
 
@@ -320,6 +856,16 @@
     }
     if (step.action === 'remember') {
       return done('Ciclo registrado no log de evolução.');
+    }
+    if (step.action === 'execute') {
+      var top = step.improvementId ? findImprovement(step.improvementId) : topExecutable();
+      if (!top) return fail('Nenhuma melhoria pendente com edições para executar.');
+      return executeImprovement(top).then(function (res) {
+        if (res.ok) {
+          return { step: step.id, ok: true, detail: 'Melhoria executada: PR aberta — ' + res.prUrl, prUrl: res.prUrl, branch: res.branch };
+        }
+        return { step: step.id, ok: false, detail: 'Execução falhou: ' + (res.error || 'erro desconhecido') };
+      });
     }
     if (!r) return fail('Roteador indisponível — carregue o Nash com o nash-router.js.');
     if (step.action === 'test-gemini' || step.action === 'test-mistral') {
@@ -346,18 +892,6 @@
         return { step: step.id, ok: false, detail: 'Teste falhou: ' + (e && e.message ? e.message : 'erro desconhecido') };
       });
     }
-    if (step.action === 'propose') {
-      var p = step.proposal || { title: step.text, why: stateSummary(state), changes: '' };
-      var created = proposeEvolution(p.title + '\n' + p.why);
-      if (created && p.changes) {
-        created.changes = p.changes;
-        created.updatedAt = nowISO();
-        var list = listProposals();
-        list.forEach(function (x) { if (x.id === created.id) x.changes = p.changes; });
-        saveProposals(list);
-      }
-      return done('Proposta criada: ' + (created ? created.title : step.text));
-    }
     if (step.action === 'reason') {
       if (typeof r.chat !== 'function') return fail('Chat do roteador indisponível.');
       var prompt = 'Você é o NASH AGENT, o agente do projeto Nash. ' +
@@ -376,12 +910,12 @@
     return fail('Ação desconhecida: ' + step.action);
   }
 
-  // 4. VERIFICAR — o resultado bate com a meta? Regra simples e
-  // honesta: valeu se ao menos um passo de fundo (teste, raciocínio
-  // ou proposta) deu certo. Perceber e registrar não contam.
+  // 4. VERIFICAR — o resultado bate com a meta? Valeu se ao menos um
+  // passo de fundo (teste, raciocínio ou execução) deu certo.
+  // Perceber e registrar não contam.
   function verify(goal, results) {
     var substantive = (results || []).filter(function (x) {
-      return ['test-gemini', 'test-mistral', 'test-all', 'reason', 'propose'].indexOf(x.action) !== -1;
+      return ['test-gemini', 'test-mistral', 'test-all', 'reason', 'execute'].indexOf(x.action) !== -1;
     });
     var okCount = substantive.filter(function (x) { return x.ok; }).length;
     var summary = okCount + ' de ' + substantive.length + ' passos de fundo concluídos. ' +
@@ -429,22 +963,56 @@
     return loadJSON(GOAL_KEY, '') || '';
   }
 
+  // ---------- compatibilidade com o 0.1 (nomes antigos) ----------
+
+  // O 0.1 chamava melhorias de "propostas". Os nomes antigos seguem
+  // funcionando como apelidos, para nada quebrado no App.js antigo.
+  function listProposals() { return listImprovements(); }
+  function proposeEvolution(text) {
+    var created = createImprovement(text, []);
+    return created;
+  }
+  function markProposal(id, status) {
+    var map = { proposta: 'pendente', aplicada: 'fundida', recusada: 'recusada' };
+    return markImprovement(id, map[status] || status);
+  }
+  function exportProposal(id) { return exportImprovement(id); }
+
   var api = {
+    // Executor (0.2)
+    setGithubToken: setGithubToken,
+    clearGithubToken: clearGithubToken,
+    getGithubStatus: getGithubStatus,
+    executeImprovement: executeImprovement,
+    listPullRequests: listPullRequests,
+    getExecutions: getExecutions,
+    // Melhorias (0.2)
+    createImprovement: createImprovement,
+    listImprovements: listImprovements,
+    markImprovement: markImprovement,
+    exportImprovement: exportImprovement,
+    seedImprovements: seedImprovements,
+    topExecutable: topExecutable,
+    applyEditToText: applyEditToText,
+    applyEditsToText: applyEditsToText,
+    // Ciclo do agente
     setGoal: setGoal,
     getGoal: getGoal,
     runCycle: runCycle,
     perceive: perceive,
     plan: plan,
     getLog: getLog,
+    // Compatibilidade 0.1
     proposeEvolution: proposeEvolution,
     listProposals: listProposals,
     markProposal: markProposal,
     exportProposal: exportProposal,
-    seedProposals: seedProposals
+    seedProposals: seedImprovements
   };
 
-  // Na primeira abertura, semeia as 3 propostas reais do estado atual.
-  try { seedProposals(); } catch (e) { /* sem storage: segue sem sementes */ }
+  // Na primeira abertura, semeia as 3 melhorias reais do estado atual
+  // (ou migra as propostas do 0.1, se existirem).
+  try { seedImprovements(); } catch (e) { /* sem storage: segue sem sementes */ }
 
   if (typeof module !== 'undefined' && module.exports) {
     module.exports = api;
