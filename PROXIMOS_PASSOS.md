@@ -8,13 +8,13 @@ Este documento registra o estado atual do desenvolvimento e orienta a retomada d
 
 Projeto: NASH
 
-Fase atual: Planejamento e estruturação inicial.
+Fase atual: Implementação do NASH 0.1 iniciada.
 
-Ambiente atual: iPhone 11, utilizando GitHub pelo navegador.
+Ambiente atual: trabalho com Muse via GitHub; interface 0.1 pronta e roteador híbrido v3 fundido na main (PR #230, 05/12/2026).
 
 Computador principal: ainda precisa passar por uma avaliação de hardware.
 
-Implementação do sistema: ainda não iniciada.
+Implementação do sistema: iniciada — interface 0.1 e roteador híbrido v3 (nash-router.js) já estão na main. Teste funcional pendente de GitHub Pages e de runtime local ou chave gratuita.
 
 3. Documentação inicial
 
@@ -22,7 +22,7 @@ Arquivos criados ou iniciados:
 
 * LEIA-ME.md
 * VISÃO.md
-* ARQUITETURA.md (verificar nome exato; houve um ponto extra no final durante a criação).
+* ARQUITETURA.md — nome corrigido (o ponto extra no final foi removido) na branch nash-docs-0.1; aguardando revisão na PR.
 * ROADMAP.md
 * DECISOES.md
 
@@ -30,15 +30,15 @@ Este documento também deverá ser mantido atualizado.
 
 4. Próxima sequência de trabalho
 
-1. Criar REGISTRO_SESSOES.md.
-2. Conferir a estrutura completa do repositório.
-3. Verificar os nomes e conteúdos dos documentos.
-4. Revisar a documentação sem apagar decisões anteriores.
-5. Avaliar o hardware disponível.
-6. Pesquisar tecnologias gratuitas ou de baixo custo.
-7. Definir a arquitetura técnica inicial.
-8. Preparar o ambiente de desenvolvimento.
-9. Implementar o NASH 0.1.
+1. Criar REGISTRO_SESSOES.md. — concluído.
+2. Conferir a estrutura completa do repositório. — concluído.
+3. Verificar os nomes e conteúdos dos documentos. — concluído (ARQUITETURA.md. corrigido na branch nash-docs-0.1).
+4. Revisar a documentação sem apagar decisões anteriores. — em andamento (esta revisão).
+5. Avaliar o hardware disponível. — pendente.
+6. Pesquisar tecnologias gratuitas ou de baixo custo. — concluído (roteador híbrido v3 com 16 provedores gratuitos).
+7. Definir a arquitetura técnica inicial. — concluído (roteador híbrido v3 implementa a integração com modelos de IA).
+8. Preparar o ambiente de desenvolvimento. — em andamento (falta ativar o GitHub Pages e instalar o Ollama).
+9. Implementar o NASH 0.1. — em andamento (interface + roteador na main; teste funcional pendente).
 
 5. Regras de continuidade
 
@@ -65,12 +65,12 @@ Ao iniciar uma nova sessão de trabalho:
 
 7. Próximo objetivo imediato
 
-Concluir a documentação fundamental do NASH e preparar a avaliação dos recursos disponíveis para iniciar o desenvolvimento técnico.
+Ativar o GitHub Pages, testar o NASH 0.1 publicado com o Ollama local e uma chave gratuita, e concluir a correção da documentação.
 
 8. Princípio fundamental
 
 O NASH deve continuar sendo um projeto compreensível, documentado e recuperável, mesmo quando seus criadores ou ferramentas estiverem temporariamente indisponíveis.
 
-Última atualização: 03/11/2026.
+Última atualização: 05/12/2026.
 
-Estado: Planejamento em andamento.
+Estado: Implementação do 0.1 em andamento — roteador híbrido v3 fundido na main.
