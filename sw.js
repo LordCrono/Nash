@@ -15,7 +15,7 @@
  */
 
 // Aumente este número a cada deploy que mudar o shell do app.
-var SHELL_VERSION = 4;
+var SHELL_VERSION = 5;
 var CACHE_NAME = "nash-0.1-shell-v" + SHELL_VERSION;
 var APP_SHELL = [
   "./",
@@ -23,6 +23,8 @@ var APP_SHELL = [
   "./style.css",
   "./App.js",
   "./nash-router.js",
+  "./nash-agent.js",
+  "./nash-mission.js",
   "./nash-config.example.js",
   "./manifest.json",
   "./icon-192.png",
