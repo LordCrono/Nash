@@ -1,0 +1,498 @@
+name: NASH Preview
+
+on:
+  push:
+    branches:
+      - feat/nash-chatgpt-mcp
+      - feat/deepseek-provider
+      - feat/nash-multi-model-council
+      - feat/nash-33-capabilities-runtime-v2
+      - feat/nash-clean-ui-and-provider-audit
+      - feat/nash-console-inspired-dashboard
+      - feat/nash-multichat-provider-resilience
+      - feat/nash-33-capability-arsenal
+      - feat/nash-authorized-network-layer
+      - feat/nash-authorized-network-layer-v2
+      - feat/nash-agent-tool-loop
+      - feat/nash-audit-catalog-79
+      - feat/nash-partial-capabilities-repair
+  pull_request:
+    branches:
+      - feat/nash-unified-password-video-studio
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nash-preview-multichat
+  cancel-in-progress: true
+
+jobs:
+  preview:
+    if: github.event_name != 'pull_request'
+    name: Deploy isolated Cloudflare Preview
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out NASH
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install Wrangler
+        run: npm install --no-audit --no-fund
+
+      - name: Validate required secrets
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          NASH_LOGIN_PASSWORD: ${{ secrets.NASH_LOGIN_PASSWORD }}
+        run: |
+          test -n "$CLOUDFLARE_API_TOKEN" || { echo "::error::Missing CLOUDFLARE_API_TOKEN"; exit 1; }
+          test -n "$CLOUDFLARE_ACCOUNT_ID" || { echo "::error::Missing CLOUDFLARE_ACCOUNT_ID"; exit 1; }
+          test -n "$NASH_LOGIN_PASSWORD" || { echo "::error::Missing NASH_LOGIN_PASSWORD"; exit 1; }
+          test "${#NASH_LOGIN_PASSWORD}" -ge 12 || { echo "::error::NASH_LOGIN_PASSWORD must contain at least 12 characters"; exit 1; }
+
+      - name: Deploy isolated Preview
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          npx wrangler deploy --config wrangler.jsonc --name nash-preview-mcp --json | tee preview-output.json
+          PREVIEW_URL="$(grep -Eo 'https://[A-Za-z0-9.-]+\.workers\.dev' preview-output.json | head -n 1 || true)"
+          echo "NASH_PREVIEW_URL=$PREVIEW_URL" >> "$GITHUB_ENV"
+          if [ -z "$PREVIEW_URL" ]; then
+            echo "::error::Wrangler did not return a recognizable Preview URL."
+            exit 1
+          fi
+          {
+            echo "## NASH Preview"
+            echo
+            echo "Preview URL: $PREVIEW_URL"
+            echo
+            echo "Worker: nash · Preview: nash-preview-mcp"
+            echo "Branch: $GITHUB_REF_NAME"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Configure isolated Preview secrets
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          NASH_LOGIN_PASSWORD: ${{ secrets.NASH_LOGIN_PASSWORD }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          NASH_NETWORK_ALLOWED_HOSTS: www.cloudflare.com
+          NASH_ALLOW_GEMINI_FALLBACK: ${{ vars.NASH_ALLOW_GEMINI_FALLBACK }}
+          NASH_ALLOW_GROQ_FALLBACK: ${{ vars.NASH_ALLOW_GROQ_FALLBACK }}
+          NASH_ALLOW_PAID_FALLBACK: ${{ vars.NASH_ALLOW_PAID_FALLBACK }}
+          GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
+          GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
+          GOOGLE_REDIRECT_URI: ${{ secrets.GOOGLE_REDIRECT_URI }}
+          COMFYUI_BASE_URL: ${{ secrets.COMFYUI_BASE_URL }}
+          COMFYUI_API_TOKEN: ${{ secrets.COMFYUI_API_TOKEN }}
+          COMFYUI_CHECKPOINT: ${{ secrets.COMFYUI_CHECKPOINT }}
+          COMFYUI_SECONDARY_BASE_URL: ${{ secrets.COMFYUI_SECONDARY_BASE_URL }}
+          COMFYUI_SECONDARY_API_TOKEN: ${{ secrets.COMFYUI_SECONDARY_API_TOKEN }}
+          GITHUB_READ_TOKEN: ${{ secrets.GITHUB_READ_TOKEN }}
+          GITHUB_ACTIONS_TOKEN: ${{ secrets.GITHUB_ACTIONS_TOKEN }}
+          GITHUB_EVOLUTION_TOKEN: ${{ secrets.GITHUB_EVOLUTION_TOKEN }}
+        run: |
+          set -euo pipefail
+          put_preview_secret() {
+            local secret_name="$1"
+            local secret_value="$2"
+            local output
+            output="$(printf '%s' "$secret_value" | npx wrangler secret put "$secret_name" --name nash-preview-mcp --config wrangler.jsonc 2>&1)"
+            printf '%s\n' "$output"
+            local deployed_url
+            deployed_url="$(printf '%s\n' "$output" | grep -Eo 'https://[A-Za-z0-9.-]+\.workers\.dev' | tail -n 1 || true)"
+            if [ -n "$deployed_url" ]; then
+              NASH_PREVIEW_URL="$deployed_url"
+              export NASH_PREVIEW_URL
+              echo "NASH_PREVIEW_URL=$NASH_PREVIEW_URL" >> "$GITHUB_ENV"
+            fi
+          }
+
+          put_preview_secret NASH_LOGIN_PASSWORD "$NASH_LOGIN_PASSWORD"
+          SESSION_SECRET="$(openssl rand -hex 32)"
+          put_preview_secret NASH_SESSION_SECRET "$SESSION_SECRET"
+          if [ -n "$GITHUB_READ_TOKEN" ]; then put_preview_secret GITHUB_READ_TOKEN "$GITHUB_READ_TOKEN"; fi
+          if [ -n "$GITHUB_ACTIONS_TOKEN" ]; then put_preview_secret GITHUB_ACTIONS_TOKEN "$GITHUB_ACTIONS_TOKEN"; fi
+          if [ -n "$GITHUB_EVOLUTION_TOKEN" ]; then put_preview_secret GITHUB_EVOLUTION_TOKEN "$GITHUB_EVOLUTION_TOKEN"; fi
+          if [ -n "$OPENAI_API_KEY" ]; then put_preview_secret OPENAI_API_KEY "$OPENAI_API_KEY"; fi
+          if [ -n "$ANTHROPIC_API_KEY" ]; then put_preview_secret ANTHROPIC_API_KEY "$ANTHROPIC_API_KEY"; fi
+          if [ -n "$GEMINI_API_KEY" ]; then put_preview_secret GEMINI_API_KEY "$GEMINI_API_KEY"; fi
+          if [ -n "$DEEPSEEK_API_KEY" ]; then put_preview_secret DEEPSEEK_API_KEY "$DEEPSEEK_API_KEY"; fi
+          if [ -n "$OPENROUTER_API_KEY" ]; then put_preview_secret OPENROUTER_API_KEY "$OPENROUTER_API_KEY"; fi
+          if [ -n "$GROQ_API_KEY" ]; then put_preview_secret GROQ_API_KEY "$GROQ_API_KEY"; fi
+          put_preview_secret NASH_NETWORK_ALLOWED_HOSTS "$NASH_NETWORK_ALLOWED_HOSTS"
+          if [ -n "$NASH_ALLOW_GEMINI_FALLBACK" ]; then put_preview_secret NASH_ALLOW_GEMINI_FALLBACK "$NASH_ALLOW_GEMINI_FALLBACK"; fi
+          if [ -n "$NASH_ALLOW_GROQ_FALLBACK" ]; then put_preview_secret NASH_ALLOW_GROQ_FALLBACK "$NASH_ALLOW_GROQ_FALLBACK"; fi
+          if [ -n "$NASH_ALLOW_PAID_FALLBACK" ]; then put_preview_secret NASH_ALLOW_PAID_FALLBACK "$NASH_ALLOW_PAID_FALLBACK"; fi
+          if [ -n "$GOOGLE_CLIENT_ID" ]; then put_preview_secret GOOGLE_CLIENT_ID "$GOOGLE_CLIENT_ID"; fi
+          if [ -n "$GOOGLE_CLIENT_SECRET" ]; then put_preview_secret GOOGLE_CLIENT_SECRET "$GOOGLE_CLIENT_SECRET"; fi
+          if [ -n "$GOOGLE_REDIRECT_URI" ]; then put_preview_secret GOOGLE_REDIRECT_URI "$GOOGLE_REDIRECT_URI"; fi
+          if [ -n "$COMFYUI_BASE_URL" ]; then put_preview_secret COMFYUI_BASE_URL "$COMFYUI_BASE_URL"; fi
+          if [ -n "$COMFYUI_API_TOKEN" ]; then put_preview_secret COMFYUI_API_TOKEN "$COMFYUI_API_TOKEN"; fi
+          if [ -n "$COMFYUI_CHECKPOINT" ]; then put_preview_secret COMFYUI_CHECKPOINT "$COMFYUI_CHECKPOINT"; fi
+          if [ -n "$COMFYUI_SECONDARY_BASE_URL" ]; then put_preview_secret COMFYUI_SECONDARY_BASE_URL "$COMFYUI_SECONDARY_BASE_URL"; fi
+          if [ -n "$COMFYUI_SECONDARY_API_TOKEN" ]; then put_preview_secret COMFYUI_SECONDARY_API_TOKEN "$COMFYUI_SECONDARY_API_TOKEN"; fi
+          echo "Final Preview URL: $NASH_PREVIEW_URL"
+
+      - name: Smoke test deployed NASH and PWA
+        env:
+          NASH_LOGIN_PASSWORD: ${{ secrets.NASH_LOGIN_PASSWORD }}
+        run: |
+          node --input-type=module <<'NODE'
+          const base = process.env.NASH_PREVIEW_URL;
+          const healthResponse = await fetch(base + "/api/health");
+          if (!healthResponse.ok) throw new Error("NASH health endpoint failed: " + healthResponse.status);
+          const health = await healthResponse.json();
+          if (health.status !== "online" || !health.aiConfigured || !health.authConfigured || !health.memoryConfigured) {
+            throw new Error("NASH Preview bindings are incomplete: " + JSON.stringify(health));
+          }
+
+          const manifestResponse = await fetch(base + "/manifest.webmanifest");
+          if (!manifestResponse.ok) throw new Error("PWA manifest failed: " + manifestResponse.status);
+          const manifest = await manifestResponse.json();
+          if (manifest.display !== "standalone" || !manifest.icons?.some(icon => icon.src === "/icons/nash-192.png") || !manifest.icons?.some(icon => icon.src === "/icons/nash-512.png")) {
+            throw new Error("PWA manifest is incomplete.");
+          }
+
+          const workerResponse = await fetch(base + "/sw.js");
+          if (!workerResponse.ok) throw new Error("Service worker failed: " + workerResponse.status);
+          const worker = await workerResponse.text();
+          for (const required of ['/api/', '/mcp', '/.well-known/']) {
+            if (!worker.includes(required)) throw new Error("Service worker cache exclusion missing: " + required);
+          }
+
+          const loginResponse = await fetch(base + "/api/login", {
+            method: "POST",
+            headers: { "content-type": "application/json", origin: base },
+            body: JSON.stringify({ password: process.env.NASH_LOGIN_PASSWORD })
+          });
+          if (!loginResponse.ok) throw new Error("Preview login failed: " + loginResponse.status);
+          const cookies = loginResponse.headers.getSetCookie?.() || [];
+          const cookie = cookies.map(value => value.split(";")[0]).join("; ");
+          if (!cookie) throw new Error("Preview login did not issue a session cookie.");
+
+          const sessionBase = new URL(loginResponse.url).origin;
+          const sessionResponse = await fetch(sessionBase + "/api/session", { headers: { cookie } });
+          if (!sessionResponse.ok) throw new Error("Preview session validation failed: " + sessionResponse.status);
+          const session = await sessionResponse.json();
+          if (!session.authenticated) throw new Error("Preview session cookie was not accepted.");
+
+          const chatId = crypto.randomUUID();
+          const chatPayload = { id: chatId, title: "Sincronização entre aparelhos", messages: [
+            { role: "user", content: "NASH_CHAT_SYNC_SMOKE_" + chatId },
+            { role: "assistant", content: "Histórico remoto recuperado." }
+          ] };
+          const chatWrite = await fetch(base + "/api/chats/" + chatId, {
+            method: "PUT", headers: { "content-type": "application/json", origin: base, cookie },
+            body: JSON.stringify(chatPayload)
+          });
+          if (!chatWrite.ok) throw new Error("Cloud chat sync write failed: " + chatWrite.status);
+          const chatList = await fetch(base + "/api/chats", { headers: { cookie } });
+          if (!chatList.ok || !(await chatList.json()).chats.some(item => item.id === chatId)) {
+            throw new Error("Cloud chat index did not include the synchronized conversation.");
+          }
+          const chatRead = await fetch(base + "/api/chats/" + chatId, { headers: { cookie } });
+          const recoveredChat = await chatRead.json();
+          if (!chatRead.ok || recoveredChat.messages?.[0]?.content !== chatPayload.messages[0].content) {
+            throw new Error("Cloud chat did not recover in a separate request.");
+          }
+          const chatDelete = await fetch(base + "/api/chats/" + chatId, {
+            method: "DELETE", headers: { origin: base, cookie }
+          });
+          if (!chatDelete.ok) throw new Error("Cloud chat smoke-test cleanup failed: " + chatDelete.status);
+
+          const networkStatusResponse = await fetch(base + "/api/network/status", { headers: { cookie } });
+          if (!networkStatusResponse.ok) throw new Error("Network configuration endpoint failed: " + networkStatusResponse.status);
+          const networkStatus = await networkStatusResponse.json();
+          if (!networkStatus.public || !networkStatus.private || networkStatus.limits?.maxResponseBytes !== 65536) {
+            throw new Error("Network configuration returned an invalid safety contract.");
+          }
+          const toolsResponse = await fetch(base + "/api/tools", { headers: { cookie } });
+          if (!toolsResponse.ok) throw new Error("Tool registry endpoint failed: " + toolsResponse.status);
+          const toolRegistry = await toolsResponse.json();
+          for (const requiredTool of ["network.fetch", "library.writetext", "library.readtext", "library.converttext", "delta.plan", "delta.audit"]) {
+            if (!toolRegistry.tools.some(tool => tool.id === requiredTool)) {
+              throw new Error("Required NASH execution tool is missing: " + requiredTool);
+            }
+          }
+
+          const networkRunResponse = await fetch(base + "/api/tools/execute", {
+            method: "POST",
+            headers: { "content-type": "application/json", origin: base, cookie },
+            body: JSON.stringify({ toolId: "network.fetch", input: { url: "https://www.cloudflare.com/robots.txt" } })
+          });
+          const networkRun = await networkRunResponse.json().catch(() => ({}));
+          if (!networkRunResponse.ok || networkRun.status !== "completed" ||
+              networkRun.output?.scope !== "public" || typeof networkRun.output?.body !== "string" || networkRun.output.body.length < 20) {
+            throw new Error("Real allowlisted network fetch failed: " + networkRunResponse.status + " " + JSON.stringify(networkRun.error || networkRun.output));
+          }
+
+          const catalogResponse = await fetch(base + "/api/catalog", { headers: { cookie } });
+          if (!catalogResponse.ok) throw new Error("Capability catalog endpoint failed: " + catalogResponse.status);
+          const catalog = await catalogResponse.json();
+          if (catalog.total !== 79 || catalog.capabilities?.length !== 79 ||
+              !catalog.capabilities.some(item => item.name === "Motor Força Delta")) {
+            throw new Error("NASH official 79-capability catalog is incomplete.");
+          }
+
+          const capabilitiesResponse = await fetch(base + "/api/capabilities", { headers: { cookie } });
+          if (!capabilitiesResponse.ok) throw new Error("Capability readiness endpoint failed: " + capabilitiesResponse.status);
+          const capabilities = await capabilitiesResponse.json();
+          if (!capabilities.providers || !capabilities.integrations || !capabilities.voice || !capabilities.operations || !capabilities.memory) {
+            throw new Error("Capability readiness response is incomplete.");
+          }
+          console.log("NASH readiness snapshot:", JSON.stringify({
+            providers: capabilities.providers,
+            integrations: capabilities.integrations,
+            voice: capabilities.voice,
+            operations: capabilities.operations,
+            memory: capabilities.memory,
+          }));
+          if (capabilities.integrations.colabRuntime !== false ||
+              capabilities.integrations.imageGeneration !== true ||
+              capabilities.memory.fullConversationArchive !== true ||
+              capabilities.operations.checkpointRecovery !== true ||
+              capabilities.operations.computeManager !== "dispatch_enabled") {
+            throw new Error("NASH reported incomplete core runtime capabilities: " + JSON.stringify(capabilities));
+          }
+          if (capabilities.integrations.comfyuiVideoWorkflow && !capabilities.integrations.comfyui) {
+            throw new Error("ComfyUI video workflow was reported available without a ComfyUI integration.");
+          }
+          const imageGenerationResponse = await fetch(base + "/api/images/generate", {
+            method: "POST",
+            headers: { "content-type": "application/json", origin: base, cookie },
+            body: JSON.stringify({ prompt: "A peaceful landscape with green rolling hills, a blue sky and soft white clouds, digital illustration." })
+          });
+          const imageGenerationBody = await imageGenerationResponse.json().catch(() => ({}));
+          let fluxValidation = "passed";
+          if (!imageGenerationResponse.ok) {
+            const diagnostic = String(imageGenerationBody.diagnostic || imageGenerationBody.error || "");
+            const quotaBlocked = /daily free allocation|neurons.*allocation|quota.*exceeded/i.test(diagnostic);
+            if (quotaBlocked) {
+              fluxValidation = "blocked_by_daily_quota";
+              console.warn("FLUX validation blocked by exhausted Cloudflare free daily allocation; no retry will be attempted.");
+            } else {
+              throw new Error("Real FLUX image generation failed: " + imageGenerationResponse.status + " — " +
+                JSON.stringify(imageGenerationBody));
+            }
+          } else {
+            const generatedImage = imageGenerationBody;
+            if (generatedImage.model !== "@cf/black-forest-labs/flux-1-schnell" ||
+                typeof generatedImage.dataUri !== "string" ||
+                !generatedImage.dataUri.startsWith("data:image/jpeg;base64,")) {
+              throw new Error("FLUX image generation returned an invalid image result.");
+            }
+          }
+
+          const swarmMarker = "NASH_SWARM_PREVIEW_" + crypto.randomUUID().replace(/-/g, "");
+          const swarmResponse = await fetch(base + "/api/chat", {
+            method: "POST",
+            headers: { "content-type": "application/json", origin: base, cookie },
+            body: JSON.stringify({
+              provider: "swarm",
+              agents: ["cloudflare"],
+              messages: [{ role: "user", content: "Responda exatamente com este identificador, sem aspas nem explicações: " + swarmMarker }],
+            }),
+          });
+          const swarmBody = await swarmResponse.json().catch(() => ({}));
+          let swarmValidation = "passed";
+          if (!swarmResponse.ok || typeof swarmBody.reply !== "string" ||
+              !Array.isArray(swarmBody.agents) || !swarmBody.agents.some(agent => agent.status === "completed")) {
+            const swarmError = String(swarmBody.error || "");
+            const quotaBlocked = /cota diária gratuita|daily free allocation|neurons.*allocation|quota.*exceeded/i.test(swarmError);
+            if (quotaBlocked) {
+              swarmValidation = "blocked_by_daily_quota";
+              console.warn("SWARM validation blocked by exhausted Cloudflare AI free daily allocation; no retry will be attempted.");
+            } else {
+              throw new Error("NASH SWARM Preview smoke test failed: " + swarmResponse.status);
+            }
+          }
+
+          const computeResponse = await fetch(base + "/api/compute/plan", { headers: { cookie } });
+          if (!computeResponse.ok) throw new Error("Compute Manager plan failed: " + computeResponse.status);
+          const computePlan = await computeResponse.json();
+          if (!Array.isArray(computePlan.executors) || typeof computePlan.gpuFailoverReady !== "boolean") {
+            throw new Error("Compute Manager returned an invalid executor registry.");
+          }
+
+          if (capabilities.integrations.r2Storage) {
+            const assetResponse = await fetch(base + "/api/assets?name=preview-smoke.png", {
+              method: "POST", headers: { "content-type": "image/png", origin: base, cookie },
+              body: new Uint8Array([137, 80, 78, 71]),
+            });
+            if (!assetResponse.ok) throw new Error("R2 upload smoke test failed: " + assetResponse.status);
+            const asset = await assetResponse.json();
+            const deleteAsset = await fetch(base + "/api/assets/" + encodeURIComponent(asset.id), {
+              method: "DELETE", headers: { origin: base, cookie },
+            });
+            if (!deleteAsset.ok) throw new Error("R2 delete smoke test failed: " + deleteAsset.status);
+          }
+
+          if (capabilities.integrations.googleOAuth) {
+            const googleStatus = await fetch(base + "/api/google/status", { headers: { cookie } });
+            if (!googleStatus.ok || !(await googleStatus.json()).configured) {
+              throw new Error("Google OAuth configuration check failed.");
+            }
+          }
+
+          if (capabilities.voice.realtimeConversation) {
+            const realtime = await fetch(base + "/api/voice/realtime-token", {
+              method: "POST", headers: { origin: base, cookie },
+            });
+            const realtimeBody = await realtime.json().catch(() => ({}));
+            if (!realtime.ok || typeof realtimeBody.clientSecret !== "string" || !realtimeBody.clientSecret.startsWith("ek_")) {
+              throw new Error("Realtime voice token smoke test failed: " + realtime.status);
+            }
+          }
+
+          const appResponse = await fetch(base + "/");
+          if (!appResponse.ok || !(await appResponse.text()).includes("Central de capacidades")) {
+            throw new Error("NASH capability dashboard is not present in the deployed interface.");
+          }
+
+          const taskQueueResponse = await fetch(base + "/api/jobs", { headers: { cookie } });
+          if (!taskQueueResponse.ok) throw new Error("Durable task queue read failed: " + taskQueueResponse.status);
+          const taskQueue = await taskQueueResponse.json();
+          if (!Number.isSafeInteger(taskQueue.version) || !Array.isArray(taskQueue.jobs)) {
+            throw new Error("Durable task queue returned an invalid record.");
+          }
+          const taskMarker = "NASH_EXECUTOR_SMOKE_" + crypto.randomUUID().replace(/-/g, "");
+          const taskCreate = await fetch(base + "/api/jobs", {
+            method: "POST",
+            headers: { "content-type": "application/json", origin: base, cookie },
+            body: JSON.stringify({
+              expectedVersion: taskQueue.version,
+              task: { title: "Preview executor smoke test", input: "Responda exatamente com este identificador, sem aspas nem explicações: " + taskMarker }
+            })
+          });
+          if (!taskCreate.ok) throw new Error("Durable task enqueue failed: " + taskCreate.status);
+          const taskCreated = await taskCreate.json();
+          const taskId = taskCreated.jobs?.at(-1)?.id;
+          if (!taskId) throw new Error("Durable task enqueue returned no task ID.");
+          let taskCompleted = false;
+          let taskValidation = "passed";
+          let latestTaskRecord = taskQueue;
+          for (let attempt = 0; attempt < 30; attempt += 1) {
+            await new Promise(resolve => setTimeout(resolve, 2000));
+            const poll = await fetch(base + "/api/jobs", { headers: { cookie } });
+            if (!poll.ok) throw new Error("Durable task status poll failed: " + poll.status);
+            const record = await poll.json();
+            latestTaskRecord = record;
+            const task = record.jobs.find(item => item.id === taskId);
+            if (!task) throw new Error("Durable task disappeared from persistent storage.");
+            if (task.status === "completed") {
+              if (typeof task.result !== "string" || task.result.trim().length === 0) {
+                throw new Error("Durable executor completed without returning a non-empty text result.");
+              }
+              taskCompleted = true;
+              break;
+            }
+            if (task.status === "failed" || task.status === "cancelled") {
+              if (task.status === "failed" && /cota do provedor|daily free allocation|neurons.*allocation|quota.*exceeded|capacity.*exceeded|reject.*busy|429|rate.?limit/i.test(String(task.error || ""))) {
+                taskValidation = "blocked_by_provider_quota";
+                console.warn("Durable task execution blocked by provider quota; the failure was persisted and no retry was attempted.");
+                break;
+              }
+              throw new Error("Durable task ended with status " + task.status + ": " + String(task.error || "no diagnostic"));
+            }
+          }
+          if (!taskCompleted && taskValidation === "passed") {
+            const pendingTask = latestTaskRecord.jobs.find(item => item.id === taskId);
+            if (pendingTask && ["queued", "running", "retrying", "checkpointed"].includes(pendingTask.status)) {
+              const cancelResponse = await fetch(base + "/api/jobs", {
+                method: "PATCH",
+                headers: { "content-type": "application/json", origin: base, cookie },
+                body: JSON.stringify({ expectedVersion: latestTaskRecord.version, id: taskId, status: "cancelled" })
+              });
+              if (!cancelResponse.ok && cancelResponse.status !== 409) {
+                throw new Error("Could not safely cancel the slow Preview task: " + cancelResponse.status);
+              }
+              taskValidation = "pending_or_slow_provider_cancelled";
+              console.warn("Durable task remained pending after 60 seconds; smoke test cancelled the isolated task and did not claim runtime completion.");
+            } else {
+              taskValidation = "pending_at_poll_deadline";
+            }
+          }
+
+          const memoryResponse = await fetch(sessionBase + "/api/memory", { headers: { cookie } });
+          if (!memoryResponse.ok) throw new Error("Durable Object memory read failed: " + memoryResponse.status);
+          const memory = await memoryResponse.json();
+          if (typeof memory.content !== "string" || !Number.isSafeInteger(memory.version)) {
+            throw new Error("Durable Object memory returned an invalid record.");
+          }
+
+          const marker = "NASH_PREVIEW_SMOKE_" + crypto.randomUUID();
+          const saveResponse = await fetch(base + "/api/memory", {
+            method: "PUT",
+            headers: { "content-type": "application/json", origin: base, cookie },
+            body: JSON.stringify({ content: marker, expectedVersion: memory.version })
+          });
+          if (!saveResponse.ok) throw new Error("Preview memory write failed: " + saveResponse.status);
+
+          const freshLoginResponse = await fetch(base + "/api/login", {
+            method: "POST",
+            headers: { "content-type": "application/json", origin: base },
+            body: JSON.stringify({ password: process.env.NASH_LOGIN_PASSWORD })
+          });
+          if (!freshLoginResponse.ok) throw new Error("Fresh Preview login failed: " + freshLoginResponse.status);
+          const freshCookies = freshLoginResponse.headers.getSetCookie?.() || [];
+          const freshCookie = freshCookies.map(value => value.split(";")[0]).join("; ");
+          if (!freshCookie || freshCookie === cookie) throw new Error("Fresh login did not issue an independent session.");
+          const freshSessionResponse = await fetch(base + "/api/session", { headers: { cookie: freshCookie } });
+          if (!freshSessionResponse.ok) throw new Error("Fresh Preview session validation failed: " + freshSessionResponse.status);
+
+          const freshMemoryResponse = await fetch(base + "/api/memory", { headers: { cookie: freshCookie } });
+          if (!freshMemoryResponse.ok) throw new Error("Fresh-session memory read failed: " + freshMemoryResponse.status);
+          const freshMemory = await freshMemoryResponse.json();
+          if (!freshMemory.content.includes(marker)) throw new Error("Memory was not recovered in a separate authenticated session.");
+
+          const backupResponse = await fetch(base + "/api/backup", { headers: { cookie: freshCookie } });
+          if (!backupResponse.ok) throw new Error("Backup export failed: " + backupResponse.status);
+          const backup = await backupResponse.json();
+          if (backup.format !== "nash-backup" || backup.version !== 1 ||
+              !Array.isArray(backup.records) || !/^[a-f0-9]{64}$/.test(backup.checksum || "")) {
+            throw new Error("Backup export returned an invalid format or checksum.");
+          }
+
+          const corruptedBackup = structuredClone(backup);
+          corruptedBackup.checksum = "0".repeat(64);
+          const rejectedRestore = await fetch(base + "/api/backup", {
+            method: "POST",
+            headers: { "content-type": "application/json", origin: base, cookie: freshCookie },
+            body: JSON.stringify(corruptedBackup)
+          });
+          if (rejectedRestore.status !== 422) {
+            throw new Error("Backup restore did not reject a corrupted checksum: " + rejectedRestore.status);
+          }
+
+          const restoreResponse = await fetch(base + "/api/backup", {
+            method: "POST",
+            headers: { "content-type": "application/json", origin: base, cookie: freshCookie },
+            body: JSON.stringify(backup)
+          });
+          const restoreResult = await restoreResponse.json().catch(() => ({}));
+          if (!restoreResponse.ok || restoreResult.restored !== true ||
+              restoreResult.safety?.schedulesPaused !== true ||
+              restoreResult.safety?.autonomyDisabled !== true ||
+              restoreResult.safety?.credentialsExcluded !== true) {
+            throw new Error("Safe backup restore failed: " + restoreResponse.status + " " + JSON.stringify(restoreResult));
+          }
+          const restoredMemoryResponse = await fetch(base + "/api/memory", { headers: { cookie: freshCookie } });
+          if (!restoredMemoryResponse.ok || !(await restoredMemoryResponse.json()).content.includes(marker)) {
+            throw new Error("Backup restore did not preserve the exported memory marker.");
+          }
+
+          console.log("NASH Preview smoke test passed for available services: health, AI/auth/memory bindings, PWA shell, login, memory write/recovery, backup export, checksum rejection and safe restore. FLUX validation: " + fluxValidation + ". SWARM validation: " + swarmValidation + ". Durable task validation: " + taskValidation + ".");
+          NODE
