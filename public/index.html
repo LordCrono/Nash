@@ -13,6 +13,7 @@
   <meta name="description" content="NASH — inteligência pessoal, criatividade e tecnologia em evolução.">
   <title>NASH — Sua inteligência, sua evolução</title>
   <link rel="stylesheet" href="./style.css?v=nash-duo-v47">
+  <link rel="stylesheet" href="./nash-avatar.css?v=nash-avatar-v48">
 </head>
 <body>
   <main class="app">
@@ -87,6 +88,23 @@
         <h1>Olá! Eu sou o <span>NASH.</span></h1>
         <p class="description">Converse, crie imagens e vídeos. Escreva ou dê instruções por voz.</p>
       </section>
+      <!-- AVATAR LIFE FASE 2: faixa compacta dos avatares (§5.2, vista compacta).
+           Os SVGs são inlineados por nash-avatar.js para o CSS de estados
+           alcançar os grupos; o <img> é o fallback estático se o fetch falhar.
+           Nada aqui desloca o Studio nem toca o Duo. -->
+      <section class="avatar-strip" aria-label="Avatares do NASH e da FashionBat">
+        <figure class="avatar-figure" data-avatar="nash" data-avatar-src="./avatars/nash.svg" data-avatar-state="idle">
+          <span class="avatar-frame"><img src="./avatars/nash.svg" alt="Avatar do NASH" loading="lazy"></span>
+          <span class="avatar-name">NASH ∞</span>
+          <span class="avatar-state" role="status">em repouso</span>
+        </figure>
+        <figure class="avatar-figure" data-avatar="fashionbat" data-avatar-src="./avatars/fashionbat.svg" data-avatar-state="idle">
+          <span class="avatar-frame"><img src="./avatars/fashionbat.svg" alt="Avatar da FashionBat" loading="lazy"></span>
+          <span class="avatar-name">FashionBat ☾</span>
+          <span class="avatar-state" role="status">em repouso</span>
+        </figure>
+      </section>
+      <button id="avatar-animations-toggle" class="avatar-animations-toggle" type="button" aria-pressed="true">Animações: total</button>
       <section class="home-hub" aria-labelledby="hub-title">
         <div class="hub-heading">
           <div>
@@ -476,6 +494,8 @@
   </main>
   <script src="./neon-auth.js?v=nash-neon-auth-1" defer></script>
   <script src="./nash-duo.js?v=nash-duo-v47" defer></script>
+  <script src="./nash-avatar.js?v=nash-avatar-v48" defer></script>
   <script src="./App.js?v=nash-duo-v47" defer></script>
 </body>
 </html>
+

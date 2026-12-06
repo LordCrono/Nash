@@ -1,0 +1,118 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  NASH — Avatar Life Engine, Fase 2 (SVG puppet).
+  Desenho vetorial original seguindo AVATAR-LIFE.md §3.1:
+  alto/esguio, mecha violeta-azul, jaqueta preta com vivo violeta,
+  circuitos azul-elétrico, emblema ∞ no peito. Violeta = cor compartilhada.
+  Grupos com id do §3.3 (animáveis por CSS/JS). Sem dependência externa,
+  sem binário, sem URL externa. Fallback estático = este SVG parado.
+-->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 520" role="img" aria-label="NASH">
+  <defs>
+    <linearGradient id="nash-infinity-grad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#a78bfa"/>
+      <stop offset="1" stop-color="#3b82f6"/>
+    </linearGradient>
+    <linearGradient id="nash-jacket-grad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#14141f"/>
+      <stop offset="1" stop-color="#0d0d16"/>
+    </linearGradient>
+    <linearGradient id="nash-circuit-grad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#3b82f6"/>
+      <stop offset="1" stop-color="#2563eb"/>
+    </linearGradient>
+    <linearGradient id="nash-skin-grad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#e8e4f0"/>
+      <stop offset="1" stop-color="#c9c2d8"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Tronco / jaqueta -->
+  <g id="avatar-body" class="avatar-body">
+    <!-- ombros e tronco -->
+    <path d="M72 520 L72 380 Q74 300 128 278 L168 264 L232 264 L272 278 Q326 300 328 380 L328 520 Z"
+      fill="url(#nash-jacket-grad)" stroke="#1a1a2e" stroke-width="3" stroke-linejoin="round"/>
+    <!-- gola alta -->
+    <path d="M168 264 L168 236 Q200 224 232 236 L232 264 Q200 276 168 264 Z"
+      fill="#0a0a12" stroke="#1a1a2e" stroke-width="3" stroke-linejoin="round"/>
+    <path d="M170 240 Q200 230 230 240" fill="none" stroke="#a78bfa" stroke-width="3" stroke-linecap="round"/>
+    <!-- zíper assimétrico com vivo violeta -->
+    <path d="M196 276 L214 380 L208 520" fill="none" stroke="#1a1a2e" stroke-width="7" stroke-linecap="round" opacity="0.35"/>
+    <path d="M196 276 L214 380 L208 520" fill="none" stroke="#a78bfa" stroke-width="3" stroke-linecap="round"/>
+    <!-- linhas de circuito azul-elétrico: ombro esquerdo ao peito -->
+    <g fill="none" stroke="url(#nash-circuit-grad)" stroke-width="2.5" stroke-linecap="round" opacity="0.9">
+      <path d="M128 292 L150 318 L138 344 L162 372"/>
+      <path d="M158 286 L176 312 L164 336"/>
+      <circle cx="162" cy="372" r="4" fill="#3b82f6" stroke="none"/>
+      <circle cx="164" cy="336" r="3" fill="#3b82f6" stroke="none"/>
+    </g>
+    <!-- gargantilha tecnológica com LED de status -->
+    <path d="M178 252 Q200 262 222 252" fill="none" stroke="#1a1a2e" stroke-width="4" stroke-linecap="round"/>
+    <circle id="avatar-led" class="avatar-led" cx="200" cy="260" r="4" fill="#3b82f6"/>
+  </g>
+
+  <!-- Emblema ∞ no peito -->
+  <g id="avatar-emblem" class="avatar-emblem">
+    <text x="200" y="448" text-anchor="middle" font-family="Georgia, serif" font-size="58" font-weight="bold"
+      fill="url(#nash-infinity-grad)" stroke="#1a1a2e" stroke-width="1">∞</text>
+  </g>
+
+  <!-- Cabeça -->
+  <g id="avatar-head" class="avatar-head">
+    <!-- pescoço -->
+    <path d="M182 218 L182 262 Q200 270 218 262 L218 218 Z" fill="url(#nash-skin-grad)" stroke="#1a1a2e" stroke-width="3" stroke-linejoin="round"/>
+    <!-- rosto: mandíbula marcada e angulosa -->
+    <path d="M128 128 Q128 78 200 74 Q272 78 272 128 L268 176 Q260 214 228 230 Q200 242 172 230 Q140 214 132 176 Z"
+      fill="url(#nash-skin-grad)" stroke="#1a1a2e" stroke-width="3" stroke-linejoin="round"/>
+    <!-- orelhas -->
+    <ellipse cx="129" cy="152" rx="10" ry="16" fill="url(#nash-skin-grad)" stroke="#1a1a2e" stroke-width="3"/>
+    <ellipse cx="271" cy="152" rx="10" ry="16" fill="url(#nash-skin-grad)" stroke="#1a1a2e" stroke-width="3"/>
+    <!-- nariz reto e simples -->
+    <path d="M200 168 L196 192 Q200 196 206 192" fill="none" stroke="#1a1a2e" stroke-width="2.5" stroke-linecap="round"/>
+  </g>
+
+  <!-- Cabelo: curto, assimétrico, franja varrida para a direita -->
+  <g id="avatar-hair" class="avatar-hair">
+    <path d="M124 150 Q112 66 200 60 Q292 66 276 148 L268 138 Q276 96 252 84 Q226 74 200 82 Q168 88 156 108 Q138 128 132 150 Z"
+      fill="#14141f" stroke="#1a1a2e" stroke-width="3" stroke-linejoin="round"/>
+    <!-- franja mais longa varrida para o lado direito -->
+    <path d="M150 96 Q196 76 258 96 Q250 118 232 122 Q238 104 214 100 Q182 96 158 116 Q150 106 150 96 Z"
+      fill="#14141f"/>
+    <!-- mecha de luz violeta-azul na franja -->
+    <path d="M218 88 Q244 92 252 108 Q238 106 224 100 Q214 94 218 88 Z" fill="#7c8cff"/>
+    <!-- risca lateral marcada -->
+    <path d="M158 84 Q150 110 146 132" fill="none" stroke="#7c8cff" stroke-width="2" opacity="0.7" stroke-linecap="round"/>
+  </g>
+
+  <!-- Olhos: finos, levemente inclinados, pálpebras semicerradas -->
+  <g id="avatar-eyes" class="avatar-eyes">
+    <g fill="#1a1a2e">
+      <path d="M146 158 Q164 150 184 158 Q166 166 146 158 Z"/>
+      <path d="M216 158 Q234 150 254 158 Q236 166 216 158 Z"/>
+    </g>
+    <g fill="#f4f4fa">
+      <circle cx="166" cy="159" r="2.5"/>
+      <circle cx="234" cy="159" r="2.5"/>
+    </g>
+  </g>
+
+  <!-- Sobrancelhas: retas, uma levemente levantada (traço irônico) -->
+  <g id="avatar-brows" class="avatar-brows" fill="none" stroke="#1a1a2e" stroke-width="3.5" stroke-linecap="round">
+    <path d="M146 138 Q165 132 184 138"/>
+    <path d="M216 132 Q235 124 254 132"/>
+  </g>
+
+  <!-- Boca: meio-sorriso assimétrico -->
+  <g id="avatar-mouth" class="avatar-mouth">
+    <path d="M182 206 Q200 214 220 202" fill="none" stroke="#1a1a2e" stroke-width="3.5" stroke-linecap="round"/>
+    <path d="M220 202 Q224 200 226 196" fill="none" stroke="#1a1a2e" stroke-width="3" stroke-linecap="round"/>
+  </g>
+
+  <!-- Mãos: braços cruzados (pose de repouso) -->
+  <g id="avatar-hands" class="avatar-hands">
+    <path d="M96 470 Q150 452 200 462 L196 492 Q150 484 100 496 Z" fill="#23232f" stroke="#1a1a2e" stroke-width="3" stroke-linejoin="round"/>
+    <path d="M304 470 Q250 452 200 462 L204 492 Q250 484 300 496 Z" fill="#23232f" stroke="#1a1a2e" stroke-width="3" stroke-linejoin="round"/>
+    <!-- luvas sem dedos: dedos sugeridos -->
+    <path d="M196 462 L204 462" stroke="#1a1a2e" stroke-width="3" stroke-linecap="round"/>
+  </g>
+</svg>

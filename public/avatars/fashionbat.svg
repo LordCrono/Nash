@@ -1,0 +1,144 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  FashionBat — Avatar Life Engine, Fase 2 (SVG puppet).
+  Desenho vetorial original seguindo AVATAR-LIFE.md §3.2:
+  franja roxa, grampo asa de morcego, gargantilha com ☾ que brilha
+  quando fala, jaqueta cropped preta com vivo rosa. Violeta = cor compartilhada.
+  Grupos com id do §3.3 (animáveis por CSS/JS). Sem dependência externa,
+  sem binário, sem URL externa. Fallback estático = este SVG parado.
+  O blush e o dentinho nascem invisíveis (opacity 0) e só aparecem no
+  estado HAPPY, via classe no host (nash-avatar.css).
+-->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 520" role="img" aria-label="FashionBat">
+  <defs>
+    <linearGradient id="fb-jacket-grad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#14141f"/>
+      <stop offset="1" stop-color="#0d0d16"/>
+    </linearGradient>
+    <linearGradient id="fb-circuit-grad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#ec4899"/>
+      <stop offset="1" stop-color="#a78bfa"/>
+    </linearGradient>
+    <linearGradient id="fb-hair-grad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#8b5cf6"/>
+      <stop offset="1" stop-color="#6d28d9"/>
+    </linearGradient>
+    <linearGradient id="fb-skin-grad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#f0e9f2"/>
+      <stop offset="1" stop-color="#d9cde0"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Tronco / jaqueta cropped oversized -->
+  <g id="avatar-body" class="avatar-body">
+    <!-- ombros arredondados e tronco cropped -->
+    <path d="M78 520 L78 392 Q80 312 132 290 L168 278 L232 278 L268 290 Q320 312 322 392 L322 520 Z"
+      fill="url(#fb-jacket-grad)" stroke="#1a1a2e" stroke-width="3" stroke-linejoin="round"/>
+    <!-- barra cropped -->
+    <path d="M78 470 Q200 486 322 470" fill="none" stroke="#f472b6" stroke-width="3" stroke-linecap="round"/>
+    <!-- gola com vivo rosa -->
+    <path d="M168 278 L168 252 Q200 240 232 252 L232 278 Q200 290 168 278 Z"
+      fill="#0a0a12" stroke="#1a1a2e" stroke-width="3" stroke-linejoin="round"/>
+    <path d="M170 256 Q200 246 230 256" fill="none" stroke="#f472b6" stroke-width="3" stroke-linecap="round"/>
+    <!-- punhos com vivo rosa -->
+    <path d="M78 392 Q100 400 118 396" fill="none" stroke="#f472b6" stroke-width="3" stroke-linecap="round"/>
+    <path d="M282 396 Q300 400 322 392" fill="none" stroke="#f472b6" stroke-width="3" stroke-linecap="round"/>
+    <!-- linhas de circuito rosa/violeta no ombro direito -->
+    <g fill="none" stroke="url(#fb-circuit-grad)" stroke-width="2.5" stroke-linecap="round" opacity="0.9">
+      <path d="M272 296 L250 322 L262 348 L238 376"/>
+      <path d="M242 290 L224 316 L236 340"/>
+      <circle cx="238" cy="376" r="4" fill="#ec4899" stroke="none"/>
+      <circle cx="236" cy="340" r="3" fill="#ec4899" stroke="none"/>
+    </g>
+    <!-- saia curta com cinto de tachas (sugerida na base) -->
+    <path d="M120 520 L124 478 Q200 490 276 478 L280 520 Z" fill="#0a0a12" stroke="#1a1a2e" stroke-width="3" stroke-linejoin="round"/>
+    <g fill="#e5e7eb">
+      <circle cx="160" cy="494" r="3"/>
+      <circle cx="200" cy="496" r="3"/>
+      <circle cx="240" cy="494" r="3"/>
+    </g>
+    <!-- gargantilha preta -->
+    <path d="M178 262 Q200 272 222 262" fill="none" stroke="#1a1a2e" stroke-width="5" stroke-linecap="round"/>
+  </g>
+
+  <!-- Emblema: pingente lua crescente ☾ na gargantilha -->
+  <g id="avatar-emblem" class="avatar-emblem">
+    <path d="M200 268 m0 0 a11 11 0 1 0 8 19 a9 9 0 1 1 -8 -19 Z"
+      fill="#e5e7eb" stroke="#1a1a2e" stroke-width="1.5"/>
+  </g>
+
+  <!-- Cabeça -->
+  <g id="avatar-head" class="avatar-head">
+    <!-- pescoço -->
+    <path d="M184 222 L184 264 Q200 272 216 264 L216 222 Z" fill="url(#fb-skin-grad)" stroke="#1a1a2e" stroke-width="3" stroke-linejoin="round"/>
+    <!-- rosto arredondado -->
+    <path d="M132 132 Q132 80 200 76 Q268 80 268 132 L266 172 Q260 212 228 228 Q200 240 172 228 Q140 212 134 172 Z"
+      fill="url(#fb-skin-grad)" stroke="#1a1a2e" stroke-width="3" stroke-linejoin="round"/>
+    <!-- orelhas -->
+    <ellipse cx="133" cy="156" rx="9" ry="14" fill="url(#fb-skin-grad)" stroke="#1a1a2e" stroke-width="3"/>
+    <ellipse cx="267" cy="156" rx="9" ry="14" fill="url(#fb-skin-grad)" stroke="#1a1a2e" stroke-width="3"/>
+    <!-- blush rosa suave (só visível em HAPPY) -->
+    <g class="avatar-blush" opacity="0">
+      <ellipse cx="152" cy="192" rx="14" ry="8" fill="#f9a8d4"/>
+      <ellipse cx="248" cy="192" rx="14" ry="8" fill="#f9a8d4"/>
+    </g>
+    <!-- nariz pequeno -->
+    <path d="M200 172 L197 188 Q200 191 204 188" fill="none" stroke="#1a1a2e" stroke-width="2.5" stroke-linecap="round"/>
+    <!-- piercing no lábio inferior (ponto discreto) -->
+    <circle cx="200" cy="222" r="2.5" fill="#e5e7eb" stroke="#1a1a2e" stroke-width="1"/>
+  </g>
+
+  <!-- Cabelo: franja roxa (bob com mechas laterais) -->
+  <g id="avatar-hair" class="avatar-hair">
+    <path d="M120 168 Q104 70 200 62 Q296 70 280 168 L276 238 Q268 246 260 238 L258 150 Q262 104 240 92 Q214 80 190 88 Q160 96 148 120 Q138 140 142 168 L140 238 Q132 246 124 238 Z"
+      fill="url(#fb-hair-grad)" stroke="#1a1a2e" stroke-width="3" stroke-linejoin="round"/>
+    <!-- pontas mais claras da franja -->
+    <path d="M148 120 Q160 96 190 88 Q170 108 162 132 Q152 128 148 120 Z" fill="#c4b5fd" opacity="0.85"/>
+    <path d="M240 92 Q262 104 258 150 Q250 128 238 112 Q236 100 240 92 Z" fill="#c4b5fd" opacity="0.85"/>
+    <!-- grampo em forma de asa de morcego (lado esquerdo) -->
+    <g fill="#0a0a12" stroke="#1a1a2e" stroke-width="1.5">
+      <path d="M150 108 Q138 96 126 102 Q134 110 132 118 Q142 116 150 118 Q158 112 150 108 Z"/>
+    </g>
+  </g>
+
+  <!-- Olhos: grandes e expressivos, com delineado gatinho -->
+  <g id="avatar-eyes" class="avatar-eyes">
+    <!-- delineado gatinho (asa preta no canto externo) -->
+    <g fill="none" stroke="#1a1a2e" stroke-width="3.5" stroke-linecap="round">
+      <path d="M142 156 Q166 142 190 156"/>
+      <path d="M190 156 Q196 150 202 148"/>
+      <path d="M210 156 Q234 142 258 156"/>
+      <path d="M210 156 Q204 150 198 148"/>
+    </g>
+    <g fill="#1a1a2e">
+      <ellipse cx="166" cy="160" rx="11" ry="12"/>
+      <ellipse cx="234" cy="160" rx="11" ry="12"/>
+    </g>
+    <g fill="#f4f4fa">
+      <circle cx="169" cy="157" r="3.5"/>
+      <circle cx="237" cy="157" r="3.5"/>
+    </g>
+  </g>
+
+  <!-- Sobrancelhas: finas e móveis -->
+  <g id="avatar-brows" class="avatar-brows" fill="none" stroke="#1a1a2e" stroke-width="2.5" stroke-linecap="round">
+    <path d="M146 134 Q166 128 186 134"/>
+    <path d="M214 134 Q234 128 254 134"/>
+    <!-- piercing na sobrancelha (ponto discreto) -->
+    <circle cx="248" cy="132" r="2" fill="#e5e7eb" stroke="#1a1a2e" stroke-width="1"/>
+  </g>
+
+  <!-- Boca: sorriso aberto (dentinho só visível em HAPPY) -->
+  <g id="avatar-mouth" class="avatar-mouth">
+    <path d="M180 204 Q200 220 220 204 Q200 212 180 204 Z" fill="#7c2d4e" stroke="#1a1a2e" stroke-width="2.5" stroke-linejoin="round"/>
+    <g class="avatar-tooth" opacity="0">
+      <rect x="194" y="206" width="12" height="7" rx="2" fill="#ffffff" stroke="#1a1a2e" stroke-width="1"/>
+    </g>
+  </g>
+
+  <!-- Mãos: juntas em pose de empolgação contida -->
+  <g id="avatar-hands" class="avatar-hands">
+    <path d="M150 486 Q168 462 188 474 L184 500 Q164 498 150 486 Z" fill="#f0e9f2" stroke="#1a1a2e" stroke-width="3" stroke-linejoin="round"/>
+    <path d="M250 486 Q232 462 212 474 L216 500 Q236 498 250 486 Z" fill="#f0e9f2" stroke="#1a1a2e" stroke-width="3" stroke-linejoin="round"/>
+  </g>
+</svg>

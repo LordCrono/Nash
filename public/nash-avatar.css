@@ -1,0 +1,242 @@
+/* ==========================================================================
+   NASH — Avatar Life Engine, Fase 2 (nash-avatar.css)
+   Animações básicas dos avatares SVG: respiração + piscar, estados,
+   toggle de animações e níveis de qualidade (AVATAR-LIFE.md §4 e §6).
+
+   Regras:
+   - Só transform/opacity (compositadas, sem reflow) — nada bloqueia o Studio.
+   - Fallback estático = o SVG parado (estado atual do app). Desligar as
+     animações devolve o app ao estado de hoje, sem nada quebrar.
+   - O CSS nunca anima sozinho sem gatilho: as classes de estado só são
+     aplicadas por nash-avatar.js via setAvatarState(), que só responde a
+     eventos reais do app (digitação, envio, visibilidade, renderização).
+   - Lip sync por amplitude aleatória é proibido (§2.4). A boca só se move
+     por eventos reais de fala — o viseme-lite por onboundary é Fase 5.
+   ========================================================================== */
+
+/* --- Faixa compacta dos avatares (semente da vista compacta, §5.2) --- */
+.avatar-strip {
+  display: flex;
+  gap: 12px;
+  align-items: stretch;
+  justify-content: center;
+  padding: 12px;
+  margin: 12px auto 0;
+  max-width: 560px;
+}
+
+.avatar-figure {
+  flex: 1 1 0;
+  min-width: 0;
+  margin: 0;
+  padding: 10px 8px 8px;
+  text-align: center;
+  background: var(--surface, #12121c);
+  border: 1px solid var(--border, #29293b);
+  border-radius: 14px;
+}
+
+.avatar-frame {
+  display: block;
+  width: 100%;
+  max-width: 180px;
+  margin: 0 auto;
+  line-height: 0;
+  border-radius: 10px;
+  overflow: hidden;
+  transition: box-shadow 300ms ease, opacity 300ms ease;
+}
+
+.avatar-frame img,
+.avatar-frame svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.avatar-name {
+  display: block;
+  margin-top: 8px;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: var(--text, #f4f4fa);
+}
+
+.avatar-state {
+  display: block;
+  margin-top: 2px;
+  font-size: 12px;
+  color: var(--accent-light, #c4b5fd);
+}
+
+/* Falante em destaque, ouvinte em tom mais suave (§5.1) */
+.avatar-figure[data-avatar-state="talking"] .avatar-frame {
+  box-shadow: 0 0 0 2px var(--accent, #a78bfa), 0 0 24px rgba(167, 139, 250, 0.45);
+}
+.avatar-figure[data-avatar-state="reacting"] .avatar-frame {
+  opacity: 0.82;
+}
+
+/* --- Botão liga/desliga das animações (persistido em localStorage) --- */
+.avatar-animations-toggle {
+  display: block;
+  margin: 10px auto 0;
+  padding: 8px 14px;
+  font: inherit;
+  font-size: 13px;
+  color: var(--text, #f4f4fa);
+  background: transparent;
+  border: 1px solid var(--border, #29293b);
+  border-radius: 999px;
+  cursor: pointer;
+}
+.avatar-animations-toggle:hover {
+  border-color: var(--accent, #a78bfa);
+}
+
+/* --- Respiração (IDLE lenta ~4 s; WORKING mais rápida; SLEEPING profunda) --- */
+@keyframes avatar-breathe {
+  0%, 100% { transform: scaleY(1); }
+  50% { transform: scaleY(1.012); }
+}
+@keyframes avatar-breathe-deep {
+  0%, 100% { transform: scaleY(1); }
+  50% { transform: scaleY(1.02); }
+}
+@keyframes avatar-breathe-fast {
+  0%, 100% { transform: scaleY(1); }
+  50% { transform: scaleY(1.014); }
+}
+@keyframes avatar-bob {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-6px); }
+}
+
+.avatar-svg .avatar-body {
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+  animation: avatar-breathe 4s ease-in-out infinite;
+}
+.avatar-figure[data-avatar-state="sleeping"] .avatar-svg .avatar-body {
+  animation: avatar-breathe-deep 6s ease-in-out infinite;
+}
+.avatar-figure[data-avatar-state="working"] .avatar-svg .avatar-body {
+  animation: avatar-breathe-fast 2.2s ease-in-out infinite;
+}
+/* HAPPY: pequeno pulo transitório (2–4 s → IDLE, via dispatcher) */
+.avatar-figure[data-avatar-state="happy"] .avatar-svg {
+  animation: avatar-bob 0.9s ease-in-out infinite;
+}
+
+/* --- Piscar: guiado por JS (intervalo 3–6 s, IDLE), nunca por loop fixo --- */
+.avatar-svg .avatar-eyes,
+.avatar-svg .avatar-brows,
+.avatar-svg .avatar-head,
+.avatar-svg .avatar-mouth,
+.avatar-svg .avatar-emblem {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+.avatar-svg .avatar-eyes {
+  transition: transform 70ms ease-in;
+}
+.avatar-svg .avatar-eyes.is-blinking {
+  transform: scaleY(0.08);
+}
+/* SLEEPING: olhos fechados, sem piscar */
+.avatar-figure[data-avatar-state="sleeping"] .avatar-svg .avatar-eyes {
+  transform: scaleY(0.08);
+}
+.avatar-figure[data-avatar-state="sleeping"] .avatar-svg .avatar-emblem {
+  opacity: 0.3;
+}
+/* SURPRISED: olhos arregalados, sem piscar */
+.avatar-figure[data-avatar-state="surprised"] .avatar-svg .avatar-eyes {
+  transform: scale(1.15);
+}
+
+/* --- Estados: inclinação de cabeça e olhar (transições suaves 250–400 ms) --- */
+.avatar-svg .avatar-head {
+  transition: transform 300ms ease;
+}
+.avatar-figure[data-avatar-state="thinking"] .avatar-svg .avatar-head {
+  transform: rotate(-6deg) translateY(2px);
+}
+.avatar-figure[data-avatar-state="listening"] .avatar-svg .avatar-head {
+  transform: rotate(4deg) translateY(2px);
+}
+.avatar-figure[data-avatar-state="reacting"] .avatar-svg .avatar-head {
+  transform: rotate(5deg);
+}
+.avatar-figure[data-avatar-state="surprised"] .avatar-svg .avatar-head {
+  transform: rotate(-3deg) translateY(-3px);
+}
+.avatar-figure[data-avatar-state="working"] .avatar-svg .avatar-head {
+  transform: rotate(2deg) translateY(3px);
+}
+
+/* --- Sobrancelhas por estado (transição suave) --- */
+.avatar-svg .avatar-brows {
+  transition: transform 300ms ease;
+}
+.avatar-figure[data-avatar-state="thinking"] .avatar-svg .avatar-brows,
+.avatar-figure[data-avatar-state="surprised"] .avatar-svg .avatar-brows {
+  transform: translateY(-4px);
+}
+.avatar-figure[data-avatar-state="working"] .avatar-svg .avatar-brows {
+  transform: translateY(2px) scaleY(0.9);
+}
+
+/* --- TALKING: brilho do emblema/pingente ativo (boca = Fase 5) --- */
+.avatar-figure[data-avatar-state="talking"] .avatar-svg .avatar-emblem {
+  filter: drop-shadow(0 0 6px rgba(167, 139, 250, 0.9));
+}
+.avatar-figure[data-avatar="fashionbat"][data-avatar-state="talking"] .avatar-svg .avatar-emblem {
+  filter: drop-shadow(0 0 8px rgba(244, 114, 182, 0.9));
+}
+/* LED do NASH apaga em SLEEPING */
+.avatar-figure[data-avatar="nash"][data-avatar-state="sleeping"] .avatar-svg .avatar-led {
+  fill: #29293b;
+}
+
+/* --- HAPPY: blush + dentinho da FashionBat; sorriso alargado do NASH --- */
+.avatar-svg .avatar-blush,
+.avatar-svg .avatar-tooth {
+  transition: opacity 300ms ease;
+}
+.avatar-figure[data-avatar-state="happy"] .avatar-svg .avatar-blush,
+.avatar-figure[data-avatar-state="happy"] .avatar-svg .avatar-tooth {
+  opacity: 1;
+}
+.avatar-figure[data-avatar="nash"][data-avatar-state="happy"] .avatar-svg .avatar-mouth {
+  transform: scaleX(1.12);
+}
+
+/* --- Níveis de qualidade (§6): total / reduzido / estático --- */
+/* reduzido: só respiração + piscar (sem pulo, sem brilho de emblema) */
+html.avatar-quality-reduced .avatar-figure[data-avatar-state="happy"] .avatar-svg {
+  animation: none;
+}
+html.avatar-quality-reduced .avatar-figure[data-avatar-state="talking"] .avatar-svg .avatar-emblem {
+  filter: none;
+}
+/* estático: nada se move — o fallback é o SVG parado */
+html.avatar-quality-static .avatar-svg .avatar-body,
+html.avatar-quality-static .avatar-figure[data-avatar-state="happy"] .avatar-svg {
+  animation: none;
+}
+html.avatar-quality-static .avatar-svg .avatar-eyes {
+  transition: none;
+}
+
+/* --- prefers-reduced-motion: sem escolha explícita do usuário, estático --- */
+@media (prefers-reduced-motion: reduce) {
+  html:not(.avatar-animations-explicit) .avatar-svg .avatar-body,
+  html:not(.avatar-animations-explicit) .avatar-figure[data-avatar-state="happy"] .avatar-svg {
+    animation: none;
+  }
+  html:not(.avatar-animations-explicit) .avatar-svg .avatar-eyes {
+    transition: none;
+  }
+}
