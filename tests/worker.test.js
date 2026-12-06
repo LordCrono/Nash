@@ -1472,7 +1472,7 @@ test("durable task runner executes an allowed tool and persists the completed re
   let toolResultObserved = false;
   const ai = { async run(model, input) {
     calls += 1;
-    assert.equal(model, "@cf/google/gemma-4-26b-a4b-it");
+    assert.equal(model, "@cf/meta/llama-3.2-3b-instruct");
     assert.equal(input.messages[1].content, "Preparar um roteiro de vídeo curto.");
     if (calls === 1) {
       return { response: JSON.stringify({
