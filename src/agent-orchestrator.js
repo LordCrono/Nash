@@ -32,6 +32,32 @@ export const AUTONOMOUS_TOOL_ALLOWLIST = new Set([
   "google.status",
 ]);
 
+/* NASH DUO — allowlist por persona (auditoria Nashverse §7). A FashionBat
+ * usa o MESMO runtime do NASH com um subconjunto por função: pesquisa,
+ * análise, revisão, biblioteca (leitura) e status. Fora: planejamento e
+ * execução de missão (o NASH coordena), escrita na biblioteca, sandbox de
+ * código e qualquer geração ou alteração que exija confirmação. O NASH
+ * mantém a lista autônoma completa. O servidor nunca confia no modo
+ * enviado pelo cliente para autorizar ferramentas: a persona efetiva é
+ * resolvida no handler do chat e passada via options.persona. */
+export const FASHIONBAT_TOOL_ALLOWLIST = new Set([
+  "delta.audit",
+  "library.list",
+  "library.read",
+  "library.readtext",
+  "google.gmail.search",
+  "google.drive.search",
+  "network.fetch",
+  "compute.inspect",
+  "comfyui.status",
+  "video.status",
+  "google.status",
+]);
+
+export function getPersonaToolAllowlist(persona) {
+  return new Set(persona === "fashionbat" ? FASHIONBAT_TOOL_ALLOWLIST : AUTONOMOUS_TOOL_ALLOWLIST);
+}
+
 const isRecord = value => Boolean(value && typeof value === "object" && !Array.isArray(value));
 
 export function parseAgentDecision(value) {

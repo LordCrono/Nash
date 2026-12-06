@@ -333,3 +333,74 @@ test("memory notes and search work end to end through the Worker", async () => {
   assert.equal(blob.status, 200);
   assert.deepEqual(await blob.json(), { content: "", version: 0, updatedAt: null });
 });
+
+/* NASH DUO (§7) — campo author nas notas, default retrocompatível "nash". */
+
+async function postNoteWithAuthor(instance, project, content, author) {
+  const body = { project, content };
+  if (author !== undefined) body.author = author;
+  const response = await instance.fetch(new Request("https://nash.internal/memory/notes", {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify(body),
+  }));
+  assert.equal(response.status, 200, "POST /memory/notes deve aceitar a nota: " + await response.clone().text());
+  return response.json();
+}
+
+test("memory notes record the author, default nash", async () => {
+  const storage = durableStorageHarness();
+  const instance = new NashMemory({ storage }, {});
+  const withAuthor = await postNoteWithAuthor(instance, "nash-duo", "Nota da FashionBat", "fashionbat");
+  assert.equal(withAuthor.note.author, "fashionbat");
+  const withoutAuthor = await postNoteWithAuthor(instance, "nash-duo", "Nota sem autora");
+  assert.equal(withoutAuthor.note.author, "nash");
+  /* Autora inválida no DO é normalizada para "nash" (a rota do Worker
+   * rejeita com 400 — ver teste abaixo). */
+  const bogus = await postNoteWithAuthor(instance, "nash-duo", "Nota com autora inválida", "bogus");
+  assert.equal(bogus.note.author, "nash");
+  const found = await searchNotes(instance, "?q=Nota");
+  const body = await found.json();
+  assert.equal(body.total, 3);
+  assert.deepEqual(body.notes.map(note => note.author).sort(), ["fashionbat", "nash", "nash"]);
+});
+
+test("memory notes route rejects an invalid author", async () => {
+  const binding = memoryBinding();
+  const memoryEnv = { ...env, NASH_MEMORY: binding };
+  const cookie = await login();
+  const headers = { origin: "https://nash.example", cookie, "content-type": "application/json" };
+  const bogus = await worker.fetch(req("/api/memory/notes", {
+    method: "POST", headers,
+    body: JSON.stringify({ project: "nash-duo", content: "não deve salvar", author: "bogus" }),
+  }), memoryEnv);
+  assert.equal(bogus.status, 400);
+  const fashionbat = await worker.fetch(req("/api/memory/notes", {
+    method: "POST", headers,
+    body: JSON.stringify({ project: "nash-duo", content: "Nota da FashionBat", author: "fashionbat" }),
+  }), memoryEnv);
+  assert.equal(fashionbat.status, 200);
+  assert.equal((await fashionbat.json()).note.author, "fashionbat");
+});
+
+test("memory notes keep the author through backup export and restore", async () => {
+  const sourceStorage = durableStorageHarness();
+  const sourceMemory = new NashMemory({ storage: sourceStorage }, {});
+  await postNoteWithAuthor(sourceMemory, "nash-duo", "Nota da FashionBat no backup", "fashionbat");
+
+  const exported = await sourceMemory.fetch(new Request("https://nash.internal/backup"));
+  assert.equal(exported.status, 200);
+  const backup = await exported.json();
+  assert.ok(backup.records.some(record => record.key === "nash:memory-notes:v1"));
+
+  const restoredStorage = durableStorageHarness();
+  const restoredMemory = new NashMemory({ storage: restoredStorage }, {});
+  const restored = await restoredMemory.fetch(new Request("https://nash.internal/backup", {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify(backup),
+  }));
+  assert.equal(restored.status, 200);
+  const found = await searchNotes(restoredMemory, "?q=backup");
+  const body = await found.json();
+  assert.equal(body.total, 1);
+  assert.equal(body.notes[0].author, "fashionbat");
+});

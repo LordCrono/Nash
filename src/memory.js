@@ -85,7 +85,9 @@ function validateBackupRecordValue(key, value) {
   const validMessage = item => isPlainRecord(item) &&
     ["user", "assistant"].includes(item.role) &&
     typeof item.content === "string" && item.content.trim().length > 0 &&
-    item.content.length <= 4000;
+    item.content.length <= 4000 &&
+    /* NASH DUO (§7): autoria opcional; quando presente, só "nash" ou "fashionbat". */
+    (item.author === undefined || ["nash", "fashionbat"].includes(item.author));
   // Conversation pages are arrays, so validate them before the record-only cases.
   if (key.startsWith(CONVERSATION_KEY + ":page:")) {
     return /^nash:conversation-archive:v1:page:\d+$/.test(key) &&
@@ -191,7 +193,9 @@ function isValidMemoryNote(note) {
     typeof note.content === "string" && note.content.length > 0 &&
     note.content.length <= MAX_MEMORY_NOTE_CHARS &&
     typeof note.createdAt === "string" && Number.isFinite(Date.parse(note.createdAt)) &&
-    typeof note.updatedAt === "string" && Number.isFinite(Date.parse(note.updatedAt));
+    typeof note.updatedAt === "string" && Number.isFinite(Date.parse(note.updatedAt)) &&
+    /* NASH DUO (§7): autoria opcional; quando presente, só "nash" ou "fashionbat". */
+    (note.author === undefined || ["nash", "fashionbat"].includes(note.author));
 }
 
 function searchMemoryNotes(notes, query, project) {
@@ -1507,7 +1511,8 @@ export class NashMemory {
           let total = 0;
           for (const item of body.messages) {
             if (!item || !["user", "assistant"].includes(item.role) || typeof item.content !== "string" ||
-                !item.content.trim() || item.content.length > 4000 || redactSecrets(item.content) !== item.content) {
+                !item.content.trim() || item.content.length > 4000 || redactSecrets(item.content) !== item.content ||
+                (item.author !== undefined && !["nash", "fashionbat"].includes(item.author))) {
               return json({ error: "Mensagem inválida, vazia, muito longa ou com possível credencial." }, 400);
             }
             total += item.content.length;
@@ -1544,6 +1549,9 @@ export class NashMemory {
           const appended = body.messages.map(item => ({
             role: item.role,
             content: item.content.trim(),
+            /* NASH DUO (§7): a autoria do turno arquivado; assistente sem
+             * autor informado herda "nash" (default retrocompatível). */
+            ...(item.role === "assistant" ? { author: item.author === "fashionbat" ? "fashionbat" : "nash" } : {}),
             createdAt: new Date().toISOString(),
           }));
           let nextCount = messageCount;
@@ -1838,7 +1846,8 @@ export class NashMemory {
             return json({ error: "A nota parece conter uma credencial. Remova senhas, tokens e chaves antes de salvar." }, 400);
           }
           const now = new Date().toISOString();
-          const note = { id: crypto.randomUUID(), project, content, createdAt: now, updatedAt: now };
+          /* NASH DUO (§7): a nota carrega a autora, default "nash". */
+          const note = { id: crypto.randomUUID(), project, content, author: body?.author === "fashionbat" ? "fashionbat" : "nash", createdAt: now, updatedAt: now };
           const saved = await this.ctx.storage.transaction(async transaction => {
             const current = await transaction.get(MEMORY_NOTES_KEY) || emptyMemoryNotes();
             const next = {

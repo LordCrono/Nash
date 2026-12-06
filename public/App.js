@@ -1077,7 +1077,7 @@ document.addEventListener("DOMContentLoaded", () => {
     if (!chat) return;
     activeChatId = id; history.splice(0, history.length, ...chat.messages);
     messages.replaceChildren();
-    for (const item of history) addMessage(item.content, item.role, item.toolExecutions);
+    for (const item of history) addMessage(item.content, item.role, item.toolExecutions, item.author);
     renderChatSessions();
     if (byId("conversation-history-status")) byId("conversation-history-status").textContent = "Conversa recuperada neste aparelho · " + history.length + " mensagens.";
   }
@@ -2354,10 +2354,20 @@ document.addEventListener("DOMContentLoaded", () => {
       if (!appContent.hidden) void loadNotifications();
     }, 45000);
   }
-  function addMessage(content, role, toolExecutions = []) {
+  function addMessage(content, role, toolExecutions = [], author) {
     const node = document.createElement("div");
-    node.className = "message " + (role === "user" ? "user-message" : "nash-message");
-    node.textContent = content;
+    // NASH DUO: cada bolha identifica seu autor. "assistant" sem autor usa a
+    // persona principal do modo atual (NASH por padrão; FashionBat no modo só ela).
+    const persona = role === "user" ? null : (author || (window.NashDuo ? window.NashDuo.primaryForMode(window.NashDuo.getMode()) : "nash"));
+    node.className = "message " + (role === "user" ? "user-message" : persona === "fashionbat" ? "fashionbat-message" : "nash-message");
+    if (persona) {
+      node.dataset.author = persona;
+      const label = document.createElement("span");
+      label.className = "message-author";
+      label.textContent = window.NashDuo ? window.NashDuo.PERSONAS[persona].name : (persona === "fashionbat" ? "FashionBat" : "NASH");
+      node.append(label);
+    }
+    node.append(document.createTextNode(content));
     if (role !== "user" && Array.isArray(toolExecutions) && toolExecutions.length) {
       const panel = document.createElement("div");
       panel.className = "tool-execution-list";
@@ -2476,7 +2486,7 @@ document.addEventListener("DOMContentLoaded", () => {
         for (const item of saved) {
           if (!item || !["user", "assistant"].includes(item.role) || typeof item.content !== "string") continue;
           history.push({ role: item.role, content: item.content });
-          addMessage(item.content, item.role);
+          addMessage(item.content, item.role, undefined, item.author);
         }
         saveActiveChat();
       }
@@ -2958,10 +2968,20 @@ document.addEventListener("DOMContentLoaded", () => {
     history.push({ role: "user", content: message }); addMessage(message, "user"); saveActiveChat(); input.value = "";
     input.disabled = true; const button = form.querySelector("button[type='submit']"); button.disabled = true;
     if (notice) notice.textContent = "NASH está pensando...";
+    // NASH DUO: roteamento de personas — uma só chamada ao backend; a segunda
+    // persona só fala quando acrescenta valor (ver nash-duo.js). A instrução
+    // vai só no comando enviado; o histórico guarda a mensagem limpa.
+    const duoPlan = window.NashDuo ? window.NashDuo.planTurn(message) : null;
+    const commandText = duoPlan ? window.NashDuo.buildCommand(message, duoPlan) : message;
     try {
       const commandPayload = {
-        command: message,
-        messages: history.slice(-10),
+        command: commandText,
+        // NASH DUO: a autoria (author) vive só no histórico local; o servidor
+        // recebe role/content como antes. O modo + a autora primária do turno
+        // vão como campos próprios (mode, primaryAuthor) para o servidor
+        // escolher o prompt da persona e registrar a autoria do turno.
+        messages: history.slice(-10).map(({ role, content }) => ({ role, content })),
+        ...(duoPlan ? { mode: duoPlan.mode, primaryAuthor: duoPlan.primary } : {}),
         provider: providerSelect ? providerSelect.value : "cloudflare",
         googleSearch: Boolean(googleSearchToggle?.checked),
         ...(providerSelect?.value === "swarm" ? {
@@ -3004,9 +3024,21 @@ document.addEventListener("DOMContentLoaded", () => {
             resumedFromStep: Number.isInteger(step.result?.output?.resumedFromStep) ? step.result.output.resumedFromStep : null,
           },
         })) : [];
-        history.push({ role: "assistant", content: data.reply, ...(toolExecutions.length ? { toolExecutions } : {}) });
+        // NASH DUO: divide a resposta nas seções de cada persona (marcadores
+        // [NASH]/[FASHIONBAT]); sem marcadores, uma só bolha da persona
+        // principal. Cada seção vira um item do histórico com sua autoria —
+        // o histórico continua unificado, com identificação de autor.
+        const sections = window.NashDuo
+          ? window.NashDuo.parseReply(data.reply, duoPlan ? duoPlan.primary : "nash")
+          : [{ author: "nash", text: data.reply }];
+        let assistantNode = null;
+        sections.forEach((section, index) => {
+          history.push({ role: "assistant", content: section.text, author: section.author, ...(index === 0 && toolExecutions.length ? { toolExecutions } : {}) });
+          const node = addMessage(section.text, "assistant", index === 0 ? toolExecutions : [], section.author);
+          if (!assistantNode) assistantNode = node;
+        });
+        if (window.NashDuo && duoPlan) window.NashDuo.recordTurn(duoPlan, sections);
         saveActiveChat();
-        const assistantNode = addMessage(data.reply, "assistant", toolExecutions);
         appendResearchSources(assistantNode, data.sources);
       }
       if (providerSelect?.value === "swarm" && Array.isArray(data.agents)) {
@@ -3016,7 +3048,7 @@ document.addEventListener("DOMContentLoaded", () => {
           data.agents.map(agent => agent.provider + ": " + (agent.status === "completed" ? "concluído" : "falhou")).join(" · ");
         assistantNode.append(statusLine);
       }
-      speakReply(data.reply);
+      speakReply(window.NashDuo ? window.NashDuo.stripMarkers(data.reply) : data.reply);
       if (notice) {
         const memory = data.memory;
         const memoryLabel = memory?.state === "loaded"
@@ -3027,8 +3059,8 @@ document.addEventListener("DOMContentLoaded", () => {
         notice.textContent = "Conectado ao NASH CORE · " + (data.provider || "cloudflare").toUpperCase() + " · " + data.model + (data.fallback ? " · FAILOVER AUTOMÁTICO" : "") + " · " + memoryLabel;
       }
     } catch (error) {
-      addMessage(error.message || "Falha de conexão. Tente novamente.", "assistant");
-      history.push({ role: "assistant", content: error.message || "Falha de conexão. Tente novamente." }); saveActiveChat();
+      addMessage(error.message || "Falha de conexão. Tente novamente.", "assistant", [], duoPlan ? duoPlan.primary : undefined);
+      history.push({ role: "assistant", content: error.message || "Falha de conexão. Tente novamente.", author: duoPlan ? duoPlan.primary : "nash" }); saveActiveChat();
       if (notice) notice.textContent = "Não foi possível conectar à IA.";
     } finally { input.disabled = false; button.disabled = false; input.focus(); }
   });
@@ -3498,8 +3530,8 @@ document.addEventListener("DOMContentLoaded", () => {
     };
     // Chips de sugestão sob cada nova resposta do NASH.
     const _addMessage = addMessage;
-    addMessage = function (content, role, toolExecutions) {
-      _addMessage(content, role, toolExecutions);
+    addMessage = function (content, role, toolExecutions, author) {
+      _addMessage(content, role, toolExecutions, author);
       if (!messages) return;
       const existing = messages.querySelector(".nash-suggestion-chips");
       if (existing) existing.remove();

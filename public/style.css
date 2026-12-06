@@ -169,6 +169,60 @@ body {
   align-self: flex-end;
 }
 
+/* NASH DUO: bolha da FashionBat — distinta do violeta do NASH (ameixa/rosa),
+   mesmo alinhamento à esquerda; a marca ☾ espelha o ∞ do NASH. */
+.fashionbat-message {
+  background: linear-gradient(135deg, #3a1f33, #241423);
+  border: 1px solid #7c2d5e;
+  align-self: flex-start;
+}
+
+.message-author {
+  display: block;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+  margin-bottom: 6px;
+}
+
+.fashionbat-message .message-author {
+  color: #f0abfc;
+}
+
+/* NASH DUO: seletor de modo (NASH / DUO / FashionBat) no cabeçalho do chat. */
+.nash-duo-toggle {
+  display: inline-flex;
+  gap: 4px;
+  padding: 3px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface);
+  flex-wrap: wrap;
+}
+
+.nash-duo-toggle-button {
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 700;
+  padding: 6px 10px;
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.nash-duo-toggle-button[aria-pressed="true"] {
+  background: linear-gradient(135deg, #8b5cf6, #3b82f6);
+  color: #fff;
+}
+
+.nash-duo-toggle-button[data-duo-mode="fashionbat"][aria-pressed="true"] {
+  background: linear-gradient(135deg, #c026d3, #7c2d5e);
+  color: #fff;
+}
+
 .input-area {
   display: flex;
   gap: 10px;
@@ -1276,6 +1330,9 @@ body.nash-simple-mode #app-content > .home-hub {
 #nash-chat-status.is-online { color: #70d6a0; }
 .nash-message { position: relative; padding-left: 46px; }
 .nash-message::before { content: "∞"; position: absolute; left: 10px; top: 12px; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; background: linear-gradient(135deg, #8b5cf6, #3b82f6); color: #fff; font-size: 14px; }
+/* NASH DUO: marca ☾ da FashionBat, espelhando o ∞ do NASH. */
+.fashionbat-message { position: relative; padding-left: 46px; }
+.fashionbat-message::before { content: "☾"; position: absolute; left: 10px; top: 12px; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; background: linear-gradient(135deg, #c026d3, #7c2d5e); color: #fff; font-size: 14px; }
 .user-message { background: linear-gradient(135deg, rgba(139, 92, 246, .85), rgba(76, 29, 149, .85)); }
 .nash-suggestion-chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 2px 0 6px 46px; align-self: flex-start; }
 .nash-suggestion-chip { padding: 8px 12px; border: 1px solid rgba(167, 139, 250, .4); border-radius: 999px; background: rgba(139, 92, 246, .12); color: #e9e4ff; font-size: 12px; font-weight: 650; cursor: pointer; }

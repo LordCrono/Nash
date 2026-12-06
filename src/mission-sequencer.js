@@ -85,3 +85,24 @@ export function canAdvanceMission(steps, completedIndex, evidenceVerified = fals
 export function isMissionStepCountValid(count) {
   return Number.isInteger(count) && count >= 1 && count <= MAX_MISSION_STEPS;
 }
+
+/* NASH DUO — autoria da missão (auditoria Nashverse §7/§9). O Mission
+ * Engine já EXISTE; o registro ganha só três campos, todos opcionais e
+ * retrocompatíveis: owner (quem coordena a missão; o NASH por padrão),
+ * author (quem executou a etapa; o NASH por padrão) e reviewedBy (quem
+ * revisou o resultado da etapa; null até haver revisão). Registros
+ * antigos sem esses campos continuam válidos: os leitores assumem
+ * owner "nash", author "nash" e reviewedBy null. Valores já presentes
+ * e válidos são preservados; só o ausente ou inválido ganha o default. */
+export const DUO_MISSION_AUTHORS = ["nash", "fashionbat"];
+
+export function withMissionStepAuthorship(record, authorship = {}) {
+  if (!record || typeof record !== "object" || Array.isArray(record)) return record;
+  const pick = (given, current) =>
+    DUO_MISSION_AUTHORS.includes(given) ? given
+    : DUO_MISSION_AUTHORS.includes(current) ? current : "nash";
+  const reviewedBy =
+    DUO_MISSION_AUTHORS.includes(authorship.reviewedBy) ? authorship.reviewedBy
+    : DUO_MISSION_AUTHORS.includes(record.reviewedBy) ? record.reviewedBy : null;
+  return { ...record, owner: pick(authorship.owner, record.owner), author: pick(authorship.author, record.author), reviewedBy };
+}

@@ -1,5 +1,5 @@
 import { isNashCheckpointTruncatedMarker } from "./checkpoints.js";
-import { canAdvanceMission, getNextMissionStep, hasMissionEvidence, isMissionStepCountValid, isRecordedMissionStepCompleted } from "./mission-sequencer.js";
+import { canAdvanceMission, getNextMissionStep, hasMissionEvidence, isMissionStepCountValid, isRecordedMissionStepCompleted, withMissionStepAuthorship } from "./mission-sequencer.js";
 import { fetchAuthorizedNetwork } from "./network.js";
 import { buildComfyTxt2ImgWorkflow, getComfyHistory, submitComfyWorkflow } from "./comfyui.js";
 import { transcribeAsset, synthesizeSpeech, createRealtimeVoiceSession } from "./audio.js";
@@ -360,7 +360,7 @@ export async function dispatchTool(request, { env, buildNashPlan, probeComputePl
           break;
         }
         const step = validation.input.steps[index];
-        if (typeof onCheckpoint === "function") await onCheckpoint({ stage: "step_started", stepIndex: index, totalSteps: validation.input.steps.length, toolId: step.toolId });
+        if (typeof onCheckpoint === "function") await onCheckpoint(withMissionStepAuthorship({ stage: "step_started", stepIndex: index, totalSteps: validation.input.steps.length, toolId: step.toolId }));
         const resolvedInput = resolveMissionReferences(step.input || {}, results);
         const stepResult = await dispatchTool({ toolId: step.toolId, input: resolvedInput }, { env, buildNashPlan, probeComputePlan, createId });
         const evidenceVerified = stepResult.status === "completed" && hasMissionEvidence(stepResult.output);
@@ -377,14 +377,14 @@ export async function dispatchTool(request, { env, buildNashPlan, probeComputePl
           : evidenceError;
         const recordedResult = { ...stepResult, status: finalStatus, error: finalError };
         if (finalStatus !== "completed" && stepResult.failure) dispatchFailure = stepResult.failure;
-        results.push({ stepIndex: index, ...recordedResult });
+        results.push(withMissionStepAuthorship({ stepIndex: index, ...recordedResult }));
         const keepStatusOutput = ["comfyui.status", "video.status"].includes(step.toolId);
-        if (typeof onCheckpoint === "function") await onCheckpoint({
+        if (typeof onCheckpoint === "function") await onCheckpoint(withMissionStepAuthorship({
           stage: "step_finished", stepIndex: index, totalSteps: validation.input.steps.length,
           toolId: step.toolId, status: finalStatus, runId: stepResult.runId,
           result: ["completed", "pending"].includes(finalStatus) || keepStatusOutput ? stepResult.output : null,
           error: finalError,
-        });
+        }));
         if (finalStatus === "pending") {
           dispatchStatus = "pending";
           output = { completed: false, pending: true, stoppedAt: index, steps: results, reason: "Uma etapa ainda está em execução. A missão pode ser retomada sem reenviar a operação." };

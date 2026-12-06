@@ -28,9 +28,9 @@ test("navigation expands advanced tools before focusing a nested destination", (
 });
 
 test("PWA shell cache is versioned with the refreshed UI assets", () => {
-  assert.ok(serviceWorker.includes("nash-shell-v46"));
-  assert.ok(serviceWorker.includes("/style.css?v=nash-studio-unified-v46"));
-  assert.ok(serviceWorker.includes("/App.js?v=nash-studio-unified-v46"));
+  assert.ok(serviceWorker.includes("nash-shell-v47"));
+  assert.ok(serviceWorker.includes("/style.css?v=nash-duo-v47"));
+  assert.ok(serviceWorker.includes("/App.js?v=nash-duo-v47"));
 });
 
 
