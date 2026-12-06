@@ -12,7 +12,8 @@
   <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png">
   <meta name="description" content="NASH — inteligência pessoal, criatividade e tecnologia em evolução.">
   <title>NASH — Sua inteligência, sua evolução</title>
-  <link rel="stylesheet" href="./style.css?v=nash-task-consent-1">
+  <link rel="stylesheet" href="./style.css?v=nash-duo-v47">
+  <link rel="stylesheet" href="./nash-avatar.css?v=nash-avatar-v48">
 </head>
 <body>
   <main class="app">
@@ -87,6 +88,23 @@
         <h1>Olá! Eu sou o <span>NASH.</span></h1>
         <p class="description">Converse, crie imagens e vídeos. Escreva ou dê instruções por voz.</p>
       </section>
+      <!-- AVATAR LIFE FASE 2: faixa compacta dos avatares (§5.2, vista compacta).
+           Os SVGs são inlineados por nash-avatar.js para o CSS de estados
+           alcançar os grupos; o <img> é o fallback estático se o fetch falhar.
+           Nada aqui desloca o Studio nem toca o Duo. -->
+      <section class="avatar-strip" aria-label="Avatares do NASH e da FashionBat">
+        <figure class="avatar-figure" data-avatar="nash" data-avatar-src="./avatars/nash.svg" data-avatar-state="idle">
+          <span class="avatar-frame"><img src="./avatars/nash.svg" alt="Avatar do NASH" loading="lazy"></span>
+          <span class="avatar-name">NASH ∞</span>
+          <span class="avatar-state" role="status">em repouso</span>
+        </figure>
+        <figure class="avatar-figure" data-avatar="fashionbat" data-avatar-src="./avatars/fashionbat.svg" data-avatar-state="idle">
+          <span class="avatar-frame"><img src="./avatars/fashionbat.svg" alt="Avatar da FashionBat" loading="lazy"></span>
+          <span class="avatar-name">FashionBat ☾</span>
+          <span class="avatar-state" role="status">em repouso</span>
+        </figure>
+      </section>
+      <button id="avatar-animations-toggle" class="avatar-animations-toggle" type="button" aria-pressed="true">Animações: total</button>
       <section class="home-hub" aria-labelledby="hub-title">
         <div class="hub-heading">
           <div>
@@ -142,6 +160,23 @@
         <details id="advanced-tools" class="advanced-tools">
           <summary>Mais opções e ferramentas</summary>
           <p class="advanced-intro">Estas opções são para quem deseja ajustar ou administrar o NASH. A conversa normal não precisa delas.</p>
+          <section class="evolver-panel capability-panel" aria-labelledby="kaggle-connect-title">
+            <div class="evolver-heading">
+              <div><p class="eyebrow">COMFYUI · GPU GRATUITA</p><h3 id="kaggle-connect-title">Conectar Kaggle uma única vez</h3></div>
+              <span id="kaggle-connect-state" class="evolver-status">NÃO CONECTADO</span>
+            </div>
+            <p class="evolver-description">A conexão permite ao NASH iniciar sessões privadas do Kaggle e preparar o ComfyUI automaticamente. Gere um token API nas configurações da sua conta Kaggle e cole-o aqui. Ele será criptografado no armazenamento privado do NASH; nunca o envie pelo chat.</p>
+            <label class="provider-label" for="kaggle-api-token">Token API do Kaggle</label>
+            <input id="kaggle-api-token" class="provider-select" type="password" autocomplete="off" spellcheck="false" placeholder="Cole o token API do Kaggle">
+            <label class="provider-label" for="kaggle-kernel-slug">Identificador do kernel (usuario/nash-comfyui-runner)</label>
+            <input id="kaggle-kernel-slug" class="provider-select" type="text" autocomplete="off" spellcheck="false" placeholder="seu-usuario/nash-comfyui-runner">
+            <div class="memory-actions">
+              <button id="kaggle-connect-button" class="evolver-button" type="button">Conectar Kaggle</button>
+              <button id="kaggle-disconnect-button" class="evolver-button" type="button">Desconectar</button>
+            </div>
+            <p id="kaggle-connect-status" class="evolver-description" role="status" aria-live="polite">Aguardando conexão. Depois da autorização inicial, o NASH cuidará da inicialização do executor.</p>
+            <p class="evolver-description"><a href="https://www.kaggle.com/settings" target="_blank" rel="noopener">Abrir configurações da conta Kaggle ↗</a></p>
+          </section>
         <label class="provider-label" for="ai-provider">Modelo de inteligência artificial</label>
         <select id="ai-provider" class="provider-select" aria-label="Escolher motor de IA">
           <option value="cloudflare">NASH · Workers AI</option>
@@ -190,7 +225,7 @@
              <select id="tool-execute-select">
                <option value="core.plan">Planejar comando · NASH Core</option>
                <option value="compute.inspect">Inspecionar executores</option>
-               <option value="image.generate">Gerar imagem · FLUX / fallback ComfyUI</option>
+               <option value="image.generate">Gerar imagem · ComfyUI primeiro / FLUX com consentimento</option>
                <option value="comfyui.generate">Gerar imagem · ComfyUI direto</option>
                <option value="comfyui.status">Consultar workflow ComfyUI · recuperar estado</option>
                <option value="voice.realtime">Criar sessão de voz em tempo real</option>
@@ -371,18 +406,25 @@
           <section class="evolver-panel image-studio-panel" aria-labelledby="image-studio-title">
           <div class="evolver-heading">
             <div>
-              <p class="eyebrow">NASH STUDIO · GERAÇÃO VISUAL</p>
-              <h2 id="image-studio-title">Estúdio de imagens</h2>
+              <p class="eyebrow">NASH STUDIO · IMAGEM E VÍDEO</p>
+              <h2 id="image-studio-title">Estúdio — imagem e vídeo</h2>
             </div>
             <span class="evolver-status">FLUX.1 SCHNELL</span>
           </div>
-          <p class="evolver-description">Escreva o que você quer ver ou escolha uma ideia abaixo. O NASH cria a imagem e você pode salvar no seu aparelho. O modo ComfyUI exige um servidor conectado. Sem servidor, use FLUX/Cloudflare: não precisa de conta nova e usa a cota diária incluída, que é limitada; acima dela pode haver cobrança conforme o plano.</p>
+          <p class="evolver-description">Escreva o pedido uma vez e escolha o que gerar: imagem ou vídeo. O NASH cria e você pode salvar no seu aparelho. O modo ComfyUI exige um servidor conectado. Sem servidor, use FLUX/Cloudflare: não precisa de conta nova e usa a cota diária incluída, que é limitada; acima dela pode haver cobrança conforme o plano.</p>
           <form id="image-form" class="task-form">
             <label class="provider-label" for="image-engine">Motor de geração</label>
             <select id="image-engine" aria-label="Motor de geração">
               <option value="comfyui" selected>ComfyUI · servidor HTTPS conectado</option>
-              <option value="flux">FLUX.1 schnell · Cloudflare (cota grátis limitada; atenção ao plano)</option>
+              <option value="huggingface" disabled>SD 1.5 LCM · Hugging Face ZeroGPU (requer Space conectado)</option>
+              <option value="flux">FLUX.1 schnell · Cloudflare (cota limitada; pode haver cobrança; confirmação por imagem)</option>
             </select>
+            <div class="image-examples" id="comfy-reference-upload">
+              <label class="provider-label" for="comfy-reference-file">Imagem de referência (ComfyUI · até 12 MB)</label>
+              <input id="comfy-reference-file" type="file" accept="image/png,image/jpeg,image/webp">
+              <button id="comfy-reference-upload-button" type="button">📤 Enviar referência para sessão ComfyUI</button>
+              <p id="comfy-reference-upload-status" class="evolver-description" role="status" aria-live="polite">A referência será enviada ao executor ComfyUI ativo. Primeiro inicie a sessão GPU com uma geração, se estiver offline.</p>
+            </div>
             <label class="provider-label" for="image-prompt">O que você gostaria de ver?</label>
             <textarea id="image-prompt" rows="4" maxlength="2048" placeholder="Ex.: capa de álbum trap gótico, skatista em rua molhada à noite, estética cinematográfica..." required></textarea>
             <div class="image-examples">
@@ -394,12 +436,13 @@
               <button type="button" data-image-prompt="Um castelo mágico em uma floresta iluminada, ilustração de livro infantil.">🏰 Castelo mágico</button>
               <button type="button" data-image-prompt="Um skatista fazendo uma manobra em uma pista futurista, arte cinematográfica.">🛹 Skate futurista</button>
             </div>
-            <div class="image-examples"><button id="image-copy-prompt" type="button">📋 Copiar prompt para ComfyUI</button> <a href="https://github.com/LordCrono/Nash/blob/integration/nash-iphone-test-v1/colab/NASH_ComfyUI_Colab.ipynb" target="_blank" rel="noopener">Testar Higgsfield no Colab</a> <a href="https://github.com/LordCrono/Nash/blob/integration/nash-iphone-test-v1/docs/HIGGSFIELD_COMFYUI_INTEGRATION.md" target="_blank" rel="noopener">Guia ComfyUI + Higgsfield</a></div><button id="image-generate" class="evolver-button" type="submit">🎨 Criar imagem</button>
+            <div class="image-examples"><button id="image-copy-prompt" type="button">📋 Copiar prompt para ComfyUI</button> <a href="https://github.com/LordCrono/Nash/blob/integration/nash-iphone-test-v1/colab/NASH_ComfyUI_Colab.ipynb" target="_blank" rel="noopener">Testar Higgsfield no Colab</a> <a href="https://github.com/LordCrono/Nash/blob/integration/nash-iphone-test-v1/docs/HIGGSFIELD_COMFYUI_INTEGRATION.md" target="_blank" rel="noopener">Guia ComfyUI + Higgsfield</a></div><div class="image-generate-row"><button id="image-generate" class="evolver-button" type="submit">🎨 Criar imagem</button><button id="video-generate" class="evolver-button" type="button" disabled>🎬 Gerar vídeo</button></div>
+            <p id="video-availability" class="evolver-description" role="status">Para gerar vídeo, importe um workflow API (.json) em Mais opções.</p>
           </form>
           <p id="image-status" class="evolver-description" role="status" aria-live="polite">Pronto para criar.</p>
           <figure id="image-result" class="image-result" hidden>
             <img id="generated-image" alt="Imagem gerada pelo NASH" loading="lazy">
-            <figcaption><a id="image-download" class="evolver-button" download="nash-image.jpg">Baixar imagem</a> <button id="image-share" class="evolver-button" type="button">Compartilhar / Salvar no iPhone</button> <button id="image-save-library" class="evolver-button" type="button">Salvar na Biblioteca</button></figcaption>
+            <figcaption><a id="image-download" class="evolver-button" download="nash-image.jpg">Baixar imagem</a> <button id="image-share" class="evolver-button" type="button">Compartilhar / Salvar no iPhone</button> <button id="image-save-library" class="evolver-button" type="button">Salvar na Biblioteca</button> <button id="image-regenerate" class="evolver-button" type="button">🔁 Gerar novamente</button></figcaption>
           </figure>
         </section>
         <section class="evolver-panel video-studio-panel" aria-labelledby="video-studio-title">
@@ -407,19 +450,19 @@
             <div><p class="eyebrow">NASH STUDIO · VÍDEO</p><h2 id="video-studio-title">Estúdio de vídeos</h2></div>
             <span class="evolver-status">COMFYUI / HIGGSFIELD</span>
           </div>
-          <p class="evolver-description">Importe um workflow ComfyUI no formato API contendo um nó de vídeo (por exemplo, PRYX Higgsfield). No prompt, use o marcador <code>{{NASH_PROMPT}}</code> no campo de texto que deseja preencher. Configure referências e modelos no workflow antes de exportar. O workflow deve estar no formato API, não no formato visual padrão.</p>
+          <p class="evolver-description">Use o mesmo servidor ComfyUI conectado ao gerador de imagens: importe um workflow API com nó de vídeo (por exemplo, PRYX Higgsfield). Não precisa de um segundo servidor. No prompt, use o marcador <code>{{NASH_PROMPT}}</code> no campo de texto que deseja preencher. Configure referências e modelos no workflow antes de exportar. O workflow deve estar no formato API, não no formato visual padrão.</p>
           <form id="video-workflow-form" class="task-form">
             <label class="provider-label" for="video-workflow-file">Workflow API (.json)</label>
-            <input id="video-workflow-file" type="file" accept="application/json,.json" required>
+            <input id="video-workflow-file" type="file" accept="application/json,.json">
             <label class="provider-label" for="video-prompt">Prompt do vídeo</label>
             <textarea id="video-prompt" rows="3" maxlength="4000" placeholder="Descreva o vídeo que deseja gerar..." required></textarea>
             <div class="image-examples">
               <button id="video-voice-input" type="button" aria-pressed="false">🎙️ Ditar instrução do vídeo</button>
               <span id="video-voice-status" class="evolver-description" role="status" aria-live="polite">Fale a cena, o movimento de câmera e o estilo desejado.</span>
             </div>
-            <p class="evolver-description">O Colab é usado para instalar e testar o ComfyUI. <a href="https://github.com/LordCrono/Nash/blob/feat/nash-video-studio-colab-voice-v1/colab/NASH_ComfyUI_Colab.ipynb" target="_blank" rel="noopener">Abrir notebook NASH no Google Colab/GitHub</a> · <a href="https://github.com/LordCrono/Nash/blob/feat/nash-video-studio-colab-voice-v1/docs/NASH_VIDEO_STUDIO_COLAB.md" target="_blank" rel="noopener">Guia de instalação e conexão</a></p>
+            <p class="evolver-description">Use o mesmo servidor ComfyUI das imagens. Para começar com vídeo aberto, baixe o <a href="/workflows/wan2.1-t2v-1.3b-api.json" download>workflow Wan 2.1 T2V 1.3B (API)</a> e importe no campo abaixo. O notebook permite baixar os modelos Wan ativando ENABLE_WAN_VIDEO. <a href="https://github.com/LordCrono/Nash/blob/feat/nash-comfyui-zerogpu-v2/notebooks/NASH_ComfyUI_Colab.ipynb" target="_blank" rel="noopener">Abrir notebook NASH no Google Colab/GitHub</a> · <a href="https://github.com/LordCrono/Nash/blob/feat/nash-comfyui-zerogpu-v2/docs/NASH_COMFYUI_VIDEO_WAN.md" target="_blank" rel="noopener">Guia Wan 2.1 e requisitos</a></p>
             <label class="research-toggle" for="video-approve">
-              <input id="video-approve" type="checkbox" required>
+              <input id="video-approve" type="checkbox">
               <span>Autorizo executar este workflow. Ele pode gerar custos conforme os nós e modelos selecionados.</span>
             </label>
             <button id="video-run" class="evolver-button" type="submit">🎬 Executar workflow de vídeo</button>
@@ -450,6 +493,9 @@
     <footer>NASH · SIMPLES DE USAR, PRONTO PARA AJUDAR</footer>
   </main>
   <script src="./neon-auth.js?v=nash-neon-auth-1" defer></script>
-  <script src="./App.js?v=nash-auth-image-recovery-v42" defer></script>
+  <script src="./nash-duo.js?v=nash-duo-v47" defer></script>
+  <script src="./nash-avatar.js?v=nash-avatar-v48" defer></script>
+  <script src="./App.js?v=nash-duo-v47" defer></script>
 </body>
 </html>
+

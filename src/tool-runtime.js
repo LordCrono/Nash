@@ -1,5 +1,5 @@
 import { isNashCheckpointTruncatedMarker } from "./checkpoints.js";
-import { canAdvanceMission, getNextMissionStep, hasMissionEvidence, isMissionStepCountValid } from "./mission-sequencer.js";
+import { canAdvanceMission, getNextMissionStep, hasMissionEvidence, isMissionStepCountValid, isRecordedMissionStepCompleted, withMissionStepAuthorship } from "./mission-sequencer.js";
 import { fetchAuthorizedNetwork } from "./network.js";
 import { buildComfyTxt2ImgWorkflow, getComfyHistory, submitComfyWorkflow } from "./comfyui.js";
 import { transcribeAsset, synthesizeSpeech, createRealtimeVoiceSession } from "./audio.js";
@@ -141,7 +141,7 @@ export function validateToolRequest(value) {
     } else return { valid: false, error: "Ação tasks.manage inválida. Use create, list, cancel ou retry." };
   } else if (value.toolId === "mission.run") {
     if (Object.keys(input).some(key => key !== "steps") || !Array.isArray(input.steps) || !isMissionStepCountValid(input.steps.length) || input.steps.some(step => !isRecord(step) || typeof step.toolId !== "string" || !isRecord(step.input || {}))) return { valid: false, error: "mission.run exige de 1 a 8 etapas válidas." };
-    const allowed = new Set(["network.fetch", "code.sandbox", "core.plan", "singularity.plan", "delta.plan", "delta.audit", "compute.inspect", "comfyui.status", "video.status", "video.retrieve", "library.list", "library.read", "library.writetext", "library.readtext", "library.edittext", "library.converttext", "google.status", "google.gmail.search", "google.drive.search"]);
+    const allowed = new Set(["network.fetch", "code.sandbox", "core.plan", "singularity.plan", "delta.plan", "delta.audit", "compute.inspect", "comfyui.status", "comfyui.generate", "video.status", "video.submit", "video.retrieve", "image.generate", "audio.synthesize", "library.list", "library.read", "library.writetext", "library.readtext", "library.edittext", "library.converttext", "google.status", "google.gmail.search", "google.drive.search"]);
     if (input.steps.some(step => !allowed.has(step.toolId))) return { valid: false, error: "A missão contém uma ferramenta não permitida ou ainda não conectada." };
   } else if (value.toolId === "mission.resume") {
     if (Object.keys(input).some(key => key !== "runId") || typeof input.runId !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(input.runId)) {
@@ -156,6 +156,9 @@ export function validateToolRequest(value) {
     }
     if (value.toolId === "image.generate" && input.engine !== undefined && input.engine !== "auto" && input.engine !== "flux") {
       return { valid: false, error: "Motor de imagem não reconhecido." };
+    }
+    if (value.toolId === "image.generate" && input.approvePaidInference !== undefined && typeof input.approvePaidInference !== "boolean") {
+      return { valid: false, error: "A autorização de inferência paga deve ser booleana." };
     }
   } else {
     return { valid: false, unsupported: true, error: "Esta ferramenta ainda não possui executor conectado ao despacho central." };
@@ -344,7 +347,7 @@ export async function dispatchTool(request, { env, buildNashPlan, probeComputePl
     } else if (validation.toolId === "mission.run") {
       const results = Array.isArray(resumeState?.results) ? [...resumeState.results] : [];
       const completedSteps = new Set(results
-        .filter(item => item?.status === "completed" && hasMissionEvidence(item.output))
+        .filter(item => isRecordedMissionStepCompleted(item))
         .map(item => item.stepIndex));
       for (let index = 0; index < validation.input.steps.length; index++) {
         if (completedSteps.has(index)) continue;
@@ -357,7 +360,7 @@ export async function dispatchTool(request, { env, buildNashPlan, probeComputePl
           break;
         }
         const step = validation.input.steps[index];
-        if (typeof onCheckpoint === "function") await onCheckpoint({ stage: "step_started", stepIndex: index, totalSteps: validation.input.steps.length, toolId: step.toolId });
+        if (typeof onCheckpoint === "function") await onCheckpoint(withMissionStepAuthorship({ stage: "step_started", stepIndex: index, totalSteps: validation.input.steps.length, toolId: step.toolId }));
         const resolvedInput = resolveMissionReferences(step.input || {}, results);
         const stepResult = await dispatchTool({ toolId: step.toolId, input: resolvedInput }, { env, buildNashPlan, probeComputePlan, createId });
         const evidenceVerified = stepResult.status === "completed" && hasMissionEvidence(stepResult.output);
@@ -374,14 +377,14 @@ export async function dispatchTool(request, { env, buildNashPlan, probeComputePl
           : evidenceError;
         const recordedResult = { ...stepResult, status: finalStatus, error: finalError };
         if (finalStatus !== "completed" && stepResult.failure) dispatchFailure = stepResult.failure;
-        results.push({ stepIndex: index, ...recordedResult });
+        results.push(withMissionStepAuthorship({ stepIndex: index, ...recordedResult }));
         const keepStatusOutput = ["comfyui.status", "video.status"].includes(step.toolId);
-        if (typeof onCheckpoint === "function") await onCheckpoint({
+        if (typeof onCheckpoint === "function") await onCheckpoint(withMissionStepAuthorship({
           stage: "step_finished", stepIndex: index, totalSteps: validation.input.steps.length,
           toolId: step.toolId, status: finalStatus, runId: stepResult.runId,
           result: ["completed", "pending"].includes(finalStatus) || keepStatusOutput ? stepResult.output : null,
           error: finalError,
-        });
+        }));
         if (finalStatus === "pending") {
           dispatchStatus = "pending";
           output = { completed: false, pending: true, stoppedAt: index, steps: results, reason: "Uma etapa ainda está em execução. A missão pode ser retomada sem reenviar a operação." };
@@ -452,7 +455,7 @@ export async function dispatchTool(request, { env, buildNashPlan, probeComputePl
         }
       }
       const completed = new Set(Array.from(latestCheckpointByStep.values())
-        .filter(item => item.stage === "step_finished" && item.status === "completed" && hasMissionEvidence(item.result))
+        .filter(item => isRecordedMissionStepCompleted(item))
         .map(item => item.stepIndex));
       const nextIndex = originalSteps.findIndex((step, index) => !completed.has(index));
       if (nextIndex < 0) {
@@ -462,7 +465,7 @@ export async function dispatchTool(request, { env, buildNashPlan, probeComputePl
         if (!["failed", "pending"].includes(stateRecord.status) && !staleRunning) throw new Error("Só é possível retomar uma missão pendente, falha ou interrompida há mais de 2 minutos.");
         const restoredResults = [];
         for (const item of latestCheckpointByStep.values()) {
-          if (item.stage === "step_finished" && item.status === "completed" && Number.isInteger(item.stepIndex) && hasMissionEvidence(item.result)) {
+          if (isRecordedMissionStepCompleted(item) && Number.isInteger(item.stepIndex)) {
             restoredResults[item.stepIndex] = { stepIndex: item.stepIndex, runId: item.runId || null, status: "completed", output: item.result ?? null, error: null };
           }
         }
@@ -519,28 +522,43 @@ export async function dispatchTool(request, { env, buildNashPlan, probeComputePl
       }
     }
     else if (validation.toolId === "image.generate") {
-      let fluxImage = null;
-      let fluxMimeType = null;
-      if (env.AI && typeof env.AI.run === "function") {
-        try {
-          const generated = await env.AI.run("@cf/black-forest-labs/flux-1-schnell", { prompt: validation.input.prompt.trim(), steps: 4 });
-          const detectedMimeType = getSupportedImageMimeType(generated?.image);
-          if (detectedMimeType) {
-            fluxImage = generated.image;
-            fluxMimeType = detectedMimeType;
+      const engine = validation.input.engine || "auto";
+      const prompt = validation.input.prompt.trim();
+      let comfyFailure = null;
+      if (engine === "auto") {
+        const workflow = buildComfyTxt2ImgWorkflow(prompt, env.COMFYUI_CHECKPOINT);
+        if (workflow) {
+          const submitted = await submitComfyWorkflow(env, workflow);
+          if (!submitted.error) {
+            output = { executor: "comfyui", ...submitted };
+            if (submitted.state === "failed") dispatchStatus = "failed";
+            else if (submitted.state !== "completed") dispatchStatus = "pending";
+          } else {
+            comfyFailure = submitted.error;
           }
-        } catch {}
+        } else {
+          comfyFailure = "Nenhum executor ComfyUI está configurado.";
+        }
       }
-      if (fluxImage) {
-        output = { executor: "cloudflare-workers-ai", model: "@cf/black-forest-labs/flux-1-schnell", mimeType: fluxMimeType, dataUri: "data:" + fluxMimeType + ";base64," + fluxImage };
-      } else {
-        const workflow = buildComfyTxt2ImgWorkflow(validation.input.prompt, env.COMFYUI_CHECKPOINT);
-        if (!workflow) throw new Error("No configured image executor is available");
-        const submitted = await submitComfyWorkflow(env, workflow);
-        if (submitted.error) throw new Error("FLUX failed and ComfyUI fallback could not accept the workflow");
-        output = { executor: "comfyui", fallbackFrom: "cloudflare-workers-ai", ...submitted };
-        if (submitted.state === "failed") dispatchStatus = "failed";
-        else if (submitted.state !== "completed") dispatchStatus = "pending";
+      if (!output) {
+        if (!env.AI || typeof env.AI.run !== "function") {
+          throw new Error(comfyFailure || "Nenhum executor de imagem está disponível.");
+        }
+        if (validation.input.approvePaidInference !== true) {
+          throw Object.assign(new Error("ComfyUI não aceitou o workflow. O fallback FLUX/Workers AI pode gerar cobrança conforme o plano e a cota; autorize esta imagem para continuar."), {
+            code: "PAID_INFERENCE_CONSENT_REQUIRED",
+          });
+        }
+        const generated = await env.AI.run("@cf/black-forest-labs/flux-1-schnell", { prompt, steps: 4 });
+        const mimeType = getSupportedImageMimeType(generated?.image);
+        if (!mimeType) throw new Error("FLUX não retornou uma imagem válida.");
+        output = {
+          executor: "cloudflare-workers-ai",
+          model: "@cf/black-forest-labs/flux-1-schnell",
+          mimeType,
+          dataUri: "data:" + mimeType + ";base64," + generated.image,
+          ...(comfyFailure ? { fallbackFrom: "comfyui", fallbackReason: comfyFailure } : {}),
+        };
       }
     } else if (validation.toolId === "comfyui.status") {
       const history = await getComfyHistory(env, validation.input.promptId);
@@ -582,6 +600,13 @@ export async function dispatchTool(request, { env, buildNashPlan, probeComputePl
           body: JSON.stringify({ rootRunId: missionResumeLease.rootRunId, leaseId: missionResumeLease.leaseId }),
         });
       } catch {}
+    }
+    if (error?.code === "PAID_INFERENCE_CONSENT_REQUIRED") {
+      return normalizeToolResult({
+        runId, toolId: validation.toolId, status: "blocked",
+        error: { code: "PAID_INFERENCE_CONSENT_REQUIRED", message: error.message },
+        startedAt, completedAt: new Date().toISOString(),
+      });
     }
     const failure = classifyDurableTaskFailure(error);
     return normalizeToolResult({

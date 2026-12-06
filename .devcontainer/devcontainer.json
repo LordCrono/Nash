@@ -1,0 +1,34 @@
+{
+  "customizations": {
+    "vscode": {
+      "extensions": [
+        "ms-python.python"
+      ],
+      "settings": {
+        "terminal.integrated.defaultProfile.linux": "bash"
+      }
+    }
+  },
+  "forwardPorts": [
+    8000,
+    8188
+  ],
+  "image": "mcr.microsoft.com/devcontainers/python:3.11",
+  "name": "NASH ComfyUI (CPU)",
+  "portsAttributes": {
+    "8000": {
+      "label": "NASH ComfyUI Gateway — público para o preview",
+      "onAutoForward": "notify",
+      "visibility": "public"
+    },
+    "8188": {
+      "label": "ComfyUI direto — privado (não expor)",
+      "onAutoForward": "silent",
+      "visibility": "private"
+    }
+  },
+  "postAttachCommand": "gh cs ports visibility 8000:public -c \"$CODESPACE_NAME\" || true",
+  "postCreateCommand": "bash scripts/setup-codespace-comfyui.sh",
+  "postStartCommand": "bash scripts/start-nash-comfyui.sh",
+  "remoteUser": "vscode"
+}

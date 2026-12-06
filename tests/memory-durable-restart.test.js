@@ -1345,3 +1345,100 @@ test("alarm fails closed on unknown persisted failure kinds without throwing or 
     reason: "execution_unverified",
   });
 });
+
+test("ComfyUI runner callback is one-time, private, and durable across object recreation", async () => {
+  const storage = durableStorageHarness();
+  const first = new NashMemory({ storage }, {});
+  const callbackNonce = "nash-callback-nonce-" + "x".repeat(40);
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(callbackNonce));
+  const nonceHash = [...new Uint8Array(digest)].map(byte => byte.toString(16).padStart(2, "0")).join("");
+  const sessionId = "7f2d3f3e-9b1a-4e3d-8a5a-123456789abc";
+  const kernelSlug = "smoky/nash-comfyui-runner";
+  const issued = await first.fetch(new Request("https://nash.internal/comfy-runner-session", {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ action: "issue", nonceHash, sessionId, kernelSlug, expiresAt: Date.now() + 10 * 60 * 1000 }),
+  }));
+  assert.equal(issued.status, 200);
+  const attached = await first.fetch(new Request("https://nash.internal/comfy-runner-session", {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ action: "attach", sessionId, kernelId: 12345, version: 2 }),
+  }));
+  assert.equal(attached.status, 200);
+
+  const registration = {
+    action: "register", callbackNonce, sessionId, kernelSlug,
+    endpoint: "https://nash-runtime.trycloudflare.com/",
+    gatewayToken: "g".repeat(48), expiresAt: Date.now() + 5 * 60 * 60 * 1000,
+    kernelId: "", version: 1,
+  };
+  const registered = await first.fetch(new Request("https://nash.internal/comfy-runner-session", {
+    method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(registration),
+  }));
+  assert.equal(registered.status, 200);
+  assert.deepEqual(await registered.json(), { registered: true });
+
+  const replay = await first.fetch(new Request("https://nash.internal/comfy-runner-session", {
+    method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(registration),
+  }));
+  assert.equal(replay.status, 401);
+
+  const restarted = new NashMemory({ storage }, {});
+  const restored = await restarted.fetch(new Request("https://nash.internal/comfy-runner-session"));
+  const record = (await restored.json()).session;
+  assert.equal(record.sessionId, sessionId);
+  assert.equal(record.endpoint, "https://nash-runtime.trycloudflare.com");
+  assert.equal(record.gatewayToken, registration.gatewayToken);
+  assert.equal(record.kernelId, "12345");
+  assert.equal(record.version, 2);
+
+  const rejectedHeartbeat = await restarted.fetch(new Request("https://nash.internal/comfy-runner-session", {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ action: "heartbeat", sessionId, gatewayToken: "wrong-token" }),
+  }));
+  assert.equal(rejectedHeartbeat.status, 401);
+
+  const heartbeat = await restarted.fetch(new Request("https://nash.internal/comfy-runner-session", {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ action: "heartbeat", sessionId, gatewayToken: registration.gatewayToken }),
+  }));
+  assert.equal(heartbeat.status, 200);
+  assert.deepEqual(await heartbeat.json(), { heartbeat: true });
+});
+
+test("Kaggle API credential is stored only as encrypted payload and excluded from backup", async () => {
+  const storage = durableStorageHarness();
+  const first = new NashMemory({ storage }, {});
+  const saved = await first.fetch(new Request("https://nash.internal/kaggle-token", {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ encryptedToken: "E".repeat(96), kernelSlug: "smoky/nash-comfyui-runner" }),
+  }));
+  assert.equal(saved.status, 200);
+  const restarted = new NashMemory({ storage }, {});
+  const restored = await restarted.fetch(new Request("https://nash.internal/kaggle-token"));
+  const record = (await restored.json()).record;
+  assert.equal(record.encryptedToken, "E".repeat(96));
+  assert.equal(record.kernelSlug, "smoky/nash-comfyui-runner");
+  const backup = await restarted.fetch(new Request("https://nash.internal/backup"));
+  const backupData = await backup.json();
+  assert.equal(backupData.records.some(item => item.key === "nash:kaggle-api-token:v1"), false);
+  const disconnected = await restarted.fetch(new Request("https://nash.internal/kaggle-token", { method: "DELETE" }));
+  assert.equal(disconnected.status, 200);
+  const afterDelete = await restarted.fetch(new Request("https://nash.internal/kaggle-token"));
+  assert.equal((await afterDelete.json()).record, null);
+});
+
+test("ComfyUI runner registry admits only one concurrent pending Kaggle launch", async () => {
+  const storage = durableStorageHarness();
+  const memory = new NashMemory({ storage }, {});
+  const issue = {
+    action: "issue",
+    nonceHash: "a".repeat(64),
+    sessionId: "7f2d3f3e-9b1a-4e3d-8a5a-123456789abc",
+    kernelSlug: "smoky/nash-comfyui-runner",
+    expiresAt: Date.now() + 10 * 60 * 1000,
+  };
+  const responses = await Promise.all([1, 2].map(() => memory.fetch(new Request("https://nash.internal/comfy-runner-session", {
+    method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(issue),
+  }))));
+  assert.deepEqual(responses.map(response => response.status).sort(), [200, 409]);
+});

@@ -7,6 +7,568 @@ document.addEventListener("DOMContentLoaded", () => {
   const form = byId("chat-form"), input = byId("user-input"), messages = byId("messages");
   const notice = document.querySelector(".notice");
 
+  // NASH90s home (referência visual): hero minimalista, Studio em primeiro
+  // plano, resto em "Avançado". Só reorganiza o DOM — nenhuma lógica de
+  // geração, API, autenticação ou src/ muda aqui.
+  nashHomeLayout();
+
+  function nashHomeLayout() {
+    const app = byId("app-content");
+    if (!app) return;
+    const welcome = app.querySelector(".welcome");
+    const homeHub = app.querySelector(".home-hub");
+    const chatSection = byId("chat-section");
+    const creativeTools = byId("creative-tools");
+    const imageStudio = app.querySelector(".image-studio-panel");
+    const videoStudio = app.querySelector(".video-studio-panel");
+    const assetLibrary = app.querySelector(".asset-library-panel");
+    const imageForm = byId("image-form");
+    const providerSelect = byId("ai-provider");
+
+    // --- Cabeçalho: menu, logo infinito, NASH90s, Pro, avatar ---
+    const topbar = document.querySelector(".topbar");
+    const brand = topbar ? topbar.querySelector(".brand") : null;
+    if (brand) {
+      brand.setAttribute("aria-label", "NASH90s");
+      brand.innerHTML = '<span class="brand-infinity" aria-hidden="true">∞</span><span class="brand-name">NASH90s<small>Plataforma Universal de IA</small></span>';
+    }
+    if (topbar && !byId("nash-menu-button")) {
+      const menuButton = document.createElement("button");
+      menuButton.id = "nash-menu-button";
+      menuButton.className = "nash-menu-button";
+      menuButton.type = "button";
+      menuButton.setAttribute("aria-label", "Abrir painel Avançado");
+      menuButton.setAttribute("aria-expanded", "false");
+      menuButton.textContent = "☰";
+      menuButton.addEventListener("click", () => {
+        const avancado = byId("nash-avancado");
+        if (!avancado) return;
+        avancado.open = !avancado.open;
+        menuButton.setAttribute("aria-expanded", String(avancado.open));
+        if (avancado.open) avancado.scrollIntoView({ behavior: nashReducedMotion() ? "auto" : "smooth", block: "start" });
+      });
+      topbar.prepend(menuButton);
+      const proBadge = document.createElement("span");
+      proBadge.className = "nash-pro-badge";
+      proBadge.textContent = "👑 Pro";
+      topbar.append(proBadge);
+      const avatar = document.createElement("span");
+      avatar.id = "nash-avatar";
+      avatar.className = "nash-avatar";
+      avatar.setAttribute("aria-hidden", "true");
+      avatar.textContent = "∞";
+      topbar.append(avatar);
+    }
+
+    // --- Hero: saudação, pergunta, pill, missão (o formulário real do chat) ---
+    if (welcome) {
+      const orb = welcome.querySelector(".orb");
+      if (orb) orb.textContent = "∞";
+      const eyebrow = welcome.querySelector(".eyebrow");
+      if (eyebrow) eyebrow.style.display = "none";
+      const title = welcome.querySelector("h1");
+      if (title) title.textContent = "Olá, Smoky! 👑";
+      const desc = welcome.querySelector(".description");
+      if (desc) desc.textContent = "Qual será sua próxima missão hoje?";
+      if (!welcome.querySelector(".nash-hero-pill") && desc) {
+        const pill = document.createElement("p");
+        pill.className = "nash-hero-pill";
+        pill.textContent = "IA Sempre ao seu lado ✦";
+        desc.after(pill);
+      }
+      if (form && form.parentNode !== welcome) {
+        form.classList.add("hero-mission-form");
+        if (input) input.placeholder = "Digite sua missão aqui...";
+        const sendButton = form.querySelector("button[type='submit']");
+        if (sendButton) sendButton.textContent = "➤";
+        const micProxy = document.createElement("button");
+        micProxy.type = "button";
+        micProxy.className = "nash-input-icon";
+        micProxy.setAttribute("aria-label", "Falar com NASH");
+        micProxy.textContent = "🎙️";
+        micProxy.addEventListener("click", () => {
+          const real = byId("voice-input");
+          if (real) real.click();
+          else if (input) input.focus();
+        });
+        const voiceBtn = byId("voice-input");
+        if (voiceBtn) {
+          const syncMic = () => { micProxy.textContent = voiceBtn.textContent.indexOf("Ouvindo") === 0 ? "🔴" : "🎙️"; };
+          new MutationObserver(syncMic).observe(voiceBtn, { childList: true, characterData: true, subtree: true });
+        }
+        const attachButton = document.createElement("button");
+        attachButton.type = "button";
+        attachButton.className = "nash-input-icon";
+        attachButton.setAttribute("aria-label", "Anexar arquivo da biblioteca");
+        attachButton.textContent = "+";
+        attachButton.addEventListener("click", () => nashOpenAvancado("asset-library-title"));
+        if (input) form.insertBefore(micProxy, input);
+        if (sendButton) form.insertBefore(attachButton, sendButton);
+        welcome.appendChild(form);
+      }
+    }
+
+    // --- Studio em primeiro plano; resto do formulário em "Mais opções" ---
+    if (imageStudio) {
+      imageStudio.classList.add("studio-principal");
+      if (homeHub) app.insertBefore(imageStudio, homeHub);
+      else app.appendChild(imageStudio);
+    }
+    if (imageForm) {
+      const generateButton = byId("image-generate");
+      const generateRow = generateButton ? generateButton.closest(".image-generate-row") : null;
+      const refUpload = byId("comfy-reference-upload");
+      const exampleRows = imageForm.querySelectorAll(".image-examples");
+      if (refUpload || exampleRows.length) {
+        const more = document.createElement("details");
+        more.className = "image-more";
+        const summary = document.createElement("summary");
+        summary.textContent = "Mais opções";
+        more.append(summary);
+        if (refUpload) more.append(refUpload);
+        exampleRows.forEach(row => more.append(row));
+        if (generateButton) imageForm.insertBefore(more, generateRow || generateButton);
+        else imageForm.append(more);
+      }
+    }
+
+    // --- Estúdio unificado: um prompt, dois botões (imagem e vídeo) ---
+    // O status e o resultado do vídeo ficam no painel em primeiro plano e o
+    // workflow + a autorização vão para "Mais opções" do formulário de
+    // imagem. Os handlers leem tudo por byId, então a mudança de pai não
+    // quebra nada; a validação do vídeo continua explícita no handler.
+    // Deve rodar antes do bloco Avançado anexar o painel de vídeo.
+    if (imageStudio && videoStudio) {
+      const videoStatus = byId("video-status");
+      const videoResult = byId("video-result");
+      if (videoStatus) imageStudio.append(videoStatus);
+      if (videoResult) imageStudio.append(videoResult);
+      const more = imageForm ? imageForm.querySelector(".image-more") : null;
+      if (more) {
+        const workflowLabel = document.querySelector("label[for='video-workflow-file']");
+        const workflowFile = byId("video-workflow-file");
+        const approveLabel = byId("video-approve")?.closest("label");
+        if (workflowLabel) more.append(workflowLabel);
+        if (workflowFile) more.append(workflowFile);
+        if (approveLabel) more.append(approveLabel);
+      }
+    }
+
+    // --- Linha de modelos (home): só provedores reais do seletor ---
+    if (providerSelect && welcome) {
+      const homeModels = nashBuildModelRow(providerSelect, ["openai", "claude", "gemini", "deepseek"], { openai: "ChatGPT" });
+      homeModels.classList.add("nash-home-models");
+      app.insertBefore(homeModels, welcome.nextSibling);
+    }
+
+    // --- Navegação inferior: Início, Memória, ∞, Projetos, Mais ---
+    const nav = document.querySelector(".primary-nav");
+    if (nav && !nav.querySelector(".nash-nav-center")) {
+      const items = [
+        { label: "Início", icon: "🏠", target: "messages" },
+        { label: "Memória", icon: "🧠", target: "memory-title" },
+        { label: "", icon: "∞", center: true },
+        { label: "Projetos", icon: "📁", target: "task-title" },
+        { label: "Mais", icon: "⊞", target: "advanced-tools" },
+      ];
+      const frag = document.createDocumentFragment();
+      for (const item of items) {
+        const link = document.createElement("a");
+        if (item.center) {
+          link.className = "nash-nav-center";
+          link.href = "#app-content";
+          link.setAttribute("aria-label", "Voltar ao início");
+          const icon = document.createElement("span");
+          icon.textContent = item.icon;
+          link.append(icon);
+          link.addEventListener("click", event => {
+            event.preventDefault();
+            window.scrollTo({ top: 0, behavior: nashReducedMotion() ? "auto" : "smooth" });
+          });
+        } else {
+          link.href = "#" + item.target;
+          link.dataset.nashTarget = item.target;
+          const icon = document.createElement("span");
+          icon.textContent = item.icon;
+          const label = document.createElement("small");
+          label.textContent = item.label;
+          link.append(icon, label);
+        }
+        frag.append(link);
+      }
+      nav.replaceChildren(frag);
+    }
+
+    // --- Chat: cabeçalho NASH Online + linha de modelos + sugestões ---
+    if (chatSection) {
+      const heading = chatSection.querySelector(".chat-heading");
+      const headingLabel = heading ? heading.querySelector(":scope > span") : null;
+      if (headingLabel) {
+        headingLabel.className = "nash-chat-identity";
+        headingLabel.innerHTML = '<span class="nash-chat-avatar" aria-hidden="true">∞</span><span class="nash-chat-title">NASH<small id="nash-chat-status">—</small></span>';
+      }
+      if (providerSelect && heading) {
+        const chatModels = nashBuildModelRow(providerSelect, null, { openai: "ChatGPT" });
+        chatModels.classList.add("nash-chat-models");
+        heading.after(chatModels);
+      }
+      const firstMessage = messages ? messages.querySelector(".message") : null;
+      if (firstMessage) nashAppendSuggestionChips(firstMessage);
+    }
+
+    // --- Grade de atalhos: os 6 cartões do mockup ---
+    if (homeHub) {
+      const grid = homeHub.querySelector(".hub-feature-grid");
+      if (grid) {
+        const cards = [
+          nashMakeHubCard({ cls: "hub-card-create", icon: "🎨", kicker: "ESTÚDIO CRIATIVO", title: "Studio Criativo", sub: "Imagem • Vídeo • Áudio", target: "image-studio-title" }),
+          nashMakeHubCard({ cls: "hub-card-chat", icon: "🤖", kicker: "NASH SWARM", title: "Agentes 90s", sub: "Execute múltiplas tarefas por você", target: "advanced-tools" }),
+          nashMakeHubCardSoon({ cls: "hub-card-visual", icon: "🧊", kicker: "MULTIVERSE", title: "Multiverse", sub: "Explore infinitas possibilidades", soon: "Multiverse" }),
+          nashMakeHubCard({ cls: "hub-card-library", icon: "🗂️", kicker: "MEMÓRIA", title: "Memória Infinita", sub: "Suas ideias, sempre com você", target: "memory-title" }),
+          nashMakeHubCardSoon({ cls: "hub-card-tasks", icon: "🎮", kicker: "APPS & GAMES", title: "Apps & Games", sub: "Diversão e utilidades", soon: "Apps & Games" }),
+          nashMakeHubCard({ cls: "hub-card-chat", icon: "🛠️", kicker: "FERRAMENTAS", title: "Ferramentas", sub: "Tudo o que precisa em um só lugar", target: "tool-registry-title" }),
+        ];
+        grid.replaceChildren(...cards);
+      }
+    }
+
+    // --- Progresso real + cartão NASH Studio ---
+    if (homeHub && !byId("nash-progress")) {
+      const row = document.createElement("div");
+      row.className = "nash-home-row";
+      const progress = document.createElement("section");
+      progress.className = "nash-progress";
+      progress.id = "nash-progress";
+      progress.setAttribute("aria-labelledby", "nash-progress-title");
+      const pTitle = document.createElement("h2");
+      pTitle.id = "nash-progress-title";
+      pTitle.textContent = "Seu Progresso";
+      const ringWrap = document.createElement("div");
+      ringWrap.className = "nash-progress-ring-wrap";
+      const ring = document.createElement("div");
+      ring.className = "nash-progress-ring";
+      const ringValue = document.createElement("span");
+      ringValue.id = "nash-progress-value";
+      ringValue.textContent = "—";
+      ring.append(ringValue);
+      const ringCaption = document.createElement("small");
+      ringCaption.className = "nash-progress-caption";
+      ringCaption.textContent = "integrações configuradas";
+      ringWrap.append(ring, ringCaption);
+      const list = document.createElement("ul");
+      list.className = "nash-progress-list";
+      const valueEls = {};
+      for (const [key, label] of [["kaggle", "Kaggle"], ["capabilities", "Capacidades"], ["arsenal", "Habilidades"], ["memory", "Memória"]]) {
+        const li = document.createElement("li");
+        const name = document.createElement("span");
+        name.textContent = label;
+        const value = document.createElement("strong");
+        value.id = "nash-progress-" + key;
+        value.textContent = "—";
+        li.append(name, value);
+        list.append(li);
+        valueEls[key] = value;
+      }
+      const detailsButton = document.createElement("button");
+      detailsButton.type = "button";
+      detailsButton.className = "nash-progress-details";
+      detailsButton.textContent = "Ver Detalhes →";
+      detailsButton.addEventListener("click", () => nashOpenAvancado("capability-title"));
+      const footnote = document.createElement("p");
+      footnote.className = "nash-progress-note";
+      footnote.textContent = "Dados reais do servidor — “—” significa ainda não verificado.";
+      progress.append(pTitle, ringWrap, list, detailsButton, footnote);
+      const studioCard = document.createElement("section");
+      studioCard.className = "nash-studio-card";
+      studioCard.setAttribute("aria-labelledby", "nash-studio-card-title");
+      const sTitle = document.createElement("h2");
+      sTitle.id = "nash-studio-card-title";
+      sTitle.textContent = "NASH Studio";
+      const sSub = document.createElement("p");
+      sSub.textContent = "Crie, edite e inove";
+      const sPlay = document.createElement("button");
+      sPlay.type = "button";
+      sPlay.className = "nash-studio-play";
+      sPlay.setAttribute("aria-label", "Abrir Estúdio de imagens");
+      sPlay.textContent = "▶";
+      const sGo = document.createElement("button");
+      sGo.type = "button";
+      sGo.className = "nash-studio-go";
+      sGo.textContent = "Acessar Studio →";
+      const openStudio = () => {
+        const target = byId("image-studio-title");
+        if (target) target.scrollIntoView({ behavior: nashReducedMotion() ? "auto" : "smooth", block: "start" });
+        const prompt = byId("image-prompt");
+        if (prompt) prompt.focus({ preventScroll: true });
+      };
+      sPlay.addEventListener("click", openStudio);
+      sGo.addEventListener("click", openStudio);
+      studioCard.append(sTitle, sSub, sPlay, sGo);
+      row.append(progress, studioCard);
+      homeHub.after(row);
+      nashWireProgress(valueEls, ring, ringValue);
+    }
+
+    // --- Avançado: todo o resto, fechado por padrão ---
+    if (chatSection && !byId("nash-avancado")) {
+      const avancado = document.createElement("details");
+      avancado.id = "nash-avancado";
+      avancado.className = "nash-avancado";
+      const summary = document.createElement("summary");
+      summary.textContent = "⚙️ Avançado — conversa, vídeos, biblioteca e ajustes";
+      avancado.append(summary);
+      const homeRow = document.querySelector(".nash-home-row");
+      if (homeRow) homeRow.after(avancado);
+      else if (homeHub) homeHub.after(avancado);
+      else app.appendChild(avancado);
+      avancado.append(chatSection);
+      if (videoStudio) avancado.append(videoStudio);
+      if (assetLibrary) avancado.append(assetLibrary);
+      if (creativeTools) creativeTools.remove();
+    }
+  }
+
+  function nashReducedMotion() {
+    return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  }
+
+  function nashOpenAvancado(targetId) {
+    const avancado = byId("nash-avancado");
+    if (avancado) avancado.open = true;
+    if (!targetId) return;
+    const target = byId(targetId);
+    if (!target) return;
+    let containingDetails = target.closest("details");
+    while (containingDetails) {
+      containingDetails.open = true;
+      containingDetails = containingDetails.parentElement?.closest("details") || null;
+    }
+    const destination = target.matches("details") ? target.querySelector("summary") : target;
+    if (destination) destination.scrollIntoView({ behavior: nashReducedMotion() ? "auto" : "smooth", block: "start" });
+  }
+
+  // Linha de modelos: chips criados a partir das opções REAIS do seletor
+  // #ai-provider. Nada aqui inventa um provedor; a disponibilidade vem da
+  // Central de capacidades (mesma fonte da UI). "Muse" não existe no seletor
+  // e por isso não aparece.
+  function nashBuildModelRow(select, values, labelOverrides) {
+    const row = document.createElement("div");
+    row.className = "nash-model-row";
+    const label = document.createElement("span");
+    label.className = "nash-model-row-label";
+    label.textContent = "Modelos de IA";
+    row.append(label);
+    const chips = document.createElement("div");
+    chips.className = "nash-model-chips";
+    row.append(chips);
+    const gridName = { cloudflare: "Workers AI / Cloudflare", groq: "Groq", openrouter: "OpenRouter", openai: "GPT / OpenAI", claude: "Claude / Anthropic", gemini: "Gemini", deepseek: "DeepSeek", swarm: "NASH SWARM" };
+    const chipByValue = {};
+    const syncModelChips = () => {
+      for (const [value, chip] of Object.entries(chipByValue)) {
+        chip.classList.toggle("is-active", select.value === value);
+        chip.setAttribute("aria-pressed", String(select.value === value));
+      }
+    };
+    for (const option of Array.from(select.options)) {
+      if (values && !values.includes(option.value)) continue;
+      const shortLabel = (labelOverrides && labelOverrides[option.value]) || option.textContent.split(" · ")[0].trim();
+      const chip = document.createElement("button");
+      chip.type = "button";
+      chip.className = "nash-model-chip";
+      chip.dataset.provider = option.value;
+      chip.dataset.available = "unknown";
+      chip.title = "Disponibilidade não verificada";
+      const iconEl = document.createElement("span");
+      iconEl.className = "nash-model-icon";
+      iconEl.setAttribute("aria-hidden", "true");
+      iconEl.textContent = (shortLabel === "NASH SWARM" ? "SWARM" : shortLabel).charAt(0);
+      const nameEl = document.createElement("span");
+      nameEl.className = "nash-model-name";
+      nameEl.textContent = shortLabel === "NASH SWARM" ? "SWARM" : shortLabel;
+      const dotEl = document.createElement("span");
+      dotEl.className = "nash-model-dot";
+      dotEl.setAttribute("aria-hidden", "true");
+      chip.append(iconEl, nameEl, dotEl);
+      chip.addEventListener("click", () => {
+        select.value = option.value;
+        select.dispatchEvent(new Event("change", { bubbles: true }));
+        syncModelChips();
+      });
+      chips.append(chip);
+      chipByValue[option.value] = chip;
+    }
+    select.addEventListener("change", syncModelChips);
+    syncModelChips();
+    const syncAvailability = () => {
+      const grid = byId("capability-grid");
+      if (!grid) return;
+      for (const rowEl of grid.querySelectorAll("tbody tr")) {
+        const nameCell = rowEl.querySelector("th");
+        const stateEl = rowEl.querySelector(".capability-state");
+        if (!nameCell || !stateEl) continue;
+        const name = nameCell.textContent.trim();
+        for (const [value, chip] of Object.entries(chipByValue)) {
+          if (gridName[value] !== name) continue;
+          const state = stateEl.dataset.state;
+          if (state === "ready") { chip.dataset.available = "yes"; chip.title = "Configurado"; }
+          else if (state === "missing") { chip.dataset.available = "no"; chip.title = "Não configurado — dá para selecionar, mas o NASH vai usar outro motor"; }
+          else { chip.dataset.available = "unknown"; chip.title = "Disponibilidade não verificada"; }
+        }
+      }
+    };
+    const grid = byId("capability-grid");
+    if (grid) new MutationObserver(syncAvailability).observe(grid, { childList: true, subtree: true });
+    syncAvailability();
+    return row;
+  }
+
+  function nashMakeHubCard({ cls, icon, kicker, title, sub, target }) {
+    const card = document.createElement("a");
+    card.className = "hub-card " + cls;
+    card.href = "#" + target;
+    card.dataset.nashDestination = target;
+    const iconEl = document.createElement("span");
+    iconEl.className = "hub-card-icon";
+    iconEl.setAttribute("aria-hidden", "true");
+    iconEl.textContent = icon;
+    const kickerEl = document.createElement("span");
+    kickerEl.className = "hub-card-kicker";
+    kickerEl.textContent = kicker;
+    const titleEl = document.createElement("strong");
+    titleEl.textContent = title;
+    const subEl = document.createElement("small");
+    subEl.textContent = sub;
+    const arrow = document.createElement("span");
+    arrow.className = "hub-card-arrow";
+    arrow.setAttribute("aria-hidden", "true");
+    arrow.textContent = "↗";
+    card.append(iconEl, kickerEl, titleEl, subEl, arrow);
+    return card;
+  }
+
+  // Cartão de recurso que ainda não existe: aparece como "Em breve", nunca
+  // como se funcionasse. O toque explica, não finge abrir nada.
+  function nashMakeHubCardSoon({ cls, icon, kicker, title, sub, soon }) {
+    const card = document.createElement("a");
+    card.className = "hub-card " + cls + " hub-card-soon";
+    card.href = "#";
+    card.setAttribute("aria-disabled", "true");
+    const iconEl = document.createElement("span");
+    iconEl.className = "hub-card-icon";
+    iconEl.setAttribute("aria-hidden", "true");
+    iconEl.textContent = icon;
+    const kickerEl = document.createElement("span");
+    kickerEl.className = "hub-card-kicker";
+    kickerEl.textContent = kicker;
+    const titleEl = document.createElement("strong");
+    titleEl.textContent = title;
+    const subEl = document.createElement("small");
+    subEl.textContent = sub;
+    const soonEl = document.createElement("span");
+    soonEl.className = "hub-card-soon-tag";
+    soonEl.textContent = "Em breve";
+    const arrow = document.createElement("span");
+    arrow.className = "hub-card-arrow";
+    arrow.setAttribute("aria-hidden", "true");
+    arrow.textContent = "↗";
+    card.append(iconEl, kickerEl, titleEl, subEl, soonEl, arrow);
+    card.addEventListener("click", event => {
+      event.preventDefault();
+      if (notice) notice.textContent = soon + " ainda não está disponível nesta versão.";
+    });
+    return card;
+  }
+
+  function nashAppendSuggestionChips(afterNode) {
+    if (!afterNode || !afterNode.parentNode || !messages) return;
+    const existing = messages.querySelector(".nash-suggestion-chips");
+    if (existing) existing.remove();
+    const row = document.createElement("div");
+    row.className = "nash-suggestion-chips";
+    row.setAttribute("aria-label", "Sugestões");
+    const actions = [
+      { label: "Gerar imagem", icon: "🎨", run: () => {
+        const target = byId("image-studio-title");
+        if (target) target.scrollIntoView({ behavior: nashReducedMotion() ? "auto" : "smooth", block: "start" });
+        const prompt = byId("image-prompt");
+        if (prompt) prompt.focus({ preventScroll: true });
+      } },
+      { label: "Criar roteiro", icon: "📝", run: () => {
+        if (input) { input.value = "Crie um roteiro sobre "; input.focus(); }
+        const hero = document.querySelector(".welcome");
+        if (hero) hero.scrollIntoView({ behavior: nashReducedMotion() ? "auto" : "smooth", block: "start" });
+      } },
+      { label: "Escrever código", icon: "</>", run: () => {
+        if (input) { input.value = "Escreva o código para "; input.focus(); }
+        const hero = document.querySelector(".welcome");
+        if (hero) hero.scrollIntoView({ behavior: nashReducedMotion() ? "auto" : "smooth", block: "start" });
+      } },
+    ];
+    for (const action of actions) {
+      const chip = document.createElement("button");
+      chip.type = "button";
+      chip.className = "nash-suggestion-chip";
+      chip.textContent = action.icon + " " + action.label;
+      chip.addEventListener("click", action.run);
+      row.append(chip);
+    }
+    afterNode.after(row);
+  }
+
+  // Progresso: espelha estados REAIS (Kaggle, capacidades, arsenal, memória).
+  // O anel mostra a fração real de integrações configuradas — ou "—" sem dados.
+  function nashWireProgress(valueEls, ring, ringValue) {
+    const kaggleState = byId("kaggle-connect-state");
+    if (kaggleState) {
+      const syncKaggle = () => {
+        const text = kaggleState.textContent.trim();
+        valueEls.kaggle.textContent = (text === "TOKEN SALVO" || text === "NÃO CONECTADO") ? text : "—";
+      };
+      new MutationObserver(syncKaggle).observe(kaggleState, { childList: true, characterData: true, subtree: true });
+    }
+    const capabilityStatus = byId("capability-status");
+    if (capabilityStatus) {
+      const syncCapabilities = () => {
+        const text = capabilityStatus.textContent;
+        const match = text.match(/(\d+) configurações detectadas · (\d+) dependentes\/parciais · (\d+) ainda não conectadas · (\d+) não verificadas/);
+        if (!match) { valueEls.capabilities.textContent = "—"; ringValue.textContent = "—"; ring.style.setProperty("--p", "0"); return; }
+        const ready = Number(match[1]);
+        const total = Number(match[1]) + Number(match[2]) + Number(match[3]) + Number(match[4]);
+        valueEls.capabilities.textContent = ready + " detectadas";
+        if (total > 0) {
+          const pct = Math.round((ready / total) * 100);
+          ringValue.textContent = pct + "%";
+          ring.style.setProperty("--p", String(pct));
+        } else {
+          ringValue.textContent = "—";
+          ring.style.setProperty("--p", "0");
+        }
+      };
+      new MutationObserver(syncCapabilities).observe(capabilityStatus, { childList: true, characterData: true, subtree: true });
+      syncCapabilities();
+    }
+    const arsenalCount = byId("arsenal-count");
+    if (arsenalCount) {
+      const syncArsenal = () => {
+        const text = arsenalCount.textContent.trim();
+        valueEls.arsenal.textContent = /^\d+ habilidades$/.test(text) ? text : "—";
+      };
+      new MutationObserver(syncArsenal).observe(arsenalCount, { childList: true, characterData: true, subtree: true });
+      syncArsenal();
+    }
+    const memoryStatus = byId("memory-status");
+    if (memoryStatus) {
+      const syncMemory = () => {
+        const text = memoryStatus.textContent;
+        if (text.indexOf("Memória carregada") === 0) valueEls.memory.textContent = "Carregada";
+        else if (text.indexOf("Memória vazia") === 0) valueEls.memory.textContent = "Vazia";
+        else valueEls.memory.textContent = "—";
+      };
+      new MutationObserver(syncMemory).observe(memoryStatus, { childList: true, characterData: true, subtree: true });
+      syncMemory();
+    }
+  }
+
   // Primary navigation: keep every major destination reachable on mobile and desktop.
   const primaryNav = document.querySelector(".primary-nav");
   if (primaryNav) {
@@ -15,8 +577,11 @@ document.addEventListener("DOMContentLoaded", () => {
       if (!link) return;
       const target = byId(link.dataset.nashTarget);
       if (!target) return;
-      const containingDetails = target.closest("details");
-      if (containingDetails) containingDetails.open = true;
+      let containingDetails = target.closest("details");
+      while (containingDetails) {
+        containingDetails.open = true;
+        containingDetails = containingDetails.parentElement?.closest("details") || null;
+      }
       primaryNav.querySelectorAll("a[data-nash-target]").forEach(item => {
         item.removeAttribute("aria-current");
       });
@@ -512,7 +1077,7 @@ document.addEventListener("DOMContentLoaded", () => {
     if (!chat) return;
     activeChatId = id; history.splice(0, history.length, ...chat.messages);
     messages.replaceChildren();
-    for (const item of history) addMessage(item.content, item.role, item.toolExecutions);
+    for (const item of history) addMessage(item.content, item.role, item.toolExecutions, item.author);
     renderChatSessions();
     if (byId("conversation-history-status")) byId("conversation-history-status").textContent = "Conversa recuperada neste aparelho · " + history.length + " mensagens.";
   }
@@ -543,15 +1108,49 @@ document.addEventListener("DOMContentLoaded", () => {
     try {
       const response = await fetch("/api/jobs", { credentials: "same-origin" });
       const data = await response.json();
+      if (response.status === 401) { showLogin("Sua sessão expirou. Entre novamente."); return null; }
+      if (!response.ok) throw new Error(data.error || "Não foi possível carregar as tarefas.");
+
+      // The task queue and integration readiness are separate API resources.
+      // Never infer engine availability from /api/jobs, which only returns jobs.
+      let integrations = {};
+      try {
+        const capabilityResponse = await fetch("/api/capabilities", { credentials: "same-origin" });
+        if (capabilityResponse.status === 401) { showLogin("Sua sessão expirou. Entre novamente."); return null; }
+        if (capabilityResponse.ok) {
+          const capabilityData = await capabilityResponse.json();
+          integrations = capabilityData.integrations || {};
+        }
+      } catch {
+        // Keep the task queue usable, but fail closed for generation engine selectors.
+        integrations = {};
+      }
+
       const comfyuiLink = byId("comfyui-open");
-      const comfyuiUrl = data.integrations?.comfyuiPublicUrl;
+      const comfyuiUrl = integrations.comfyuiPublicUrl;
+      const zeroGpuImageOption = document.querySelector('#image-engine option[value="huggingface"]');
+      if (zeroGpuImageOption) {
+        const zeroGpuReady = Boolean(integrations.huggingfaceZeroGpuConfigured);
+        const zeroGpuAuthenticated = Boolean(integrations.huggingfaceZeroGpuAuthenticated);
+        zeroGpuImageOption.disabled = !zeroGpuReady;
+        zeroGpuImageOption.textContent = zeroGpuReady
+          ? zeroGpuAuthenticated
+            ? "SD 1.5 LCM · ZeroGPU (5 min/dia autenticado)"
+            : "SD 1.5 LCM · ZeroGPU (2 min/dia anônimo)"
+          : "SD 1.5 LCM · Hugging Face ZeroGPU requer Space configurado";
+      }
       const comfyuiImageOption = document.querySelector('#image-engine option[value="comfyui"]');
       if (comfyuiImageOption) {
-        const checkpointReady = Boolean(data.integrations?.comfyuiCheckpointConfigured);
-        comfyuiImageOption.disabled = !checkpointReady;
-        comfyuiImageOption.textContent = checkpointReady
-          ? "ComfyUI local · checkpoint configurado"
-          : "ComfyUI local · requer checkpoint";
+        const checkpointReady = Boolean(integrations.comfyuiCheckpointConfigured);
+        const endpointReady = Boolean(integrations.comfyuiEndpointConfigured);
+        const kaggleRunnerReady = Boolean(integrations.comfyuiKaggleRunnerConfigured);
+        const comfyuiReady = kaggleRunnerReady || (endpointReady && checkpointReady);
+        comfyuiImageOption.disabled = !comfyuiReady;
+        comfyuiImageOption.textContent = kaggleRunnerReady
+          ? "ComfyUI remoto · Kaggle configurado"
+          : endpointReady && checkpointReady
+            ? "ComfyUI · endpoint + checkpoint configurados"
+            : "ComfyUI · requer endpoint, token, checkpoint ou Kaggle";
       }
       if (comfyuiLink) {
         if (typeof comfyuiUrl === "string" && comfyuiUrl.startsWith("https://")) {
@@ -562,8 +1161,6 @@ document.addEventListener("DOMContentLoaded", () => {
           comfyuiLink.removeAttribute("href");
         }
       }
-      if (response.status === 401) { showLogin("Sua sessão expirou. Entre novamente."); return null; }
-      if (!response.ok) throw new Error(data.error || "Não foi possível carregar as tarefas.");
       list.replaceChildren();
       for (const job of [...(data.jobs || [])].reverse()) {
         const card = document.createElement("article");
@@ -739,57 +1336,307 @@ document.addEventListener("DOMContentLoaded", () => {
       if (videoVoiceStatus) videoVoiceStatus.textContent = "Não foi possível iniciar o microfone. Verifique as permissões.";
     }
   });
+
+  const comfyReferenceFile = byId("comfy-reference-file");
+  const comfyReferenceUploadButton = byId("comfy-reference-upload-button");
+  const comfyReferenceUploadStatus = byId("comfy-reference-upload-status");
+  let comfyReferenceUploaded = null;
+  if (comfyReferenceFile && comfyReferenceUploadButton) {
+    comfyReferenceFile.addEventListener("change", () => {
+      comfyReferenceUploaded = null;
+      const selected = comfyReferenceFile.files?.[0];
+      if (comfyReferenceUploadStatus) comfyReferenceUploadStatus.textContent = selected
+        ? selected.name + " selecionada. Envie quando o ComfyUI estiver conectado."
+        : "A referência será enviada ao executor ComfyUI ativo.";
+    });
+    comfyReferenceUploadButton.addEventListener("click", async () => {
+      const selected = comfyReferenceFile.files?.[0];
+      if (!selected) { if (comfyReferenceUploadStatus) comfyReferenceUploadStatus.textContent = "Escolha uma imagem primeiro."; return; }
+      if (!/^image\/(png|jpeg|webp)$/i.test(selected.type) || selected.size > 12_000_000 || !selected.size) {
+        if (comfyReferenceUploadStatus) comfyReferenceUploadStatus.textContent = "Formato inválido. Use PNG, JPG ou WEBP até 12 MB.";
+        return;
+      }
+      const imageEngine = byId("image-engine");
+      if (imageEngine && imageEngine.value !== "comfyui") {
+        if (comfyReferenceUploadStatus) comfyReferenceUploadStatus.textContent = "Selecione ComfyUI como motor para enviar a referência.";
+        return;
+      }
+      comfyReferenceUploadButton.disabled = true;
+      if (comfyReferenceUploadStatus) comfyReferenceUploadStatus.textContent = "Verificando executor ComfyUI…";
+      try {
+        const statusResponse = await fetch("/api/kaggle/runner/status", { credentials: "same-origin", cache: "no-store" });
+        const runnerStatus = await statusResponse.json();
+        if (statusResponse.status === 401) { showLogin("Sua sessão expirou. Entre novamente."); return; }
+        if (!statusResponse.ok) throw new Error(runnerStatus.error || "Não foi possível consultar o executor.");
+        if (runnerStatus.runner?.state === "stale") {
+          const reconciled = await reconcileTerminalKaggleSession(comfyReferenceUploadStatus);
+          if (!reconciled) throw new Error("O heartbeat está atrasado e o estado Kaggle não autorizou a liberação. A sessão foi preservada.");
+        }
+        if (!["ready", "busy"].includes(runnerStatus.runner?.state)) {
+          if (!window.confirm("O executor ComfyUI ainda não está ativo. Autorizar a inicialização da sessão GPU gratuita do Kaggle para enviar a referência? A cota gratuita é limitada.")) {
+            if (comfyReferenceUploadStatus) comfyReferenceUploadStatus.textContent = "Upload cancelado. Nenhuma sessão GPU foi iniciada.";
+            return;
+          }
+          const startResponse = await fetch("/api/kaggle/runner/start", {
+            method: "POST", credentials: "same-origin", headers: { "content-type": "application/json" },
+            body: JSON.stringify({ approveExecution: true }),
+          });
+          const startData = await startResponse.json();
+          if (startResponse.status === 401) { showLogin("Sua sessão expirou. Entre novamente."); return; }
+          if (!startResponse.ok) throw new Error(startData.error || "Não foi possível iniciar o executor.");
+          if (comfyReferenceUploadStatus) comfyReferenceUploadStatus.textContent = "Aguardando sessão GPU gratuita e ComfyUI…";
+          let ready = false;
+          for (let attempt = 0; attempt < 90; attempt += 1) {
+            await new Promise(resolve => window.setTimeout(resolve, 10000));
+            const poll = await fetch("/api/kaggle/runner/status", { credentials: "same-origin", cache: "no-store" });
+            const state = await poll.json();
+            if (poll.status === 401) { showLogin("Sua sessão expirou. Entre novamente."); return; }
+            if (!poll.ok) throw new Error(state.error || "Falha ao consultar inicialização do executor.");
+            const authBlocked = kaggleAuthBlockedReason(state);
+            if (authBlocked) throw new Error(authBlocked + " Reconecte o token Kaggle e tente novamente.");
+            if (["ready", "busy"].includes(state.runner?.state)) { ready = true; break; }
+            if (state.runner?.state === "stale" || (!state.starting && !state.runner?.configured)) throw new Error("O executor não ficou pronto. Verifique a conexão Kaggle.");
+          }
+          if (!ready) throw new Error("Tempo esgotado aguardando o executor Kaggle. Tente novamente.");
+        }
+        if (comfyReferenceUploadStatus) comfyReferenceUploadStatus.textContent = "Enviando imagem de referência…";
+        const form = new FormData();
+        form.append("image", selected, selected.name);
+        const response = await fetch("/api/comfyui/upload-image", { method: "POST", credentials: "same-origin", body: form });
+        const data = await response.json();
+        if (response.status === 401) { showLogin("Sua sessão expirou. Entre novamente."); return; }
+        if (!response.ok) throw new Error(data.error || "Upload não concluído.");
+        comfyReferenceUploaded = data;
+        if (comfyReferenceUploadStatus) comfyReferenceUploadStatus.textContent = "Referência enviada ao ComfyUI: " + data.name + ". Agora ela será usada no workflow img2img.";
+      } catch (error) {
+        comfyReferenceUploaded = null;
+        if (comfyReferenceUploadStatus) comfyReferenceUploadStatus.textContent = error.message || "Falha no upload. Confirme que o executor está ativo.";
+      } finally { comfyReferenceUploadButton.disabled = false; }
+    });
+  }
+
+  // Fail-fast do Kaggle: quando o Kaggle recusa a autorização (401/403), o
+  // worker marca kernelStatus.blocked. Quem espera a GPU deve parar na hora
+  // e mostrar o motivo real, em vez de ficar até 30 min em "preparando a GPU".
+  function kaggleAuthBlockedReason(snapshot) {
+    if (snapshot?.kernelStatus?.blocked === true) {
+      return snapshot.kernelStatus.error || "A autorização do Kaggle foi recusada ou expirou.";
+    }
+    return null;
+  }
+
+  async function reconcileTerminalKaggleSession(statusNode) {
+    const response = await fetch("/api/kaggle/runner/status", { credentials: "same-origin", cache: "no-store" });
+    const snapshot = await response.json();
+    if (response.status === 401) { showLogin("Sua sessão expirou. Entre novamente."); return false; }
+    if (!response.ok) throw new Error(snapshot.error || "Não foi possível consultar o estado Kaggle.");
+    const authBlocked = kaggleAuthBlockedReason(snapshot);
+    if (authBlocked) throw new Error(authBlocked + " Reconecte o token Kaggle e tente novamente.");
+    if (snapshot.runner?.state !== "stale") return false;
+    const kernelState = snapshot.kernelStatus?.checked === true ? snapshot.kernelStatus.state : "unknown";
+    const terminal = ["complete", "error", "cancel_acknowledged"].includes(kernelState);
+    if (!terminal) {
+      if (statusNode) statusNode.textContent = kernelState === "running" || kernelState === "queued"
+        ? "O Kaggle ainda informa kernel " + kernelState.toUpperCase() + ", mas o heartbeat NASH está atrasado. A sessão foi preservada para evitar duplicar a GPU."
+        : "Heartbeat atrasado e estado Kaggle não confirmado. A sessão foi preservada.";
+      return false;
+    }
+    if (!window.confirm("O Kaggle confirmou que a sessão está em estado terminal (" + kernelState.toUpperCase() + "). Autorizar a reconciliação segura do registro para permitir uma nova tentativa?")) return false;
+    const retired = await fetch("/api/kaggle/runner/reconcile", {
+      method: "POST", credentials: "same-origin",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ confirmTerminalRetirement: true }),
+    });
+    const result = await retired.json();
+    if (retired.status === 401) { showLogin("Sua sessão expirou. Entre novamente."); return false; }
+    if (!retired.ok) throw new Error(result.error || "Não foi possível reconciliar a sessão Kaggle.");
+    if (result.retired === true && statusNode) {
+      statusNode.textContent = "Sessão Kaggle terminal reconciliada com segurança. Envie a geração novamente para iniciar uma nova tentativa.";
+    }
+    return result.retired === true;
+  }
+
   const imageForm = byId("image-form");
   if (imageForm) imageForm.addEventListener("submit", async event => {
     event.preventDefault();
     const prompt = byId("image-prompt").value.trim();
-    const engine = byId("image-engine")?.value || "flux";
+    const engine = byId("image-engine")?.value || "comfyui";
     const button = byId("image-generate");
     const status = byId("image-status");
     const result = byId("image-result");
     const image = byId("generated-image");
     const download = byId("image-download");
     if (!prompt) return;
+    const paidInferenceSelected = engine === "flux";
+    if (!window.confirm(
+      engine === "comfyui"
+        ? "A geração pode iniciar uma sessão GPU gratuita no Kaggle se ainda não houver um executor ativo. Isso usa a cota gratuita disponível da sua conta Kaggle. Deseja continuar?"
+        : paidInferenceSelected
+          ? "FLUX.1 schnell usa Workers AI. A cota gratuita é limitada; em contas Workers Paid, o uso acima da cota pode gerar cobrança. Esta confirmação autoriza somente esta imagem. Deseja continuar?"
+          : "A geração pode consumir a cota gratuita do provedor selecionado. Deseja continuar?"
+    )) {
+      status.textContent = "Geração cancelada. Nenhuma tarefa foi enviada ao executor.";
+      return;
+    }
     button.disabled = true;
     let imageBlob;
     let modelLabel;
+    // Motor instantâneo (FLUX.1 schnell): gera sem sessão GPU. Usado quando o
+    // usuário escolhe FLUX e como fallback imediato quando o Kaggle recusa a
+    // autorização — sempre com confirmação, porque a cota pode gerar cobrança.
+    const generateWithInstantEngine = async () => {
+      status.textContent = "O NASH está criando sua imagem com FLUX.1 schnell…";
+      const response = await fetch("/api/images/generate", {
+        method: "POST", credentials: "same-origin",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ prompt, approvePaidInference: true }),
+      });
+      const data = await response.json();
+      if (response.status === 401) { showLogin("Sua sessão expirou. Entre novamente."); return; }
+      if (!response.ok) throw new Error(data.error || "Não foi possível gerar a imagem.");
+      if (typeof data.dataUri !== "string" || !data.dataUri.startsWith("data:image/jpeg;base64,")) {
+        throw new Error("O servidor não retornou uma imagem válida.");
+      }
+      const imageResponse = await fetch(data.dataUri);
+      if (!imageResponse.ok) throw new Error("Não foi possível preparar o arquivo da imagem.");
+      imageBlob = await imageResponse.blob();
+      modelLabel = data.model || "FLUX.1 schnell";
+      return true;
+    };
     try {
-      if (engine === "comfyui" || engine === "auto") {
-        status.textContent = engine === "auto" ? "NASH Compute Manager selecionando o melhor executor…" : "Enviando workflow ao ComfyUI…";
-        const endpoint = engine === "auto" ? "/api/compute/execute" : "/api/comfyui/generate";
-        const payload = engine === "auto" ? { type: "image", engine: "auto", prompt } : { prompt };
-        const submitted = await fetch(endpoint, {
+      if (engine === "huggingface") {
+        status.textContent = "Enviando prompt ao Hugging Face ZeroGPU gratuito…";
+        const submitted = await fetch("/api/huggingface/zero-gpu/generate", {
           method: "POST", credentials: "same-origin",
           headers: { "content-type": "application/json" },
-          body: JSON.stringify(payload),
+          body: JSON.stringify({ prompt, approveExecution: true }),
         });
         const job = await submitted.json();
         if (submitted.status === 401) { showLogin("Sua sessão expirou. Entre novamente."); return; }
+        if (!submitted.ok || !job.eventId) throw new Error(job.error || "Não foi possível iniciar a geração ZeroGPU.");
+        let output = null;
+        for (let attempt = 0; attempt < 40; attempt += 1) {
+          await new Promise(resolve => window.setTimeout(resolve, 3000));
+          status.textContent = "Fila gratuita ZeroGPU: " + (attempt + 1) + "/40 · aguardando/processando modelo SD 1.5 LCM";
+          const poll = await fetch("/api/huggingface/zero-gpu/jobs/" + encodeURIComponent(job.eventId), { credentials: "same-origin" });
+          const state = await poll.json();
+          if (poll.status === 401) { showLogin("Sua sessão expirou. Entre novamente."); return; }
+          if (!poll.ok) throw new Error(state.error || "Não foi possível consultar a fila ZeroGPU.");
+          if (state.state === "blocked" || state.state === "failed") throw new Error(state.error || "A geração ZeroGPU não foi concluída.");
+          if (state.state === "completed") { output = state.image; break; }
+        }
+        if (!output) throw new Error("A geração ainda está na fila ou excedeu o tempo de espera desta sessão. O prompt foi preservado; tente novamente mais tarde.");
+        if (!output.path) throw new Error("O Space concluiu, mas não retornou um caminho de arquivo recuperável.");
+        status.textContent = "Recuperando a imagem gerada pelo modelo SD 1.5 LCM…";
+        const outputResponse = await fetch("/api/huggingface/zero-gpu/output?" + new URLSearchParams({ path: output.path }), { credentials: "same-origin" });
+        if (!outputResponse.ok) {
+          const failure = await outputResponse.json().catch(() => ({}));
+          throw new Error(failure.error || "Não foi possível recuperar a imagem ZeroGPU.");
+        }
+        imageBlob = await outputResponse.blob();
+        modelLabel = "SD 1.5 LCM · Hugging Face ZeroGPU (gratuito)";
+      } else if (engine === "comfyui" || engine === "auto") {
+        status.textContent = engine === "auto" ? "NASH Compute Manager selecionando o melhor executor…" : "Enviando workflow ao ComfyUI…";
+        const endpoint = engine === "auto" ? "/api/compute/execute" : "/api/comfyui/generate";
+        const payload = engine === "auto" ? { type: "image", engine: "auto", prompt, approveExecution: true } : { prompt, approveExecution: true, ...(comfyReferenceUploaded?.name ? { referenceFilename: comfyReferenceUploaded.name, referenceSubfolder: comfyReferenceUploaded.subfolder || "" } : {}) };
+        const submitComfyOrCompute = async (requestPayload) => {
+          let response = await fetch(endpoint, {
+            method: "POST", credentials: "same-origin",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify(requestPayload),
+          });
+          let responseData = await response.json();
+          if (response.status === 402 && responseData.blockedBy === "paid_inference_consent") {
+            const approved = window.confirm(
+              "ComfyUI não conseguiu aceitar esta imagem. O fallback FLUX/Workers AI pode gerar cobrança conforme seu plano e a cota. Autorizar FLUX somente para esta imagem?"
+            );
+            if (!approved) throw new Error("Geração cancelada. Nenhuma inferência paga foi chamada.");
+            response = await fetch(endpoint, {
+              method: "POST", credentials: "same-origin",
+              headers: { "content-type": "application/json" },
+              body: JSON.stringify({ ...requestPayload, approvePaidInference: true }),
+            });
+            responseData = await response.json();
+          }
+          return { response, data: responseData };
+        };
+        const initialSubmission = await submitComfyOrCompute(payload);
+        const submitted = initialSubmission.response;
+        let job = initialSubmission.data;
+        let usedInstantFallback = false;
+        if (submitted.status === 401) { showLogin("Sua sessão expirou. Entre novamente."); return; }
         if (!submitted.ok) throw new Error(job.error || "Não foi possível iniciar o executor de imagem.");
-        if (typeof job.dataUri === "string" && job.dataUri.startsWith("data:image/jpeg;base64,")) {
+        if (job.state === "stale") {
+          const reconciled = await reconcileTerminalKaggleSession(status);
+          if (reconciled) throw new Error("Sessão terminal reconciliada. Agora envie a geração novamente.");
+          throw new Error("O executor está com heartbeat atrasado. Consulte o estado Kaggle antes de tentar novamente.");
+        }
+        if (job.state === "starting" || job.state === "ready") {
+          status.textContent = "NASH está preparando a GPU gratuita e iniciando o ComfyUI…";
+          let runnerReady = false;
+          for (let attempt = 0; attempt < 180; attempt += 1) {
+            await new Promise(resolve => window.setTimeout(resolve, 10000));
+            const runnerResponse = await fetch("/api/kaggle/runner/status", { credentials: "same-origin" });
+            const runnerStatus = await runnerResponse.json();
+            if (runnerResponse.status === 401) { showLogin("Sua sessão expirou. Entre novamente."); return; }
+            if (!runnerResponse.ok) throw new Error(runnerStatus.error || "Não foi possível acompanhar o executor Kaggle.");
+            const authBlocked = kaggleAuthBlockedReason(runnerStatus);
+            if (authBlocked) {
+              status.textContent = authBlocked + " Tentando o motor instantâneo…";
+              const useInstant = window.confirm(authBlocked + " O Kaggle recusou a autorização e a GPU não vai iniciar. Gerar esta imagem agora com o motor instantâneo (FLUX.1 schnell)? A cota gratuita é limitada; em contas Workers Paid, o uso acima da cota pode gerar cobrança.");
+              if (!useInstant) throw new Error(authBlocked + " Reconecte o token Kaggle e tente novamente.");
+              usedInstantFallback = true;
+              if (!await generateWithInstantEngine()) return;
+              modelLabel += " · fallback automático";
+              break;
+            }
+            if (runnerStatus.runner?.state === "stale") {
+              const reconciled = await reconcileTerminalKaggleSession(status);
+              if (reconciled) throw new Error("Sessão terminal reconciliada. Envie a geração novamente.");
+              throw new Error("O executor Kaggle está com heartbeat atrasado; a sessão foi preservada.");
+            }
+            if (runnerStatus.runner?.state === "ready") { runnerReady = true; break; }
+            if (!runnerStatus.starting && runnerStatus.runner?.state === "offline") {
+              throw new Error("A sessão gratuita do Kaggle não iniciou. Verifique a autorização ou a disponibilidade da GPU.");
+            }
+            if (attempt % 6 === 5) status.textContent = "Preparando ComfyUI no Kaggle… " + Math.round((attempt + 1) * 10 / 60) + " min";
+          }
+          if (!runnerReady && !usedInstantFallback) throw new Error("O Kaggle ainda não disponibilizou a sessão ComfyUI após 30 minutos.");
+          if (!usedInstantFallback) {
+            status.textContent = "GPU pronta. Enviando o prompt ao ComfyUI…";
+            const retriedSubmission = await submitComfyOrCompute(payload);
+            const retry = retriedSubmission.response;
+            job = retriedSubmission.data;
+            if (retry.status === 401) { showLogin("Sua sessão expirou. Entre novamente."); return; }
+            if (!retry.ok) throw new Error(job.error || "Não foi possível enviar o prompt ao ComfyUI.");
+            if (job.state === "starting") throw new Error("O executor voltou ao estado de inicialização. Tente novamente em instantes.");
+          }
+        }
+        if (!usedInstantFallback && typeof job.dataUri === "string" && job.dataUri.startsWith("data:image/jpeg;base64,")) {
           const imageResponse = await fetch(job.dataUri);
           if (!imageResponse.ok) throw new Error("Não foi possível preparar a imagem do executor automático.");
           imageBlob = await imageResponse.blob();
           modelLabel = job.executor === "cloudflare-workers-ai" ? "FLUX.1 schnell (NASH Compute Manager)" : "NASH Compute Manager";
           if (job.fallback) modelLabel += " · fallback automático";
-        } else {
+        } else if (!usedInstantFallback) {
         let output = null;
-        for (let attempt = 0; attempt < 36; attempt += 1) {
-          const waitMs = Math.min(2000 + attempt * 200, 6000);
-          await new Promise(resolve => window.setTimeout(resolve, waitMs));
-          status.textContent = "ComfyUI processando a imagem… (" + (attempt + 1) + "/36)";
+        for (let attempt = 0; attempt < 225; attempt += 1) {
+          const pollDelay = Math.min(2000 + attempt * 120, 8000);
+          await new Promise(resolve => window.setTimeout(resolve, pollDelay));
           const executorQuery = job.executor === "comfyui-secondary" ? "?executor=secondary" : "";
           const poll = await fetch("/api/comfyui/jobs/" + encodeURIComponent(job.promptId) + executorQuery, { credentials: "same-origin" });
           const state = await poll.json();
           if (poll.status === 401) { showLogin("Sua sessão expirou. Entre novamente."); return; }
           if (!poll.ok) throw new Error(state.error || "Não foi possível consultar o ComfyUI.");
+          if (state.state === "failed") throw new Error(state.error || "O ComfyUI informou falha na geração.");
           if (state.state === "completed") {
             output = (state.outputs || []).find(file => file.type === "output" && /\.(png|jpe?g|webp|gif)$/i.test(file.filename));
             if (!output) throw new Error("O ComfyUI terminou, mas não retornou uma imagem de saída.");
             break;
           }
+          if (attempt % 15 === 14) status.textContent = "ComfyUI processando a imagem… (" + Math.round((attempt + 1) * 8 / 60) + " min)";
         }
-        if (!output) throw new Error("O ComfyUI ainda está processando. Consulte novamente em instantes.");
+        if (!output) throw new Error("O ComfyUI ainda pode estar processando após 30 minutos. ID da tarefa: " + job.promptId);
         status.textContent = "Baixando o resultado do ComfyUI…";
         const params = new URLSearchParams({ filename: output.filename, subfolder: output.subfolder || "", type: output.type, ...(job.executor === "comfyui-secondary" ? { executor: "secondary" } : {}) });
         const outputResponse = await fetch("/api/comfyui/output?" + params.toString(), { credentials: "same-origin" });
@@ -801,22 +1648,7 @@ document.addEventListener("DOMContentLoaded", () => {
         modelLabel = engine === "auto" ? "ComfyUI (NASH Compute Manager)" : "ComfyUI";
         }
       } else {
-        status.textContent = "O NASH está criando sua imagem com FLUX.1 schnell…";
-        const response = await fetch("/api/images/generate", {
-          method: "POST", credentials: "same-origin",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({ prompt }),
-        });
-        const data = await response.json();
-        if (response.status === 401) { showLogin("Sua sessão expirou. Entre novamente."); return; }
-        if (!response.ok) throw new Error(data.error || "Não foi possível gerar a imagem.");
-        if (typeof data.dataUri !== "string" || !data.dataUri.startsWith("data:image/jpeg;base64,")) {
-          throw new Error("O servidor não retornou uma imagem válida.");
-        }
-        const imageResponse = await fetch(data.dataUri);
-        if (!imageResponse.ok) throw new Error("Não foi possível preparar o arquivo da imagem.");
-        imageBlob = await imageResponse.blob();
-        modelLabel = data.model || "FLUX.1 schnell";
+        if (!await generateWithInstantEngine()) return;
       }
       if (!imageBlob || !imageBlob.type.startsWith("image/") || !imageBlob.size) {
         throw new Error("O arquivo recebido não é uma imagem válida.");
@@ -829,6 +1661,7 @@ document.addEventListener("DOMContentLoaded", () => {
       const extension = ({ "image/png": "png", "image/webp": "webp", "image/gif": "gif" })[imageBlob.type] || "jpg";
       download.download = "nash-image." + extension;
       result.hidden = false;
+      result.scrollIntoView({ behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" });
       status.textContent = "Imagem criada com sucesso pelo " + modelLabel + ". Ela está nesta sessão; baixe para guardar uma cópia.";
     } catch (error) {
       status.textContent = error.message || "Falha ao gerar a imagem. Tente novamente.";
@@ -894,6 +1727,29 @@ document.addEventListener("DOMContentLoaded", () => {
       field.focus(); field.select();
       byId("image-status").textContent = "Selecionei o prompt. Copie e cole-o na célula PROMPT do notebook ComfyUI.";
     }
+  });
+
+  // Envia um formulário respeitando a validação nativa; em ambientes sem
+  // requestSubmit (jsdom), despacha o evento submit diretamente.
+  const nashRequestSubmit = form => {
+    if (!form) return;
+    if (typeof form.requestSubmit === "function") form.requestSubmit();
+    else form.dispatchEvent(new window.Event("submit", { bubbles: true, cancelable: true }));
+  };
+
+  // "Gerar novamente": reexecuta o fluxo de imagem com o mesmo prompt, sem
+  // redigitar. O executor gera uma imagem nova com seed nova a cada envio
+  // (o workflow ComfyUI usa Date.now() por envio; FLUX/ZeroGPU são
+  // não-determinísticos por chamada), então a segunda imagem não é cópia
+  // da primeira — é uma nova tentativa com o mesmo pedido.
+  const imageRegenerateButton = byId("image-regenerate");
+  if (imageRegenerateButton) imageRegenerateButton.addEventListener("click", () => {
+    const prompt = byId("image-prompt")?.value.trim() || "";
+    if (!prompt) {
+      byId("image-status").textContent = "Escreva um prompt antes de gerar novamente.";
+      return;
+    }
+    nashRequestSubmit(byId("image-form"));
   });
 
   const taskForm = byId("task-form");
@@ -1052,6 +1908,7 @@ document.addEventListener("DOMContentLoaded", () => {
           ["GitHub Evolver", "Analisa código e pode preparar propostas/PRs isolados.", data.integrations?.githubEvolution],
           ["Google OAuth", "Login/integração direta com conta Google.", data.integrations?.googleOAuth],
           ["Google Colab", "Executor GPU; nesta versão depende de sessão manual.", data.integrations?.colabRuntime],
+          ["Kaggle ComfyUI Runner", "Executor GPU gratuito com inicialização automática após conectar a conta.", data.integrations?.comfyuiKaggleRunnerConfigured],
           ["ComfyUI — conexão", "Motor local/remoto de imagens; requer gateway HTTPS, token e checkpoint.", data.integrations?.comfyuiEndpointConfigured || data.integrations?.comfyui],
           ["ComfyUI GPU secundária", "Segundo endpoint independente; necessário para failover real entre GPUs.", data.integrations?.comfyuiSecondaryHealthy],
           ["Download do ComfyUI", "Recuperação e salvamento do resultado no aparelho; depende da conexão ComfyUI.", data.integrations?.comfyuiEndpointConfigured || data.integrations?.comfyui],
@@ -1325,8 +2182,25 @@ document.addEventListener("DOMContentLoaded", () => {
         headers["content-type"] = "application/json";
         body = JSON.stringify({ toolId, input });
       }
-      const response = await fetch("/api/tools/execute", { method: "POST", credentials: "same-origin", headers, body });
-      const result = await response.json();
+      let response = await fetch("/api/tools/execute", { method: "POST", credentials: "same-origin", headers, body });
+      let result = await response.json();
+      if (toolId === "image.generate" && result.error?.code === "PAID_INFERENCE_CONSENT_REQUIRED") {
+        const approved = window.confirm(
+          "ComfyUI será tentado primeiro. Se não aceitar o workflow, o fallback FLUX/Workers AI pode gerar cobrança conforme o plano e a cota. Autorizar FLUX somente para esta imagem?"
+        );
+        if (!approved) {
+          status.textContent = "Geração cancelada. Nenhuma inferência paga foi chamada.";
+          await loadToolRuns();
+          return;
+        }
+        input = { ...input, approvePaidInference: true };
+        response = await fetch("/api/tools/execute", {
+          method: "POST", credentials: "same-origin",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ toolId, input }),
+        });
+        result = await response.json();
+      }
       if (response.status === 401) { showLogin("Sua sessão expirou. Entre novamente."); return; }
       const printable = { ...result, output: result.output && typeof result.output === "object" ? { ...result.output } : result.output };
       if (printable.output && typeof printable.output === "object" && typeof printable.output.dataUri === "string") {
@@ -1352,6 +2226,81 @@ document.addEventListener("DOMContentLoaded", () => {
 
   const refreshCapabilities = byId("capability-refresh");
   if (refreshCapabilities) refreshCapabilities.addEventListener("click", loadCapabilities);
+
+  async function loadKaggleConnection() {
+    const status = byId("kaggle-connect-status");
+    const state = byId("kaggle-connect-state");
+    if (!status || !state) return;
+    try {
+      const response = await fetch("/api/kaggle/connect", { credentials: "same-origin" });
+      const data = await response.json();
+      if (response.status === 401) { showLogin("Sua sessão expirou. Entre novamente."); return; }
+      if (!response.ok) throw new Error(data.error || "Não foi possível consultar a conexão Kaggle.");
+      state.textContent = data.configured ? "TOKEN SALVO" : "NÃO CONECTADO";
+      if (data.kernelSlug && byId("kaggle-kernel-slug")) byId("kaggle-kernel-slug").value = data.kernelSlug;
+      status.textContent = data.configured
+        ? "Token salvo e criptografado. A autorização será validada no primeiro envio real ao Kaggle."
+        : "Gere o token API no Kaggle e conecte-o aqui uma única vez.";
+    } catch (error) {
+      status.textContent = error.message || "Falha ao consultar a conexão Kaggle.";
+    }
+  }
+
+  const kaggleConnectButton = byId("kaggle-connect-button");
+  if (kaggleConnectButton) kaggleConnectButton.addEventListener("click", async () => {
+    const tokenInput = byId("kaggle-api-token");
+    const slugInput = byId("kaggle-kernel-slug");
+    const status = byId("kaggle-connect-status");
+    const apiToken = tokenInput?.value.trim() || "";
+    const kernelSlug = slugInput?.value.trim().toLowerCase() || "";
+    if (!apiToken || !kernelSlug) {
+      if (status) status.textContent = "Informe o token API e o identificador usuario/nash-comfyui-runner.";
+      return;
+    }
+    kaggleConnectButton.disabled = true;
+    if (status) status.textContent = "Criptografando e salvando a autorização Kaggle no armazenamento privado…";
+    try {
+      const response = await fetch("/api/kaggle/connect", {
+        method: "POST", credentials: "same-origin",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ apiToken, kernelSlug }),
+      });
+      const data = await response.json();
+      if (response.status === 401) { showLogin("Sua sessão expirou. Entre novamente."); return; }
+      if (!response.ok) throw new Error(data.error || "Não foi possível conectar o Kaggle.");
+      tokenInput.value = "";
+      if (status) status.textContent = "Token criptografado e salvo. A autorização ainda será validada no primeiro envio ao Kaggle.";
+      await loadKaggleConnection();
+      await loadCapabilities();
+      await loadTasks();
+    } catch (error) {
+      if (status) status.textContent = error.message || "Falha ao conectar o Kaggle.";
+    } finally {
+      kaggleConnectButton.disabled = false;
+    }
+  });
+
+  const kaggleDisconnectButton = byId("kaggle-disconnect-button");
+  if (kaggleDisconnectButton) kaggleDisconnectButton.addEventListener("click", async () => {
+    const status = byId("kaggle-connect-status");
+    kaggleDisconnectButton.disabled = true;
+    try {
+      const response = await fetch("/api/kaggle/connect", { method: "DELETE", credentials: "same-origin" });
+      const data = await response.json();
+      if (response.status === 401) { showLogin("Sua sessão expirou. Entre novamente."); return; }
+      if (!response.ok) throw new Error(data.error || "Não foi possível desconectar o Kaggle.");
+      if (byId("kaggle-api-token")) byId("kaggle-api-token").value = "";
+      if (status) status.textContent = "Conta Kaggle desconectada do NASH.";
+      await loadKaggleConnection();
+      await loadCapabilities();
+      await loadTasks();
+    } catch (error) {
+      if (status) status.textContent = error.message || "Falha ao desconectar o Kaggle.";
+    } finally {
+      kaggleDisconnectButton.disabled = false;
+    }
+  });
+  void loadKaggleConnection();
 
   async function loadStudyJournal() {
     const status = byId("study-journal-status");
@@ -1439,10 +2388,20 @@ document.addEventListener("DOMContentLoaded", () => {
       if (!appContent.hidden) void loadNotifications();
     }, 45000);
   }
-  function addMessage(content, role, toolExecutions = []) {
+  function addMessage(content, role, toolExecutions = [], author) {
     const node = document.createElement("div");
-    node.className = "message " + (role === "user" ? "user-message" : "nash-message");
-    node.textContent = content;
+    // NASH DUO: cada bolha identifica seu autor. "assistant" sem autor usa a
+    // persona principal do modo atual (NASH por padrão; FashionBat no modo só ela).
+    const persona = role === "user" ? null : (author || (window.NashDuo ? window.NashDuo.primaryForMode(window.NashDuo.getMode()) : "nash"));
+    node.className = "message " + (role === "user" ? "user-message" : persona === "fashionbat" ? "fashionbat-message" : "nash-message");
+    if (persona) {
+      node.dataset.author = persona;
+      const label = document.createElement("span");
+      label.className = "message-author";
+      label.textContent = window.NashDuo ? window.NashDuo.PERSONAS[persona].name : (persona === "fashionbat" ? "FashionBat" : "NASH");
+      node.append(label);
+    }
+    node.append(document.createTextNode(content));
     if (role !== "user" && Array.isArray(toolExecutions) && toolExecutions.length) {
       const panel = document.createElement("div");
       panel.className = "tool-execution-list";
@@ -1489,10 +2448,12 @@ document.addEventListener("DOMContentLoaded", () => {
     const query = new URLSearchParams({ filename: file.filename, subfolder: file.subfolder || "", type: file.type || "output" });
     const url = "/api/comfyui/output?" + query.toString();
     const media = document.createElement("div"); media.className = "generated-media";
-    const element = file.mediaKind === "video" ? document.createElement("video") : document.createElement("img");
-    if (file.mediaKind === "video") { element.controls = true; element.playsInline = true; }
+    const mediaKind = ["video", "audio"].includes(file.mediaKind) ? file.mediaKind : "image";
+    const element = document.createElement(mediaKind === "video" ? "video" : mediaKind === "audio" ? "audio" : "img");
+    if (mediaKind === "video" || mediaKind === "audio") { element.controls = true; if (mediaKind === "video") element.playsInline = true; }
     else { element.alt = "Resultado gerado pelo ComfyUI"; element.loading = "lazy"; }
-    element.src = url; element.className = file.mediaKind === "video" ? "nash-generated-video" : "nash-generated-image";
+    element.src = url;
+    element.className = mediaKind === "video" ? "nash-generated-video" : mediaKind === "audio" ? "nash-generated-audio" : "nash-generated-image";
     const link = document.createElement("a"); link.href = url; link.download = file.filename;
     link.textContent = "Abrir / salvar resultado"; link.className = "generated-download";
     media.append(element, link); messages.appendChild(media); messages.scrollTop = messages.scrollHeight;
@@ -1500,16 +2461,21 @@ document.addEventListener("DOMContentLoaded", () => {
   async function monitorComfyJob(promptId) {
     if (typeof promptId !== "string" || !/^[a-f0-9-]{16,80}$/i.test(promptId)) return;
     if (notice) notice.textContent = "ComfyUI recebeu o workflow. Acompanhando sem bloquear novos comandos…";
-    for (let attempt = 0; attempt < 12; attempt += 1) {
-      const waitMs = Math.min(2500 + attempt * 500, 8000);
-      await new Promise(resolve => setTimeout(resolve, waitMs));
+    // Wan 2.1 pode levar muitos minutos em GPU compartilhada; acompanhe por até 30 min.
+    for (let attempt = 0; attempt < 225; attempt += 1) {
+      await new Promise(resolve => setTimeout(resolve, 8000));
       try {
         const response = await fetch("/api/comfyui/jobs/" + encodeURIComponent(promptId), {
-          credentials: "same-origin", signal: AbortSignal.timeout(8000),
+          credentials: "same-origin", signal: AbortSignal.timeout(10000),
         });
         const data = await response.json();
         if (response.status === 401) { showLogin("Sua sessão expirou. Entre novamente."); return; }
         if (!response.ok) throw new Error(data.error || "Consulta ComfyUI indisponível.");
+        if (data.state === "failed") {
+          if (notice) notice.textContent = "COMFYUI · workflow falhou. Verifique os modelos e o log do executor.";
+          addMessage("O ComfyUI informou falha na execução. ID: " + promptId, "assistant");
+          return;
+        }
         if (data.state === "completed") {
           (data.outputs || []).forEach(addComfyOutput);
           if (notice) notice.textContent = data.outputs?.length
@@ -1517,12 +2483,15 @@ document.addEventListener("DOMContentLoaded", () => {
             : "COMFYUI · CONCLUÍDO, SEM ARQUIVOS DE SAÍDA.";
           return;
         }
+        if (notice && attempt % 15 === 14) {
+          notice.textContent = "COMFYUI · ainda processando · " + Math.round((attempt + 1) * 8 / 60) + " min";
+        }
       } catch {
         if (notice) notice.textContent = "COMFYUI · execução mantida no servidor; consulta temporariamente indisponível.";
       }
     }
-    addMessage("O workflow continua podendo executar. ID para consulta: " + promptId, "assistant");
-    if (notice) notice.textContent = "COMFYUI · execução ainda não finalizada · ID " + promptId;
+    addMessage("O workflow continua podendo executar. O acompanhamento automático chegou a 30 minutos. ID para consulta: " + promptId, "assistant");
+    if (notice) notice.textContent = "COMFYUI · tempo de acompanhamento esgotado · ID " + promptId;
   }
 
   let conversationVersion = 0;
@@ -1551,7 +2520,7 @@ document.addEventListener("DOMContentLoaded", () => {
         for (const item of saved) {
           if (!item || !["user", "assistant"].includes(item.role) || typeof item.content !== "string") continue;
           history.push({ role: item.role, content: item.content });
-          addMessage(item.content, item.role);
+          addMessage(item.content, item.role, undefined, item.author);
         }
         saveActiveChat();
       }
@@ -1575,6 +2544,47 @@ document.addEventListener("DOMContentLoaded", () => {
     }
     return value;
   }
+  // --- Estúdio unificado: botão "Gerar vídeo" usa o prompt compartilhado ---
+  // O vídeo só existe com workflow API importado; sem ele, o botão fica
+  // desabilitado e a nota explica o motivo real (nunca finge disponível).
+  const videoGenerateButton = byId("video-generate");
+  const videoWorkflowFile = byId("video-workflow-file");
+  const videoAvailability = byId("video-availability");
+  const updateVideoAvailability = () => {
+    const hasWorkflow = Boolean(videoWorkflowFile?.files?.length);
+    if (videoGenerateButton) videoGenerateButton.disabled = !hasWorkflow;
+    if (videoAvailability) videoAvailability.textContent = hasWorkflow
+      ? "Workflow carregado: " + (videoWorkflowFile.files[0]?.name || "") + " — pronto para gerar vídeo."
+      : "Para gerar vídeo, importe um workflow API (.json) em Mais opções.";
+  };
+  if (videoWorkflowFile) videoWorkflowFile.addEventListener("change", updateVideoAvailability);
+  updateVideoAvailability();
+  if (videoGenerateButton) videoGenerateButton.addEventListener("click", () => {
+    const prompt = byId("image-prompt")?.value.trim() || "";
+    const imageStatus = byId("image-status");
+    const note = text => {
+      if (videoAvailability) videoAvailability.textContent = text;
+      if (imageStatus) imageStatus.textContent = text;
+    };
+    const openMore = () => {
+      const more = byId("image-form")?.querySelector(".image-more");
+      if (more) more.open = true;
+    };
+    if (!prompt) { note("Escreva o pedido antes de gerar o vídeo."); byId("image-prompt")?.focus(); return; }
+    if (!videoWorkflowFile?.files?.length) { note("Para gerar vídeo, importe um workflow API (.json) em Mais opções."); openMore(); return; }
+    if (!byId("video-approve")?.checked) { note("Para gerar vídeo, autorize a execução em Mais opções."); openMore(); return; }
+    byId("video-prompt").value = prompt;
+    nashRequestSubmit(byId("video-workflow-form"));
+  });
+
+  // Espelha o status do vídeo no status do Estúdio unificado (o painel em
+  // primeiro plano mostra o andamento do vídeo sem abrir o Avançado).
+  const videoStatusNode = byId("video-status");
+  const unifiedStatusNode = byId("image-status");
+  if (videoStatusNode && unifiedStatusNode) {
+    new MutationObserver(() => { unifiedStatusNode.textContent = videoStatusNode.textContent; }).observe(videoStatusNode, { childList: true, characterData: true, subtree: true });
+  }
+
   const videoWorkflowForm = byId("video-workflow-form");
   if (videoWorkflowForm) videoWorkflowForm.addEventListener("submit", async event => {
     event.preventDefault();
@@ -1584,6 +2594,7 @@ document.addEventListener("DOMContentLoaded", () => {
     if (!file || !prompt || !byId("video-approve")?.checked) return;
     if (file.size > 48000) { status.textContent = "Workflow acima do limite de 48 KB."; return; }
     button.disabled = true;
+    if (videoGenerateButton) videoGenerateButton.disabled = true;
     resultPanel.replaceChildren();
     status.textContent = "Validando workflow e enviando ao ComfyUI...";
     try {
@@ -1595,22 +2606,58 @@ document.addEventListener("DOMContentLoaded", () => {
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ workflow, approveExecution: true }),
       });
-      const job = await submitted.json();
+      let job = await submitted.json();
       if (submitted.status === 401) { showLogin("Sua sessão expirou. Entre novamente."); return; }
       if (!submitted.ok) throw new Error(job.error || "Não foi possível enviar o workflow.");
+      if (job.state === "stale") throw new Error("A sessão Kaggle perdeu o heartbeat. O executor precisa ser reiniciado.");
+      if (job.state === "starting" || job.state === "ready") {
+        status.textContent = "Preparando GPU gratuita do Kaggle para o workflow…";
+        let runnerReady = false;
+        for (let attempt = 0; attempt < 180; attempt += 1) {
+          await new Promise(resolve => setTimeout(resolve, 10000));
+          const runnerResponse = await fetch("/api/kaggle/runner/status", { credentials: "same-origin" });
+          const runnerStatus = await runnerResponse.json();
+          if (runnerResponse.status === 401) { showLogin("Sua sessão expirou. Entre novamente."); return; }
+          if (!runnerResponse.ok) throw new Error(runnerStatus.error || "Não foi possível acompanhar o executor Kaggle.");
+          const authBlocked = kaggleAuthBlockedReason(runnerStatus);
+          if (authBlocked) throw new Error(authBlocked + " O vídeo precisa do ComfyUI; reconecte o token Kaggle e tente novamente.");
+          if (runnerStatus.runner?.state === "ready") { runnerReady = true; break; }
+          if (!runnerStatus.starting && runnerStatus.runner?.state === "offline") {
+            throw new Error("A sessão gratuita do Kaggle não iniciou. Verifique a autorização ou a disponibilidade da GPU.");
+          }
+          if (attempt % 6 === 5) status.textContent = "Preparando ComfyUI no Kaggle… " + Math.round((attempt + 1) * 10 / 60) + " min";
+        }
+        if (!runnerReady) throw new Error("O Kaggle ainda não disponibilizou a sessão ComfyUI após 30 minutos.");
+        const retry = await fetch("/api/comfyui/jobs", {
+          method: "POST", credentials: "same-origin",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ workflow, approveExecution: true }),
+        });
+        job = await retry.json();
+        if (retry.status === 401) { showLogin("Sua sessão expirou. Entre novamente."); return; }
+        if (!retry.ok) throw new Error(job.error || "Não foi possível enviar o workflow ao ComfyUI.");
+        if (job.state === "starting") throw new Error("O executor voltou ao estado de inicialização. Tente novamente em instantes.");
+      }
+      if (typeof job.promptId !== "string") throw new Error("O ComfyUI não retornou o identificador da execução.");
       status.textContent = "Workflow enviado. Aguardando geração... ID: " + job.promptId;
       let completed = null;
-      for (let attempt = 0; attempt < 90; attempt += 1) {
+      for (let attempt = 0; attempt < 240; attempt += 1) {
         const waitMs = Math.min(2000 + attempt * 120, 8000);
         await new Promise(resolve => setTimeout(resolve, waitMs));
         const poll = await fetch("/api/comfyui/jobs/" + encodeURIComponent(job.promptId), { credentials: "same-origin" });
         const state = await poll.json();
         if (!poll.ok) throw new Error(state.error || "Falha ao consultar o workflow.");
-        if (state.state === "failed") throw new Error("O ComfyUI informou falha na geração.");
-        if (Array.isArray(state.outputs) && state.outputs.length) { completed = state; break; }
-        status.textContent = "ComfyUI processando... tentativa " + (attempt + 1) + "/90.";
+        if (state.state === "failed") throw new Error(state.error || "O ComfyUI informou falha na geração.");
+        if (state.state === "completed") {
+          if (!Array.isArray(state.outputs) || state.outputs.length === 0) {
+            throw new Error("O ComfyUI concluiu o workflow, mas não retornou arquivos de mídia. Confira os nós de saída e o histórico do job.");
+          }
+          completed = state;
+          break;
+        }
+        status.textContent = "ComfyUI processando... tentativa " + (attempt + 1) + "/240.";
       }
-      if (!completed) throw new Error("A geração não terminou dentro de 10 minutos. O job pode continuar no ComfyUI.");
+      if (!completed) throw new Error("A geração não terminou dentro de 30 minutos. O job pode continuar no ComfyUI; consulte o ID do job antes de iniciar outra geração.");
       let rendered = 0;
       for (const output of completed.outputs) {
         const params = new URLSearchParams({ filename: output.filename, subfolder: output.subfolder || "", type: output.type || "output" });
@@ -1683,7 +2730,7 @@ document.addEventListener("DOMContentLoaded", () => {
       status.textContent = "Concluído: " + rendered + " arquivo(s) recuperado(s).";
     } catch (error) {
       status.textContent = error.message || "Falha ao executar o workflow de vídeo.";
-    } finally { button.disabled = false; }
+    } finally { button.disabled = false; updateVideoAvailability(); }
   });
 
   async function loadAssetLibrary(cursor = null, append = false) {
@@ -1957,22 +3004,47 @@ document.addEventListener("DOMContentLoaded", () => {
     history.push({ role: "user", content: message }); addMessage(message, "user"); saveActiveChat(); input.value = "";
     input.disabled = true; const button = form.querySelector("button[type='submit']"); button.disabled = true;
     if (notice) notice.textContent = "NASH está pensando...";
+    // NASH DUO: roteamento de personas — uma só chamada ao backend; a segunda
+    // persona só fala quando acrescenta valor (ver nash-duo.js). A instrução
+    // vai só no comando enviado; o histórico guarda a mensagem limpa.
+    const duoPlan = window.NashDuo ? window.NashDuo.planTurn(message) : null;
+    const commandText = duoPlan ? window.NashDuo.buildCommand(message, duoPlan) : message;
     try {
-      const response = await fetch("/api/command", {
+      const commandPayload = {
+        command: commandText,
+        // NASH DUO: a autoria (author) vive só no histórico local; o servidor
+        // recebe role/content como antes. O modo + a autora primária do turno
+        // vão como campos próprios (mode, primaryAuthor) para o servidor
+        // escolher o prompt da persona e registrar a autoria do turno.
+        messages: history.slice(-10).map(({ role, content }) => ({ role, content })),
+        ...(duoPlan ? { mode: duoPlan.mode, primaryAuthor: duoPlan.primary } : {}),
+        provider: providerSelect ? providerSelect.value : "cloudflare",
+        googleSearch: Boolean(googleSearchToggle?.checked),
+        ...(providerSelect?.value === "swarm" ? {
+          agents: byId("swarm-paid-agents")?.checked
+            ? ["cloudflare", "openai", "claude", "gemini", "deepseek", "groq", "openrouter"] : ["cloudflare"],
+          approveExternalAgents: Boolean(byId("swarm-paid-agents")?.checked),
+        } : {}),
+      };
+      let response = await fetch("/api/command", {
         method: "POST", credentials: "same-origin", headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          command: message,
-          messages: history.slice(-10),
-          provider: providerSelect ? providerSelect.value : "cloudflare",
-          googleSearch: Boolean(googleSearchToggle?.checked),
-          ...(providerSelect?.value === "swarm" ? {
-            agents: byId("swarm-paid-agents")?.checked
-              ? ["cloudflare", "openai", "claude", "gemini", "deepseek", "groq", "openrouter"] : ["cloudflare"],
-            approveExternalAgents: Boolean(byId("swarm-paid-agents")?.checked),
-          } : {}),
-        }),
+        body: JSON.stringify(commandPayload),
       });
-      const data = await response.json();
+      let data = await response.json();
+      if (response.status === 402 && data.blockedBy === "paid_inference_consent") {
+        const approved = window.confirm(
+          "Este comando precisa gerar uma imagem com FLUX/Workers AI. A cota gratuita é limitada; em contas Workers Paid, o uso acima da cota pode gerar cobrança. Autorizar somente esta imagem?"
+        );
+        if (!approved) {
+          if (notice) notice.textContent = "Geração cancelada. Nenhuma inferência paga foi chamada.";
+          return;
+        }
+        response = await fetch("/api/command", {
+          method: "POST", credentials: "same-origin", headers: { "content-type": "application/json" },
+          body: JSON.stringify({ ...commandPayload, approvePaidInference: true }),
+        });
+        data = await response.json();
+      }
       if (response.status === 401) { showLogin("Sua sessão expirou. Entre novamente."); return; }
       if (!response.ok) throw new Error(data.error || "Não foi possível executar esse comando.");
       if (data.dataUri) addCommandImage(data.dataUri);
@@ -1988,9 +3060,21 @@ document.addEventListener("DOMContentLoaded", () => {
             resumedFromStep: Number.isInteger(step.result?.output?.resumedFromStep) ? step.result.output.resumedFromStep : null,
           },
         })) : [];
-        history.push({ role: "assistant", content: data.reply, ...(toolExecutions.length ? { toolExecutions } : {}) });
+        // NASH DUO: divide a resposta nas seções de cada persona (marcadores
+        // [NASH]/[FASHIONBAT]); sem marcadores, uma só bolha da persona
+        // principal. Cada seção vira um item do histórico com sua autoria —
+        // o histórico continua unificado, com identificação de autor.
+        const sections = window.NashDuo
+          ? window.NashDuo.parseReply(data.reply, duoPlan ? duoPlan.primary : "nash")
+          : [{ author: "nash", text: data.reply }];
+        let assistantNode = null;
+        sections.forEach((section, index) => {
+          history.push({ role: "assistant", content: section.text, author: section.author, ...(index === 0 && toolExecutions.length ? { toolExecutions } : {}) });
+          const node = addMessage(section.text, "assistant", index === 0 ? toolExecutions : [], section.author);
+          if (!assistantNode) assistantNode = node;
+        });
+        if (window.NashDuo && duoPlan) window.NashDuo.recordTurn(duoPlan, sections);
         saveActiveChat();
-        const assistantNode = addMessage(data.reply, "assistant", toolExecutions);
         appendResearchSources(assistantNode, data.sources);
       }
       if (providerSelect?.value === "swarm" && Array.isArray(data.agents)) {
@@ -2000,7 +3084,7 @@ document.addEventListener("DOMContentLoaded", () => {
           data.agents.map(agent => agent.provider + ": " + (agent.status === "completed" ? "concluído" : "falhou")).join(" · ");
         assistantNode.append(statusLine);
       }
-      speakReply(data.reply);
+      speakReply(window.NashDuo ? window.NashDuo.stripMarkers(data.reply) : data.reply);
       if (notice) {
         const memory = data.memory;
         const memoryLabel = memory?.state === "loaded"
@@ -2011,8 +3095,8 @@ document.addEventListener("DOMContentLoaded", () => {
         notice.textContent = "Conectado ao NASH CORE · " + (data.provider || "cloudflare").toUpperCase() + " · " + data.model + (data.fallback ? " · FAILOVER AUTOMÁTICO" : "") + " · " + memoryLabel;
       }
     } catch (error) {
-      addMessage(error.message || "Falha de conexão. Tente novamente.", "assistant");
-      history.push({ role: "assistant", content: error.message || "Falha de conexão. Tente novamente." }); saveActiveChat();
+      addMessage(error.message || "Falha de conexão. Tente novamente.", "assistant", [], duoPlan ? duoPlan.primary : undefined);
+      history.push({ role: "assistant", content: error.message || "Falha de conexão. Tente novamente.", author: duoPlan ? duoPlan.primary : "nash" }); saveActiveChat();
       if (notice) notice.textContent = "Não foi possível conectar à IA.";
     } finally { input.disabled = false; button.disabled = false; input.focus(); }
   });
@@ -2469,5 +3553,39 @@ document.addEventListener("DOMContentLoaded", () => {
   if ("serviceWorker" in navigator && window.isSecureContext) {
     navigator.serviceWorker.register("/sw.js").catch(error => console.warn("NASH: instalação offline indisponível.", error));
   }
+  // NASH90s home: liga os dados reais do progresso/modelos e revela o chat.
+  (function nashHomeWire() {
+    // "Online" só depois da sessão verificada (showApp); sem sessão, fica "—".
+    const _showApp = showApp;
+    showApp = function () {
+      _showApp();
+      const chatStatus = byId("nash-chat-status");
+      if (chatStatus) { chatStatus.textContent = "● Online"; chatStatus.classList.add("is-online"); }
+      const avatar = byId("nash-avatar");
+      if (avatar) avatar.classList.add("is-online");
+    };
+    // Chips de sugestão sob cada nova resposta do NASH.
+    const _addMessage = addMessage;
+    addMessage = function (content, role, toolExecutions, author) {
+      _addMessage(content, role, toolExecutions, author);
+      if (!messages) return;
+      const existing = messages.querySelector(".nash-suggestion-chips");
+      if (existing) existing.remove();
+      if (role === "nash" && messages.lastElementChild) nashAppendSuggestionChips(messages.lastElementChild);
+    };
+    // Ao enviar uma missão pelo hero, mostra a conversa (dentro de Avançado).
+    if (form) form.addEventListener("submit", () => {
+      window.setTimeout(() => {
+        const avancado = byId("nash-avancado");
+        if (avancado) avancado.open = true;
+        if (messages) messages.scrollIntoView({ behavior: nashReducedMotion() ? "auto" : "smooth", block: "start" });
+      }, 250);
+    });
+    // Dados reais para o progresso e para a disponibilidade dos modelos.
+    void loadCapabilities();
+    void loadNashArsenal();
+    void loadMemory();
+  })();
+
   checkSession(); console.log("NASH CORE: interface autenticada carregada.");
 });
