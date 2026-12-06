@@ -119,20 +119,67 @@ test("mission.run persists a checkpoint before and after each sequential step", 
 
 test("mission.run passes a prior ComfyUI prompt ID into the next step through a safe reference", async () => {
   const originalFetch = globalThis.fetch;
+  const runId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+  const checkpoints = [];
+  let historyCalls = 0;
   globalThis.fetch = async url => {
     if (String(url).endsWith("/prompt")) return new Response(JSON.stringify({ prompt_id: promptId }), { status: 200, headers: { "content-type": "application/json" } });
-    return new Response(JSON.stringify({ [promptId]: { outputs: {} } }), { status: 200, headers: { "content-type": "application/json" } });
+    historyCalls += 1;
+    return new Response(JSON.stringify({ [promptId]: { outputs: { "9": { videos: [{ filename: "nash.mp4", subfolder: "", type: "output" }] } } } }), { status: 200, headers: { "content-type": "application/json" } });
+  };
+  const steps = [
+    { toolId: "video.submit", input: { workflow: { "1": { class_type: "EmptyLatentVideo", inputs: {} } }, confirmed: true } },
+    { toolId: "video.status", input: { promptId: { $ref: "steps.0.output.promptId" } } },
+  ];
+  const env = {
+    COMFYUI_BASE_URL: "https://comfy.example.com",
+    COMFYUI_API_TOKEN: "0123456789abcdef",
+    NASH_MEMORY: {
+      idFromName: () => "nash-owner-memory",
+      get: () => ({
+        fetch: async (input, init = {}) => {
+          const path = new URL(input).pathname;
+          if (path === "/tool-runs/lease" && init.method === "POST") return new Response(JSON.stringify({ claimed: true }), { status: 200, headers: { "content-type": "application/json" } });
+          if (path === "/tool-runs/lease" && init.method === "DELETE") return new Response(JSON.stringify({ released: true }), { status: 200, headers: { "content-type": "application/json" } });
+          if (path === "/tool-runs" && !init.method) {
+            return new Response(JSON.stringify({ runs: [{
+              runId,
+              toolId: "mission.run",
+              status: "pending",
+              input: { steps },
+              timestamps: { startedAt: new Date().toISOString() },
+              checkpoints,
+            }] }), { status: 200, headers: { "content-type": "application/json" } });
+          }
+          return new Response("{}", { status: 404 });
+        },
+      }),
+    },
   };
   try {
-    const result = await dispatchTool({
-      toolId: "mission.run",
-      input: { steps: [
-        { toolId: "video.submit", input: { workflow: { "1": { class_type: "EmptyLatentVideo", inputs: {} } }, confirmed: true } },
-        { toolId: "video.status", input: { promptId: { $ref: "steps.0.output.promptId" } } },
-      ] },
-    }, { env: { COMFYUI_BASE_URL: "https://comfy.example.com", COMFYUI_API_TOKEN: "0123456789abcdef" }, ...baseDeps });
-    assert.equal(result.status, "completed");
-    assert.equal(result.output.steps[1].output.promptId, promptId);
+    // Chamada única: o submit retorna "pending" e a missão interrompe na etapa 0;
+    // a etapa 1 não executa antes da retomada.
+    const started = await dispatchTool(
+      { toolId: "mission.run", input: { steps } },
+      { env, ...baseDeps, createId: () => runId, onCheckpoint: async checkpoint => checkpoints.push(checkpoint) },
+    );
+    assert.equal(started.status, "pending");
+    assert.equal(started.output.pending, true);
+    assert.equal(started.output.stoppedAt, 0);
+    assert.equal(started.output.steps.length, 1);
+    assert.equal(started.output.steps[0].output.promptId, promptId);
+    assert.equal(historyCalls, 0, "a etapa 1 não pode executar antes da retomada");
+    // Retomada: o submit pendente vira consulta de status e a etapa 1 recebe o promptId.
+    const resumed = await dispatchTool(
+      { toolId: "mission.resume", input: { runId } },
+      { env, ...baseDeps, createId: () => "ffffffff-ffff-4fff-8fff-ffffffffffff" },
+    );
+    assert.equal(resumed.status, "completed");
+    assert.equal(resumed.output.resumedFromStep, 0);
+    assert.equal(resumed.output.output.completed, true);
+    assert.equal(resumed.output.output.steps.length, 2);
+    assert.equal(resumed.output.output.steps[1].output.promptId, promptId);
+    assert.equal(historyCalls, 2, "a retomada consulta o status do submit e depois executa a etapa 1");
   } finally { globalThis.fetch = originalFetch; }
 });
 

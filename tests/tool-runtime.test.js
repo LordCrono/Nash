@@ -760,15 +760,10 @@ test("mission.resume leases prevent two workers from replaying the same pending 
 });
 
 
-test("missions reject paid or externally metered media execution without a human approval flow", () => {
-  for (const toolId of [
-    "image.generate",
-    "comfyui.generate",
-    "voice.realtime",
-    "audio.transcribe",
-    "audio.synthesize",
-    "video.submit",
-  ]) {
+test("missions reject paid or externally metered media execution without a human approval flow", async () => {
+  // voice.realtime e audio.transcribe seguem fora da allowlist da missão:
+  // a validação barra a etapa antes de qualquer execução.
+  for (const toolId of ["voice.realtime", "audio.transcribe"]) {
     const result = validateToolRequest({
       toolId: "mission.run",
       input: { steps: [{ toolId, input: { prompt: "test", confirmed: true } }] },
@@ -776,6 +771,46 @@ test("missions reject paid or externally metered media execution without a human
     assert.equal(result.valid, false, toolId);
     assert.match(result.error, /ferramenta não permitida/);
   }
+
+  // As quatro ferramentas de mídia admitidas na allowlist (23) passam na
+  // validação da missão, mas a trava de aprovação humana continua por etapa:
+  // sem confirmed, o despacho da etapa falha antes de tocar o executor.
+  for (const toolId of ["comfyui.generate", "video.submit", "image.generate", "audio.synthesize"]) {
+    const result = validateToolRequest({
+      toolId: "mission.run",
+      input: { steps: [{ toolId, input: { prompt: "test", confirmed: true } }] },
+    });
+    assert.equal(result.valid, true, toolId);
+  }
+
+  const deps = { buildNashPlan: () => ({}), probeComputePlan: async () => ({}) };
+  for (const [toolId, input] of [
+    ["comfyui.generate", { prompt: "test" }],
+    ["video.submit", { workflow: { "1": { class_type: "EmptyLatentVideo", inputs: {} } } }],
+    ["audio.synthesize", { text: "Olá" }],
+  ]) {
+    const result = await dispatchTool(
+      { toolId: "mission.run", input: { steps: [{ toolId, input }] } },
+      { env: {}, ...deps },
+    );
+    assert.equal(result.status, "failed", toolId);
+    assert.equal(result.output.stoppedAt, 0, toolId);
+    assert.match(result.output.steps[0].error.message, /confirmação explícita/, toolId);
+  }
+
+  // FLUX pago: sem approvePaidInference a missão bloqueia antes de qualquer chamada.
+  let fluxCalls = 0;
+  const blocked = await dispatchTool(
+    { toolId: "mission.run", input: { steps: [{ toolId: "image.generate", input: { prompt: "test" } }] } },
+    {
+      env: { AI: { run: async () => { fluxCalls += 1; return { image: "/9j/4AAQSkZJRgABAQAAAQABAAD/2Q==" }; } } },
+      ...deps,
+    },
+  );
+  assert.equal(blocked.status, "failed");
+  assert.equal(blocked.output.steps[0].status, "blocked");
+  assert.equal(blocked.output.steps[0].error.code, "PAID_INFERENCE_CONSENT_REQUIRED");
+  assert.equal(fluxCalls, 0);
 
   for (const toolId of ["comfyui.status", "video.status", "video.retrieve", "network.fetch", "compute.inspect"]) {
     const result = validateToolRequest({
