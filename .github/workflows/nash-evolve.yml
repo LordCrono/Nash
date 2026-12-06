@@ -1,12 +1,32 @@
 name: NASH Autonomous Evolution
 # Evolução supervisionada: a IA propõe; CI valida; uma pessoa revisa e decide.
 # Nenhuma execução faz merge ou deploy em produção.
+#
+# CONEXÃO COM O AGENTE NO APP (AGENT 0.1 — ver AGENTE.md):
+# - As propostas do Nash Agent vivem no localStorage do navegador e NÃO
+#   podem ser listadas por este workflow. A ponte é humana: o agente
+#   propõe no app → a pessoa exporta a proposta em Markdown → o Muse
+#   revisa e aplica via PR → este workflow valida.
+# - O job `evolve` abaixo ainda precisa de infraestrutura que NÃO existe
+#   neste repositório (wrangler.jsonc, pasta public/, package.json com
+#   `npm test`) e dos segredos CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID
+#   e GEMINI_API_KEY criados pelo usuário em Settings > Secrets. Sem
+#   eles, o job `evolve` falha — e é só o job `static-checks` que roda.
+# - Sem segredo de LLM, este workflow NÃO chama nenhuma IA: só roda
+#   verificações estáticas (node --check nos arquivos JS do app).
+#
+# ATUALIZAÇÃO AGENT 0.1: gatilho semanal (segunda 09:00 UTC) para as
+# verificações estáticas. O job `evolve` continua manual/por push.
 
 on:
   push:
     branches: [main]
     paths:
       - ".nash/evolution-mission.txt"
+  schedule:
+    # Toda segunda-feira, 09:00 UTC — só o job static-checks roda
+    # sem segredos; o job evolve não dispara por agendamento.
+    - cron: "0 9 * * 1"
   workflow_dispatch:
     inputs:
       mission:
@@ -29,6 +49,37 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # AGENT 0.1: verificações estáticas que funcionam HOJE, sem segredos
+  # e sem nenhuma IA — é o único job que roda no gatilho semanal.
+  static-checks:
+    name: Verificações estáticas do app (sem segredos)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Sintaxe dos arquivos JS do app
+        run: |
+          set -euo pipefail
+          for f in nash-router.js nash-agent.js App.js sw.js; do
+            test -f "$f" || { echo "::error::Arquivo ausente: $f"; exit 1; }
+            node --check "$f"
+          done
+          echo "Sintaxe OK: nash-router.js, nash-agent.js, App.js, sw.js"
+      - name: Nenhuma chave de API no código
+        run: |
+          set -euo pipefail
+          # Padrões de chave real (o código só pode ter exemplos/placeholders).
+          if grep -rInE 'AIza[0-9A-Za-z_-]{10,}|sk-[A-Za-z0-9]{10,}|AQ\.[A-Za-z0-9_-]{10,}' --include='*.js' --include='*.html' --include='*.md' --include='*.json' . --exclude-dir=.git; then
+            echo "::error::Possível chave real encontrada no código. Remova-a."
+            exit 1
+          fi
+          echo "Nenhuma chave real encontrada no código."
+
   evolve:
     name: Propor, testar e abrir PR supervisionado
     runs-on: ubuntu-latest
