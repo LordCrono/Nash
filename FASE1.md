@@ -77,6 +77,32 @@ Por isso a missão **nunca finge que um JPEG é PNG**:
   arquivo entregue é um PNG real; se falhar (CORS, sem canvas), o
   arquivo original é entregue e a evidência diz o formato real.
 
+## Trava de identidade (NASH ID v1)
+
+> Adicionada 2026-12-06, local, sem deploy. Motivo: o teste ao vivo
+> no site mandou só o texto para o Pollinations e voltou um homem
+> aleatório (cabelo longo liso, sem sorriso, sem piercings, peito nu
+> tatuado, fundo cinza — 560.514 bytes). A missão concluiu as 5
+> etapas sem erro: faltava a trava de identidade, não a execução.
+
+- **Referência:** `IDENTIDADE.md` — mapa exato (sobrancelha: 1 barra
+  curva só na direita; septum; lábio superior 2 acima; lábio
+  inferior 2 na borda; abaixo do inferior só 1, do lado esquerdo,
+  sem centro; cabelo cacheado mullet; SMOKY 2). A foto exata NÃO
+  vai para o repo — só o mapa.
+- **Missão nova:** `gerar-imagem-identidade` (`buildIdentityImageMission`
+  / `startIdentityImageMission` em `nash-mission.js`). O pedido do
+  usuário (máx. 300 caracteres) sempre carrega o mapa em inglês;
+  a etapa `travar-identidade` falha antes de qualquer rede se algum
+  dos 9 marcadores faltar no prompt. A missão genérica não muda.
+- **Cartão novo na UI:** "Nash — retrato com identidade travada"
+  (pré-preenche o pedido do Nash sorrindo). A evidência traz o
+  checklist de 8 itens com o veredicto humano **"pendente"**.
+- **Limite honesto:** o Pollinations é só texto — não aceita foto
+  de referência. Esta trava é prompt + checklist; a trava de
+  verdade é FaceID + Wan 2.1 no ComfyUI (Studio). O motor nunca
+  declara que a identidade passou sozinho.
+
 ## Limites conhecidos do caminho gratuito
 
 - O Pollinations é gratuito e sem chave, mas é um serviço de
@@ -108,7 +134,8 @@ Por isso a missão **nunca finge que um JPEG é PNG**:
 
 | Arquivo | O quê |
 |---|---|
-| `nash-mission.js` | Motor de missões, missão Gerar imagem, registro de habilidades, placar, guarda custo zero |
+| `nash-mission.js` | Motor de missões, missão Gerar imagem, missão com identidade travada (NASH ID v1), registro de habilidades, placar, guarda custo zero |
+| `IDENTIDADE.md` | Referência de identidade: mapa exato de piercings, cabelo, roupa e cenário; limite honesto da trava |
 | `index.html` | Seção "Missões" + placar + painel da missão; carrega `nash-mission.js` |
 | `App.js` | Liga a UI ao motor (placar, progresso, retomada, prévia, download, evidência) |
 | `style.css` | Estilos da seção de missões |

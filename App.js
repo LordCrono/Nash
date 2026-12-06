@@ -593,6 +593,11 @@ function initNash() {
   var missionResumeEl = document.getElementById("mission-resume");
   var missionResumeBtn = document.getElementById("mission-resume-btn");
   var missionHistoryEl = document.getElementById("mission-history");
+  var missionPanelTitle = document.getElementById("mission-panel-title");
+  var missionIdentityNote = document.getElementById("mission-identity-note");
+  var missionIdentityMode = false;
+  var missionIdentityDefaultPrompt =
+    "Nash sorrindo, close-up, roupa gótica preta SMOKY 2, estacionamento subterrâneo, neon azul e violeta";
   var missionBlobUrl = null;
   var pendingResumeId = null;
 
@@ -730,6 +735,14 @@ function initNash() {
     } else {
       lines.push("  nenhum — a missão não entregou arquivo");
     }
+    if (evidence.identity) {
+      lines.push("Identidade: travada (" + evidence.identity.method + ")");
+      lines.push("Veredicto humano: " + evidence.identity.humanVerdict);
+      lines.push("Checklist — conferir contra a foto exata:");
+      evidence.identity.checklist.forEach(function (item) {
+        lines.push("  [ ] " + item);
+      });
+    }
     if (evidence.nextStep) lines.push("Próxima etapa: " + evidence.nextStep);
     missionEvidenceText.textContent = lines.join("\n");
     missionEvidenceEl.hidden = false;
@@ -792,6 +805,11 @@ function initNash() {
       return;
     }
     pendingResumeId = interrupted.id;
+    if (interrupted.kind === "gerar-imagem-identidade") {
+      missionIdentityMode = true;
+      if (missionPanelTitle) missionPanelTitle.textContent = "Nash — retrato com identidade travada";
+      if (missionIdentityNote) missionIdentityNote.hidden = false;
+    }
     if (missionPrompt && interrupted.asked) missionPrompt.value = interrupted.asked;
     missionResumeEl.hidden = false;
     if (missionPanel) missionPanel.hidden = false;
@@ -817,12 +835,28 @@ function initNash() {
       renderMissionSteps(record);
     };
 
+    // Missão com identidade travada quando o cartão "retrato-nash"
+    // foi o escolhido, ou quando a missão parada era desse tipo.
+    var isIdentity = missionIdentityMode;
+    if (!isIdentity && resumeId) {
+      try {
+        var interruptedRec = m.getMission(resumeId);
+        isIdentity = !!interruptedRec && interruptedRec.kind === "gerar-imagem-identidade";
+      } catch (e) {
+        isIdentity = false;
+      }
+    }
+
     var promise;
     if (resumeId) {
-      var def = m.buildImageMission(prompt, {});
+      var def = isIdentity
+        ? m.buildIdentityImageMission(prompt, {})
+        : m.buildImageMission(prompt, {});
       promise = m.resumeMission(resumeId, def, { onStep: onStep });
     } else {
-      promise = m.startImageMission(prompt, { onStep: onStep });
+      promise = isIdentity
+        ? m.startIdentityImageMission(prompt, { onStep: onStep })
+        : m.startImageMission(prompt, { onStep: onStep });
     }
 
     promise
@@ -864,7 +898,18 @@ function initNash() {
     missionGrid.addEventListener("click", function (event) {
       var card = event.target.closest("[data-mission]");
       if (!card || card.disabled) return;
-      if (card.getAttribute("data-mission") !== "gerar-imagem") return;
+      var kind = card.getAttribute("data-mission");
+      if (kind !== "gerar-imagem" && kind !== "retrato-nash") return;
+      missionIdentityMode = kind === "retrato-nash";
+      if (missionPanelTitle) {
+        missionPanelTitle.textContent = missionIdentityMode
+          ? "Nash — retrato com identidade travada"
+          : "Gerar imagem";
+      }
+      if (missionIdentityNote) missionIdentityNote.hidden = !missionIdentityMode;
+      if (missionIdentityMode && missionPrompt && !missionPrompt.value.trim()) {
+        missionPrompt.value = missionIdentityDefaultPrompt;
+      }
       if (missionPanel) {
         missionPanel.hidden = false;
         missionPanel.scrollIntoView({ behavior: "smooth", block: "start" });
