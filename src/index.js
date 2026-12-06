@@ -1,5 +1,5 @@
 import { compactCheckpointValue } from "./checkpoints.js";
-import { fetchAuthorizedNetwork, networkConfiguration } from "./network.js";
+import { fetchAuthorizedNetwork, networkConfiguration, validateNetworkTarget } from "./network.js";
 import { buildToolRegistry } from "./tool-registry.js";
 import { buildNashArsenal } from "./arsenal.js";
 import { dispatchTool } from "./tool-runtime.js";
@@ -20,6 +20,7 @@ import { normalizeBackgroundPermissions } from "./background-permissions.js";
 import { handleMcp } from "./mcp.js";
 import { mcpResourceMetadata } from "./mcp-auth.js";
 import { probeComputePlan } from "./compute.js";
+import { getGameverseStatus, proxyGameverseSignal, endGameverseSession } from "./gameverse-signal.js";
 import { classifyCommand, getCommandCapability } from "./command-router.js";
 import { buildNashPlan } from "./core.js";
 import { NASH_PERSONALITY_PROMPT, NASH_VOICE_PROMPT } from "./personality.js";
@@ -2008,6 +2009,32 @@ export default {
       } catch (error) {
         console.error("NASH memory notes route failed:", error);
         return json({ error: "Não foi possível acessar as notas da memória." }, 502);
+      }
+    }
+
+    if (url.pathname === "/api/gameverse/status" || url.pathname === "/api/gameverse/signal" || url.pathname === "/api/gameverse/session/end") {
+      const isStatus = url.pathname === "/api/gameverse/status";
+      const isSignal = url.pathname === "/api/gameverse/signal";
+      if (isStatus && request.method !== "GET") return json({ error: "Método não permitido." }, 405);
+      if (!isStatus && request.method !== "POST") return json({ error: "Método não permitido." }, 405);
+      if (!configured(env)) return json({ error: "Autenticação ainda não está configurada no servidor." }, 503);
+      if (!(await validSession(request, env.NASH_SESSION_SECRET, env))) return json({ error: "Sessão expirada. Entre novamente." }, 401);
+      if (!isStatus && !sameOrigin(request, url)) return json({ error: "Origem não autorizada." }, 403);
+      if (typeof env.LOGIN_RATE_LIMITER?.limit !== "function") return json({ error: "O controle de frequência não está configurado." }, 503);
+      const clientIp = request.headers.get("CF-Connecting-IP") || "unknown";
+      const limit = await env.LOGIN_RATE_LIMITER.limit({ key: "nash-gameverse:" + clientIp });
+      if (!limit.success) return json({ error: "Muitas operações do Gameverse em sequência. Aguarde um minuto." }, 429);
+      if (isStatus) return json(getGameverseStatus(env));
+      if (!isSignal) return json(endGameverseSession(env));
+      const parsed = await readJson(request, 70000);
+      if (parsed.response) return parsed.response;
+      try {
+        const result = await proxyGameverseSignal(env, parsed.value, { validateTarget: validateNetworkTarget });
+        if (result.data !== undefined) return json(result.data, result.status);
+        return json({ error: result.error }, result.status);
+      } catch (error) {
+        console.error("NASH gameverse signal route failed:", error);
+        return json({ error: "Não foi possível sinalizar o host do Gameverse." }, 502);
       }
     }
 
