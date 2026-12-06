@@ -67,6 +67,19 @@
   // novos (HTTP 404 em 06/12/2026) — ver FIX-GEMINI-MODELOS.md.
   var GEMINI_FALLBACK_MODEL = 'gemini-3.5-flash-lite';
   var COOLDOWN_MS = 10 * 60 * 1000; // 10 minutos após 429/limite
+  // Mistral sem créditos (HTTP 402): quando o Mistral devolve 402, o
+  // agente marca aqui por 24h e o roteador o deixa por último na ordem
+  // até os créditos voltarem. Ver AGENTE.md (executor 0.2).
+  var MISTRAL_NO_CREDITS_KEY = STORAGE_PREFIX + 'mistral-no-credits';
+  var MISTRAL_NO_CREDITS_TTL_MS = 24 * 60 * 60 * 1000;
+  function setMistralNoCredits() { storeSet(MISTRAL_NO_CREDITS_KEY, String(Date.now())); }
+  function clearMistralNoCredits() { storeRemove(MISTRAL_NO_CREDITS_KEY); }
+  function isMistralNoCredits() {
+    var at = parseInt(storeGet(MISTRAL_NO_CREDITS_KEY) || "0", 10);
+    if (!at) return false;
+    if (Date.now() - at > MISTRAL_NO_CREDITS_TTL_MS) { clearMistralNoCredits(); return false; }
+    return true;
+  }
 
   // Provedores que precisam de chave (Ollama não precisa; Colab só se o
   // túnel exigir, via cfg.apiKey — vazio por padrão).
@@ -395,6 +408,12 @@
       heavy: (colabOn ? ['colab'] : []).concat(kaggleOn ? ['kaggle'] : []).concat(['gemini', 'nvidia', 'groq', 'mistral', 'openrouter', 'cohere', 'cloudflare', 'sambanova'])
     };
     var cloud = (cloudOrders[kind] || cloudOrders.simple).slice();
+    // Mistral sem créditos (402 recente): vai para o fim da fila da
+    // nuvem até os créditos voltarem — continua tentando, por último.
+    if (isMistralNoCredits()) {
+      var mi = cloud.indexOf('mistral');
+      if (mi !== -1) { cloud.splice(mi, 1); cloud.push('mistral'); }
+    }
     if (colabOn && cloud.indexOf('colab') === -1) cloud.push('colab');
     if (kaggleOn && cloud.indexOf('kaggle') === -1) cloud.push('kaggle');
 
@@ -456,6 +475,7 @@
   function errorKind(status, message) {
     var msg = String(message || '');
     if (status === 429) return 'rate_limited';
+    if (status === 402) return 'no_credits';
     if (status === 401 || status === 403) return 'auth';
     if (status && status >= 500) return 'server';
     if (/quota|rate limit|too many|429/i.test(msg)) return 'rate_limited';
@@ -952,6 +972,7 @@
           var kind = errorKind(err && err.status, err && err.message);
           var is429 = kind === 'rate_limited';
           recordUsage(name, estTokens, false, is429);
+          if (name === 'mistral' && err && err.status === 402) setMistralNoCredits();
           attempts.push({ provider: name, ok: false, reason: kind, status: err && err.status ? err.status : null });
           // Não registra a chave no erro. Não tenta o mesmo provedor de novo.
           return null;
@@ -1045,6 +1066,10 @@
         return done(true, null, extra);
       })
       .catch(function (err) {
+        if (name === 'mistral' && err && err.status === 402) {
+          setMistralNoCredits();
+          return done(false, 'HTTP 402 — sem créditos: verifique o plano gratuito em console.mistral.ai');
+        }
         var error = err && err.status
           ? 'HTTP ' + err.status
           : (err && err.message ? String(err.message) : 'erro desconhecido');
@@ -1093,6 +1118,7 @@
     probeLocals: probeLocals,
     testProvider: testProvider,
     testAll: testAll,
+    isMistralNoCredits: isMistralNoCredits,
     // Descoberta de modelo do Gemini (AGENT 0.1): o modelo efetivo
     // não é mais fixo — é descoberto via GET /v1beta/models.
     pickGeminiModel: pickGeminiModel,
