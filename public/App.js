@@ -116,6 +116,7 @@ document.addEventListener("DOMContentLoaded", () => {
     }
     if (imageForm) {
       const generateButton = byId("image-generate");
+      const generateRow = generateButton ? generateButton.closest(".image-generate-row") : null;
       const refUpload = byId("comfy-reference-upload");
       const exampleRows = imageForm.querySelectorAll(".image-examples");
       if (refUpload || exampleRows.length) {
@@ -126,8 +127,30 @@ document.addEventListener("DOMContentLoaded", () => {
         more.append(summary);
         if (refUpload) more.append(refUpload);
         exampleRows.forEach(row => more.append(row));
-        if (generateButton) imageForm.insertBefore(more, generateButton);
+        if (generateButton) imageForm.insertBefore(more, generateRow || generateButton);
         else imageForm.append(more);
+      }
+    }
+
+    // --- Estúdio unificado: um prompt, dois botões (imagem e vídeo) ---
+    // O status e o resultado do vídeo ficam no painel em primeiro plano e o
+    // workflow + a autorização vão para "Mais opções" do formulário de
+    // imagem. Os handlers leem tudo por byId, então a mudança de pai não
+    // quebra nada; a validação do vídeo continua explícita no handler.
+    // Deve rodar antes do bloco Avançado anexar o painel de vídeo.
+    if (imageStudio && videoStudio) {
+      const videoStatus = byId("video-status");
+      const videoResult = byId("video-result");
+      if (videoStatus) imageStudio.append(videoStatus);
+      if (videoResult) imageStudio.append(videoResult);
+      const more = imageForm ? imageForm.querySelector(".image-more") : null;
+      if (more) {
+        const workflowLabel = document.querySelector("label[for='video-workflow-file']");
+        const workflowFile = byId("video-workflow-file");
+        const approveLabel = byId("video-approve")?.closest("label");
+        if (workflowLabel) more.append(workflowLabel);
+        if (workflowFile) more.append(workflowFile);
+        if (approveLabel) more.append(approveLabel);
       }
     }
 
@@ -1672,6 +1695,29 @@ document.addEventListener("DOMContentLoaded", () => {
     }
   });
 
+  // Envia um formulário respeitando a validação nativa; em ambientes sem
+  // requestSubmit (jsdom), despacha o evento submit diretamente.
+  const nashRequestSubmit = form => {
+    if (!form) return;
+    if (typeof form.requestSubmit === "function") form.requestSubmit();
+    else form.dispatchEvent(new window.Event("submit", { bubbles: true, cancelable: true }));
+  };
+
+  // "Gerar novamente": reexecuta o fluxo de imagem com o mesmo prompt, sem
+  // redigitar. O executor gera uma imagem nova com seed nova a cada envio
+  // (o workflow ComfyUI usa Date.now() por envio; FLUX/ZeroGPU são
+  // não-determinísticos por chamada), então a segunda imagem não é cópia
+  // da primeira — é uma nova tentativa com o mesmo pedido.
+  const imageRegenerateButton = byId("image-regenerate");
+  if (imageRegenerateButton) imageRegenerateButton.addEventListener("click", () => {
+    const prompt = byId("image-prompt")?.value.trim() || "";
+    if (!prompt) {
+      byId("image-status").textContent = "Escreva um prompt antes de gerar novamente.";
+      return;
+    }
+    nashRequestSubmit(byId("image-form"));
+  });
+
   const taskForm = byId("task-form");
   if (taskForm) taskForm.addEventListener("submit", async event => {
     event.preventDefault();
@@ -2454,6 +2500,47 @@ document.addEventListener("DOMContentLoaded", () => {
     }
     return value;
   }
+  // --- Estúdio unificado: botão "Gerar vídeo" usa o prompt compartilhado ---
+  // O vídeo só existe com workflow API importado; sem ele, o botão fica
+  // desabilitado e a nota explica o motivo real (nunca finge disponível).
+  const videoGenerateButton = byId("video-generate");
+  const videoWorkflowFile = byId("video-workflow-file");
+  const videoAvailability = byId("video-availability");
+  const updateVideoAvailability = () => {
+    const hasWorkflow = Boolean(videoWorkflowFile?.files?.length);
+    if (videoGenerateButton) videoGenerateButton.disabled = !hasWorkflow;
+    if (videoAvailability) videoAvailability.textContent = hasWorkflow
+      ? "Workflow carregado: " + (videoWorkflowFile.files[0]?.name || "") + " — pronto para gerar vídeo."
+      : "Para gerar vídeo, importe um workflow API (.json) em Mais opções.";
+  };
+  if (videoWorkflowFile) videoWorkflowFile.addEventListener("change", updateVideoAvailability);
+  updateVideoAvailability();
+  if (videoGenerateButton) videoGenerateButton.addEventListener("click", () => {
+    const prompt = byId("image-prompt")?.value.trim() || "";
+    const imageStatus = byId("image-status");
+    const note = text => {
+      if (videoAvailability) videoAvailability.textContent = text;
+      if (imageStatus) imageStatus.textContent = text;
+    };
+    const openMore = () => {
+      const more = byId("image-form")?.querySelector(".image-more");
+      if (more) more.open = true;
+    };
+    if (!prompt) { note("Escreva o pedido antes de gerar o vídeo."); byId("image-prompt")?.focus(); return; }
+    if (!videoWorkflowFile?.files?.length) { note("Para gerar vídeo, importe um workflow API (.json) em Mais opções."); openMore(); return; }
+    if (!byId("video-approve")?.checked) { note("Para gerar vídeo, autorize a execução em Mais opções."); openMore(); return; }
+    byId("video-prompt").value = prompt;
+    nashRequestSubmit(byId("video-workflow-form"));
+  });
+
+  // Espelha o status do vídeo no status do Estúdio unificado (o painel em
+  // primeiro plano mostra o andamento do vídeo sem abrir o Avançado).
+  const videoStatusNode = byId("video-status");
+  const unifiedStatusNode = byId("image-status");
+  if (videoStatusNode && unifiedStatusNode) {
+    new MutationObserver(() => { unifiedStatusNode.textContent = videoStatusNode.textContent; }).observe(videoStatusNode, { childList: true, characterData: true, subtree: true });
+  }
+
   const videoWorkflowForm = byId("video-workflow-form");
   if (videoWorkflowForm) videoWorkflowForm.addEventListener("submit", async event => {
     event.preventDefault();
@@ -2463,6 +2550,7 @@ document.addEventListener("DOMContentLoaded", () => {
     if (!file || !prompt || !byId("video-approve")?.checked) return;
     if (file.size > 48000) { status.textContent = "Workflow acima do limite de 48 KB."; return; }
     button.disabled = true;
+    if (videoGenerateButton) videoGenerateButton.disabled = true;
     resultPanel.replaceChildren();
     status.textContent = "Validando workflow e enviando ao ComfyUI...";
     try {
@@ -2596,7 +2684,7 @@ document.addEventListener("DOMContentLoaded", () => {
       status.textContent = "Concluído: " + rendered + " arquivo(s) recuperado(s).";
     } catch (error) {
       status.textContent = error.message || "Falha ao executar o workflow de vídeo.";
-    } finally { button.disabled = false; }
+    } finally { button.disabled = false; updateVideoAvailability(); }
   });
 
   async function loadAssetLibrary(cursor = null, append = false) {

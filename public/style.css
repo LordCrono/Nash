@@ -463,6 +463,10 @@ input, select, textarea { font-size: 16px; }
 }
 .image-studio-panel textarea { min-height: 112px; }
 
+/* Estúdio unificado: um pedido, dois botões lado a lado (imagem e vídeo). */
+.image-generate-row { display: flex; flex-wrap: wrap; gap: 10px; }
+.image-generate-row .evolver-button { flex: 1 1 160px; width: auto; }
+
 
 /* Simple, accessible NASH interface */
 :root {
