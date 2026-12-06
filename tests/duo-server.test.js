@@ -25,15 +25,15 @@ const orchestratorSrc = await readFile(new URL("../src/agent-orchestrator.js", i
 
 /* --- Persona da FashionBat (src/personality.js) --- */
 
-test("FashionBat prompt: own identity, moderated NASH-like voice, never a real person", () => {
+test("FashionBat prompt: own identity, Vesper gothic voice, never a real person", () => {
   assert.ok(FASHIONBAT_PERSONALITY_PROMPT.length > 1000);
   assert.notEqual(FASHIONBAT_PERSONALITY_PROMPT, NASH_PERSONALITY_PROMPT);
-  assert.ok(FASHIONBAT_PERSONALITY_PROMPT.includes("Você é FashionBat"));
+  assert.ok(FASHIONBAT_PERSONALITY_PROMPT.includes("Você é Vesper, cargo FashionBat"));
   assert.ok(FASHIONBAT_PERSONALITY_PROMPT.includes("parceira digital do NASH"));
-  /* Voz da usuária (2026-12-06): como o NASH, mas moderada e mais
-   * intelectual — clara, elegante, precisa; no humor, se solta mais. */
-  assert.ok(FASHIONBAT_PERSONALITY_PROMPT.includes("moderada e um pouco mais intelectual"));
-  assert.ok(FASHIONBAT_PERSONALITY_PROMPT.includes("clara, elegante, precisa"));
+  /* Voz da Vesper (Duo v2, 2026-12-06): gótica, direta, calma e serena,
+   * precisa e intelectual; no humor, se solta mais. */
+  assert.ok(FASHIONBAT_PERSONALITY_PROMPT.includes("precisa e intelectual"));
+  assert.ok(FASHIONBAT_PERSONALITY_PROMPT.includes("calma, direta e noturna"));
   assert.ok(FASHIONBAT_PERSONALITY_PROMPT.includes("se solta mais"));
   assert.ok(FASHIONBAT_PERSONALITY_PROMPT.includes("clareza primeiro"));
   assert.ok(FASHIONBAT_PERSONALITY_PROMPT.includes("nunca finja ser uma pessoa real"));
@@ -41,11 +41,12 @@ test("FashionBat prompt: own identity, moderated NASH-like voice, never a real p
   assert.ok(FASHIONBAT_PERSONALITY_PROMPT.includes("NÃO executa missões sozinha"));
   assert.ok(FASHIONBAT_PERSONALITY_PROMPT.includes("revisa o trabalho do NASH") || FASHIONBAT_PERSONALITY_PROMPT.includes("Quando revisar algo do NASH"));
   assert.ok(FASHIONBAT_PERSONALITY_PROMPT.includes("só fala quando acrescenta valor de verdade"));
-  /* O trapper com gíria regional é só do NASH: o prompt dela não tem a
-   * voz trapper dele — só a energia por baixo, mais suave. */
+  /* O trapper com gíria regional é só do NASH: o prompt dela não tem
+   * nenhuma voz trapper — nem a energia por baixo (removida no Duo v2).
+   * O papel dela na dupla é a regra do Duo: revisar e cortar. */
   assert.ok(!FASHIONBAT_PERSONALITY_PROMPT.includes("papo reto"));
   assert.ok(!FASHIONBAT_PERSONALITY_PROMPT.includes("energia de trapper"));
-  assert.ok(FASHIONBAT_PERSONALITY_PROMPT.includes("energia trapper por baixo"));
+  assert.ok(FASHIONBAT_PERSONALITY_PROMPT.includes("revisa e corta"));
   assert.ok(FASHIONBAT_VOICE_PROMPT.startsWith(FASHIONBAT_PERSONALITY_PROMPT));
   assert.ok(FASHIONBAT_VOICE_PROMPT.includes("MODO DE VOZ"));
   assert.ok(NASH_VOICE_PROMPT.startsWith(NASH_PERSONALITY_PROMPT));
@@ -231,7 +232,7 @@ test("Worker route: mode=fashionbat usa o prompt da FashionBat e arquiva a autor
   assert.equal((await response.json()).reply, "Olá! Tudo bem por aqui.");
   assert.equal(ai.calls.length, 1);
   const systemPrompt = ai.calls[0].messages[0].content;
-  assert.ok(systemPrompt.includes("Você é FashionBat"));
+  assert.ok(systemPrompt.includes("Você é Vesper, cargo FashionBat"));
   assert.ok(!systemPrompt.includes("energia de trapper"));
   assert.equal(archives.length, 1);
   assert.equal(archives[0].messages[1].role, "assistant");
@@ -250,7 +251,10 @@ test("Worker route: sem mode usa o prompt do NASH e arquiva author nash", async 
   });
   assert.equal(response.status, 200);
   const systemPrompt = ai.calls[0].messages[0].content;
-  assert.ok(systemPrompt.includes("energia de trapper"));
+  /* Duo v2 removeu "energia de trapper" do prompt do NASH de propósito:
+   * o trapper agora é "sabedoria das ruas, bom com as palavras e
+   * malandro de atitude". */
+  assert.ok(systemPrompt.includes("sabedoria das ruas"));
   assert.equal(archives[0].messages[1].author, "nash");
 });
 
@@ -266,7 +270,7 @@ test("Worker route: mode inválido não quebra o chat (cai para nash)", async ()
     mode: "bogus",
   });
   assert.equal(response.status, 200);
-  assert.ok(ai.calls[0].messages[0].content.includes("energia de trapper"));
+  assert.ok(ai.calls[0].messages[0].content.includes("sabedoria das ruas"));
   assert.equal(archives[0].messages[1].author, "nash");
 });
 
