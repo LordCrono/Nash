@@ -62,6 +62,10 @@
   // discoverGeminiModel): { model, at } em JSON. Cache de 7 dias.
   var GEMINI_MODEL_KEY = STORAGE_PREFIX + 'gemini-model';
   var GEMINI_MODEL_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+  // Fallback do Gemini quando a descoberta falha: 'gemini-3.5-flash-lite'.
+  // O antigo 'gemini-2.5-flash' não está mais disponível para usuários
+  // novos (HTTP 404 em 06/12/2026) — ver FIX-GEMINI-MODELOS.md.
+  var GEMINI_FALLBACK_MODEL = 'gemini-3.5-flash-lite';
   var COOLDOWN_MS = 10 * 60 * 1000; // 10 minutos após 429/limite
 
   // Provedores que precisam de chave (Ollama não precisa; Colab só se o
@@ -114,7 +118,8 @@
     gemini: {
       enabled: true,
       // Endpoint montado em tempo de execução com o modelo configurado.
-      model: 'gemini-2.5-flash',
+      // Padrão = fallback atual; o modelo efetivo é descoberto (abaixo).
+      model: 'gemini-3.5-flash-lite',
       timeoutMs: 30000
     },
     groq: {
@@ -548,9 +553,10 @@
   }
 
   // Pura e testável: recebe a lista de modelos (strings ou objetos
-  // {name, supportedGenerationMethods}) e devolve o nome escolhido
-  // ou null quando nenhum flash estável existe na lista.
-  function pickGeminiModel(models) {
+  // {name, supportedGenerationMethods}) e devolve a LISTA ordenada de
+  // candidatos (não-lite primeiro, geração mais nova primeiro; lite
+  // depois). Lista vazia quando nenhum flash estável existe.
+  function pickGeminiModels(models) {
     var list = (models || []).map(function (entry) {
       if (typeof entry === 'string') return { name: entry, methods: null };
       return { name: entry && entry.name, methods: entry && entry.supportedGenerationMethods };
@@ -559,11 +565,13 @@
       if (!name || name.indexOf('flash') === -1) return false;
       // Nunca experimental / prévia.
       if (/(^|-)exp(-|$)|preview/i.test(name)) return false;
+      // Modelos de áudio (tts) e de imagem não respondem chat de texto:
+      // fora da lista, para não gastar tentativas à toa.
+      if (/tts|image/i.test(name)) return false;
       // Só modelos que geram conteúdo (quando a API informa o campo).
       if (entry.methods && entry.methods.indexOf('generateContent') === -1) return false;
       return true;
     });
-    if (!list.length) return null;
     list.sort(function (a, b) {
       var na = stripModelsPrefix(a.name);
       var nb = stripModelsPrefix(b.name);
@@ -577,7 +585,14 @@
       if (na > nb) return 1;
       return 0;
     });
-    return stripModelsPrefix(list[0].name);
+    return list.map(function (entry) { return stripModelsPrefix(entry.name); });
+  }
+
+  // Compatibilidade: o modelo escolhido é o 1º candidato da lista,
+  // ou null quando nenhum flash estável existe na lista.
+  function pickGeminiModel(models) {
+    var candidates = pickGeminiModels(models);
+    return candidates.length ? candidates[0] : null;
   }
 
   // Último erro da descoberta (só texto, nunca a chave). Serve para
@@ -603,14 +618,15 @@
     } catch (e) { /* sem storage: segue sem cache */ }
   }
 
-  // Pergunta ao Google os modelos que esta chave pode usar e escolhe
-  // um flash estável. Resolve { model, source } onde source é
-  // 'discovered' ou 'fallback'. Nunca rejeita por falta de modelo:
-  // se a lista falhar, usa o modelo configurado e guarda o erro real
-  // em lastGeminiDiscoveryError (ex.: 'HTTP 404').
+  // Pergunta ao Google os modelos que esta chave pode usar e monta a
+  // lista ordenada de candidatos flash. Resolve { model, models, source }
+  // onde 'model' é o 1º candidato e source é 'discovered' ou 'fallback'.
+  // Nunca rejeita por falta de modelo: se a lista falhar, usa o modelo
+  // configurado como único candidato e guarda o erro real em
+  // lastGeminiDiscoveryError (ex.: 'HTTP 404').
   function discoverGeminiModel(key, opts) {
     opts = opts || {};
-    var fallback = opts.fallback || 'gemini-2.5-flash';
+    var fallback = opts.fallback || GEMINI_FALLBACK_MODEL;
     var url = 'https://generativelanguage.googleapis.com/v1beta/models' +
       '?key=' + encodeURIComponent(key) + '&pageSize=100';
     return fetchWithTimeout(url, { method: 'GET' }, opts.timeoutMs || 15000)
@@ -623,20 +639,20 @@
         return res.json();
       })
       .then(function (json) {
-        var picked = pickGeminiModel(json && json.models);
-        if (!picked) {
+        var candidates = pickGeminiModels(json && json.models);
+        if (!candidates.length) {
           lastGeminiDiscoveryError = 'Nenhum modelo flash disponível para esta chave.';
-          return { model: fallback, source: 'fallback' };
+          return { model: fallback, models: [fallback], source: 'fallback' };
         }
         lastGeminiDiscoveryError = null;
-        saveCachedGeminiModel(picked);
-        return { model: picked, source: 'discovered' };
+        saveCachedGeminiModel(candidates[0]);
+        return { model: candidates[0], models: candidates, source: 'discovered' };
       })
       .catch(function (err) {
         lastGeminiDiscoveryError = err && err.status
           ? 'HTTP ' + err.status
           : (err && err.message ? String(err.message) : 'erro desconhecido');
-        return { model: fallback, source: 'fallback' };
+        return { model: fallback, models: [fallback], source: 'fallback' };
       });
   }
 
@@ -645,11 +661,13 @@
   // opts.force=true ignora o cache e descobre de novo.
   function resolveGeminiModel(cfg, key, opts) {
     opts = opts || {};
-    var fallback = (cfg && cfg.model) || 'gemini-2.5-flash';
+    var fallback = (cfg && cfg.model) || GEMINI_FALLBACK_MODEL;
     if (!opts.force) {
       var cached = readCachedGeminiModel();
       if (cached) {
-        return Promise.resolve({ model: cached, source: 'discovered' });
+        // Cache vale como 1º candidato (a preferência salva); se ele
+        // falhar na chamada, o callGemini força uma nova descoberta.
+        return Promise.resolve({ model: cached, models: [cached], source: 'discovered', cached: true });
       }
     }
     return discoverGeminiModel(key, { fallback: fallback });
@@ -685,14 +703,11 @@
         parts: [{ text: String(m.content || '') }]
       };
     });
-    return resolveGeminiModel(cfg, key).then(function (resolved) {
-      geminiModelInfo = {
-        model: resolved.model,
-        source: resolved.source,
-        discoveryError: lastGeminiDiscoveryError
-      };
+
+    // Uma tentativa num modelo específico.
+    function tryGeminiModel(model) {
       var url = 'https://generativelanguage.googleapis.com/v1beta/models/' +
-        encodeURIComponent(resolved.model) +
+        encodeURIComponent(model) +
         ':generateContent?key=' + encodeURIComponent(key);
       return fetchWithTimeout(url, {
         method: 'POST',
@@ -713,6 +728,65 @@
         var text = parts ? parts.map(function (p) { return p.text || ''; }).join('').trim() : '';
         if (!text) throw new Error('Resposta vazia do Gemini.');
         return text;
+      });
+    }
+
+    // Tenta os candidatos em ordem: qualquer falha — HTTP
+    // (404/429/503/5xx), rede ou abort/timeout — passa ao próximo.
+    // Motivo (06/12/2026): o flash mais novo pode estar fora do ar ou
+    // sobrecarregado enquanto um flash-lite responde na hora; antes o
+    // roteador tentava um modelo só e caía no modo local.
+    // A lista real da API é longa (muitos flash não-lite antes dos
+    // lite), então a rodada de tentativas é: até 3 não-lite + até 2
+    // lite, nessa ordem — senão o lite que funciona nunca é alcançado.
+    function tryGeminiCandidates(resolved, alreadyTried) {
+      var all = (resolved.models && resolved.models.length
+        ? resolved.models : [resolved.model]).filter(function (m) {
+        return m && alreadyTried.indexOf(m) === -1;
+      });
+      var candidates = all.filter(function (m) { return m.indexOf('lite') === -1; }).slice(0, 3)
+        .concat(all.filter(function (m) { return m.indexOf('lite') !== -1; }).slice(0, 2));
+      var lastErr = null;
+      var chain = Promise.resolve(null);
+      candidates.forEach(function (model) {
+        chain = chain.then(function (done) {
+          if (done !== null) return done;
+          alreadyTried.push(model);
+          geminiModelInfo = {
+            model: model,
+            source: resolved.source,
+            discoveryError: lastGeminiDiscoveryError
+          };
+          return tryGeminiModel(model).then(function (text) {
+            // Funcionou: este vira a preferência salva no cache.
+            saveCachedGeminiModel(model);
+            geminiModelInfo = {
+              model: model,
+              source: resolved.source,
+              discoveryError: lastGeminiDiscoveryError
+            };
+            return text;
+          }).catch(function (err) {
+            lastErr = err;
+            return null;
+          });
+        });
+      });
+      return chain.then(function (done) {
+        if (done !== null) return done;
+        throw lastErr || new Error('Nenhum modelo Gemini disponível.');
+      });
+    }
+
+    return resolveGeminiModel(cfg, key).then(function (resolved) {
+      var tried = [];
+      return tryGeminiCandidates(resolved, tried).catch(function (err) {
+        // Cache era o único candidato e falhou: descobre a lista de
+        // verdade uma vez e tenta os modelos ainda não tentados.
+        if (!resolved.cached) throw err;
+        return resolveGeminiModel(cfg, key, { force: true }).then(function (fresh) {
+          return tryGeminiCandidates(fresh, tried);
+        });
       });
     });
   }
@@ -1022,6 +1096,7 @@
     // Descoberta de modelo do Gemini (AGENT 0.1): o modelo efetivo
     // não é mais fixo — é descoberto via GET /v1beta/models.
     pickGeminiModel: pickGeminiModel,
+    pickGeminiModels: pickGeminiModels,
     discoverGeminiModel: discoverGeminiModel,
     resolveGeminiModel: resolveGeminiModel,
     getGeminiModelInfo: getGeminiModelInfo,
