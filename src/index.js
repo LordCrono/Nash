@@ -273,7 +273,7 @@ async function startKaggleComfyRunner(env, origin) {
   }
   const kernelSlug = storedCredential?.kernelSlug || (typeof env.KAGGLE_RUNNER_SLUG === "string" ? env.KAGGLE_RUNNER_SLUG.trim()
     : typeof env.KAGGLE_USERNAME === "string" ? env.KAGGLE_USERNAME.trim().toLowerCase() + "/nash-comfyui-runner" : "");
-  if (!/^[a-z0-9][a-z0-9-]{1,49}\/[a-z0-9][a-z0-9-]{1,49}$/i.test(kernelSlug)) {
+  if (!/^[a-z0-9_][a-z0-9_-]{1,49}\/[a-z0-9_][a-z0-9_-]{1,49}$/i.test(kernelSlug)) {
     return { error: "Configure KAGGLE_RUNNER_SLUG no servidor com o formato usuario/nash-comfyui-runner.", status: 503, blocked: true };
   }
   const existing = await comfyRunnerRegistry(env);
@@ -966,7 +966,7 @@ export default {
       const kaggleTokenConfigured = Boolean(storedKaggleCredential || isKaggleRunnerConfigured(env));
       const configuredKaggleSlug = storedKaggleCredential?.kernelSlug || (typeof env.KAGGLE_RUNNER_SLUG === "string" ? env.KAGGLE_RUNNER_SLUG.trim()
         : typeof env.KAGGLE_USERNAME === "string" ? env.KAGGLE_USERNAME.trim().toLowerCase() + "/nash-comfyui-runner" : "");
-      const comfyuiKaggleRunnerConfigured = kaggleTokenConfigured && /^[a-z0-9][a-z0-9-]{1,49}\/[a-z0-9][a-z0-9-]{1,49}$/i.test(configuredKaggleSlug);
+      const comfyuiKaggleRunnerConfigured = kaggleTokenConfigured && /^[a-z0-9_][a-z0-9_-]{1,49}\/[a-z0-9_][a-z0-9_-]{1,49}$/i.test(configuredKaggleSlug);
       return json({
         providers: {
           cloudflare: Boolean(env.AI),
@@ -1256,7 +1256,7 @@ export default {
       const apiToken = typeof parsed.value?.apiToken === "string" ? parsed.value.apiToken.trim() : "";
       const kernelSlug = typeof parsed.value?.kernelSlug === "string" ? parsed.value.kernelSlug.trim().toLowerCase() : "";
       if (!/^[A-Za-z0-9_-]{24,512}$/.test(apiToken) ||
-          !/^[a-z0-9][a-z0-9-]{1,49}\/[a-z0-9][a-z0-9-]{1,49}$/.test(kernelSlug)) {
+          !/^[a-z0-9_][a-z0-9_-]{1,49}\/[a-z0-9_][a-z0-9_-]{1,49}$/.test(kernelSlug)) {
         return json({ error: "Informe o token API do Kaggle e o identificador usuario/nash-comfyui-runner." }, 400);
       }
       try {

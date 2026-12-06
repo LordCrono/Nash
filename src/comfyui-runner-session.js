@@ -1,5 +1,5 @@
 const SESSION_ID = /^[a-f0-9-]{36}$/i;
-const KERNEL_SLUG = /^[a-z0-9][a-z0-9-]{1,49}\/[a-z0-9][a-z0-9-]{1,49}$/i;
+const KERNEL_SLUG = /^[a-z0-9_][a-z0-9_-]{1,49}\/[a-z0-9_][a-z0-9_-]{1,49}$/i;
 const GATEWAY_TOKEN = /^[A-Za-z0-9_-]{32,256}$/;
 const MAX_SESSION_MS = 6 * 60 * 60 * 1000;
 const MIN_SESSION_MS = 60 * 1000;

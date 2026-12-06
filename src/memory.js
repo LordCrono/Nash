@@ -921,7 +921,7 @@ export class NashMemory {
         let body;
         try { body = JSON.parse(raw); } catch { return json({ error: "JSON inválido." }, 400); }
         if (typeof body?.encryptedToken !== "string" || body.encryptedToken.length < 32 || body.encryptedToken.length > 1200 ||
-            typeof body.kernelSlug !== "string" || !/^[a-z0-9][a-z0-9-]{1,49}\/[a-z0-9][a-z0-9-]{1,49}$/i.test(body.kernelSlug)) {
+            typeof body.kernelSlug !== "string" || !/^[a-z0-9_][a-z0-9_-]{1,49}\/[a-z0-9_][a-z0-9_-]{1,49}$/i.test(body.kernelSlug)) {
           return json({ error: "Credencial Kaggle ou identificador do kernel inválido." }, 400);
         }
         await this.ctx.storage.put(KAGGLE_TOKEN_KEY, {
@@ -949,7 +949,7 @@ export class NashMemory {
         if (body?.action === "issue") {
           if (typeof body.nonceHash !== "string" || !/^[a-f0-9]{64}$/.test(body.nonceHash) ||
               typeof body.sessionId !== "string" || !/^[a-f0-9-]{36}$/i.test(body.sessionId) ||
-              typeof body.kernelSlug !== "string" || !/^[a-z0-9][a-z0-9-]{1,49}\/[a-z0-9][a-z0-9-]{1,49}$/i.test(body.kernelSlug) ||
+              typeof body.kernelSlug !== "string" || !/^[a-z0-9_][a-z0-9_-]{1,49}\/[a-z0-9_][a-z0-9_-]{1,49}$/i.test(body.kernelSlug) ||
               !Number.isSafeInteger(body.expiresAt) || body.expiresAt <= Date.now() ||
               body.expiresAt > Date.now() + 2 * 60 * 60 * 1000) return json({ error: "Registro pendente inválido." }, 400);
           const issued = await this.ctx.storage.transaction(async transaction => {
@@ -1026,7 +1026,7 @@ export class NashMemory {
           const terminalStates = new Set(["complete", "error", "cancel_acknowledged"]);
           if (typeof body.sessionId !== "string" || !/^[a-f0-9-]{36}$/i.test(body.sessionId) ||
               typeof body.kernelSlug !== "string" ||
-              !new RegExp("^[a-z0-9][a-z0-9-]{1,49}/[a-z0-9][a-z0-9-]{1,49}$", "i").test(body.kernelSlug) ||
+              !new RegExp("^[a-z0-9_][a-z0-9_-]{1,49}/[a-z0-9_][a-z0-9_-]{1,49}$", "i").test(body.kernelSlug) ||
               !terminalStates.has(body.kernelState) ||
               !Number.isSafeInteger(body.expectedExpiresAt) ||
               !(body.expectedKernelId === null || (Number.isSafeInteger(body.expectedKernelId) && body.expectedKernelId > 0)) ||
@@ -1049,7 +1049,7 @@ export class NashMemory {
           const terminalStates = new Set(["complete", "error", "cancel_acknowledged"]);
           if (typeof body.sessionId !== "string" || !/^[a-f0-9-]{36}$/i.test(body.sessionId) ||
               typeof body.kernelSlug !== "string" ||
-              !/^[a-z0-9][a-z0-9-]{1,49}\/[a-z0-9][a-z0-9-]{1,49}$/i.test(body.kernelSlug) ||
+              !/^[a-z0-9_][a-z0-9_-]{1,49}\/[a-z0-9_][a-z0-9_-]{1,49}$/i.test(body.kernelSlug) ||
               !terminalStates.has(body.kernelState) ||
               !(body.expectedHeartbeatAt === null || Number.isSafeInteger(body.expectedHeartbeatAt)) ||
               !Number.isSafeInteger(body.expectedExpiresAt)) {

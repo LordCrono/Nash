@@ -2,7 +2,7 @@ const KAGGLE_API_ORIGIN = "https://www.kaggle.com";
 const KAGGLE_PUSH_PATH = "/api/v1/kernels/push";
 const MAX_SCRIPT_BYTES = 256_000;
 const MAX_RESPONSE_BYTES = 32_000;
-const SAFE_SLUG = /^[a-z0-9][a-z0-9-]{1,49}\/([a-z0-9][a-z0-9-]{1,49})$/i;
+const SAFE_SLUG = /^[a-z0-9_][a-z0-9_-]{1,49}\/([a-z0-9_][a-z0-9_-]{1,49})$/i;
 const SAFE_TITLE = /^[A-Za-z0-9][A-Za-z0-9 _-]{4,49}$/;
 
 export function isKaggleRunnerConfigured(env) {
