@@ -88,7 +88,6 @@ jobs:
           DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
           OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
-          NASH_NETWORK_ALLOWED_HOSTS: www.cloudflare.com
           NASH_ALLOW_GEMINI_FALLBACK: ${{ vars.NASH_ALLOW_GEMINI_FALLBACK }}
           NASH_ALLOW_GROQ_FALLBACK: ${{ vars.NASH_ALLOW_GROQ_FALLBACK }}
           NASH_ALLOW_PAID_FALLBACK: ${{ vars.NASH_ALLOW_PAID_FALLBACK }}
@@ -108,9 +107,31 @@ jobs:
           put_preview_secret() {
             local secret_name="$1"
             local secret_value="$2"
+            # A secret cannot share a name with a [vars] binding in
+            # wrangler.jsonc: the Cloudflare API rejects the put. Skip
+            # loudly instead of failing (this was the silent failure in
+            # runs #983/#986/#988: NASH_NETWORK_ALLOWED_HOSTS is a var).
+            if grep -qE "\"${secret_name}\"[[:space:]]*:" wrangler.jsonc; then
+              echo "::warning::Skipping preview secret ${secret_name}: it is already defined as a variable in wrangler.jsonc (a secret cannot share a variable's name)."
+              return 0
+            fi
             local output
-            output="$(printf '%s' "$secret_value" | npx wrangler secret put "$secret_name" --name nash-preview-mcp --config wrangler.jsonc 2>&1)"
+            local rc=0
+            # Guarded with `||` on purpose: under `set -e`, an unguarded
+            # failing command substitution kills the step BEFORE the
+            # captured output is printed, hiding wrangler's error
+            # entirely. The captured output never contains the secret
+            # value (wrangler only echoes the secret name), so printing
+            # it is safe. Do NOT add `set -x` here: it would echo the
+            # expanded secret values into the log, and the generated
+            # SESSION_SECRET is not a registered secret, so GitHub
+            # would not mask it.
+            output="$(printf '%s' "$secret_value" | npx wrangler secret put "$secret_name" --name nash-preview-mcp --config wrangler.jsonc 2>&1)" || rc=$?
             printf '%s\n' "$output"
+            if [ "$rc" -ne 0 ]; then
+              echo "::error::Failed to configure preview secret ${secret_name} (wrangler exited with status ${rc})."
+              return 1
+            fi
             local deployed_url
             deployed_url="$(printf '%s\n' "$output" | grep -Eo 'https://[A-Za-z0-9.-]+\.workers\.dev' | tail -n 1 || true)"
             if [ -n "$deployed_url" ]; then
@@ -132,7 +153,10 @@ jobs:
           if [ -n "$DEEPSEEK_API_KEY" ]; then put_preview_secret DEEPSEEK_API_KEY "$DEEPSEEK_API_KEY"; fi
           if [ -n "$OPENROUTER_API_KEY" ]; then put_preview_secret OPENROUTER_API_KEY "$OPENROUTER_API_KEY"; fi
           if [ -n "$GROQ_API_KEY" ]; then put_preview_secret GROQ_API_KEY "$GROQ_API_KEY"; fi
-          put_preview_secret NASH_NETWORK_ALLOWED_HOSTS "$NASH_NETWORK_ALLOWED_HOSTS"
+          # NASH_NETWORK_ALLOWED_HOSTS is intentionally NOT set as a secret:
+          # it is already a [vars] entry in wrangler.jsonc (6-host allowlist)
+          # and a secret cannot share a variable's name. The var already
+          # provides the value to the Worker; setting it here would fail.
           if [ -n "$NASH_ALLOW_GEMINI_FALLBACK" ]; then put_preview_secret NASH_ALLOW_GEMINI_FALLBACK "$NASH_ALLOW_GEMINI_FALLBACK"; fi
           if [ -n "$NASH_ALLOW_GROQ_FALLBACK" ]; then put_preview_secret NASH_ALLOW_GROQ_FALLBACK "$NASH_ALLOW_GROQ_FALLBACK"; fi
           if [ -n "$NASH_ALLOW_PAID_FALLBACK" ]; then put_preview_secret NASH_ALLOW_PAID_FALLBACK "$NASH_ALLOW_PAID_FALLBACK"; fi
@@ -144,7 +168,11 @@ jobs:
           if [ -n "$COMFYUI_CHECKPOINT" ]; then put_preview_secret COMFYUI_CHECKPOINT "$COMFYUI_CHECKPOINT"; fi
           if [ -n "$COMFYUI_SECONDARY_BASE_URL" ]; then put_preview_secret COMFYUI_SECONDARY_BASE_URL "$COMFYUI_SECONDARY_BASE_URL"; fi
           if [ -n "$COMFYUI_SECONDARY_API_TOKEN" ]; then put_preview_secret COMFYUI_SECONDARY_API_TOKEN "$COMFYUI_SECONDARY_API_TOKEN"; fi
-          echo "Final Preview URL: $NASH_PREVIEW_URL"
+          if [ -z "${NASH_PREVIEW_URL:-}" ]; then
+            echo "::warning::NASH_PREVIEW_URL was not set by the deploy step."
+          else
+            echo "Final Preview URL: $NASH_PREVIEW_URL"
+          fi
 
       - name: Smoke test deployed NASH and PWA
         env:
