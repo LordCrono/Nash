@@ -181,7 +181,10 @@ async function createSession(secret) {
   const payload = expiry + "." + nonce;
   return { token: payload + "." + await sign(payload, secret) };
 }
-async function validSession(request, secret) {
+async function validSession(request, secret, env) {
+  // Preview pública (flag NASH_PUBLIC_PREVIEW=true, só ligada no deploy
+  // isolado nash-preview-mcp): dispensa login. Desligada por padrão.
+  if (env?.NASH_PUBLIC_PREVIEW === "true") return true;
   const authorization = request.headers.get("Authorization") || "";
   const bearer = /^Bearer\s+(.+)$/i.exec(authorization);
   if (bearer && await verifyNeonAccessToken(bearer[1])) return true;
@@ -800,7 +803,7 @@ export default {
     if (url.pathname === "/api/arsenal") {
       if (request.method !== "GET") return json({ error: "Método não permitido." }, 405);
       if (!configured(env)) return json({ error: "Autenticação ainda não está configurada neste ambiente." }, 503);
-      if (!(await validSession(request, env.NASH_SESSION_SECRET))) return json({ error: "Sessão expirada. Entre novamente." }, 401);
+      if (!(await validSession(request, env.NASH_SESSION_SECRET, env))) return json({ error: "Sessão expirada. Entre novamente." }, 401);
       const computePlan = await probeComputePlan(env);
       return json(buildNashArsenal(env, computePlan));
     }
@@ -808,21 +811,21 @@ export default {
     if (url.pathname === "/api/catalog") {
       if (request.method !== "GET") return json({ error: "Método não permitido." }, 405);
       if (!configured(env)) return json({ error: "Autenticação ainda não está configurada neste ambiente." }, 503);
-      if (!(await validSession(request, env.NASH_SESSION_SECRET))) return json({ error: "Sessão expirada. Entre novamente." }, 401);
+      if (!(await validSession(request, env.NASH_SESSION_SECRET, env))) return json({ error: "Sessão expirada. Entre novamente." }, 401);
       return json(getNashCapabilityCatalog());
     }
 
     if (url.pathname === "/api/network/status") {
       if (request.method !== "GET") return json({ error: "Método não permitido." }, 405);
       if (!configured(env)) return json({ error: "Autenticação ainda não está configurada neste ambiente." }, 503);
-      if (!(await validSession(request, env.NASH_SESSION_SECRET))) return json({ error: "Sessão expirada. Entre novamente." }, 401);
+      if (!(await validSession(request, env.NASH_SESSION_SECRET, env))) return json({ error: "Sessão expirada. Entre novamente." }, 401);
       return json(networkConfiguration(env));
     }
 
     if (url.pathname === "/api/tools") {
       if (request.method !== "GET") return json({ error: "Método não permitido." }, 405);
       if (!configured(env)) return json({ error: "Autenticação ainda não está configurada neste ambiente." }, 503);
-      if (!(await validSession(request, env.NASH_SESSION_SECRET))) return json({ error: "Sessão expirada. Entre novamente." }, 401);
+      if (!(await validSession(request, env.NASH_SESSION_SECRET, env))) return json({ error: "Sessão expirada. Entre novamente." }, 401);
       return json(buildToolRegistry(env));
     }
 
@@ -830,7 +833,7 @@ export default {
       const isExecute = url.pathname === "/api/tools/execute";
       if (request.method !== (isExecute ? "POST" : "GET")) return json({ error: "Método não permitido." }, 405);
       if (!configured(env)) return json({ error: "Autenticação ainda não está configurada neste ambiente." }, 503);
-      if (!(await validSession(request, env.NASH_SESSION_SECRET))) return json({ error: "Sessão expirada. Entre novamente." }, 401);
+      if (!(await validSession(request, env.NASH_SESSION_SECRET, env))) return json({ error: "Sessão expirada. Entre novamente." }, 401);
       if (isExecute && !sameOrigin(request, url)) return json({ error: "Origem não autorizada." }, 403);
       if (!env.NASH_MEMORY) return json({ error: "O armazenamento persistente de execuções não está configurado; nenhuma ferramenta foi executada." }, 503);
       try {
@@ -956,7 +959,7 @@ export default {
     if (url.pathname === "/api/capabilities") {
       if (request.method !== "GET") return json({ error: "Método não permitido." }, 405);
       if (!configured(env)) return json({ error: "Autenticação ainda não está configurada neste ambiente." }, 503);
-      if (!(await validSession(request, env.NASH_SESSION_SECRET))) return json({ error: "Sessão expirada. Entre novamente." }, 401);
+      if (!(await validSession(request, env.NASH_SESSION_SECRET, env))) return json({ error: "Sessão expirada. Entre novamente." }, 401);
       const comfyHiggsfield = await getComfyHiggsfieldStatus(env);
       const computePlan = await probeComputePlan(env);
       const storedKaggleCredential = await loadKaggleCredential(env).catch(() => null);
@@ -1035,7 +1038,7 @@ export default {
     if (url.pathname === "/api/assets" || url.pathname.startsWith("/api/assets/")) {
       if (!["GET", "POST", "DELETE"].includes(request.method)) return json({ error: "Método não permitido." }, 405);
       if (!configured(env)) return json({ error: "Autenticação ainda não está configurada neste ambiente." }, 503);
-      if (!(await validSession(request, env.NASH_SESSION_SECRET))) return json({ error: "Sessão expirada. Entre novamente." }, 401);
+      if (!(await validSession(request, env.NASH_SESSION_SECRET, env))) return json({ error: "Sessão expirada. Entre novamente." }, 401);
       if (request.method !== "GET" && !sameOrigin(request, url)) return json({ error: "Origem não autorizada." }, 403);
       if (!env.NASH_R2 || !["put", "get", "list", "delete"].every(method => typeof env.NASH_R2[method] === "function")) return json({ error: "O bucket R2 ainda não está conectado. Configure o binding NASH_R2 no Worker." }, 503);
       if (request.method !== "GET") {
@@ -1091,7 +1094,7 @@ export default {
     if (url.pathname === "/api/compute/execute") {
       if (request.method !== "POST") return json({ error: "Método não permitido." }, 405);
       if (!configured(env)) return json({ error: "Autenticação ainda não está configurada neste ambiente." }, 503);
-      if (!(await validSession(request, env.NASH_SESSION_SECRET))) return json({ error: "Sessão expirada. Entre novamente." }, 401);
+      if (!(await validSession(request, env.NASH_SESSION_SECRET, env))) return json({ error: "Sessão expirada. Entre novamente." }, 401);
       if (!sameOrigin(request, url)) return json({ error: "Origem não autorizada." }, 403);
       if (typeof env.LOGIN_RATE_LIMITER?.limit !== "function") return json({ error: "O controle de frequência não está configurado." }, 503);
       const clientIp = request.headers.get("CF-Connecting-IP") || "unknown";
@@ -1176,7 +1179,7 @@ export default {
     if (url.pathname === "/api/compute/plan") {
       if (request.method !== "GET") return json({ error: "Método não permitido." }, 405);
       if (!configured(env)) return json({ error: "Autenticação ainda não está configurada neste ambiente." }, 503);
-      if (!(await validSession(request, env.NASH_SESSION_SECRET))) return json({ error: "Sessão expirada. Entre novamente." }, 401);
+      if (!(await validSession(request, env.NASH_SESSION_SECRET, env))) return json({ error: "Sessão expirada. Entre novamente." }, 401);
       return json(await probeComputePlan(env));
     }
 
@@ -1184,7 +1187,7 @@ export default {
         url.pathname.startsWith("/api/huggingface/zero-gpu/jobs/")) {
       if (!["GET", "POST"].includes(request.method)) return json({ error: "Método não permitido." }, 405);
       if (!configured(env)) return json({ error: "Autenticação ainda não está configurada neste ambiente." }, 503);
-      if (!(await validSession(request, env.NASH_SESSION_SECRET))) return json({ error: "Sessão expirada. Entre novamente." }, 401);
+      if (!(await validSession(request, env.NASH_SESSION_SECRET, env))) return json({ error: "Sessão expirada. Entre novamente." }, 401);
       if (request.method === "POST") {
         if (!sameOrigin(request, url)) return json({ error: "Origem não autorizada." }, 403);
         if (typeof env.LOGIN_RATE_LIMITER?.limit !== "function") return json({ error: "O controle de frequência não está configurado." }, 503);
@@ -1206,7 +1209,7 @@ export default {
     if (url.pathname === "/api/huggingface/zero-gpu/output") {
       if (request.method !== "GET") return json({ error: "Método não permitido." }, 405);
       if (!configured(env)) return json({ error: "Autenticação ainda não está configurada neste ambiente." }, 503);
-      if (!(await validSession(request, env.NASH_SESSION_SECRET))) return json({ error: "Sessão expirada. Entre novamente." }, 401);
+      if (!(await validSession(request, env.NASH_SESSION_SECRET, env))) return json({ error: "Sessão expirada. Entre novamente." }, 401);
       const result = await getHuggingFaceZeroGpuOutput(env, url.searchParams.get("path"));
       if (result.error) return json({ error: result.error }, result.status || 502);
       return new Response(result.buffer, {
@@ -1223,7 +1226,7 @@ export default {
     if (url.pathname === "/api/kaggle/connect") {
       if (!["GET", "POST", "DELETE"].includes(request.method)) return json({ error: "Método não permitido." }, 405);
       if (!configured(env)) return json({ error: "Autenticação ainda não está configurada neste ambiente." }, 503);
-      if (!(await validSession(request, env.NASH_SESSION_SECRET))) return json({ error: "Sessão expirada. Entre novamente." }, 401);
+      if (!(await validSession(request, env.NASH_SESSION_SECRET, env))) return json({ error: "Sessão expirada. Entre novamente." }, 401);
       if (request.method !== "GET" && !sameOrigin(request, url)) return json({ error: "Origem não autorizada." }, 403);
       if (request.method === "GET") {
         let credential = null;
@@ -1267,7 +1270,7 @@ export default {
     if (url.pathname === "/api/kaggle/runner/start") {
       if (request.method !== "POST") return json({ error: "Método não permitido." }, 405);
       if (!configured(env)) return json({ error: "Autenticação ainda não está configurada neste ambiente." }, 503);
-      if (!(await validSession(request, env.NASH_SESSION_SECRET))) return json({ error: "Sessão expirada. Entre novamente." }, 401);
+      if (!(await validSession(request, env.NASH_SESSION_SECRET, env))) return json({ error: "Sessão expirada. Entre novamente." }, 401);
       if (!sameOrigin(request, url)) return json({ error: "Origem não autorizada." }, 403);
       if (typeof env.LOGIN_RATE_LIMITER?.limit !== "function") return json({ error: "O controle de frequência não está configurado." }, 503);
       const clientIp = request.headers.get("CF-Connecting-IP") || "unknown";
@@ -1303,7 +1306,7 @@ export default {
     if (url.pathname === "/api/kaggle/runner/reconcile") {
       if (request.method !== "POST") return json({ error: "Método não permitido." }, 405);
       if (!configured(env)) return json({ error: "Autenticação ainda não está configurada neste ambiente." }, 503);
-      if (!(await validSession(request, env.NASH_SESSION_SECRET))) return json({ error: "Sessão expirada. Entre novamente." }, 401);
+      if (!(await validSession(request, env.NASH_SESSION_SECRET, env))) return json({ error: "Sessão expirada. Entre novamente." }, 401);
       if (!sameOrigin(request, url)) return json({ error: "Origem não autorizada." }, 403);
       if (typeof env.LOGIN_RATE_LIMITER?.limit !== "function") return json({ error: "O controle de frequência não está configurado." }, 503);
       const clientIp = request.headers.get("CF-Connecting-IP") || "unknown";
@@ -1360,7 +1363,7 @@ export default {
     if (url.pathname === "/api/kaggle/runner/status") {
       if (request.method !== "GET") return json({ error: "Método não permitido." }, 405);
       if (!configured(env)) return json({ error: "Autenticação ainda não está configurada neste ambiente." }, 503);
-      if (!(await validSession(request, env.NASH_SESSION_SECRET))) return json({ error: "Sessão expirada. Entre novamente." }, 401);
+      if (!(await validSession(request, env.NASH_SESSION_SECRET, env))) return json({ error: "Sessão expirada. Entre novamente." }, 401);
       const result = await comfyRunnerRegistry(env);
       if (result.error) return json({ error: result.error }, result.status || 502);
       const now = Date.now();
@@ -1406,7 +1409,7 @@ export default {
     if (url.pathname === "/api/comfyui/generate") {
       if (request.method !== "POST") return json({ error: "Método não permitido." }, 405);
       if (!configured(env)) return json({ error: "Autenticação ainda não está configurada neste ambiente." }, 503);
-      if (!(await validSession(request, env.NASH_SESSION_SECRET))) return json({ error: "Sessão expirada. Entre novamente." }, 401);
+      if (!(await validSession(request, env.NASH_SESSION_SECRET, env))) return json({ error: "Sessão expirada. Entre novamente." }, 401);
       if (!sameOrigin(request, url)) return json({ error: "Origem não autorizada." }, 403);
       if (typeof env.LOGIN_RATE_LIMITER?.limit !== "function") return json({ error: "O controle de frequência não está configurado." }, 503);
       const clientIp = request.headers.get("CF-Connecting-IP") || "unknown";
@@ -1457,7 +1460,7 @@ export default {
     if (url.pathname === "/api/comfyui/upload-image") {
       if (request.method !== "POST") return json({ error: "Método não permitido." }, 405);
       if (!configured(env)) return json({ error: "Autenticação ainda não está configurada neste ambiente." }, 503);
-      if (!(await validSession(request, env.NASH_SESSION_SECRET))) return json({ error: "Sessão expirada. Entre novamente." }, 401);
+      if (!(await validSession(request, env.NASH_SESSION_SECRET, env))) return json({ error: "Sessão expirada. Entre novamente." }, 401);
       if (!sameOrigin(request, url)) return json({ error: "Origem não autorizada." }, 403);
       if (typeof env.LOGIN_RATE_LIMITER?.limit !== "function") return json({ error: "O controle de frequência não está configurado." }, 503);
       const clientIp = request.headers.get("CF-Connecting-IP") || "unknown";
@@ -1491,7 +1494,7 @@ export default {
     if (url.pathname === "/api/comfyui/output") {
       if (request.method !== "GET") return json({ error: "Método não permitido." }, 405);
       if (!configured(env)) return json({ error: "Autenticação ainda não está configurada neste ambiente." }, 503);
-      if (!(await validSession(request, env.NASH_SESSION_SECRET))) return json({ error: "Sessão expirada. Entre novamente." }, 401);
+      if (!(await validSession(request, env.NASH_SESSION_SECRET, env))) return json({ error: "Sessão expirada. Entre novamente." }, 401);
       const outputExecutorEnv = url.searchParams.get("executor") === "secondary" ? {
         ...env,
         COMFYUI_BASE_URL: env.COMFYUI_SECONDARY_BASE_URL,
@@ -1517,7 +1520,7 @@ export default {
     if (url.pathname === "/api/comfyui/jobs" || url.pathname.startsWith("/api/comfyui/jobs/")) {
       if (!["GET", "POST"].includes(request.method)) return json({ error: "Método não permitido." }, 405);
       if (!configured(env)) return json({ error: "Autenticação ainda não está configurada neste ambiente." }, 503);
-      if (!(await validSession(request, env.NASH_SESSION_SECRET))) return json({ error: "Sessão expirada. Entre novamente." }, 401);
+      if (!(await validSession(request, env.NASH_SESSION_SECRET, env))) return json({ error: "Sessão expirada. Entre novamente." }, 401);
       if (request.method === "POST" && !sameOrigin(request, url)) return json({ error: "Origem não autorizada." }, 403);
       const secondaryExecutor = request.method === "GET" && url.searchParams.get("executor") === "secondary";
       const jobsExecutorEnv = secondaryExecutor ? {
@@ -1556,7 +1559,7 @@ export default {
     if (url.pathname === "/api/images/generate") {
       if (request.method !== "POST") return json({ error: "Método não permitido." }, 405);
       if (!configured(env)) return json({ error: "Autenticação ainda não está configurada neste ambiente." }, 503);
-      if (!(await validSession(request, env.NASH_SESSION_SECRET))) return json({ error: "Sessão expirada. Entre novamente." }, 401);
+      if (!(await validSession(request, env.NASH_SESSION_SECRET, env))) return json({ error: "Sessão expirada. Entre novamente." }, 401);
       if (!sameOrigin(request, url)) return json({ error: "Origem não autorizada." }, 403);
       if (!env.AI || typeof env.AI.run !== "function") return json({ error: "Workers AI não está disponível neste ambiente." }, 503);
       if (typeof env.LOGIN_RATE_LIMITER?.limit !== "function") return json({ error: "O controle de frequência não está configurado." }, 503);
@@ -1599,7 +1602,7 @@ export default {
     if (url.pathname === "/api/chats" || url.pathname.startsWith("/api/chats/")) {
       if (!["GET", "PUT", "DELETE"].includes(request.method)) return json({ error: "Método não permitido." }, 405);
       if (!configured(env)) return json({ error: "Autenticação ainda não está configurada neste ambiente." }, 503);
-      if (!(await validSession(request, env.NASH_SESSION_SECRET))) return json({ error: "Sessão expirada. Entre novamente." }, 401);
+      if (!(await validSession(request, env.NASH_SESSION_SECRET, env))) return json({ error: "Sessão expirada. Entre novamente." }, 401);
       if (request.method !== "GET" && !sameOrigin(request, url)) return json({ error: "Origem não autorizada." }, 403);
       if (!env.NASH_MEMORY) return json({ error: "Sincronização de conversas não está configurada neste ambiente." }, 503);
       try {
@@ -1626,7 +1629,7 @@ export default {
     if (url.pathname === "/api/backup") {
       if (!["GET", "POST"].includes(request.method)) return json({ error: "Método não permitido." }, 405);
       if (!configured(env)) return json({ error: "Autenticação ainda não está configurada neste ambiente." }, 503);
-      if (!(await validSession(request, env.NASH_SESSION_SECRET))) return json({ error: "Sessão expirada. Entre novamente." }, 401);
+      if (!(await validSession(request, env.NASH_SESSION_SECRET, env))) return json({ error: "Sessão expirada. Entre novamente." }, 401);
       if (request.method !== "GET" && !sameOrigin(request, url)) return json({ error: "Origem não autorizada." }, 403);
       if (!env.NASH_MEMORY) return json({ error: "O armazenamento persistente não está configurado." }, 503);
       let body;
@@ -1657,7 +1660,7 @@ export default {
     if (url.pathname === "/api/conversations") {
       if (!["GET", "DELETE"].includes(request.method)) return json({ error: "Método não permitido." }, 405);
       if (!configured(env)) return json({ error: "Autenticação ainda não está configurada neste ambiente." }, 503);
-      if (!(await validSession(request, env.NASH_SESSION_SECRET))) return json({ error: "Sessão expirada. Entre novamente." }, 401);
+      if (!(await validSession(request, env.NASH_SESSION_SECRET, env))) return json({ error: "Sessão expirada. Entre novamente." }, 401);
       if (request.method !== "GET" && !sameOrigin(request, url)) return json({ error: "Origem não autorizada." }, 403);
       if (!env.NASH_MEMORY) return json({ error: "O histórico persistente não está configurado neste ambiente." }, 503);
       if (request.method === "DELETE") {
@@ -1699,7 +1702,7 @@ export default {
     if (url.pathname === "/api/schedules") {
       if (!["GET", "POST", "PATCH"].includes(request.method)) return json({ error: "Método não permitido." }, 405);
       if (!configured(env)) return json({ error: "Autenticação ainda não está configurada neste ambiente." }, 503);
-      if (!(await validSession(request, env.NASH_SESSION_SECRET))) return json({ error: "Sessão expirada. Entre novamente." }, 401);
+      if (!(await validSession(request, env.NASH_SESSION_SECRET, env))) return json({ error: "Sessão expirada. Entre novamente." }, 401);
       if (request.method !== "GET" && !sameOrigin(request, url)) return json({ error: "Origem não autorizada." }, 403);
       if (!env.NASH_MEMORY) return json({ error: "O armazenamento persistente de agendamentos não está configurado." }, 503);
       if (request.method !== "GET") {
@@ -1734,7 +1737,7 @@ export default {
     if (url.pathname === "/api/notifications") {
       if (!["GET", "PATCH"].includes(request.method)) return json({ error: "Método não permitido." }, 405);
       if (!configured(env)) return json({ error: "Autenticação ainda não está configurada neste ambiente." }, 503);
-      if (!(await validSession(request, env.NASH_SESSION_SECRET))) return json({ error: "Sessão expirada. Entre novamente." }, 401);
+      if (!(await validSession(request, env.NASH_SESSION_SECRET, env))) return json({ error: "Sessão expirada. Entre novamente." }, 401);
       if (request.method !== "GET" && !sameOrigin(request, url)) return json({ error: "Origem não autorizada." }, 403);
       if (!env.NASH_MEMORY) return json({ error: "O armazenamento persistente de notificações não está configurado." }, 503);
       let body;
@@ -1764,7 +1767,7 @@ export default {
     if (url.pathname === "/api/jobs") {
       if (!["GET", "POST", "PATCH"].includes(request.method)) return json({ error: "Método não permitido." }, 405);
       if (!configured(env)) return json({ error: "Autenticação ainda não está configurada neste ambiente." }, 503);
-      if (!(await validSession(request, env.NASH_SESSION_SECRET))) return json({ error: "Sessão expirada. Entre novamente." }, 401);
+      if (!(await validSession(request, env.NASH_SESSION_SECRET, env))) return json({ error: "Sessão expirada. Entre novamente." }, 401);
       if (request.method !== "GET" && !sameOrigin(request, url)) return json({ error: "Origem não autorizada." }, 403);
       if (!env.NASH_MEMORY) return json({ error: "O armazenamento persistente de tarefas não está configurado." }, 503);
       if (request.method !== "GET") {
@@ -1911,7 +1914,7 @@ export default {
     if (url.pathname === "/api/session") {
       if (request.method !== "GET") return json({ error: "Método não permitido." }, 405);
       if (!configured(env)) return json({ error: "Autenticação ainda não configurada no servidor." }, 503);
-      const authenticated = await validSession(request, env.NASH_SESSION_SECRET);
+      const authenticated = await validSession(request, env.NASH_SESSION_SECRET, env);
       return json({ authenticated }, authenticated ? 200 : 401);
     }
 
@@ -1925,7 +1928,7 @@ export default {
     if (url.pathname === "/api/memory") {
       if (!["GET", "PUT", "DELETE"].includes(request.method)) return json({ error: "Método não permitido." }, 405);
       if (!configured(env)) return json({ error: "Autenticação ainda não está configurada no servidor." }, 503);
-      if (!(await validSession(request, env.NASH_SESSION_SECRET))) return json({ error: "Sessão expirada. Entre novamente." }, 401);
+      if (!(await validSession(request, env.NASH_SESSION_SECRET, env))) return json({ error: "Sessão expirada. Entre novamente." }, 401);
       if (request.method !== "GET" && !sameOrigin(request, url)) return json({ error: "Origem não autorizada." }, 403);
       if (!env.NASH_MEMORY) return json({ error: "A memória persistente ainda não está configurada neste ambiente." }, 503);
       if (typeof env.LOGIN_RATE_LIMITER?.limit !== "function") return json({ error: "O controle de frequência não está configurado." }, 503);
@@ -1967,7 +1970,7 @@ export default {
     if (url.pathname === "/api/study/journal") {
       if (!["GET", "POST", "DELETE"].includes(request.method)) return json({ error: "Método não permitido." }, 405);
       if (!configured(env)) return json({ error: "Autenticação ainda não está configurada no servidor." }, 503);
-      if (!(await validSession(request, env.NASH_SESSION_SECRET))) return json({ error: "Sessão expirada. Entre novamente." }, 401);
+      if (!(await validSession(request, env.NASH_SESSION_SECRET, env))) return json({ error: "Sessão expirada. Entre novamente." }, 401);
       if (request.method !== "GET" && !sameOrigin(request, url)) return json({ error: "Origem não autorizada." }, 403);
       if (!env.NASH_MEMORY) return json({ error: "O armazenamento persistente ainda não está configurado neste ambiente." }, 503);
       if (typeof env.LOGIN_RATE_LIMITER?.limit !== "function") return json({ error: "O controle de frequência não está configurado." }, 503);
@@ -2039,7 +2042,7 @@ export default {
       if (request.method !== "POST") return json({ error: "Método não permitido." }, 405);
       if (!sameOrigin(request, url)) return json({ error: "Origem não autorizada." }, 403);
       if (!configured(env)) return json({ error: "Autenticação ainda não está configurada no servidor." }, 503);
-      if (!(await validSession(request, env.NASH_SESSION_SECRET))) return json({ error: "Sessão expirada. Entre novamente." }, 401);
+      if (!(await validSession(request, env.NASH_SESSION_SECRET, env))) return json({ error: "Sessão expirada. Entre novamente." }, 401);
       if (typeof env.LOGIN_RATE_LIMITER?.limit !== "function") return json({ error: "O controle de frequência não está configurado." }, 503);
       const parsed = await readJson(request, 2048);
       if (parsed.response) return parsed.response;
@@ -2145,7 +2148,7 @@ export default {
       if (!["GET", "POST"].includes(request.method)) return json({ error: "Método não permitido." }, 405);
       if (!sameOrigin(request, url) && request.method !== "GET") return json({ error: "Origem não autorizada." }, 403);
       if (!configured(env)) return json({ error: "Autenticação ainda não está configurada neste ambiente." }, 503);
-      if (!(await validSession(request, env.NASH_SESSION_SECRET))) return json({ error: "Sessão expirada. Entre novamente." }, 401);
+      if (!(await validSession(request, env.NASH_SESSION_SECRET, env))) return json({ error: "Sessão expirada. Entre novamente." }, 401);
       if (!env.NASH_MEMORY) return json({ error: "O armazenamento persistente não está configurado." }, 503);
       let body;
       if (request.method === "POST") {
@@ -2180,7 +2183,7 @@ export default {
       if (request.method !== "POST") return json({ error: "Método não permitido." }, 405);
       if (!sameOrigin(request, url)) return json({ error: "Origem não autorizada." }, 403);
       if (!configured(env)) return json({ error: "Autenticação ainda não está configurada no servidor." }, 503);
-      if (!(await validSession(request, env.NASH_SESSION_SECRET))) return json({ error: "Sessão expirada. Entre novamente." }, 401);
+      if (!(await validSession(request, env.NASH_SESSION_SECRET, env))) return json({ error: "Sessão expirada. Entre novamente." }, 401);
       const parsed = await readJson(request, 4096);
       if (parsed.response) return parsed.response;
       const focus = typeof parsed.value?.focus === "string" ? parsed.value.focus.trim() : "";
@@ -2232,7 +2235,7 @@ export default {
       if (request.method !== "POST") return json({ error: "Método não permitido." }, 405);
       if (!sameOrigin(request, url)) return json({ error: "Origem não autorizada." }, 403);
       if (!configured(env)) return json({ error: "Autenticação ainda não está configurada no servidor." }, 503);
-      if (!(await validSession(request, env.NASH_SESSION_SECRET))) return json({ error: "Sessão expirada. Entre novamente." }, 401);
+      if (!(await validSession(request, env.NASH_SESSION_SECRET, env))) return json({ error: "Sessão expirada. Entre novamente." }, 401);
       if (typeof env.LOGIN_RATE_LIMITER?.limit !== "function") return json({ error: "O controle de frequência não está configurado." }, 503);
       const parsed = await readJson(request, 2048);
       if (parsed.response) return parsed.response;
@@ -2251,7 +2254,7 @@ export default {
       if (request.method !== "POST") return json({ error: "Método não permitido." }, 405);
       if (!sameOrigin(request, url)) return json({ error: "Origem não autorizada." }, 403);
       if (!configured(env)) return json({ error: "Autenticação ainda não está configurada no servidor." }, 503);
-      if (!(await validSession(request, env.NASH_SESSION_SECRET))) return json({ error: "Sessão expirada. Entre novamente." }, 401);
+      if (!(await validSession(request, env.NASH_SESSION_SECRET, env))) return json({ error: "Sessão expirada. Entre novamente." }, 401);
       if (typeof env.LOGIN_RATE_LIMITER?.limit !== "function") return json({ error: "O controle de frequência não está configurado." }, 503);
       const parsed = await readJson(request, 24000);
       if (parsed.response) return parsed.response;
@@ -2270,7 +2273,7 @@ export default {
       if (request.method !== "POST") return json({ error: "Método não permitido." }, 405);
       if (!sameOrigin(request, url)) return json({ error: "Origem não autorizada." }, 403);
       if (!configured(env)) return json({ error: "Autenticação ainda não está configurada no servidor." }, 503);
-      if (!(await validSession(request, env.NASH_SESSION_SECRET))) return json({ error: "Sessão expirada. Entre novamente." }, 401);
+      if (!(await validSession(request, env.NASH_SESSION_SECRET, env))) return json({ error: "Sessão expirada. Entre novamente." }, 401);
       if (typeof env.LOGIN_RATE_LIMITER?.limit !== "function") return json({ error: "O controle de frequência não está configurado." }, 503);
       const parsed = await readJson(request, 2048);
       if (parsed.response) return parsed.response;
@@ -2314,7 +2317,7 @@ export default {
       if (request.method !== "POST") return json({ error: "Método não permitido." }, 405);
       if (!sameOrigin(request, url)) return json({ error: "Origem não autorizada." }, 403);
       if (!configured(env)) return json({ error: "Autenticação ainda não está configurada no servidor." }, 503);
-      if (!(await validSession(request, env.NASH_SESSION_SECRET))) return json({ error: "Sessão expirada. Entre novamente." }, 401);
+      if (!(await validSession(request, env.NASH_SESSION_SECRET, env))) return json({ error: "Sessão expirada. Entre novamente." }, 401);
       if (typeof env.LOGIN_RATE_LIMITER?.limit !== "function") return json({ error: "O controle de frequência não está configurado." }, 503);
       const clientIp = request.headers.get("CF-Connecting-IP") || "unknown";
       const limit = await env.LOGIN_RATE_LIMITER.limit({ key: "nash-control-preview:" + clientIp });
@@ -2329,7 +2332,7 @@ export default {
     if (url.pathname === "/api/google/oauth/start") {
       if (request.method !== "POST") return json({ error: "Método não permitido." }, 405);
       if (!configured(env)) return json({ error: "Autenticação NASH ainda não está configurada." }, 503);
-      if (!(await validSession(request, env.NASH_SESSION_SECRET))) return json({ error: "Sessão NASH expirada." }, 401);
+      if (!(await validSession(request, env.NASH_SESSION_SECRET, env))) return json({ error: "Sessão NASH expirada." }, 401);
       if (!sameOrigin(request, url)) return json({ error: "Origem não autorizada." }, 403);
       const config = googleOAuthConfig(env, url.origin);
       if (!config) return json({ error: "Configure GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, GOOGLE_REDIRECT_URI e o binding NASH_MEMORY. O redirect URI deve ser HTTPS e apontar para /api/google/oauth/callback." }, 503);
@@ -2401,7 +2404,7 @@ export default {
     if (url.pathname === "/api/google/status" || url.pathname === "/api/google/disconnect") {
       if (!["GET", "POST"].includes(request.method)) return json({ error: "Método não permitido." }, 405);
       if (!configured(env)) return json({ error: "Autenticação NASH ainda não está configurada." }, 503);
-      if (!(await validSession(request, env.NASH_SESSION_SECRET))) return json({ error: "Sessão NASH expirada." }, 401);
+      if (!(await validSession(request, env.NASH_SESSION_SECRET, env))) return json({ error: "Sessão NASH expirada." }, 401);
       if (request.method === "POST" && !sameOrigin(request, url)) return json({ error: "Origem não autorizada." }, 403);
       if (url.pathname.endsWith("/disconnect")) {
         const stub = await getMemoryStub(env);
@@ -2420,7 +2423,7 @@ export default {
     if (url.pathname === "/api/google/gmail" || url.pathname === "/api/google/drive") {
       if (request.method !== "GET") return json({ error: "Método não permitido." }, 405);
       if (!configured(env)) return json({ error: "Autenticação NASH ainda não está configurada." }, 503);
-      if (!(await validSession(request, env.NASH_SESSION_SECRET))) return json({ error: "Sessão NASH expirada." }, 401);
+      if (!(await validSession(request, env.NASH_SESSION_SECRET, env))) return json({ error: "Sessão NASH expirada." }, 401);
       const query = (url.searchParams.get("q") || "").trim();
       if (!query || query.length > 300 || redactSecrets(query) !== query) return json({ error: "Informe uma busca de até 300 caracteres, sem credenciais." }, 400);
       const access = await getGoogleAccessToken(env);
@@ -2465,7 +2468,7 @@ export default {
     if (url.pathname === "/api/voice/realtime-token") {
       if (request.method !== "POST") return json({ error: "Método não permitido." }, 405);
       if (!configured(env)) return json({ error: "Autenticação ainda não está configurada neste ambiente." }, 503);
-      if (!(await validSession(request, env.NASH_SESSION_SECRET))) return json({ error: "Sessão expirada. Entre novamente." }, 401);
+      if (!(await validSession(request, env.NASH_SESSION_SECRET, env))) return json({ error: "Sessão expirada. Entre novamente." }, 401);
       if (!sameOrigin(request, url)) return json({ error: "Origem não autorizada." }, 403);
       if (typeof env.OPENAI_API_KEY !== "string" || !env.OPENAI_API_KEY.trim()) {
         return json({ error: "Configure OPENAI_API_KEY no Worker para habilitar voz em tempo real." }, 503);
@@ -2506,7 +2509,7 @@ export default {
     if (request.method !== "POST") return json({ error: "Método não permitido." }, 405);
     if (!sameOrigin(request, url)) return json({ error: "Origem não autorizada." }, 403);
     if (!configured(env)) return json({ error: "Autenticação ainda não configurada no servidor." }, 503);
-    if (!(await validSession(request, env.NASH_SESSION_SECRET))) return json({ error: "Sessão expirada. Entre novamente." }, 401);
+    if (!(await validSession(request, env.NASH_SESSION_SECRET, env))) return json({ error: "Sessão expirada. Entre novamente." }, 401);
     if (typeof env.LOGIN_RATE_LIMITER?.limit !== "function") return json({ error: "O controle de frequência não está configurado." }, 503);
     const clientIp = request.headers.get("CF-Connecting-IP") || "unknown";
     const limit = await env.LOGIN_RATE_LIMITER.limit({ key: "nash-chat:" + clientIp });
