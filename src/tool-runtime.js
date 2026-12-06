@@ -1,5 +1,5 @@
 import { isNashCheckpointTruncatedMarker } from "./checkpoints.js";
-import { canAdvanceMission, getNextMissionStep, hasMissionEvidence, isMissionStepCountValid } from "./mission-sequencer.js";
+import { canAdvanceMission, getNextMissionStep, hasMissionEvidence, isMissionStepCountValid, isRecordedMissionStepCompleted } from "./mission-sequencer.js";
 import { fetchAuthorizedNetwork } from "./network.js";
 import { buildComfyTxt2ImgWorkflow, getComfyHistory, submitComfyWorkflow } from "./comfyui.js";
 import { transcribeAsset, synthesizeSpeech, createRealtimeVoiceSession } from "./audio.js";
@@ -347,7 +347,7 @@ export async function dispatchTool(request, { env, buildNashPlan, probeComputePl
     } else if (validation.toolId === "mission.run") {
       const results = Array.isArray(resumeState?.results) ? [...resumeState.results] : [];
       const completedSteps = new Set(results
-        .filter(item => item?.status === "completed" && hasMissionEvidence(item.output))
+        .filter(item => isRecordedMissionStepCompleted(item))
         .map(item => item.stepIndex));
       for (let index = 0; index < validation.input.steps.length; index++) {
         if (completedSteps.has(index)) continue;
@@ -455,7 +455,7 @@ export async function dispatchTool(request, { env, buildNashPlan, probeComputePl
         }
       }
       const completed = new Set(Array.from(latestCheckpointByStep.values())
-        .filter(item => item.stage === "step_finished" && item.status === "completed" && hasMissionEvidence(item.result))
+        .filter(item => isRecordedMissionStepCompleted(item))
         .map(item => item.stepIndex));
       const nextIndex = originalSteps.findIndex((step, index) => !completed.has(index));
       if (nextIndex < 0) {
@@ -465,7 +465,7 @@ export async function dispatchTool(request, { env, buildNashPlan, probeComputePl
         if (!["failed", "pending"].includes(stateRecord.status) && !staleRunning) throw new Error("Só é possível retomar uma missão pendente, falha ou interrompida há mais de 2 minutos.");
         const restoredResults = [];
         for (const item of latestCheckpointByStep.values()) {
-          if (item.stage === "step_finished" && item.status === "completed" && Number.isInteger(item.stepIndex) && hasMissionEvidence(item.result)) {
+          if (isRecordedMissionStepCompleted(item) && Number.isInteger(item.stepIndex)) {
             restoredResults[item.stepIndex] = { stepIndex: item.stepIndex, runId: item.runId || null, status: "completed", output: item.result ?? null, error: null };
           }
         }

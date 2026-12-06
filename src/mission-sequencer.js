@@ -47,6 +47,23 @@ export function hasMissionEvidence(value) {
   return hasMissionEvidenceValue(value, new WeakSet());
 }
 
+// Uma etapa registrada como concluída continua concluída na retomada.
+// mission.run verifica a evidência contra a saída bruta do executor ANTES
+// de registrar status "completed"; o resultado guardado no checkpoint é um
+// registro compactado (uma saída larga vira marcador de truncamento, e um
+// relatório de estado como {state: "completed"} é metadado, não evidência).
+// Revalidar a conclusão contra o valor compactado confundiria perda de
+// compactação com perda de evidência. O status do checkpoint é o resultado
+// autoritativo; só um resultado ausente reabre a etapa. Aceita tanto o
+// formato de checkpoint ({stage, status, result}) quanto o de resultado
+// restaurado ({status, output}).
+export function isRecordedMissionStepCompleted(record) {
+  if (!record || typeof record !== "object" || record.status !== "completed") return false;
+  if (record.stage !== undefined && record.stage !== "step_finished") return false;
+  const evidence = record.result !== undefined ? record.result : record.output;
+  return evidence !== null && evidence !== undefined;
+}
+
 export function getNextMissionStep(steps) {
   if (!Array.isArray(steps) || !steps.length) return { status: "invalid", reason: "A missão precisa conter etapas." };
   const terminal = new Set(["verified", "completed"]);

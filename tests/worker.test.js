@@ -1154,8 +1154,8 @@ test("evolver proposal returns an approval-only proposal and performs no writes"
     GITHUB_READ_TOKEN: "test-read-token",
     NASH_EVOLVER_REF: "feat/nash-chatgpt-mcp",
     AI: { async run(model, input) {
-      assert.equal(model, "@cf/meta/llama-3.3-70b-instruct-fp8-fast");
-      assert.deepEqual(input.response_format, { type: "json_object" });
+      assert.equal(model, "@cf/google/gemma-4-26b-a4b-it");
+      assert.equal(input.response_format, undefined);
       assert.match(input.messages[1].content, /Missão: melhorar a interface/);
       return { response: JSON.stringify({
         title: "Refinar interface",
@@ -2940,6 +2940,7 @@ test("evolver inspection uses a configured external provider when Workers AI is 
     ...baseEnv,
     GITHUB_READ_TOKEN: "test-read-token",
     OPENAI_API_KEY: "test-openai-key",
+    NASH_ALLOW_PAID_FALLBACK: "true",
     NASH_EVOLVER_REF: "feat/nash-chatgpt-mcp",
   };
   const r = await worker.fetch(req("/api/evolution/inspect", {

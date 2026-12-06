@@ -511,6 +511,7 @@ async function runNashAgent(messages, env, systemPrompt, provider, options = {})
 
   const observedSources = [];
   const observedAgents = [];
+  let observedPartial;
   const generate = async ({ messages: transcript, systemPrompt: agentPrompt }) => {
     if (provider === "cloudflare") {
       const generated = await env.AI.run(MODEL, {
@@ -524,7 +525,8 @@ async function runNashAgent(messages, env, systemPrompt, provider, options = {})
     if (provider === "swarm") {
       const council = await runNashSwarm(transcript, env, agentPrompt, options.googleSearch === true, options.selectedAgents || null, true);
       if (Array.isArray(council.agents)) observedAgents.push(...council.agents);
-      if (council.error) throw Object.assign(new Error(council.diagnostic || council.error), { status: council.status || 502 });
+      if (typeof council.partial === "boolean") observedPartial = council.partial;
+      if (council.error) throw Object.assign(new Error(council.error || council.diagnostic), { status: council.status || 502 });
       if (Array.isArray(council.sources)) observedSources.push(...council.sources);
       return { answer: council.answer, model: council.model, agents: council.agents, sources: council.sources };
     }
@@ -563,7 +565,7 @@ async function runNashAgent(messages, env, systemPrompt, provider, options = {})
     if (!started.ok) return { status: "blocked", error: "Não foi possível criar o registro de auditoria; ferramenta não iniciada." };
 
     let checkpointSequence = 0;
-    const checkpointsByStep = new Map();
+    const recordedCheckpoints = [];
 
     const onCheckpoint = async checkpoint => {
       const checkpointRecord = {
@@ -578,8 +580,8 @@ async function runNashAgent(messages, env, systemPrompt, provider, options = {})
         error: typeof checkpoint.error === "string" ? checkpoint.error.slice(0, 120) : null,
         savedAt: new Date().toISOString(),
       };
-      if (Number.isInteger(checkpointRecord.stepIndex)) checkpointsByStep.set(checkpointRecord.stepIndex, checkpointRecord);
-      const checkpoints = Array.from(checkpointsByStep.values()).slice(-8);
+      if (Number.isInteger(checkpointRecord.stepIndex)) recordedCheckpoints.push(checkpointRecord);
+      const checkpoints = recordedCheckpoints.slice(-8);
       const savedCheckpoint = await stub.fetch("https://nash-memory.internal/tool-runs", {
         method: "POST", headers: { "content-type": "application/json" },
         body: JSON.stringify({ run: { ...initial, checkpoints, output: { checkpoint: {
@@ -607,7 +609,7 @@ async function runNashAgent(messages, env, systemPrompt, provider, options = {})
       const serialized = JSON.stringify(safe);
       return serialized.length > 2000 ? { truncated: true, excerpt: serialized.slice(0, 2000) } : safe;
     };
-    const checkpoints = Array.from(checkpointsByStep.values()).slice(-8);
+    const checkpoints = recordedCheckpoints.slice(-8);
     const stored = await stub.fetch("https://nash-memory.internal/tool-runs", {
       method: "POST", headers: { "content-type": "application/json" },
       body: JSON.stringify({ run: { ...result, input: request.input, output: storedOutput(result.output), ...(checkpoints.length ? { checkpoints } : {}) } }),
@@ -628,7 +630,7 @@ async function runNashAgent(messages, env, systemPrompt, provider, options = {})
   try {
     const loopResult = await runAgentToolLoop({ messages, systemPrompt: agentSystemPrompt, generate, execute, availableTools: availableAgentTools, maxSteps: Number.isInteger(options.maxSteps) ? options.maxSteps : 3 });
     const sources = observedSources.filter((item, index, all) => all.findIndex(other => other.url === item.url) === index).slice(0, 8);
-    return { ...loopResult, ...(sources.length ? { sources } : {}), ...(observedAgents.length ? { agents: observedAgents.slice(0, 21) } : {}) };
+    return { ...loopResult, ...(sources.length ? { sources } : {}), ...(observedAgents.length ? { agents: observedAgents.slice(0, 21) } : {}), ...(observedPartial !== undefined ? { partial: observedPartial } : {}) };
   } catch (error) {
     const rawMessage = String(error?.message || "Falha no ciclo de ferramentas");
     const quotaFailure = /daily free allocation|neurons.*allocation|quota|cota diária gratuita|rate.?limit|429/i.test(rawMessage);
@@ -2707,6 +2709,7 @@ export default {
         return json({
           reply: result.answer, model: result.model, provider, ...(result.agents ? { agents: result.agents } : {}),
           memory: memoryContext.status, conversationArchive,
+          ...(result.partial !== undefined ? { partial: result.partial } : {}),
           ...(result.sources ? { sources: result.sources } : {}),
           ...(result.steps?.length ? { toolExecutions: result.steps } : {}),
           ...(commandMode ? { intent: commandIntent, status: getAgentExecutionStatus(result.steps) } : {}),
