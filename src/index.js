@@ -22,6 +22,7 @@ import { mcpResourceMetadata } from "./mcp-auth.js";
 import { probeComputePlan } from "./compute.js";
 import { getGameverseStatus, proxyGameverseSignal, endGameverseSession } from "./gameverse-signal.js";
 import { classifyCommand, getCommandCapability } from "./command-router.js";
+import { submitCommand, getCommandStatus, cancelCommand, parseCommandId, truncateForAudit } from "./command-channel.js";
 import { buildNashPlan } from "./core.js";
 import { NASH_PERSONALITY_PROMPT, NASH_VOICE_PROMPT, FASHIONBAT_PERSONALITY_PROMPT } from "./personality.js";
 import { NASH_MUSIC_CREATIVE_PROMPT } from "./music-creative.js";
@@ -989,6 +990,96 @@ export default {
         console.error("NASH tool dispatch failed:", error);
         return json({ error: "Não foi possível concluir o despacho ou registrar seu resultado." }, 502);
       }
+    }
+
+    /* NASH — Canal de comando Vesper → Nash (command-channel v1).
+     * NÃO confundir com /api/command (roteador de chat em src/index.js,
+     * sessão de navegador + mesma origem). Este canal é servidor-a-servidor
+     * (Muse/Vesper → Worker), autenticado por Bearer NASH_COMMAND_TOKEN.
+     * A execução delega a dispatchTool({ toolId: "mission.run" }); nada
+     * aqui executa ferramenta diretamente. Ver ESPECIFICACAO.md em
+     * workspace/nash-consolidate/command-channel/. */
+    if (url.pathname === "/api/control/command" || url.pathname.startsWith("/api/control/command/")) {
+      if (!env.NASH_MEMORY) return json({ error: "O armazenamento persistente de comandos não está configurado." }, 503);
+      const commandStore = {
+        findByIdempotencyKey: async key => {
+          const stub = await getMemoryStub(env);
+          if (!stub) return null;
+          const response = await stub.fetch("https://nash-memory.internal/tool-runs");
+          if (!response.ok) return null;
+          const history = await response.json();
+          return (history.runs || []).find(item => item?.toolId === "command.channel" && item?.input?.idempotencyKey === key) || null;
+        },
+        findByCommandId: async id => {
+          const stub = await getMemoryStub(env);
+          if (!stub) return null;
+          const response = await stub.fetch("https://nash-memory.internal/tool-runs");
+          if (!response.ok) return null;
+          const history = await response.json();
+          return (history.runs || []).find(item => item?.toolId === "command.channel" && item?.runId === id) || null;
+        },
+        save: async record => {
+          const stub = await getMemoryStub(env);
+          if (!stub) throw new Error("Armazenamento persistente indisponível.");
+          const response = await stub.fetch("https://nash-memory.internal/tool-runs", {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ run: record }),
+          });
+          if (!response.ok) throw new Error("Não foi possível persistir o comando.");
+          return true;
+        },
+      };
+      const commandDispatch = async ({ steps, missionRunId }) => {
+        const checkpoints = [];
+        const result = await dispatchTool({ toolId: "mission.run", input: { steps } }, {
+          env, buildNashPlan, probeComputePlan,
+          createId: () => missionRunId,
+          onCheckpoint: async checkpoint => { checkpoints.push(checkpoint); },
+        });
+        const stub = await getMemoryStub(env);
+        if (stub) {
+          const saved = await stub.fetch("https://nash-memory.internal/tool-runs", {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ run: { ...result, input: { steps }, checkpoints: checkpoints.slice(-8), output: truncateForAudit(result.output) } }),
+          });
+          if (!saved.ok) throw new Error("Não foi possível persistir o registro da missão.");
+        }
+        return result;
+      };
+      const authorization = request.headers.get("Authorization") || "";
+      const expectedToken = env.NASH_COMMAND_TOKEN;
+      if (url.pathname === "/api/control/command") {
+        if (request.method !== "POST") return json({ error: "Método não permitido." }, 405);
+        if (typeof env.LOGIN_RATE_LIMITER?.limit !== "function") return json({ error: "O controle de frequência não está configurado." }, 503);
+        const parsed = await readJson(request, MAX_BODY_BYTES);
+        if (parsed.response) return parsed.response;
+        let out;
+        try {
+          out = await submitCommand({
+            body: parsed.value, authorization, expectedToken,
+            store: commandStore, dispatch: commandDispatch,
+            rateLimiter: env.LOGIN_RATE_LIMITER, redactSecrets,
+          });
+        } catch (error) {
+          console.error("NASH command channel failed:", error);
+          return json({ error: "Não foi possível concluir o comando ou registrar seu resultado." }, 502);
+        }
+        return json(out.body, out.status);
+      }
+      const isCancel = url.pathname.endsWith("/cancel");
+      const commandId = parseCommandId(isCancel ? url.pathname.slice(0, -"/cancel".length) : url.pathname);
+      if (!commandId) return json({ error: "ID de comando inválido." }, 400);
+      if (request.method === "GET" && !isCancel) {
+        const out = await getCommandStatus({ commandId, authorization, expectedToken, store: commandStore });
+        return json(out.body, out.status);
+      }
+      if (request.method === "POST" && isCancel) {
+        const out = await cancelCommand({ commandId, authorization, expectedToken, store: commandStore });
+        return json(out.body, out.status);
+      }
+      return json({ error: "Método não permitido." }, 405);
     }
 
     if (url.pathname === "/api/capabilities") {
