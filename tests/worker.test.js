@@ -3914,3 +3914,47 @@ test("Kaggle pending runner can be reconciled only after Kaggle confirms a termi
   const cleared = await memory.get().fetch("https://nash.internal/comfy-runner-session");
   assert.equal((await cleared.json()).pending, null);
 });
+
+test("Kaggle authorization refusal is exposed as blocked so clients fail fast instead of polling", async t => {
+  const memory = memoryBinding();
+  const kaggleEnv = { ...env, NASH_MEMORY: memory, KAGGLE_API_TOKEN: "KGAT_test_token_that_is_long_enough_123456" };
+  const cookie = await login(kaggleEnv);
+  const pending = {
+    nonceHash: "b".repeat(64),
+    sessionId: "8f2d3f3e-9b1a-4e3d-8a5a-123456789abd",
+    kernelSlug: "smoky/nash-comfyui-runner",
+    expiresAt: Date.now() + 60 * 60 * 1000,
+    kernelId: null,
+    version: null,
+  };
+  memory.seed("nash:comfy-runner-pending:v1", pending);
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async url => {
+    assert.equal(String(url), "https://www.kaggle.com/api/v1/kernels.KernelsApiService/GetKernelSessionStatus");
+    return new Response("Unauthorized", { status: 401, headers: { "content-type": "text/plain" } });
+  };
+  t.after(() => { globalThis.fetch = originalFetch; });
+
+  const statusResponse = await worker.fetch(req("/api/kaggle/runner/status", { headers: { cookie } }), kaggleEnv);
+  assert.equal(statusResponse.status, 200);
+  const snapshot = await statusResponse.json();
+  assert.equal(snapshot.kernelStatus.checked, false);
+  assert.equal(snapshot.kernelStatus.state, "unavailable");
+  assert.equal(snapshot.kernelStatus.blocked, true);
+  assert.match(snapshot.kernelStatus.error, /recusada ou expirou/);
+  // The pending record is preserved: fail-fast only stops the client polling,
+  // it never retires a session on its own.
+  assert.equal(snapshot.runner.state, "starting");
+  assert.equal(snapshot.starting, true);
+
+  const reconcileResponse = await worker.fetch(req("/api/kaggle/runner/reconcile", {
+    method: "POST", headers: { origin: "https://nash.example", cookie, "content-type": "application/json" },
+    body: JSON.stringify({ confirmTerminalRetirement: true }),
+  }), kaggleEnv);
+  assert.equal(reconcileResponse.status, 503);
+  const reconcileBody = await reconcileResponse.json();
+  assert.equal(reconcileBody.blocked, true);
+  assert.match(reconcileBody.error, /recusada ou expirou/);
+  const preserved = await memory.get().fetch("https://nash.internal/comfy-runner-session");
+  assert.equal((await preserved.json()).pending.sessionId, pending.sessionId);
+});

@@ -1368,6 +1368,9 @@ export default {
       } catch {
         return json({ error: "Consulta Kaggle falhou; registro preservado." }, 502);
       }
+      if (credential?.blocked === true) {
+        return json({ error: credential.error || "A autorização do Kaggle foi recusada ou expirou.", blocked: true }, 503);
+      }
       if (credential?.checked !== true) {
         return json({ error: "Estado Kaggle não confirmado; registro preservado." }, 502);
       }
@@ -1424,7 +1427,7 @@ export default {
             const checked = await getKaggleKernelStatus({ ...env, KAGGLE_API_TOKEN: token }, target.kernelSlug);
             kernelStatus = checked.checked === true
               ? { checked: true, state: checked.state, ...(checked.failureMessage ? { failureMessage: checked.failureMessage } : {}) }
-              : { checked: false, state: "unavailable", error: checked.error || "Consulta de status indisponível." };
+              : { checked: false, state: "unavailable", error: checked.error || "Consulta de status indisponível.", ...(checked.blocked === true ? { blocked: true } : {}) };
           }
         } catch {
           kernelStatus = { checked: false, state: "unavailable", error: "Não foi possível consultar o estado do kernel Kaggle." };

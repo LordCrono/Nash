@@ -1392,6 +1392,8 @@ document.addEventListener("DOMContentLoaded", () => {
             const state = await poll.json();
             if (poll.status === 401) { showLogin("Sua sessão expirou. Entre novamente."); return; }
             if (!poll.ok) throw new Error(state.error || "Falha ao consultar inicialização do executor.");
+            const authBlocked = kaggleAuthBlockedReason(state);
+            if (authBlocked) throw new Error(authBlocked + " Reconecte o token Kaggle e tente novamente.");
             if (["ready", "busy"].includes(state.runner?.state)) { ready = true; break; }
             if (state.runner?.state === "stale" || (!state.starting && !state.runner?.configured)) throw new Error("O executor não ficou pronto. Verifique a conexão Kaggle.");
           }
@@ -1413,11 +1415,23 @@ document.addEventListener("DOMContentLoaded", () => {
     });
   }
 
+  // Fail-fast do Kaggle: quando o Kaggle recusa a autorização (401/403), o
+  // worker marca kernelStatus.blocked. Quem espera a GPU deve parar na hora
+  // e mostrar o motivo real, em vez de ficar até 30 min em "preparando a GPU".
+  function kaggleAuthBlockedReason(snapshot) {
+    if (snapshot?.kernelStatus?.blocked === true) {
+      return snapshot.kernelStatus.error || "A autorização do Kaggle foi recusada ou expirou.";
+    }
+    return null;
+  }
+
   async function reconcileTerminalKaggleSession(statusNode) {
     const response = await fetch("/api/kaggle/runner/status", { credentials: "same-origin", cache: "no-store" });
     const snapshot = await response.json();
     if (response.status === 401) { showLogin("Sua sessão expirou. Entre novamente."); return false; }
     if (!response.ok) throw new Error(snapshot.error || "Não foi possível consultar o estado Kaggle.");
+    const authBlocked = kaggleAuthBlockedReason(snapshot);
+    if (authBlocked) throw new Error(authBlocked + " Reconecte o token Kaggle e tente novamente.");
     if (snapshot.runner?.state !== "stale") return false;
     const kernelState = snapshot.kernelStatus?.checked === true ? snapshot.kernelStatus.state : "unknown";
     const terminal = ["complete", "error", "cancel_acknowledged"].includes(kernelState);
@@ -1467,6 +1481,28 @@ document.addEventListener("DOMContentLoaded", () => {
     button.disabled = true;
     let imageBlob;
     let modelLabel;
+    // Motor instantâneo (FLUX.1 schnell): gera sem sessão GPU. Usado quando o
+    // usuário escolhe FLUX e como fallback imediato quando o Kaggle recusa a
+    // autorização — sempre com confirmação, porque a cota pode gerar cobrança.
+    const generateWithInstantEngine = async () => {
+      status.textContent = "O NASH está criando sua imagem com FLUX.1 schnell…";
+      const response = await fetch("/api/images/generate", {
+        method: "POST", credentials: "same-origin",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ prompt, approvePaidInference: true }),
+      });
+      const data = await response.json();
+      if (response.status === 401) { showLogin("Sua sessão expirou. Entre novamente."); return; }
+      if (!response.ok) throw new Error(data.error || "Não foi possível gerar a imagem.");
+      if (typeof data.dataUri !== "string" || !data.dataUri.startsWith("data:image/jpeg;base64,")) {
+        throw new Error("O servidor não retornou uma imagem válida.");
+      }
+      const imageResponse = await fetch(data.dataUri);
+      if (!imageResponse.ok) throw new Error("Não foi possível preparar o arquivo da imagem.");
+      imageBlob = await imageResponse.blob();
+      modelLabel = data.model || "FLUX.1 schnell";
+      return true;
+    };
     try {
       if (engine === "huggingface") {
         status.textContent = "Enviando prompt ao Hugging Face ZeroGPU gratuito…";
@@ -1527,6 +1563,7 @@ document.addEventListener("DOMContentLoaded", () => {
         const initialSubmission = await submitComfyOrCompute(payload);
         const submitted = initialSubmission.response;
         let job = initialSubmission.data;
+        let usedInstantFallback = false;
         if (submitted.status === 401) { showLogin("Sua sessão expirou. Entre novamente."); return; }
         if (!submitted.ok) throw new Error(job.error || "Não foi possível iniciar o executor de imagem.");
         if (job.state === "stale") {
@@ -1543,6 +1580,16 @@ document.addEventListener("DOMContentLoaded", () => {
             const runnerStatus = await runnerResponse.json();
             if (runnerResponse.status === 401) { showLogin("Sua sessão expirou. Entre novamente."); return; }
             if (!runnerResponse.ok) throw new Error(runnerStatus.error || "Não foi possível acompanhar o executor Kaggle.");
+            const authBlocked = kaggleAuthBlockedReason(runnerStatus);
+            if (authBlocked) {
+              status.textContent = authBlocked + " Tentando o motor instantâneo…";
+              const useInstant = window.confirm(authBlocked + " O Kaggle recusou a autorização e a GPU não vai iniciar. Gerar esta imagem agora com o motor instantâneo (FLUX.1 schnell)? A cota gratuita é limitada; em contas Workers Paid, o uso acima da cota pode gerar cobrança.");
+              if (!useInstant) throw new Error(authBlocked + " Reconecte o token Kaggle e tente novamente.");
+              usedInstantFallback = true;
+              if (!await generateWithInstantEngine()) return;
+              modelLabel += " · fallback automático";
+              break;
+            }
             if (runnerStatus.runner?.state === "stale") {
               const reconciled = await reconcileTerminalKaggleSession(status);
               if (reconciled) throw new Error("Sessão terminal reconciliada. Envie a geração novamente.");
@@ -1554,22 +1601,24 @@ document.addEventListener("DOMContentLoaded", () => {
             }
             if (attempt % 6 === 5) status.textContent = "Preparando ComfyUI no Kaggle… " + Math.round((attempt + 1) * 10 / 60) + " min";
           }
-          if (!runnerReady) throw new Error("O Kaggle ainda não disponibilizou a sessão ComfyUI após 30 minutos.");
-          status.textContent = "GPU pronta. Enviando o prompt ao ComfyUI…";
-          const retriedSubmission = await submitComfyOrCompute(payload);
-          const retry = retriedSubmission.response;
-          job = retriedSubmission.data;
-          if (retry.status === 401) { showLogin("Sua sessão expirou. Entre novamente."); return; }
-          if (!retry.ok) throw new Error(job.error || "Não foi possível enviar o prompt ao ComfyUI.");
-          if (job.state === "starting") throw new Error("O executor voltou ao estado de inicialização. Tente novamente em instantes.");
+          if (!runnerReady && !usedInstantFallback) throw new Error("O Kaggle ainda não disponibilizou a sessão ComfyUI após 30 minutos.");
+          if (!usedInstantFallback) {
+            status.textContent = "GPU pronta. Enviando o prompt ao ComfyUI…";
+            const retriedSubmission = await submitComfyOrCompute(payload);
+            const retry = retriedSubmission.response;
+            job = retriedSubmission.data;
+            if (retry.status === 401) { showLogin("Sua sessão expirou. Entre novamente."); return; }
+            if (!retry.ok) throw new Error(job.error || "Não foi possível enviar o prompt ao ComfyUI.");
+            if (job.state === "starting") throw new Error("O executor voltou ao estado de inicialização. Tente novamente em instantes.");
+          }
         }
-        if (typeof job.dataUri === "string" && job.dataUri.startsWith("data:image/jpeg;base64,")) {
+        if (!usedInstantFallback && typeof job.dataUri === "string" && job.dataUri.startsWith("data:image/jpeg;base64,")) {
           const imageResponse = await fetch(job.dataUri);
           if (!imageResponse.ok) throw new Error("Não foi possível preparar a imagem do executor automático.");
           imageBlob = await imageResponse.blob();
           modelLabel = job.executor === "cloudflare-workers-ai" ? "FLUX.1 schnell (NASH Compute Manager)" : "NASH Compute Manager";
           if (job.fallback) modelLabel += " · fallback automático";
-        } else {
+        } else if (!usedInstantFallback) {
         let output = null;
         for (let attempt = 0; attempt < 225; attempt += 1) {
           const pollDelay = Math.min(2000 + attempt * 120, 8000);
@@ -1599,22 +1648,7 @@ document.addEventListener("DOMContentLoaded", () => {
         modelLabel = engine === "auto" ? "ComfyUI (NASH Compute Manager)" : "ComfyUI";
         }
       } else {
-        status.textContent = "O NASH está criando sua imagem com FLUX.1 schnell…";
-        const response = await fetch("/api/images/generate", {
-          method: "POST", credentials: "same-origin",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({ prompt, approvePaidInference: true }),
-        });
-        const data = await response.json();
-        if (response.status === 401) { showLogin("Sua sessão expirou. Entre novamente."); return; }
-        if (!response.ok) throw new Error(data.error || "Não foi possível gerar a imagem.");
-        if (typeof data.dataUri !== "string" || !data.dataUri.startsWith("data:image/jpeg;base64,")) {
-          throw new Error("O servidor não retornou uma imagem válida.");
-        }
-        const imageResponse = await fetch(data.dataUri);
-        if (!imageResponse.ok) throw new Error("Não foi possível preparar o arquivo da imagem.");
-        imageBlob = await imageResponse.blob();
-        modelLabel = data.model || "FLUX.1 schnell";
+        if (!await generateWithInstantEngine()) return;
       }
       if (!imageBlob || !imageBlob.type.startsWith("image/") || !imageBlob.size) {
         throw new Error("O arquivo recebido não é uma imagem válida.");
@@ -2585,6 +2619,8 @@ document.addEventListener("DOMContentLoaded", () => {
           const runnerStatus = await runnerResponse.json();
           if (runnerResponse.status === 401) { showLogin("Sua sessão expirou. Entre novamente."); return; }
           if (!runnerResponse.ok) throw new Error(runnerStatus.error || "Não foi possível acompanhar o executor Kaggle.");
+          const authBlocked = kaggleAuthBlockedReason(runnerStatus);
+          if (authBlocked) throw new Error(authBlocked + " O vídeo precisa do ComfyUI; reconecte o token Kaggle e tente novamente.");
           if (runnerStatus.runner?.state === "ready") { runnerReady = true; break; }
           if (!runnerStatus.starting && runnerStatus.runner?.state === "offline") {
             throw new Error("A sessão gratuita do Kaggle não iniciou. Verifique a autorização ou a disponibilidade da GPU.");

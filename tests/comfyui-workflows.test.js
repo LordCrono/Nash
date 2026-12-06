@@ -169,6 +169,68 @@ test("Kaggle runner status route exposes external kernel state without changing 
   assert.doesNotMatch(route, /action:\s*["'](?:cancel|retire|clear)["']/);
 });
 
+test("Kaggle runner status route propagates an authorization refusal as blocked", async () => {
+  const worker = await readFile(new URL("../src/index.js", import.meta.url), "utf8");
+  const start = worker.indexOf('if (url.pathname === "/api/kaggle/runner/status")');
+  const end = worker.indexOf('if (url.pathname === "/api/comfyui/generate")', start);
+  const route = worker.slice(start, end);
+  assert.ok(start >= 0 && end > start, "runner status route must be present");
+  assert.match(route, /checked\.blocked === true \? \{ blocked: true \}/);
+  assert.match(route, /state: "unavailable"/);
+  assert.doesNotMatch(route, /action:\s*["'](?:cancel|retire|clear)["']/);
+});
+
+test("Kaggle reconciliation reports an authorization refusal with the real reason", async () => {
+  const worker = await readFile(new URL("../src/index.js", import.meta.url), "utf8");
+  const start = worker.indexOf('if (url.pathname === "/api/kaggle/runner/reconcile")');
+  const end = worker.indexOf('if (url.pathname === "/api/kaggle/runner/status")', start);
+  const route = worker.slice(start, end);
+  assert.match(route, /credential\?\.blocked === true/);
+  assert.match(route, /blocked: true/);
+  assert.match(route, /recusada ou expirou/);
+  assert.match(route, /preservado/);
+});
+
+test("Studio stops polling the Kaggle runner immediately when authorization is refused", async () => {
+  const app = await readFile(new URL("../public/App.js", import.meta.url), "utf8");
+  const helperStart = app.indexOf("function kaggleAuthBlockedReason(snapshot)");
+  assert.ok(helperStart >= 0, "fail-fast helper must be present");
+  const helper = app.slice(helperStart, app.indexOf("async function reconcileTerminalKaggleSession", helperStart));
+  assert.match(helper, /snapshot\?\.kernelStatus\?\.blocked === true/);
+  assert.match(helper, /recusada ou expirou/);
+
+  const uploadStart = app.indexOf('comfyReferenceUploadButton.addEventListener("click"');
+  const uploadEnd = app.indexOf("async function reconcileTerminalKaggleSession", uploadStart);
+  const upload = app.slice(uploadStart, uploadEnd);
+  assert.match(upload, /kaggleAuthBlockedReason\(state\)/);
+  assert.match(upload, /Reconecte o token Kaggle/);
+
+  const videoStart = app.indexOf('const videoWorkflowForm = byId("video-workflow-form")');
+  const video = app.slice(videoStart);
+  assert.match(video, /kaggleAuthBlockedReason\(runnerStatus\)/);
+  assert.match(video, /O vídeo precisa do ComfyUI; reconecte o token Kaggle/);
+});
+
+test("Studio falls back to the instant engine when Kaggle refuses authorization", async () => {
+  const app = await readFile(new URL("../public/App.js", import.meta.url), "utf8");
+  const start = app.indexOf('const imageForm = byId("image-form")');
+  const end = app.indexOf('const imageShareButton = byId("image-share")', start);
+  const handler = app.slice(start, end);
+  assert.ok(start >= 0 && end > start, "image form handler must be present");
+  assert.match(handler, /const generateWithInstantEngine = async \(\) => \{/);
+  assert.match(handler, /fetch\("\/api\/images\/generate"/);
+  const blocked = handler.indexOf("kaggleAuthBlockedReason(runnerStatus)");
+  assert.ok(blocked >= 0, "image polling must check for an authorization refusal");
+  assert.match(handler.slice(blocked), /motor instantâneo \(FLUX\.1 schnell\)/);
+  assert.match(handler.slice(blocked), /await generateWithInstantEngine\(\)/);
+  assert.match(handler.slice(blocked), /fallback automático/);
+  const fallback = handler.indexOf("await generateWithInstantEngine()", blocked);
+  const timeout = handler.indexOf("após 30 minutos", blocked);
+  assert.ok(fallback > blocked && fallback < timeout, "instant fallback must happen before the 30-minute timeout");
+  assert.match(handler, /usedInstantFallback/);
+  assert.match(handler, /if \(!await generateWithInstantEngine\(\)\) return;/);
+});
+
 async function workflow(path) {
   return JSON.parse(await readFile(new URL(path, import.meta.url), "utf8"));
 }
