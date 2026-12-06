@@ -7,6 +7,545 @@ document.addEventListener("DOMContentLoaded", () => {
   const form = byId("chat-form"), input = byId("user-input"), messages = byId("messages");
   const notice = document.querySelector(".notice");
 
+  // NASH90s home (referência visual): hero minimalista, Studio em primeiro
+  // plano, resto em "Avançado". Só reorganiza o DOM — nenhuma lógica de
+  // geração, API, autenticação ou src/ muda aqui.
+  nashHomeLayout();
+
+  function nashHomeLayout() {
+    const app = byId("app-content");
+    if (!app) return;
+    const welcome = app.querySelector(".welcome");
+    const homeHub = app.querySelector(".home-hub");
+    const chatSection = byId("chat-section");
+    const creativeTools = byId("creative-tools");
+    const imageStudio = app.querySelector(".image-studio-panel");
+    const videoStudio = app.querySelector(".video-studio-panel");
+    const assetLibrary = app.querySelector(".asset-library-panel");
+    const imageForm = byId("image-form");
+    const providerSelect = byId("ai-provider");
+
+    // --- Cabeçalho: menu, logo infinito, NASH90s, Pro, avatar ---
+    const topbar = document.querySelector(".topbar");
+    const brand = topbar ? topbar.querySelector(".brand") : null;
+    if (brand) {
+      brand.setAttribute("aria-label", "NASH90s");
+      brand.innerHTML = '<span class="brand-infinity" aria-hidden="true">∞</span><span class="brand-name">NASH90s<small>Plataforma Universal de IA</small></span>';
+    }
+    if (topbar && !byId("nash-menu-button")) {
+      const menuButton = document.createElement("button");
+      menuButton.id = "nash-menu-button";
+      menuButton.className = "nash-menu-button";
+      menuButton.type = "button";
+      menuButton.setAttribute("aria-label", "Abrir painel Avançado");
+      menuButton.setAttribute("aria-expanded", "false");
+      menuButton.textContent = "☰";
+      menuButton.addEventListener("click", () => {
+        const avancado = byId("nash-avancado");
+        if (!avancado) return;
+        avancado.open = !avancado.open;
+        menuButton.setAttribute("aria-expanded", String(avancado.open));
+        if (avancado.open) avancado.scrollIntoView({ behavior: nashReducedMotion() ? "auto" : "smooth", block: "start" });
+      });
+      topbar.prepend(menuButton);
+      const proBadge = document.createElement("span");
+      proBadge.className = "nash-pro-badge";
+      proBadge.textContent = "👑 Pro";
+      topbar.append(proBadge);
+      const avatar = document.createElement("span");
+      avatar.id = "nash-avatar";
+      avatar.className = "nash-avatar";
+      avatar.setAttribute("aria-hidden", "true");
+      avatar.textContent = "∞";
+      topbar.append(avatar);
+    }
+
+    // --- Hero: saudação, pergunta, pill, missão (o formulário real do chat) ---
+    if (welcome) {
+      const orb = welcome.querySelector(".orb");
+      if (orb) orb.textContent = "∞";
+      const eyebrow = welcome.querySelector(".eyebrow");
+      if (eyebrow) eyebrow.style.display = "none";
+      const title = welcome.querySelector("h1");
+      if (title) title.textContent = "Olá, Smoky! 👑";
+      const desc = welcome.querySelector(".description");
+      if (desc) desc.textContent = "Qual será sua próxima missão hoje?";
+      if (!welcome.querySelector(".nash-hero-pill") && desc) {
+        const pill = document.createElement("p");
+        pill.className = "nash-hero-pill";
+        pill.textContent = "IA Sempre ao seu lado ✦";
+        desc.after(pill);
+      }
+      if (form && form.parentNode !== welcome) {
+        form.classList.add("hero-mission-form");
+        if (input) input.placeholder = "Digite sua missão aqui...";
+        const sendButton = form.querySelector("button[type='submit']");
+        if (sendButton) sendButton.textContent = "➤";
+        const micProxy = document.createElement("button");
+        micProxy.type = "button";
+        micProxy.className = "nash-input-icon";
+        micProxy.setAttribute("aria-label", "Falar com NASH");
+        micProxy.textContent = "🎙️";
+        micProxy.addEventListener("click", () => {
+          const real = byId("voice-input");
+          if (real) real.click();
+          else if (input) input.focus();
+        });
+        const voiceBtn = byId("voice-input");
+        if (voiceBtn) {
+          const syncMic = () => { micProxy.textContent = voiceBtn.textContent.indexOf("Ouvindo") === 0 ? "🔴" : "🎙️"; };
+          new MutationObserver(syncMic).observe(voiceBtn, { childList: true, characterData: true, subtree: true });
+        }
+        const attachButton = document.createElement("button");
+        attachButton.type = "button";
+        attachButton.className = "nash-input-icon";
+        attachButton.setAttribute("aria-label", "Anexar arquivo da biblioteca");
+        attachButton.textContent = "+";
+        attachButton.addEventListener("click", () => nashOpenAvancado("asset-library-title"));
+        if (input) form.insertBefore(micProxy, input);
+        if (sendButton) form.insertBefore(attachButton, sendButton);
+        welcome.appendChild(form);
+      }
+    }
+
+    // --- Studio em primeiro plano; resto do formulário em "Mais opções" ---
+    if (imageStudio) {
+      imageStudio.classList.add("studio-principal");
+      if (homeHub) app.insertBefore(imageStudio, homeHub);
+      else app.appendChild(imageStudio);
+    }
+    if (imageForm) {
+      const generateButton = byId("image-generate");
+      const refUpload = byId("comfy-reference-upload");
+      const exampleRows = imageForm.querySelectorAll(".image-examples");
+      if (refUpload || exampleRows.length) {
+        const more = document.createElement("details");
+        more.className = "image-more";
+        const summary = document.createElement("summary");
+        summary.textContent = "Mais opções";
+        more.append(summary);
+        if (refUpload) more.append(refUpload);
+        exampleRows.forEach(row => more.append(row));
+        if (generateButton) imageForm.insertBefore(more, generateButton);
+        else imageForm.append(more);
+      }
+    }
+
+    // --- Linha de modelos (home): só provedores reais do seletor ---
+    if (providerSelect && welcome) {
+      const homeModels = nashBuildModelRow(providerSelect, ["openai", "claude", "gemini", "deepseek"], { openai: "ChatGPT" });
+      homeModels.classList.add("nash-home-models");
+      app.insertBefore(homeModels, welcome.nextSibling);
+    }
+
+    // --- Navegação inferior: Início, Memória, ∞, Projetos, Mais ---
+    const nav = document.querySelector(".primary-nav");
+    if (nav && !nav.querySelector(".nash-nav-center")) {
+      const items = [
+        { label: "Início", icon: "🏠", target: "messages" },
+        { label: "Memória", icon: "🧠", target: "memory-title" },
+        { label: "", icon: "∞", center: true },
+        { label: "Projetos", icon: "📁", target: "task-title" },
+        { label: "Mais", icon: "⊞", target: "advanced-tools" },
+      ];
+      const frag = document.createDocumentFragment();
+      for (const item of items) {
+        const link = document.createElement("a");
+        if (item.center) {
+          link.className = "nash-nav-center";
+          link.href = "#app-content";
+          link.setAttribute("aria-label", "Voltar ao início");
+          const icon = document.createElement("span");
+          icon.textContent = item.icon;
+          link.append(icon);
+          link.addEventListener("click", event => {
+            event.preventDefault();
+            window.scrollTo({ top: 0, behavior: nashReducedMotion() ? "auto" : "smooth" });
+          });
+        } else {
+          link.href = "#" + item.target;
+          link.dataset.nashTarget = item.target;
+          const icon = document.createElement("span");
+          icon.textContent = item.icon;
+          const label = document.createElement("small");
+          label.textContent = item.label;
+          link.append(icon, label);
+        }
+        frag.append(link);
+      }
+      nav.replaceChildren(frag);
+    }
+
+    // --- Chat: cabeçalho NASH Online + linha de modelos + sugestões ---
+    if (chatSection) {
+      const heading = chatSection.querySelector(".chat-heading");
+      const headingLabel = heading ? heading.querySelector(":scope > span") : null;
+      if (headingLabel) {
+        headingLabel.className = "nash-chat-identity";
+        headingLabel.innerHTML = '<span class="nash-chat-avatar" aria-hidden="true">∞</span><span class="nash-chat-title">NASH<small id="nash-chat-status">—</small></span>';
+      }
+      if (providerSelect && heading) {
+        const chatModels = nashBuildModelRow(providerSelect, null, { openai: "ChatGPT" });
+        chatModels.classList.add("nash-chat-models");
+        heading.after(chatModels);
+      }
+      const firstMessage = messages ? messages.querySelector(".message") : null;
+      if (firstMessage) nashAppendSuggestionChips(firstMessage);
+    }
+
+    // --- Grade de atalhos: os 6 cartões do mockup ---
+    if (homeHub) {
+      const grid = homeHub.querySelector(".hub-feature-grid");
+      if (grid) {
+        const cards = [
+          nashMakeHubCard({ cls: "hub-card-create", icon: "🎨", kicker: "ESTÚDIO CRIATIVO", title: "Studio Criativo", sub: "Imagem • Vídeo • Áudio", target: "image-studio-title" }),
+          nashMakeHubCard({ cls: "hub-card-chat", icon: "🤖", kicker: "NASH SWARM", title: "Agentes 90s", sub: "Execute múltiplas tarefas por você", target: "advanced-tools" }),
+          nashMakeHubCardSoon({ cls: "hub-card-visual", icon: "🧊", kicker: "MULTIVERSE", title: "Multiverse", sub: "Explore infinitas possibilidades", soon: "Multiverse" }),
+          nashMakeHubCard({ cls: "hub-card-library", icon: "🗂️", kicker: "MEMÓRIA", title: "Memória Infinita", sub: "Suas ideias, sempre com você", target: "memory-title" }),
+          nashMakeHubCardSoon({ cls: "hub-card-tasks", icon: "🎮", kicker: "APPS & GAMES", title: "Apps & Games", sub: "Diversão e utilidades", soon: "Apps & Games" }),
+          nashMakeHubCard({ cls: "hub-card-chat", icon: "🛠️", kicker: "FERRAMENTAS", title: "Ferramentas", sub: "Tudo o que precisa em um só lugar", target: "tool-registry-title" }),
+        ];
+        grid.replaceChildren(...cards);
+      }
+    }
+
+    // --- Progresso real + cartão NASH Studio ---
+    if (homeHub && !byId("nash-progress")) {
+      const row = document.createElement("div");
+      row.className = "nash-home-row";
+      const progress = document.createElement("section");
+      progress.className = "nash-progress";
+      progress.id = "nash-progress";
+      progress.setAttribute("aria-labelledby", "nash-progress-title");
+      const pTitle = document.createElement("h2");
+      pTitle.id = "nash-progress-title";
+      pTitle.textContent = "Seu Progresso";
+      const ringWrap = document.createElement("div");
+      ringWrap.className = "nash-progress-ring-wrap";
+      const ring = document.createElement("div");
+      ring.className = "nash-progress-ring";
+      const ringValue = document.createElement("span");
+      ringValue.id = "nash-progress-value";
+      ringValue.textContent = "—";
+      ring.append(ringValue);
+      const ringCaption = document.createElement("small");
+      ringCaption.className = "nash-progress-caption";
+      ringCaption.textContent = "integrações configuradas";
+      ringWrap.append(ring, ringCaption);
+      const list = document.createElement("ul");
+      list.className = "nash-progress-list";
+      const valueEls = {};
+      for (const [key, label] of [["kaggle", "Kaggle"], ["capabilities", "Capacidades"], ["arsenal", "Habilidades"], ["memory", "Memória"]]) {
+        const li = document.createElement("li");
+        const name = document.createElement("span");
+        name.textContent = label;
+        const value = document.createElement("strong");
+        value.id = "nash-progress-" + key;
+        value.textContent = "—";
+        li.append(name, value);
+        list.append(li);
+        valueEls[key] = value;
+      }
+      const detailsButton = document.createElement("button");
+      detailsButton.type = "button";
+      detailsButton.className = "nash-progress-details";
+      detailsButton.textContent = "Ver Detalhes →";
+      detailsButton.addEventListener("click", () => nashOpenAvancado("capability-title"));
+      const footnote = document.createElement("p");
+      footnote.className = "nash-progress-note";
+      footnote.textContent = "Dados reais do servidor — “—” significa ainda não verificado.";
+      progress.append(pTitle, ringWrap, list, detailsButton, footnote);
+      const studioCard = document.createElement("section");
+      studioCard.className = "nash-studio-card";
+      studioCard.setAttribute("aria-labelledby", "nash-studio-card-title");
+      const sTitle = document.createElement("h2");
+      sTitle.id = "nash-studio-card-title";
+      sTitle.textContent = "NASH Studio";
+      const sSub = document.createElement("p");
+      sSub.textContent = "Crie, edite e inove";
+      const sPlay = document.createElement("button");
+      sPlay.type = "button";
+      sPlay.className = "nash-studio-play";
+      sPlay.setAttribute("aria-label", "Abrir Estúdio de imagens");
+      sPlay.textContent = "▶";
+      const sGo = document.createElement("button");
+      sGo.type = "button";
+      sGo.className = "nash-studio-go";
+      sGo.textContent = "Acessar Studio →";
+      const openStudio = () => {
+        const target = byId("image-studio-title");
+        if (target) target.scrollIntoView({ behavior: nashReducedMotion() ? "auto" : "smooth", block: "start" });
+        const prompt = byId("image-prompt");
+        if (prompt) prompt.focus({ preventScroll: true });
+      };
+      sPlay.addEventListener("click", openStudio);
+      sGo.addEventListener("click", openStudio);
+      studioCard.append(sTitle, sSub, sPlay, sGo);
+      row.append(progress, studioCard);
+      homeHub.after(row);
+      nashWireProgress(valueEls, ring, ringValue);
+    }
+
+    // --- Avançado: todo o resto, fechado por padrão ---
+    if (chatSection && !byId("nash-avancado")) {
+      const avancado = document.createElement("details");
+      avancado.id = "nash-avancado";
+      avancado.className = "nash-avancado";
+      const summary = document.createElement("summary");
+      summary.textContent = "⚙️ Avançado — conversa, vídeos, biblioteca e ajustes";
+      avancado.append(summary);
+      const homeRow = document.querySelector(".nash-home-row");
+      if (homeRow) homeRow.after(avancado);
+      else if (homeHub) homeHub.after(avancado);
+      else app.appendChild(avancado);
+      avancado.append(chatSection);
+      if (videoStudio) avancado.append(videoStudio);
+      if (assetLibrary) avancado.append(assetLibrary);
+      if (creativeTools) creativeTools.remove();
+    }
+  }
+
+  function nashReducedMotion() {
+    return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  }
+
+  function nashOpenAvancado(targetId) {
+    const avancado = byId("nash-avancado");
+    if (avancado) avancado.open = true;
+    if (!targetId) return;
+    const target = byId(targetId);
+    if (!target) return;
+    let containingDetails = target.closest("details");
+    while (containingDetails) {
+      containingDetails.open = true;
+      containingDetails = containingDetails.parentElement?.closest("details") || null;
+    }
+    const destination = target.matches("details") ? target.querySelector("summary") : target;
+    if (destination) destination.scrollIntoView({ behavior: nashReducedMotion() ? "auto" : "smooth", block: "start" });
+  }
+
+  // Linha de modelos: chips criados a partir das opções REAIS do seletor
+  // #ai-provider. Nada aqui inventa um provedor; a disponibilidade vem da
+  // Central de capacidades (mesma fonte da UI). "Muse" não existe no seletor
+  // e por isso não aparece.
+  function nashBuildModelRow(select, values, labelOverrides) {
+    const row = document.createElement("div");
+    row.className = "nash-model-row";
+    const label = document.createElement("span");
+    label.className = "nash-model-row-label";
+    label.textContent = "Modelos de IA";
+    row.append(label);
+    const chips = document.createElement("div");
+    chips.className = "nash-model-chips";
+    row.append(chips);
+    const gridName = { cloudflare: "Workers AI / Cloudflare", groq: "Groq", openrouter: "OpenRouter", openai: "GPT / OpenAI", claude: "Claude / Anthropic", gemini: "Gemini", deepseek: "DeepSeek", swarm: "NASH SWARM" };
+    const chipByValue = {};
+    const syncModelChips = () => {
+      for (const [value, chip] of Object.entries(chipByValue)) {
+        chip.classList.toggle("is-active", select.value === value);
+        chip.setAttribute("aria-pressed", String(select.value === value));
+      }
+    };
+    for (const option of Array.from(select.options)) {
+      if (values && !values.includes(option.value)) continue;
+      const shortLabel = (labelOverrides && labelOverrides[option.value]) || option.textContent.split(" · ")[0].trim();
+      const chip = document.createElement("button");
+      chip.type = "button";
+      chip.className = "nash-model-chip";
+      chip.dataset.provider = option.value;
+      chip.dataset.available = "unknown";
+      chip.title = "Disponibilidade não verificada";
+      const iconEl = document.createElement("span");
+      iconEl.className = "nash-model-icon";
+      iconEl.setAttribute("aria-hidden", "true");
+      iconEl.textContent = (shortLabel === "NASH SWARM" ? "SWARM" : shortLabel).charAt(0);
+      const nameEl = document.createElement("span");
+      nameEl.className = "nash-model-name";
+      nameEl.textContent = shortLabel === "NASH SWARM" ? "SWARM" : shortLabel;
+      const dotEl = document.createElement("span");
+      dotEl.className = "nash-model-dot";
+      dotEl.setAttribute("aria-hidden", "true");
+      chip.append(iconEl, nameEl, dotEl);
+      chip.addEventListener("click", () => {
+        select.value = option.value;
+        select.dispatchEvent(new Event("change", { bubbles: true }));
+        syncModelChips();
+      });
+      chips.append(chip);
+      chipByValue[option.value] = chip;
+    }
+    select.addEventListener("change", syncModelChips);
+    syncModelChips();
+    const syncAvailability = () => {
+      const grid = byId("capability-grid");
+      if (!grid) return;
+      for (const rowEl of grid.querySelectorAll("tbody tr")) {
+        const nameCell = rowEl.querySelector("th");
+        const stateEl = rowEl.querySelector(".capability-state");
+        if (!nameCell || !stateEl) continue;
+        const name = nameCell.textContent.trim();
+        for (const [value, chip] of Object.entries(chipByValue)) {
+          if (gridName[value] !== name) continue;
+          const state = stateEl.dataset.state;
+          if (state === "ready") { chip.dataset.available = "yes"; chip.title = "Configurado"; }
+          else if (state === "missing") { chip.dataset.available = "no"; chip.title = "Não configurado — dá para selecionar, mas o NASH vai usar outro motor"; }
+          else { chip.dataset.available = "unknown"; chip.title = "Disponibilidade não verificada"; }
+        }
+      }
+    };
+    const grid = byId("capability-grid");
+    if (grid) new MutationObserver(syncAvailability).observe(grid, { childList: true, subtree: true });
+    syncAvailability();
+    return row;
+  }
+
+  function nashMakeHubCard({ cls, icon, kicker, title, sub, target }) {
+    const card = document.createElement("a");
+    card.className = "hub-card " + cls;
+    card.href = "#" + target;
+    card.dataset.nashDestination = target;
+    const iconEl = document.createElement("span");
+    iconEl.className = "hub-card-icon";
+    iconEl.setAttribute("aria-hidden", "true");
+    iconEl.textContent = icon;
+    const kickerEl = document.createElement("span");
+    kickerEl.className = "hub-card-kicker";
+    kickerEl.textContent = kicker;
+    const titleEl = document.createElement("strong");
+    titleEl.textContent = title;
+    const subEl = document.createElement("small");
+    subEl.textContent = sub;
+    const arrow = document.createElement("span");
+    arrow.className = "hub-card-arrow";
+    arrow.setAttribute("aria-hidden", "true");
+    arrow.textContent = "↗";
+    card.append(iconEl, kickerEl, titleEl, subEl, arrow);
+    return card;
+  }
+
+  // Cartão de recurso que ainda não existe: aparece como "Em breve", nunca
+  // como se funcionasse. O toque explica, não finge abrir nada.
+  function nashMakeHubCardSoon({ cls, icon, kicker, title, sub, soon }) {
+    const card = document.createElement("a");
+    card.className = "hub-card " + cls + " hub-card-soon";
+    card.href = "#";
+    card.setAttribute("aria-disabled", "true");
+    const iconEl = document.createElement("span");
+    iconEl.className = "hub-card-icon";
+    iconEl.setAttribute("aria-hidden", "true");
+    iconEl.textContent = icon;
+    const kickerEl = document.createElement("span");
+    kickerEl.className = "hub-card-kicker";
+    kickerEl.textContent = kicker;
+    const titleEl = document.createElement("strong");
+    titleEl.textContent = title;
+    const subEl = document.createElement("small");
+    subEl.textContent = sub;
+    const soonEl = document.createElement("span");
+    soonEl.className = "hub-card-soon-tag";
+    soonEl.textContent = "Em breve";
+    const arrow = document.createElement("span");
+    arrow.className = "hub-card-arrow";
+    arrow.setAttribute("aria-hidden", "true");
+    arrow.textContent = "↗";
+    card.append(iconEl, kickerEl, titleEl, subEl, soonEl, arrow);
+    card.addEventListener("click", event => {
+      event.preventDefault();
+      if (notice) notice.textContent = soon + " ainda não está disponível nesta versão.";
+    });
+    return card;
+  }
+
+  function nashAppendSuggestionChips(afterNode) {
+    if (!afterNode || !afterNode.parentNode || !messages) return;
+    const existing = messages.querySelector(".nash-suggestion-chips");
+    if (existing) existing.remove();
+    const row = document.createElement("div");
+    row.className = "nash-suggestion-chips";
+    row.setAttribute("aria-label", "Sugestões");
+    const actions = [
+      { label: "Gerar imagem", icon: "🎨", run: () => {
+        const target = byId("image-studio-title");
+        if (target) target.scrollIntoView({ behavior: nashReducedMotion() ? "auto" : "smooth", block: "start" });
+        const prompt = byId("image-prompt");
+        if (prompt) prompt.focus({ preventScroll: true });
+      } },
+      { label: "Criar roteiro", icon: "📝", run: () => {
+        if (input) { input.value = "Crie um roteiro sobre "; input.focus(); }
+        const hero = document.querySelector(".welcome");
+        if (hero) hero.scrollIntoView({ behavior: nashReducedMotion() ? "auto" : "smooth", block: "start" });
+      } },
+      { label: "Escrever código", icon: "</>", run: () => {
+        if (input) { input.value = "Escreva o código para "; input.focus(); }
+        const hero = document.querySelector(".welcome");
+        if (hero) hero.scrollIntoView({ behavior: nashReducedMotion() ? "auto" : "smooth", block: "start" });
+      } },
+    ];
+    for (const action of actions) {
+      const chip = document.createElement("button");
+      chip.type = "button";
+      chip.className = "nash-suggestion-chip";
+      chip.textContent = action.icon + " " + action.label;
+      chip.addEventListener("click", action.run);
+      row.append(chip);
+    }
+    afterNode.after(row);
+  }
+
+  // Progresso: espelha estados REAIS (Kaggle, capacidades, arsenal, memória).
+  // O anel mostra a fração real de integrações configuradas — ou "—" sem dados.
+  function nashWireProgress(valueEls, ring, ringValue) {
+    const kaggleState = byId("kaggle-connect-state");
+    if (kaggleState) {
+      const syncKaggle = () => {
+        const text = kaggleState.textContent.trim();
+        valueEls.kaggle.textContent = (text === "TOKEN SALVO" || text === "NÃO CONECTADO") ? text : "—";
+      };
+      new MutationObserver(syncKaggle).observe(kaggleState, { childList: true, characterData: true, subtree: true });
+    }
+    const capabilityStatus = byId("capability-status");
+    if (capabilityStatus) {
+      const syncCapabilities = () => {
+        const text = capabilityStatus.textContent;
+        const match = text.match(/(\d+) configurações detectadas · (\d+) dependentes\/parciais · (\d+) ainda não conectadas · (\d+) não verificadas/);
+        if (!match) { valueEls.capabilities.textContent = "—"; ringValue.textContent = "—"; ring.style.setProperty("--p", "0"); return; }
+        const ready = Number(match[1]);
+        const total = Number(match[1]) + Number(match[2]) + Number(match[3]) + Number(match[4]);
+        valueEls.capabilities.textContent = ready + " detectadas";
+        if (total > 0) {
+          const pct = Math.round((ready / total) * 100);
+          ringValue.textContent = pct + "%";
+          ring.style.setProperty("--p", String(pct));
+        } else {
+          ringValue.textContent = "—";
+          ring.style.setProperty("--p", "0");
+        }
+      };
+      new MutationObserver(syncCapabilities).observe(capabilityStatus, { childList: true, characterData: true, subtree: true });
+      syncCapabilities();
+    }
+    const arsenalCount = byId("arsenal-count");
+    if (arsenalCount) {
+      const syncArsenal = () => {
+        const text = arsenalCount.textContent.trim();
+        valueEls.arsenal.textContent = /^\d+ habilidades$/.test(text) ? text : "—";
+      };
+      new MutationObserver(syncArsenal).observe(arsenalCount, { childList: true, characterData: true, subtree: true });
+      syncArsenal();
+    }
+    const memoryStatus = byId("memory-status");
+    if (memoryStatus) {
+      const syncMemory = () => {
+        const text = memoryStatus.textContent;
+        if (text.indexOf("Memória carregada") === 0) valueEls.memory.textContent = "Carregada";
+        else if (text.indexOf("Memória vazia") === 0) valueEls.memory.textContent = "Vazia";
+        else valueEls.memory.textContent = "—";
+      };
+      new MutationObserver(syncMemory).observe(memoryStatus, { childList: true, characterData: true, subtree: true });
+      syncMemory();
+    }
+  }
+
   // Primary navigation: keep every major destination reachable on mobile and desktop.
   const primaryNav = document.querySelector(".primary-nav");
   if (primaryNav) {
@@ -15,8 +554,11 @@ document.addEventListener("DOMContentLoaded", () => {
       if (!link) return;
       const target = byId(link.dataset.nashTarget);
       if (!target) return;
-      const containingDetails = target.closest("details");
-      if (containingDetails) containingDetails.open = true;
+      let containingDetails = target.closest("details");
+      while (containingDetails) {
+        containingDetails.open = true;
+        containingDetails = containingDetails.parentElement?.closest("details") || null;
+      }
       primaryNav.querySelectorAll("a[data-nash-target]").forEach(item => {
         item.removeAttribute("aria-current");
       });
@@ -1062,6 +1604,7 @@ document.addEventListener("DOMContentLoaded", () => {
       const extension = ({ "image/png": "png", "image/webp": "webp", "image/gif": "gif" })[imageBlob.type] || "jpg";
       download.download = "nash-image." + extension;
       result.hidden = false;
+      result.scrollIntoView({ behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" });
       status.textContent = "Imagem criada com sucesso pelo " + modelLabel + ". Ela está nesta sessão; baixe para guardar uma cópia.";
     } catch (error) {
       status.textContent = error.message || "Falha ao gerar a imagem. Tente novamente.";
@@ -2854,5 +3397,39 @@ document.addEventListener("DOMContentLoaded", () => {
   if ("serviceWorker" in navigator && window.isSecureContext) {
     navigator.serviceWorker.register("/sw.js").catch(error => console.warn("NASH: instalação offline indisponível.", error));
   }
+  // NASH90s home: liga os dados reais do progresso/modelos e revela o chat.
+  (function nashHomeWire() {
+    // "Online" só depois da sessão verificada (showApp); sem sessão, fica "—".
+    const _showApp = showApp;
+    showApp = function () {
+      _showApp();
+      const chatStatus = byId("nash-chat-status");
+      if (chatStatus) { chatStatus.textContent = "● Online"; chatStatus.classList.add("is-online"); }
+      const avatar = byId("nash-avatar");
+      if (avatar) avatar.classList.add("is-online");
+    };
+    // Chips de sugestão sob cada nova resposta do NASH.
+    const _addMessage = addMessage;
+    addMessage = function (content, role, toolExecutions) {
+      _addMessage(content, role, toolExecutions);
+      if (!messages) return;
+      const existing = messages.querySelector(".nash-suggestion-chips");
+      if (existing) existing.remove();
+      if (role === "nash" && messages.lastElementChild) nashAppendSuggestionChips(messages.lastElementChild);
+    };
+    // Ao enviar uma missão pelo hero, mostra a conversa (dentro de Avançado).
+    if (form) form.addEventListener("submit", () => {
+      window.setTimeout(() => {
+        const avancado = byId("nash-avancado");
+        if (avancado) avancado.open = true;
+        if (messages) messages.scrollIntoView({ behavior: nashReducedMotion() ? "auto" : "smooth", block: "start" });
+      }, 250);
+    });
+    // Dados reais para o progresso e para a disponibilidade dos modelos.
+    void loadCapabilities();
+    void loadNashArsenal();
+    void loadMemory();
+  })();
+
   checkSession(); console.log("NASH CORE: interface autenticada carregada.");
 });
