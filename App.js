@@ -39,6 +39,13 @@
  *   "Executar melhoria" e o ciclo do agente termina executando a
  *   próxima melhoria, em vez de só listar propostas.
  *
+ * Fase 1 — Missões (nash-mission.js):
+ * - Tela "Missões" com o placar NASH REALITY CHECK (só números de
+ *   testes reais; campo sem dado mostra "—") e a primeira missão
+ *   real: "Gerar imagem" via Pollinations (grátis, sem chave).
+ *   A missão guarda checkpoint após cada etapa, retoma de onde
+ *   parou e só mostra o arquivo com a prova de execução.
+ *
  * As chaves NÃO vão no código: o usuário as digita na interface
  * e elas ficam só no localStorage do navegador.
  */
@@ -566,6 +573,342 @@ function initNash() {
     renderAgentFn = renderAgent;
     renderAgent();
   }
+
+  // ---------- Missões — Fase 1 (nash-mission.js) ----------
+  // O motor vive em nash-mission.js (defer) e guarda tudo em
+  // localStorage. A UI só mostra o placar, as etapas, o arquivo
+  // produzido e a prova. Nenhum número aqui é inventado: o placar
+  // lê os registros reais, e campo sem dado mostra "—".
+  var missionPanel = document.getElementById("mission-panel");
+  var missionGrid = document.getElementById("mission-grid");
+  var missionPrompt = document.getElementById("mission-prompt");
+  var missionStartBtn = document.getElementById("mission-start");
+  var missionStepsEl = document.getElementById("mission-steps");
+  var missionResultEl = document.getElementById("mission-result");
+  var missionImageEl = document.getElementById("mission-image");
+  var missionDownloadEl = document.getElementById("mission-download");
+  var missionFileEl = document.getElementById("mission-file");
+  var missionEvidenceEl = document.getElementById("mission-evidence");
+  var missionEvidenceText = document.getElementById("mission-evidence-text");
+  var missionResumeEl = document.getElementById("mission-resume");
+  var missionResumeBtn = document.getElementById("mission-resume-btn");
+  var missionHistoryEl = document.getElementById("mission-history");
+  var missionBlobUrl = null;
+  var pendingResumeId = null;
+
+  function mission() {
+    return window.NashMission || null;
+  }
+
+  // O nash-mission.js carrega com defer e pode chegar depois do
+  // App.js. Espera até 3s por ele, como o chat faz com o roteador.
+  function waitForMission(maxMs) {
+    return new Promise(function (resolve) {
+      if (window.NashMission) {
+        resolve(window.NashMission);
+        return;
+      }
+      var waited = 0;
+      var timer = setInterval(function () {
+        waited += 100;
+        if (window.NashMission) {
+          clearInterval(timer);
+          resolve(window.NashMission);
+        } else if (waited >= maxMs) {
+          clearInterval(timer);
+          resolve(null);
+        }
+      }, 100);
+    });
+  }
+
+  function formatBytes(size) {
+    if (size >= 1024 * 1024) return (size / (1024 * 1024)).toFixed(1) + " MB";
+    if (size >= 1024) return Math.round(size / 1024) + " KB";
+    return size + " bytes";
+  }
+
+  function formatMs(ms) {
+    if (ms == null) return "—";
+    if (ms >= 1000) return (ms / 1000).toFixed(1) + "s";
+    return ms + "ms";
+  }
+
+  function renderRealityCheck() {
+    var m = mission();
+    if (!m) return;
+    var check = null;
+    try {
+      check = m.realityCheck();
+    } catch (e) {
+      return;
+    }
+    if (!check) return;
+    ["registered", "tested", "functional", "missionsDone"].forEach(function (key) {
+      var el = document.querySelector('[data-reality="' + key + '"]');
+      if (el) el.textContent = check[key] == null ? "—" : String(check[key]);
+    });
+  }
+
+  function renderMissionHistory() {
+    var m = mission();
+    if (!missionHistoryEl || !m) return;
+    var list = [];
+    try {
+      list = m.listMissions();
+    } catch (e) {
+      list = [];
+    }
+    missionHistoryEl.textContent = "";
+    if (!list.length) return;
+    var title = document.createElement("h4");
+    title.textContent = "Missões anteriores";
+    missionHistoryEl.appendChild(title);
+    list.slice(-5).reverse().forEach(function (rec) {
+      var line = document.createElement("div");
+      line.className = "mission-history-line";
+      var statusText =
+        rec.status === "done"
+          ? "concluída"
+          : rec.status === "failed"
+          ? "falhou"
+          : "em andamento";
+      line.textContent =
+        rec.title + " — " + statusText +
+        (rec.files && rec.files.length
+          ? " · " + rec.files[0].name + " (" + formatBytes(rec.files[0].size) + ")"
+          : "");
+      missionHistoryEl.appendChild(line);
+    });
+  }
+
+  function renderMissionSteps(record) {
+    if (!missionStepsEl) return;
+    missionStepsEl.textContent = "";
+    (record.steps || []).forEach(function (s) {
+      var line = document.createElement("div");
+      var mark = s.status === "ok" ? "✓" : s.status === "failed" ? "✗" : s.status === "running" ? "…" : "·";
+      line.textContent =
+        mark + " " + s.label +
+        (s.attempts > 1 ? " (tentativa " + s.attempts + ")" : "") +
+        (s.error ? " — " + s.error : "");
+      line.className = "mission-step mission-step-" + s.status;
+      missionStepsEl.appendChild(line);
+    });
+  }
+
+  function renderEvidence(record) {
+    if (!missionEvidenceEl || !missionEvidenceText) return;
+    var m = mission();
+    var evidence = null;
+    try {
+      evidence = m && typeof m.getEvidence === "function" ? m.getEvidence(record.id) : null;
+    } catch (e) {
+      evidence = null;
+    }
+    if (!evidence) {
+      missionEvidenceEl.hidden = true;
+      return;
+    }
+    var lines = [];
+    lines.push("Missão: " + evidence.title);
+    lines.push("Pedido: " + evidence.asked);
+    lines.push("Ferramentas: " + (evidence.toolsUsed.join("; ") || "—"));
+    lines.push("Tempo: " + formatMs(evidence.elapsedMs));
+    lines.push("Etapas:");
+    evidence.steps.forEach(function (s) {
+      lines.push(
+        "  [" + s.status + "] " + s.label +
+        (s.error ? " — " + s.error : "")
+      );
+    });
+    lines.push("Arquivos produzidos:");
+    if (evidence.files.length) {
+      evidence.files.forEach(function (f) {
+        lines.push("  " + f.name + " · " + f.type + " · " + formatBytes(f.size));
+      });
+    } else {
+      lines.push("  nenhum — a missão não entregou arquivo");
+    }
+    if (evidence.nextStep) lines.push("Próxima etapa: " + evidence.nextStep);
+    missionEvidenceText.textContent = lines.join("\n");
+    missionEvidenceEl.hidden = false;
+  }
+
+  function showMissionResult(record) {
+    if (!missionResultEl) return;
+    var file = record.files && record.files[0];
+    if (!file) {
+      missionResultEl.hidden = true;
+      return;
+    }
+    // Prévia: a URL do gerador (sempre re-derivável) ou o blob da sessão.
+    if (missionImageEl) {
+      missionImageEl.src = missionBlobUrl || file.sourceUrl || "";
+      missionImageEl.alt = "Imagem gerada: " + record.asked;
+    }
+    if (missionDownloadEl) {
+      missionDownloadEl.href = missionBlobUrl || file.sourceUrl || "#";
+      missionDownloadEl.download = file.name;
+      missionDownloadEl.textContent = "Baixar " + file.name;
+    }
+    if (missionFileEl) {
+      missionFileEl.textContent =
+        file.name + " · " + file.type + " · " + formatBytes(file.size);
+    }
+    missionResultEl.hidden = false;
+  }
+
+  function updateMissionUI(record) {
+    renderMissionSteps(record);
+    renderEvidence(record);
+    renderRealityCheck();
+    renderMissionHistory();
+    if (record.status === "done") {
+      showMissionResult(record);
+    }
+  }
+
+  // Ao abrir a página, verifica se há uma missão parada para retomar.
+  function checkInterruptedMission() {
+    var m = mission();
+    if (!m || !missionResumeEl) return;
+    var list = [];
+    try {
+      list = m.listMissions();
+    } catch (e) {
+      return;
+    }
+    var interrupted = null;
+    for (var i = list.length - 1; i >= 0; i--) {
+      if (list[i].status === "failed" || list[i].status === "running") {
+        interrupted = list[i];
+        break;
+      }
+    }
+    if (!interrupted) {
+      missionResumeEl.hidden = true;
+      pendingResumeId = null;
+      return;
+    }
+    pendingResumeId = interrupted.id;
+    if (missionPrompt && interrupted.asked) missionPrompt.value = interrupted.asked;
+    missionResumeEl.hidden = false;
+    if (missionPanel) missionPanel.hidden = false;
+    renderMissionSteps(interrupted);
+    renderEvidence(interrupted);
+  }
+
+  function runImageMission(prompt, resumeId) {
+    var m = mission();
+    if (!m) {
+      if (missionStepsEl) {
+        missionStepsEl.textContent = "Motor de missões indisponível: recarregue a página e tente de novo.";
+      }
+      return;
+    }
+    if (missionStartBtn) missionStartBtn.disabled = true;
+    if (missionResumeBtn) missionResumeBtn.disabled = true;
+    if (missionStepsEl) missionStepsEl.textContent = "Iniciando missão…";
+    if (missionResultEl) missionResultEl.hidden = true;
+    if (missionEvidenceEl) missionEvidenceEl.hidden = true;
+
+    var onStep = function (record) {
+      renderMissionSteps(record);
+    };
+
+    var promise;
+    if (resumeId) {
+      var def = m.buildImageMission(prompt, {});
+      promise = m.resumeMission(resumeId, def, { onStep: onStep });
+    } else {
+      promise = m.startImageMission(prompt, { onStep: onStep });
+    }
+
+    promise
+      .then(function (record) {
+        // O blob da sessão (se existir) serve para a prévia e o download.
+        try {
+          missionBlobUrl = m.getFileObjectUrl(record.id) || missionBlobUrl;
+        } catch (e) {
+          /* sem blob na sessão: a UI usa a URL do gerador */
+        }
+        updateMissionUI(record);
+        if (record.status === "failed") {
+          if (missionStepsEl) {
+            var last = document.createElement("div");
+            last.textContent =
+              "Missão falhou — nada foi inventado. " +
+              (record.nextStep || "Tente de novo.");
+            missionStepsEl.appendChild(last);
+          }
+          checkInterruptedMission();
+        } else {
+          if (missionResumeEl) missionResumeEl.hidden = true;
+          pendingResumeId = null;
+        }
+      })
+      .catch(function (e) {
+        console.error("NASH: falha na missão.", e);
+        if (missionStepsEl) {
+          missionStepsEl.textContent = "Não consegui rodar a missão: " + (e && e.message ? e.message : "erro desconhecido");
+        }
+      })
+      .finally(function () {
+        if (missionStartBtn) missionStartBtn.disabled = false;
+        if (missionResumeBtn) missionResumeBtn.disabled = false;
+      });
+  }
+
+  if (missionGrid) {
+    missionGrid.addEventListener("click", function (event) {
+      var card = event.target.closest("[data-mission]");
+      if (!card || card.disabled) return;
+      if (card.getAttribute("data-mission") !== "gerar-imagem") return;
+      if (missionPanel) {
+        missionPanel.hidden = false;
+        missionPanel.scrollIntoView({ behavior: "smooth", block: "start" });
+      }
+      if (missionPrompt) missionPrompt.focus();
+    });
+  }
+
+  if (missionStartBtn) {
+    missionStartBtn.addEventListener("click", function () {
+      var prompt = missionPrompt ? missionPrompt.value.trim() : "";
+      if (!prompt) {
+        if (missionStepsEl) missionStepsEl.textContent = "Escreva o que a imagem deve mostrar.";
+        if (missionPrompt) missionPrompt.focus();
+        return;
+      }
+      runImageMission(prompt, null);
+    });
+  }
+
+  if (missionResumeBtn) {
+    missionResumeBtn.addEventListener("click", function () {
+      var prompt = missionPrompt ? missionPrompt.value.trim() : "";
+      if (!pendingResumeId || !prompt) return;
+      runImageMission(prompt, pendingResumeId);
+    });
+  }
+
+  if (missionDownloadEl) {
+    missionDownloadEl.addEventListener("click", function () {
+      // O href já aponta para o blob da sessão ou para a URL do gerador.
+    });
+  }
+
+  // Placar e histórico na abertura (o motor chega com defer; tenta
+  // de novo quando ele estiver pronto).
+  renderRealityCheck();
+  renderMissionHistory();
+  waitForMission(3000).then(function (m) {
+    if (!m) return;
+    renderRealityCheck();
+    renderMissionHistory();
+    checkInterruptedMission();
+  });
 
   // Localiza a área da conversa.
   const chatRoot =

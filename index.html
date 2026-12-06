@@ -58,6 +58,87 @@
       </p>
     </section>
 
+    <section class="missions" id="missions">
+      <div class="missions-heading">
+        <span>MISSÕES</span>
+        <span class="version">FASE 1</span>
+      </div>
+      <p class="missions-intro">
+        Escolha uma missão. O NASH executa, guarda o progresso e mostra
+        a prova do que fez — sem dizer que terminou o que não terminou.
+      </p>
+
+      <div class="reality-check" id="reality-check" aria-live="polite">
+        <div class="reality-title">NASH REALITY CHECK</div>
+        <div class="reality-grid">
+          <div class="reality-item"><span class="reality-num" data-reality="registered">—</span><span class="reality-label">Habilidades cadastradas</span></div>
+          <div class="reality-item"><span class="reality-num" data-reality="tested">—</span><span class="reality-label">Habilidades testadas</span></div>
+          <div class="reality-item"><span class="reality-num" data-reality="functional">—</span><span class="reality-label">Habilidades funcionais</span></div>
+          <div class="reality-item"><span class="reality-num" data-reality="missionsDone">—</span><span class="reality-label">Missões concluídas com evidência</span></div>
+        </div>
+        <p class="reality-note">Só números de testes reais. Campos sem dados mostram “—”.</p>
+      </div>
+
+      <div class="mission-grid" id="mission-grid">
+        <button type="button" class="mission-card" data-mission="gerar-imagem">
+          <span class="mission-emoji" aria-hidden="true">🎨</span>
+          <strong>Gerar imagem</strong>
+          <small>Primeira missão real: uma imagem de verdade, com prova.</small>
+        </button>
+        <button type="button" class="mission-card mission-locked" data-mission="criar-video" disabled>
+          <span class="mission-emoji" aria-hidden="true">🎬</span>
+          <strong>Criar vídeo</strong>
+          <small>Em breve — precisa de GPU (PC gratuito, Fase 1).</small>
+        </button>
+        <button type="button" class="mission-card mission-locked" data-mission="produzir-musica" disabled>
+          <span class="mission-emoji" aria-hidden="true">🎵</span>
+          <strong>Produzir música</strong>
+          <small>Em breve — depois da primeira imagem funcionar.</small>
+        </button>
+        <button type="button" class="mission-card mission-locked" data-mission="pesquisar" disabled>
+          <span class="mission-emoji" aria-hidden="true">🧠</span>
+          <strong>Pesquisar e analisar</strong>
+          <small>Em breve — usa o roteador com uma IA real conectada.</small>
+        </button>
+        <button type="button" class="mission-card mission-locked" data-mission="codigo" disabled>
+          <span class="mission-emoji" aria-hidden="true">💻</span>
+          <strong>Criar ou corrigir código</strong>
+          <small>Em breve — via Agente executor, com revisão em PR.</small>
+        </button>
+        <button type="button" class="mission-card mission-locked" data-mission="arquivos" disabled>
+          <span class="mission-emoji" aria-hidden="true">📁</span>
+          <strong>Organizar arquivos</strong>
+          <small>Em breve — precisa de acesso aos seus arquivos.</small>
+        </button>
+      </div>
+
+      <div class="mission-panel" id="mission-panel" hidden>
+        <h3 id="mission-panel-title">Gerar imagem</h3>
+        <p class="mission-panel-note">Gratuito, sem chave, sem cadastro — API Pollinations (modelo flux).</p>
+        <div class="mission-resume" id="mission-resume" hidden>
+          <span>Há uma missão parada: continua de onde parou, sem repetir as etapas prontas.</span>
+          <button type="button" id="mission-resume-btn" class="settings-test">Continuar de onde parou</button>
+        </div>
+        <label class="field">
+          <span>O que a imagem deve mostrar?</span>
+          <input type="text" id="mission-prompt" placeholder="Ex.: um farol no topo de uma montanha ao pôr do sol" autocomplete="off" autocapitalize="off" spellcheck="false">
+        </label>
+        <button type="button" id="mission-start" class="settings-test">Gerar imagem</button>
+        <div class="mission-steps" id="mission-steps" role="status" aria-live="polite"></div>
+        <div class="mission-result" id="mission-result" hidden>
+          <img id="mission-image" alt="Imagem gerada pela missão">
+          <a id="mission-download" class="settings-test mission-download" download>Baixar imagem</a>
+          <p class="mission-file" id="mission-file"></p>
+        </div>
+        <div class="mission-evidence" id="mission-evidence" hidden>
+          <h4>Prova de execução</h4>
+          <pre id="mission-evidence-text"></pre>
+        </div>
+      </div>
+
+      <div class="mission-history" id="mission-history"></div>
+    </section>
+
     <section class="chat">
       <div class="chat-heading">
         <span>CONVERSA</span>
@@ -205,6 +286,7 @@
        mensagem funciona mesmo com internet lenta, antes do roteador chegar. -->
   <script src="nash-router.js" defer></script>
   <script src="nash-agent.js" defer></script>
+  <script src="nash-mission.js" defer></script>
   <script src="App.js"></script>
 </body>
 </html>
