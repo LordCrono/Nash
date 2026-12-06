@@ -55,7 +55,7 @@ test("video submit, status and retrieval use ComfyUI workflow history", async ()
   const env = { COMFYUI_BASE_URL: "https://comfy.example.com", COMFYUI_API_TOKEN: "0123456789abcdef" };
   try {
     const submitted = await dispatchTool({ toolId: "video.submit", input: { workflow, confirmed: true } }, { env, ...baseDeps });
-    assert.equal(submitted.status, "completed");
+    assert.equal(submitted.status, "pending");
     assert.equal(submitted.output.promptId, promptId);
     const status = await dispatchTool({ toolId: "video.status", input: { promptId } }, { env, ...baseDeps });
     assert.equal(status.output.state, "completed");
