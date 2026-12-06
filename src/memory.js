@@ -9,6 +9,12 @@ import { createDurableWorkLedgerRecord, isDurableWorkLedgerRecordShape, MAX_DURA
 import { normalizeBackgroundPermissions } from "./background-permissions.js";
 import { normalizeComfyRunnerSession } from "./comfyui-runner-session.js";
 const MEMORY_KEY = "nash:owner-memory:v1";
+const MEMORY_NOTES_KEY = "nash:memory-notes:v1";
+const MAX_MEMORY_NOTES = 100;
+const MAX_MEMORY_NOTE_CHARS = 4000;
+const MAX_MEMORY_PROJECT_CHARS = 64;
+const MAX_MEMORY_SEARCH_RESULTS = 50;
+const MAX_MEMORY_SEARCH_QUERY_CHARS = 200;
 const STUDY_KEY = "nash:study-journal:v1";
 const JOBS_KEY = "nash:durable-jobs:v1";
 const SCHEDULES_KEY = "nash:recurring-schedules:v1";
@@ -57,7 +63,7 @@ const BACKUP_VERSION = 1;
 const DURABLE_SHA256_FINGERPRINT = /^sha256:[a-f0-9]{64}$/;
 
 function isBackupStorageKey(key) {
-  return key === MEMORY_KEY || key === STUDY_KEY || key === JOBS_KEY || key === SCHEDULES_KEY ||
+  return key === MEMORY_KEY || key === MEMORY_NOTES_KEY || key === STUDY_KEY || key === JOBS_KEY || key === SCHEDULES_KEY ||
     key === NOTIFICATIONS_KEY || key === CONVERSATION_KEY || key === CHAT_INDEX_KEY ||
     key === TOOL_RUNS_KEY || key === WORK_LEDGER_KEY || key === AUTONOMY_KEY ||
     /^nash:conversation-archive:v1:page:\d+$/.test(key) ||
@@ -89,6 +95,10 @@ function validateBackupRecordValue(key, value) {
   const validVersion = Number.isSafeInteger(value.version) && value.version >= 0;
   if (key === MEMORY_KEY) {
     return typeof value.content === "string" && value.content.length <= MAX_MEMORY_CHARS && validVersion;
+  }
+  if (key === MEMORY_NOTES_KEY) {
+    return Array.isArray(value.notes) && value.notes.length <= MAX_MEMORY_NOTES && validVersion &&
+      value.notes.every(isValidMemoryNote);
   }
   if (key === JOBS_KEY) {
     return Array.isArray(value.jobs) && value.jobs.length <= MAX_JOBS && validVersion &&
@@ -162,6 +172,36 @@ function json(data, status = 200) {
 }
 
 const emptyRecord = () => ({ content: "", version: 0, updatedAt: null });
+
+// Memory v2 — notas por projeto (MEMORY_NOTES_KEY). O blob de 8 KB
+// (MEMORY_KEY) continua sendo a nota padrão e não muda de formato.
+const emptyMemoryNotes = () => ({ notes: [], version: 0, updatedAt: null });
+
+function normalizeMemoryProject(value) {
+  if (typeof value !== "string") return null;
+  const project = value.trim();
+  if (!project || project.length > MAX_MEMORY_PROJECT_CHARS) return null;
+  return project;
+}
+
+function isValidMemoryNote(note) {
+  return isPlainRecord(note) && typeof note.id === "string" && note.id.length > 0 &&
+    typeof note.project === "string" && note.project.length > 0 &&
+    note.project.length <= MAX_MEMORY_PROJECT_CHARS &&
+    typeof note.content === "string" && note.content.length > 0 &&
+    note.content.length <= MAX_MEMORY_NOTE_CHARS &&
+    typeof note.createdAt === "string" && Number.isFinite(Date.parse(note.createdAt)) &&
+    typeof note.updatedAt === "string" && Number.isFinite(Date.parse(note.updatedAt));
+}
+
+function searchMemoryNotes(notes, query, project) {
+  const needle = query.toLowerCase();
+  const projectFilter = project ? project.toLowerCase() : null;
+  return notes.filter(note => {
+    if (projectFilter && note.project.toLowerCase() !== projectFilter) return false;
+    return note.project.toLowerCase().includes(needle) || note.content.toLowerCase().includes(needle);
+  }).slice(0, MAX_MEMORY_SEARCH_RESULTS);
+}
 
 const DURABLE_FAILURE_REASONS = Object.freeze({
   blocked: new Set(["authorization", "quota", "configuration", "paid_inference_consent"]),
@@ -890,7 +930,9 @@ export class NashMemory {
     const isRecoveryCode = url.pathname === "/recovery-code";
     const isComfyRunnerSession = url.pathname === "/comfy-runner-session";
     const isKaggleToken = url.pathname === "/kaggle-token";
-    if (url.pathname !== "/memory" && !isBackup && !isStudy && !isJobs && !isSchedules && !isNotifications && !isConversation && !isChats && !isGoogleToken && !isToolRuns && !isToolRunLease && !isAutonomy && !isPassword && !isRecoveryCode && !isComfyRunnerSession && !isKaggleToken) return json({ error: "Rota interna não encontrada." }, 404);
+    const isMemorySearch = url.pathname === "/memory/search";
+    const isMemoryNotes = url.pathname === "/memory/notes";
+    if (url.pathname !== "/memory" && !isBackup && !isStudy && !isJobs && !isSchedules && !isNotifications && !isConversation && !isChats && !isGoogleToken && !isToolRuns && !isToolRunLease && !isAutonomy && !isPassword && !isRecoveryCode && !isComfyRunnerSession && !isKaggleToken && !isMemorySearch && !isMemoryNotes) return json({ error: "Rota interna não encontrada." }, 404);
     if (isBackup && !["GET", "POST"].includes(request.method)) return json({ error: "Método não permitido." }, 405);
     if (isStudy && !["GET", "POST", "DELETE"].includes(request.method)) return json({ error: "Método não permitido." }, 405);
     if (isJobs && !["GET", "POST", "PATCH"].includes(request.method)) return json({ error: "Método não permitido." }, 405);
@@ -903,7 +945,9 @@ export class NashMemory {
     if (isAutonomy && !["GET", "POST"].includes(request.method)) return json({ error: "Método não permitido." }, 405);
     if (isChats && !["GET", "PUT", "DELETE"].includes(request.method)) return json({ error: "Método não permitido." }, 405);
     if ((isConversation || isGoogleToken) && !["GET", "POST", "DELETE"].includes(request.method)) return json({ error: "Método não permitido." }, 405);
-    if (!isBackup && !isStudy && !isJobs && !isSchedules && !isNotifications && !isConversation && !isChats && !isGoogleToken && !isToolRuns && !isToolRunLease && !isAutonomy && !isPassword && !isRecoveryCode && !isComfyRunnerSession && !isKaggleToken && !["GET", "PUT", "DELETE"].includes(request.method)) {
+    if (isMemorySearch && request.method !== "GET") return json({ error: "Método não permitido." }, 405);
+    if (isMemoryNotes && !["POST", "DELETE"].includes(request.method)) return json({ error: "Método não permitido." }, 405);
+    if (!isBackup && !isStudy && !isJobs && !isSchedules && !isNotifications && !isConversation && !isChats && !isGoogleToken && !isToolRuns && !isToolRunLease && !isAutonomy && !isPassword && !isRecoveryCode && !isComfyRunnerSession && !isKaggleToken && !isMemorySearch && !isMemoryNotes && !["GET", "PUT", "DELETE"].includes(request.method)) {
       return json({ error: "Método não permitido." }, 405);
     }
 
@@ -1766,6 +1810,60 @@ export class NashMemory {
         });
         if (outcome.conflict) return json({ error: "O diário foi atualizado em outra solicitação. Recarregue antes de salvar.", version: outcome.version }, 409);
         return json(outcome.record);
+      }
+      if (isMemorySearch) {
+        const query = (url.searchParams.get("q") || "").trim();
+        if (!query || query.length > MAX_MEMORY_SEARCH_QUERY_CHARS) {
+          return json({ error: "Informe um termo de busca de até 200 caracteres." }, 400);
+        }
+        const projectParam = url.searchParams.get("project");
+        const project = projectParam === null ? null : projectParam.trim();
+        if (project !== null && !project) return json({ error: "Projeto inválido." }, 400);
+        const record = await this.ctx.storage.get(MEMORY_NOTES_KEY) || emptyMemoryNotes();
+        const results = searchMemoryNotes(record.notes, query, project);
+        return json({ query, project, total: results.length, notes: results });
+      }
+      if (isMemoryNotes) {
+        if (request.method === "POST") {
+          const raw = await request.text();
+          if (new TextEncoder().encode(raw).byteLength > 9000) return json({ error: "A solicitação excede o limite permitido." }, 413);
+          let body;
+          try { body = JSON.parse(raw); } catch { return json({ error: "JSON inválido." }, 400); }
+          const project = normalizeMemoryProject(body?.project);
+          const content = typeof body?.content === "string" ? body.content.trim() : "";
+          if (!project || !content || content.length > MAX_MEMORY_NOTE_CHARS) {
+            return json({ error: "A nota precisa de um projeto (até 64 caracteres) e conteúdo de 1 a 4.000 caracteres." }, 400);
+          }
+          if (redactSecrets(content) !== content) {
+            return json({ error: "A nota parece conter uma credencial. Remova senhas, tokens e chaves antes de salvar." }, 400);
+          }
+          const now = new Date().toISOString();
+          const note = { id: crypto.randomUUID(), project, content, createdAt: now, updatedAt: now };
+          const saved = await this.ctx.storage.transaction(async transaction => {
+            const current = await transaction.get(MEMORY_NOTES_KEY) || emptyMemoryNotes();
+            const next = {
+              notes: [...current.notes, note].slice(-MAX_MEMORY_NOTES),
+              version: current.version + 1,
+              updatedAt: new Date().toISOString(),
+            };
+            await transaction.put(MEMORY_NOTES_KEY, next);
+            return { note, version: next.version };
+          });
+          return json({ note: saved.note, version: saved.version });
+        }
+        const id = url.searchParams.get("id") || "";
+        if (!id) return json({ error: "Informe o id da nota." }, 400);
+        const outcome = await this.ctx.storage.transaction(async transaction => {
+          const current = await transaction.get(MEMORY_NOTES_KEY) || emptyMemoryNotes();
+          const notes = current.notes.filter(note => note.id !== id);
+          if (notes.length === current.notes.length) return { removed: false };
+          const next = { notes, version: current.version + 1, updatedAt: new Date().toISOString() };
+          await transaction.put(MEMORY_NOTES_KEY, next);
+          return { removed: true, version: next.version };
+        });
+        return outcome.removed
+          ? json({ removed: true, version: outcome.version })
+          : json({ error: "Nota não encontrada." }, 404);
       }
       if (request.method === "GET") {
         const current = await this.ctx.storage.get(MEMORY_KEY) || emptyRecord();

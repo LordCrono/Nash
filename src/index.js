@@ -1969,6 +1969,48 @@ export default {
       }
     }
 
+    if (url.pathname === "/api/memory/search" || url.pathname === "/api/memory/notes") {
+      const isSearch = url.pathname === "/api/memory/search";
+      if (isSearch && request.method !== "GET") return json({ error: "Método não permitido." }, 405);
+      if (!isSearch && !["POST", "DELETE"].includes(request.method)) return json({ error: "Método não permitido." }, 405);
+      if (!configured(env)) return json({ error: "Autenticação ainda não está configurada no servidor." }, 503);
+      if (!(await validSession(request, env.NASH_SESSION_SECRET, env))) return json({ error: "Sessão expirada. Entre novamente." }, 401);
+      if (!isSearch && !sameOrigin(request, url)) return json({ error: "Origem não autorizada." }, 403);
+      if (!env.NASH_MEMORY) return json({ error: "A memória persistente ainda não está configurada neste ambiente." }, 503);
+      if (typeof env.LOGIN_RATE_LIMITER?.limit !== "function") return json({ error: "O controle de frequência não está configurado." }, 503);
+      const clientIp = request.headers.get("CF-Connecting-IP") || "unknown";
+      const limit = await env.LOGIN_RATE_LIMITER.limit({ key: (isSearch ? "nash-memory-search:" : "nash-memory-notes:") + clientIp });
+      if (!limit.success) return json({ error: "Muitas operações de memória em sequência. Aguarde um minuto." }, 429);
+      let body;
+      if (request.method === "POST") {
+        const parsed = await readJson(request, 9000);
+        if (parsed.response) return parsed.response;
+        body = parsed.value;
+        if (!body || typeof body !== "object" || Array.isArray(body) ||
+            typeof body.project !== "string" || !body.project.trim() || body.project.trim().length > 64 ||
+            typeof body.content !== "string" || !body.content.trim() || body.content.trim().length > 4000) {
+          return json({ error: "A nota precisa de um projeto (até 64 caracteres) e conteúdo de 1 a 4.000 caracteres." }, 400);
+        }
+        if (redactSecrets(body.content) !== body.content) {
+          return json({ error: "A nota parece conter uma credencial. Remova senhas, tokens e chaves antes de salvar." }, 400);
+        }
+      }
+      try {
+        const stub = await getMemoryStub(env);
+        const target = new URL("https://nash-memory.internal" + url.pathname.replace("/api", "") + url.search);
+        const response = await stub.fetch(target.toString(), {
+          method: request.method,
+          headers: request.method === "POST" ? { "content-type": "application/json" } : undefined,
+          body: request.method === "POST" ? JSON.stringify(body) : undefined,
+        });
+        const result = await response.json();
+        return json(result, response.status);
+      } catch (error) {
+        console.error("NASH memory notes route failed:", error);
+        return json({ error: "Não foi possível acessar as notas da memória." }, 502);
+      }
+    }
+
     if (url.pathname === "/api/study/journal") {
       if (!["GET", "POST", "DELETE"].includes(request.method)) return json({ error: "Método não permitido." }, 405);
       if (!configured(env)) return json({ error: "Autenticação ainda não está configurada no servidor." }, 503);
