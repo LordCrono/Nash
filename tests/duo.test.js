@@ -297,7 +297,7 @@ test("Duo UI is present: script tag, FashionBat style, toggle and v47 cache", ()
   assert.ok(css.includes(".nash-duo-toggle"));
   assert.ok(css.includes(".nash-duo-toggle-button"));
   assert.ok(sw.includes("/nash-duo.js?v=nash-duo-v47"));
-  assert.ok(sw.includes("nash-shell-v47"));
+  assert.ok(sw.includes("nash-shell-v48"));
   assert.ok(html.includes("style.css?v=nash-duo-v47"));
   for (const file of [duoSrc, appSrc, html, css, sw]) {
     assert.ok(!file.includes("nash-studio-unified-v46"), "no v46 token may remain");
