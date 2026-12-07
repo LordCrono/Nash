@@ -19,8 +19,10 @@
  *      os arquivos nela e abre o PR para a main, com o link guardado
  *      no log de execução.
  *   5. revisar com o Muse — o PR fica aberto para revisão humana.
- *      O agente NUNCA funde o próprio PR.
- *   6. fundir — quem funde é uma pessoa (o usuário ou o Muse).
+ *      O agente só funde o próprio PR quando ele mesmo o criou,
+ *      sem conflitos e com os checks aprovados (mergeOwnPullRequest).
+ *   6. fundir — o agente funde o próprio PR apenas nessas condições;
+ *      qualquer outro merge é feito por uma pessoa (o usuário ou o Muse).
  *
  * REGRAS DE GUARDA (VISION.md e DECISOES.md — nunca mudam sem
  * revisão humana):
@@ -30,7 +32,10 @@
  *   exibido, registrado em log ou enviado para outro lugar além
  *   de api.github.com.
  * - O agente NUNCA envia nada direto para a main: sempre branch +
- *   PR, e nunca funde o próprio PR.
+ *   PR. O agente só funde um PR quando ele mesmo o criou, sem
+ *   conflitos e com os checks aprovados (mergeOwnPullRequest). Nunca
+ *   funde PR criado por outra pessoa, com conflitos ou com checks
+ *   falhando.
  * - O agente NUNCA apaga arquivos nem branches.
  * - O agente só muda arquivos de código e documentação, dentro
  *   da lista de caminhos permitidos (sem .github/workflows,
@@ -277,7 +282,7 @@
       '## Origem',
       'NASH AGENT 0.2 — melhoria executável, criada no navegador. ',
       'A mudança só vai para o repositório por branch + PR, depois ',
-      'de revisão humana. O agente nunca funde o próprio PR.'
+      'de revisão humana. O agente só funde o próprio PR quando ele mesmo o criou, sem conflitos e com os checks aprovados.'
     );
     return lines.join('\n');
   }
@@ -648,7 +653,7 @@
       imp.changes || '(ver arquivos alterados)',
       '',
       '## Revisão necessária',
-      'Esta PR foi aberta pelo agente e precisa de revisão humana antes de fundir. O agente nunca funde o próprio PR.',
+      'Esta PR foi aberta pelo agente e precisa de revisão humana antes de fundir. O agente só funde o próprio PR quando ele mesmo o criou, sem conflitos e com os checks aprovados.',
       '',
       'Arquivos alterados: ' + imp.edits.map(function (e) { return e.path; }).join(', ')
     ].join('\n');
@@ -760,6 +765,71 @@
       .catch(function (err) {
         return { ok: false, error: scrubToken(err && err.message ? err.message : 'erro desconhecido', token) };
       });
+  }
+
+  // ---------- fundir o próprio PR (com guardas) ----------
+  // O agente SÓ funde um PR quando TODAS as condições abaixo valem:
+  //   1. o PR foi criado pelo próprio agente: o autor é o dono do
+  //      token do GitHub e a branch começa com 'nash/evolucao-';
+  //   2. o PR está mergeável, sem conflitos (mergeable e
+  //      mergeable_state 'clean');
+  //   3. os checks do head SHA passaram: nenhum check falhando ou
+  //      pendente (sem checks configurados, nada impede o merge).
+  // Qualquer condição não atendida impede o merge. O agente NUNCA
+  // funde PR criado por outra pessoa, com conflitos ou com checks
+  // falhando. O merge (PUT /pulls/{n}/merge) só acontece no fim,
+  // depois de todas as verificações, e nunca entra no ciclo
+  // automático: o merge é sempre uma chamada explícita.
+  function mergeOwnPullRequest(prNumber) {
+    var token = getGithubToken();
+    if (!token) return Promise.resolve({ ok: false, merged: false, reason: 'sem token do GitHub' });
+    var number = parseInt(prNumber, 10);
+    if (!number) return Promise.resolve({ ok: false, merged: false, reason: 'número de PR inválido' });
+    var base = '/repos/' + GITHUB_OWNER + '/' + GITHUB_REPO;
+    function refuse(reason) {
+      log('merge', 'Merge recusado para o PR #' + number + ': ' + reason);
+      return { ok: false, merged: false, reason: reason };
+    }
+    return ghFetch('/user', 'GET', token).then(function (me) {
+      var owner = me && me.login ? String(me.login) : '';
+      return ghFetch(base + '/pulls/' + number, 'GET', token).then(function (pr) {
+        if (!pr || !pr.user) throw new Error('PR #' + number + ' não encontrado.');
+        var author = String(pr.user.login || '');
+        var branch = pr.head && pr.head.ref ? String(pr.head.ref) : '';
+        if (!owner || author !== owner) return refuse('o PR não foi criado pelo próprio agente (autor: ' + author + ').');
+        if (branch.indexOf('nash/evolucao-') !== 0) return refuse('a branch do PR não é do agente (' + branch + ').');
+        if (pr.state !== 'open') return refuse('o PR não está aberto.');
+        if (pr.merged) return refuse('o PR já foi fundido.');
+        if (pr.mergeable !== true || pr.mergeable_state !== 'clean') return refuse('o PR tem conflitos ou não está mergeável (mergeable_state: ' + pr.mergeable_state + ').');
+        var sha = pr.head && pr.head.sha ? String(pr.head.sha) : '';
+        if (!sha) return refuse('sem SHA do head para verificar os checks.');
+        return ghFetch(base + '/commits/' + sha + '/check-runs?per_page=100', 'GET', token).then(function (runs) {
+          var list = (runs && runs.check_runs) || [];
+          for (var i = 0; i < list.length; i++) {
+            var run = list[i];
+            if (run.status !== 'completed') return refuse('check pendente: ' + run.name + ' (' + run.status + ').');
+            if (['failure', 'cancelled', 'timed_out', 'action_required'].indexOf(run.conclusion) !== -1) return refuse('check falhando: ' + run.name + ' (' + run.conclusion + ').');
+          }
+          return ghFetch(base + '/commits/' + sha + '/status', 'GET', token).then(function (status) {
+            var state = status && status.state ? String(status.state) : '';
+            var statuses = (status && status.statuses) || [];
+            if (state === 'failure' || state === 'error') return refuse('status combinado do commit: ' + state + '. ');
+            if (state === 'pending' && statuses.length) return refuse('checks ainda pendentes no commit.');
+            return ghFetch(base + '/pulls/' + number + '/merge', 'PUT', token, { merge_method: 'merge' }).then(function (merged) {
+              if (!merged || !merged.merged) return refuse('o GitHub não confirmou o merge.');
+              log('merge', 'PR #' + number + ' fundido pelo agente (próprio PR, sem conflitos, checks aprovados).');
+              var imp = listImprovements().filter(function (p) { return p.prNumber === number; })[0];
+              if (imp) { imp.status = 'fundida'; updateImprovement(imp); }
+              return { ok: true, merged: true, reason: 'PR próprio fundido: sem conflitos e com os checks aprovados.' };
+            });
+          });
+        });
+      });
+    }).catch(function (err) {
+      var message = scrubToken(err && err.message ? err.message : 'erro desconhecido', token);
+      log('merge', 'Falha ao verificar o PR #' + number + ' para merge: ' + message);
+      return { ok: false, merged: false, reason: message };
+    });
   }
 
   // ---------- ciclo do agente (0.1, agora terminando em EXECUÇÃO) ----------
@@ -985,6 +1055,7 @@
     getGithubStatus: getGithubStatus,
     executeImprovement: executeImprovement,
     listPullRequests: listPullRequests,
+    mergeOwnPullRequest: mergeOwnPullRequest,
     getExecutions: getExecutions,
     // Melhorias (0.2)
     createImprovement: createImprovement,
