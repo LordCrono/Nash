@@ -1749,12 +1749,31 @@ export class NashMemory {
             const index = jobs.findIndex(job => job.id === id);
             if (index < 0) return { missing: true };
             const currentJob = jobs[index];
+            if (Object.keys(body).some(key => !["expectedVersion", "id", "action", "status"].includes(key))) return { invalid: true };
             const action = body.action || (body.status === "cancelled" ? "cancel" : null);
-            if (Object.keys(body).some(key => !["expectedVersion", "id", "action", "status"].includes(key)) ||
-                (body.status !== undefined && body.status !== "cancelled")) return { invalid: true };
-            const transition = transitionDurableTask(currentJob, action);
-            if (!transition.ok) return { invalidTransition: true, message: transition.error };
-            jobs[index] = transition.job;
+            if (action) {
+              if (body.status !== undefined && body.status !== "cancelled") return { invalid: true };
+              const transition = transitionDurableTask(currentJob, action);
+              if (!transition.ok) return { invalidTransition: true, message: transition.error };
+              jobs[index] = transition.job;
+            } else if (body.status !== undefined) {
+              // Raw status transition on the internal state machine (used by the
+              // dispatcher and internal callers): validate against JOB_TRANSITIONS
+              // so an illegal transition is a 409 conflict, not a 400. A
+              // transition into "failed" records the failed attempt, matching
+              // the alarm's failure accounting.
+              if (typeof body.status !== "string" || !JOB_STATUSES.has(body.status)) return { invalid: true };
+              const allowed = JOB_TRANSITIONS[currentJob.status];
+              if (!allowed || !allowed.has(body.status)) return { invalidTransition: true, message: "Transição de estado não permitida." };
+              jobs[index] = {
+                ...currentJob,
+                status: body.status,
+                ...(body.status === "failed" ? { attempts: (currentJob.attempts || 0) + 1 } : {}),
+                updatedAt: new Date().toISOString(),
+              };
+            } else {
+              return { invalid: true };
+            }
           }
           const next = { jobs, version: current.version + 1, updatedAt: new Date().toISOString() };
           await transaction.put(JOBS_KEY, next);

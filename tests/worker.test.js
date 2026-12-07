@@ -5,6 +5,7 @@ import worker from "../src/index.js";
 import { buildNashPlan } from "../src/core.js";
 import { applyRepositoryProposal, redactSecrets, validateEvolutionProposal, evaluateStudyReport } from "../src/evolver.js";
 import { NashMemory } from "../src/memory.js";
+import { buildStableFingerprint, buildToolFingerprint } from "../src/durable-task-policy.js";
 
 const password = "test-password-for-nash";
 const sessionSecret = "test-session-secret-with-at-least-32-characters";
@@ -71,7 +72,7 @@ async function login(loginEnv = env) {
 test("health reports status and missing configuration", async () => {
   const r = await worker.fetch(req("/api/health"), {});
   assert.equal(r.status, 200);
-  assert.deepEqual(await r.json(), { status: "online", aiConfigured: false, authConfigured: false, memoryConfigured: false, recoveryConfigured: false, comfyuiConfigured: false, comfyuiCheckpointConfigured: false, kaggleRunnerConfigured: false, huggingfaceZeroGpuConfigured: false });
+  assert.deepEqual(await r.json(), { status: "online", aiConfigured: false, authConfigured: false, memoryConfigured: false, recoveryConfigured: false, comfyuiConfigured: false, comfyuiCheckpointConfigured: false, kaggleRunnerConfigured: false, huggingfaceZeroGpuConfigured: false, huggingfaceZeroGpuAuthenticated: false });
 });
 test("ComfyUI generation requires explicit consent before starting a Kaggle runner", async () => {
   const cookie = await login();
@@ -409,8 +410,8 @@ test("Anthropic Messages adapter uses the current API version and system prompt"
   let requestBody;
   t.mock.method(globalThis, "fetch", async (url, options) => {
     assert.equal(String(url), "https://api.anthropic.com/v1/messages");
-    assert.equal(options.headers.authorization, "Bearer test-anthropic-api-key");
-    assert.equal(options.headers["anthropic-version"], "2026-10-21");
+    assert.equal(options.headers["x-api-key"], "test-anthropic-api-key");
+    assert.equal(options.headers["anthropic-version"], "2023-06-01");
     requestBody = JSON.parse(options.body);
     return Response.json({
       content: [{ type: "text", text: "Claude funcionando." }],
@@ -1435,7 +1436,7 @@ test("capabilities endpoint is authenticated and reports integration readiness w
   });
   assert.deepEqual(body.integrations, {
     githubEvolution: true, googleSearch: true, googleOAuth: false, colabRuntime: false, kaggleRunner: true, comfyuiKaggleRunnerConfigured: false,
-    huggingfaceZeroGpuConfigured: false, comfyui: false, comfyuiEndpointConfigured: false, comfyuiPublicUrl: null,
+    huggingfaceZeroGpuConfigured: false, huggingfaceZeroGpuAuthenticated: false, comfyui: false, comfyuiEndpointConfigured: false, comfyuiPublicUrl: null,
     comfyuiCheckpointConfigured: false, comfyuiHiggsfield: false, comfyuiSeedance20: false, comfyuiSeedance25: false,
     comfyuiGenjutsu: false, comfyuiVideoWorkflow: false, comfyuiSecondaryConfigured: false, comfyuiSecondaryHealthy: false, imageGeneration: true, videoGeneration: false, r2Storage: false,
   });
@@ -1544,12 +1545,45 @@ test("durable task runner exposes quota exhaustion without wasting retries", asy
 test("durable task runner resumes from a saved result checkpoint without repeating the model call", async () => {
   let aiCalls = 0;
   const ai = { async run() { aiCalls += 1; throw new Error("The saved result should be reused."); } };
+  // A result_ready checkpoint is only trusted with complete verified
+  // evidence: missionId, result hash, one completed step and its verified
+  // completed result (same hardened contract as
+  // createVerifiedResultReadyCheckpoint in memory-durable-restart.test.js).
+  // A bare { stage, result } checkpoint was never a valid resume point.
+  const id = "resume-checkpoint-job";
+  const toolId = "delta.plan";
+  const inputFingerprint = await buildToolFingerprint(toolId, {
+    mode: "direct",
+    objective: "Persisted result_ready evidence for " + id,
+  });
+  const evidenceResult = { plan: "Plano determinístico verificado para " + id };
+  const resultHash = await buildStableFingerprint(evidenceResult);
+  const checkpoint = {
+    stage: "result_ready",
+    missionId: id,
+    result: "Resultado já salvo antes da interrupção.",
+    resultHash: await buildStableFingerprint({ missionId: id, result: "Resultado já salvo antes da interrupção." }),
+    cursor: 1,
+    steps: [{
+      stepId: "step-1", toolId, status: "completed", inputFingerprint, resultHash,
+      ledgerReused: false, sourceMissionId: null, sourceStepId: null,
+    }],
+    completedResults: [{
+      stepId: "step-1", toolId, inputFingerprint, result: evidenceResult, resultHash,
+      verified: true, reused: false, ledgerReused: false,
+      sourceMissionId: null, sourceStepId: null,
+    }],
+  };
   const savedJob = {
-    id: "resume-checkpoint-job",
+    id,
+    missionId: id,
     title: "Retomar resultado",
     input: "Gerar um texto.",
     status: "checkpointed",
-    checkpoint: { stage: "result_ready", result: "Resultado já salvo antes da interrupção." },
+    steps: structuredClone(checkpoint.steps),
+    cursor: checkpoint.cursor,
+    completedResults: structuredClone(checkpoint.completedResults),
+    checkpoint,
     attempts: 0,
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString(),
@@ -1576,6 +1610,15 @@ test("durable task runner fences an expired worker after a newer lease takes own
       if (calls === 1) {
         signalFirstStarted();
         return firstResponse;
+      }
+      // A background job only completes with a verified tool step: the new
+      // lease owner runs one deterministic planning step, then the final
+      // answer. A bare final answer with no step evidence can never
+      // complete (see "alarm refuses to complete a fresh mission when the
+      // executor returns no step evidence" in memory-durable-restart).
+      if (calls === 2) {
+        return { response: JSON.stringify({ action: "tool", toolId: "delta.plan",
+          input: { mode: "direct", objective: "Produzir um plano determinístico para o novo lease." } }) };
       }
       return { response: JSON.stringify({ action: "final", answer: "Resultado do novo lease." }) };
     },
@@ -1610,7 +1653,7 @@ test("durable task runner fences an expired worker after a newer lease takes own
   const finalRecord = await (await stub.fetch("https://nash-memory.internal/jobs")).json();
   assert.equal(finalRecord.jobs[0].status, "completed");
   assert.equal(finalRecord.jobs[0].result, "Resultado do novo lease.");
-  assert.equal(calls, 2);
+  assert.equal(calls, 3);
 });
 
 test("durable task ledger rejects stale writes, invalid client state changes, secrets and anonymous access", async () => {
@@ -1663,7 +1706,12 @@ test("durable task runner records a retry and completes on the next attempt", as
   const ai = { async run() {
     attempts += 1;
     if (attempts === 1) throw new Error("temporary provider interruption");
-    return { response: "Resultado após retomada." };
+    // The resumed attempt must follow the agent JSON protocol and produce
+    // a verified tool step; a bare text answer can never complete a
+    // background job (evidence rule, see memory-durable-restart).
+    if (attempts === 2) return { response: JSON.stringify({ action: "tool", toolId: "delta.plan",
+      input: { mode: "direct", objective: "Produzir um plano determinístico após a retomada." } }) };
+    return { response: JSON.stringify({ action: "final", answer: "Resultado após retomada." }) };
   } };
   const binding = memoryBinding("", { AI: ai });
   const taskEnv = { ...env, AI: ai, NASH_MEMORY: binding };
@@ -1682,7 +1730,9 @@ test("durable task runner records a retry and completes on the next attempt", as
   assert.equal(retryRecord.jobs[0].attempts, 1);
   assert.ok(retryRecord.jobs[0].retryAt > Date.now(), "retry must preserve its backoff deadline");
 
-  const readyForRetry = { ...retryRecord, jobs: retryRecord.jobs.map(job => ({ ...job, retryAt: Date.now() - 1 })) };
+  // The retry is due only when its canonical deadline passes: the alarm
+  // checks nextAttemptAt first, so both deadline fields must be in the past.
+  const readyForRetry = { ...retryRecord, jobs: retryRecord.jobs.map(job => ({ ...job, retryAt: Date.now() - 1, nextAttemptAt: new Date(Date.now() - 1).toISOString() })) };
   binding.seed("nash:durable-jobs:v1", readyForRetry);
   await binding.alarm();
   const afterRetry = await worker.fetch(req("/api/jobs", { headers: { cookie } }), taskEnv);
@@ -1697,9 +1747,18 @@ test("durable queue continues with another queued job while a retry is waiting",
   const now = Date.now();
   const jobs = [
     { id: "waiting-retry", title: "Retry pendente", input: "Aguardar janela de retry.", status: "retrying", retryAt: now + 60000, attempts: 1, createdAt: new Date(now).toISOString(), updatedAt: new Date(now).toISOString() },
-    { id: "next-queued", title: "Próxima tarefa", input: "Executar próxima tarefa.", status: "queued", attempts: 0, createdAt: new Date(now).toISOString(), updatedAt: new Date(now).toISOString() },
+    { id: "next-queued", title: "Próxima tarefa", input: "Executar próxima tarefa.", status: "queued", paidInferenceConsent: true, attempts: 0, createdAt: new Date(now).toISOString(), updatedAt: new Date(now).toISOString() },
   ];
-  const ai = { async run() { return { response: "Segunda tarefa concluída." }; } };
+  let calls = 0;
+  const ai = { async run() {
+    calls += 1;
+    // The queued job completes through the agent JSON protocol with one
+    // verified deterministic planning step; a bare text answer can never
+    // complete a background job (evidence rule, see memory-durable-restart).
+    if (calls === 1) return { response: JSON.stringify({ action: "tool", toolId: "delta.plan",
+      input: { mode: "direct", objective: "Produzir um plano determinístico para a próxima tarefa." } }) };
+    return { response: JSON.stringify({ action: "final", answer: "Segunda tarefa concluída." }) };
+  } };
   const binding = memoryBinding("", { AI: ai }, jobs);
   await binding.alarm();
   const cookie = await login({ ...env, AI: ai, NASH_MEMORY: binding });
@@ -2623,10 +2682,19 @@ test("durable task runner uses OpenRouter/free without calling Workers AI when p
   const taskEnv = { ...env, AI: ai, OPENROUTER_API_KEY: "test-openrouter-key", NASH_MEMORY: binding };
   const originalFetch = globalThis.fetch;
   let call;
+  let providerCalls = 0;
   globalThis.fetch = async (url, init) => {
     call = { url: String(url), headers: init.headers, body: JSON.parse(init.body) };
+    providerCalls += 1;
+    // The free route must follow the agent JSON protocol and produce a
+    // verified tool step; a bare text answer can never complete a
+    // background job (evidence rule, see memory-durable-restart).
+    const content = providerCalls === 1
+      ? JSON.stringify({ action: "tool", toolId: "delta.plan",
+          input: { mode: "direct", objective: "Preparar um plano seguro para a tarefa." } })
+      : JSON.stringify({ action: "final", answer: "Plano executado pelo motor alternativo do NASH." });
     return new Response(JSON.stringify({
-      choices: [{ message: { content: "Plano executado pelo motor alternativo do NASH." } }],
+      choices: [{ message: { content } }],
     }), { status: 200, headers: { "content-type": "application/json" } });
   };
   try {
@@ -2957,7 +3025,16 @@ test("evolver inspection uses a configured external provider when Workers AI is 
 
 
 test("recurring schedules enqueue durable jobs, advance their interval and can be paused", async () => {
-  const ai = { async run() { return { response: "Tarefa recorrente executada." }; } };
+  let calls = 0;
+  const ai = { async run() {
+    calls += 1;
+    // The scheduled job completes through the agent JSON protocol with one
+    // verified deterministic planning step; a bare text answer can never
+    // complete a background job (evidence rule, see memory-durable-restart).
+    if (calls === 1) return { response: JSON.stringify({ action: "tool", toolId: "delta.plan",
+      input: { mode: "direct", objective: "Produzir um plano determinístico para o resumo do dia." } }) };
+    return { response: JSON.stringify({ action: "final", answer: "Tarefa recorrente executada." }) };
+  } };
   const binding = memoryBinding("", { AI: ai });
   const scheduleEnv = { ...env, AI: ai, NASH_MEMORY: binding };
   const cookie = await login(scheduleEnv);
@@ -3063,7 +3140,10 @@ test("backup restore rejects malformed durable records before changing storage",
   const stub = binding.get("malformed-backup-test");
   const internal = (path, options = {}) => stub.fetch("https://nash-memory.internal" + path, options);
   const exported = await internal("/backup");
-  const backup = await exported.json();
+  const original = await exported.json();
+  // Keep the pristine export: the first part mutates its copy to prove a
+  // malformed record is rejected, the second part restores the pristine one.
+  const backup = structuredClone(original);
   const jobs = backup.records.find(record => record.key === "nash:durable-jobs:v1");
   assert.ok(jobs);
   jobs.value.jobs = [null];
@@ -3090,7 +3170,7 @@ test("backup restore rejects malformed durable records before changing storage",
     method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(validPagedBackup),
   });
   assert.equal(restored.status, 200, "valid paged conversation backups must remain restorable");
-  const history = await (await internal("/conversation?limit=10")).json();
+  const history = await (await internal("/conversations?limit=10")).json();
   assert.equal(history.messages[0].content, "Página válida");
 });
 
@@ -3175,7 +3255,9 @@ test("durable executor rejects busy Workers AI requests and records a quota bloc
   assert.match(queue.jobs[0].error, /NASH_BACKGROUND_BLOCKED_QUOTA/);
   assert.equal(queue.jobs[0].attempts, 1);
   const notifications = await (await stub.fetch("https://nash-memory.internal/notifications")).json();
-  assert.equal(notifications.items[0].type, "task_failed");
+  // The job is blocked on quota (not failed), so its notification is a
+  // task_blocked one; task_failed is only for terminally failed jobs.
+  assert.equal(notifications.items[0].type, "task_blocked");
 });
 
 test("recurring schedules require authentication and reject unsafe intervals or stale writes", async () => {
@@ -3355,9 +3437,16 @@ test("durable queue never marks a task completed after the agent attempted a blo
 
   await binding.alarm();
   const queue = await (await stub.fetch("https://nash-memory.internal/jobs")).json();
-  assert.equal(queue.jobs[0].status, "failed");
+  // The agent attempted a blocked tool, so the job is blocked on
+  // authorization — never completed, and never silently failed as
+  // "unverified": the block is explicit and resumable after the
+  // dependency is fixed (see the passing sibling test in
+  // memory-durable-restart: "alarm leaves a mission blocked when it
+  // requests an ungranted external tool").
+  assert.equal(queue.jobs[0].status, "blocked");
+  assert.equal(queue.jobs[0].blockedReason, "authorization");
   assert.equal(queue.jobs[0].attempts, 1);
-  assert.match(queue.jobs[0].error, /Execução não comprovada/);
+  assert.match(queue.jobs[0].error, /NASH_BACKGROUND_BLOCKED_AUTHORIZATION/);
   assert.equal(calls, 2);
 });
 

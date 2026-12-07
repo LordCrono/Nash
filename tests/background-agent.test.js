@@ -53,7 +53,7 @@ test("background agent blocks task recursion and mutating tools", async () => {
       env,
       onStep: async checkpoint => checkpoints.push(checkpoint),
     }),
-    /NASH_BACKGROUND_BLOCKED_AUTHORIZATION.*blocked/
+    /NASH_BACKGROUND_BLOCKED_AUTHORIZATION.*bloqueada/
   );
   assert.equal(checkpoints.length, 0);
 });

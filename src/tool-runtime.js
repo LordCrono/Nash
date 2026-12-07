@@ -16,6 +16,30 @@ const MAX_COMMAND_CHARS = 4000;
 export const TOOL_CONTRACT_VERSION = 1;
 
 const isRecord = value => Boolean(value && typeof value === "object" && !Array.isArray(value));
+
+// Mission checkpoints are small durable markers (the 8 KB tool-run record
+// and the checkpoint compaction rules only keep tiny structured values), so a
+// raw tool output — e.g. a 10-field Delta plan — would be replaced wholesale
+// by a truncation marker and the checkpoint would lose what the step
+// produced. Keep a compact structured summary instead: at most 4 short
+// scalar identity fields, no nested values, no credential-bearing keys.
+// The full output stays in the tool-run record; the summary keeps the
+// checkpoint (and mission resume, which reads step outputs from it) useful.
+const CHECKPOINT_SUMMARY_SENSITIVE_KEY = /(?:datauri|binary|audioBytes|secret|password|credential|access[_-]?token|refresh[_-]?token|api[_-]?key|authorization)/i;
+
+function summarizeMissionStepOutput(output) {
+  if (!isRecord(output)) return output;
+  const summary = {};
+  for (const [key, value] of Object.entries(output)) {
+    if (Object.keys(summary).length >= 4) break;
+    if (CHECKPOINT_SUMMARY_SENSITIVE_KEY.test(key)) continue;
+    if (typeof value === "string" && value.length <= 100) summary[key] = value;
+    else if (typeof value === "number" && Number.isFinite(value)) summary[key] = value;
+    else if (typeof value === "boolean") summary[key] = value;
+  }
+  return summary;
+}
+
 export function resolveMissionReferences(value, results) {
   if (Array.isArray(value)) return value.map(item => resolveMissionReferences(item, results));
   if (!isRecord(value)) return value;
@@ -382,7 +406,12 @@ export async function dispatchTool(request, { env, buildNashPlan, probeComputePl
         if (typeof onCheckpoint === "function") await onCheckpoint(withMissionStepAuthorship({
           stage: "step_finished", stepIndex: index, totalSteps: validation.input.steps.length,
           toolId: step.toolId, status: finalStatus, runId: stepResult.runId,
-          result: ["completed", "pending"].includes(finalStatus) || keepStatusOutput ? stepResult.output : null,
+          // Status tools keep the full output: resume needs their promptId.
+          // Other steps store the compact structured summary so the checkpoint
+          // preserves what the step produced instead of a truncation marker.
+          result: ["completed", "pending"].includes(finalStatus) || keepStatusOutput
+            ? (keepStatusOutput ? stepResult.output : summarizeMissionStepOutput(stepResult.output))
+            : null,
           error: finalError,
         }));
         if (finalStatus === "pending") {

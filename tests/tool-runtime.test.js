@@ -331,7 +331,9 @@ test("central dispatcher preserves transient network failures for durable retry 
   globalThis.fetch = async () => { throw new Error("ECONNRESET"); };
   try {
     const result = await dispatchTool(
-      { toolId: "network.fetch", input: { url: "https://api.example.com/status" } },
+      // Distinct URL: the public-response cache is keyed by URL and an
+      // earlier test in this file caches a success for /status.
+      { toolId: "network.fetch", input: { url: "https://api.example.com/status-transient" } },
       { env: { NASH_NETWORK_ALLOWED_HOSTS: "api.example.com" }, buildNashPlan: () => ({}), probeComputePlan: async () => ({}) },
     );
     assert.equal(result.status, "failed");
@@ -346,14 +348,16 @@ test("central dispatcher blocks network quota and authorization responses withou
   try {
     globalThis.fetch = async () => new Response("rate limited", { status: 429 });
     const quota = await dispatchTool(
-      { toolId: "network.fetch", input: { url: "https://api.example.com/status" } },
+      // Distinct URL: the public-response cache is keyed by URL and an
+      // earlier test in this file caches a success for /status.
+      { toolId: "network.fetch", input: { url: "https://api.example.com/status-quota" } },
       { env: { NASH_NETWORK_ALLOWED_HOSTS: "api.example.com" }, buildNashPlan: () => ({}), probeComputePlan: async () => ({}) },
     );
     assert.deepEqual(quota.failure, { kind: "blocked", reason: "quota" });
 
     globalThis.fetch = async () => new Response("forbidden", { status: 403 });
     const authorization = await dispatchTool(
-      { toolId: "network.fetch", input: { url: "https://api.example.com/status" } },
+      { toolId: "network.fetch", input: { url: "https://api.example.com/status-auth" } },
       { env: { NASH_NETWORK_ALLOWED_HOSTS: "api.example.com" }, buildNashPlan: () => ({}), probeComputePlan: async () => ({}) },
     );
     assert.deepEqual(authorization.failure, { kind: "blocked", reason: "authorization" });

@@ -25,6 +25,9 @@ function durableStorageHarness() {
           get: async key => structuredClone(records.get(key)),
           put: async (key, value) => records.set(key, structuredClone(value)),
           delete: async key => records.delete(key),
+          // The real Durable Object transaction exposes list(); the backup
+          // restore uses it to drop existing backup keys atomically.
+          list: async () => new Map([...records].map(([key, value]) => [key, structuredClone(value)])),
         };
         return callback(transaction);
       });
@@ -1096,7 +1099,10 @@ test("durable task persists explicit permissions and rejects idempotent privileg
     body: JSON.stringify({ expectedVersion: 1, task: { ...task, permissions: ["google.gmail.read"] } }),
   }));
   assert.equal(conflicting.status, 409);
-  assert.match((await conflicting.json()).error, /permissões diferentes/i);
+  // The conflict message names the differing permissions/consent inline
+  // ("permissões ou consentimento de inferência paga diferentes"), not as
+  // the adjacent phrase "permissões diferentes".
+  assert.match((await conflicting.json()).error, /permissões.*diferentes/i);
   assert.equal((await storage.get("nash:durable-jobs:v1")).jobs.length, 1);
 
   const invalid = await instance.fetch(new Request("https://nash.internal/jobs", {
