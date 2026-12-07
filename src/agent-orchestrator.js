@@ -217,7 +217,16 @@ export async function runAgentToolLoop({ messages, systemPrompt, generate, execu
     try { result = await execute({ toolId: validation.toolId, input: validation.input }); }
     catch { result = { status: "failed", error: "O executor falhou sem confirmar a operação." }; }
     const safeResult = compactToolResult(result);
-    const step = { toolId: validation.toolId, status: safeResult?.truncated === true ? "incomplete" : safeResult?.status || "unknown", result: safeResult };
+    // A truncated payload keeps its recorded state, except when the truncation
+    // itself destroys the evidence: a "completed" result can no longer prove
+    // completion, and a classified failure still needs its retry metadata
+    // instead of looking terminally failed. Both become "incomplete".
+    const truncated = safeResult?.truncated === true;
+    const hasFailureClassification = isRecord(safeResult?.failure);
+    const stepStatus = truncated && (safeResult?.status === "completed" || hasFailureClassification)
+      ? "incomplete"
+      : safeResult?.status || "unknown";
+    const step = { toolId: validation.toolId, status: stepStatus, result: safeResult };
     executed.push(step);
     transcript.push({ role: "assistant", content: raw });
     transcript.push({
