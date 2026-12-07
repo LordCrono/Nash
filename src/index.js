@@ -21,12 +21,22 @@ import { handleMcp } from "./mcp.js";
 import { mcpResourceMetadata } from "./mcp-auth.js";
 import { probeComputePlan } from "./compute.js";
 import { getGameverseStatus, proxyGameverseSignal, endGameverseSession } from "./gameverse-signal.js";
+import { handleAppBuilderRequest } from "./app-builder/serve.js";
+import { generatePattern, renderPatternWav } from "./beats/index.js";
+import { createCoreContainer } from "./core/index.js";
 import { classifyCommand, getCommandCapability } from "./command-router.js";
 import { buildNashPlan } from "./core.js";
 import { NASH_PERSONALITY_PROMPT, NASH_VOICE_PROMPT, FASHIONBAT_PERSONALITY_PROMPT } from "./personality.js";
 import { NASH_MUSIC_CREATIVE_PROMPT } from "./music-creative.js";
 import { NASH_CONTINUOUS_EXECUTION_POLICY } from "./mission-sequencer.js";
 import { NASH_SINGULARITY_PROMPT } from "./singularity.js";
+
+/* NASH90s F4 core — one container per isolate, built lazily on the first
+ * API request that reaches the mounts below. Nothing is rewired to it yet;
+ * if construction ever fails the worker keeps serving and logs the cause. */
+let coreContainer = null;
+let coreContainerFailed = false;
+
 const MODEL = "@cf/google/gemma-4-26b-a4b-it";
 const SYSTEM_PROMPT = NASH_PERSONALITY_PROMPT + "\n\n" + NASH_SINGULARITY_PROMPT + "\n\n" + NASH_MUSIC_CREATIVE_PROMPT + "\n\n" + NASH_CONTINUOUS_EXECUTION_POLICY + "\n\n" + "Você é NASH, uma inteligência artificial pessoal em desenvolvimento. Responda em português brasileiro por padrão. Use linguagem simples e acolhedora, frases curtas e exemplos do cotidiano. Explique palavras difíceis sem presumir conhecimento técnico, organize instruções em passos pequenos e claros e não infantilize a pessoa. Quando o pedido parecer destinado a uma criança, mantenha a explicação apropriada à idade e recomende ajuda de um adulto para situações que envolvam risco. Seja útil, honesto e claro. Não afirme possuir ferramentas ou capacidades que não estejam conectadas. A memória persistente pode ser consultada quando o sistema informar que ela foi carregada. IMPORTANTE: durante uma conversa, você NÃO possui ferramenta para gravar, alterar ou apagar a memória. Nunca diga que salvou, armazenou, atualizou ou apagou algo, nem confirme uma gravação, a menos que o servidor retorne explicitamente sucesso de uma operação de memória. Para registrar informações, oriente o usuário a usar a seção Memória do NASH, colar o conteúdo e tocar em Salvar memória. Se a memória estiver vazia ou indisponível, informe exatamente esse estado; nunca invente lembranças. Se não souber algo, diga isso. REGRA OPERACIONAL PRIORITÁRIA DO NASH: uma missão de desenvolvimento solicitada não está concluída quando apenas o código foi escrito ou o deploy iniciou. Continue implementando, integrando, testando, corrigindo e repetindo os testes até que todos os critérios de aceitação aplicáveis tenham evidência verificável. Diferencie código implementado, teste automatizado, Preview validado, serviço externo conectado e teste físico no dispositivo. Se houver bloqueio externo (conta, autorização, credencial, hardware ou ação do proprietário), conclua todo o trabalho seguro possível, registre checkpoint e solicite somente a ação indispensável; nunca finja sucesso nem contorne permissões. Não afirme execução contínua em segundo plano se o runtime não a oferece. A persistência da missão nunca autoriza alterar senhas, PINs, tokens, segredos, produção ou realizar ações irreversíveis sem aprovação explícita.";
 
@@ -2611,6 +2621,104 @@ export default {
         return json({ clientSecret: data.value, expiresAt: data.expires_at, model: "gpt-realtime" });
       } catch {
         return json({ error: "Não foi possível iniciar uma sessão de voz em tempo real." }, 502);
+      }
+    }
+
+    // --- NASH80s mounts (additive; existing routes untouched) ---
+
+    // F4 core — minimal mount only: instantiate one container from env.
+    // No call site is rewired here (buildToolRegistry / dispatchTool /
+    // probeComputePlan stay as they are); that is a separate follow-up.
+    if (!coreContainer && !coreContainerFailed) {
+      try {
+        coreContainer = createCoreContainer({ env });
+      } catch (error) {
+        coreContainerFailed = true;
+        console.error("NASH core container failed to initialize:", error);
+      }
+    }
+
+    // App Builder — serve a saved app. Auth lives in this mount, with the
+    // same guards as /api/assets (configured + validSession).
+    if (url.pathname.startsWith("/api/app-builder/apps/")) {
+      if (!configured(env)) return json({ error: "Autenticação ainda não está configurada neste ambiente." }, 503);
+      if (!(await validSession(request, env.NASH_SESSION_SECRET, env))) return json({ error: "Sessão expirada. Entre novamente." }, 401);
+      const appBuilderResponse = await handleAppBuilderRequest(request, env);
+      if (appBuilderResponse) return appBuilderResponse;
+    }
+
+    // Beats — generate a pattern from JSON params (optional format "wav"
+    // renders the pattern to audio instead of returning the JSON pattern).
+    if (url.pathname === "/api/beats/generate") {
+      if (request.method !== "POST") return json({ error: "Método não permitido." }, 405);
+      if (!configured(env)) return json({ error: "Autenticação ainda não está configurada neste ambiente." }, 503);
+      if (!(await validSession(request, env.NASH_SESSION_SECRET, env))) return json({ error: "Sessão expirada. Entre novamente." }, 401);
+      if (!sameOrigin(request, url)) return json({ error: "Origem não autorizada." }, 403);
+      if (typeof env.LOGIN_RATE_LIMITER?.limit !== "function") return json({ error: "O controle de frequência não está configurado." }, 503);
+      const clientIp = request.headers.get("CF-Connecting-IP") || "unknown";
+      const limit = await env.LOGIN_RATE_LIMITER.limit({ key: "nash-beats-generate:" + clientIp });
+      if (!limit.success) return json({ error: "Muitas gerações de padrões. Aguarde um minuto." }, 429);
+      const parsed = await readJson(request, 4096);
+      if (parsed.response) return parsed.response;
+      const params = parsed.value && typeof parsed.value === "object" && !Array.isArray(parsed.value) ? parsed.value : {};
+      try {
+        if (params.format === "wav") {
+          const rendered = renderPatternWav(generatePattern(params));
+          return new Response(rendered.wav, {
+            status: 200,
+            headers: { "content-type": "audio/wav", "content-length": String(rendered.wav.byteLength) },
+          });
+        }
+        return json({ pattern: generatePattern(params) });
+      } catch (error) {
+        return json({ error: error?.message || "Parâmetros de padrão inválidos." }, 400);
+      }
+    }
+
+    // Nashverse — forward to the NashMemory DO /nashverse route, with the
+    // same guards as /api/notifications (configured + validSession +
+    // sameOrigin for writes + rate limit for writes).
+    if (url.pathname === "/api/notify" || url.pathname === "/api/notify/prefs" || url.pathname === "/api/notify/read" ||
+        url.pathname === "/api/life-room" || url.pathname === "/api/social" || url.pathname.startsWith("/api/social/")) {
+      const isRead = request.method === "GET";
+      if (!["GET", "POST", "PUT", "PATCH"].includes(request.method)) return json({ error: "Método não permitido." }, 405);
+      if (!configured(env)) return json({ error: "Autenticação ainda não está configurada neste ambiente." }, 503);
+      if (!(await validSession(request, env.NASH_SESSION_SECRET, env))) return json({ error: "Sessão expirada. Entre novamente." }, 401);
+      if (!isRead && !sameOrigin(request, url)) return json({ error: "Origem não autorizada." }, 403);
+      if (!env.NASH_MEMORY) return json({ error: "O armazenamento persistente do Nashverse não está configurado." }, 503);
+      let nashverseBody = isRead ? Object.fromEntries(url.searchParams.entries()) : null;
+      if (!isRead) {
+        if (typeof env.LOGIN_RATE_LIMITER?.limit !== "function") return json({ error: "O controle de frequência não está configurado." }, 503);
+        const clientIp = request.headers.get("CF-Connecting-IP") || "unknown";
+        const limit = await env.LOGIN_RATE_LIMITER.limit({ key: "nash-nashverse:" + clientIp });
+        if (!limit.success) return json({ error: "Muitas operações no Nashverse. Aguarde um minuto." }, 429);
+        const parsed = await readJson(request, 8192);
+        if (parsed.response) return parsed.response;
+        nashverseBody = parsed.value;
+      }
+      let section;
+      let action = null;
+      if (url.pathname.startsWith("/api/notify")) section = "notify";
+      else if (url.pathname === "/api/life-room") section = "life";
+      else section = "social";
+      if (section === "life") action = isRead ? "read" : "apply";
+      if (section === "social") {
+        if (url.pathname === "/api/social") action = isRead ? "list" : "create";
+        else if (url.pathname.endsWith("/comments")) action = "comment";
+        else if (url.pathname.endsWith("/reactions")) action = "react";
+        else action = isRead ? "get" : null;
+      }
+      try {
+        const stub = await getMemoryStub(env);
+        const response = await stub.fetch("https://nash-memory.internal/nashverse", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ section, action, method: request.method, path: url.pathname, body: nashverseBody }),
+        });
+        return json(await response.json(), response.status);
+      } catch (error) {
+        console.error("NASH Nashverse route failed:", error);
+        return json({ error: "Não foi possível acessar o Nashverse." }, 502);
       }
     }
 

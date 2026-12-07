@@ -365,6 +365,83 @@ function ledgerReuseCheckpointMetadata(steps) {
   };
 }
 
+/* Nashverse DO route — dispatched before the method guards below so
+ * the pinned /memory guard line stays byte-identical (see
+ * tests/password-recovery-wiring.test.js). Only POST reaches here. */
+async function handleNashverseRoute(storage, request) {
+  const raw = await request.text();
+  if (new TextEncoder().encode(raw).byteLength > 8192) return json({ error: "Solicitação acima do limite." }, 413);
+  let payload;
+  try { payload = JSON.parse(raw); } catch { return json({ error: "JSON inválido." }, 400); }
+  const section = payload?.section;
+  if (section !== "notify" && section !== "life" && section !== "social") {
+    return json({ error: "Seção do Nashverse desconhecida." }, 404);
+  }
+  if (section === "notify") {
+    const { handleNotifyRoute } = await import("./nashverse/notify.js");
+    const outcome = await handleNotifyRoute(storage, {
+      method: typeof payload.method === "string" ? payload.method : "GET",
+      path: typeof payload.path === "string" ? payload.path : "/api/notify",
+      body: payload.body ?? null,
+    });
+    return json(outcome.body, outcome.status);
+  }
+  if (section === "life") {
+    const { getLifeRoomState, applySystemEvent } = await import("./nashverse/npc-life.js");
+    if (payload.action === "read" || payload.method === "GET") {
+      const limit = Number(payload.body?.limit);
+      return json(await getLifeRoomState(storage, { limit: Number.isFinite(limit) ? limit : 20 }));
+    }
+    if (payload.action === "apply" || payload.method === "POST") {
+      const outcome = await applySystemEvent(storage, payload.body?.event || payload.body);
+      if (!outcome.accepted) return json({ error: outcome.reason }, 400);
+      return json(outcome, 200);
+    }
+    return json({ error: "Ação da LIFE ROOM desconhecida." }, 404);
+  }
+  const { createPost, listPosts, getPost, addComment, addReaction } = await import("./nashverse/social.js");
+  const action = payload.action;
+  const query = payload.body && typeof payload.body === "object" && !Array.isArray(payload.body) ? payload.body : {};
+  if (action === "list" || (payload.method === "GET" && payload.path === "/api/social")) {
+    const limit = Number(query.limit);
+    return json(await listPosts(storage, {
+      author: typeof query.author === "string" ? query.author : null,
+      category: typeof query.category === "string" ? query.category : null,
+      limit: Number.isFinite(limit) ? limit : 20,
+    }));
+  }
+  if (action === "create" || (payload.method === "POST" && payload.path === "/api/social")) {
+    const outcome = await createPost(storage, {
+      author: query.author,
+      content: query.content,
+      category: query.category,
+      originEventId: query.originEventId ?? null,
+      originMissionId: query.originMissionId ?? null,
+    });
+    if (outcome.error) return json({ error: outcome.error }, 400);
+    return json(outcome, 201);
+  }
+  const socialId = typeof payload.path === "string" && payload.path.startsWith("/api/social/")
+    ? payload.path.slice("/api/social/".length).split("/")[0] : "";
+  if (action === "get" || (payload.method === "GET" && socialId)) {
+    if (!socialId) return json({ error: "Publicação não encontrada." }, 404);
+    const post = await getPost(storage, socialId);
+    if (!post) return json({ error: "Publicação não encontrada." }, 404);
+    return json(post);
+  }
+  if (action === "comment") {
+    const outcome = await addComment(storage, socialId, { author: query.author, content: query.content });
+    if (outcome.error) return json({ error: outcome.error }, outcome.error === "Publicação não encontrada." ? 404 : 400);
+    return json(outcome, 201);
+  }
+  if (action === "react") {
+    const outcome = await addReaction(storage, socialId, { author: query.author, kind: query.kind });
+    if (outcome.error) return json({ error: outcome.error }, outcome.error === "Publicação não encontrada." ? 404 : 400);
+    return json(outcome, 200);
+  }
+  return json({ error: "Ação social desconhecida." }, 404);
+}
+
 export class NashMemory {
   constructor(ctx, env, dependencies = {}) {
     this.ctx = ctx;
@@ -936,7 +1013,17 @@ export class NashMemory {
     const isKaggleToken = url.pathname === "/kaggle-token";
     const isMemorySearch = url.pathname === "/memory/search";
     const isMemoryNotes = url.pathname === "/memory/notes";
-    if (url.pathname !== "/memory" && !isBackup && !isStudy && !isJobs && !isSchedules && !isNotifications && !isConversation && !isChats && !isGoogleToken && !isToolRuns && !isToolRunLease && !isAutonomy && !isPassword && !isRecoveryCode && !isComfyRunnerSession && !isKaggleToken && !isMemorySearch && !isMemoryNotes) return json({ error: "Rota interna não encontrada." }, 404);
+    const isNashverse = url.pathname === "/nashverse";
+    if (url.pathname !== "/memory" && !isBackup && !isStudy && !isJobs && !isSchedules && !isNotifications && !isConversation && !isChats && !isGoogleToken && !isToolRuns && !isToolRunLease && !isAutonomy && !isPassword && !isRecoveryCode && !isComfyRunnerSession && !isKaggleToken && !isMemorySearch && !isMemoryNotes && !isNashverse) return json({ error: "Rota interna não encontrada." }, 404);
+    if (isNashverse) {
+      if (request.method !== "POST") return json({ error: "Método não permitido." }, 405);
+      try {
+        return await handleNashverseRoute(this.ctx.storage, request);
+      } catch (error) {
+        console.error("NASH memory storage failed:", error);
+        return json({ error: "Não foi possível acessar a memória persistente." }, 500);
+      }
+    }
     if (isBackup && !["GET", "POST"].includes(request.method)) return json({ error: "Método não permitido." }, 405);
     if (isStudy && !["GET", "POST", "DELETE"].includes(request.method)) return json({ error: "Método não permitido." }, 405);
     if (isJobs && !["GET", "POST", "PATCH"].includes(request.method)) return json({ error: "Método não permitido." }, 405);
