@@ -1,0 +1,79 @@
+/* NASH90s F4 — Universal Core: container.
+ *
+ * One place that wires the ten contracts together with their default
+ * providers. Every provider is replaceable: pass an override for any slot
+ * and the container validates it against the same contract before use.
+ * Nothing here is mounted into src/index.js yet — that is a follow-up
+ * one-line wiring step (see README note in the F4 report), deliberately
+ * left out of this front's file ownership.
+ *
+ * Slots: agentAdapter, modelProvider, toolRegistry, memoryProvider,
+ * storageProvider, executionRuntime, taskScheduler, permissionManager,
+ * observability, resourceManager.
+ */
+
+import { assertContract } from "./contracts.js";
+import { AGENT_ADAPTER_METHODS, createNashAgentAdapter } from "./agent-adapter.js";
+import { MODEL_PROVIDER_METHODS, createExternalModelProvider } from "./model-provider.js";
+import { TOOL_REGISTRY_METHODS, createStaticToolRegistry } from "./tool-registry.js";
+import { MEMORY_PROVIDER_METHODS, createInMemoryMemoryProvider } from "./memory-provider.js";
+import { STORAGE_PROVIDER_METHODS, createInMemoryStorageProvider, createR2StorageProvider } from "./storage-provider.js";
+import { EXECUTION_RUNTIME_METHODS, createToolRuntimeExecutor } from "./execution-runtime.js";
+import { TASK_SCHEDULER_METHODS, createInMemoryTaskScheduler } from "./task-scheduler.js";
+import { PERMISSION_MANAGER_METHODS, createBackgroundPermissionManager } from "./permission-manager.js";
+import { OBSERVABILITY_METHODS, createInMemoryObservability } from "./observability.js";
+import { RESOURCE_MANAGER_METHODS, createComputeResourceManager } from "./resource-manager.js";
+import { buildNashPlan } from "../core.js";
+import { probeComputePlan } from "../compute.js";
+
+export const CORE_CONTAINER_VERSION = 1;
+
+const SLOTS = Object.freeze({
+  agentAdapter: AGENT_ADAPTER_METHODS,
+  modelProvider: MODEL_PROVIDER_METHODS,
+  toolRegistry: TOOL_REGISTRY_METHODS,
+  memoryProvider: MEMORY_PROVIDER_METHODS,
+  storageProvider: STORAGE_PROVIDER_METHODS,
+  executionRuntime: EXECUTION_RUNTIME_METHODS,
+  taskScheduler: TASK_SCHEDULER_METHODS,
+  permissionManager: PERMISSION_MANAGER_METHODS,
+  observability: OBSERVABILITY_METHODS,
+  resourceManager: RESOURCE_MANAGER_METHODS,
+});
+
+export const CORE_SLOT_NAMES = Object.freeze(Object.keys(SLOTS));
+
+/** Builds the container. `overrides` may replace any slot; each override
+ *  is validated against its contract. `env` feeds the default providers. */
+export function createCoreContainer({ env = {}, overrides = {} } = {}) {
+  const modelProvider = overrides.modelProvider ?? createExternalModelProvider({ env });
+  const container = {
+    version: CORE_CONTAINER_VERSION,
+    modelProvider,
+    agentAdapter: overrides.agentAdapter ?? createNashAgentAdapter({ modelProvider }),
+    toolRegistry: overrides.toolRegistry ?? createStaticToolRegistry({ env }),
+    memoryProvider: overrides.memoryProvider ?? createInMemoryMemoryProvider(),
+    storageProvider: overrides.storageProvider ??
+      (env.NASH_R2 ? createR2StorageProvider(env.NASH_R2) : createInMemoryStorageProvider()),
+    executionRuntime: overrides.executionRuntime ??
+      createToolRuntimeExecutor({ env, buildNashPlan, probeComputePlan }),
+    taskScheduler: overrides.taskScheduler ?? createInMemoryTaskScheduler(),
+    permissionManager: overrides.permissionManager ?? createBackgroundPermissionManager(),
+    observability: overrides.observability ?? createInMemoryObservability(),
+    resourceManager: overrides.resourceManager ?? createComputeResourceManager({ env }),
+  };
+  for (const [slot, methods] of Object.entries(SLOTS)) {
+    assertContract(container[slot], methods, `core:${slot}`);
+  }
+  return Object.freeze(container);
+}
+
+/** Returns a new frozen container with one slot replaced (validated).
+ *  The original container is untouched. */
+export function replaceCoreProvider(container, slot, provider) {
+  if (!Object.prototype.hasOwnProperty.call(SLOTS, slot)) {
+    throw new TypeError(`Core container: slot desconhecido "${slot}".`);
+  }
+  assertContract(provider, SLOTS[slot], `core:${slot}`);
+  return Object.freeze({ ...container, [slot]: provider });
+}
