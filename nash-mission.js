@@ -278,6 +278,10 @@
       finishedAt: record.finishedAt,
       elapsedMs: elapsed,
       toolsUsed: record.toolsUsed.slice(),
+      identity:
+        record.context && record.context.identity
+          ? record.context.identity
+          : null,
       steps: record.steps.map(function (s) {
         return {
           id: s.id,
@@ -380,7 +384,7 @@
     return chain
       .then(function () {
         // Missão concluída: marca as habilidades provadas por ela.
-        if (def.kind === "gerar-imagem") {
+        if (def.kind === "gerar-imagem" || def.kind === "gerar-imagem-identidade") {
           markSkillTested("gerar-imagem", true, record.id);
         }
         if (resumed) {
@@ -412,6 +416,85 @@
   // ---------- Missão 1: Gerar imagem (Pollinations, grátis, sem chave) ----------
   var POLLINATIONS_BASE = "https://image.pollinations.ai/prompt/";
 
+  // ---------- Trava de identidade — NASH ID v1 ----------
+  // Por que existe: o teste ao vivo de 2026-12-06 no site mandou só
+  // texto para o Pollinations e voltou um homem aleatório (cabelo
+  // longo liso, sem sorriso, sem piercings, peito nu tatuado, fundo
+  // cinza, 560.514 bytes). O Pollinations é só texto: não aceita
+  // foto de referência. A trava, aqui, é o máximo honesto que o
+  // caminho gratuito entrega: o pedido do usuário SEMPRE carrega o
+  // mapa exato de identidade (piercings, cabelo, roupa, cenário),
+  // e a missão só roda se todos os marcadores estiverem no prompt.
+  // A validação VISUAL continua humana: o motor não enxerga pixels
+  // e nunca declara que a identidade passou sozinho — a evidência
+  // traz o checklist com o veredicto "pendente" para o dono conferir
+  // contra a foto exata. A trava de verdade (FaceID + Wan 2.1 no
+  // ComfyUI) é outro motor; esta trava não finge ser ela.
+  // A foto exata de referência NÃO vai para o repo (é a imagem do
+  // dono, repo público): só o mapa, em IDENTIDADE.md.
+  var NASH_IDENTITY = {
+    version: "1.0",
+    method: "NASH ID v1",
+    referenceFile: "IDENTIDADE.md",
+    exactImageLocal:
+      "workspace/imagine_media/media-generation-nash-labio-cima-embaixo-0-1fc88576-1217-4cca-aff1-5609f84e3dcb.webp",
+    exactImageApproved: "2026-12-06 — usuário: \"Está exata\"",
+    promptEn:
+      "same man in all photos: black curly mullet hair, thin mustache, silver chain, " +
+      "single curved barbell eyebrow piercing only on right eyebrow (one ball above, one below, vertical), " +
+      "septum horseshoe piercing, two studs above upper lip left and right, " +
+      "two studs on lower lip edge left and right, one stud below lower lip only on left side, " +
+      "no center lip piercing, heavy black gothic outfit SMOKY 2 with chains, " +
+      "underground parking garage at night, blue and violet neon, smoke, photorealistic, no beautifying, no exaggeration"
+  };
+
+  // Checklist humana de validação (NASH-ID.md §6, adaptado): cada
+  // item é conferido pelo dono, olhando a imagem gerada lado a lado
+  // com a foto exata. Nenhum item é marcado pelo motor.
+  var IDENTITY_CHECKLIST = [
+    { id: "rosto", label: "Rosto igual ao da foto exata (formato, queixo, nariz, boca)" },
+    { id: "cabelo", label: "Cabelo cacheado preto mullet, volume em cima e atrás, não liso nem arrumado" },
+    { id: "sobrancelha", label: "Sobrancelha: 1 barra curva só na direita, 2 bolinhas na vertical, nada na esquerda" },
+    { id: "septum", label: "Septum: ferradura com 2 bolinhas" },
+    { id: "labio-superior", label: "Lábio superior: 2 studs ACIMA do lábio superior, esquerdo e direito" },
+    { id: "labio-inferior", label: "Lábio inferior: 2 studs NA borda do lábio inferior, esquerdo e direito" },
+    { id: "abaixo-labio", label: "Abaixo do lábio inferior: só 1 stud, do lado esquerdo, sem centro e sem lado direito" },
+    { id: "roupa-cenario", label: "Roupa gótica preta SMOKY 2 com correntes, estacionamento subterrâneo, neon azul e violeta" }
+  ];
+
+  var IDENTITY_MARKERS = [
+    { id: "sobrancelha", test: /barbell eyebrow piercing only on right eyebrow/i },
+    { id: "septum", test: /septum horseshoe/i },
+    { id: "labio-superior", test: /two studs above upper lip/i },
+    { id: "labio-inferior", test: /two studs on lower lip edge/i },
+    { id: "abaixo-labio", test: /one stud below lower lip only on left side/i },
+    { id: "sem-centro", test: /no center lip piercing/i },
+    { id: "cabelo", test: /black curly mullet/i },
+    { id: "roupa", test: /SMOKY 2/i },
+    { id: "cenario", test: /underground parking garage/i }
+  ];
+
+  var MAX_USER_PROMPT_LOCKED = 300;
+  var MAX_LOCKED_PROMPT = 900;
+
+  // Compõe o prompt travado: pedido do usuário + mapa exato.
+  function buildIdentityPrompt(userPrompt) {
+    var user = String(userPrompt || "").trim();
+    return user + ", " + NASH_IDENTITY.promptEn;
+  }
+
+  // Verificação programática do prompt (não da imagem): garante que
+  // nenhum marcador do mapa se perdeu na composição. A imagem em si
+  // só o olho humano valida — ver IDENTITY_CHECKLIST.
+  function checkIdentityPrompt(prompt) {
+    var text = String(prompt || "");
+    var missing = [];
+    IDENTITY_MARKERS.forEach(function (m) {
+      if (!m.test.test(text)) missing.push(m.id);
+    });
+    return { locked: missing.length === 0, missing: missing };
+  }
+
   function detectImageFormat(bytes, contentType) {
     if (
       bytes.length >= 8 &&
@@ -442,7 +525,9 @@
 
   function buildImageMission(prompt, opts) {
     opts = opts || {};
+    var identityLock = !!opts.identityLock;
     var cleanPrompt = String(prompt || "").trim();
+    var lockedPrompt = identityLock ? buildIdentityPrompt(cleanPrompt) : cleanPrompt;
     var seed = opts.seed != null ? opts.seed : Math.floor(Math.random() * 1000000);
     var width = opts.width || 1024;
     var height = opts.height || 1024;
@@ -450,20 +535,25 @@
       "img-" + slugify(cleanPrompt) + "-" + String(seed);
     var url =
       POLLINATIONS_BASE +
-      encodeURIComponent(cleanPrompt) +
+      encodeURIComponent(lockedPrompt) +
       "?width=" + width +
       "&height=" + height +
       "&model=flux&nologo=true&seed=" + seed;
 
     return {
       id: id,
-      kind: "gerar-imagem",
-      title: "Gerar imagem: " + cleanPrompt.slice(0, 80),
+      kind: identityLock ? "gerar-imagem-identidade" : "gerar-imagem",
+      title: (identityLock ? "Nash (identidade travada): " : "Gerar imagem: ") + cleanPrompt.slice(0, 80),
       asked: cleanPrompt,
       cost: "free",
-      toolsUsed: [
-        "Pollinations image API — modelo flux, 1024x1024, gratuito, sem chave, sem cadastro"
-      ],
+      toolsUsed: identityLock
+        ? [
+            "Pollinations image API — modelo flux, 1024x1024, gratuito, sem chave, sem cadastro",
+            "NASH ID v1 — trava de identidade (mapa exato de piercings, IDENTIDADE.md)"
+          ]
+        : [
+            "Pollinations image API — modelo flux, 1024x1024, gratuito, sem chave, sem cadastro"
+          ],
       steps: [
         {
           id: "validar-prompt",
@@ -474,16 +564,52 @@
               e.recoverable = false;
               throw e;
             }
-            if (cleanPrompt.length > 500) {
-              var e2 = new Error("Pedido longo demais (máx. 500 caracteres).");
+            var maxLen = identityLock ? MAX_USER_PROMPT_LOCKED : 500;
+            if (cleanPrompt.length > maxLen) {
+              var e2 = new Error(
+                "Pedido longo demais (máx. " + maxLen + " caracteres" +
+                (identityLock ? " com a identidade travada" : "") + ")."
+              );
               e2.recoverable = false;
               throw e2;
             }
+            if (identityLock && lockedPrompt.length > MAX_LOCKED_PROMPT) {
+              var e3 = new Error("Pedido travado longo demais (máx. " + MAX_LOCKED_PROMPT + " caracteres no total).");
+              e3.recoverable = false;
+              throw e3;
+            }
             ctx.prompt = cleanPrompt;
+            ctx.lockedPrompt = lockedPrompt;
             ctx.imageUrl = url;
             ctx.record.context = ctx.record.context || {};
             ctx.record.context.imageUrl = url;
+            if (identityLock) {
+              ctx.record.context.identity = {
+                locked: true,
+                method: "NASH ID v1 — mapa exato de piercings (IDENTIDADE.md)",
+                checklist: IDENTITY_CHECKLIST.map(function (c) { return c.label; }),
+                humanVerdict: "pendente — conferir a imagem gerada contra a foto exata antes de aprovar",
+                reference: "IDENTIDADE.md — a foto exata NÃO vai para o repo"
+              };
+            }
             upsertMission(ctx.record);
+            return Promise.resolve();
+          }
+        },
+        {
+          id: "travar-identidade",
+          label: "Travar identidade (NASH ID)",
+          run: function (ctx) {
+            if (!identityLock) return Promise.resolve();
+            var check = checkIdentityPrompt(ctx.lockedPrompt || "");
+            if (!check.locked) {
+              var e = new Error(
+                "Trava de identidade falhou — marcadores ausentes no prompt: " +
+                check.missing.join(", ") + "."
+              );
+              e.recoverable = false;
+              throw e;
+            }
             return Promise.resolve();
           }
         },
@@ -903,6 +1029,31 @@
     startImageMission: function (prompt, opts) {
       opts = opts || {};
       var def = buildImageMission(prompt, opts);
+      return runMission(def, opts);
+    },
+    // Trava de identidade (NASH ID v1): mesma missão de imagem, com
+    // o mapa exato sempre no prompt. A missão genérica não muda.
+    NASH_IDENTITY: NASH_IDENTITY,
+    IDENTITY_CHECKLIST: IDENTITY_CHECKLIST,
+    buildIdentityPrompt: buildIdentityPrompt,
+    checkIdentityPrompt: checkIdentityPrompt,
+    buildIdentityImageMission: function (userPrompt, opts) {
+      opts = opts || {};
+      return buildImageMission(userPrompt, {
+        seed: opts.seed,
+        width: opts.width,
+        height: opts.height,
+        identityLock: true
+      });
+    },
+    startIdentityImageMission: function (prompt, opts) {
+      opts = opts || {};
+      var def = buildImageMission(prompt, {
+        seed: opts.seed,
+        width: opts.width,
+        height: opts.height,
+        identityLock: true
+      });
       return runMission(def, opts);
     },
     registerSkill: registerSkill,
