@@ -13,7 +13,8 @@
  *   - author + category on every record (author: "nash" | "fashionbat" |
  *     "duo"; category: discoveries | projects | missions | conversations |
  *     updates | alerts). Old v1 records without author/category default to
- *     author "nash" / category "updates" when read through listMerged().
+ *     author "nash" / category "updates" when read through
+ *     normalizeLegacyNotifications().
  *   - per-user preferences (nash:notification-prefs:v1): which categories
  *     are wanted. A disabled category is refused AT WRITE TIME — a
  *     notification recorded and hidden afterwards would be a lying record.
