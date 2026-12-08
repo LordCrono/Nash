@@ -5,6 +5,7 @@ import worker from "../src/index.js";
 import { buildNashPlan } from "../src/core.js";
 import { applyRepositoryProposal, redactSecrets, validateEvolutionProposal, evaluateStudyReport } from "../src/evolver.js";
 import { NashMemory } from "../src/memory.js";
+import { buildStableFingerprint } from "../src/durable-task-policy.js";
 
 const password = "test-password-for-nash";
 const sessionSecret = "test-session-secret-with-at-least-32-characters";
@@ -27,13 +28,21 @@ function memoryBinding(initialContent = "", doEnv = {}, initialJobs = []) {
     content: initialContent, version: initialContent ? 1 : 0,
     updatedAt: initialContent ? "2026-11-04T12:00:00.000Z" : null,
   }]]);
+  const listData = (options = {}) => {
+    const prefix = typeof options.prefix === "string" ? options.prefix : "";
+    const entries = [...data.entries()]
+      .filter(([key]) => key.startsWith(prefix))
+      .sort(([a], [b]) => a.localeCompare(b));
+    const limit = Number.isSafeInteger(options.limit) && options.limit >= 0 ? options.limit : entries.length;
+    return new Map(entries.slice(0, limit).map(([key, value]) => [key, structuredClone(value)]));
+  };
   let transactionQueue = Promise.resolve();
   const instance = new NashMemory({
     storage: {
       async get(key) { return data.get(key); },
       async put(key, value) { data.set(key, structuredClone(value)); },
       async delete(key) { data.delete(key); },
-      async list() { return new Map([...data.entries()].map(([key, value]) => [key, structuredClone(value)])); },
+      async list(options = {}) { return listData(options); },
       async setAlarm() {},
       async transaction(callback) {
         const previous = transactionQueue;
@@ -45,7 +54,7 @@ function memoryBinding(initialContent = "", doEnv = {}, initialJobs = []) {
             get: async key => data.get(key),
             put: async (key, value) => data.set(key, structuredClone(value)),
             delete: async key => data.delete(key),
-            list: async () => new Map([...data.entries()].map(([key, value]) => [key, structuredClone(value)])),
+            list: async options => listData(options || {}),
           });
         } finally { release(); }
       },
@@ -1522,29 +1531,6 @@ test("durable task runner exposes quota exhaustion without wasting retries", asy
   assert.match(record.jobs[0].error, /Tarefa bloqueada \(quota\)/i);
   assert.match(record.jobs[0].error, /NASH_BACKGROUND_BLOCKED_QUOTA/);
   assert.equal(attempts, 1);
-});
-
-test("durable task runner resumes from a saved result checkpoint without repeating the model call", async () => {
-  let aiCalls = 0;
-  const ai = { async run() { aiCalls += 1; throw new Error("The saved result should be reused."); } };
-  const savedJob = {
-    id: "resume-checkpoint-job",
-    title: "Retomar resultado",
-    input: "Gerar um texto.",
-    status: "checkpointed",
-    checkpoint: { stage: "result_ready", result: "Resultado já salvo antes da interrupção." },
-    attempts: 0,
-    createdAt: new Date().toISOString(),
-    updatedAt: new Date().toISOString(),
-  };
-  const binding = memoryBinding("", { AI: ai }, [savedJob]);
-  await binding.alarm();
-  const cookie = await login({ ...env, AI: ai, NASH_MEMORY: binding });
-  const response = await worker.fetch(req("/api/jobs", { headers: { cookie } }), { ...env, AI: ai, NASH_MEMORY: binding });
-  const data = await response.json();
-  assert.equal(data.jobs[0].status, "completed");
-  assert.equal(data.jobs[0].result, "Resultado já salvo antes da interrupção.");
-  assert.equal(aiCalls, 0);
 });
 
 test("durable task runner fences an expired worker after a newer lease takes ownership", async () => {
@@ -3218,9 +3204,10 @@ test("durable queue never marks a task completed after the agent attempted a blo
 
   await binding.alarm();
   const queue = await (await stub.fetch("https://nash-memory.internal/jobs")).json();
-  assert.equal(queue.jobs[0].status, "failed");
+  assert.equal(queue.jobs[0].status, "blocked");
+  assert.equal(queue.jobs[0].blockedReason, "authorization");
   assert.equal(queue.jobs[0].attempts, 1);
-  assert.match(queue.jobs[0].error, /Execução não comprovada/);
+  assert.match(queue.jobs[0].error, /Tarefa bloqueada \(authorization\)/);
   assert.equal(calls, 2);
 });
 
@@ -3426,5 +3413,60 @@ test("durable task runner never invokes Workers AI without explicit per-task con
   assert.equal(data.jobs[0].blockedReason, "paid_inference_consent");
   assert.equal(data.jobs[0].attempts, 1);
   assert.match(data.jobs[0].error, /PAID_INFERENCE_CONSENT/i);
+  assert.equal(aiCalls, 0);
+});
+
+test("durable task runner rejects a response-only checkpoint even when its hash is valid", async () => {
+  let aiCalls = 0;
+  const ai = { async run() { aiCalls += 1; throw new Error("The saved result must be rejected without replay."); } };
+  const missionId = "resume-checkpoint-job";
+  const result = "Resultado já salvo antes da interrupção.";
+  const resultHash = await buildStableFingerprint({ missionId, result });
+  const savedJob = {
+    id: missionId, missionId, title: "Retomar resultado", input: "Gerar um texto.",
+    status: "checkpointed", steps: [], cursor: 0, completedResults: [],
+    checkpoint: { stage: "result_ready", missionId, result, resultHash, cursor: 0, steps: [], completedResults: [] },
+    attempts: 0, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(),
+  };
+  const binding = memoryBinding("", { AI: ai }, [savedJob]);
+  await binding.alarm();
+  const taskEnv = { ...env, AI: ai, NASH_MEMORY: binding };
+  const cookie = await login(taskEnv);
+  const response = await worker.fetch(req("/api/jobs", { headers: { cookie } }), taskEnv);
+  const data = await response.json();
+  assert.equal(data.jobs[0].status, "failed");
+  assert.equal(data.jobs[0].result, undefined);
+  assert.deepEqual(data.jobs[0].steps, []);
+  assert.deepEqual(data.jobs[0].completedResults, []);
+  assert.equal(data.jobs[0].cursor, 0);
+  assert.equal(data.jobs[0].checkpoint.stage, "failed");
+  assert.deepEqual(data.jobs[0].checkpoint.failure, {
+    kind: "unverified",
+    reason: "execution_unverified",
+  });
+  assert.equal(data.jobs[0].checkpoint.resultHash, undefined);
+  assert.match(data.jobs[0].error, /Execução não comprovada/);
+  assert.equal(aiCalls, 0);
+});
+
+test("durable task runner rejects a response-only checkpoint with an altered hash", async () => {
+  let aiCalls = 0;
+  const ai = { async run() { aiCalls += 1; return { response: JSON.stringify({ action: "final", answer: "Resposta recalculada após rejeitar o hash." }) }; } };
+  const missionId = "tampered-response-checkpoint-job";
+  const result = "Resposta adulterada não deve ser aceita.";
+  const savedJob = {
+    id: missionId, missionId, title: "Checkpoint adulterado", input: "Gerar um texto.", status: "checkpointed",
+    steps: [], cursor: 0, completedResults: [],
+    checkpoint: { stage: "result_ready", missionId, result, resultHash: "0".repeat(64), cursor: 0, steps: [], completedResults: [] },
+    attempts: 0, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(),
+  };
+  const binding = memoryBinding("", { AI: ai }, [savedJob]);
+  await binding.alarm();
+  const taskEnv = { ...env, AI: ai, NASH_MEMORY: binding };
+  const cookie = await login(taskEnv);
+  const response = await worker.fetch(req("/api/jobs", { headers: { cookie } }), taskEnv);
+  const data = await response.json();
+  assert.equal(data.jobs[0].status, "failed");
+  assert.notEqual(data.jobs[0].result, result);
   assert.equal(aiCalls, 0);
 });
