@@ -408,7 +408,7 @@ function buildPromptPayload(workflow, overrides = {}) {
   return { payload, bytes };
 }
 
-module.exports = {
+export {
   GATEWAY_MAX_REQUEST_BYTES,
   MAX_PHOTO_BYTES,
   MIN_PHOTO_DIMENSION,

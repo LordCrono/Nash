@@ -6,16 +6,19 @@
  * e as invariantes de cada workflow (Trava Tripla, 9:16, VACE, E2E).
  * Rode: node --test tests/validate-workflows.test.js
  */
-const test = require('node:test');
-const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const path = require('node:path');
-const {
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import {
   GATEWAY_MAX_REQUEST_BYTES,
   SAFE_NAME,
   validateWorkflow,
   buildPromptPayload,
-} = require('../faceid-validate.js');
+} from '../faceid-validate.js';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 const DIR = path.join(__dirname, '..', 'workflows');
 const FILES = [

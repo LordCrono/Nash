@@ -3,11 +3,12 @@
  * Testes do módulo faceid-validate.js — rodam sem GPU, sem rede, sem Colab.
  * Rode: node --test tests/faceid-validate.test.js
  */
-const test = require('node:test');
-const assert = require('node:assert/strict');
-const {
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
   GATEWAY_MAX_REQUEST_BYTES,
   MAX_PHOTO_BYTES,
+  SAFE_NAME,
   CANONICAL_FILES,
   KNOWN_NODES,
   sniffImageType,
@@ -16,7 +17,7 @@ const {
   validateTripleLock,
   validateWorkflow,
   buildPromptPayload,
-} = require('../faceid-validate.js');
+} from '../faceid-validate.js';
 
 // ---------------------------------------------------------- JPEG sintético
 // Monta um JPEG mínimo: SOI + APP1/EXIF (TIFF little-endian) + EOI.
@@ -313,7 +314,6 @@ test('KNOWN_NODES contém todos os nós que os workflows desta frente usam', () 
 });
 
 test('CANONICAL_FILES: nomes canônicos passam no SAFE_NAME do gateway', () => {
-  const { SAFE_NAME } = require('../faceid-validate.js');
   for (const name of Object.values(CANONICAL_FILES)) {
     assert.ok(SAFE_NAME.test(name), name);
   }
