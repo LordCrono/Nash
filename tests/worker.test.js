@@ -3204,9 +3204,10 @@ test("durable queue never marks a task completed after the agent attempted a blo
 
   await binding.alarm();
   const queue = await (await stub.fetch("https://nash-memory.internal/jobs")).json();
-  assert.equal(queue.jobs[0].status, "failed");
+  assert.equal(queue.jobs[0].status, "blocked");
+  assert.equal(queue.jobs[0].blockedReason, "authorization");
   assert.equal(queue.jobs[0].attempts, 1);
-  assert.match(queue.jobs[0].error, /Execução não comprovada/);
+  assert.match(queue.jobs[0].error, /Tarefa bloqueada \(authorization\)/);
   assert.equal(calls, 2);
 });
 
