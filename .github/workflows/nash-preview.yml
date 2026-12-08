@@ -111,8 +111,13 @@ jobs:
             local secret_name="$1"
             local secret_value="$2"
             local output
-            output="$(printf '%s' "$secret_value" | npx wrangler secret put "$secret_name" --name nash-preview-mcp --config wrangler.jsonc 2>&1)"
+            local wrangler_status=0
+            output="$(printf '%s' "$secret_value" | npx wrangler secret put "$secret_name" --name nash-preview-mcp --config wrangler.jsonc 2>&1)" || wrangler_status=$?
             printf '%s\n' "$output"
+            if [ "$wrangler_status" -ne 0 ]; then
+              printf '::error::wrangler secret put failed for %s (exit %s)\n' "$secret_name" "$wrangler_status" >&2
+              return 1
+            fi
             local deployed_url
             deployed_url="$(printf '%s\n' "$output" | grep -Eo 'https://[A-Za-z0-9.-]+\.workers\.dev' | tail -n 1 || true)"
             if [ -n "$deployed_url" ]; then
