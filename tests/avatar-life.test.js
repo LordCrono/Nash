@@ -2,7 +2,7 @@
  *
  * Estes testes NÃO rodam o app nem o navegador: leem os arquivos do repo
  * como texto e provam presença, estrutura e coerência (SVGs, CSS,
- * dispatcher, token de cache v48, links aditivos no index.html).
+ * dispatcher, token de cache v49, links aditivos no index.html).
  * A suíte completa (node --test) só roda com o repo em disco; a validação
  * ao vivo no iPhone (SVG renderizado, respiração/piscar, toggle) fica
  * pendente para o teste de fumaça no Pages após o push.
@@ -73,10 +73,10 @@ test('nash-avatar.js: dispatcher único, tabela de transições e eventos reais'
   assert.ok(js.includes('viseme-lite'), 'falta documentar que o viseme-lite é Fase 5');
 });
 
-test('sw.js: token de cache v48 e novos arquivos no APP_SHELL', () => {
+test('sw.js: token de cache v49 e novos arquivos no APP_SHELL', () => {
   const sw = read('public/sw.js');
-  assert.ok(sw.includes('const CACHE_NAME = "nash-shell-v48"'), 'CACHE_NAME não é nash-shell-v48');
-  assert.ok(!sw.includes('nash-shell-v47'), 'token antigo v47 ainda presente no sw.js');
+  assert.ok(sw.includes('const CACHE_NAME = "nash-shell-v49"'), 'CACHE_NAME não é nash-shell-v49');
+  assert.ok(!sw.includes('nash-shell-v48'), 'token antigo v48 ainda presente no sw.js');
   for (const entry of ['/avatars/nash.svg', '/avatars/fashionbat.svg', '/nash-avatar.css', '/nash-avatar.js']) {
     assert.ok(sw.includes(entry), `APP_SHELL sem ${entry}`);
   }

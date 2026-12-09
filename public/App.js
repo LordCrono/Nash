@@ -227,6 +227,7 @@ document.addEventListener("DOMContentLoaded", () => {
           nashMakeHubCard({ cls: "hub-card-library", icon: "🗂️", kicker: "MEMÓRIA", title: "Memória Infinita", sub: "Suas ideias, sempre com você", target: "memory-title" }),
           nashMakeHubCardSoon({ cls: "hub-card-tasks", icon: "🎮", kicker: "APPS & GAMES", title: "Apps & Games", sub: "Diversão e utilidades", soon: "Apps & Games" }),
           nashMakeHubCard({ cls: "hub-card-chat", icon: "🛠️", kicker: "FERRAMENTAS", title: "Ferramentas", sub: "Tudo o que precisa em um só lugar", target: "tool-registry-title" }),
+          nashMakeHubCard({ cls: "hub-card-visual", icon: "🌌", kicker: "NASHVERSE", title: "Nashverse", sub: "Feed • LIFE ROOM • Perfis • Galeria", target: "nashverse-hub" }),
         ];
         grid.replaceChildren(...cards);
       }
@@ -307,6 +308,20 @@ document.addEventListener("DOMContentLoaded", () => {
       row.append(progress, studioCard);
       homeHub.after(row);
       nashWireProgress(valueEls, ring, ringValue);
+    }
+
+    // --- Nashverse hub (F5 lote D): seção real, montada após o home-hub.
+    // O painel Studio não é reordenado nem reescrito: o hub nasce DEPOIS
+    // dele e do home-hub, e a renderização vive em public/nashverse.js.
+    if (homeHub && !byId("nashverse-hub")) {
+      const hub = document.createElement("section");
+      hub.className = "nashverse-hub";
+      hub.id = "nashverse-hub";
+      hub.setAttribute("aria-labelledby", "nashverse-hub-title");
+      const homeRow = document.querySelector(".nash-home-row");
+      if (homeRow) homeRow.after(hub);
+      else homeHub.after(hub);
+      if (window.Nashverse) window.Nashverse.initHub();
     }
 
     // --- Avançado: todo o resto, fechado por padrão ---

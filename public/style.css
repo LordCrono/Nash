@@ -1342,3 +1342,33 @@ body.nash-simple-mode #app-content > .home-hub {
   .primary-nav a.nash-nav-center { min-width: 0; min-height: 54px; padding: 0; flex-direction: column; }
   .primary-nav a.nash-nav-center span { display: grid; place-items: center; width: 54px; height: 54px; margin-top: -20px; border-radius: 50%; background: linear-gradient(135deg, #8b5cf6, #3b82f6); color: #fff; font-size: 26px; box-shadow: 0 8px 24px rgba(139, 92, 246, .5); }
 }
+
+/* NASHVERSE HUB (F5 lote D): feed, LIFE ROOM, perfis, notificações,
+ * galeria, painel APK e central de missões. Só apresentação — os dados
+ * vêm das APIs reais em public/nashverse.js. */
+.nashverse-hub { margin: 22px 0 8px; padding: 16px; border: 1px solid var(--border); border-radius: 14px; background: var(--surface); }
+.nashverse-hub-head { margin-bottom: 12px; }
+.nashverse-subtitle { color: var(--muted); font-size: 12px; line-height: 1.6; margin: 6px 0 10px; }
+.nashverse-section { margin: 16px 0; padding: 14px; border: 1px solid var(--border); border-radius: 12px; background: #0d0d16; }
+.nashverse-section h3 { font-size: 15px; margin-bottom: 8px; }
+.nashverse-section h4 { font-size: 12px; color: var(--muted); margin: 12px 0 6px; text-transform: uppercase; letter-spacing: 1px; }
+.nashverse-status, .nashverse-empty { color: var(--muted); font-size: 12px; line-height: 1.6; }
+.nashverse-error { color: #f0a8a8; font-size: 12px; line-height: 1.6; }
+.nashverse-summary { color: var(--muted); font-size: 12px; margin-bottom: 8px; }
+.nashverse-post, .nashverse-agent { padding: 10px 0; border-top: 1px solid var(--border); }
+.nashverse-post:first-child, .nashverse-agent:first-child { border-top: none; }
+.nashverse-post header, .nashverse-agent header { display: flex; flex-wrap: wrap; gap: 6px; align-items: baseline; margin-bottom: 4px; }
+.nashverse-post p, .nashverse-agent p, .nashverse-notification p { font-size: 13px; line-height: 1.6; margin: 4px 0; }
+.nashverse-post footer { display: flex; gap: 12px; color: var(--muted); font-size: 11px; }
+.nashverse-origin, .nashverse-category { color: var(--accent-light); font-size: 10px; }
+.nashverse-events, .nashverse-notifications, .nashverse-jobs, .nashverse-schedules, .nashverse-assets { list-style: none; }
+.nashverse-event, .nashverse-notification, .nashverse-job, .nashverse-schedule, .nashverse-asset { padding: 8px 0; border-top: 1px solid var(--border); font-size: 13px; line-height: 1.6; }
+.nashverse-event:first-child, .nashverse-notification:first-child, .nashverse-job:first-child, .nashverse-schedule:first-child, .nashverse-asset:first-child { border-top: none; }
+.nashverse-notification.is-read { opacity: .62; }
+.nashverse-mark-read { margin-top: 4px; padding: 4px 8px; border: 1px solid var(--border); border-radius: 7px; background: transparent; color: var(--text); font-size: 11px; cursor: pointer; }
+.nashverse-composer, .nashverse-gallery-lookup { display: flex; flex-direction: column; gap: 8px; margin: 12px 0; }
+.nashverse-composer-row { display: flex; gap: 8px; }
+.nashverse-composer select, .nashverse-composer textarea, .nashverse-gallery-lookup input { padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface-light); color: var(--text); font: inherit; font-size: 13px; }
+.nashverse-gallery-results { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px; margin: 10px 0; }
+.nashverse-gallery-item img, .nashverse-gallery-item video { width: 100%; border-radius: 8px; display: block; }
+.nashverse-gallery-item figcaption { color: var(--muted); font-size: 11px; margin-top: 4px; word-break: break-all; }

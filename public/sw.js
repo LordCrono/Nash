@@ -1,4 +1,4 @@
-const CACHE_NAME = "nash-shell-v48";
+const CACHE_NAME = "nash-shell-v49";
 const APP_SHELL = [
   "/",
   "/index.html",
@@ -6,6 +6,7 @@ const APP_SHELL = [
   "/neon-auth.js?v=nash-neon-auth-1",
   "/App.js?v=nash-duo-v47",
   "/nash-duo.js?v=nash-duo-v47",
+  "/nashverse.js?v=nashverse-v49",
   "/nash-avatar.css?v=nash-avatar-v48",
   "/nash-avatar.js?v=nash-avatar-v48",
   "/avatars/nash.svg",
