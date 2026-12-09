@@ -156,7 +156,6 @@ jobs:
           if [ -n "$DEEPSEEK_API_KEY" ]; then put_preview_secret DEEPSEEK_API_KEY "$DEEPSEEK_API_KEY"; fi
           if [ -n "$OPENROUTER_API_KEY" ]; then put_preview_secret OPENROUTER_API_KEY "$OPENROUTER_API_KEY"; fi
           if [ -n "$GROQ_API_KEY" ]; then put_preview_secret GROQ_API_KEY "$GROQ_API_KEY"; fi
-          put_preview_secret NASH_NETWORK_ALLOWED_HOSTS "$NASH_NETWORK_ALLOWED_HOSTS"
           if [ -n "$NASH_ALLOW_GEMINI_FALLBACK" ]; then put_preview_secret NASH_ALLOW_GEMINI_FALLBACK "$NASH_ALLOW_GEMINI_FALLBACK"; fi
           if [ -n "$NASH_ALLOW_GROQ_FALLBACK" ]; then put_preview_secret NASH_ALLOW_GROQ_FALLBACK "$NASH_ALLOW_GROQ_FALLBACK"; fi
           if [ -n "$NASH_ALLOW_PAID_FALLBACK" ]; then put_preview_secret NASH_ALLOW_PAID_FALLBACK "$NASH_ALLOW_PAID_FALLBACK"; fi
