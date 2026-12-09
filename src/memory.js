@@ -106,7 +106,9 @@ function validateBackupRecordValue(key, value) {
     return Array.isArray(value.jobs) && value.jobs.length <= MAX_JOBS && validVersion &&
       value.jobs.every(item => isPlainRecord(item) && typeof item.id === "string" && JOB_STATUSES.has(item.status) &&
       (item.permissions === undefined || normalizeBackgroundPermissions(item.permissions) !== null) &&
-      (item.paidInferenceConsent === undefined || typeof item.paidInferenceConsent === "boolean"));
+      (item.paidInferenceConsent === undefined || typeof item.paidInferenceConsent === "boolean") &&
+      /* FASE 5 — Lote O: author opcional do job (proveniência do ledger). */
+      (item.author === undefined || ["nash", "fashionbat"].includes(item.author)));
   }
   if (key === SCHEDULES_KEY) {
     return Array.isArray(value.schedules) && value.schedules.length <= MAX_SCHEDULES && validVersion &&
@@ -115,7 +117,9 @@ function validateBackupRecordValue(key, value) {
         Number.isSafeInteger(item.intervalMs) && item.intervalMs >= MIN_SCHEDULE_INTERVAL_MS &&
         item.intervalMs <= MAX_SCHEDULE_INTERVAL_MS && typeof item.enabled === "boolean" &&
         (item.permissions === undefined || normalizeBackgroundPermissions(item.permissions) !== null) &&
-        (item.paidInferenceConsent === undefined || typeof item.paidInferenceConsent === "boolean"));
+        (item.paidInferenceConsent === undefined || typeof item.paidInferenceConsent === "boolean") &&
+        /* FASE 5 — Lote O: author opcional do schedule (molde das notas). */
+        (item.author === undefined || ["nash", "fashionbat"].includes(item.author)));
   }
   if (key === WORK_LEDGER_KEY) return Array.isArray(value.records) && value.records.length <= MAX_DURABLE_WORK_LEDGER_RECORDS &&
     validVersion && value.records.every(isDurableWorkLedgerRecordShape);
@@ -379,7 +383,7 @@ async function handleNashverseRoute(storage, request) {
   let payload;
   try { payload = JSON.parse(raw); } catch { return json({ error: "JSON inválido." }, 400); }
   const section = payload?.section;
-  if (section !== "notify" && section !== "life" && section !== "social" && section !== "registry" && section !== "shared" && section !== "usage" && section !== "hub") {
+  if (section !== "notify" && section !== "life" && section !== "social" && section !== "registry" && section !== "shared" && section !== "usage" && section !== "hub" && section !== "apk") {
     return json({ error: "Seção do Nashverse desconhecida." }, 404);
   }
   if (section === "hub") {
@@ -416,6 +420,17 @@ async function handleNashverseRoute(storage, request) {
     const outcome = await handleUsageRoute(storage, {
       method: typeof payload.method === "string" ? payload.method : "GET",
       path: typeof payload.path === "string" ? payload.path : "/api/autonomy/usage",
+      body: payload.body ?? null,
+    });
+    return json(outcome.body, outcome.status);
+  }
+  /* FASE 5 — Lote B (APK backend): status honesto do bridge APK.
+   * Mount exato do header de src/nashverse/apk.js. */
+  if (section === "apk") {
+    const { handleApkRoute } = await import("./nashverse/apk.js");
+    const outcome = await handleApkRoute(storage, {
+      method: typeof payload.method === "string" ? payload.method : "GET",
+      path: typeof payload.path === "string" ? payload.path : "/api/apk/status",
       body: payload.body ?? null,
     });
     return json(outcome.body, outcome.status);
@@ -536,6 +551,9 @@ export class NashMemory {
           fingerprint,
           title: schedule.title,
           input: schedule.input,
+          /* FASE 5 — Lote O: o job herda o author do schedule quando
+           * ele existe; schedule sem author gera job sem autor. */
+          ...(typeof schedule.author === "string" ? { author: schedule.author } : {}),
           permissions,
           paidInferenceConsent: schedule.paidInferenceConsent === true,
           scheduleId: schedule.id,
@@ -680,6 +698,9 @@ export class NashMemory {
         const execution = await this.runBackgroundAgentJob({
           input: started.input,
           env: this.env,
+          /* FASE 5 — Lote G (portão): o DO passa o storage direto para
+           * o agente de fundo contar suas chamadas via attemptModelCall. */
+          storage: this.ctx.storage,
           completedResults: started.completedResults,
           workLedgerRecords: Array.isArray(workLedgerRecord.records) ? workLedgerRecord.records : [],
           revision: started.revision,
@@ -782,15 +803,11 @@ export class NashMemory {
               } : item);
               await transaction.put(JOBS_KEY, { jobs, version: record.version + 1, updatedAt: savedAt });
               if (checkpoint.stage === "tool_finished" && checkpoint.status === "completed" && !truncated && safeResult !== null && resultHash) {
-                /* FASE 5 — Lote E (decisão b): o campo `owner` do ledger
-                 * existe, mas NÃO é preenchido aqui — não há fonte
-                 * confiável no call site: o job não registra autor e os
-                 * checkpoints de fundo (tool_started/tool_finished/
-                 * tool_reused) também não trazem autoria. O agente de
-                 * fundo roda sob o prompt do NASH, mas carimbar "nash"
-                 * seria proveniência inferida, não registrada. Quando
-                 * jobs/missões passarem a carregar autor, o owner vem
-                 * daí — até lá o campo fica ausente, nunca inventado. */
+                /* FASE 5 — Lote O: o owner do ledger vem do author do
+                 * job (herdado do schedule na criação). Sem author no
+                 * job, createDurableWorkLedgerRecord omite o owner —
+                 * nunca inventado. Antes deste lote o campo existia
+                 * mas não era preenchido aqui por falta de fonte. */
                 const workRecord = createDurableWorkLedgerRecord({
                   fingerprint,
                   toolId: checkpoint.toolId,
@@ -800,6 +817,7 @@ export class NashMemory {
                   result: safeResult,
                   resultHash,
                   completedAt: savedAt,
+                  owner: currentJob.author,
                 });
                 if (workRecord) {
                   const currentLedger = await transaction.get(WORK_LEDGER_KEY) || { records: [], version: 0, updatedAt: null };
@@ -1436,10 +1454,21 @@ export class NashMemory {
                 redactSecrets(item.input) !== item.input ||
                 normalizeBackgroundPermissions(item.permissions) === null ||
                 (item.paidInferenceConsent !== undefined && typeof item.paidInferenceConsent !== "boolean") ||
+                /* FASE 5 — Lote O: author opcional, molde de validação das
+                 * notas ("nash" | "fashionbat"). Autor inválido rejeita
+                 * a criação — nunca é normalizado para um autor válido. */
+                (item.author !== undefined && !["nash", "fashionbat"].includes(item.author)) ||
                 !Number.isSafeInteger(item.intervalMs) || item.intervalMs < MIN_SCHEDULE_INTERVAL_MS || item.intervalMs > MAX_SCHEDULE_INTERVAL_MS ||
                 !Number.isFinite(startAt) || startAt < Date.now() - 60000 || startAt > Date.now() + MAX_SCHEDULE_INTERVAL_MS) return { invalid: true };
             if (schedules.length >= MAX_SCHEDULES) return { capacity: true };
+            /* FASE 5 — Lote O: o author é OPCIONAL e só é gravado quando
+             * o chamador o informou. Diferente das notas (que usam
+             * "nash" como default), aqui NÃO há default: o author
+             * alimenta o owner do ledger, que nunca pode ser inferido
+             * — sem author no schedule, o job nasce sem autor e o
+             * registro do ledger omite o owner. */
             schedules.push({ id: crypto.randomUUID(), title: item.title.trim(), input: item.input.trim(),
+              ...(item.author === "nash" || item.author === "fashionbat" ? { author: item.author } : {}),
               permissions: normalizeBackgroundPermissions(item.permissions),
               paidInferenceConsent: item.paidInferenceConsent === true,
               intervalMs: item.intervalMs, enabled: true, status: "scheduled", runs: 0,

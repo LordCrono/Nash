@@ -8,6 +8,7 @@ import { hasMissionEvidence } from "./mission-sequencer.js";
 import { buildToolFingerprint } from "./durable-task-policy.js";
 import { findReusableDurableWorkLedgerRecord } from "./durable-work-ledger.js";
 import { getBackgroundToolAllowlist } from "./background-permissions.js";
+import { attemptModelCall } from "./autonomy/usage.js";
 
 const BACKGROUND_SYSTEM_PROMPT = [
   "Você é o agente de execução em segundo plano do NASH.",
@@ -48,14 +49,22 @@ function getBackgroundCoreContainer(env) {
   }
 }
 
-export async function runBackgroundAgentJob({ input, env, onStep, completedResults = [], workLedgerRecords = [], revision = null, cursor = 0, permissions = [], paidInferenceConsent = false }) {
+export async function runBackgroundAgentJob({ input, env, onStep, completedResults = [], workLedgerRecords = [], revision = null, cursor = 0, permissions = [], paidInferenceConsent = false, storage = null }) {
   if (typeof input !== "string" || !input.trim() || input.length > 4000) {
     throw new Error("A tarefa em segundo plano precisa de texto válido com até 4.000 caracteres.");
   }
   const core = getBackgroundCoreContainer(env);
   const allowedTools = core ? core.permissionManager.allowlist(permissions) : getBackgroundToolAllowlist(permissions);
-  const generate = async ({ messages, systemPrompt }) => {
-    const prompt = BACKGROUND_SYSTEM_PROMPT + "\n\n" + systemPrompt;
+  /* FASE 5 — Lote G (portão): cada chamada de modelo do agente de fundo
+   * passa por attemptModelCall (o DO tem storage direto — sem a volta
+   * pela rota como no gateModelCall do Worker). Uma chamada conta como
+   * UMA; no teto, o job falha como bloqueado por cota
+   * (NASH_BACKGROUND_BLOCKED_QUOTA) — nunca conclui com a mensagem de
+   * pausa como se fosse resultado. O executor é o NASH (prompt de
+   * fundo), então o contador é sempre o dele, qualquer que seja o
+   * autor do job (autor é proveniência do ledger, lote O). Sem storage,
+   * degradação honesta fail-open: a chamada acontece sem contar. */
+  const callModel = async ({ messages, prompt }) => {
     const allowPaidInference = paidInferenceConsent === true;
     let primaryFailure = null;
     if (allowPaidInference && env.AI && typeof env.AI.run === "function") {
@@ -134,6 +143,16 @@ export async function runBackgroundAgentJob({ input, env, onStep, completedResul
       throw new Error("NASH_BACKGROUND_BLOCKED_CONFIGURATION: nenhum motor de inferência autorizado está configurado ou disponível.");
     }
     throw new Error("NASH_BACKGROUND_EXECUTION_UNVERIFIED: os motores disponíveis não produziram uma resposta verificável.");
+  };
+
+  const generate = async ({ messages, systemPrompt }) => {
+    const prompt = BACKGROUND_SYSTEM_PROMPT + "\n\n" + systemPrompt;
+    if (!storage) return callModel({ messages, prompt });
+    const gated = await attemptModelCall(storage, "nash", () => callModel({ messages, prompt }));
+    if (!gated.allowed) {
+      throw new Error("NASH_BACKGROUND_BLOCKED_QUOTA: " + (gated.message || "Pausa automática: teto diário de chamadas de modelo atingido."));
+    }
+    return gated.result;
   };
 
   const verifiedResults = Array.isArray(completedResults)

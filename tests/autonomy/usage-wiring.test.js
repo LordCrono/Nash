@@ -288,3 +288,80 @@ test("usage gate: DO fora do ar no check não derruba o chat (fail-open, sem con
   /* Sem DO não há onde contar: o registro de uso nem existe. */
   assert.equal(binding.raw(ASSISTANT_USAGE_KEY), undefined);
 });
+
+/* --- Portão no caminho swarm direto (sem Workers AI) --- */
+
+async function postSwarmDirect(cookie, memoryEnv, body) {
+  /* Sem binding AI: o handler cai no caminho swarm direto. */
+  return worker.fetch(req("/api/chat", {
+    method: "POST",
+    headers: { origin: "https://nash.example", cookie, "content-type": "application/json" },
+    body: JSON.stringify(body),
+  }), { ...memoryEnv, OPENAI_API_KEY: "test-openai-api-key" });
+}
+
+test("usage gate: swarm direto sem Workers AI conta 1 no DO e responde", async () => {
+  const { memoryEnv } = setup();
+  const cookie = await login();
+  const requested = [];
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (url) => {
+    requested.push(String(url));
+    return new Response(JSON.stringify({
+      output: [{ content: [{ type: "output_text", text: "Análise do OpenAI." }] }],
+    }), { status: 200, headers: { "content-type": "application/json" } });
+  };
+  try {
+    const response = await postSwarmDirect(cookie, memoryEnv, {
+      provider: "swarm", agents: ["openai"], approveExternalAgents: true,
+      messages: [{ role: "user", content: "Oi" }],
+    });
+    assert.equal(response.status, 200);
+    const body = await response.json();
+    assert.match(body.reply, /Análise do OpenAI/);
+    assert.equal(body.provider, "swarm");
+    assert.equal(requested.length, 1);
+    assert.match(requested[0], /api\.openai\.com/);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+  /* Uma invocação do turno conta como UMA chamada, não uma por agente. */
+  const view = await worker.fetch(req("/api/autonomy/usage", { headers: { cookie } }), memoryEnv);
+  assert.equal((await view.json()).counts.nash, 1);
+});
+
+test("usage gate: swarm direto no teto devolve a pausa honesta e NÃO chama o provedor", async () => {
+  const { binding, memoryEnv } = setup();
+  binding.seed(ASSISTANT_USAGE_KEY, {
+    day: todayUtc(),
+    limits: { nash: 1, fashionbat: 60 },
+    counts: { nash: 1, fashionbat: 0 },
+    pausedAt: { nash: new Date().toISOString(), fashionbat: null },
+    version: 1,
+    updatedAt: new Date().toISOString(),
+  });
+  const cookie = await login();
+  const requested = [];
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (url) => {
+    requested.push(String(url));
+    return new Response(JSON.stringify({
+      output: [{ content: [{ type: "output_text", text: "Não deveria executar." }] }],
+    }), { status: 200, headers: { "content-type": "application/json" } });
+  };
+  try {
+    const response = await postSwarmDirect(cookie, memoryEnv, {
+      provider: "swarm", agents: ["openai"], approveExternalAgents: true,
+      messages: [{ role: "user", content: "Oi" }],
+    });
+    assert.equal(response.status, 200);
+    const body = await response.json();
+    assert.match(body.reply, /teto diário de 1 chamadas de modelo \(1\/1 hoje/);
+    assert.match(body.reply, /Nenhuma chamada extra foi feita/);
+    assert.equal(requested.length, 0);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+  const view = await worker.fetch(req("/api/autonomy/usage", { headers: { cookie } }), memoryEnv);
+  assert.equal((await view.json()).counts.nash, 1);
+});

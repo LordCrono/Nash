@@ -2958,6 +2958,7 @@ export default {
         url.pathname === "/api/shared/decisions" || url.pathname.startsWith("/api/shared/decisions/") ||
         url.pathname === "/api/shared/prefs" ||
         url.pathname === "/api/hub" ||
+        url.pathname === "/api/apk/status" || url.pathname === "/api/apk/sessions" || url.pathname.startsWith("/api/apk/") ||
         url.pathname === "/api/autonomy/usage" || url.pathname.startsWith("/api/autonomy/usage/")) {
       const isRead = request.method === "GET";
       if (!["GET", "POST", "PUT", "PATCH", "DELETE"].includes(request.method)) return json({ error: "Método não permitido." }, 405);
@@ -2986,6 +2987,7 @@ export default {
       else if (url.pathname.startsWith("/api/agents")) section = "registry";
       else if (url.pathname.startsWith("/api/shared")) section = "shared";
       else if (url.pathname === "/api/hub") section = "hub";
+      else if (url.pathname.startsWith("/api/apk")) section = "apk";
       else if (url.pathname.startsWith("/api/autonomy/usage")) section = "usage";
       else section = "social";
       if (section === "life") action = isRead ? "read" : "apply";
@@ -3212,9 +3214,21 @@ export default {
       const memoryContext = await buildSystemPrompt(env, duoMode === "fashionbat" ? FASHIONBAT_SYSTEM_PROMPT : duoMode === "zero" ? NASH_ZERO_SYSTEM_PROMPT : duoMode === "unchained" ? NASH_UNCHAINED_SYSTEM_PROMPT : undefined);
       const systemPrompt = memoryContext.prompt + "\n\n" + buildNashCapabilityPrompt();
       if (provider === "swarm") {
-        const result = env.AI && typeof env.AI.run === "function"
-          ? await runNashAgent(messages, env, systemPrompt, "swarm", { googleSearch, selectedAgents: selectedSwarmAgents, maxSteps: 2, persona: duoPersona })
-          : await runNashSwarm(messages, env, systemPrompt, googleSearch, selectedSwarmAgents);
+        let result;
+        if (env.AI && typeof env.AI.run === "function") {
+          result = await runNashAgent(messages, env, systemPrompt, "swarm", { googleSearch, selectedAgents: selectedSwarmAgents, maxSteps: 2, persona: duoPersona });
+        } else {
+          /* FASE 5 — Lote G (portão): o caminho swarm direto (sem
+           * Workers AI) desviava do gateModelCall. Agora passa pelo
+           * portão como o caminho via runNashAgent: uma invocação do
+           * turno conta como UMA chamada; no teto, a resposta É a
+           * mensagem honesta de pausa e nenhum participante é invocado. */
+          const assistant = duoPersona === "fashionbat" ? "fashionbat" : "nash";
+          const gated = await gateModelCall(env, assistant, () => runNashSwarm(messages, env, systemPrompt, googleSearch, selectedSwarmAgents));
+          result = gated.allowed
+            ? gated.result
+            : { answer: gated.message || "Pausa automática: teto diário de chamadas de modelo atingido.", model: null };
+        }
         if (result.error) return json({ error: result.diagnostic || result.error, ...(result.agents ? { agents: result.agents } : {}) }, result.status || 502);
         const conversationArchive = await archiveConversationTurn(env, messages.at(-1).content, result.answer, replyAuthor);
         return json({
