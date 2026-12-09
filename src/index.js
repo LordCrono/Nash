@@ -2736,9 +2736,12 @@ export default {
     // same guards as /api/notifications (configured + validSession +
     // sameOrigin for writes + rate limit for writes).
     if (url.pathname === "/api/notify" || url.pathname === "/api/notify/prefs" || url.pathname === "/api/notify/read" ||
-        url.pathname === "/api/life-room" || url.pathname === "/api/social" || url.pathname.startsWith("/api/social/")) {
+        url.pathname === "/api/life-room" || url.pathname === "/api/social" || url.pathname.startsWith("/api/social/") ||
+        url.pathname === "/api/agents" || url.pathname.startsWith("/api/agents/") ||
+        url.pathname === "/api/shared/decisions" || url.pathname.startsWith("/api/shared/decisions/") ||
+        url.pathname === "/api/shared/prefs") {
       const isRead = request.method === "GET";
-      if (!["GET", "POST", "PUT", "PATCH"].includes(request.method)) return json({ error: "Método não permitido." }, 405);
+      if (!["GET", "POST", "PUT", "PATCH", "DELETE"].includes(request.method)) return json({ error: "Método não permitido." }, 405);
       if (!configured(env)) return json({ error: "Autenticação ainda não está configurada neste ambiente." }, 503);
       if (!(await validSession(request, env.NASH_SESSION_SECRET, env))) return json({ error: "Sessão expirada. Entre novamente." }, 401);
       if (!isRead && !sameOrigin(request, url)) return json({ error: "Origem não autorizada." }, 403);
@@ -2749,14 +2752,20 @@ export default {
         const clientIp = request.headers.get("CF-Connecting-IP") || "unknown";
         const limit = await env.LOGIN_RATE_LIMITER.limit({ key: "nash-nashverse:" + clientIp });
         if (!limit.success) return json({ error: "Muitas operações no Nashverse. Aguarde um minuto." }, 429);
-        const parsed = await readJson(request, 8192);
-        if (parsed.response) return parsed.response;
-        nashverseBody = parsed.value;
+        /* DELETE não carrega corpo (o id vai no caminho); as demais
+         * escritas exigem JSON, como antes. */
+        if (request.method !== "DELETE") {
+          const parsed = await readJson(request, 8192);
+          if (parsed.response) return parsed.response;
+          nashverseBody = parsed.value;
+        }
       }
       let section;
       let action = null;
       if (url.pathname.startsWith("/api/notify")) section = "notify";
       else if (url.pathname === "/api/life-room") section = "life";
+      else if (url.pathname.startsWith("/api/agents")) section = "registry";
+      else if (url.pathname.startsWith("/api/shared")) section = "shared";
       else section = "social";
       if (section === "life") action = isRead ? "read" : "apply";
       if (section === "social") {

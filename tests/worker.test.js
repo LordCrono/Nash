@@ -1216,7 +1216,7 @@ test("control plane dispatches only the fixed Preview workflow and branch", asyn
   assert.equal(requestUrl, "https://api.github.com/repos/LordCrono/Nash/actions/workflows/nash-preview.yml/dispatches");
   assert.equal(requestOptions.method, "POST");
   assert.equal(requestOptions.headers.authorization, "Bearer test-actions-token-with-enough-length");
-  assert.deepEqual(JSON.parse(requestOptions.body), { ref: "feat/nash-chatgpt-mcp" });
+  assert.deepEqual(JSON.parse(requestOptions.body), { ref: "fix/comfyui-first-png-lcm-fast-path-v1" });
   const body = await r.json();
   assert.equal(body.accepted, true);
   assert.equal(body.productionTouched, false);

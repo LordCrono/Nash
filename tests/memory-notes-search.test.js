@@ -404,3 +404,85 @@ test("memory notes keep the author through backup export and restore", async () 
   assert.equal(body.total, 1);
   assert.equal(body.notes[0].author, "fashionbat");
 });
+
+/* NASHVERSE Fase 5 (hub) — evidência da auditoria §5: a busca filtra por
+ * autor; /memory/search?author=fashionbat retorna só as notas dela. */
+
+test("memory search author filter returns only that author's notes", async () => {
+  const storage = durableStorageHarness();
+  const instance = new NashMemory({ storage }, {});
+  await postNoteWithAuthor(instance, "nash-duo", "Plano de estilo da FashionBat", "fashionbat");
+  await postNoteWithAuthor(instance, "nash-duo", "Plano de estilo do NASH", "nash");
+  await postNoteWithAuthor(instance, "nash-duo", "Plano de estilo sem autora");
+
+  const all = await searchNotes(instance, "?q=plano");
+  assert.equal((await all.json()).total, 3);
+
+  const hers = await searchNotes(instance, "?q=plano&author=fashionbat");
+  const hersBody = await hers.json();
+  assert.equal(hers.status, 200);
+  assert.equal(hersBody.total, 1);
+  assert.equal(hersBody.author, "fashionbat");
+  assert.equal(hersBody.notes[0].author, "fashionbat");
+  assert.match(hersBody.notes[0].content, /FashionBat/);
+
+  const his = await searchNotes(instance, "?q=plano&author=nash");
+  const hisBody = await his.json();
+  assert.equal(hisBody.total, 2, "a nota sem autora conta como nash (default retrocompatível)");
+  assert.ok(hisBody.notes.every(note => note.author === "nash"));
+
+  // O filtro combina com o filtro de projeto.
+  const combined = await searchNotes(instance, "?q=plano&author=fashionbat&project=nash-duo");
+  assert.equal((await combined.json()).total, 1);
+  const otherProject = await searchNotes(instance, "?q=plano&author=fashionbat&project=nash-beats");
+  assert.equal((await otherProject.json()).total, 0);
+
+  // O filtro é insensível a maiúsculas/minúsculas.
+  const upper = await searchNotes(instance, "?q=plano&author=FASHIONBAT");
+  assert.equal((await upper.json()).total, 1);
+});
+
+test("memory search rejects an invalid author", async () => {
+  const storage = durableStorageHarness();
+  const instance = new NashMemory({ storage }, {});
+  await postNoteWithAuthor(instance, "nash-duo", "Nota presente para garantir que o 400 não é falta de dados", "fashionbat");
+
+  const bogus = await searchNotes(instance, "?q=nota&author=duo");
+  assert.equal(bogus.status, 400);
+  const blank = await searchNotes(instance, "?q=nota&author=%20%20");
+  assert.equal(blank.status, 400);
+  const empty = await searchNotes(instance, "?q=nota&author=");
+  assert.equal(empty.status, 400);
+});
+
+test("memory search author filter works end to end through the Worker", async () => {
+  const binding = memoryBinding();
+  const memoryEnv = { ...env, NASH_MEMORY: binding };
+  const cookie = await login();
+  const headers = { origin: "https://nash.example", cookie, "content-type": "application/json" };
+
+  const hers = await worker.fetch(req("/api/memory/notes", {
+    method: "POST", headers,
+    body: JSON.stringify({ project: "nash-duo", content: "Referência de estilo gótico", author: "fashionbat" }),
+  }), memoryEnv);
+  assert.equal(hers.status, 200);
+  const his = await worker.fetch(req("/api/memory/notes", {
+    method: "POST", headers,
+    body: JSON.stringify({ project: "nash-duo", content: "Referência de roteiro trap", author: "nash" }),
+  }), memoryEnv);
+  assert.equal(his.status, 200);
+
+  const filtered = await worker.fetch(req("/api/memory/search?q=refer%C3%AAncia&author=fashionbat", { headers: { cookie } }), memoryEnv);
+  assert.equal(filtered.status, 200);
+  const filteredBody = await filtered.json();
+  assert.equal(filteredBody.total, 1);
+  assert.equal(filteredBody.author, "fashionbat");
+  assert.equal(filteredBody.notes[0].author, "fashionbat");
+  assert.match(filteredBody.notes[0].content, /gótico/);
+
+  const unfiltered = await worker.fetch(req("/api/memory/search?q=refer%C3%AAncia", { headers: { cookie } }), memoryEnv);
+  assert.equal((await unfiltered.json()).total, 2);
+
+  const bogus = await worker.fetch(req("/api/memory/search?q=refer%C3%AAncia&author=duo", { headers: { cookie } }), memoryEnv);
+  assert.equal(bogus.status, 400);
+});

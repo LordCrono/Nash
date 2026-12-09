@@ -198,11 +198,16 @@ function isValidMemoryNote(note) {
     (note.author === undefined || ["nash", "fashionbat"].includes(note.author));
 }
 
-function searchMemoryNotes(notes, query, project) {
+/* NASHVERSE Fase 5 (hub): a busca também filtra por autor — a nota
+ * carrega author ("nash" | "fashionbat", default "nash" para o histórico
+ * sem autor). Sem o parâmetro, o comportamento é o de antes. */
+function searchMemoryNotes(notes, query, project, author) {
   const needle = query.toLowerCase();
   const projectFilter = project ? project.toLowerCase() : null;
+  const authorFilter = author ? author.toLowerCase() : null;
   return notes.filter(note => {
     if (projectFilter && note.project.toLowerCase() !== projectFilter) return false;
+    if (authorFilter && (note.author || "nash").toLowerCase() !== authorFilter) return false;
     return note.project.toLowerCase().includes(needle) || note.content.toLowerCase().includes(needle);
   }).slice(0, MAX_MEMORY_SEARCH_RESULTS);
 }
@@ -374,8 +379,26 @@ async function handleNashverseRoute(storage, request) {
   let payload;
   try { payload = JSON.parse(raw); } catch { return json({ error: "JSON inválido." }, 400); }
   const section = payload?.section;
-  if (section !== "notify" && section !== "life" && section !== "social") {
+  if (section !== "notify" && section !== "life" && section !== "social" && section !== "registry" && section !== "shared") {
     return json({ error: "Seção do Nashverse desconhecida." }, 404);
+  }
+  if (section === "registry") {
+    const { handleRegistryRoute } = await import("./nashverse/registry.js");
+    const outcome = await handleRegistryRoute(storage, {
+      method: typeof payload.method === "string" ? payload.method : "GET",
+      path: typeof payload.path === "string" ? payload.path : "/api/agents",
+      body: payload.body ?? null,
+    });
+    return json(outcome.body, outcome.status);
+  }
+  if (section === "shared") {
+    const { handleSharedRoute } = await import("./nashverse/shared.js");
+    const outcome = await handleSharedRoute(storage, {
+      method: typeof payload.method === "string" ? payload.method : "GET",
+      path: typeof payload.path === "string" ? payload.path : "/api/shared/prefs",
+      body: payload.body ?? null,
+    });
+    return json(outcome.body, outcome.status);
   }
   if (section === "notify") {
     const { handleNotifyRoute } = await import("./nashverse/notify.js");
@@ -1933,9 +1956,17 @@ export class NashMemory {
         const projectParam = url.searchParams.get("project");
         const project = projectParam === null ? null : projectParam.trim();
         if (project !== null && !project) return json({ error: "Projeto inválido." }, 400);
+        /* NASHVERSE Fase 5 (hub): filtro por autor — a evidência exigida
+         * pela auditoria (§5): /memory/search?author=fashionbat retorna
+         * só as notas dela. Valor inválido é 400, nunca silenciado. */
+        const authorParam = url.searchParams.get("author");
+        const author = authorParam === null ? null : authorParam.trim().toLowerCase();
+        if (author !== null && !["nash", "fashionbat"].includes(author)) {
+          return json({ error: "Autora inválida: use nash ou fashionbat." }, 400);
+        }
         const record = await this.ctx.storage.get(MEMORY_NOTES_KEY) || emptyMemoryNotes();
-        const results = searchMemoryNotes(record.notes, query, project);
-        return json({ query, project, total: results.length, notes: results });
+        const results = searchMemoryNotes(record.notes, query, project, author);
+        return json({ query, project, author, total: results.length, notes: results });
       }
       if (isMemoryNotes) {
         if (request.method === "POST") {
