@@ -5,6 +5,8 @@ import {
   getAgent,
   registerAgent,
   updateAgent,
+  updateAgentCredential,
+  readRegistryAgents,
   removeAgent,
   handleRegistryRoute,
   defaultAgents,
@@ -114,13 +116,13 @@ test("Registry: registerAgent enforces the agent cap", async () => {
 
 test("Registry: updateAgent changes quota, allowlist and enabled; id is immutable", async () => {
   const storage = createStorage();
-  const updated = await updateAgent(storage, "fashionbat", { dailyQuota: 50, enabled: false }, { now: T0 });
+  const updated = await updateAgent(storage, "fashionbat", { dailyQuota: 50, enabled: false }, { now: T0, isOwner: true });
   assert.equal(updated.error, undefined);
   assert.equal(updated.agent.dailyQuota, 50);
   assert.equal(updated.agent.enabled, false);
   assert.equal(updated.agent.id, "fashionbat");
   assert.equal(updated.agent.seeded, true);
-  const back = await updateAgent(storage, "fashionbat", { dailyQuota: 100, enabled: true }, { now: T0 });
+  const back = await updateAgent(storage, "fashionbat", { dailyQuota: 100, enabled: true }, { now: T0, isOwner: true });
   assert.equal(back.agent.dailyQuota, 100);
   assert.equal(back.agent.enabled, true);
 
@@ -207,4 +209,89 @@ test("Registry: defaultAgents returns fresh copies (no shared mutation)", async 
   first[0].allowlist.push("tool.inexistente");
   const second = defaultAgents(T0);
   assert.equal(second[0].allowlist.includes("tool.inexistente"), false);
+});
+
+/* U1 — credential fields: null by default, never leaked in the public view. */
+test("Registry (U1): credential fields start null and hashes never leak in the public view", async () => {
+  const storage = createStorage();
+  const list = await listAgents(storage, { now: T0 });
+  for (const agent of list.agents) {
+    assert.equal(agent.credentialHash, undefined, "hash de credencial não vaza");
+    assert.equal(agent.webhookSecretHash, undefined, "hash de segredo de webhook não vaza");
+    assert.equal(agent.revokedAt, null);
+    assert.equal(agent.webhookUrl, null);
+  }
+  const nash = await getAgent(storage, "nash", { now: T0 });
+  assert.equal("credentialHash" in nash, false);
+  assert.equal("webhookSecretHash" in nash, false);
+  assert.equal(nash.revokedAt, null);
+  // The internal view DOES carry the fields (agent-auth.js needs them).
+  const internal = await readRegistryAgents(storage, { now: T0 });
+  assert.equal(internal[0].credentialHash, null);
+  assert.equal(internal[0].revokedAt, null);
+  assert.equal(internal[0].webhookUrl, null);
+  assert.equal(internal[0].webhookSecretHash, null);
+  // A newly registered agent also starts with null credential fields.
+  const scout = await registerAgent(storage, { id: "scout", name: "Scout", now: T0 });
+  assert.equal(scout.agent.credentialHash, undefined);
+  assert.equal(scout.agent.revokedAt, null);
+  assert.equal(scout.agent.webhookUrl, null);
+});
+
+/* U1 — seed guard: allowlist/dailyQuota/enabled of a seed need the owner. */
+test("Registry (U1): seed guard refuses protected changes without the owner, allows them with { isOwner: true }", async () => {
+  const storage = createStorage();
+  for (const patch of [{ dailyQuota: 50 }, { allowlist: ["network.fetch"] }, { enabled: false }]) {
+    const refused = await updateAgent(storage, "fashionbat", patch, { now: T0 });
+    assert.match(refused.error, /requer autorização do proprietário/);
+  }
+  const nash = await getAgent(storage, "nash", { now: T0 });
+  assert.equal(nash.dailyQuota, DEFAULT_DAILY_QUOTA, "recusa não alterou o registro");
+  assert.equal(nash.enabled, true);
+
+  // With the owner, the same patches apply.
+  const allowed = await updateAgent(storage, "fashionbat", { dailyQuota: 50, enabled: false }, { now: T0, isOwner: true });
+  assert.equal(allowed.error, undefined);
+  assert.equal(allowed.agent.dailyQuota, 50);
+  assert.equal(allowed.agent.enabled, false);
+
+  // Non-seed agents are unaffected by the guard.
+  await registerAgent(storage, { id: "scout", name: "Scout", now: T0 });
+  const scout = await updateAgent(storage, "scout", { dailyQuota: 7 }, { now: T0 });
+  assert.equal(scout.error, undefined);
+  assert.equal(scout.agent.dailyQuota, 7);
+
+  // Name-only changes on a seed stay allowed without the owner.
+  const renamed = await updateAgent(storage, "nash", { name: "NASH Prime" }, { now: T0 });
+  assert.equal(renamed.error, undefined);
+  assert.equal(renamed.agent.name, "NASH Prime");
+
+  // Validation still runs first: an invalid value reports its validation
+  // error, not the guard error.
+  const badQuota = await updateAgent(storage, "nash", { dailyQuota: 99999 }, { now: T0 });
+  assert.match(badQuota.error, /Teto diário inválido/);
+});
+
+/* U1 — updateAgentCredential: internal-only, credential fields only. */
+test("Registry (U1): updateAgentCredential writes only credential fields and never leaks the hash", async () => {
+  const storage = createStorage();
+  const hash = "a".repeat(64);
+  const saved = await updateAgentCredential(storage, "nash", { credentialHash: hash, revokedAt: "2026-12-09T05:00:00.000Z" }, { now: T0 });
+  assert.equal(saved.error, undefined);
+  assert.equal(saved.agent.credentialHash, undefined, "hash não vaza na resposta");
+  assert.equal(saved.agent.revokedAt, "2026-12-09T05:00:00.000Z");
+  // The raw record holds the hash (internal view only).
+  const raw = storage.raw(REGISTRY_KEY);
+  assert.equal(raw.agents[0].credentialHash, hash);
+  // Clearing works: null overwrites.
+  const cleared = await updateAgentCredential(storage, "nash", { credentialHash: null, revokedAt: null }, { now: T0 });
+  assert.equal(cleared.error, undefined);
+  assert.equal(storage.raw(REGISTRY_KEY).agents[0].credentialHash, null);
+  // Validation: bad hash shape and bad date are refused.
+  assert.match((await updateAgentCredential(storage, "nash", { credentialHash: "curto" })).error, /Hash de credencial inválido/);
+  assert.match((await updateAgentCredential(storage, "nash", { revokedAt: "não-é-data" })).error, /Data de revogação inválida/);
+  // Unknown agent is refused; credential fields are not patchable via updateAgent.
+  assert.equal((await updateAgentCredential(storage, "inexistente", { revokedAt: T0 })).error, "Agente não encontrado.");
+  assert.match((await updateAgent(storage, "nash", { credentialHash: hash }, { now: T0, isOwner: true })).error, /Campo desconhecido/);
+  assert.match((await updateAgent(storage, "nash", { revokedAt: T0 }, { now: T0, isOwner: true })).error, /Campo desconhecido/);
 });

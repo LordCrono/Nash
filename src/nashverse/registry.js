@@ -35,7 +35,11 @@ export const DEFAULT_DAILY_QUOTA = 100;
 export const AGENT_ID_PATTERN = /^[a-z][a-z0-9-]{0,31}$/;
 export const TOOL_ID_PATTERN = /^[a-z][a-z0-9]*(?:\.[a-z][a-z0-9]*){1,3}$/;
 
-/* Seed agents: the two Duo personas. `seeded: true` marks them permanent. */
+/* Seed agents: the two Duo personas. `seeded: true` marks them permanent.
+ * Credential fields (U1 — Universal Gateway): credentialHash /
+ * webhookSecretHash store ONLY hashes, never the token/secret itself;
+ * revokedAt marks a revoked credential; webhookUrl is the agent's
+ * webhook endpoint (null until registered). All four start null. */
 export function defaultAgents(now) {
   const createdAt = isoNow(now);
   return [
@@ -48,6 +52,10 @@ export function defaultAgents(now) {
       dailyQuota: DEFAULT_DAILY_QUOTA,
       enabled: true,
       seeded: true,
+      credentialHash: null,
+      revokedAt: null,
+      webhookUrl: null,
+      webhookSecretHash: null,
       createdAt,
       updatedAt: createdAt,
     },
@@ -60,6 +68,10 @@ export function defaultAgents(now) {
       dailyQuota: DEFAULT_DAILY_QUOTA,
       enabled: true,
       seeded: true,
+      credentialHash: null,
+      revokedAt: null,
+      webhookUrl: null,
+      webhookSecretHash: null,
       createdAt,
       updatedAt: createdAt,
     },
@@ -70,8 +82,25 @@ function emptyRegistryRecord() {
   return { agents: [], version: 0, updatedAt: null };
 }
 
+/* Public view of an agent. Credential hashes NEVER leave the store:
+ * credentialHash and webhookSecretHash are stripped here, so no route,
+ * list or log can leak them. revokedAt and webhookUrl are not secrets
+ * and stay visible (revocation is a state, not a credential). */
 function publicAgent(agent) {
-  return { ...agent, allowlist: [...agent.allowlist] };
+  const { credentialHash: _credentialHash, webhookSecretHash: _webhookSecretHash, ...rest } = agent;
+  return { ...rest, allowlist: [...agent.allowlist] };
+}
+
+/* Records written before U1 lack the credential fields. Normalize them to
+ * null in memory (never writes back) so every consumer sees one shape. */
+function normalizeAgent(agent) {
+  return {
+    credentialHash: null,
+    revokedAt: null,
+    webhookUrl: null,
+    webhookSecretHash: null,
+    ...agent,
+  };
 }
 
 function validateAllowlist(allowlist) {
@@ -106,9 +135,17 @@ function validateAgentFields({ id, name, personaPromptRef, allowlist, dailyQuota
  * written back so the registry is durable from the first read on. */
 async function readRegistry(store, now) {
   const record = await readRecord(store, REGISTRY_KEY, emptyRegistryRecord());
-  if (record.agents.length > 0) return record;
+  if (record.agents.length > 0) return { ...record, agents: record.agents.map(normalizeAgent) };
   const seeded = await writeRecord(store, REGISTRY_KEY, { agents: defaultAgents(now) });
   return seeded;
+}
+
+/* Internal use ONLY (src/universal-gateway/agent-auth.js): the agents WITH
+ * their credential hashes, for token verification. Never expose through a
+ * route — public views go through listAgents/getAgent (publicAgent). */
+export async function readRegistryAgents(storage, { now } = {}) {
+  const record = await withStore(storage, async (store) => readRegistry(store, now));
+  return record.agents;
 }
 
 export async function listAgents(storage, { now } = {}) {
@@ -145,6 +182,10 @@ export async function registerAgent(storage, { id, name, persona = null, persona
     dailyQuota,
     enabled,
     seeded: false,
+    credentialHash: null,
+    revokedAt: null,
+    webhookUrl: null,
+    webhookSecretHash: null,
     createdAt,
     updatedAt: createdAt,
   };
@@ -157,8 +198,19 @@ export async function registerAgent(storage, { id, name, persona = null, persona
   });
 }
 
-/* Update an agent. The id is immutable; unknown fields are refused. */
-export async function updateAgent(storage, id, patch = {}, { now } = {}) {
+/* Update an agent. The id is immutable; unknown fields are refused.
+ * Credential fields (credentialHash, revokedAt, webhookUrl,
+ * webhookSecretHash) are NOT patchable here — only the internal helper
+ * updateAgentCredential() (used by agent-auth.js) touches them.
+ *
+ * Seed guard (U1): a seed agent's allowlist, dailyQuota or enabled can
+ * only change with the owner's authorization ({ isOwner: true }). Without
+ * it the patch is refused. Name/persona/prompt changes on a seed stay
+ * allowed. Validation runs BEFORE the guard, so an invalid value still
+ * reports its validation error (not the guard error). */
+const SEED_PROTECTED_FIELDS = ["allowlist", "dailyQuota", "enabled"];
+
+export async function updateAgent(storage, id, patch = {}, { now, isOwner = false } = {}) {
   if (typeof id !== "string" || !id) return { error: "Id de agente inválido." };
   const allowed = ["name", "persona", "personaPromptRef", "allowlist", "dailyQuota", "enabled"];
   for (const key of Object.keys(patch)) {
@@ -188,10 +240,43 @@ export async function updateAgent(storage, id, patch = {}, { now } = {}) {
     });
     if (error) return { error };
     if (typeof next.persona !== "string" || !next.persona.trim()) return { error: "Persona inválida." };
+    if (current.seeded && !isOwner && SEED_PROTECTED_FIELDS.some((key) => patch[key] !== undefined)) {
+      return { error: `Agente permanente: alterar allowlist, teto diário ou enabled de ${id} requer autorização do proprietário.` };
+    }
     next.name = next.name.trim();
     next.persona = next.persona.trim().slice(0, 64);
     next.personaPromptRef = typeof next.personaPromptRef === "string" && next.personaPromptRef.trim() ? next.personaPromptRef.trim() : null;
     next.allowlist = [...new Set(next.allowlist)].sort();
+    next.updatedAt = isoNow(now);
+    const agents = record.agents.map((item, i) => (i === index ? next : item));
+    const saved = await writeRecord(store, REGISTRY_KEY, { ...record, agents });
+    return { agent: publicAgent(saved.agents[index]) };
+  });
+}
+
+/* Internal use ONLY (src/universal-gateway/agent-auth.js): update an
+ * agent's credential fields. These fields are deliberately outside
+ * updateAgent's patch allowlist, so no route or caller can touch them.
+ * Only the two credential fields are written; everything else is kept.
+ * Passing null clears the field (issue overwrites the hash and clears a
+ * previous revocation). Returns the PUBLIC agent (hashes stripped). */
+export async function updateAgentCredential(storage, id, { credentialHash, revokedAt } = {}, { now } = {}) {
+  if (typeof id !== "string" || !id) return { error: "Id de agente inválido." };
+  if (credentialHash !== undefined && credentialHash !== null
+    && (typeof credentialHash !== "string" || !/^[0-9a-f]{64}$/.test(credentialHash))) {
+    return { error: "Hash de credencial inválido." };
+  }
+  if (revokedAt !== undefined && revokedAt !== null
+    && (typeof revokedAt !== "string" || Number.isNaN(Date.parse(revokedAt)))) {
+    return { error: "Data de revogação inválida." };
+  }
+  return withStore(storage, async (store) => {
+    const record = await readRegistry(store, now);
+    const index = record.agents.findIndex((item) => item.id === id);
+    if (index < 0) return { error: "Agente não encontrado." };
+    const next = { ...record.agents[index] };
+    if (credentialHash !== undefined) next.credentialHash = credentialHash;
+    if (revokedAt !== undefined) next.revokedAt = revokedAt;
     next.updatedAt = isoNow(now);
     const agents = record.agents.map((item, i) => (i === index ? next : item));
     const saved = await writeRecord(store, REGISTRY_KEY, { ...record, agents });
