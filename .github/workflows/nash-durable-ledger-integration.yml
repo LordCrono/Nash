@@ -4,9 +4,11 @@ on:
   push:
     branches:
       - integration/durable-work-ledger-sqlite-current-head-v1
+      - fix/durable-permission-conflict-message-v1
   pull_request:
     branches:
       - feat/nash-unified-password-video-studio
+      - integration/durable-work-ledger-sqlite-current-head-v1
 
 permissions:
   contents: read
