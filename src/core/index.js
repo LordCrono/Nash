@@ -3,9 +3,8 @@
  * One place that wires the ten contracts together with their default
  * providers. Every provider is replaceable: pass an override for any slot
  * and the container validates it against the same contract before use.
- * Nothing here is mounted into src/index.js yet — that is a follow-up
- * one-line wiring step (see README note in the F4 report), deliberately
- * left out of this front's file ownership.
+ * Mounted in src/index.js (getCoreContainer, warmed up per request;
+ * call sites rewired in 13555f4 with fail-open fallback).
  *
  * Slots: agentAdapter, modelProvider, toolRegistry, memoryProvider,
  * storageProvider, executionRuntime, taskScheduler, permissionManager,

@@ -271,6 +271,98 @@ test("E11: gate B2 — get(id) + predicado atual; isAvailable() NÃO é o gate",
   assert.equal(registry.get("no.such.tool"), null);
 });
 
+test("E13: execute(mission.run) via commandDispatch ≡ dispatchTool (checkpoints acumulados, mesmo runId)", async () => {
+  // O call site do canal de comando (src/index.js, commandDispatch)
+  // pousou DEPOIS do rewire F4, então nunca fez parte dos 13/13. A
+  // migração F7 troca dispatchTool por core.executionRuntime.execute
+  // com os MESMOS argumentos (env, createId fixo = missionRunId,
+  // onCheckpoint acumulando em memória) e fallback fail-open para
+  // dispatchTool (mesmo padrão dos sites D1/D2).
+  //
+  // Parte A — equivalência determinística, com os mesmos stubs do teste
+  // de mission.run em tests/multimodal-tools.test.js ("persists a
+  // checkpoint…"): a missão completa e os envelopes são idênticos.
+  // Parte B — equivalência com as dependências REAIS, na forma exata da
+  // migração: o lado direto passa buildNashPlan/probeComputePlan (como
+  // commandDispatch fazia) e o lado do container NÃO passa nada (o
+  // container embute as mesmas funções reais, src/core/index.js:57-58).
+  // Os envelopes são comparados após remover carimbos de tempo
+  // (generatedAt/timestamps), que não são comportamento.
+  const steps = [
+    { toolId: "core.plan", input: { command: "planejar um clipe" } },
+    { toolId: "compute.inspect", input: {} },
+  ];
+  const fixedId = "12345678-1234-1234-1234-123456789015";
+  const stripVolatile = value => {
+    if (Array.isArray(value)) return value.map(stripVolatile);
+    if (!value || typeof value !== "object") return value;
+    const next = {};
+    for (const [key, item] of Object.entries(value)) {
+      if (["generatedAt", "timestamps", "startedAt", "completedAt", "savedAt"].includes(key)) continue;
+      next[key] = stripVolatile(item);
+    }
+    return next;
+  };
+  const shape = list => list.map(item => ({
+    stage: item.stage, stepIndex: item.stepIndex, toolId: item.toolId, status: item.status,
+  }));
+
+  // Parte A.
+  const stubDeps = {
+    buildNashPlan: command => ({ intent: "plan", command }),
+    probeComputePlan: async () => ({ executors: ["ready"] }),
+  };
+  const directCheckpoints = [];
+  const raw = await dispatchTool(
+    { toolId: "mission.run", input: { steps } },
+    {
+      env: {}, ...stubDeps,
+      createId: () => fixedId,
+      onCheckpoint: async checkpoint => directCheckpoints.push(checkpoint),
+    },
+  );
+  const containerCheckpoints = [];
+  const viaContainer = await createCoreContainer({ env: {} }).executionRuntime.execute(
+    { toolId: "mission.run", input: { steps } },
+    {
+      env: {}, ...stubDeps,
+      createId: () => fixedId,
+      onCheckpoint: async checkpoint => containerCheckpoints.push(checkpoint),
+    },
+  );
+  assert.deepEqual(stripVolatile(viaContainer), stripVolatile(raw));
+  assert.equal(viaContainer.runId, fixedId);
+  assert.equal(raw.runId, fixedId);
+  assert.equal(viaContainer.status, "completed");
+  assert.equal(raw.status, "completed");
+  assert.equal(viaContainer.output.completed, true);
+  assert.equal(viaContainer.output.steps.length, 2);
+  // Checkpoints acumulados em memória, na mesma ordem e com o mesmo
+  // conteúdo (estágio, índice, ferramenta, status) nos dois lados.
+  assert.equal(containerCheckpoints.length, 4);
+  assert.deepEqual(shape(containerCheckpoints), shape(directCheckpoints));
+  assert.equal(containerCheckpoints[0].stage, "step_started");
+  assert.equal(containerCheckpoints[1].stage, "step_finished");
+  assert.equal(containerCheckpoints[3].stepIndex, 1);
+
+  // Parte B — forma exata da migração (sem overrides no container).
+  const realDirect = await dispatchTool(
+    { toolId: "mission.run", input: { steps } },
+    {
+      env: {}, buildNashPlan, probeComputePlan,
+      createId: () => fixedId,
+      onCheckpoint: async () => {},
+    },
+  );
+  const realViaContainer = await createCoreContainer({ env: {} }).executionRuntime.execute(
+    { toolId: "mission.run", input: { steps } },
+    { env: {}, createId: () => fixedId, onCheckpoint: async () => {} },
+  );
+  assert.equal(realViaContainer.status, realDirect.status);
+  assert.equal(realViaContainer.runId, realDirect.runId);
+  assert.deepEqual(stripVolatile(realViaContainer), stripVolatile(realDirect));
+});
+
 test("E12: getCoreContainer reconstrói quando a identidade do env muda", () => {
   const envA = {};
   const envB = {};

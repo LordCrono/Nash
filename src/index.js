@@ -1172,9 +1172,10 @@ export default {
      * NÃO confundir com /api/command (roteador de chat em src/index.js,
      * sessão de navegador + mesma origem). Este canal é servidor-a-servidor
      * (Muse/Vesper → Worker), autenticado por Bearer NASH_COMMAND_TOKEN.
-     * A execução delega a dispatchTool({ toolId: "mission.run" }); nada
-     * aqui executa ferramenta diretamente. Ver ESPECIFICACAO.md em
-     * workspace/nash-consolidate/command-channel/. */
+     * A execução delega mission.run ao container F4
+     * (core.executionRuntime.execute, com fallback fail-open para
+     * dispatchTool — E13); nada aqui executa ferramenta diretamente. Ver
+     * ESPECIFICACAO.md em workspace/nash-consolidate/command-channel/. */
     if (url.pathname === "/api/control/command" || url.pathname.startsWith("/api/control/command/")) {
       if (!env.NASH_MEMORY) return json({ error: "O armazenamento persistente de comandos não está configurado." }, 503);
       const commandStore = {
@@ -1208,11 +1209,21 @@ export default {
       };
       const commandDispatch = async ({ steps, missionRunId }) => {
         const checkpoints = [];
-        const result = await dispatchTool({ toolId: "mission.run", input: { steps } }, {
-          env, buildNashPlan, probeComputePlan,
+        /* F7 (E13): o canal de comando pousou DEPOIS do rewire F4, então
+         * este site nunca fez parte dos 13/13 — migra agora para o
+         * container, com fallback fail-open para dispatchTool (mesmo
+         * padrão dos sites D1/D2). O container já embute buildNashPlan
+         * e probeComputePlan (src/core/index.js). */
+        const core = getCoreContainer(env);
+        const missionRequest = { toolId: "mission.run", input: { steps } };
+        const missionOptions = {
+          env,
           createId: () => missionRunId,
           onCheckpoint: async checkpoint => { checkpoints.push(checkpoint); },
-        });
+        };
+        const result = core
+          ? await core.executionRuntime.execute(missionRequest, missionOptions)
+          : await dispatchTool(missionRequest, { ...missionOptions, buildNashPlan, probeComputePlan });
         const stub = await getMemoryStub(env);
         if (stub) {
           const saved = await stub.fetch("https://nash-memory.internal/tool-runs", {
@@ -2886,9 +2897,9 @@ export default {
 
     // --- NASH80s mounts (additive; existing routes untouched) ---
 
-    // F4 core — minimal mount only: warm up the container for this env.
-    // No call site is rewired here (buildToolRegistry / dispatchTool /
-    // probeComputePlan stay as they are); that is a separate follow-up.
+    // F4 core — warm up the container for this env. Call sites were
+    // rewired to the container in 13555f4 (13/13, E1–E12); each site
+    // keeps a fail-open fallback to the direct call (§5.8).
     // getCoreContainer caches per env identity (plano §5.1) and is
     // non-fatal on failure (plano §5.8).
     getCoreContainer(env);
