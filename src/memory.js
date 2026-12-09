@@ -379,8 +379,16 @@ async function handleNashverseRoute(storage, request) {
   let payload;
   try { payload = JSON.parse(raw); } catch { return json({ error: "JSON inválido." }, 400); }
   const section = payload?.section;
-  if (section !== "notify" && section !== "life" && section !== "social" && section !== "registry" && section !== "shared" && section !== "usage") {
+  if (section !== "notify" && section !== "life" && section !== "social" && section !== "registry" && section !== "shared" && section !== "usage" && section !== "hub") {
     return json({ error: "Seção do Nashverse desconhecida." }, 404);
+  }
+  if (section === "hub") {
+    const { handleHubRoute } = await import("./nashverse/hub.js");
+    const outcome = await handleHubRoute(storage, {
+      method: typeof payload.method === "string" ? payload.method : "GET",
+      path: typeof payload.path === "string" ? payload.path : "/api/hub",
+    });
+    return json(outcome.body, outcome.status);
   }
   if (section === "registry") {
     const { handleRegistryRoute } = await import("./nashverse/registry.js");

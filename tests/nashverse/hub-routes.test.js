@@ -209,3 +209,33 @@ test("hub routes: /api/shared/decisions records and filters by author", async ()
   }), memoryEnv);
   assert.equal(bad.status, 400);
 });
+
+test("hub routes: GET /api/hub agrega agentes, notificações, posts, life-room, decisões e prefs", async () => {
+  const { memoryEnv } = setup();
+  const cookie = await login();
+  const headers = { cookie, origin: "https://nash.example", "content-type": "application/json" };
+  const created = await worker.fetch(req("/api/notify", {
+    method: "POST", headers,
+    body: JSON.stringify({ author: "nash", category: "updates", title: "Hub", message: "Agregado" }),
+  }), memoryEnv);
+  assert.equal(created.status, 201);
+  const response = await worker.fetch(req("/api/hub", { headers: { cookie } }), memoryEnv);
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.deepEqual(Object.keys(body).sort(), ["agents", "decisions", "lifeRoom", "notifications", "posts", "prefs"]);
+  assert.equal(body.agents.agents.length, 2);
+  assert.equal(body.notifications.items.length, 1);
+  assert.equal(body.posts.length, 0);
+  assert.equal(body.decisions.decisions.length, 0);
+  assert.equal(typeof body.prefs.prefs, "object");
+});
+
+test("hub routes: POST /api/hub é recusado (hub não tem escrita própria)", async () => {
+  const { memoryEnv } = setup();
+  const cookie = await login();
+  const response = await worker.fetch(req("/api/hub", {
+    method: "POST", headers: { cookie, origin: "https://nash.example", "content-type": "application/json" },
+    body: JSON.stringify({}),
+  }), memoryEnv);
+  assert.equal(response.status, 405);
+});

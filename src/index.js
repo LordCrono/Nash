@@ -2930,6 +2930,25 @@ export default {
       }
     }
 
+    // Video Spike FaceID (F6 K-35) — validação de foto-checkpoint +
+    // workflow e montagem do payload do gateway. Só metadados: os bytes
+    // da foto nunca passam por aqui (vão ao Colab pelo painel Files).
+    if (url.pathname === "/api/video-spike/faceid") {
+      if (request.method !== "POST") return json({ error: "Método não permitido." }, 405);
+      if (!configured(env)) return json({ error: "Autenticação ainda não está configurada neste ambiente." }, 503);
+      if (!(await validSession(request, env.NASH_SESSION_SECRET, env))) return json({ error: "Sessão expirada. Entre novamente." }, 401);
+      if (!sameOrigin(request, url)) return json({ error: "Origem não autorizada." }, 403);
+      if (typeof env.LOGIN_RATE_LIMITER?.limit !== "function") return json({ error: "O controle de frequência não está configurado." }, 503);
+      const clientIp = request.headers.get("CF-Connecting-IP") || "unknown";
+      const limit = await env.LOGIN_RATE_LIMITER.limit({ key: "nash-faceid:" + clientIp });
+      if (!limit.success) return json({ error: "Muitas validações de FaceID. Aguarde um minuto." }, 429);
+      const parsed = await readJson(request, 131072);
+      if (parsed.response) return parsed.response;
+      const { handleFaceIdRoute } = await import("./video-spike-faceid.js");
+      const outcome = handleFaceIdRoute({ method: request.method, body: parsed.value });
+      return json(outcome.body, outcome.status);
+    }
+
     // Nashverse — forward to the NashMemory DO /nashverse route, with the
     // same guards as /api/notifications (configured + validSession +
     // sameOrigin for writes + rate limit for writes).
@@ -2938,6 +2957,7 @@ export default {
         url.pathname === "/api/agents" || url.pathname.startsWith("/api/agents/") ||
         url.pathname === "/api/shared/decisions" || url.pathname.startsWith("/api/shared/decisions/") ||
         url.pathname === "/api/shared/prefs" ||
+        url.pathname === "/api/hub" ||
         url.pathname === "/api/autonomy/usage" || url.pathname.startsWith("/api/autonomy/usage/")) {
       const isRead = request.method === "GET";
       if (!["GET", "POST", "PUT", "PATCH", "DELETE"].includes(request.method)) return json({ error: "Método não permitido." }, 405);
@@ -2965,6 +2985,7 @@ export default {
       else if (url.pathname === "/api/life-room") section = "life";
       else if (url.pathname.startsWith("/api/agents")) section = "registry";
       else if (url.pathname.startsWith("/api/shared")) section = "shared";
+      else if (url.pathname === "/api/hub") section = "hub";
       else if (url.pathname.startsWith("/api/autonomy/usage")) section = "usage";
       else section = "social";
       if (section === "life") action = isRead ? "read" : "apply";
