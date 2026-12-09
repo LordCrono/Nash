@@ -154,3 +154,45 @@ test("Work Ledger skips invalid newest entries and reuses an older verified matc
 
   assert.deepEqual(reused, valid);
 });
+
+/* FASE 5 — Lote E: owner opcional no ledger (decisão b). O campo existe
+ * para a autoria futura do registro; sem fonte confiável no call site
+ * de fundo ele fica ausente — nunca inventado. */
+test("Work Ledger owner: válido entra no registro, inválido é omitido, ausente segue válido", async () => {
+  const toolId = "delta.plan";
+  const input = { mode: "direct", objective: "Plan with an owner" };
+  const fingerprint = await buildToolFingerprint(toolId, input);
+  const result = { plan: "A deterministic, verified plan with an owner." };
+  const resultHash = await buildStableFingerprint(result);
+  const base = { fingerprint, toolId, revision: "revision-a", missionId: "mission-001", stepId: "step-1", result, resultHash };
+
+  const owned = createDurableWorkLedgerRecord({ ...base, owner: "nash" });
+  assert.ok(owned);
+  assert.equal(owned.owner, "nash");
+  assert.equal(isDurableWorkLedgerRecordShape(owned), true);
+
+  const ownedFb = createDurableWorkLedgerRecord({ ...base, owner: "fashionbat" });
+  assert.ok(ownedFb);
+  assert.equal(ownedFb.owner, "fashionbat");
+  assert.equal(isDurableWorkLedgerRecordShape(ownedFb), true);
+
+  /* Valor inválido não vira registro corrompido: é omitido. */
+  const bogus = createDurableWorkLedgerRecord({ ...base, owner: "gpt" });
+  assert.ok(bogus);
+  assert.equal(bogus.owner, undefined);
+  assert.equal(isDurableWorkLedgerRecordShape(bogus), true);
+
+  /* Sem owner (registros antigos / call site sem fonte): válido. */
+  const legacy = createDurableWorkLedgerRecord(base);
+  assert.ok(legacy);
+  assert.equal(legacy.owner, undefined);
+  assert.equal(isDurableWorkLedgerRecordShape(legacy), true);
+
+  /* Forma montada à mão com owner inválido é rejeitada. */
+  assert.equal(isDurableWorkLedgerRecordShape({ ...owned, owner: "gpt" }), false);
+
+  /* O owner não interfere no reuso: o registro com owner é reutilizável. */
+  assert.equal((await findReusableDurableWorkLedgerRecord({
+    fingerprint, toolId, revision: "revision-a", records: [owned],
+  }))?.resultHash, resultHash);
+});

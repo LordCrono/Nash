@@ -4,9 +4,18 @@
  * Evidência central da Fase 6 (auditoria Nashverse §5): cada chamada de
  * modelo é contada por assistente, tetos diários pausam sem gastar chamada
  * extra, e o contador zera na virada do dia. Módulo PURO — nenhuma rota,
- * nenhuma fiação: a ligação no /api/chat, no loop de agente e no
- * background-agent, as rotas /api/autonomy/usage e o owner no ledger são
- * outro lote, depois.
+ * nenhuma fiação.
+ *
+ * Fiação (lote E, aplicado): rotas /api/autonomy/usage* montadas no DO
+ * (src/memory.js, section "usage") e no Worker (src/index.js, bloco
+ * Nashverse); o /api/chat passa pelo portão em runNashAgent via
+ * `gateModelCall` (src/index.js), que replica esta semântica por cima
+ * da rota DO — o Worker não tem storage direto. O owner no ledger é
+ * campo opcional em src/durable-work-ledger.js (não preenchido no call
+ * site de fundo: sem fonte confiável de autor). Pendente para outro
+ * lote: o portão no background-agent (o DO tem storage, dá para usar
+ * `attemptModelCall` direto lá) e o portão no caminho swarm direto
+ * sem Workers AI.
  *
  * Persistência: UMA chave nova no DO NashMemory, nada de segundo
  * armazenamento — `nash:assistant-usage:v1`:

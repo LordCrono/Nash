@@ -553,6 +553,77 @@ async function getGoogleAccessToken(env) {
   return typeof data.access_token === "string" ? { token: data.access_token } : { error: "Google não retornou um token de acesso válido.", status: 502 };
 }
 
+/* FASE 5 — Lote E (fiação da autonomia): portão de uso do modelo no
+ * Worker.
+ *
+ * DECISÃO (a): `attemptModelCall` (src/autonomy/usage.js) recebe o
+ * storage direto — o Worker não tem storage, só o DO. A saída é este
+ * helper, que replica a semântica do portão por cima da rota DO já
+ * montada (POST /nashverse, section "usage", mesmo canal interno dos
+ * tool-runs): pré-checagem via check + record após a chamada concluída.
+ * Semântica preservada: no teto, devolve a mensagem honesta sem invocar
+ * `callModel`; erro do modelo propaga e NÃO é contado; kind "image"
+ * passa direto sem contar. Duas degradações honestas, fail-open: sem
+ * NASH_MEMORY não há onde contar (o chat continua como antes da
+ * fiação); se o DO não responder ao check/record, a chamada acontece e
+ * o contador fica para a próxima — o contador é guarda, não
+ * autenticação, e uma pane dele não pode derrubar o chat. O record é a
+ * autoridade: check e record são transações separadas no DO, então duas
+ * chamadas concorrentes podem passar no check e só uma contar no teto —
+ * a mesma janela que existe no `attemptModelCall` em processo.
+ *
+ * `assistant` é a persona do turno ("nash" | "fashionbat"); inválido é
+ * recusado sem chamar o modelo. */
+async function callUsageRoute(env, path, body) {
+  const stub = await getMemoryStub(env);
+  if (!stub) return { ok: false, status: 503, data: null };
+  try {
+    const response = await stub.fetch("https://nash-memory.internal/nashverse", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ section: "usage", method: "POST", path, body }),
+    });
+    let data = null;
+    try { data = await response.json(); } catch { data = null; }
+    return { ok: response.ok, status: response.status, data };
+  } catch (error) {
+    console.error("NASH usage route failed:", redactSecrets(String(error?.message || error)).slice(0, 180));
+    return { ok: false, status: 502, data: null };
+  }
+}
+
+async function gateModelCall(env, assistant, callModel, { kind } = {}) {
+  if (typeof callModel !== "function") {
+    return { allowed: false, counted: false, error: "callModel inválido." };
+  }
+  if (assistant !== "nash" && assistant !== "fashionbat") {
+    return { allowed: false, counted: false, error: `Assistente desconhecido: ${assistant}.` };
+  }
+  if (kind === "image") {
+    const result = await callModel();
+    return { allowed: true, counted: false, reason: "image_not_counted", result };
+  }
+  if (!env.NASH_MEMORY) {
+    const result = await callModel();
+    return { allowed: true, counted: false, reason: "memory_unavailable", result };
+  }
+  const check = await callUsageRoute(env, "/api/autonomy/usage/check", { assistant });
+  if (!check.ok || !check.data || typeof check.data.allowed !== "boolean") {
+    console.error("NASH usage check unavailable; proceeding without counting.");
+    const result = await callModel();
+    return { allowed: true, counted: false, reason: "usage_check_unavailable", result };
+  }
+  if (!check.data.allowed) {
+    return { allowed: false, counted: false, reason: "limit_reached", message: check.data.message, ...check.data };
+  }
+  const result = await callModel();
+  const recorded = await callUsageRoute(env, "/api/autonomy/usage/record", { assistant, kind });
+  if (!recorded.ok || !recorded.data || recorded.data.counted !== true) {
+    console.error("NASH usage record failed after a completed model call; count deferred.");
+    return { allowed: true, counted: false, reason: "usage_record_failed", result };
+  }
+  return { allowed: true, counted: true, result, ...recorded.data };
+}
 
 async function runNashAgent(messages, env, systemPrompt, provider, options = {}) {
   if (provider !== "cloudflare" && provider !== "swarm" && !PROVIDER_CONFIG[provider]) return { error: "Provedor de IA inválido.", status: 400 };
@@ -575,7 +646,9 @@ async function runNashAgent(messages, env, systemPrompt, provider, options = {})
   const observedSources = [];
   const observedAgents = [];
   let observedPartial;
-  const generate = async ({ messages: transcript, systemPrompt: agentPrompt }) => {
+  /* Geração sem portão: o portão de uso envolve esta função abaixo, uma
+   * vez por chamada de modelo do turno. */
+  const generateUncounted = async ({ messages: transcript, systemPrompt: agentPrompt }) => {
     if (provider === "cloudflare") {
       const generated = await env.AI.run(MODEL, {
         messages: [{ role: "system", content: agentPrompt }, ...transcript],
@@ -597,6 +670,20 @@ async function runNashAgent(messages, env, systemPrompt, provider, options = {})
     if (result.error) throw Object.assign(new Error(result.error), { status: result.status || 502 });
     if (Array.isArray(result.sources)) observedSources.push(...result.sources);
     return result;
+  };
+
+  /* FASE 5 — Lote E: cada chamada de modelo do turno passa pelo portão
+   * de uso da persona do turno (options.persona; default "nash"). No
+   * teto, a resposta É a mensagem honesta de pausa — nenhuma chamada de
+   * modelo acontece e o loop a entrega como texto final. Em modo swarm,
+   * uma invocação de generate abre várias chamadas internas e conta
+   * como UMA (aproximação documentada: o portão conta a invocação do
+   * turno, não cada participante do conselho). */
+  const generate = async (args) => {
+    const assistant = options.persona === "fashionbat" ? "fashionbat" : "nash";
+    const gated = await gateModelCall(env, assistant, () => generateUncounted(args));
+    if (!gated.allowed) return { answer: gated.message || "Pausa automática: teto diário de chamadas de modelo atingido.", model: null };
+    return gated.result;
   };
 
   const execute = async request => {
@@ -2830,7 +2917,8 @@ export default {
         url.pathname === "/api/life-room" || url.pathname === "/api/social" || url.pathname.startsWith("/api/social/") ||
         url.pathname === "/api/agents" || url.pathname.startsWith("/api/agents/") ||
         url.pathname === "/api/shared/decisions" || url.pathname.startsWith("/api/shared/decisions/") ||
-        url.pathname === "/api/shared/prefs") {
+        url.pathname === "/api/shared/prefs" ||
+        url.pathname === "/api/autonomy/usage" || url.pathname.startsWith("/api/autonomy/usage/")) {
       const isRead = request.method === "GET";
       if (!["GET", "POST", "PUT", "PATCH", "DELETE"].includes(request.method)) return json({ error: "Método não permitido." }, 405);
       if (!configured(env)) return json({ error: "Autenticação ainda não está configurada neste ambiente." }, 503);
@@ -2857,6 +2945,7 @@ export default {
       else if (url.pathname === "/api/life-room") section = "life";
       else if (url.pathname.startsWith("/api/agents")) section = "registry";
       else if (url.pathname.startsWith("/api/shared")) section = "shared";
+      else if (url.pathname.startsWith("/api/autonomy/usage")) section = "usage";
       else section = "social";
       if (section === "life") action = isRead ? "read" : "apply";
       if (section === "social") {

@@ -21,8 +21,11 @@
  *   PUT  /api/autonomy/usage/limits   — edita os tetos { limits }
  *                                        (base da futura rota de dono)
  *
- * MOUNT (lote de fiação — NÃO aplicado aqui: src/memory.js é fiação
- * sequencial e está fora deste lote):
+ * MOUNT (lote de fiação — APLICADO: src/memory.js aceita section
+ * "usage" em handleNashverseRoute; src/index.js inclui os caminhos
+ * /api/autonomy/usage* no bloco de forward do Nashverse e mapeia
+ * section = "usage"; mesmos guardas: configured + validSession +
+ * sameOrigin nas escritas + rate limit nas escritas):
  *
  *   src/memory.js — handleNashverseRoute: aceitar section "usage":
  *     if (section !== "notify" && section !== "life" &&
@@ -40,14 +43,14 @@
  *   src/index.js — bloco de forward do Nashverse: incluir os caminhos
  *   /api/autonomy/usage* na condição e mapear
  *   `else if (url.pathname.startsWith("/api/autonomy/usage")) section = "usage";`
- *   (mesmos guardas: configured + validSession + sameOrigin nas escritas
- *   + rate limit nas escritas).
  *
- * PONTO DE REGISTRO DA CHAMADA (fiação do Duo — lote seguinte): o
- * /api/chat chama o modelo em runNashAgent (src/index.js, persona =
- * duoPersona); o portão é: antes do modelo, POST check no DO; depois da
- * chamada concluída, POST record no DO com o author da resposta. A
- * contagem via `attemptModelCall` já existe no módulo para esse uso.
+ * PONTO DE REGISTRO DA CHAMADA (fiação do Duo — APLICADO no lote de
+ * fiação): o /api/chat chama o modelo em runNashAgent (src/index.js,
+ * persona = duoPersona); o portão é `gateModelCall` (src/index.js), que
+ * replica a semântica de `attemptModelCall` por cima desta rota DO:
+ * antes do modelo, POST check no DO; depois da chamada concluída, POST
+ * record no DO com o author da resposta. Em modo swarm, uma invocação
+ * de generate conta como UMA (aproximação documentada em index.js).
  */
 
 import { checkUsage, getUsage, isAssistant, recordModelCall, setDailyLimits } from "./usage.js";

@@ -379,7 +379,7 @@ async function handleNashverseRoute(storage, request) {
   let payload;
   try { payload = JSON.parse(raw); } catch { return json({ error: "JSON inválido." }, 400); }
   const section = payload?.section;
-  if (section !== "notify" && section !== "life" && section !== "social" && section !== "registry" && section !== "shared") {
+  if (section !== "notify" && section !== "life" && section !== "social" && section !== "registry" && section !== "shared" && section !== "usage") {
     return json({ error: "Seção do Nashverse desconhecida." }, 404);
   }
   if (section === "registry") {
@@ -396,6 +396,18 @@ async function handleNashverseRoute(storage, request) {
     const outcome = await handleSharedRoute(storage, {
       method: typeof payload.method === "string" ? payload.method : "GET",
       path: typeof payload.path === "string" ? payload.path : "/api/shared/prefs",
+      body: payload.body ?? null,
+    });
+    return json(outcome.body, outcome.status);
+  }
+  /* FASE 5 — Lote E (fiação da autonomia): contador diário de chamadas
+   * de modelo por assistente. Mount exato do header de
+   * src/autonomy/usage-route.js. */
+  if (section === "usage") {
+    const { handleUsageRoute } = await import("./autonomy/usage-route.js");
+    const outcome = await handleUsageRoute(storage, {
+      method: typeof payload.method === "string" ? payload.method : "GET",
+      path: typeof payload.path === "string" ? payload.path : "/api/autonomy/usage",
       body: payload.body ?? null,
     });
     return json(outcome.body, outcome.status);
@@ -762,6 +774,15 @@ export class NashMemory {
               } : item);
               await transaction.put(JOBS_KEY, { jobs, version: record.version + 1, updatedAt: savedAt });
               if (checkpoint.stage === "tool_finished" && checkpoint.status === "completed" && !truncated && safeResult !== null && resultHash) {
+                /* FASE 5 — Lote E (decisão b): o campo `owner` do ledger
+                 * existe, mas NÃO é preenchido aqui — não há fonte
+                 * confiável no call site: o job não registra autor e os
+                 * checkpoints de fundo (tool_started/tool_finished/
+                 * tool_reused) também não trazem autoria. O agente de
+                 * fundo roda sob o prompt do NASH, mas carimbar "nash"
+                 * seria proveniência inferida, não registrada. Quando
+                 * jobs/missões passarem a carregar autor, o owner vem
+                 * daí — até lá o campo fica ausente, nunca inventado. */
                 const workRecord = createDurableWorkLedgerRecord({
                   fingerprint,
                   toolId: checkpoint.toolId,
