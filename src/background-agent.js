@@ -2,6 +2,7 @@ import { runAgentToolLoop } from "./agent-orchestrator.js";
 import { dispatchTool } from "./tool-runtime.js";
 import { buildNashPlan } from "./core.js";
 import { probeComputePlan } from "./compute.js";
+import { createCoreContainer } from "./core/index.js";
 import { callExternalProvider } from "./inference.js";
 import { hasMissionEvidence } from "./mission-sequencer.js";
 import { buildToolFingerprint } from "./durable-task-policy.js";
@@ -19,11 +20,40 @@ const BACKGROUND_SYSTEM_PROMPT = [
   "Não afirme que executou algo sem receber status completed e evidência.",
 ].join("\n");
 
+/* F4 lote 4 — container local com cache por identidade de `env`, mesmo
+ * desenho do getCoreContainer de src/index.js. NÃO importar o helper de
+ * ./index.js: seria ciclo (index → memory → background-agent → index).
+ * src/memory.js não é tocado (§5.6); o container é obtido aqui, do `env`
+ * recebido por runBackgroundAgentJob, sem mudar sua assinatura. Falha de
+ * construção é não-fatal: devolve null e os call sites caem de volta para
+ * as funções cruas (§5.8). */
+let backgroundCoreContainer = null;
+let backgroundCoreContainerEnv = null;
+let backgroundCoreContainerFailed = false;
+
+function getBackgroundCoreContainer(env) {
+  if (backgroundCoreContainer && backgroundCoreContainerEnv === env) return backgroundCoreContainer;
+  if (backgroundCoreContainerFailed && backgroundCoreContainerEnv === env) return null;
+  try {
+    backgroundCoreContainer = createCoreContainer({ env });
+    backgroundCoreContainerEnv = env;
+    backgroundCoreContainerFailed = false;
+    return backgroundCoreContainer;
+  } catch (error) {
+    backgroundCoreContainer = null;
+    backgroundCoreContainerEnv = env;
+    backgroundCoreContainerFailed = true;
+    console.error("NASH background core container failed to initialize:", error);
+    return null;
+  }
+}
+
 export async function runBackgroundAgentJob({ input, env, onStep, completedResults = [], workLedgerRecords = [], revision = null, cursor = 0, permissions = [], paidInferenceConsent = false }) {
   if (typeof input !== "string" || !input.trim() || input.length > 4000) {
     throw new Error("A tarefa em segundo plano precisa de texto válido com até 4.000 caracteres.");
   }
-  const allowedTools = getBackgroundToolAllowlist(permissions);
+  const core = getBackgroundCoreContainer(env);
+  const allowedTools = core ? core.permissionManager.allowlist(permissions) : getBackgroundToolAllowlist(permissions);
   const generate = async ({ messages, systemPrompt }) => {
     const prompt = BACKGROUND_SYSTEM_PROMPT + "\n\n" + systemPrompt;
     const allowPaidInference = paidInferenceConsent === true;
@@ -138,11 +168,17 @@ export async function runBackgroundAgentJob({ input, env, onStep, completedResul
         sourceMissionId: ledgerCached.missionId, sourceStepId: ledgerCached.stepId };
     }
     await onStep?.({ stage: "tool_started", toolId: request.toolId, inputFingerprint, status: "running" });
-    const result = await dispatchTool(request, {
-      env,
-      buildNashPlan,
-      probeComputePlan,
-    });
+    /* F4 lote 4 (D3): o executor já tem buildNashPlan/probeComputePlan
+     * ligados na construção; o gate de allowlist continua fora, acima, e
+     * a assinatura de runBackgroundAgentJob não muda. `core` é o mesmo
+     * declarado no P1 acima, no escopo de runBackgroundAgentJob. */
+    const result = core
+      ? await core.executionRuntime.execute(request, { env })
+      : await dispatchTool(request, {
+          env,
+          buildNashPlan,
+          probeComputePlan,
+        });
     await onStep?.({
       stage: "tool_finished",
       toolId: request.toolId,

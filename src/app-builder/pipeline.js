@@ -4,8 +4,9 @@
 //   → generateApp (src/app-builder/generator.js)
 //   → validateHtmlDocument (camada local)
 //   → validateAppInSandbox (code.sandbox existente — nunca pulada)
-//   → library.writetext via dispatchTool (src/tool-runtime.js — nunca
-//     reimplementado; o limite de 4 KB e os MIME de texto vêm de lá)
+//   → library.writetext via executionRuntime do container Core (adapta
+//     dispatchTool, src/tool-runtime.js — nunca reimplementado; o limite
+//     de 4 KB e os MIME de texto vêm de lá)
 //   → read-back via readAssetText (prova de que o que foi salvo é o que foi
 //     gerado) → URL servida por src/app-builder/serve.js
 //
@@ -15,9 +16,36 @@
 
 import { readAssetText } from "../assets.js";
 import { dispatchTool } from "../tool-runtime.js";
+import { createCoreContainer } from "../core/index.js";
 import { generateApp } from "./generator.js";
 import { validateHtmlDocument, validateAppInSandbox } from "./validate.js";
 import { appBuilderAssetUrl } from "./serve.js";
+
+/* F4 lote 5 (D4) — container local com cache por identidade de `env`,
+ * mesmo desenho do getCoreContainer de src/index.js. A assinatura de
+ * buildAndSaveApp(env, prompt) não muda (o chamador é da frente F5).
+ * Falha de construção é não-fatal: devolve null e o pipeline cai de volta
+ * para o dispatchTool cru (§5.8). */
+let pipelineCoreContainer = null;
+let pipelineCoreContainerEnv = null;
+let pipelineCoreContainerFailed = false;
+
+function getPipelineCoreContainer(env) {
+  if (pipelineCoreContainer && pipelineCoreContainerEnv === env) return pipelineCoreContainer;
+  if (pipelineCoreContainerFailed && pipelineCoreContainerEnv === env) return null;
+  try {
+    pipelineCoreContainer = createCoreContainer({ env });
+    pipelineCoreContainerEnv = env;
+    pipelineCoreContainerFailed = false;
+    return pipelineCoreContainer;
+  } catch (error) {
+    pipelineCoreContainer = null;
+    pipelineCoreContainerEnv = env;
+    pipelineCoreContainerFailed = true;
+    console.error("NASH pipeline core container failed to initialize:", error);
+    return null;
+  }
+}
 
 export async function buildAndSaveApp(env, prompt) {
   const generated = generateApp(prompt);
@@ -41,10 +69,21 @@ export async function buildAndSaveApp(env, prompt) {
     return { ok: false, stage: "validate-sandbox", error: "A sandbox reprovou o aplicativo.", errors: sandbox.errors, kind, title, sandbox };
   }
 
-  const saved = await dispatchTool(
-    { toolId: "library.writetext", input: { name, mimeType: "text/plain", content: html } },
-    { env },
-  );
+  /* F4 lote 5 (D4): o executor passa a ter buildNashPlan/probeComputePlan
+   * ligados na construção — antes eram `undefined` nesta chamada. Mudança
+   * latente documentada: inofensiva p/ library.writetext (não usa essas
+   * deps); se o pipeline um dia despachar outra ferramenta, o comportamento
+   * pode diferir do antigo. Assinatura (env, prompt) intacta. */
+  const core = getPipelineCoreContainer(env);
+  const saved = core
+    ? await core.executionRuntime.execute(
+        { toolId: "library.writetext", input: { name, mimeType: "text/plain", content: html } },
+        { env },
+      )
+    : await dispatchTool(
+        { toolId: "library.writetext", input: { name, mimeType: "text/plain", content: html } },
+        { env },
+      );
   if (saved.status !== "completed" || !saved.output || typeof saved.output.id !== "string") {
     return {
       ok: false, stage: "save",

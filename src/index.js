@@ -31,11 +31,42 @@ import { NASH_MUSIC_CREATIVE_PROMPT } from "./music-creative.js";
 import { NASH_CONTINUOUS_EXECUTION_POLICY } from "./mission-sequencer.js";
 import { NASH_SINGULARITY_PROMPT } from "./singularity.js";
 
-/* NASH90s F4 core — one container per isolate, built lazily on the first
- * API request that reaches the mounts below. Nothing is rewired to it yet;
- * if construction ever fails the worker keeps serving and logs the cause. */
+/* NASH90s F4 core — container com cache por identidade de `env`
+ * (plano §5.1). Um container por objeto `env`: no Workers o `env` é
+ * estável por deploy; nos testes cada request cria um `env` diferente no
+ * mesmo processo, e o snapshot do registry/plano tem que acompanhar o
+ * `env` do request — nunca o do 1º request do isolate. Construção é só
+ * objetos em memória (sem I/O), então reconstruir por identidade é
+ * barato. Falha de construção é não-fatal: loga e devolve `null`, e os
+ * call sites caem de volta para as funções cruas (plano §5.8). */
 let coreContainer = null;
+let coreContainerEnv = null;
 let coreContainerFailed = false;
+
+/** Devolve o container do `env` dado (constrói na 1ª vez para esse
+ *  objeto `env`); `null` se a construção falhou para esse `env`. */
+export function getCoreContainer(env) {
+  if (coreContainer && coreContainerEnv === env) return coreContainer;
+  if (coreContainerFailed && coreContainerEnv === env) return null;
+  try {
+    coreContainer = createCoreContainer({ env });
+    coreContainerEnv = env;
+    coreContainerFailed = false;
+    return coreContainer;
+  } catch (error) {
+    coreContainer = null;
+    coreContainerEnv = env;
+    coreContainerFailed = true;
+    console.error("NASH core container failed to initialize:", error);
+    return null;
+  }
+}
+
+/* F4 lote 2 (B3) — a `rule` do envelope de GET /api/tools. É a mesma
+ * string literal de src/tool-registry.js (buildToolRegistry); o teste E3
+ * (tests/core/call-sites-equivalence.test.js) prova deepEqual contra a
+ * função crua e detecta qualquer divergência. */
+const TOOL_REGISTRY_RULE = "A ferramenta só está disponível quando a rota e o executor correspondente existem; configured_unverified exige teste real antes de ser considerada operacional.";
 
 const MODEL = "@cf/google/gemma-4-26b-a4b-it";
 const SYSTEM_PROMPT = NASH_PERSONALITY_PROMPT + "\n\n" + NASH_SINGULARITY_PROMPT + "\n\n" + NASH_MUSIC_CREATIVE_PROMPT + "\n\n" + NASH_CONTINUOUS_EXECUTION_POLICY + "\n\n" + "Você é NASH, uma inteligência artificial pessoal em desenvolvimento. Responda em português brasileiro por padrão. Use linguagem simples e acolhedora, frases curtas e exemplos do cotidiano. Explique palavras difíceis sem presumir conhecimento técnico, organize instruções em passos pequenos e claros e não infantilize a pessoa. Quando o pedido parecer destinado a uma criança, mantenha a explicação apropriada à idade e recomende ajuda de um adulto para situações que envolvam risco. Seja útil, honesto e claro. Não afirme possuir ferramentas ou capacidades que não estejam conectadas. A memória persistente pode ser consultada quando o sistema informar que ela foi carregada. IMPORTANTE: durante uma conversa, você NÃO possui ferramenta para gravar, alterar ou apagar a memória. Nunca diga que salvou, armazenou, atualizou ou apagou algo, nem confirme uma gravação, a menos que o servidor retorne explicitamente sucesso de uma operação de memória. Para registrar informações, oriente o usuário a usar a seção Memória do NASH, colar o conteúdo e tocar em Salvar memória. Se a memória estiver vazia ou indisponível, informe exatamente esse estado; nunca invente lembranças. Se não souber algo, diga isso. REGRA OPERACIONAL PRIORITÁRIA DO NASH: uma missão de desenvolvimento solicitada não está concluída quando apenas o código foi escrito ou o deploy iniciou. Continue implementando, integrando, testando, corrigindo e repetindo os testes até que todos os critérios de aceitação aplicáveis tenham evidência verificável. Diferencie código implementado, teste automatizado, Preview validado, serviço externo conectado e teste físico no dispositivo. Se houver bloqueio externo (conta, autorização, credencial, hardware ou ação do proprietário), conclua todo o trabalho seguro possível, registre checkpoint e solicite somente a ação indispensável; nunca finja sucesso nem contorne permissões. Não afirme execução contínua em segundo plano se o runtime não a oferece. A persistência da missão nunca autoriza alterar senhas, PINs, tokens, segredos, produção ou realizar ações irreversíveis sem aprovação explícita.";
@@ -529,8 +560,10 @@ async function runNashAgent(messages, env, systemPrompt, provider, options = {})
   /* NASH DUO: a allowlist efetiva é a da persona do turno (a FashionBat
    * usa o subconjunto; o NASH, a lista completa). Sem persona, "nash". */
   const personaAllowlist = getPersonaToolAllowlist(options.persona);
+  const core = getCoreContainer(env);
+  const registryTools = core ? core.toolRegistry.list() : buildToolRegistry(env).tools;
   const availableAgentTools = env.NASH_MEMORY
-    ? buildToolRegistry(env).tools.filter(tool =>
+    ? registryTools.filter(tool =>
         personaAllowlist.has(tool.id) && tool.dispatch === "connected" && tool.availability !== "blocked"
       ).map(tool => ({ id: tool.id, name: tool.name, input: tool.input, availability: tool.availability }))
     : [];
@@ -573,8 +606,10 @@ async function runNashAgent(messages, env, systemPrompt, provider, options = {})
     if (redactSecrets(serializedInput) !== serializedInput) {
       return { status: "blocked", error: "A entrada parece conter credenciais; remova tokens e senhas antes da execução." };
     }
-    const registry = buildToolRegistry(env);
-    const tool = registry.tools.find(item => item.id === request.toolId);
+    const core = getCoreContainer(env);
+    const tool = core
+      ? core.toolRegistry.get(request.toolId)
+      : buildToolRegistry(env).tools.find(item => item.id === request.toolId);
     if (!tool || tool.dispatch !== "connected" || tool.availability === "blocked") {
       return { status: "blocked", error: "A ferramenta não está conectada ou disponível neste ambiente." };
     }
@@ -623,9 +658,13 @@ async function runNashAgent(messages, env, systemPrompt, provider, options = {})
       });
       if (!savedCheckpoint.ok) throw new Error("Não foi possível persistir o checkpoint da missão.");
     };
-    const result = await dispatchTool(request, {
-      env, buildNashPlan, probeComputePlan, createId: () => runId, onCheckpoint,
-    });
+    /* F4 lote 3 (D1): `core` é o mesmo declarado no gate B2 acima, no
+     * mesmo escopo da closure execute(). */
+    const result = core
+      ? await core.executionRuntime.execute(request, { env, createId: () => runId, onCheckpoint })
+      : await dispatchTool(request, {
+          env, buildNashPlan, probeComputePlan, createId: () => runId, onCheckpoint,
+        });
     const compact = value => {
       if (typeof value === "string") return value.length > 4800 ? value.slice(0, 4800) + "…" : value;
       if (Array.isArray(value)) return value.slice(0, 8).map(compact);
@@ -845,7 +884,8 @@ export default {
       if (request.method !== "GET") return json({ error: "Método não permitido." }, 405);
       if (!configured(env)) return json({ error: "Autenticação ainda não está configurada neste ambiente." }, 503);
       if (!(await validSession(request, env.NASH_SESSION_SECRET, env))) return json({ error: "Sessão expirada. Entre novamente." }, 401);
-      const computePlan = await probeComputePlan(env);
+      const core = getCoreContainer(env);
+      const computePlan = core ? await core.resourceManager.probe() : await probeComputePlan(env);
       return json(buildNashArsenal(env, computePlan));
     }
 
@@ -867,6 +907,16 @@ export default {
       if (request.method !== "GET") return json({ error: "Método não permitido." }, 405);
       if (!configured(env)) return json({ error: "Autenticação ainda não está configurada neste ambiente." }, 503);
       if (!(await validSession(request, env.NASH_SESSION_SECRET, env))) return json({ error: "Sessão expirada. Entre novamente." }, 401);
+      const core = getCoreContainer(env);
+      if (core) {
+        return json({
+          version: core.toolRegistry.version,
+          contract: core.toolRegistry.contract,
+          tools: core.toolRegistry.list(),
+          counts: core.toolRegistry.counts(),
+          rule: TOOL_REGISTRY_RULE,
+        });
+      }
       return json(buildToolRegistry(env));
     }
 
@@ -909,8 +959,10 @@ export default {
           if (parsed.response) return parsed.response;
           parsedValue = parsed.value;
         }
-        const registry = buildToolRegistry(env);
-        const tool = registry.tools.find(item => item.id === parsedValue?.toolId);
+        const core = getCoreContainer(env);
+        const tool = core
+          ? core.toolRegistry.get(parsedValue?.toolId)
+          : buildToolRegistry(env).tools.find(item => item.id === parsedValue?.toolId);
         if (!tool) return json({ error: "Ferramenta não encontrada no registro." }, 404);
         if (tool.availability === "blocked") return json({ error: "A ferramenta está bloqueada pela configuração atual.", toolId: tool.id, availability: tool.availability }, 503);
         const serializedInput = JSON.stringify(parsedValue?.input || {});
@@ -963,14 +1015,21 @@ export default {
           if (!saved.ok) throw new Error("Mission checkpoint could not be persisted");
         };
         let primaryDispatchIdUsed = false;
-        const result = await dispatchTool(parsedValue, {
-          env, buildNashPlan, probeComputePlan,
-          createId: () => {
-            if (!primaryDispatchIdUsed) { primaryDispatchIdUsed = true; return runId; }
-            return crypto.randomUUID();
-          },
-          onCheckpoint: persistCheckpoint, assetBytes,
-        });
+        const createDispatchId = () => {
+          if (!primaryDispatchIdUsed) { primaryDispatchIdUsed = true; return runId; }
+          return crypto.randomUUID();
+        };
+        /* F4 lote 3 (D2): `core` é o mesmo declarado no gate B4 acima, no
+         * mesmo bloco try deste handler. */
+        const result = core
+          ? await core.executionRuntime.execute(parsedValue, {
+              env, createId: createDispatchId, onCheckpoint: persistCheckpoint, assetBytes,
+            })
+          : await dispatchTool(parsedValue, {
+              env, buildNashPlan, probeComputePlan,
+              createId: createDispatchId,
+              onCheckpoint: persistCheckpoint, assetBytes,
+            });
         const compact = value => {
           if (typeof value === "string") return value.length > 1200 ? value.slice(0, 1200) + "…" : value;
           if (Array.isArray(value)) return value.slice(0, 8).map(compact);
@@ -1006,7 +1065,8 @@ export default {
       if (!configured(env)) return json({ error: "Autenticação ainda não está configurada neste ambiente." }, 503);
       if (!(await validSession(request, env.NASH_SESSION_SECRET, env))) return json({ error: "Sessão expirada. Entre novamente." }, 401);
       const comfyHiggsfield = await getComfyHiggsfieldStatus(env);
-      const computePlan = await probeComputePlan(env);
+      const core = getCoreContainer(env);
+      const computePlan = core ? await core.resourceManager.probe() : await probeComputePlan(env);
       const storedKaggleCredential = await loadKaggleCredential(env).catch(() => null);
       const kaggleTokenConfigured = Boolean(storedKaggleCredential || isKaggleRunnerConfigured(env));
       const configuredKaggleSlug = storedKaggleCredential?.kernelSlug || (typeof env.KAGGLE_RUNNER_SLUG === "string" ? env.KAGGLE_RUNNER_SLUG.trim()
@@ -1165,7 +1225,8 @@ export default {
       }
       let comfyFailure = null;
       if (engine === "auto" || engine === "comfyui") {
-        const plan = await probeComputePlan(env);
+        const core = getCoreContainer(env);
+        const plan = core ? await core.resourceManager.probe() : await probeComputePlan(env);
         const candidates = engine === "comfyui"
           ? plan.executors.filter(item => item.id === "comfyui" && item.canExecuteNow)
           : plan.executors.filter(item => ["comfyui", "comfyui-secondary"].includes(item.id) && item.canExecuteNow);
@@ -1225,7 +1286,8 @@ export default {
       if (request.method !== "GET") return json({ error: "Método não permitido." }, 405);
       if (!configured(env)) return json({ error: "Autenticação ainda não está configurada neste ambiente." }, 503);
       if (!(await validSession(request, env.NASH_SESSION_SECRET, env))) return json({ error: "Sessão expirada. Entre novamente." }, 401);
-      return json(await probeComputePlan(env));
+      const core = getCoreContainer(env);
+      return json(core ? await core.resourceManager.probe() : await probeComputePlan(env));
     }
 
     if (url.pathname === "/api/huggingface/zero-gpu/generate" ||
@@ -2626,17 +2688,12 @@ export default {
 
     // --- NASH80s mounts (additive; existing routes untouched) ---
 
-    // F4 core — minimal mount only: instantiate one container from env.
+    // F4 core — minimal mount only: warm up the container for this env.
     // No call site is rewired here (buildToolRegistry / dispatchTool /
     // probeComputePlan stay as they are); that is a separate follow-up.
-    if (!coreContainer && !coreContainerFailed) {
-      try {
-        coreContainer = createCoreContainer({ env });
-      } catch (error) {
-        coreContainerFailed = true;
-        console.error("NASH core container failed to initialize:", error);
-      }
-    }
+    // getCoreContainer caches per env identity (plano §5.1) and is
+    // non-fatal on failure (plano §5.8).
+    getCoreContainer(env);
 
     // App Builder — serve a saved app. Auth lives in this mount, with the
     // same guards as /api/assets (configured + validSession).
