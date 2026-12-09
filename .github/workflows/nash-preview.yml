@@ -348,9 +348,17 @@ jobs:
               !Array.isArray(swarmBody.agents) || !swarmBody.agents.some(agent => agent.status === "completed")) {
             const swarmError = String(swarmBody.error || "");
             const quotaBlocked = /cota diária gratuita|daily free allocation|neurons.*allocation|quota.*exceeded/i.test(swarmError);
+            // O /api/chat devolve 502 (ou 503) com mensagem genérica para qualquer falha do
+            // upstream de texto (ex.: Gemma saturado — rejectIfBusy rejeita na hora em vez de
+            // enfileirar). É transitório por natureza e não é cota: não derruba o run.
+            const upstreamBlocked = swarmResponse.status === 502 || swarmResponse.status === 503 ||
+              /temporarily unavailable|timeout|overloaded|capacity|busy|não foi possível obter uma resposta/i.test(swarmError);
             if (quotaBlocked) {
               swarmValidation = "blocked_by_daily_quota";
               console.warn("SWARM validation blocked by exhausted Cloudflare AI free daily allocation; no retry will be attempted.");
+            } else if (upstreamBlocked) {
+              swarmValidation = "blocked_by_upstream";
+              console.warn("SWARM validation blocked by a transient Workers AI upstream failure (" + swarmResponse.status + "); the run continues without a live SWARM proof.");
             } else {
               throw new Error("NASH SWARM Preview smoke test failed: " + swarmResponse.status);
             }
