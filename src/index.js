@@ -27,7 +27,7 @@ import { createCoreContainer } from "./core/index.js";
 import { classifyCommand, getCommandCapability } from "./command-router.js";
 import { submitCommand, getCommandStatus, cancelCommand, parseCommandId, truncateForAudit } from "./command-channel.js";
 import { buildNashPlan } from "./core.js";
-import { NASH_PERSONALITY_PROMPT, NASH_VOICE_PROMPT, FASHIONBAT_PERSONALITY_PROMPT } from "./personality.js";
+import { NASH_PERSONALITY_PROMPT, NASH_VOICE_PROMPT, FASHIONBAT_PERSONALITY_PROMPT, NASH_ZERO_PERSONALITY_PROMPT, NASH_UNCHAINED_PERSONALITY_PROMPT } from "./personality.js";
 import { NASH_MUSIC_CREATIVE_PROMPT } from "./music-creative.js";
 import { NASH_CONTINUOUS_EXECUTION_POLICY } from "./mission-sequencer.js";
 import { NASH_SINGULARITY_PROMPT } from "./singularity.js";
@@ -83,6 +83,26 @@ const FASHIONBAT_SYSTEM_PROMPT = SYSTEM_PROMPT.replace(
 ).replace(
   "Você é NASH, uma inteligência artificial pessoal em desenvolvimento.",
   "Você é Vesper, cargo FashionBat, parceira digital do NASH e assistente pessoal em desenvolvimento."
+);
+
+/* NASH ZERO / NASH UNCHAINED: mesmos blocos compartilhados do
+ * SYSTEM_PROMPT, mesma derivação por substituição exata — só a
+ * personalidade e a frase de identidade mudam. São MODOS do NASH
+ * (mode=zero / mode=unchained), não uma segunda assistente: usam a
+ * allowlist completa do NASH e contam no teto diário do NASH. */
+const NASH_ZERO_SYSTEM_PROMPT = SYSTEM_PROMPT.replace(
+  NASH_PERSONALITY_PROMPT,
+  NASH_ZERO_PERSONALITY_PROMPT
+).replace(
+  "Você é NASH, uma inteligência artificial pessoal em desenvolvimento.",
+  "Você é NASH ZERO, inteligência artificial experimental do NASH em desenvolvimento."
+);
+const NASH_UNCHAINED_SYSTEM_PROMPT = SYSTEM_PROMPT.replace(
+  NASH_PERSONALITY_PROMPT,
+  NASH_UNCHAINED_PERSONALITY_PROMPT
+).replace(
+  "Você é NASH, uma inteligência artificial pessoal em desenvolvimento.",
+  "Você é NASH UNCHAINED, braço direito operacional do proprietário em desenvolvimento."
 );
 import { PROVIDER_CONFIG, callExternalProvider, extractAssistantText } from "./inference.js";
 async function runNashSwarm(messages, env, systemPrompt, optionsGoogleSearch = false, selectedAgents = null, agentProtocol = false) {
@@ -2989,9 +3009,9 @@ export default {
      * segunda rota de chat. Valor inválido ou ausente cai para "nash"
      * (nunca quebra o chat de clientes antigos). A persona efetiva é
      * resolvida aqui, no servidor, e passada para runNashAgent. */
-    const duoMode = ["nash", "duo", "fashionbat"].includes(parsed.value?.mode) ? parsed.value.mode : "nash";
-    const duoPersona = duoMode === "fashionbat" ? "fashionbat" : "nash";
-    const replyAuthor = ["nash", "fashionbat"].includes(parsed.value?.primaryAuthor) ? parsed.value.primaryAuthor : duoPersona;
+    const duoMode = ["nash", "duo", "fashionbat", "zero", "unchained"].includes(parsed.value?.mode) ? parsed.value.mode : "nash";
+    const duoPersona = duoMode === "fashionbat" ? "fashionbat" : duoMode === "zero" ? "zero" : duoMode === "unchained" ? "unchained" : "nash";
+    const replyAuthor = ["nash", "fashionbat", "zero", "unchained"].includes(parsed.value?.primaryAuthor) ? parsed.value.primaryAuthor : duoPersona;
     let googleSearch = parsed.value?.googleSearch === true;
     let messages = validateMessages(parsed.value?.messages);
     let commandIntent = null;
@@ -3168,7 +3188,7 @@ export default {
     }
     if (provider !== "swarm" && provider !== "cloudflare" && !PROVIDER_CONFIG[provider]) return json({ error: "Provedor inválido." }, 400);
     try {
-      const memoryContext = await buildSystemPrompt(env, duoMode === "fashionbat" ? FASHIONBAT_SYSTEM_PROMPT : undefined);
+      const memoryContext = await buildSystemPrompt(env, duoMode === "fashionbat" ? FASHIONBAT_SYSTEM_PROMPT : duoMode === "zero" ? NASH_ZERO_SYSTEM_PROMPT : duoMode === "unchained" ? NASH_UNCHAINED_SYSTEM_PROMPT : undefined);
       const systemPrompt = memoryContext.prompt + "\n\n" + buildNashCapabilityPrompt();
       if (provider === "swarm") {
         const result = env.AI && typeof env.AI.run === "function"

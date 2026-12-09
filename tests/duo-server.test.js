@@ -105,7 +105,7 @@ test("client/server mirrors: Duo allowlists and mode list match exactly", () => 
   const clientModes = extractJsStringArray(duoSrc, "var MODES");
   const serverModes = JSON.parse(indexSrc.match(/const duoMode = (\[[^\]]+\])/)[1]);
   assert.deepEqual(clientModes, serverModes);
-  assert.deepEqual(serverModes, ["nash", "duo", "fashionbat"]);
+  assert.deepEqual(serverModes, ["nash", "duo", "fashionbat", "zero", "unchained"]);
 });
 
 test("server wires the Duo: persona allowlist, FashionBat prompt, mode param", () => {

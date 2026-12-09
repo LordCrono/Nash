@@ -59,9 +59,9 @@ test("DUO defines two personas with distinct roles and no fake humanity", () => 
   assert.ok(duoSrc.includes("Nada aqui abre conexão de rede"));
 });
 
-test("three chat modes exist and Duo is the default", () => {
+test("five chat modes exist and Duo is the default", () => {
   const { NashDuo } = loadDuo();
-  deepEqual([...NashDuo.MODES], ["nash", "duo", "fashionbat"]);
+  deepEqual([...NashDuo.MODES], ["nash", "duo", "fashionbat", "zero", "unchained"]);
   assert.equal(NashDuo.DEFAULT_MODE, "duo");
   assert.equal(NashDuo.getMode(), "duo");
   assert.equal(NashDuo.resolveDuoMode("fashionbat"), "fashionbat");

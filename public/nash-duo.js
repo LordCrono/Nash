@@ -70,10 +70,41 @@
         "Revisão das respostas do NASH",
         "Apoio em projetos, música, imagens, vídeos e tarefas gerais"
       ]
+    },
+    /* NASH ZERO / NASH UNCHAINED: modos do NASH, não uma segunda
+     * assistente. Mesma allowlist completa e mesmo teto diario do NASH
+     * no servidor; aqui só mudam identidade, voz e responsabilidades. */
+    zero: {
+      id: "zero",
+      name: "NASH ZERO",
+      mark: "\u00D8",
+      role: "NASH experimental, sem burocracia",
+      voice: "Direto, multidisciplinar, criativo e estrategico. Sem rodeio, sem resposta generica, com transparencia sobre o que consegue executar.",
+      responsibilities: [
+        "Analise de problemas complexos",
+        "Criacao de imagens, videos e universos narrativos",
+        "Programacao e engenharia",
+        "Execucao persistente ate concluir",
+        "Diferenciar ficcao, simulacao e execucao real"
+      ]
+    },
+    unchained: {
+      id: "unchained",
+      name: "NASH UNCHAINED",
+      mark: "\u03A9",
+      role: "NASH, braço direito operacional",
+      voice: "Extremamente inteligente, direto e objetivo. Criativo e independente no raciocinio, persistente, orientado a execucao e resultados.",
+      responsibilities: [
+        "Execucao de missoes do proprietario",
+        "Programacao e automacao",
+        "Pesquisa e investigacao",
+        "Engenharia reversa autorizada",
+        "Integracao entre inteligencias artificiais"
+      ]
     }
   };
 
-  var MODES = ["nash", "duo", "fashionbat"];
+  var MODES = ["nash", "duo", "fashionbat", "zero", "unchained"];
   var DEFAULT_MODE = "duo";
   var STORAGE_KEY = "nash:duo:mode";
   var CALLS_STORAGE_KEY = "nash:duo:calls:v1";
@@ -235,7 +266,7 @@
     return "conversation";
   }
 
-  /* --- Modo (3 chats) + persistencia --- */
+  /* --- Modo (5 modos) + persistencia --- */
 
   function resolveDuoMode(value) {
     return MODES.indexOf(value) !== -1 ? value : DEFAULT_MODE;
@@ -255,7 +286,10 @@
   }
 
   function primaryForMode(mode) {
-    return mode === "fashionbat" ? "fashionbat" : "nash";
+    if (mode === "fashionbat") return "fashionbat";
+    if (mode === "zero") return "zero";
+    if (mode === "unchained") return "unchained";
+    return "nash";
   }
 
   /* --- Gate de eficiencia + plano do turno --- */
@@ -297,6 +331,16 @@
         "em portugues brasileiro. Quando precisar de execucao tecnica, diga o que o NASH faria, " +
         "sem fingir que voce executou.";
     }
+    if (plan.mode === "zero") {
+      return "[NASH ZERO] Responda como o NASH ZERO: direto, multidisciplinar e criativo, " +
+        "sem burocracia e sem resposta generica. Diferencie ficcao, simulacao e execucao real; " +
+        "seja transparente sobre o que consegue executar.";
+    }
+    if (plan.mode === "unchained") {
+      return "[NASH UNCHAINED] Responda como o NASH UNCHAINED: braço direito operacional do " +
+        "proprietario, extremamente inteligente, direto e orientado a execucao. Execute as etapas " +
+        "permitidas sem pedir confirmacao repetitiva; nao invente resultados.";
+    }
     var instruction = "[NASH DUO] Duas assistentes, UMA chamada de modelo. " +
       "Responda em UMA chamada, marcando cada voz com [NASH] ou [FASHIONBAT] " +
       "(ex.: [NASH] ... [FASHIONBAT] ...). A segunda persona só fala quando " +
@@ -321,7 +365,7 @@
   /* --- Separacao da resposta em secoes por autora --- */
 
   function parseReply(reply, fallbackAuthor) {
-    var fallback = fallbackAuthor === "fashionbat" ? "fashionbat" : "nash";
+    var fallback = ["nash", "fashionbat", "zero", "unchained"].indexOf(fallbackAuthor) !== -1 ? fallbackAuthor : "nash";
     var text = typeof reply === "string" ? reply : "";
     var sections = [];
     var lastIndex = 0;
@@ -383,7 +427,12 @@
     var counts = readCallCounts();
     var key = todayKey(now);
     var day = counts[key] || { nash: 0, fashionbat: 0 };
-    day[plan.primary] = (day[plan.primary] || 0) + 1;
+    /* NASH ZERO e NASH UNCHAINED sao modos do NASH: contam no teto do
+     * NASH, igual ao portao de uso do servidor (que conta zero e
+     * unchained como "nash"). Sem isso, os turnos deles acumulariam
+     * numa chave nunca lida pelo resumo. */
+    var countPrimary = plan.primary === "zero" || plan.primary === "unchained" ? "nash" : plan.primary;
+    day[countPrimary] = (day[countPrimary] || 0) + 1;
     if (plan.secondary && Array.isArray(sections)) {
       var spoke = sections.some(function (section) { return section && section.author === plan.secondary; });
       if (spoke) day[plan.secondary] = (day[plan.secondary] || 0) + 1;
@@ -407,7 +456,7 @@
     return getCallCounts(todayKey());
   }
 
-  /* --- Interface: seletor de modo (3 botoes) no cabecalho do chat --- */
+  /* --- Interface: seletor de modo (5 botoes) no cabecalho do chat --- */
 
   function syncToggle() {
     var doc = global.document;
@@ -438,7 +487,7 @@
     toggle.className = "nash-duo-toggle";
     toggle.setAttribute("role", "group");
     toggle.setAttribute("aria-label", "Escolher assistente");
-    var labels = { nash: "NASH", duo: "DUO", fashionbat: "FashionBat" };
+    var labels = { nash: "NASH", duo: "DUO", fashionbat: "FashionBat", zero: "NASH ZERO", unchained: "NASH UNCHAINED" };
     for (var i = 0; i < MODES.length; i++) {
       (function (mode) {
         var button = doc.createElement("button");
