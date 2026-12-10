@@ -260,6 +260,13 @@ async function createSession(secret) {
   return { token: payload + "." + await sign(payload, secret) };
 }
 async function validSession(request, secret, env) {
+  /* TEMPORÁRIO — PREVIEW SEM SENHA (decisão do dono, 2026-12-10).
+   * Branch feat/i1-temp-public-preview APENAS. Quando o segredo do
+   * Worker NASH_TEMP_PUBLIC === "true", dispensa login no preview
+   * (nash-preview-mcp). NÃO usar em produção. Reversão: redeploy da
+   * branch feat/i1-fail-closed-v1 (código I1 puro, sem este bloco)
+   * e apagar o segredo NASH_TEMP_PUBLIC do Worker. */
+  if (env?.NASH_TEMP_PUBLIC === "true") return true;
   /* I1 (fail-closed): NÃO EXISTE bypass de preview. A flag
    * NASH_PUBLIC_PREVIEW nunca mais concede sessão: sem cookie HMAC
    * válido e sem Bearer Neon válido, a resposta é false em QUALQUER
