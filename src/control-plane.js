@@ -1,6 +1,9 @@
 const REPOSITORY = "LordCrono/Nash";
 const WORKFLOW = "nash-preview.yml";
-const REF = "feat/nash-chatgpt-mcp";
+/* NASHVERSE Fase 5 (hub, auditoria §8.1): o dispatch de Preview aponta
+ * para a linha de consolidação — a branch antiga (feat/nash-chatgpt-mcp)
+ * não é mais a linha de desenvolvimento. */
+const REF = "fix/comfyui-first-png-lcm-fast-path-v1";
 const API_VERSION = "2022-11-28";
 
 export async function dispatchPreviewDeployment(env) {

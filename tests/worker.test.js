@@ -1,10 +1,11 @@
-import { buildComfyTxt2ImgWorkflow, getComfyHiggsfieldStatus, getComfyHistory, getComfyOutput, normalizeComfyBase, submitComfyWorkflow } from "../src/comfyui.js";
+import { buildComfyLcmImg2ImgWorkflow, buildComfyTxt2ImgWorkflow, getComfyHiggsfieldStatus, getComfyHistory, getComfyOutput, normalizeComfyBase, submitComfyWorkflow, uploadComfyImage } from "../src/comfyui.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import worker from "../src/index.js";
 import { buildNashPlan } from "../src/core.js";
 import { applyRepositoryProposal, redactSecrets, validateEvolutionProposal, evaluateStudyReport } from "../src/evolver.js";
 import { NashMemory } from "../src/memory.js";
+import { buildStableFingerprint, buildToolFingerprint } from "../src/durable-task-policy.js";
 
 const password = "test-password-for-nash";
 const sessionSecret = "test-session-secret-with-at-least-32-characters";
@@ -71,7 +72,22 @@ async function login(loginEnv = env) {
 test("health reports status and missing configuration", async () => {
   const r = await worker.fetch(req("/api/health"), {});
   assert.equal(r.status, 200);
-  assert.deepEqual(await r.json(), { status: "online", aiConfigured: false, authConfigured: false, memoryConfigured: false, recoveryConfigured: false, comfyuiConfigured: false, comfyuiCheckpointConfigured: false });
+  assert.deepEqual(await r.json(), { status: "online", aiConfigured: false, authConfigured: false, memoryConfigured: false, recoveryConfigured: false, comfyuiConfigured: false, comfyuiCheckpointConfigured: false, kaggleRunnerConfigured: false, huggingfaceZeroGpuConfigured: false, huggingfaceZeroGpuAuthenticated: false });
+});
+test("ComfyUI generation requires explicit consent before starting a Kaggle runner", async () => {
+  const cookie = await login();
+  const response = await worker.fetch(req("/api/comfyui/generate", {
+    method: "POST",
+    headers: {
+      origin: "https://nash.example",
+      cookie,
+      "content-type": "application/json",
+      "cf-connecting-ip": "203.0.113.20",
+    },
+    body: JSON.stringify({ prompt: "smoke test without consent" }),
+  }), env);
+  assert.equal(response.status, 403);
+  assert.match((await response.json()).error, /Confirme explicitamente/);
 });
 test("login refuses missing server secrets", async () => {
   const r = await worker.fetch(req("/api/login", { method: "POST", headers: { origin: "https://nash.example", "content-type": "application/json" }, body: JSON.stringify({ password }) }), {});
@@ -394,8 +410,8 @@ test("Anthropic Messages adapter uses the current API version and system prompt"
   let requestBody;
   t.mock.method(globalThis, "fetch", async (url, options) => {
     assert.equal(String(url), "https://api.anthropic.com/v1/messages");
-    assert.equal(options.headers.authorization, "Bearer test-anthropic-api-key");
-    assert.equal(options.headers["anthropic-version"], "2026-10-21");
+    assert.equal(options.headers["x-api-key"], "test-anthropic-api-key");
+    assert.equal(options.headers["anthropic-version"], "2023-06-01");
     requestBody = JSON.parse(options.body);
     return Response.json({
       content: [{ type: "text", text: "Claude funcionando." }],
@@ -1139,8 +1155,8 @@ test("evolver proposal returns an approval-only proposal and performs no writes"
     GITHUB_READ_TOKEN: "test-read-token",
     NASH_EVOLVER_REF: "feat/nash-chatgpt-mcp",
     AI: { async run(model, input) {
-      assert.equal(model, "@cf/meta/llama-3.3-70b-instruct-fp8-fast");
-      assert.deepEqual(input.response_format, { type: "json_object" });
+      assert.equal(model, "@cf/google/gemma-4-26b-a4b-it");
+      assert.equal(input.response_format, undefined);
       assert.match(input.messages[1].content, /Missão: melhorar a interface/);
       return { response: JSON.stringify({
         title: "Refinar interface",
@@ -1200,7 +1216,7 @@ test("control plane dispatches only the fixed Preview workflow and branch", asyn
   assert.equal(requestUrl, "https://api.github.com/repos/LordCrono/Nash/actions/workflows/nash-preview.yml/dispatches");
   assert.equal(requestOptions.method, "POST");
   assert.equal(requestOptions.headers.authorization, "Bearer test-actions-token-with-enough-length");
-  assert.deepEqual(JSON.parse(requestOptions.body), { ref: "feat/nash-chatgpt-mcp" });
+  assert.deepEqual(JSON.parse(requestOptions.body), { ref: "fix/comfyui-first-png-lcm-fast-path-v1" });
   const body = await r.json();
   assert.equal(body.accepted, true);
   assert.equal(body.productionTouched, false);
@@ -1408,6 +1424,7 @@ test("capabilities endpoint is authenticated and reports integration readiness w
     ANTHROPIC_API_KEY: "test-claude-secret-value",
     DEEPSEEK_API_KEY: "test-deepseek-secret-value",
     GITHUB_EVOLUTION_TOKEN: "test-github-evolution-secret-value",
+    KAGGLE_API_TOKEN: "KGAT_test_kaggle_token_long_enough_for_configuration",
     NASH_MEMORY: memoryBinding(),
   };
   const cookie = await login(capabilityEnv);
@@ -1418,8 +1435,8 @@ test("capabilities endpoint is authenticated and reports integration readiness w
     cloudflare: true, groq: false, openrouter: false, openai: true, gemini: true, claude: true, deepseek: true, swarm: true,
   });
   assert.deepEqual(body.integrations, {
-    githubEvolution: true, googleSearch: true, googleOAuth: false, colabRuntime: false,
-    comfyui: false, comfyuiEndpointConfigured: false, comfyuiPublicUrl: null,
+    githubEvolution: true, googleSearch: true, googleOAuth: false, colabRuntime: false, kaggleRunner: true, comfyuiKaggleRunnerConfigured: false,
+    huggingfaceZeroGpuConfigured: false, huggingfaceZeroGpuAuthenticated: false, comfyui: false, comfyuiEndpointConfigured: false, comfyuiPublicUrl: null,
     comfyuiCheckpointConfigured: false, comfyuiHiggsfield: false, comfyuiSeedance20: false, comfyuiSeedance25: false,
     comfyuiGenjutsu: false, comfyuiVideoWorkflow: false, comfyuiSecondaryConfigured: false, comfyuiSecondaryHealthy: false, imageGeneration: true, videoGeneration: false, r2Storage: false,
   });
@@ -1435,6 +1452,7 @@ test("capabilities endpoint is authenticated and reports integration readiness w
   assert.equal(body.memory.fullConversationArchive, true);
   assert.equal(JSON.stringify(body).includes("test-openai-secret-value"), false);
   assert.equal(JSON.stringify(body).includes("test-github-evolution-secret-value"), false);
+  assert.equal(JSON.stringify(body).includes("KGAT_test_kaggle_token_long_enough_for_configuration"), false);
 });
 
 test("capabilities endpoint rejects cross-origin and unsupported methods", async () => {
@@ -1455,7 +1473,7 @@ test("durable task runner executes an allowed tool and persists the completed re
   let toolResultObserved = false;
   const ai = { async run(model, input) {
     calls += 1;
-    assert.equal(model, "@cf/google/gemma-4-26b-a4b-it");
+    assert.equal(model, "@cf/meta/llama-3.2-3b-instruct");
     assert.equal(input.messages[1].content, "Preparar um roteiro de vídeo curto.");
     if (calls === 1) {
       return { response: JSON.stringify({
@@ -1527,12 +1545,45 @@ test("durable task runner exposes quota exhaustion without wasting retries", asy
 test("durable task runner resumes from a saved result checkpoint without repeating the model call", async () => {
   let aiCalls = 0;
   const ai = { async run() { aiCalls += 1; throw new Error("The saved result should be reused."); } };
+  // A result_ready checkpoint is only trusted with complete verified
+  // evidence: missionId, result hash, one completed step and its verified
+  // completed result (same hardened contract as
+  // createVerifiedResultReadyCheckpoint in memory-durable-restart.test.js).
+  // A bare { stage, result } checkpoint was never a valid resume point.
+  const id = "resume-checkpoint-job";
+  const toolId = "delta.plan";
+  const inputFingerprint = await buildToolFingerprint(toolId, {
+    mode: "direct",
+    objective: "Persisted result_ready evidence for " + id,
+  });
+  const evidenceResult = { plan: "Plano determinístico verificado para " + id };
+  const resultHash = await buildStableFingerprint(evidenceResult);
+  const checkpoint = {
+    stage: "result_ready",
+    missionId: id,
+    result: "Resultado já salvo antes da interrupção.",
+    resultHash: await buildStableFingerprint({ missionId: id, result: "Resultado já salvo antes da interrupção." }),
+    cursor: 1,
+    steps: [{
+      stepId: "step-1", toolId, status: "completed", inputFingerprint, resultHash,
+      ledgerReused: false, sourceMissionId: null, sourceStepId: null,
+    }],
+    completedResults: [{
+      stepId: "step-1", toolId, inputFingerprint, result: evidenceResult, resultHash,
+      verified: true, reused: false, ledgerReused: false,
+      sourceMissionId: null, sourceStepId: null,
+    }],
+  };
   const savedJob = {
-    id: "resume-checkpoint-job",
+    id,
+    missionId: id,
     title: "Retomar resultado",
     input: "Gerar um texto.",
     status: "checkpointed",
-    checkpoint: { stage: "result_ready", result: "Resultado já salvo antes da interrupção." },
+    steps: structuredClone(checkpoint.steps),
+    cursor: checkpoint.cursor,
+    completedResults: structuredClone(checkpoint.completedResults),
+    checkpoint,
     attempts: 0,
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString(),
@@ -1559,6 +1610,15 @@ test("durable task runner fences an expired worker after a newer lease takes own
       if (calls === 1) {
         signalFirstStarted();
         return firstResponse;
+      }
+      // A background job only completes with a verified tool step: the new
+      // lease owner runs one deterministic planning step, then the final
+      // answer. A bare final answer with no step evidence can never
+      // complete (see "alarm refuses to complete a fresh mission when the
+      // executor returns no step evidence" in memory-durable-restart).
+      if (calls === 2) {
+        return { response: JSON.stringify({ action: "tool", toolId: "delta.plan",
+          input: { mode: "direct", objective: "Produzir um plano determinístico para o novo lease." } }) };
       }
       return { response: JSON.stringify({ action: "final", answer: "Resultado do novo lease." }) };
     },
@@ -1593,7 +1653,7 @@ test("durable task runner fences an expired worker after a newer lease takes own
   const finalRecord = await (await stub.fetch("https://nash-memory.internal/jobs")).json();
   assert.equal(finalRecord.jobs[0].status, "completed");
   assert.equal(finalRecord.jobs[0].result, "Resultado do novo lease.");
-  assert.equal(calls, 2);
+  assert.equal(calls, 3);
 });
 
 test("durable task ledger rejects stale writes, invalid client state changes, secrets and anonymous access", async () => {
@@ -1646,7 +1706,12 @@ test("durable task runner records a retry and completes on the next attempt", as
   const ai = { async run() {
     attempts += 1;
     if (attempts === 1) throw new Error("temporary provider interruption");
-    return { response: "Resultado após retomada." };
+    // The resumed attempt must follow the agent JSON protocol and produce
+    // a verified tool step; a bare text answer can never complete a
+    // background job (evidence rule, see memory-durable-restart).
+    if (attempts === 2) return { response: JSON.stringify({ action: "tool", toolId: "delta.plan",
+      input: { mode: "direct", objective: "Produzir um plano determinístico após a retomada." } }) };
+    return { response: JSON.stringify({ action: "final", answer: "Resultado após retomada." }) };
   } };
   const binding = memoryBinding("", { AI: ai });
   const taskEnv = { ...env, AI: ai, NASH_MEMORY: binding };
@@ -1665,7 +1730,9 @@ test("durable task runner records a retry and completes on the next attempt", as
   assert.equal(retryRecord.jobs[0].attempts, 1);
   assert.ok(retryRecord.jobs[0].retryAt > Date.now(), "retry must preserve its backoff deadline");
 
-  const readyForRetry = { ...retryRecord, jobs: retryRecord.jobs.map(job => ({ ...job, retryAt: Date.now() - 1 })) };
+  // The retry is due only when its canonical deadline passes: the alarm
+  // checks nextAttemptAt first, so both deadline fields must be in the past.
+  const readyForRetry = { ...retryRecord, jobs: retryRecord.jobs.map(job => ({ ...job, retryAt: Date.now() - 1, nextAttemptAt: new Date(Date.now() - 1).toISOString() })) };
   binding.seed("nash:durable-jobs:v1", readyForRetry);
   await binding.alarm();
   const afterRetry = await worker.fetch(req("/api/jobs", { headers: { cookie } }), taskEnv);
@@ -1680,9 +1747,18 @@ test("durable queue continues with another queued job while a retry is waiting",
   const now = Date.now();
   const jobs = [
     { id: "waiting-retry", title: "Retry pendente", input: "Aguardar janela de retry.", status: "retrying", retryAt: now + 60000, attempts: 1, createdAt: new Date(now).toISOString(), updatedAt: new Date(now).toISOString() },
-    { id: "next-queued", title: "Próxima tarefa", input: "Executar próxima tarefa.", status: "queued", attempts: 0, createdAt: new Date(now).toISOString(), updatedAt: new Date(now).toISOString() },
+    { id: "next-queued", title: "Próxima tarefa", input: "Executar próxima tarefa.", status: "queued", paidInferenceConsent: true, attempts: 0, createdAt: new Date(now).toISOString(), updatedAt: new Date(now).toISOString() },
   ];
-  const ai = { async run() { return { response: "Segunda tarefa concluída." }; } };
+  let calls = 0;
+  const ai = { async run() {
+    calls += 1;
+    // The queued job completes through the agent JSON protocol with one
+    // verified deterministic planning step; a bare text answer can never
+    // complete a background job (evidence rule, see memory-durable-restart).
+    if (calls === 1) return { response: JSON.stringify({ action: "tool", toolId: "delta.plan",
+      input: { mode: "direct", objective: "Produzir um plano determinístico para a próxima tarefa." } }) };
+    return { response: JSON.stringify({ action: "final", answer: "Segunda tarefa concluída." }) };
+  } };
   const binding = memoryBinding("", { AI: ai }, jobs);
   await binding.alarm();
   const cookie = await login({ ...env, AI: ai, NASH_MEMORY: binding });
@@ -1708,7 +1784,7 @@ test("image generation uses FLUX through Workers AI and returns a JPEG data URI"
   const response = await worker.fetch(req("/api/images/generate", {
     method: "POST",
     headers: { origin: "https://nash.example", cookie, "content-type": "application/json" },
-    body: JSON.stringify({ prompt: "Uma capa de álbum trap gótico." }),
+    body: JSON.stringify({ prompt: "Uma capa de álbum trap gótico.", approvePaidInference: true }),
   }), imageEnv);
   assert.equal(response.status, 200);
   const body = await response.json();
@@ -1716,6 +1792,23 @@ test("image generation uses FLUX through Workers AI and returns a JPEG data URI"
   assert.equal(body.model, "@cf/black-forest-labs/flux-1-schnell");
   assert.equal(body.mimeType, "image/jpeg");
   assert.equal(body.dataUri, "data:image/jpeg;base64,aW1hZ2U=");
+});
+
+test("image generation blocks FLUX without per-request paid inference consent", async () => {
+  let calls = 0;
+  const imageEnv = {
+    ...env,
+    AI: { async run() { calls += 1; return { image: "aW1hZ2U=" }; } },
+  };
+  const cookie = await login(imageEnv);
+  const response = await worker.fetch(req("/api/images/generate", {
+    method: "POST",
+    headers: { origin: "https://nash.example", cookie, "content-type": "application/json" },
+    body: JSON.stringify({ prompt: "Uma capa de álbum trap gótico." }),
+  }), imageEnv);
+  assert.equal(response.status, 402);
+  assert.equal((await response.json()).blockedBy, "paid_inference_consent");
+  assert.equal(calls, 0);
 });
 
 test("image generation rejects anonymous, cross-origin, invalid and credential-bearing requests", async () => {
@@ -1756,7 +1849,7 @@ test("image generation reports provider errors without leaking provider details"
   const response = await worker.fetch(req("/api/images/generate", {
     method: "POST",
     headers: { origin: "https://nash.example", cookie, "content-type": "application/json" },
-    body: JSON.stringify({ prompt: "Uma paisagem urbana noturna." }),
+    body: JSON.stringify({ prompt: "Uma paisagem urbana noturna.", approvePaidInference: true }),
   }), imageEnv);
   assert.equal(response.status, 502);
   assert.match((await response.json()).error, /não foi possível gerar/i);
@@ -2005,7 +2098,10 @@ test("ComfyUI output retrieval validates file path and image MIME type", async (
   globalThis.fetch = async (url, init) => {
     calledUrl = new URL(String(url));
     auth = init.headers.authorization;
-    return new Response(new Uint8Array([137, 80, 78, 71]), {
+    // Minimal valid 1x1 PNG (IHDR + IDAT + IEND with correct CRCs): the
+    // Worker validates PNG structure, so a bare 4-byte signature is rejected.
+    const png = Uint8Array.from(atob("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC"), c => c.charCodeAt(0));
+    return new Response(png, {
       status: 200, headers: { "content-type": "image/png" },
     });
   };
@@ -2013,7 +2109,7 @@ test("ComfyUI output retrieval validates file path and image MIME type", async (
   try {
     const result = await getComfyOutput(env, { filename: "result.png", subfolder: "batch-1", type: "output" });
     assert.equal(result.mimeType, "image/png");
-    assert.equal(result.buffer.byteLength, 4);
+    assert.equal(result.buffer.byteLength, 69);
     assert.equal(calledUrl.pathname, "/view");
     assert.equal(calledUrl.searchParams.get("filename"), "result.png");
     assert.equal(auth, "Bearer test-comfy-token-123456");
@@ -2108,9 +2204,60 @@ test("ComfyUI API requires a valid NASH session and same-origin submission", asy
     method: "POST", headers: { origin: "https://nash.example", cookie, "content-type": "application/json" },
     body: JSON.stringify({ workflow: { "1": { class_type: "Test", inputs: {} } } }),
   }), env);
-  assert.equal(unconfigured.status, 503);
+  assert.equal(unconfigured.status, 403);
+  const approvedWithoutRunner = await worker.fetch(req("/api/comfyui/jobs", {
+    method: "POST", headers: { origin: "https://nash.example", cookie, "content-type": "application/json" },
+    body: JSON.stringify({ workflow: { "1": { class_type: "Test", inputs: {} } }, approveExecution: true }),
+  }), env);
+  assert.equal(approvedWithoutRunner.status, 503);
 });
 
+
+test("ComfyUI jobs endpoint requires explicit consent before starting Kaggle", async t => {
+  const memory = memoryBinding();
+  const kaggleEnv = {
+    ...env,
+    NASH_MEMORY: memory,
+    ASSETS: { async fetch() { return new Response("CONFIG = __NASH_RUNNER_CONFIG_JSON__"); } },
+  };
+  const cookie = await login(kaggleEnv);
+  const apiToken = "KGAT_test_token_that_is_long_enough_123456";
+  const kernelSlug = "smoky/nash-comfyui-runner";
+  const connected = await worker.fetch(req("/api/kaggle/connect", {
+    method: "POST",
+    headers: { origin: "https://nash.example", cookie, "content-type": "application/json" },
+    body: JSON.stringify({ apiToken, kernelSlug }),
+  }), kaggleEnv);
+  assert.equal(connected.status, 200);
+
+  const originalFetch = globalThis.fetch;
+  t.after(() => { globalThis.fetch = originalFetch; });
+  let kaggleCalls = 0;
+  globalThis.fetch = async url => {
+    kaggleCalls += 1;
+    assert.equal(String(url), "https://www.kaggle.com/api/v1/kernels/push");
+    return new Response(JSON.stringify({ versionNumber: 2, kernelId: 12345 }), {
+      status: 200, headers: { "content-type": "application/json" },
+    });
+  };
+  const workflow = { "1": { class_type: "Test", inputs: {} } };
+  const denied = await worker.fetch(req("/api/comfyui/jobs", {
+    method: "POST",
+    headers: { origin: "https://nash.example", cookie, "content-type": "application/json" },
+    body: JSON.stringify({ workflow }),
+  }), kaggleEnv);
+  assert.equal(denied.status, 403);
+  assert.equal(kaggleCalls, 0);
+
+  const approved = await worker.fetch(req("/api/comfyui/jobs", {
+    method: "POST",
+    headers: { origin: "https://nash.example", cookie, "content-type": "application/json" },
+    body: JSON.stringify({ workflow, approveExecution: true }),
+  }), kaggleEnv);
+  assert.equal(approved.status, 202);
+  assert.equal((await approved.json()).state, "starting");
+  assert.equal(kaggleCalls, 1);
+});
 
 test("ComfyUI text-to-image workflow validates prompt and checkpoint and wires all nodes", () => {
   assert.equal(buildComfyTxt2ImgWorkflow("", "model.safetensors"), null);
@@ -2134,7 +2281,7 @@ test("ComfyUI studio generation route requires session, same origin and configur
   const missingCheckpoint = await worker.fetch(req("/api/comfyui/generate", {
     method: "POST",
     headers: { origin: "https://nash.example", cookie: cookieWithoutCheckpoint, "content-type": "application/json" },
-    body: JSON.stringify({ prompt: "A test image" }),
+    body: JSON.stringify({ prompt: "A test image", approveExecution: true }),
   }), missingCheckpointEnv);
   assert.equal(missingCheckpoint.status, 503);
 
@@ -2170,7 +2317,7 @@ test("ComfyUI studio generation route requires session, same origin and configur
     const response = await worker.fetch(req("/api/comfyui/generate", {
       method: "POST",
       headers: { origin: "https://nash.example", cookie, "content-type": "application/json" },
-      body: JSON.stringify({ prompt: "Uma capa de álbum trap" }),
+      body: JSON.stringify({ prompt: "Uma capa de álbum trap", approveExecution: true }),
     }), comfyEnv);
     assert.equal(response.status, 202);
     const result = await response.json();
@@ -2216,6 +2363,17 @@ test("ComfyUI reports Higgsfield nodes and active Seedance/Genjutsu catalog entr
 });
 
 
+test("Compute Manager rejects image execution without explicit quota consent", async () => {
+  const cookie = await login();
+  const response = await worker.fetch(req("/api/compute/execute", {
+    method: "POST",
+    headers: { origin: "https://nash.example", cookie, "content-type": "application/json" },
+    body: JSON.stringify({ type: "image", engine: "auto", prompt: "smoke test without consent" }),
+  }), env);
+  assert.equal(response.status, 403);
+  assert.match((await response.json()).error, /Confirme explicitamente/);
+});
+
 test("Compute Manager dispatches image work to healthy ComfyUI", async () => {
   const comfyEnv = {
     ...env,
@@ -2236,7 +2394,7 @@ test("Compute Manager dispatches image work to healthy ComfyUI", async () => {
     const response = await worker.fetch(req("/api/compute/execute", {
       method: "POST",
       headers: { origin: "https://nash.example", cookie, "content-type": "application/json" },
-      body: JSON.stringify({ type: "image", engine: "auto", prompt: "Uma capa cinematográfica" }),
+      body: JSON.stringify({ type: "image", engine: "auto", prompt: "Uma capa cinematográfica", approveExecution: true }),
     }), comfyEnv);
     assert.equal(response.status, 202);
     const data = await response.json();
@@ -2271,7 +2429,7 @@ test("Compute Manager fails over from primary to healthy secondary ComfyUI GPU",
     const response = await worker.fetch(req("/api/compute/execute", {
       method: "POST",
       headers: { origin: "https://nash.example", cookie, "content-type": "application/json" },
-      body: JSON.stringify({ type: "image", engine: "auto", prompt: "Arte urbana noturna" }),
+      body: JSON.stringify({ type: "image", engine: "auto", prompt: "Arte urbana noturna", approveExecution: true }),
     }), comfyEnv);
     assert.equal(response.status, 202);
     const data = await response.json();
@@ -2282,8 +2440,9 @@ test("Compute Manager fails over from primary to healthy secondary ComfyUI GPU",
   } finally { globalThis.fetch = originalFetch; }
 });
 
-test("Compute Manager falls back to FLUX when ComfyUI health check fails", async () => {
-  const ai = { async run() { return { image: "/9j/4AAQSkZJRgABAQAAAQABAAD/2Q==" }; } };
+test("Compute Manager blocks FLUX fallback until the same request explicitly authorizes paid inference", async () => {
+  let calls = 0;
+  const ai = { async run() { calls += 1; return { image: "/9j/4AAQSkZJRgABAQAAAQABAAD/2Q==" }; } };
   const comfyEnv = {
     ...env,
     AI: ai,
@@ -2295,16 +2454,35 @@ test("Compute Manager falls back to FLUX when ComfyUI health check fails", async
   const originalFetch = globalThis.fetch;
   globalThis.fetch = async () => new Response("ComfyUI unavailable", { status: 503 });
   try {
-    const response = await worker.fetch(req("/api/compute/execute", {
+    const payload = { type: "image", engine: "auto", prompt: "Uma capa cinematográfica", approveExecution: true };
+    const blocked = await worker.fetch(req("/api/compute/execute", {
       method: "POST",
       headers: { origin: "https://nash.example", cookie, "content-type": "application/json" },
-      body: JSON.stringify({ type: "image", engine: "auto", prompt: "Uma capa cinematográfica" }),
+      body: JSON.stringify(payload),
     }), comfyEnv);
-    assert.equal(response.status, 200);
-    const data = await response.json();
+    assert.equal(blocked.status, 402);
+    assert.equal((await blocked.json()).blockedBy, "paid_inference_consent");
+    assert.equal(calls, 0);
+
+    const directFlux = await worker.fetch(req("/api/compute/execute", {
+      method: "POST",
+      headers: { origin: "https://nash.example", cookie, "content-type": "application/json" },
+      body: JSON.stringify({ ...payload, engine: "flux" }),
+    }), comfyEnv);
+    assert.equal(directFlux.status, 402);
+    assert.equal(calls, 0);
+
+    const authorized = await worker.fetch(req("/api/compute/execute", {
+      method: "POST",
+      headers: { origin: "https://nash.example", cookie, "content-type": "application/json" },
+      body: JSON.stringify({ ...payload, approvePaidInference: true }),
+    }), comfyEnv);
+    assert.equal(authorized.status, 200);
+    const data = await authorized.json();
     assert.equal(data.executor, "cloudflare-workers-ai");
     assert.equal(data.fallback, true);
     assert.match(data.dataUri, /^data:image\/jpeg;base64,/);
+    assert.equal(calls, 1);
   } finally { globalThis.fetch = originalFetch; }
 });
 
@@ -2322,6 +2500,23 @@ test("universal command endpoint routes ordinary language through authenticated 
   assert.equal(data.reply, "Olá! Estou funcionando.");
 });
 
+test("universal command endpoint blocks FLUX without per-request paid inference consent", async () => {
+  let calls = 0;
+  const imageEnv = { ...env, AI: { async run() {
+    calls += 1;
+    return { image: "/9j/4AAQSkZJRgABAQAAAQABAAD/2Q==" };
+  } } };
+  const cookie = await login(imageEnv);
+  const response = await worker.fetch(req("/api/command", {
+    method: "POST",
+    headers: { origin: "https://nash.example", cookie, "content-type": "application/json" },
+    body: JSON.stringify({ command: "Crie uma imagem de um skatista" }),
+  }), imageEnv);
+  assert.equal(response.status, 402);
+  assert.equal((await response.json()).blockedBy, "paid_inference_consent");
+  assert.equal(calls, 0);
+});
+
 test("universal command endpoint returns a real FLUX image payload", async () => {
   const imageEnv = { ...env, AI: { async run(model, input) {
     assert.equal(model, "@cf/black-forest-labs/flux-1-schnell");
@@ -2332,7 +2527,7 @@ test("universal command endpoint returns a real FLUX image payload", async () =>
   const response = await worker.fetch(req("/api/command", {
     method: "POST",
     headers: { origin: "https://nash.example", cookie, "content-type": "application/json" },
-    body: JSON.stringify({ command: "Crie uma imagem de um skatista" }),
+    body: JSON.stringify({ command: "Crie uma imagem de um skatista", approvePaidInference: true }),
   }), imageEnv);
   assert.equal(response.status, 200);
   const data = await response.json();
@@ -2487,10 +2682,19 @@ test("durable task runner uses OpenRouter/free without calling Workers AI when p
   const taskEnv = { ...env, AI: ai, OPENROUTER_API_KEY: "test-openrouter-key", NASH_MEMORY: binding };
   const originalFetch = globalThis.fetch;
   let call;
+  let providerCalls = 0;
   globalThis.fetch = async (url, init) => {
     call = { url: String(url), headers: init.headers, body: JSON.parse(init.body) };
+    providerCalls += 1;
+    // The free route must follow the agent JSON protocol and produce a
+    // verified tool step; a bare text answer can never complete a
+    // background job (evidence rule, see memory-durable-restart).
+    const content = providerCalls === 1
+      ? JSON.stringify({ action: "tool", toolId: "delta.plan",
+          input: { mode: "direct", objective: "Preparar um plano seguro para a tarefa." } })
+      : JSON.stringify({ action: "final", answer: "Plano executado pelo motor alternativo do NASH." });
     return new Response(JSON.stringify({
-      choices: [{ message: { content: "Plano executado pelo motor alternativo do NASH." } }],
+      choices: [{ message: { content } }],
     }), { status: 200, headers: { "content-type": "application/json" } });
   };
   try {
@@ -2804,6 +3008,7 @@ test("evolver inspection uses a configured external provider when Workers AI is 
     ...baseEnv,
     GITHUB_READ_TOKEN: "test-read-token",
     OPENAI_API_KEY: "test-openai-key",
+    NASH_ALLOW_PAID_FALLBACK: "true",
     NASH_EVOLVER_REF: "feat/nash-chatgpt-mcp",
   };
   const r = await worker.fetch(req("/api/evolution/inspect", {
@@ -2820,7 +3025,16 @@ test("evolver inspection uses a configured external provider when Workers AI is 
 
 
 test("recurring schedules enqueue durable jobs, advance their interval and can be paused", async () => {
-  const ai = { async run() { return { response: "Tarefa recorrente executada." }; } };
+  let calls = 0;
+  const ai = { async run() {
+    calls += 1;
+    // The scheduled job completes through the agent JSON protocol with one
+    // verified deterministic planning step; a bare text answer can never
+    // complete a background job (evidence rule, see memory-durable-restart).
+    if (calls === 1) return { response: JSON.stringify({ action: "tool", toolId: "delta.plan",
+      input: { mode: "direct", objective: "Produzir um plano determinístico para o resumo do dia." } }) };
+    return { response: JSON.stringify({ action: "final", answer: "Tarefa recorrente executada." }) };
+  } };
   const binding = memoryBinding("", { AI: ai });
   const scheduleEnv = { ...env, AI: ai, NASH_MEMORY: binding };
   const cookie = await login(scheduleEnv);
@@ -2926,7 +3140,10 @@ test("backup restore rejects malformed durable records before changing storage",
   const stub = binding.get("malformed-backup-test");
   const internal = (path, options = {}) => stub.fetch("https://nash-memory.internal" + path, options);
   const exported = await internal("/backup");
-  const backup = await exported.json();
+  const original = await exported.json();
+  // Keep the pristine export: the first part mutates its copy to prove a
+  // malformed record is rejected, the second part restores the pristine one.
+  const backup = structuredClone(original);
   const jobs = backup.records.find(record => record.key === "nash:durable-jobs:v1");
   assert.ok(jobs);
   jobs.value.jobs = [null];
@@ -2953,7 +3170,7 @@ test("backup restore rejects malformed durable records before changing storage",
     method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(validPagedBackup),
   });
   assert.equal(restored.status, 200, "valid paged conversation backups must remain restorable");
-  const history = await (await internal("/conversation?limit=10")).json();
+  const history = await (await internal("/conversations?limit=10")).json();
   assert.equal(history.messages[0].content, "Página válida");
 });
 
@@ -3038,7 +3255,9 @@ test("durable executor rejects busy Workers AI requests and records a quota bloc
   assert.match(queue.jobs[0].error, /NASH_BACKGROUND_BLOCKED_QUOTA/);
   assert.equal(queue.jobs[0].attempts, 1);
   const notifications = await (await stub.fetch("https://nash-memory.internal/notifications")).json();
-  assert.equal(notifications.items[0].type, "task_failed");
+  // The job is blocked on quota (not failed), so its notification is a
+  // task_blocked one; task_failed is only for terminally failed jobs.
+  assert.equal(notifications.items[0].type, "task_blocked");
 });
 
 test("recurring schedules require authentication and reject unsafe intervals or stale writes", async () => {
@@ -3218,9 +3437,16 @@ test("durable queue never marks a task completed after the agent attempted a blo
 
   await binding.alarm();
   const queue = await (await stub.fetch("https://nash-memory.internal/jobs")).json();
-  assert.equal(queue.jobs[0].status, "failed");
+  // The agent attempted a blocked tool, so the job is blocked on
+  // authorization — never completed, and never silently failed as
+  // "unverified": the block is explicit and resumable after the
+  // dependency is fixed (see the passing sibling test in
+  // memory-durable-restart: "alarm leaves a mission blocked when it
+  // requests an ungranted external tool").
+  assert.equal(queue.jobs[0].status, "blocked");
+  assert.equal(queue.jobs[0].blockedReason, "authorization");
   assert.equal(queue.jobs[0].attempts, 1);
-  assert.match(queue.jobs[0].error, /Execução não comprovada/);
+  assert.match(queue.jobs[0].error, /NASH_BACKGROUND_BLOCKED_AUTHORIZATION/);
   assert.equal(calls, 2);
 });
 
@@ -3427,4 +3653,397 @@ test("durable task runner never invokes Workers AI without explicit per-task con
   assert.equal(data.jobs[0].attempts, 1);
   assert.match(data.jobs[0].error, /PAID_INFERENCE_CONSENT/i);
   assert.equal(aiCalls, 0);
+});
+
+test("Kaggle connection encrypts API token in Durable Object and never returns plaintext", async () => {
+  const memory = memoryBinding();
+  const kaggleEnv = { ...env, NASH_MEMORY: memory };
+  const cookie = await login(kaggleEnv);
+  const apiToken = "KGAT_test_token_that_is_long_enough_123456";
+  const kernelSlug = "smoky/nash-comfyui-runner";
+  const connected = await worker.fetch(req("/api/kaggle/connect", {
+    method: "POST",
+    headers: { origin: "https://nash.example", cookie, "content-type": "application/json" },
+    body: JSON.stringify({ apiToken, kernelSlug }),
+  }), kaggleEnv);
+  assert.equal(connected.status, 200);
+  assert.deepEqual(await connected.json(), { connected: true, kernelSlug });
+
+  const status = await worker.fetch(req("/api/kaggle/connect", { headers: { cookie } }), kaggleEnv);
+  assert.equal(status.status, 200);
+  const statusData = await status.json();
+  assert.equal(statusData.configured, true);
+  assert.equal(statusData.kernelSlug, kernelSlug);
+  assert.equal(JSON.stringify(statusData).includes(apiToken), false);
+
+  const storedResponse = await memory.get("nash-owner-memory").fetch(new Request("https://nash.internal/kaggle-token"));
+  const stored = (await storedResponse.json()).record;
+  assert.equal(typeof stored.encryptedToken, "string");
+  assert.notEqual(stored.encryptedToken, apiToken);
+  assert.equal(JSON.stringify(stored).includes(apiToken), false);
+});
+
+test("Kaggle runner start submits a private kernel and persists only pending session metadata", async t => {
+  const memory = memoryBinding();
+  const kaggleEnv = {
+    ...env,
+    NASH_MEMORY: memory,
+    ASSETS: { async fetch() { return new Response("CONFIG = __NASH_RUNNER_CONFIG_JSON__"); } },
+  };
+  const cookie = await login(kaggleEnv);
+  const apiToken = "KGAT_test_token_that_is_long_enough_123456";
+  const kernelSlug = "smoky/nash-comfyui-runner";
+  const connected = await worker.fetch(req("/api/kaggle/connect", {
+    method: "POST", headers: { origin: "https://nash.example", cookie, "content-type": "application/json" },
+    body: JSON.stringify({ apiToken, kernelSlug }),
+  }), kaggleEnv);
+  assert.equal(connected.status, 200);
+
+  const originalFetch = globalThis.fetch;
+  t.after(() => { globalThis.fetch = originalFetch; });
+  let observed;
+  globalThis.fetch = async (url, options) => {
+    observed = { url: String(url), options, body: JSON.parse(options.body) };
+    return new Response(JSON.stringify({ versionNumber: 2, kernelId: 12345 }), {
+      status: 200, headers: { "content-type": "application/json" },
+    });
+  };
+  const started = await worker.fetch(req("/api/kaggle/runner/start", {
+    method: "POST", headers: { origin: "https://nash.example", cookie, "content-type": "application/json" },
+    body: JSON.stringify({ approveExecution: true }),
+  }), kaggleEnv);
+  assert.equal(started.status, 202);
+  const result = await started.json();
+  assert.equal(result.state, "starting");
+  assert.equal(result.kernelSlug, kernelSlug);
+  assert.equal(result.kernelId, 12345);
+  assert.equal(observed.url, "https://www.kaggle.com/api/v1/kernels/push");
+  assert.equal(observed.options.headers.authorization, "Bearer " + apiToken);
+  assert.equal(observed.body.isPrivate, true);
+  assert.equal(observed.body.enableInternet, true);
+  assert.equal(observed.body.machineShape, "NvidiaTeslaT4");
+  assert.equal(observed.body.text.includes(apiToken), false);
+  const runnerConfig = JSON.parse(observed.body.text.slice("CONFIG = ".length));
+  assert.equal(Object.hasOwn(runnerConfig, "gatewayToken"), false);
+  assert.equal(observed.body.text.includes('"gatewayToken"'), false);
+  assert.match(runnerConfig.callbackNonce, /^[A-Za-z0-9_-]{32,128}$/);
+
+  const pendingResponse = await memory.get("nash-owner-memory").fetch(new Request("https://nash.internal/comfy-runner-session"));
+  const pending = (await pendingResponse.json()).pending;
+  assert.equal(pending.kernelId, 12345);
+  assert.equal(pending.version, 2);
+  assert.equal(pending.sessionId, result.sessionId);
+});
+
+test("protected routes and health require a callable rate limiter even with a legacy session secret", async () => {
+  const baseEnv = {
+    NASH_SESSION_SECRET: sessionSecret,
+    NASH_LOGIN_PASSWORD: password,
+    NASH_MEMORY: memoryBinding(),
+  };
+  const missingLimiterHealth = await worker.fetch(req("/api/health"), baseEnv);
+  assert.equal((await missingLimiterHealth.json()).authConfigured, false);
+  const missingLimiter = await worker.fetch(req("/api/arsenal"), baseEnv);
+  assert.equal(missingLimiter.status, 503);
+
+  const malformedEnv = { ...baseEnv, LOGIN_RATE_LIMITER: {} };
+  const malformedHealth = await worker.fetch(req("/api/health"), malformedEnv);
+  assert.equal((await malformedHealth.json()).authConfigured, false);
+  const malformedLimiter = await worker.fetch(req("/api/arsenal"), malformedEnv);
+  assert.equal(malformedLimiter.status, 503);
+
+  const validEnv = { ...baseEnv, LOGIN_RATE_LIMITER: { async limit() { return { success: true }; } } };
+  const configuredHealth = await worker.fetch(req("/api/health"), validEnv);
+  assert.equal((await configuredHealth.json()).authConfigured, true);
+  const configuredButUnauthenticated = await worker.fetch(req("/api/arsenal"), validEnv);
+  assert.equal(configuredButUnauthenticated.status, 401);
+});
+
+
+test("health reports ZeroGPU authentication as a boolean without exposing the token", async () => {
+  const token = "test-huggingface-token-never-return-this";
+  const response = await worker.fetch(req("/api/health"), {
+    HF_ZERO_GPU_SPACE_URL: "https://nash-test.hf.space",
+    HF_ZERO_GPU_TOKEN: token,
+  });
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.equal(body.huggingfaceZeroGpuConfigured, true);
+  assert.equal(body.huggingfaceZeroGpuAuthenticated, true);
+  assert.equal(JSON.stringify(body).includes(token), false);
+});
+
+
+test("login and recovery fail closed when the rate limiter binding is malformed", async () => {
+  const malformedEnv = {
+    NASH_SESSION_SECRET: sessionSecret,
+    NASH_LOGIN_PASSWORD: password,
+    NASH_MEMORY: memoryBinding(),
+    LOGIN_RATE_LIMITER: {},
+  };
+  const loginResponse = await worker.fetch(req("/api/login", {
+    method: "POST",
+    headers: { origin: "https://nash.example", "content-type": "application/json" },
+    body: JSON.stringify({ password }),
+  }), malformedEnv);
+  assert.equal(loginResponse.status, 503);
+
+  const recoveryResponse = await worker.fetch(req("/api/password/recovery/request", {
+    method: "POST",
+    headers: { origin: "https://nash.example", "content-type": "application/json" },
+    body: JSON.stringify({}),
+  }), malformedEnv);
+  assert.equal(recoveryResponse.status, 503);
+
+  const healthResponse = await worker.fetch(req("/api/health"), malformedEnv);
+  const health = await healthResponse.json();
+  assert.equal(health.authConfigured, false);
+  assert.equal(health.recoveryConfigured, false);
+});
+
+test("ComfyUI image upload validates multipart and safely handles upstream response", async t => {
+  const validEnv = { COMFYUI_BASE_URL: "https://runner.example.trycloudflare.com", COMFYUI_API_TOKEN: "session-token-value-long-enough" };
+  const bad = await uploadComfyImage(validEnv, new Uint8Array([1]), "image/png");
+  assert.equal(bad.status, 400);
+  const oldFetch = globalThis.fetch;
+  t.after(() => { globalThis.fetch = oldFetch; });
+  let observed;
+  globalThis.fetch = async (url, options) => {
+    observed = { url: String(url), options };
+    return new Response(JSON.stringify({ name: "reference.png", subfolder: "", type: "input" }), { status: 200, headers: { "content-type": "application/json" } });
+  };
+  const form = new FormData();
+  const pngSignature = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+  form.append("image", new Blob([pngSignature], { type: "image/png" }), "reference.png");
+  const multipartRequest = new Request("https://nash.internal/reference-upload", {
+    method: "POST",
+    body: form,
+  });
+  const payload = new Uint8Array(await multipartRequest.arrayBuffer());
+  const contentType = multipartRequest.headers.get("content-type");
+  const mismatchedContentType = contentType.replace(/boundary=[^;]+/i, "boundary=deliberately-wrong");
+  const rejectedBoundary = await uploadComfyImage(validEnv, payload, mismatchedContentType);
+  assert.equal(rejectedBoundary.status, 400);
+  assert.equal(observed, undefined, "a mismatched multipart boundary must be rejected before upstream fetch");
+
+  const result = await uploadComfyImage(validEnv, payload, contentType);
+  assert.deepEqual(result, { uploaded: true, name: "reference.png", subfolder: "", type: "input" });
+  assert.equal(observed.url, "https://runner.example.trycloudflare.com/upload/image");
+  assert.equal(observed.options.headers.authorization, "Bearer " + validEnv.COMFYUI_API_TOKEN);
+  assert.equal(observed.options.headers["content-type"], contentType);
+  assert.equal(observed.options.redirect, "manual");
+  assert.equal(observed.options.body, payload);
+});
+
+test("ComfyUI upload API requires same-origin session and multipart content", async () => {
+  const cookie = await login();
+  const unauth = await worker.fetch(req("/api/comfyui/upload-image", {
+    method: "POST", headers: { origin: "https://nash.example", "content-type": "multipart/form-data; boundary=x" }, body: "--x--",
+  }), env);
+  assert.equal(unauth.status, 401);
+  const wrongOrigin = await worker.fetch(req("/api/comfyui/upload-image", {
+    method: "POST", headers: { origin: "https://evil.example", cookie, "content-type": "multipart/form-data; boundary=x" }, body: "--x--",
+  }), env);
+  assert.equal(wrongOrigin.status, 403);
+  const invalidType = await worker.fetch(req("/api/comfyui/upload-image", {
+    method: "POST", headers: { origin: "https://nash.example", cookie, "content-type": "image/png" }, body: new Uint8Array([1]),
+  }), env);
+  assert.equal(invalidType.status, 415);
+});
+
+
+test("Kaggle runner registration callback fails closed and rate limits by client IP", async () => {
+  const makeRequest = () => req("/api/kaggle/runner/register", {
+    method: "POST",
+    headers: { "content-type": "application/json", "cf-connecting-ip": "203.0.113.41" },
+    body: "{}",
+  });
+
+  const missing = await worker.fetch(makeRequest(), {});
+  assert.equal(missing.status, 503);
+
+  const malformed = await worker.fetch(makeRequest(), { LOGIN_RATE_LIMITER: {} });
+  assert.equal(malformed.status, 503);
+
+  const throwing = await worker.fetch(makeRequest(), {
+    LOGIN_RATE_LIMITER: { async limit() { throw new Error("test-only limiter failure"); } },
+  });
+  assert.equal(throwing.status, 503);
+
+  let receivedKey = null;
+  const blocked = await worker.fetch(makeRequest(), {
+    LOGIN_RATE_LIMITER: { async limit({ key }) { receivedKey = key; return { success: false }; } },
+  });
+  assert.equal(blocked.status, 429);
+  assert.equal(receivedKey, "nash-kaggle-runner-register:203.0.113.41");
+
+  const allowed = await worker.fetch(makeRequest(), {
+    LOGIN_RATE_LIMITER: { async limit({ key }) { receivedKey = key; return { success: true }; } },
+  });
+  assert.equal(allowed.status, 503);
+  assert.match((await allowed.json()).error, /registro durável do executor/i);
+  assert.equal(receivedKey, "nash-kaggle-runner-register:203.0.113.41");
+});
+
+test("Kaggle runner heartbeat callback fails closed and uses an isolated client-IP rate-limit key", async () => {
+  const makeRequest = () => req("/api/kaggle/runner/heartbeat", {
+    method: "POST",
+    headers: { "content-type": "application/json", "cf-connecting-ip": "203.0.113.42" },
+    body: "{}",
+  });
+
+  const missing = await worker.fetch(makeRequest(), {});
+  assert.equal(missing.status, 503);
+
+  let receivedKey = null;
+  const blocked = await worker.fetch(makeRequest(), {
+    LOGIN_RATE_LIMITER: { async limit({ key }) { receivedKey = key; return { success: false }; } },
+  });
+  assert.equal(blocked.status, 429);
+  assert.equal(receivedKey, "nash-kaggle-runner-heartbeat:203.0.113.42");
+
+  const allowed = await worker.fetch(makeRequest(), {
+    LOGIN_RATE_LIMITER: { async limit({ key }) { receivedKey = key; return { success: true }; } },
+  });
+  assert.equal(allowed.status, 503);
+  assert.match((await allowed.json()).error, /registro durável do executor/i);
+  assert.equal(receivedKey, "nash-kaggle-runner-heartbeat:203.0.113.42");
+});
+
+test("Kaggle runner callbacks reject wrong methods before rate limiting and malformed bodies after blocking", async () => {
+  for (const pathname of ["/api/kaggle/runner/register", "/api/kaggle/runner/heartbeat"]) {
+    let calls = 0;
+    const env = { LOGIN_RATE_LIMITER: { async limit() { calls += 1; return { success: true }; } } };
+    const wrongMethod = await worker.fetch(req(pathname, { method: "GET" }), env);
+    assert.equal(wrongMethod.status, 405);
+    assert.equal(calls, 0);
+
+    const blockedMalformed = await worker.fetch(req(pathname, {
+      method: "POST",
+      headers: { "content-type": "application/json", "cf-connecting-ip": "203.0.113.43" },
+      body: "{",
+    }), {
+      LOGIN_RATE_LIMITER: { async limit() { calls += 1; return { success: "true" }; } },
+    });
+    assert.equal(blockedMalformed.status, 429);
+    assert.equal(calls, 1);
+  }
+});
+
+
+test("Kaggle first-PNG workflow matches the SD 1.5 LCM checkpoint and fast sampler", () => {
+  const textToImage = buildComfyTxt2ImgWorkflow("smoky hip-hop portrait", "DreamShaper8_LCM.safetensors", "sd15-lcm");
+  assert.equal(textToImage["1"].inputs.ckpt_name, "DreamShaper8_LCM.safetensors");
+  assert.deepEqual(
+    [textToImage["4"].inputs.width, textToImage["4"].inputs.height, textToImage["5"].inputs.steps, textToImage["5"].inputs.cfg, textToImage["5"].inputs.sampler_name],
+    [512, 512, 4, 1.5, "lcm"]
+  );
+
+  const imageToImage = buildComfyLcmImg2ImgWorkflow("preserve the reference", "DreamShaper8_LCM.safetensors", "reference.png", "input");
+  assert.equal(imageToImage["1"].inputs.image, "input/reference.png");
+  assert.equal(imageToImage["2"].inputs.ckpt_name, "DreamShaper8_LCM.safetensors");
+  assert.deepEqual(
+    [imageToImage["6"].inputs.steps, imageToImage["6"].inputs.cfg, imageToImage["6"].inputs.sampler_name],
+    [4, 1.5, "lcm"]
+  );
+  assert.equal(buildComfyLcmImg2ImgWorkflow("prompt", "DreamShaper8_LCM.safetensors", "../unsafe.png"), null);
+});
+
+
+test("Kaggle pending runner can be reconciled only after Kaggle confirms a terminal state", async t => {
+  const memory = memoryBinding();
+  const kaggleEnv = { ...env, NASH_MEMORY: memory, KAGGLE_API_TOKEN: "KGAT_test_token_that_is_long_enough_123456" };
+  const cookie = await login(kaggleEnv);
+  const pending = {
+    nonceHash: "a".repeat(64),
+    sessionId: "7f2d3f3e-9b1a-4e3d-8a5a-123456789abc",
+    kernelSlug: "smoky/nash-comfyui-runner",
+    expiresAt: Date.now() + 60 * 60 * 1000,
+    kernelId: null,
+    version: null,
+  };
+  memory.seed("nash:comfy-runner-pending:v1", pending);
+  const originalFetch = globalThis.fetch;
+  let kernelState = "RUNNING";
+  globalThis.fetch = async url => {
+    assert.equal(String(url), "https://www.kaggle.com/api/v1/kernels.KernelsApiService/GetKernelSessionStatus");
+    return new Response(JSON.stringify({ status: kernelState }), { status: 200, headers: { "content-type": "application/json" } });
+  };
+  t.after(() => { globalThis.fetch = originalFetch; });
+
+  const statusRunning = await worker.fetch(req("/api/kaggle/runner/status", { headers: { cookie } }), kaggleEnv);
+  assert.equal(statusRunning.status, 200);
+  const runningSnapshot = await statusRunning.json();
+  assert.equal(runningSnapshot.runner.state, "starting");
+  assert.equal(runningSnapshot.starting, true);
+  assert.equal(runningSnapshot.kernelStatus.state, "running");
+
+  const reconcileRunning = await worker.fetch(req("/api/kaggle/runner/reconcile", {
+    method: "POST", headers: { origin: "https://nash.example", cookie, "content-type": "application/json" },
+    body: JSON.stringify({ confirmTerminalRetirement: true }),
+  }), kaggleEnv);
+  assert.equal(reconcileRunning.status, 200);
+  assert.equal((await reconcileRunning.json()).retired, false);
+  const preserved = await memory.get().fetch("https://nash.internal/comfy-runner-session");
+  assert.equal((await preserved.json()).pending.sessionId, pending.sessionId);
+
+  kernelState = "ERROR";
+  const statusTerminal = await worker.fetch(req("/api/kaggle/runner/status", { headers: { cookie } }), kaggleEnv);
+  const terminalSnapshot = await statusTerminal.json();
+  assert.equal(terminalSnapshot.runner.state, "stale");
+  assert.equal(terminalSnapshot.starting, false);
+  assert.equal(terminalSnapshot.kernelStatus.state, "error");
+
+  const reconcileTerminal = await worker.fetch(req("/api/kaggle/runner/reconcile", {
+    method: "POST", headers: { origin: "https://nash.example", cookie, "content-type": "application/json" },
+    body: JSON.stringify({ confirmTerminalRetirement: true }),
+  }), kaggleEnv);
+  assert.equal(reconcileTerminal.status, 200);
+  assert.deepEqual(await reconcileTerminal.json(), { retired: true, kernelState: "error" });
+  const cleared = await memory.get().fetch("https://nash.internal/comfy-runner-session");
+  assert.equal((await cleared.json()).pending, null);
+});
+
+test("Kaggle authorization refusal is exposed as blocked so clients fail fast instead of polling", async t => {
+  const memory = memoryBinding();
+  const kaggleEnv = { ...env, NASH_MEMORY: memory, KAGGLE_API_TOKEN: "KGAT_test_token_that_is_long_enough_123456" };
+  const cookie = await login(kaggleEnv);
+  const pending = {
+    nonceHash: "b".repeat(64),
+    sessionId: "8f2d3f3e-9b1a-4e3d-8a5a-123456789abd",
+    kernelSlug: "smoky/nash-comfyui-runner",
+    expiresAt: Date.now() + 60 * 60 * 1000,
+    kernelId: null,
+    version: null,
+  };
+  memory.seed("nash:comfy-runner-pending:v1", pending);
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async url => {
+    assert.equal(String(url), "https://www.kaggle.com/api/v1/kernels.KernelsApiService/GetKernelSessionStatus");
+    return new Response("Unauthorized", { status: 401, headers: { "content-type": "text/plain" } });
+  };
+  t.after(() => { globalThis.fetch = originalFetch; });
+
+  const statusResponse = await worker.fetch(req("/api/kaggle/runner/status", { headers: { cookie } }), kaggleEnv);
+  assert.equal(statusResponse.status, 200);
+  const snapshot = await statusResponse.json();
+  assert.equal(snapshot.kernelStatus.checked, false);
+  assert.equal(snapshot.kernelStatus.state, "unavailable");
+  assert.equal(snapshot.kernelStatus.blocked, true);
+  assert.match(snapshot.kernelStatus.error, /recusada ou expirou/);
+  // The pending record is preserved: fail-fast only stops the client polling,
+  // it never retires a session on its own.
+  assert.equal(snapshot.runner.state, "starting");
+  assert.equal(snapshot.starting, true);
+
+  const reconcileResponse = await worker.fetch(req("/api/kaggle/runner/reconcile", {
+    method: "POST", headers: { origin: "https://nash.example", cookie, "content-type": "application/json" },
+    body: JSON.stringify({ confirmTerminalRetirement: true }),
+  }), kaggleEnv);
+  assert.equal(reconcileResponse.status, 503);
+  const reconcileBody = await reconcileResponse.json();
+  assert.equal(reconcileBody.blocked, true);
+  assert.match(reconcileBody.error, /recusada ou expirou/);
+  const preserved = await memory.get().fetch("https://nash.internal/comfy-runner-session");
+  assert.equal((await preserved.json()).pending.sessionId, pending.sessionId);
 });

@@ -7,7 +7,14 @@ import { ownsBackgroundLease } from "./background-lease.js";
 import { buildStableFingerprint, buildTaskFingerprint, buildToolFingerprint, classifyDurableTaskFailure, buildRetrySchedule, isDurableTaskRetryDue, transitionDurableTask } from "./durable-task-policy.js";
 import { createDurableWorkLedgerRecord, isDurableWorkLedgerRecordShape, MAX_DURABLE_WORK_LEDGER_RECORDS, MAX_DURABLE_WORK_LEDGER_RESULT_BYTES } from "./durable-work-ledger.js";
 import { normalizeBackgroundPermissions } from "./background-permissions.js";
+import { normalizeComfyRunnerSession } from "./comfyui-runner-session.js";
 const MEMORY_KEY = "nash:owner-memory:v1";
+const MEMORY_NOTES_KEY = "nash:memory-notes:v1";
+const MAX_MEMORY_NOTES = 100;
+const MAX_MEMORY_NOTE_CHARS = 4000;
+const MAX_MEMORY_PROJECT_CHARS = 64;
+const MAX_MEMORY_SEARCH_RESULTS = 50;
+const MAX_MEMORY_SEARCH_QUERY_CHARS = 200;
 const STUDY_KEY = "nash:study-journal:v1";
 const JOBS_KEY = "nash:durable-jobs:v1";
 const SCHEDULES_KEY = "nash:recurring-schedules:v1";
@@ -19,6 +26,9 @@ const CONVERSATION_KEY = "nash:conversation-archive:v1";
 const CHAT_INDEX_KEY = "nash:chats:index:v1";
 const chatRecordKey = id => "nash:chat:v1:" + id;
 const GOOGLE_TOKEN_KEY = "nash:google-refresh-token:v1";
+const COMFY_RUNNER_SESSION_KEY = "nash:comfy-runner-session:v1";
+const COMFY_RUNNER_PENDING_KEY = "nash:comfy-runner-pending:v1";
+const KAGGLE_TOKEN_KEY = "nash:kaggle-api-token:v1";
 const TOOL_RUNS_KEY = "nash:tool-runs:v1";
 const WORK_LEDGER_KEY = "nash:durable-work-ledger:v1";
 const TOOL_RUN_LEASES_KEY = "nash:tool-run-leases:v1";
@@ -53,11 +63,18 @@ const BACKUP_VERSION = 1;
 const DURABLE_SHA256_FINGERPRINT = /^sha256:[a-f0-9]{64}$/;
 
 function isBackupStorageKey(key) {
-  return key === MEMORY_KEY || key === STUDY_KEY || key === JOBS_KEY || key === SCHEDULES_KEY ||
+  return key === MEMORY_KEY || key === MEMORY_NOTES_KEY || key === STUDY_KEY || key === JOBS_KEY || key === SCHEDULES_KEY ||
     key === NOTIFICATIONS_KEY || key === CONVERSATION_KEY || key === CHAT_INDEX_KEY ||
     key === TOOL_RUNS_KEY || key === WORK_LEDGER_KEY || key === AUTONOMY_KEY ||
     /^nash:conversation-archive:v1:page:\d+$/.test(key) ||
     /^nash:chat:v1:[a-f0-9-]{16,64}$/i.test(key);
+}
+
+function safeEqualText(a, b) {
+  if (typeof a !== "string" || typeof b !== "string" || a.length !== b.length) return false;
+  let difference = 0;
+  for (let i = 0; i < a.length; i++) difference |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return difference === 0;
 }
 
 function isPlainRecord(value) {
@@ -68,7 +85,9 @@ function validateBackupRecordValue(key, value) {
   const validMessage = item => isPlainRecord(item) &&
     ["user", "assistant"].includes(item.role) &&
     typeof item.content === "string" && item.content.trim().length > 0 &&
-    item.content.length <= 4000;
+    item.content.length <= 4000 &&
+    /* NASH DUO (§7): autoria opcional; quando presente, só "nash" ou "fashionbat". */
+    (item.author === undefined || ["nash", "fashionbat"].includes(item.author));
   // Conversation pages are arrays, so validate them before the record-only cases.
   if (key.startsWith(CONVERSATION_KEY + ":page:")) {
     return /^nash:conversation-archive:v1:page:\d+$/.test(key) &&
@@ -79,11 +98,17 @@ function validateBackupRecordValue(key, value) {
   if (key === MEMORY_KEY) {
     return typeof value.content === "string" && value.content.length <= MAX_MEMORY_CHARS && validVersion;
   }
+  if (key === MEMORY_NOTES_KEY) {
+    return Array.isArray(value.notes) && value.notes.length <= MAX_MEMORY_NOTES && validVersion &&
+      value.notes.every(isValidMemoryNote);
+  }
   if (key === JOBS_KEY) {
     return Array.isArray(value.jobs) && value.jobs.length <= MAX_JOBS && validVersion &&
       value.jobs.every(item => isPlainRecord(item) && typeof item.id === "string" && JOB_STATUSES.has(item.status) &&
       (item.permissions === undefined || normalizeBackgroundPermissions(item.permissions) !== null) &&
-      (item.paidInferenceConsent === undefined || typeof item.paidInferenceConsent === "boolean"));
+      (item.paidInferenceConsent === undefined || typeof item.paidInferenceConsent === "boolean") &&
+      /* FASE 5 — Lote O: author opcional do job (proveniência do ledger). */
+      (item.author === undefined || ["nash", "fashionbat"].includes(item.author)));
   }
   if (key === SCHEDULES_KEY) {
     return Array.isArray(value.schedules) && value.schedules.length <= MAX_SCHEDULES && validVersion &&
@@ -92,7 +117,9 @@ function validateBackupRecordValue(key, value) {
         Number.isSafeInteger(item.intervalMs) && item.intervalMs >= MIN_SCHEDULE_INTERVAL_MS &&
         item.intervalMs <= MAX_SCHEDULE_INTERVAL_MS && typeof item.enabled === "boolean" &&
         (item.permissions === undefined || normalizeBackgroundPermissions(item.permissions) !== null) &&
-        (item.paidInferenceConsent === undefined || typeof item.paidInferenceConsent === "boolean"));
+        (item.paidInferenceConsent === undefined || typeof item.paidInferenceConsent === "boolean") &&
+        /* FASE 5 — Lote O: author opcional do schedule (molde das notas). */
+        (item.author === undefined || ["nash", "fashionbat"].includes(item.author)));
   }
   if (key === WORK_LEDGER_KEY) return Array.isArray(value.records) && value.records.length <= MAX_DURABLE_WORK_LEDGER_RECORDS &&
     validVersion && value.records.every(isDurableWorkLedgerRecordShape);
@@ -151,6 +178,43 @@ function json(data, status = 200) {
 }
 
 const emptyRecord = () => ({ content: "", version: 0, updatedAt: null });
+
+// Memory v2 — notas por projeto (MEMORY_NOTES_KEY). O blob de 8 KB
+// (MEMORY_KEY) continua sendo a nota padrão e não muda de formato.
+const emptyMemoryNotes = () => ({ notes: [], version: 0, updatedAt: null });
+
+function normalizeMemoryProject(value) {
+  if (typeof value !== "string") return null;
+  const project = value.trim();
+  if (!project || project.length > MAX_MEMORY_PROJECT_CHARS) return null;
+  return project;
+}
+
+function isValidMemoryNote(note) {
+  return isPlainRecord(note) && typeof note.id === "string" && note.id.length > 0 &&
+    typeof note.project === "string" && note.project.length > 0 &&
+    note.project.length <= MAX_MEMORY_PROJECT_CHARS &&
+    typeof note.content === "string" && note.content.length > 0 &&
+    note.content.length <= MAX_MEMORY_NOTE_CHARS &&
+    typeof note.createdAt === "string" && Number.isFinite(Date.parse(note.createdAt)) &&
+    typeof note.updatedAt === "string" && Number.isFinite(Date.parse(note.updatedAt)) &&
+    /* NASH DUO (§7): autoria opcional; quando presente, só "nash" ou "fashionbat". */
+    (note.author === undefined || ["nash", "fashionbat"].includes(note.author));
+}
+
+/* NASHVERSE Fase 5 (hub): a busca também filtra por autor — a nota
+ * carrega author ("nash" | "fashionbat", default "nash" para o histórico
+ * sem autor). Sem o parâmetro, o comportamento é o de antes. */
+function searchMemoryNotes(notes, query, project, author) {
+  const needle = query.toLowerCase();
+  const projectFilter = project ? project.toLowerCase() : null;
+  const authorFilter = author ? author.toLowerCase() : null;
+  return notes.filter(note => {
+    if (projectFilter && note.project.toLowerCase() !== projectFilter) return false;
+    if (authorFilter && (note.author || "nash").toLowerCase() !== authorFilter) return false;
+    return note.project.toLowerCase().includes(needle) || note.content.toLowerCase().includes(needle);
+  }).slice(0, MAX_MEMORY_SEARCH_RESULTS);
+}
 
 const DURABLE_FAILURE_REASONS = Object.freeze({
   blocked: new Set(["authorization", "quota", "configuration", "paid_inference_consent"]),
@@ -310,6 +374,132 @@ function ledgerReuseCheckpointMetadata(steps) {
   };
 }
 
+/* Nashverse DO route — dispatched before the method guards below so
+ * the pinned /memory guard line stays byte-identical (see
+ * tests/password-recovery-wiring.test.js). Only POST reaches here. */
+async function handleNashverseRoute(storage, request) {
+  const raw = await request.text();
+  if (new TextEncoder().encode(raw).byteLength > 8192) return json({ error: "Solicitação acima do limite." }, 413);
+  let payload;
+  try { payload = JSON.parse(raw); } catch { return json({ error: "JSON inválido." }, 400); }
+  const section = payload?.section;
+  if (section !== "notify" && section !== "life" && section !== "social" && section !== "registry" && section !== "shared" && section !== "usage" && section !== "hub" && section !== "apk") {
+    return json({ error: "Seção do Nashverse desconhecida." }, 404);
+  }
+  if (section === "hub") {
+    const { handleHubRoute } = await import("./nashverse/hub.js");
+    const outcome = await handleHubRoute(storage, {
+      method: typeof payload.method === "string" ? payload.method : "GET",
+      path: typeof payload.path === "string" ? payload.path : "/api/hub",
+    });
+    return json(outcome.body, outcome.status);
+  }
+  if (section === "registry") {
+    const { handleRegistryRoute } = await import("./nashverse/registry.js");
+    const outcome = await handleRegistryRoute(storage, {
+      method: typeof payload.method === "string" ? payload.method : "GET",
+      path: typeof payload.path === "string" ? payload.path : "/api/agents",
+      body: payload.body ?? null,
+    });
+    return json(outcome.body, outcome.status);
+  }
+  if (section === "shared") {
+    const { handleSharedRoute } = await import("./nashverse/shared.js");
+    const outcome = await handleSharedRoute(storage, {
+      method: typeof payload.method === "string" ? payload.method : "GET",
+      path: typeof payload.path === "string" ? payload.path : "/api/shared/prefs",
+      body: payload.body ?? null,
+    });
+    return json(outcome.body, outcome.status);
+  }
+  /* FASE 5 — Lote E (fiação da autonomia): contador diário de chamadas
+   * de modelo por assistente. Mount exato do header de
+   * src/autonomy/usage-route.js. */
+  if (section === "usage") {
+    const { handleUsageRoute } = await import("./autonomy/usage-route.js");
+    const outcome = await handleUsageRoute(storage, {
+      method: typeof payload.method === "string" ? payload.method : "GET",
+      path: typeof payload.path === "string" ? payload.path : "/api/autonomy/usage",
+      body: payload.body ?? null,
+    });
+    return json(outcome.body, outcome.status);
+  }
+  /* FASE 5 — Lote B (APK backend): status honesto do bridge APK.
+   * Mount exato do header de src/nashverse/apk.js. */
+  if (section === "apk") {
+    const { handleApkRoute } = await import("./nashverse/apk.js");
+    const outcome = await handleApkRoute(storage, {
+      method: typeof payload.method === "string" ? payload.method : "GET",
+      path: typeof payload.path === "string" ? payload.path : "/api/apk/status",
+      body: payload.body ?? null,
+    });
+    return json(outcome.body, outcome.status);
+  }
+  if (section === "notify") {
+    const { handleNotifyRoute } = await import("./nashverse/notify.js");
+    const outcome = await handleNotifyRoute(storage, {
+      method: typeof payload.method === "string" ? payload.method : "GET",
+      path: typeof payload.path === "string" ? payload.path : "/api/notify",
+      body: payload.body ?? null,
+    });
+    return json(outcome.body, outcome.status);
+  }
+  if (section === "life") {
+    const { getLifeRoomState, applySystemEvent } = await import("./nashverse/npc-life.js");
+    if (payload.action === "read" || payload.method === "GET") {
+      const limit = Number(payload.body?.limit);
+      return json(await getLifeRoomState(storage, { limit: Number.isFinite(limit) ? limit : 20 }));
+    }
+    if (payload.action === "apply" || payload.method === "POST") {
+      const outcome = await applySystemEvent(storage, payload.body?.event || payload.body);
+      if (!outcome.accepted) return json({ error: outcome.reason }, 400);
+      return json(outcome, 200);
+    }
+    return json({ error: "Ação da LIFE ROOM desconhecida." }, 404);
+  }
+  const { createPost, listPosts, getPost, addComment, addReaction } = await import("./nashverse/social.js");
+  const action = payload.action;
+  const query = payload.body && typeof payload.body === "object" && !Array.isArray(payload.body) ? payload.body : {};
+  if (action === "list" || (payload.method === "GET" && payload.path === "/api/social")) {
+    const limit = Number(query.limit);
+    return json(await listPosts(storage, {
+      author: typeof query.author === "string" ? query.author : null,
+      category: typeof query.category === "string" ? query.category : null,
+      limit: Number.isFinite(limit) ? limit : 20,
+    }));
+  }
+  if (action === "create" || (payload.method === "POST" && payload.path === "/api/social")) {
+    const outcome = await createPost(storage, {
+      author: query.author,
+      content: query.content,
+      category: query.category,
+      originEventId: query.originEventId ?? null,
+      originMissionId: query.originMissionId ?? null,
+    });
+    if (outcome.error) return json({ error: outcome.error }, 400);
+    return json(outcome, 201);
+  }
+  const socialId = typeof payload.path === "string" && payload.path.startsWith("/api/social/")
+    ? payload.path.slice("/api/social/".length).split("/")[0] : "";
+  if (action === "get" || (payload.method === "GET" && socialId)) {
+    if (!socialId) return json({ error: "Publicação não encontrada." }, 404);
+    const post = await getPost(storage, socialId);
+    if (!post) return json({ error: "Publicação não encontrada." }, 404);
+    return json(post);
+  }
+  if (action === "comment") {
+    const outcome = await addComment(storage, socialId, { author: query.author, content: query.content });
+    if (outcome.error) return json({ error: outcome.error }, outcome.error === "Publicação não encontrada." ? 404 : 400);
+    return json(outcome, 201);
+  }
+  if (action === "react") {
+    const outcome = await addReaction(storage, socialId, { author: query.author, kind: query.kind });
+    if (outcome.error) return json({ error: outcome.error }, outcome.error === "Publicação não encontrada." ? 404 : 400);
+    return json(outcome, 200);
+  }
+  return json({ error: "Ação social desconhecida." }, 404);
+}
+
 export class NashMemory {
   constructor(ctx, env, dependencies = {}) {
     this.ctx = ctx;
@@ -361,6 +551,9 @@ export class NashMemory {
           fingerprint,
           title: schedule.title,
           input: schedule.input,
+          /* FASE 5 — Lote O: o job herda o author do schedule quando
+           * ele existe; schedule sem author gera job sem autor. */
+          ...(typeof schedule.author === "string" ? { author: schedule.author } : {}),
           permissions,
           paidInferenceConsent: schedule.paidInferenceConsent === true,
           scheduleId: schedule.id,
@@ -505,6 +698,9 @@ export class NashMemory {
         const execution = await this.runBackgroundAgentJob({
           input: started.input,
           env: this.env,
+          /* FASE 5 — Lote G (portão): o DO passa o storage direto para
+           * o agente de fundo contar suas chamadas via attemptModelCall. */
+          storage: this.ctx.storage,
           completedResults: started.completedResults,
           workLedgerRecords: Array.isArray(workLedgerRecord.records) ? workLedgerRecord.records : [],
           revision: started.revision,
@@ -607,6 +803,11 @@ export class NashMemory {
               } : item);
               await transaction.put(JOBS_KEY, { jobs, version: record.version + 1, updatedAt: savedAt });
               if (checkpoint.stage === "tool_finished" && checkpoint.status === "completed" && !truncated && safeResult !== null && resultHash) {
+                /* FASE 5 — Lote O: o owner do ledger vem do author do
+                 * job (herdado do schedule na criação). Sem author no
+                 * job, createDurableWorkLedgerRecord omite o owner —
+                 * nunca inventado. Antes deste lote o campo existia
+                 * mas não era preenchido aqui por falta de fonte. */
                 const workRecord = createDurableWorkLedgerRecord({
                   fingerprint,
                   toolId: checkpoint.toolId,
@@ -616,6 +817,7 @@ export class NashMemory {
                   result: safeResult,
                   resultHash,
                   completedAt: savedAt,
+                  owner: currentJob.author,
                 });
                 if (workRecord) {
                   const currentLedger = await transaction.get(WORK_LEDGER_KEY) || { records: [], version: 0, updatedAt: null };
@@ -877,22 +1079,201 @@ export class NashMemory {
     const isAutonomy = url.pathname === "/autonomy";
     const isPassword = url.pathname === "/password";
     const isRecoveryCode = url.pathname === "/recovery-code";
-    if (url.pathname !== "/memory" && !isBackup && !isStudy && !isJobs && !isSchedules && !isNotifications && !isConversation && !isChats && !isGoogleToken && !isToolRuns && !isToolRunLease && !isAutonomy && !isPassword && !isRecoveryCode) return json({ error: "Rota interna não encontrada." }, 404);
+    const isComfyRunnerSession = url.pathname === "/comfy-runner-session";
+    const isKaggleToken = url.pathname === "/kaggle-token";
+    const isMemorySearch = url.pathname === "/memory/search";
+    const isMemoryNotes = url.pathname === "/memory/notes";
+    const isNashverse = url.pathname === "/nashverse";
+    if (url.pathname !== "/memory" && !isBackup && !isStudy && !isJobs && !isSchedules && !isNotifications && !isConversation && !isChats && !isGoogleToken && !isToolRuns && !isToolRunLease && !isAutonomy && !isPassword && !isRecoveryCode && !isComfyRunnerSession && !isKaggleToken && !isMemorySearch && !isMemoryNotes && !isNashverse) return json({ error: "Rota interna não encontrada." }, 404);
+    if (isNashverse) {
+      if (request.method !== "POST") return json({ error: "Método não permitido." }, 405);
+      try {
+        return await handleNashverseRoute(this.ctx.storage, request);
+      } catch (error) {
+        console.error("NASH memory storage failed:", error);
+        return json({ error: "Não foi possível acessar a memória persistente." }, 500);
+      }
+    }
     if (isBackup && !["GET", "POST"].includes(request.method)) return json({ error: "Método não permitido." }, 405);
     if (isStudy && !["GET", "POST", "DELETE"].includes(request.method)) return json({ error: "Método não permitido." }, 405);
     if (isJobs && !["GET", "POST", "PATCH"].includes(request.method)) return json({ error: "Método não permitido." }, 405);
     if (isToolRunLease && !["POST", "DELETE"].includes(request.method)) return json({ error: "Método não permitido." }, 405);
+    if (isComfyRunnerSession && !["GET", "POST", "DELETE"].includes(request.method)) return json({ error: "Método não permitido." }, 405);
+    if (isKaggleToken && !["GET", "POST", "DELETE"].includes(request.method)) return json({ error: "Método não permitido." }, 405);
     if (isSchedules && !["GET", "POST", "PATCH"].includes(request.method)) return json({ error: "Método não permitido." }, 405);
     if (isNotifications && !["GET", "PATCH"].includes(request.method)) return json({ error: "Método não permitido." }, 405);
     if (isToolRuns && !["GET", "POST"].includes(request.method)) return json({ error: "Método não permitido." }, 405);
     if (isAutonomy && !["GET", "POST"].includes(request.method)) return json({ error: "Método não permitido." }, 405);
     if (isChats && !["GET", "PUT", "DELETE"].includes(request.method)) return json({ error: "Método não permitido." }, 405);
     if ((isConversation || isGoogleToken) && !["GET", "POST", "DELETE"].includes(request.method)) return json({ error: "Método não permitido." }, 405);
-    if (!isBackup && !isStudy && !isJobs && !isSchedules && !isNotifications && !isConversation && !isChats && !isGoogleToken && !isToolRuns && !isToolRunLease && !isAutonomy && !isPassword && !isRecoveryCode && !["GET", "PUT", "DELETE"].includes(request.method)) {
+    if (isMemorySearch && request.method !== "GET") return json({ error: "Método não permitido." }, 405);
+    if (isMemoryNotes && !["POST", "DELETE"].includes(request.method)) return json({ error: "Método não permitido." }, 405);
+    if (!isBackup && !isStudy && !isJobs && !isSchedules && !isNotifications && !isConversation && !isChats && !isGoogleToken && !isToolRuns && !isToolRunLease && !isAutonomy && !isPassword && !isRecoveryCode && !isComfyRunnerSession && !isKaggleToken && !isMemorySearch && !isMemoryNotes && !["GET", "PUT", "DELETE"].includes(request.method)) {
       return json({ error: "Método não permitido." }, 405);
     }
 
     try {
+      if (isKaggleToken) {
+        if (request.method === "GET") {
+          return json({ record: await this.ctx.storage.get(KAGGLE_TOKEN_KEY) || null });
+        }
+        if (request.method === "DELETE") {
+          await this.ctx.storage.delete(KAGGLE_TOKEN_KEY);
+          return json({ cleared: true });
+        }
+        const raw = await request.text();
+        if (new TextEncoder().encode(raw).byteLength > 4096) return json({ error: "Solicitação acima do limite." }, 413);
+        let body;
+        try { body = JSON.parse(raw); } catch { return json({ error: "JSON inválido." }, 400); }
+        if (typeof body?.encryptedToken !== "string" || body.encryptedToken.length < 32 || body.encryptedToken.length > 1200 ||
+            typeof body.kernelSlug !== "string" || !/^[a-z0-9_][a-z0-9_-]{1,49}\/[a-z0-9_][a-z0-9_-]{1,49}$/i.test(body.kernelSlug)) {
+          return json({ error: "Credencial Kaggle ou identificador do kernel inválido." }, 400);
+        }
+        await this.ctx.storage.put(KAGGLE_TOKEN_KEY, {
+          encryptedToken: body.encryptedToken,
+          kernelSlug: body.kernelSlug.toLowerCase(),
+          updatedAt: new Date().toISOString(),
+        });
+        return json({ saved: true });
+      }
+      if (isComfyRunnerSession) {
+        if (request.method === "GET") {
+          const session = await this.ctx.storage.get(COMFY_RUNNER_SESSION_KEY) || null;
+          const pending = await this.ctx.storage.get(COMFY_RUNNER_PENDING_KEY) || null;
+          return json({ session, pending });
+        }
+        if (request.method === "DELETE") {
+          await this.ctx.storage.delete(COMFY_RUNNER_SESSION_KEY);
+          await this.ctx.storage.delete(COMFY_RUNNER_PENDING_KEY);
+          return json({ cleared: true });
+        }
+        const raw = await request.text();
+        if (new TextEncoder().encode(raw).byteLength > 8192) return json({ error: "Solicitação acima do limite." }, 413);
+        let body;
+        try { body = JSON.parse(raw); } catch { return json({ error: "JSON inválido." }, 400); }
+        if (body?.action === "issue") {
+          if (typeof body.nonceHash !== "string" || !/^[a-f0-9]{64}$/.test(body.nonceHash) ||
+              typeof body.sessionId !== "string" || !/^[a-f0-9-]{36}$/i.test(body.sessionId) ||
+              typeof body.kernelSlug !== "string" || !/^[a-z0-9_][a-z0-9_-]{1,49}\/[a-z0-9_][a-z0-9_-]{1,49}$/i.test(body.kernelSlug) ||
+              !Number.isSafeInteger(body.expiresAt) || body.expiresAt <= Date.now() ||
+              body.expiresAt > Date.now() + 2 * 60 * 60 * 1000) return json({ error: "Registro pendente inválido." }, 400);
+          const issued = await this.ctx.storage.transaction(async transaction => {
+            const active = await transaction.get(COMFY_RUNNER_SESSION_KEY);
+            const current = await transaction.get(COMFY_RUNNER_PENDING_KEY);
+            if (active && active.expiresAt > Date.now()) return false;
+            if (current && current.expiresAt > Date.now()) return false;
+            await transaction.put(COMFY_RUNNER_PENDING_KEY, {
+              nonceHash: body.nonceHash, sessionId: body.sessionId.toLowerCase(),
+              kernelSlug: body.kernelSlug.toLowerCase(), expiresAt: body.expiresAt, kernelId: null, version: null,
+            });
+            return true;
+          });
+          return issued ? json({ issued: true }) : json({ error: "Já existe uma sessão ComfyUI ativa ou em inicialização." }, 409);
+        }
+        if (body?.action === "attach") {
+          if (typeof body.sessionId !== "string" || !Number.isSafeInteger(body.kernelId) || body.kernelId <= 0 ||
+              !Number.isSafeInteger(body.version) || body.version <= 0) return json({ error: "Metadados do kernel inválidos." }, 400);
+          const attached = await this.ctx.storage.transaction(async transaction => {
+            const current = await transaction.get(COMFY_RUNNER_PENDING_KEY);
+            if (!current || current.sessionId !== body.sessionId || current.expiresAt <= Date.now()) return false;
+            await transaction.put(COMFY_RUNNER_PENDING_KEY, { ...current, kernelId: body.kernelId, version: body.version });
+            return true;
+          });
+          return attached ? json({ attached: true }) : json({ error: "Registro pendente expirado." }, 409);
+        }
+        if (body?.action === "cancel") {
+          const pending = await this.ctx.storage.get(COMFY_RUNNER_PENDING_KEY);
+          if (pending && pending.sessionId === body.sessionId) await this.ctx.storage.delete(COMFY_RUNNER_PENDING_KEY);
+          return json({ cancelled: true });
+        }
+        if (body?.action === "register") {
+          if (typeof body.callbackNonce !== "string" || body.callbackNonce.length < 32 || body.callbackNonce.length > 128) {
+            return json({ error: "Callback inválido." }, 400);
+          }
+          const nonceBytes = new TextEncoder().encode(body.callbackNonce);
+          const nonceDigest = await crypto.subtle.digest("SHA-256", nonceBytes);
+          const nonceHash = [...new Uint8Array(nonceDigest)].map(byte => byte.toString(16).padStart(2, "0")).join("");
+          const pending = await this.ctx.storage.get(COMFY_RUNNER_PENDING_KEY);
+          if (!pending || pending.expiresAt <= Date.now() || pending.sessionId !== String(body.sessionId || "").toLowerCase() ||
+              pending.kernelSlug !== String(body.kernelSlug || "").toLowerCase() || !safeEqualText(pending.nonceHash, nonceHash)) {
+            return json({ error: "Callback expirado ou não autorizado." }, 401);
+          }
+          const normalized = normalizeComfyRunnerSession({
+            sessionId: body.sessionId, endpoint: body.endpoint, gatewayToken: body.gatewayToken,
+            kernelSlug: body.kernelSlug, expiresAt: body.expiresAt,
+            kernelId: pending.kernelId ? String(pending.kernelId) : body.kernelId, version: pending.version || body.version,
+          });
+          if (!normalized || normalized.expiresAt > pending.expiresAt + 6 * 60 * 60 * 1000) {
+            return json({ error: "Sessão ComfyUI inválida." }, 400);
+          }
+          const saved = await this.ctx.storage.transaction(async transaction => {
+            const current = await transaction.get(COMFY_RUNNER_PENDING_KEY);
+            if (!current || current.expiresAt <= Date.now() || current.nonceHash !== nonceHash ||
+                current.sessionId !== normalized.sessionId || current.kernelSlug !== normalized.kernelSlug) return false;
+            await transaction.put(COMFY_RUNNER_SESSION_KEY, normalized);
+            await transaction.delete(COMFY_RUNNER_PENDING_KEY);
+            return true;
+          });
+          return saved ? json({ registered: true }) : json({ error: "Callback já utilizado ou expirado." }, 409);
+        }
+        if (body?.action === "heartbeat") {
+          if (typeof body.sessionId !== "string" || typeof body.gatewayToken !== "string") return json({ error: "Heartbeat inválido." }, 400);
+          const saved = await this.ctx.storage.transaction(async transaction => {
+            const current = await transaction.get(COMFY_RUNNER_SESSION_KEY);
+            if (!current || current.expiresAt <= Date.now() || current.sessionId !== body.sessionId ||
+                !safeEqualText(current.gatewayToken, body.gatewayToken)) return false;
+            await transaction.put(COMFY_RUNNER_SESSION_KEY, { ...current, heartbeatAt: Date.now(), updatedAt: new Date().toISOString() });
+            return true;
+          });
+          return saved ? json({ heartbeat: true }) : json({ error: "Sessão não autorizada ou expirada." }, 401);
+        }
+        if (body?.action === "retire-pending-terminal") {
+          const terminalStates = new Set(["complete", "error", "cancel_acknowledged"]);
+          if (typeof body.sessionId !== "string" || !/^[a-f0-9-]{36}$/i.test(body.sessionId) ||
+              typeof body.kernelSlug !== "string" ||
+              !new RegExp("^[a-z0-9_][a-z0-9_-]{1,49}/[a-z0-9_][a-z0-9_-]{1,49}$", "i").test(body.kernelSlug) ||
+              !terminalStates.has(body.kernelState) ||
+              !Number.isSafeInteger(body.expectedExpiresAt) ||
+              !(body.expectedKernelId === null || (Number.isSafeInteger(body.expectedKernelId) && body.expectedKernelId > 0)) ||
+              !(body.expectedVersion === null || (Number.isSafeInteger(body.expectedVersion) && body.expectedVersion > 0))) {
+            return json({ error: "Snapshot pendente de reconciliação terminal inválido." }, 400);
+          }
+          const retired = await this.ctx.storage.transaction(async transaction => {
+            const active = await transaction.get(COMFY_RUNNER_SESSION_KEY);
+            const current = await transaction.get(COMFY_RUNNER_PENDING_KEY);
+            if (active && active.expiresAt > Date.now()) return false;
+            if (!current || current.sessionId !== body.sessionId || current.kernelSlug !== body.kernelSlug ||
+                current.expiresAt !== body.expectedExpiresAt ||
+                current.kernelId !== body.expectedKernelId || current.version !== body.expectedVersion) return false;
+            await transaction.delete(COMFY_RUNNER_PENDING_KEY);
+            return true;
+          });
+          return retired ? json({ retired: true }) : json({ error: "Registro pendente mudou ou já foi reconciliado." }, 409);
+        }
+        if (body?.action === "retire-terminal") {
+          const terminalStates = new Set(["complete", "error", "cancel_acknowledged"]);
+          if (typeof body.sessionId !== "string" || !/^[a-f0-9-]{36}$/i.test(body.sessionId) ||
+              typeof body.kernelSlug !== "string" ||
+              !/^[a-z0-9_][a-z0-9_-]{1,49}\/[a-z0-9_][a-z0-9_-]{1,49}$/i.test(body.kernelSlug) ||
+              !terminalStates.has(body.kernelState) ||
+              !(body.expectedHeartbeatAt === null || Number.isSafeInteger(body.expectedHeartbeatAt)) ||
+              !Number.isSafeInteger(body.expectedExpiresAt)) {
+            return json({ error: "Snapshot de reconciliação terminal inválido." }, 400);
+          }
+          const retired = await this.ctx.storage.transaction(async transaction => {
+            const current = await transaction.get(COMFY_RUNNER_SESSION_KEY);
+            if (!current || current.sessionId !== body.sessionId ||
+                current.kernelSlug !== body.kernelSlug.toLowerCase() ||
+                (Number.isFinite(current.heartbeatAt) ? current.heartbeatAt : null) !== body.expectedHeartbeatAt ||
+                current.expiresAt !== body.expectedExpiresAt) return false;
+            await transaction.delete(COMFY_RUNNER_SESSION_KEY);
+            return true;
+          });
+          return retired ? json({ retired: true, kernelState: body.kernelState }) :
+            json({ error: "A sessão mudou desde a consulta Kaggle; reconciliação recusada." }, 409);
+        }
+        return json({ error: "Ação de sessão inválida." }, 400);
+      }
       if (isRecoveryCode) {
         if (request.method !== "POST") return json({ error: "Método não permitido." }, 405);
         const raw = await request.text();
@@ -1073,10 +1454,21 @@ export class NashMemory {
                 redactSecrets(item.input) !== item.input ||
                 normalizeBackgroundPermissions(item.permissions) === null ||
                 (item.paidInferenceConsent !== undefined && typeof item.paidInferenceConsent !== "boolean") ||
+                /* FASE 5 — Lote O: author opcional, molde de validação das
+                 * notas ("nash" | "fashionbat"). Autor inválido rejeita
+                 * a criação — nunca é normalizado para um autor válido. */
+                (item.author !== undefined && !["nash", "fashionbat"].includes(item.author)) ||
                 !Number.isSafeInteger(item.intervalMs) || item.intervalMs < MIN_SCHEDULE_INTERVAL_MS || item.intervalMs > MAX_SCHEDULE_INTERVAL_MS ||
                 !Number.isFinite(startAt) || startAt < Date.now() - 60000 || startAt > Date.now() + MAX_SCHEDULE_INTERVAL_MS) return { invalid: true };
             if (schedules.length >= MAX_SCHEDULES) return { capacity: true };
+            /* FASE 5 — Lote O: o author é OPCIONAL e só é gravado quando
+             * o chamador o informou. Diferente das notas (que usam
+             * "nash" como default), aqui NÃO há default: o author
+             * alimenta o owner do ledger, que nunca pode ser inferido
+             * — sem author no schedule, o job nasce sem autor e o
+             * registro do ledger omite o owner. */
             schedules.push({ id: crypto.randomUUID(), title: item.title.trim(), input: item.input.trim(),
+              ...(item.author === "nash" || item.author === "fashionbat" ? { author: item.author } : {}),
               permissions: normalizeBackgroundPermissions(item.permissions),
               paidInferenceConsent: item.paidInferenceConsent === true,
               intervalMs: item.intervalMs, enabled: true, status: "scheduled", runs: 0,
@@ -1287,7 +1679,8 @@ export class NashMemory {
           let total = 0;
           for (const item of body.messages) {
             if (!item || !["user", "assistant"].includes(item.role) || typeof item.content !== "string" ||
-                !item.content.trim() || item.content.length > 4000 || redactSecrets(item.content) !== item.content) {
+                !item.content.trim() || item.content.length > 4000 || redactSecrets(item.content) !== item.content ||
+                (item.author !== undefined && !["nash", "fashionbat"].includes(item.author))) {
               return json({ error: "Mensagem inválida, vazia, muito longa ou com possível credencial." }, 400);
             }
             total += item.content.length;
@@ -1324,6 +1717,9 @@ export class NashMemory {
           const appended = body.messages.map(item => ({
             role: item.role,
             content: item.content.trim(),
+            /* NASH DUO (§7): a autoria do turno arquivado; assistente sem
+             * autor informado herda "nash" (default retrocompatível). */
+            ...(item.role === "assistant" ? { author: item.author === "fashionbat" ? "fashionbat" : "nash" } : {}),
             createdAt: new Date().toISOString(),
           }));
           let nextCount = messageCount;
@@ -1521,12 +1917,31 @@ export class NashMemory {
             const index = jobs.findIndex(job => job.id === id);
             if (index < 0) return { missing: true };
             const currentJob = jobs[index];
+            if (Object.keys(body).some(key => !["expectedVersion", "id", "action", "status"].includes(key))) return { invalid: true };
             const action = body.action || (body.status === "cancelled" ? "cancel" : null);
-            if (Object.keys(body).some(key => !["expectedVersion", "id", "action", "status"].includes(key)) ||
-                (body.status !== undefined && body.status !== "cancelled")) return { invalid: true };
-            const transition = transitionDurableTask(currentJob, action);
-            if (!transition.ok) return { invalidTransition: true, message: transition.error };
-            jobs[index] = transition.job;
+            if (action) {
+              if (body.status !== undefined && body.status !== "cancelled") return { invalid: true };
+              const transition = transitionDurableTask(currentJob, action);
+              if (!transition.ok) return { invalidTransition: true, message: transition.error };
+              jobs[index] = transition.job;
+            } else if (body.status !== undefined) {
+              // Raw status transition on the internal state machine (used by the
+              // dispatcher and internal callers): validate against JOB_TRANSITIONS
+              // so an illegal transition is a 409 conflict, not a 400. A
+              // transition into "failed" records the failed attempt, matching
+              // the alarm's failure accounting.
+              if (typeof body.status !== "string" || !JOB_STATUSES.has(body.status)) return { invalid: true };
+              const allowed = JOB_TRANSITIONS[currentJob.status];
+              if (!allowed || !allowed.has(body.status)) return { invalidTransition: true, message: "Transição de estado não permitida." };
+              jobs[index] = {
+                ...currentJob,
+                status: body.status,
+                ...(body.status === "failed" ? { attempts: (currentJob.attempts || 0) + 1 } : {}),
+                updatedAt: new Date().toISOString(),
+              };
+            } else {
+              return { invalid: true };
+            }
           }
           const next = { jobs, version: current.version + 1, updatedAt: new Date().toISOString() };
           await transaction.put(JOBS_KEY, next);
@@ -1590,6 +2005,69 @@ export class NashMemory {
         });
         if (outcome.conflict) return json({ error: "O diário foi atualizado em outra solicitação. Recarregue antes de salvar.", version: outcome.version }, 409);
         return json(outcome.record);
+      }
+      if (isMemorySearch) {
+        const query = (url.searchParams.get("q") || "").trim();
+        if (!query || query.length > MAX_MEMORY_SEARCH_QUERY_CHARS) {
+          return json({ error: "Informe um termo de busca de até 200 caracteres." }, 400);
+        }
+        const projectParam = url.searchParams.get("project");
+        const project = projectParam === null ? null : projectParam.trim();
+        if (project !== null && !project) return json({ error: "Projeto inválido." }, 400);
+        /* NASHVERSE Fase 5 (hub): filtro por autor — a evidência exigida
+         * pela auditoria (§5): /memory/search?author=fashionbat retorna
+         * só as notas dela. Valor inválido é 400, nunca silenciado. */
+        const authorParam = url.searchParams.get("author");
+        const author = authorParam === null ? null : authorParam.trim().toLowerCase();
+        if (author !== null && !["nash", "fashionbat"].includes(author)) {
+          return json({ error: "Autora inválida: use nash ou fashionbat." }, 400);
+        }
+        const record = await this.ctx.storage.get(MEMORY_NOTES_KEY) || emptyMemoryNotes();
+        const results = searchMemoryNotes(record.notes, query, project, author);
+        return json({ query, project, author, total: results.length, notes: results });
+      }
+      if (isMemoryNotes) {
+        if (request.method === "POST") {
+          const raw = await request.text();
+          if (new TextEncoder().encode(raw).byteLength > 9000) return json({ error: "A solicitação excede o limite permitido." }, 413);
+          let body;
+          try { body = JSON.parse(raw); } catch { return json({ error: "JSON inválido." }, 400); }
+          const project = normalizeMemoryProject(body?.project);
+          const content = typeof body?.content === "string" ? body.content.trim() : "";
+          if (!project || !content || content.length > MAX_MEMORY_NOTE_CHARS) {
+            return json({ error: "A nota precisa de um projeto (até 64 caracteres) e conteúdo de 1 a 4.000 caracteres." }, 400);
+          }
+          if (redactSecrets(content) !== content) {
+            return json({ error: "A nota parece conter uma credencial. Remova senhas, tokens e chaves antes de salvar." }, 400);
+          }
+          const now = new Date().toISOString();
+          /* NASH DUO (§7): a nota carrega a autora, default "nash". */
+          const note = { id: crypto.randomUUID(), project, content, author: body?.author === "fashionbat" ? "fashionbat" : "nash", createdAt: now, updatedAt: now };
+          const saved = await this.ctx.storage.transaction(async transaction => {
+            const current = await transaction.get(MEMORY_NOTES_KEY) || emptyMemoryNotes();
+            const next = {
+              notes: [...current.notes, note].slice(-MAX_MEMORY_NOTES),
+              version: current.version + 1,
+              updatedAt: new Date().toISOString(),
+            };
+            await transaction.put(MEMORY_NOTES_KEY, next);
+            return { note, version: next.version };
+          });
+          return json({ note: saved.note, version: saved.version });
+        }
+        const id = url.searchParams.get("id") || "";
+        if (!id) return json({ error: "Informe o id da nota." }, 400);
+        const outcome = await this.ctx.storage.transaction(async transaction => {
+          const current = await transaction.get(MEMORY_NOTES_KEY) || emptyMemoryNotes();
+          const notes = current.notes.filter(note => note.id !== id);
+          if (notes.length === current.notes.length) return { removed: false };
+          const next = { notes, version: current.version + 1, updatedAt: new Date().toISOString() };
+          await transaction.put(MEMORY_NOTES_KEY, next);
+          return { removed: true, version: next.version };
+        });
+        return outcome.removed
+          ? json({ removed: true, version: outcome.version })
+          : json({ error: "Nota não encontrada." }, 404);
       }
       if (request.method === "GET") {
         const current = await this.ctx.storage.get(MEMORY_KEY) || emptyRecord();

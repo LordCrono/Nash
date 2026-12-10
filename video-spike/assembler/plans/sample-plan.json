@@ -1,0 +1,85 @@
+{
+  "audio": "../test_assets/beat-120bpm.wav",
+  "bpm": 120,
+  "clips": [
+    {
+      "beats": 4,
+      "file": "../test_assets/clip1.mp4",
+      "texts": [
+        {
+          "box": true,
+          "color": "white",
+          "end": 2.0,
+          "fontsize": 64,
+          "start": 0.0,
+          "text": "MADE BY SPIKE",
+          "y": "h-260"
+        }
+      ]
+    },
+    {
+      "beats": 4,
+      "file": "../test_assets/clip2.mp4"
+    },
+    {
+      "beats": 4,
+      "file": "../test_assets/clip3.mp4",
+      "texts": [
+        {
+          "box": true,
+          "color": "yellow",
+          "end": 1.5,
+          "fontsize": 52,
+          "start": 0.0,
+          "text": "NASH // GAMEVERSE",
+          "y": "h-260"
+        }
+      ]
+    },
+    {
+      "beats": 4,
+      "file": "../test_assets/clip4.mp4"
+    },
+    {
+      "beats": 3,
+      "file": "../test_assets/clip5.mp4",
+      "transition_duration": 0.4,
+      "transition_in": "crossfade"
+    },
+    {
+      "beats": 4,
+      "file": "../test_assets/clip6.mp4",
+      "texts": [
+        {
+          "box": true,
+          "color": "white",
+          "end": 2.0,
+          "fontsize": 64,
+          "start": 0.2,
+          "text": "SEM LIMITES",
+          "y": "h-260"
+        }
+      ]
+    },
+    {
+      "beats": 3,
+      "file": "../test_assets/clip7.mp4",
+      "transition_duration": 0.4,
+      "transition_in": "dip"
+    },
+    {
+      "beats": 4,
+      "file": "../test_assets/clip8.mp4"
+    }
+  ],
+  "fps": 30,
+  "grade": {
+    "brightness": 0.02,
+    "contrast": 1.15,
+    "saturation": 1.4,
+    "vignette": true
+  },
+  "height": 1280,
+  "output": "sample-spike-15s.mp4",
+  "width": 720
+}

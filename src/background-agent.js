@@ -2,11 +2,13 @@ import { runAgentToolLoop } from "./agent-orchestrator.js";
 import { dispatchTool } from "./tool-runtime.js";
 import { buildNashPlan } from "./core.js";
 import { probeComputePlan } from "./compute.js";
+import { createCoreContainer } from "./core/index.js";
 import { callExternalProvider } from "./inference.js";
 import { hasMissionEvidence } from "./mission-sequencer.js";
 import { buildToolFingerprint } from "./durable-task-policy.js";
 import { findReusableDurableWorkLedgerRecord } from "./durable-work-ledger.js";
 import { getBackgroundToolAllowlist } from "./background-permissions.js";
+import { attemptModelCall } from "./autonomy/usage.js";
 
 const BACKGROUND_SYSTEM_PROMPT = [
   "Você é o agente de execução em segundo plano do NASH.",
@@ -19,13 +21,50 @@ const BACKGROUND_SYSTEM_PROMPT = [
   "Não afirme que executou algo sem receber status completed e evidência.",
 ].join("\n");
 
-export async function runBackgroundAgentJob({ input, env, onStep, completedResults = [], workLedgerRecords = [], revision = null, cursor = 0, permissions = [], paidInferenceConsent = false }) {
+/* F4 lote 4 — container local com cache por identidade de `env`, mesmo
+ * desenho do getCoreContainer de src/index.js. NÃO importar o helper de
+ * ./index.js: seria ciclo (index → memory → background-agent → index).
+ * src/memory.js não é tocado (§5.6); o container é obtido aqui, do `env`
+ * recebido por runBackgroundAgentJob, sem mudar sua assinatura. Falha de
+ * construção é não-fatal: devolve null e os call sites caem de volta para
+ * as funções cruas (§5.8). */
+let backgroundCoreContainer = null;
+let backgroundCoreContainerEnv = null;
+let backgroundCoreContainerFailed = false;
+
+function getBackgroundCoreContainer(env) {
+  if (backgroundCoreContainer && backgroundCoreContainerEnv === env) return backgroundCoreContainer;
+  if (backgroundCoreContainerFailed && backgroundCoreContainerEnv === env) return null;
+  try {
+    backgroundCoreContainer = createCoreContainer({ env });
+    backgroundCoreContainerEnv = env;
+    backgroundCoreContainerFailed = false;
+    return backgroundCoreContainer;
+  } catch (error) {
+    backgroundCoreContainer = null;
+    backgroundCoreContainerEnv = env;
+    backgroundCoreContainerFailed = true;
+    console.error("NASH background core container failed to initialize:", error);
+    return null;
+  }
+}
+
+export async function runBackgroundAgentJob({ input, env, onStep, completedResults = [], workLedgerRecords = [], revision = null, cursor = 0, permissions = [], paidInferenceConsent = false, storage = null }) {
   if (typeof input !== "string" || !input.trim() || input.length > 4000) {
     throw new Error("A tarefa em segundo plano precisa de texto válido com até 4.000 caracteres.");
   }
-  const allowedTools = getBackgroundToolAllowlist(permissions);
-  const generate = async ({ messages, systemPrompt }) => {
-    const prompt = BACKGROUND_SYSTEM_PROMPT + "\n\n" + systemPrompt;
+  const core = getBackgroundCoreContainer(env);
+  const allowedTools = core ? core.permissionManager.allowlist(permissions) : getBackgroundToolAllowlist(permissions);
+  /* FASE 5 — Lote G (portão): cada chamada de modelo do agente de fundo
+   * passa por attemptModelCall (o DO tem storage direto — sem a volta
+   * pela rota como no gateModelCall do Worker). Uma chamada conta como
+   * UMA; no teto, o job falha como bloqueado por cota
+   * (NASH_BACKGROUND_BLOCKED_QUOTA) — nunca conclui com a mensagem de
+   * pausa como se fosse resultado. O executor é o NASH (prompt de
+   * fundo), então o contador é sempre o dele, qualquer que seja o
+   * autor do job (autor é proveniência do ledger, lote O). Sem storage,
+   * degradação honesta fail-open: a chamada acontece sem contar. */
+  const callModel = async ({ messages, prompt }) => {
     const allowPaidInference = paidInferenceConsent === true;
     let primaryFailure = null;
     if (allowPaidInference && env.AI && typeof env.AI.run === "function") {
@@ -106,6 +145,16 @@ export async function runBackgroundAgentJob({ input, env, onStep, completedResul
     throw new Error("NASH_BACKGROUND_EXECUTION_UNVERIFIED: os motores disponíveis não produziram uma resposta verificável.");
   };
 
+  const generate = async ({ messages, systemPrompt }) => {
+    const prompt = BACKGROUND_SYSTEM_PROMPT + "\n\n" + systemPrompt;
+    if (!storage) return callModel({ messages, prompt });
+    const gated = await attemptModelCall(storage, "nash", () => callModel({ messages, prompt }));
+    if (!gated.allowed) {
+      throw new Error("NASH_BACKGROUND_BLOCKED_QUOTA: " + (gated.message || "Pausa automática: teto diário de chamadas de modelo atingido."));
+    }
+    return gated.result;
+  };
+
   const verifiedResults = Array.isArray(completedResults)
     ? completedResults.filter(item => item?.verified === true && typeof item.inputFingerprint === "string" && allowedTools.has(item.toolId) && hasMissionEvidence(item.result))
     : [];
@@ -138,11 +187,17 @@ export async function runBackgroundAgentJob({ input, env, onStep, completedResul
         sourceMissionId: ledgerCached.missionId, sourceStepId: ledgerCached.stepId };
     }
     await onStep?.({ stage: "tool_started", toolId: request.toolId, inputFingerprint, status: "running" });
-    const result = await dispatchTool(request, {
-      env,
-      buildNashPlan,
-      probeComputePlan,
-    });
+    /* F4 lote 4 (D3): o executor já tem buildNashPlan/probeComputePlan
+     * ligados na construção; o gate de allowlist continua fora, acima, e
+     * a assinatura de runBackgroundAgentJob não muda. `core` é o mesmo
+     * declarado no P1 acima, no escopo de runBackgroundAgentJob. */
+    const result = core
+      ? await core.executionRuntime.execute(request, { env })
+      : await dispatchTool(request, {
+          env,
+          buildNashPlan,
+          probeComputePlan,
+        });
     await onStep?.({
       stage: "tool_finished",
       toolId: request.toolId,

@@ -1,5 +1,5 @@
 import { buildStableFingerprint } from "./durable-task-policy.js";
-import { hasMissionEvidence } from "./mission-sequencer.js";
+import { DUO_MISSION_AUTHORS, hasMissionEvidence } from "./mission-sequencer.js";
 
 export const MAX_DURABLE_WORK_LEDGER_RECORDS = 300;
 export const MAX_DURABLE_WORK_LEDGER_RESULT_BYTES = 4096;
@@ -27,7 +27,10 @@ export function isDurableWorkLedgerRecordShape(record) {
       record.status !== "verified" || record.verificationScope !== "deterministic_plan_integrity" || !SHA256_PATTERN.test(record.resultHash || "") ||
       typeof record.completedAt !== "string" || !Number.isFinite(Date.parse(record.completedAt)) ||
       !isRecord(record.evidence) || record.evidence.verified !== true ||
-      !Array.isArray(record.evidence.references) || record.evidence.references.length !== 2) {
+      !Array.isArray(record.evidence.references) || record.evidence.references.length !== 2 ||
+      /* FASE 5 — Lote E: owner é OPCIONAL. Registros antigos não o têm;
+       * quando presente, tem de ser um autor do Duo — nunca inventado. */
+      (record.owner !== undefined && !DUO_MISSION_AUTHORS.includes(record.owner))) {
     return false;
   }
 
@@ -46,6 +49,11 @@ export function isDurableWorkLedgerRecordShape(record) {
 export function createDurableWorkLedgerRecord({
   fingerprint, toolId, revision, missionId, stepId, result, resultHash,
   completedAt = new Date().toISOString(),
+  /* FASE 5 — Lote E: owner opcional ("nash" | "fashionbat"). Só entra no
+   * registro quando o chamador o conhece de fonte real; valor inválido
+   * ou ausente é omitido, nunca inventado — ver o call site em
+   * src/memory.js (a escrita do ledger). */
+  owner,
 } = {}) {
   if (!REUSABLE_TOOL_IDS.has(toolId)) return null;
   const record = {
@@ -66,6 +74,7 @@ export function createDurableWorkLedgerRecord({
       ],
     },
     completedAt,
+    ...(DUO_MISSION_AUTHORS.includes(owner) ? { owner } : {}),
   };
   return isDurableWorkLedgerRecordShape(record) ? record : null;
 }

@@ -1,10 +1,16 @@
-const CACHE_NAME = "nash-shell-v42";
+const CACHE_NAME = "nash-shell-v49";
 const APP_SHELL = [
   "/",
   "/index.html",
-  "/style.css?v=nash-task-consent-1",
+  "/style.css?v=nash-duo-v47",
   "/neon-auth.js?v=nash-neon-auth-1",
-  "/App.js?v=nash-auth-image-recovery-v42",
+  "/App.js?v=nash-duo-v47",
+  "/nash-duo.js?v=nash-duo-v47",
+  "/nashverse.js?v=nashverse-v49",
+  "/nash-avatar.css?v=nash-avatar-v48",
+  "/nash-avatar.js?v=nash-avatar-v48",
+  "/avatars/nash.svg",
+  "/avatars/fashionbat.svg",
   "/manifest.webmanifest",
   "/icons/nash.svg",
   "/icons/apple-touch-icon.png",

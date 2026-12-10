@@ -197,7 +197,7 @@ export async function inspectRepository(env, focus) {
       try {
         const result = await env.AI.run(MODEL, {
           messages: [{ role: "system", content: system }, { role: "user", content: prompt }],
-          max_completion_tokens: 2200,
+          max_tokens: 2200,
           chat_template_kwargs: { enable_thinking: false },
         }, { rejectIfBusy: true });
         report = extractAssistantText(result);

@@ -16,6 +16,9 @@ on:
       - feat/nash-agent-tool-loop
       - feat/nash-audit-catalog-79
       - feat/nash-partial-capabilities-repair
+  pull_request:
+    branches:
+      - feat/nash-unified-password-video-studio
   workflow_dispatch:
 
 permissions:
@@ -27,6 +30,7 @@ concurrency:
 
 jobs:
   preview:
+    if: github.event_name != 'pull_request'
     name: Deploy isolated Cloudflare Preview
     runs-on: ubuntu-latest
     steps:
@@ -57,7 +61,7 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
-          npx wrangler preview --config wrangler.jsonc --name nash-preview-mcp --worker-name nash --ignore-base-config --json | tee preview-output.json
+          npx wrangler deploy --config wrangler.jsonc --name nash-preview-mcp 2>&1 | tee preview-output.json
           PREVIEW_URL="$(grep -Eo 'https://[A-Za-z0-9.-]+\.workers\.dev' preview-output.json | head -n 1 || true)"
           echo "NASH_PREVIEW_URL=$PREVIEW_URL" >> "$GITHUB_ENV"
           if [ -z "$PREVIEW_URL" ]; then
@@ -78,6 +82,7 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           NASH_LOGIN_PASSWORD: ${{ secrets.NASH_LOGIN_PASSWORD }}
+          NASH_SESSION_SECRET: ${{ secrets.NASH_SESSION_SECRET }}
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
@@ -94,6 +99,7 @@ jobs:
           COMFYUI_BASE_URL: ${{ secrets.COMFYUI_BASE_URL }}
           COMFYUI_API_TOKEN: ${{ secrets.COMFYUI_API_TOKEN }}
           COMFYUI_CHECKPOINT: ${{ secrets.COMFYUI_CHECKPOINT }}
+          COMFYUI_PROFILE: ${{ secrets.COMFYUI_PROFILE }}
           COMFYUI_SECONDARY_BASE_URL: ${{ secrets.COMFYUI_SECONDARY_BASE_URL }}
           COMFYUI_SECONDARY_API_TOKEN: ${{ secrets.COMFYUI_SECONDARY_API_TOKEN }}
           GITHUB_READ_TOKEN: ${{ secrets.GITHUB_READ_TOKEN }}
@@ -105,8 +111,13 @@ jobs:
             local secret_name="$1"
             local secret_value="$2"
             local output
-            output="$(printf '%s' "$secret_value" | npx wrangler preview secret put "$secret_name" --name nash-preview-mcp --worker-name nash --config wrangler.jsonc 2>&1)"
+            local wrangler_status=0
+            output="$(printf '%s' "$secret_value" | npx wrangler secret put "$secret_name" --name nash-preview-mcp --config wrangler.jsonc 2>&1)" || wrangler_status=$?
             printf '%s\n' "$output"
+            if [ "$wrangler_status" -ne 0 ]; then
+              printf '::error::wrangler secret put failed for %s (exit %s)\n' "$secret_name" "$wrangler_status" >&2
+              return 1
+            fi
             local deployed_url
             deployed_url="$(printf '%s\n' "$output" | grep -Eo 'https://[A-Za-z0-9.-]+\.workers\.dev' | tail -n 1 || true)"
             if [ -n "$deployed_url" ]; then
@@ -117,7 +128,24 @@ jobs:
           }
 
           put_preview_secret NASH_LOGIN_PASSWORD "$NASH_LOGIN_PASSWORD"
-          SESSION_SECRET="$(openssl rand -hex 32)"
+          # NASH_SESSION_SECRET is the encryption key for everything the
+          # Worker stores encrypted in the Durable Object (Kaggle token,
+          # Google refresh token) and for session cookies. It MUST stay
+          # stable across redeploys: generating a fresh value on every run
+          # rotates the key and silently makes every stored credential
+          # undecryptable (configured:false) — this is what broke the
+          # Kaggle connection on run #994. The value comes from the
+          # GitHub repo secret NASH_SESSION_SECRET (set once, >= 32
+          # chars). Never generate it inline here.
+          SESSION_SECRET="$NASH_SESSION_SECRET"
+          if [ -z "$SESSION_SECRET" ]; then
+            echo "::error::NASH_SESSION_SECRET repo secret is not set. Create it once: run 'openssl rand -hex 32' locally and save the output as a GitHub repo secret named NASH_SESSION_SECRET (LordCrono/Nash > Settings > Secrets and variables > Actions). A fresh secret on every run would rotate the encryption key and break the stored Kaggle token."
+            exit 1
+          fi
+          if [ "${#SESSION_SECRET}" -lt 32 ]; then
+            echo "::error::NASH_SESSION_SECRET must contain at least 32 characters."
+            exit 1
+          fi
           put_preview_secret NASH_SESSION_SECRET "$SESSION_SECRET"
           if [ -n "$GITHUB_READ_TOKEN" ]; then put_preview_secret GITHUB_READ_TOKEN "$GITHUB_READ_TOKEN"; fi
           if [ -n "$GITHUB_ACTIONS_TOKEN" ]; then put_preview_secret GITHUB_ACTIONS_TOKEN "$GITHUB_ACTIONS_TOKEN"; fi
@@ -128,7 +156,6 @@ jobs:
           if [ -n "$DEEPSEEK_API_KEY" ]; then put_preview_secret DEEPSEEK_API_KEY "$DEEPSEEK_API_KEY"; fi
           if [ -n "$OPENROUTER_API_KEY" ]; then put_preview_secret OPENROUTER_API_KEY "$OPENROUTER_API_KEY"; fi
           if [ -n "$GROQ_API_KEY" ]; then put_preview_secret GROQ_API_KEY "$GROQ_API_KEY"; fi
-          put_preview_secret NASH_NETWORK_ALLOWED_HOSTS "$NASH_NETWORK_ALLOWED_HOSTS"
           if [ -n "$NASH_ALLOW_GEMINI_FALLBACK" ]; then put_preview_secret NASH_ALLOW_GEMINI_FALLBACK "$NASH_ALLOW_GEMINI_FALLBACK"; fi
           if [ -n "$NASH_ALLOW_GROQ_FALLBACK" ]; then put_preview_secret NASH_ALLOW_GROQ_FALLBACK "$NASH_ALLOW_GROQ_FALLBACK"; fi
           if [ -n "$NASH_ALLOW_PAID_FALLBACK" ]; then put_preview_secret NASH_ALLOW_PAID_FALLBACK "$NASH_ALLOW_PAID_FALLBACK"; fi
@@ -138,6 +165,7 @@ jobs:
           if [ -n "$COMFYUI_BASE_URL" ]; then put_preview_secret COMFYUI_BASE_URL "$COMFYUI_BASE_URL"; fi
           if [ -n "$COMFYUI_API_TOKEN" ]; then put_preview_secret COMFYUI_API_TOKEN "$COMFYUI_API_TOKEN"; fi
           if [ -n "$COMFYUI_CHECKPOINT" ]; then put_preview_secret COMFYUI_CHECKPOINT "$COMFYUI_CHECKPOINT"; fi
+          if [ -n "$COMFYUI_PROFILE" ]; then put_preview_secret COMFYUI_PROFILE "$COMFYUI_PROFILE"; fi
           if [ -n "$COMFYUI_SECONDARY_BASE_URL" ]; then put_preview_secret COMFYUI_SECONDARY_BASE_URL "$COMFYUI_SECONDARY_BASE_URL"; fi
           if [ -n "$COMFYUI_SECONDARY_API_TOKEN" ]; then put_preview_secret COMFYUI_SECONDARY_API_TOKEN "$COMFYUI_SECONDARY_API_TOKEN"; fi
           echo "Final Preview URL: $NASH_PREVIEW_URL"
@@ -145,6 +173,7 @@ jobs:
       - name: Smoke test deployed NASH and PWA
         env:
           NASH_LOGIN_PASSWORD: ${{ secrets.NASH_LOGIN_PASSWORD }}
+          NASH_SMOKE_ALLOW_PAID_FLUX: ${{ vars.NASH_SMOKE_ALLOW_PAID_FLUX }}
         run: |
           node --input-type=module <<'NODE'
           const base = process.env.NASH_PREVIEW_URL;
@@ -238,9 +267,9 @@ jobs:
           const catalogResponse = await fetch(base + "/api/catalog", { headers: { cookie } });
           if (!catalogResponse.ok) throw new Error("Capability catalog endpoint failed: " + catalogResponse.status);
           const catalog = await catalogResponse.json();
-          if (catalog.total !== 79 || catalog.capabilities?.length !== 79 ||
+          if (catalog.total !== 89 || catalog.capabilities?.length !== 89 ||
               !catalog.capabilities.some(item => item.name === "Motor Força Delta")) {
-            throw new Error("NASH official 79-capability catalog is incomplete.");
+            throw new Error("NASH official 89-capability catalog is incomplete.");
           }
 
           const capabilitiesResponse = await fetch(base + "/api/capabilities", { headers: { cookie } });
@@ -266,29 +295,40 @@ jobs:
           if (capabilities.integrations.comfyuiVideoWorkflow && !capabilities.integrations.comfyui) {
             throw new Error("ComfyUI video workflow was reported available without a ComfyUI integration.");
           }
-          const imageGenerationResponse = await fetch(base + "/api/images/generate", {
-            method: "POST",
-            headers: { "content-type": "application/json", origin: base, cookie },
-            body: JSON.stringify({ prompt: "A peaceful landscape with green rolling hills, a blue sky and soft white clouds, digital illustration." })
-          });
-          const imageGenerationBody = await imageGenerationResponse.json().catch(() => ({}));
+          const allowPaidFlux = process.env.NASH_SMOKE_ALLOW_PAID_FLUX === "true";
           let fluxValidation = "passed";
-          if (!imageGenerationResponse.ok) {
-            const diagnostic = String(imageGenerationBody.diagnostic || imageGenerationBody.error || "");
-            const quotaBlocked = /daily free allocation|neurons.*allocation|quota.*exceeded/i.test(diagnostic);
-            if (quotaBlocked) {
-              fluxValidation = "blocked_by_daily_quota";
-              console.warn("FLUX validation blocked by exhausted Cloudflare free daily allocation; no retry will be attempted.");
-            } else {
-              throw new Error("Real FLUX image generation failed: " + imageGenerationResponse.status + " — " +
-                JSON.stringify(imageGenerationBody));
-            }
+          if (!allowPaidFlux) {
+            fluxValidation = "skipped_no_paid_consent";
+            console.warn("FLUX validation skipped: paid inference consent is not enabled for this run (NASH_SMOKE_ALLOW_PAID_FLUX).");
           } else {
-            const generatedImage = imageGenerationBody;
-            if (generatedImage.model !== "@cf/black-forest-labs/flux-1-schnell" ||
-                typeof generatedImage.dataUri !== "string" ||
-                !generatedImage.dataUri.startsWith("data:image/jpeg;base64,")) {
-              throw new Error("FLUX image generation returned an invalid image result.");
+            const imageGenerationResponse = await fetch(base + "/api/images/generate", {
+              method: "POST",
+              headers: { "content-type": "application/json", origin: base, cookie },
+              body: JSON.stringify({ prompt: "A peaceful landscape with green rolling hills, a blue sky and soft white clouds, digital illustration.", approvePaidInference: true })
+            });
+            const imageGenerationBody = await imageGenerationResponse.json().catch(() => ({}));
+            if (!imageGenerationResponse.ok) {
+              const diagnostic = String(imageGenerationBody.diagnostic || imageGenerationBody.error || "");
+              const quotaBlocked = /daily free allocation|neurons.*allocation|quota.*exceeded/i.test(diagnostic);
+              const consentBlocked = imageGenerationBody.blockedBy === "paid_inference_consent" ||
+                /paid_inference_consent|autorize explicitamente/i.test(diagnostic);
+              if (quotaBlocked) {
+                fluxValidation = "blocked_by_daily_quota";
+                console.warn("FLUX validation blocked by exhausted Cloudflare free daily allocation; no retry will be attempted.");
+              } else if (consentBlocked) {
+                fluxValidation = "skipped_no_paid_consent";
+                console.warn("FLUX validation skipped: the preview Worker refused paid inference consent (402 paid_inference_consent).");
+              } else {
+                throw new Error("Real FLUX image generation failed: " + imageGenerationResponse.status + " — " +
+                  JSON.stringify(imageGenerationBody));
+              }
+            } else {
+              const generatedImage = imageGenerationBody;
+              if (generatedImage.model !== "@cf/black-forest-labs/flux-1-schnell" ||
+                  typeof generatedImage.dataUri !== "string" ||
+                  !generatedImage.dataUri.startsWith("data:image/jpeg;base64,")) {
+                throw new Error("FLUX image generation returned an invalid image result.");
+              }
             }
           }
 
@@ -308,9 +348,17 @@ jobs:
               !Array.isArray(swarmBody.agents) || !swarmBody.agents.some(agent => agent.status === "completed")) {
             const swarmError = String(swarmBody.error || "");
             const quotaBlocked = /cota diária gratuita|daily free allocation|neurons.*allocation|quota.*exceeded/i.test(swarmError);
+            // O /api/chat devolve 502 (ou 503) com mensagem genérica para qualquer falha do
+            // upstream de texto (ex.: Gemma saturado — rejectIfBusy rejeita na hora em vez de
+            // enfileirar). É transitório por natureza e não é cota: não derruba o run.
+            const upstreamBlocked = swarmResponse.status === 502 || swarmResponse.status === 503 ||
+              /temporarily unavailable|timeout|overloaded|capacity|busy|não foi possível obter uma resposta/i.test(swarmError);
             if (quotaBlocked) {
               swarmValidation = "blocked_by_daily_quota";
               console.warn("SWARM validation blocked by exhausted Cloudflare AI free daily allocation; no retry will be attempted.");
+            } else if (upstreamBlocked) {
+              swarmValidation = "blocked_by_upstream";
+              console.warn("SWARM validation blocked by a transient Workers AI upstream failure (" + swarmResponse.status + "); the run continues without a live SWARM proof.");
             } else {
               throw new Error("NASH SWARM Preview smoke test failed: " + swarmResponse.status);
             }

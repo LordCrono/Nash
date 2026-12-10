@@ -107,6 +107,7 @@ test("evolution council fails over to another configured model when DeepSeek is 
     const result = await proposeFromSnapshot({
       DEEPSEEK_API_KEY: "test-deepseek-key",
       OPENAI_API_KEY: "test-openai-key",
+      NASH_ALLOW_PAID_FALLBACK: "true",
     }, "Melhorar acessibilidade", [
       { path: "public/App.js", content: "export const appName = \"NASH\";" },
     ]);

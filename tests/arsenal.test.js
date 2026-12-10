@@ -27,6 +27,9 @@ test("NASH arsenal reports connected resources without exposing secret values", 
     NASH_MCP_AUDIENCE: "https://nash.example/",
     GITHUB_EVOLUTION_TOKEN: "github-secret-do-not-return",
     OPENAI_API_KEY: "openai-secret-do-not-return",
+    // Neon Managed Auth is only advertised when the OTP rate limiter is
+    // bound alongside memory (see isNeonAuthConfigured).
+    LOGIN_RATE_LIMITER: { limit: async () => ({ success: true }) },
   }, {
     gpuFailoverReady: true,
     executors: [{ id: "comfyui", canExecuteNow: true }, { id: "comfyui-secondary", canExecuteNow: true }],
@@ -40,7 +43,12 @@ test("NASH arsenal reports connected resources without exposing secret values", 
 });
 
 test("NASH arsenal recognizes Neon Managed Auth without legacy password secrets", () => {
-  const result = buildNashArsenal({ NASH_MEMORY: { get() {} } });
+  const result = buildNashArsenal({
+    NASH_MEMORY: { get() {} },
+    // Neon Managed Auth is only advertised when the OTP rate limiter is
+    // bound alongside memory (see isNeonAuthConfigured).
+    LOGIN_RATE_LIMITER: { limit: async () => ({ success: true }) },
+  });
   assert.equal(result.capabilities[0].status, "available");
   assert.match(result.capabilities[0].reason, /Neon Managed Auth/);
 });

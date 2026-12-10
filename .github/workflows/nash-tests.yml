@@ -3,6 +3,15 @@ name: NASH Tests
 on:
   push:
     branches:
+      - fix/comfyui-first-png-lcm-fast-path-v1
+      - fix/comfyui-reference-upload-file-envelope-v1
+      - fix/comfyui-heartbeat-freshness-consistency-v1
+      - security/comfyui-runner-callback-rate-limit-v1
+      - fix/comfyui-runner-upload-accept-busy-v1
+      - feat/nash-autonomous-comfyui-runner-design-v1
+      - feat/nash-comfyui-zerogpu-v2
+      - feat/nash-comfyui-kaggle-session-registry-v1
+      - feat/nash-comfyui-autopilot-foundation-v1
       - feat/nash-unified-password-video-studio
       - feat/nash-video-studio-colab-voice-v1
       - fix/mission-checkpoint-evidence-guards
@@ -20,19 +29,7 @@ on:
       - feat/nash-authorized-network-layer
       - feat/nash-authorized-network-layer-v2
   pull_request:
-    branches:
-      - fix/durable-background-inference-consent-v1
-      - feat/durable-background-inference-consent-v1
-      - fix/durable-failure-checkpoint-recovery-v1
-      - fix/mission-checkpoint-evidence-guards
-      - feat/nash-durable-task-state-machine-v1
-      - feat/durable-work-ledger-v1
-      - fix/background-tool-failure-classification-v1
-      - feat/nash90s-integrations-catalog
-      - feat/nash-33-capabilities-runtime-v2
-      - feat/nash-console-inspired-dashboard
-      - feat/nash-multichat-provider-resilience
-      - feat/nash-33-capability-arsenal
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -40,7 +37,8 @@ permissions:
 jobs:
   unit-tests:
     name: Node.js unit tests
-    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    runs-on: ubuntu-22.04
     steps:
       - name: Check out NASH
         uses: actions/checkout@v4
@@ -48,5 +46,10 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 22
+      - name: Validate Worker module syntax
+        run: |
+          git rev-parse HEAD
+          grep -n "escapedQuery" src/index.js
+          node --check src/index.js
       - name: Run test suite
         run: node --test

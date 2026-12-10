@@ -53,7 +53,7 @@ test("background agent blocks task recursion and mutating tools", async () => {
       env,
       onStep: async checkpoint => checkpoints.push(checkpoint),
     }),
-    /NASH_BACKGROUND_BLOCKED_AUTHORIZATION.*blocked/
+    /NASH_BACKGROUND_BLOCKED_AUTHORIZATION.*bloqueada/
   );
   assert.equal(checkpoints.length, 0);
 });
@@ -294,4 +294,100 @@ test("background agent uses only the fixed free OpenRouter route without paid co
   } finally {
     globalThis.fetch = originalFetch;
   }
+});
+
+/* FASE 5 — Lote G (portão): o agente de fundo conta suas chamadas de
+ * modelo via attemptModelCall quando recebe o storage do DO. */
+
+import { ASSISTANT_USAGE_KEY, getUsage } from "../src/autonomy/usage.js";
+
+function usageStorage() {
+  const data = new Map();
+  let transactionQueue = Promise.resolve();
+  const storage = {
+    async get(key) { return data.get(key); },
+    async put(key, value) { data.set(key, structuredClone(value)); },
+    async delete(key) { return data.delete(key); },
+    async transaction(callback) {
+      const previous = transactionQueue;
+      let release;
+      transactionQueue = new Promise(resolve => { release = resolve; });
+      await previous;
+      try {
+        return await callback({
+          get: async key => data.get(key),
+          put: async (key, value) => data.set(key, structuredClone(value)),
+          delete: async key => data.delete(key),
+        });
+      } finally { release(); }
+    },
+  };
+  return { storage, seed(key, value) { data.set(key, structuredClone(value)); } };
+}
+
+const todayUtc = () => new Date().toISOString().slice(0, 10);
+
+test("background agent gate: com storage, as chamadas de modelo contam para o NASH", async () => {
+  const { storage } = usageStorage();
+  let calls = 0;
+  const env = {
+    AI: {
+      async run() {
+        calls += 1;
+        return {
+          response: calls === 1
+            ? JSON.stringify({ action: "tool", toolId: "core.plan", input: { command: "planejar uma melhoria pequena para o NASH" } })
+            : JSON.stringify({ action: "final", answer: "Plano consultivo produzido." }),
+        };
+      },
+    },
+  };
+  const result = await runBackgroundAgentJob({
+    paidInferenceConsent: true,
+    input: "Planeje uma melhoria pequena para o NASH.",
+    env,
+    storage,
+    onStep: async () => {},
+  });
+  assert.equal(result.answer, "Plano consultivo produzido.");
+  assert.equal(calls, 2);
+  /* Duas chamadas de modelo do job (decisão de ferramenta + final). */
+  const usage = await getUsage(storage);
+  assert.equal(usage.day, todayUtc());
+  assert.equal(usage.counts.nash, 2);
+  assert.equal(usage.counts.fashionbat, 0);
+});
+
+test("background agent gate: no teto, o job falha bloqueado por cota e o modelo NÃO é chamado", async () => {
+  const { storage, seed } = usageStorage();
+  seed(ASSISTANT_USAGE_KEY, {
+    day: todayUtc(),
+    limits: { nash: 1, fashionbat: 60 },
+    counts: { nash: 1, fashionbat: 0 },
+    pausedAt: { nash: new Date().toISOString(), fashionbat: null },
+    version: 1,
+    updatedAt: new Date().toISOString(),
+  });
+  let calls = 0;
+  const env = {
+    AI: {
+      async run() {
+        calls += 1;
+        return { response: JSON.stringify({ action: "final", answer: "Não deveria executar." }) };
+      },
+    },
+  };
+  await assert.rejects(
+    runBackgroundAgentJob({
+      paidInferenceConsent: true,
+      input: "Resuma o objetivo desta tarefa.",
+      env,
+      storage,
+      onStep: async () => {},
+    }),
+    /NASH_BACKGROUND_BLOCKED_QUOTA.*teto diário/
+  );
+  assert.equal(calls, 0);
+  const usage = await getUsage(storage);
+  assert.equal(usage.counts.nash, 1);
 });

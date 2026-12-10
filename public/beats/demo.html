@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NASH Beats — demo</title>
+<style>
+  body { font-family: system-ui, sans-serif; background: #0d0d12; color: #eee; max-width: 640px; margin: 2rem auto; padding: 0 1rem; }
+  h1 { font-size: 1.4rem; }
+  button { background: #7c3aed; color: #fff; border: 0; padding: .6rem 1.2rem; border-radius: .5rem; font-size: 1rem; cursor: pointer; margin-right: .5rem; }
+  button:disabled { opacity: .4; cursor: default; }
+  label { display: block; margin: .8rem 0; }
+  select, input[type=range] { margin-left: .5rem; }
+  pre { background: #181820; padding: 1rem; overflow: auto; font-size: .8rem; border-radius: .5rem; }
+  .note { color: #aaa; font-size: .85rem; }
+</style>
+</head>
+<body>
+<h1>NASH Beats — demo (Web Audio, sem arquivos de áudio)</h1>
+<p class="note">O beat é gerado pelo motor em <code>src/beats/</code> e tocado com
+nós reais de Web Audio (oscilador + ruído filtrado). Nada é baixado: o som é
+sintetizado na hora.</p>
+
+<label>Estilo
+  <select id="style">
+    <option value="trap">Trap</option>
+    <option value="boom-bap">Boom-bap</option>
+    <option value="house">House</option>
+    <option value="minimal">Minimal</option>
+  </select>
+</label>
+<label>BPM <span id="bpm-value">120</span>
+  <input id="bpm" type="range" min="60" max="180" value="120">
+</label>
+<label>Swing <span id="swing-value">0</span>
+  <input id="swing" type="range" min="0" max="0.75" step="0.05" value="0">
+</label>
+<label>Seed <input id="seed" type="number" value="42" min="0" style="width:6em"></label>
+
+<p>
+  <button id="play">▶ Tocar</button>
+  <button id="stop" disabled>■ Parar</button>
+  <button id="download-json">Baixar padrão (JSON)</button>
+  <button id="download-wav">Baixar WAV renderizado</button>
+</p>
+<p class="note" id="status">Pronto.</p>
+<pre id="pattern"></pre>
+
+<script type="module">
+import { generatePattern, schedulePattern, renderPatternWav, patternToJSON } from "../../src/beats/index.js";
+
+const $ = (id) => document.getElementById(id);
+let audioCtx = null;
+let stopTimer = null;
+let currentPattern = null;
+
+function readParams() {
+  return {
+    style: $("style").value,
+    bpm: Number($("bpm").value),
+    swing: Number($("swing").value),
+    seed: Number($("seed").value) || 0,
+    steps: 16,
+    bars: 2,
+  };
+}
+
+function refresh() {
+  currentPattern = generatePattern(readParams());
+  $("bpm-value").textContent = currentPattern.bpm;
+  $("swing-value").textContent = currentPattern.swing;
+  $("pattern").textContent = patternToJSON(currentPattern);
+  $("status").textContent = `${schedulePattern(currentPattern).length} eventos em ${currentPattern.bars} compassos.`;
+}
+
+async function play() {
+  if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  if (audioCtx.state === "suspended") await audioCtx.resume();
+  const { schedulePatternAudio } = await import("../../src/beats/renderer.js");
+  const result = schedulePatternAudio(audioCtx, currentPattern);
+  $("status").textContent = `Tocando: ${result.events.length} eventos, ${result.nodeCount} nós de áudio.`;
+  $("play").disabled = true;
+  $("stop").disabled = false;
+  stopTimer = setTimeout(stop, result.duration * 1000);
+}
+
+function stop() {
+  clearTimeout(stopTimer);
+  if (audioCtx) audioCtx.close();
+  audioCtx = null;
+  $("play").disabled = false;
+  $("stop").disabled = true;
+  $("status").textContent = "Parado.";
+}
+
+function download(name, blob) {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+
+$("play").addEventListener("click", play);
+$("stop").addEventListener("click", stop);
+$("style").addEventListener("change", refresh);
+$("bpm").addEventListener("input", refresh);
+$("swing").addEventListener("input", refresh);
+$("seed").addEventListener("input", refresh);
+$("download-json").addEventListener("click", () => {
+  download("nash-beat-pattern.json", new Blob([patternToJSON(currentPattern)], { type: "application/json" }));
+});
+$("download-wav").addEventListener("click", () => {
+  const { wav } = renderPatternWav(currentPattern, { sampleRate: 44100 });
+  download("nash-beat.wav", new Blob([wav], { type: "audio/wav" }));
+  $("status").textContent = "WAV renderizado offline (amostras reais do padrão) e baixado.";
+});
+
+refresh();
+</script>
+</body>
+</html>
