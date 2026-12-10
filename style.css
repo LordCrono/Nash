@@ -312,6 +312,96 @@ footer {
   letter-spacing: 2px;
 }
 
+/* ---------- Central de Atualizações v1 (Fase 2) ---------- */
+
+.update-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  padding: 10px 14px;
+  margin-bottom: 10px;
+  background: var(--surface-light);
+  border: 1px solid var(--accent);
+  border-radius: 12px;
+  font-size: 14px;
+  line-height: 1.4;
+}
+
+.update-banner[hidden] {
+  display: none;
+}
+
+.update-banner-action {
+  flex-shrink: 0;
+  min-height: 44px;
+  padding: 0 16px;
+  border: 1px solid var(--accent);
+  border-radius: 10px;
+  background: transparent;
+  color: var(--accent-light);
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.update-versions {
+  margin: 0 0 12px;
+  font-size: 15px;
+  line-height: 1.7;
+}
+
+.update-versions p {
+  margin: 0;
+}
+
+.update-status {
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.6;
+  margin-bottom: 12px;
+}
+
+.update-notes {
+  white-space: pre-wrap;
+  word-break: break-word;
+  color: var(--text);
+  font-family: inherit;
+  font-size: 14px;
+  line-height: 1.6;
+  margin: 0 0 16px;
+}
+
+.update-notes:empty {
+  display: none;
+}
+
+.update-progress {
+  height: 8px;
+  border-radius: 4px;
+  background: var(--surface-light);
+  overflow: hidden;
+  margin-bottom: 16px;
+}
+
+.update-progress[hidden] {
+  display: none;
+}
+
+.update-progress-bar {
+  height: 100%;
+  width: 0;
+  background: var(--accent);
+  border-radius: 4px;
+  transition: width 0.4s ease;
+}
+
+.update-open-row {
+  margin-top: 12px;
+  text-align: center;
+}
+
 /* ---------- Painel de configuração (chaves) ---------- */
 
 .settings-overlay {
