@@ -260,9 +260,12 @@ async function createSession(secret) {
   return { token: payload + "." + await sign(payload, secret) };
 }
 async function validSession(request, secret, env) {
-  // Preview pública (flag NASH_PUBLIC_PREVIEW=true, só ligada no deploy
-  // isolado nash-preview-mcp): dispensa login. Desligada por padrão.
-  if (env?.NASH_PUBLIC_PREVIEW === "true") return true;
+  /* I1 (fail-closed): NÃO EXISTE bypass de preview. A flag
+   * NASH_PUBLIC_PREVIEW nunca mais concede sessão: sem cookie HMAC
+   * válido e sem Bearer Neon válido, a resposta é false em QUALQUER
+   * deploy, inclusive no preview. A remoção da flag do workflow
+   * (commit f389b39) isolou o deploy; esta remoção trava o mecanismo
+   * no código, para que nenhuma var futura religue o acesso anônimo. */
   const authorization = request.headers.get("Authorization") || "";
   const bearer = /^Bearer\s+(.+)$/i.exec(authorization);
   if (bearer && await verifyNeonAccessToken(bearer[1])) return true;
@@ -582,18 +585,25 @@ async function getGoogleAccessToken(env) {
  * montada (POST /nashverse, section "usage", mesmo canal interno dos
  * tool-runs): pré-checagem via check + record após a chamada concluída.
  * Semântica preservada: no teto, devolve a mensagem honesta sem invocar
- * `callModel`; erro do modelo propaga e NÃO é contado; kind "image"
- * passa direto sem contar. Duas degradações honestas, fail-open: sem
- * NASH_MEMORY não há onde contar (o chat continua como antes da
- * fiação); se o DO não responder ao check/record, a chamada acontece e
- * o contador fica para a próxima — o contador é guarda, não
- * autenticação, e uma pane dele não pode derrubar o chat. O record é a
- * autoridade: check e record são transações separadas no DO, então duas
- * chamadas concorrentes podem passar no check e só uma contar no teto —
- * a mesma janela que existe no `attemptModelCall` em processo.
+ * `callModel`; erro do modelo propaga e NÃO é contado. Fail-closed
+ * (I1 / HUNK 4) só no caminho pago/GPU: kind "image" (FLUX) é recusado
+ * (503) sem contador — nunca executado sem contar. Texto mantém as
+ * duas degradações honestas, fail-open: sem NASH_MEMORY não há onde
+ * contar (o chat continua como antes da fiação); se o DO não responder
+ * ao check/record, a chamada de TEXTO acontece e o contador fica para
+ * a próxima — o contador é guarda, não autenticação, e uma pane dele
+ * não pode derrubar o chat. O record é a autoridade: check e record são
+ * transações separadas no DO, então duas chamadas concorrentes podem
+ * passar no check e só uma contar no teto — a mesma janela que existe
+ * no `attemptModelCall` em processo.
  *
  * `assistant` é a persona do turno ("nash" | "fashionbat"); inválido é
- * recusado sem chamar o modelo. */
+ * recusado sem chamar o modelo.
+ *
+ * Residual documentado: se o record falhar DEPOIS da chamada
+ * concluída, a chamada já aconteceu e volta counted:false com reason
+ * "usage_record_failed" — não há como desfazer a execução; a próxima
+ * chamada do dia exige o contador. */
 async function callUsageRoute(env, path, body) {
   const stub = await getMemoryStub(env);
   if (!stub) return { ok: false, status: 503, data: null };
@@ -619,9 +629,9 @@ async function gateModelCall(env, assistant, callModel, { kind } = {}) {
   if (assistant !== "nash" && assistant !== "fashionbat") {
     return { allowed: false, counted: false, error: `Assistente desconhecido: ${assistant}.` };
   }
-  if (kind === "image") {
-    const result = await callModel();
-    return { allowed: true, counted: false, reason: "image_not_counted", result };
+  const failClosed = kind === "image";
+  if (failClosed && !env.NASH_MEMORY) {
+    return { allowed: false, counted: false, status: 503, error: "Contador de uso indisponível." };
   }
   if (!env.NASH_MEMORY) {
     const result = await callModel();
@@ -629,6 +639,10 @@ async function gateModelCall(env, assistant, callModel, { kind } = {}) {
   }
   const check = await callUsageRoute(env, "/api/autonomy/usage/check", { assistant });
   if (!check.ok || !check.data || typeof check.data.allowed !== "boolean") {
+    if (failClosed) {
+      console.error("NASH usage check unavailable; refusing paid/GPU model call.");
+      return { allowed: false, counted: false, status: 503, error: "Contador de uso indisponível." };
+    }
     console.error("NASH usage check unavailable; proceeding without counting.");
     const result = await callModel();
     return { allowed: true, counted: false, reason: "usage_check_unavailable", result };
@@ -1473,7 +1487,14 @@ export default {
         }, 402);
       }
       try {
-        const generated = await env.AI.run("@cf/black-forest-labs/flux-1-schnell", { prompt, steps: 4 });
+        /* I1 / 0.3: FLUX passa pelo portão com kind "image" (fail-closed):
+         * sem contador, ou no teto, a geração é recusada antes de executar
+         * e conta 1 no teto diário do NASH quando conclui. */
+        const gated = await gateModelCall(env, "nash", () => env.AI.run("@cf/black-forest-labs/flux-1-schnell", { prompt, steps: 4 }), { kind: "image" });
+        if (!gated.allowed) {
+          return json({ error: gated.error || gated.message || "Contador de uso indisponível." }, gated.reason === "limit_reached" ? 429 : 503);
+        }
+        const generated = gated.result;
         if (typeof generated?.image !== "string" || !generated.image ||
             generated.image.length > 12000000 || !/^[A-Za-z0-9+/]+={0,2}$/.test(generated.image)) {
           throw new Error("Image model returned an invalid image payload");
@@ -1898,7 +1919,14 @@ export default {
         }, 402);
       }
       try {
-        const generated = await env.AI.run("@cf/black-forest-labs/flux-1-schnell", { prompt, steps: 4 });
+        /* I1 / 0.3: FLUX passa pelo portão com kind "image" (fail-closed):
+         * sem contador, ou no teto, a geração é recusada antes de executar
+         * e conta 1 no teto diário do NASH quando conclui. */
+        const gated = await gateModelCall(env, "nash", () => env.AI.run("@cf/black-forest-labs/flux-1-schnell", { prompt, steps: 4 }), { kind: "image" });
+        if (!gated.allowed) {
+          return json({ error: gated.error || gated.message || "Contador de uso indisponível." }, gated.reason === "limit_reached" ? 429 : 503);
+        }
+        const generated = gated.result;
         if (typeof generated?.image !== "string" || !generated.image ||
             generated.image.length > 12000000 || !/^[A-Za-z0-9+/]+={0,2}$/.test(generated.image)) {
           throw new Error("Image model returned an invalid image payload");

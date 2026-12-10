@@ -71,7 +71,7 @@ test("usage-route: record de assistente desconhecido é 400 e não escreve", asy
   assert.equal(storage.raw(ASSISTANT_USAGE_KEY), undefined);
 });
 
-test("usage-route: record com kind image não conta (200, counted false)", async () => {
+test("usage-route: record com kind image conta (I1 / HUNK 4 — fail-closed)", async () => {
   const storage = createStorage();
   const outcome = await handleUsageRoute(storage, {
     method: "POST",
@@ -80,10 +80,10 @@ test("usage-route: record com kind image não conta (200, counted false)", async
     now: DAY1,
   });
   assert.equal(outcome.status, 200);
-  assert.equal(outcome.body.counted, false);
-  assert.equal(outcome.body.reason, "image_not_counted");
+  assert.equal(outcome.body.counted, true);
+  assert.equal(outcome.body.count, 1);
   const view = await handleUsageRoute(storage, { method: "GET", path: "/api/autonomy/usage", now: DAY1 });
-  assert.equal(view.body.counts.nash, 0);
+  assert.equal(view.body.counts.nash, 1);
 });
 
 test("usage-route: check no teto devolve allowed false com a mensagem honesta", async () => {

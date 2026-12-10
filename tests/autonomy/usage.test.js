@@ -112,18 +112,18 @@ test("usage: consulta não incrementa e não cria registro", async () => {
   assert.equal(storage.raw(ASSISTANT_USAGE_KEY), undefined);
 });
 
-test("usage: chamadas de imagem FLUX não contam", async () => {
-  assert.equal(shouldCountModelCall("image"), false);
+test("usage: chamadas de imagem FLUX contam (I1 / HUNK 4 — fail-closed)", async () => {
+  assert.equal(shouldCountModelCall("image"), true);
   assert.equal(shouldCountModelCall("text"), true);
   assert.equal(shouldCountModelCall(undefined), true);
 
   const storage = createStorage();
   const outcome = await recordModelCall(storage, "nash", { now: DAY1, kind: "image" });
-  assert.equal(outcome.counted, false);
-  assert.equal(outcome.reason, "image_not_counted");
-  assert.equal((await getUsage(storage, { now: DAY1 })).counts.nash, 0);
+  assert.equal(outcome.counted, true);
+  assert.equal(outcome.count, 1);
+  assert.equal((await getUsage(storage, { now: DAY1 })).counts.nash, 1);
 
-  /* O portão deixa a imagem passar e chama o modelo, sem contar. */
+  /* O portão deixa a imagem passar, chama o modelo UMA vez e conta. */
   let modelCalls = 0;
   const gated = await attemptModelCall(storage, "nash", async () => {
     modelCalls += 1;
@@ -131,9 +131,26 @@ test("usage: chamadas de imagem FLUX não contam", async () => {
   }, { now: DAY1, kind: "image" });
   assert.equal(modelCalls, 1);
   assert.equal(gated.allowed, true);
-  assert.equal(gated.counted, false);
+  assert.equal(gated.counted, true);
   assert.equal(gated.result, "png-ok");
-  assert.equal((await getUsage(storage, { now: DAY1 })).counts.nash, 0);
+  assert.equal((await getUsage(storage, { now: DAY1 })).counts.nash, 2);
+});
+
+test("usage: storage indisponível recusa fail-closed sem chamar o modelo", async () => {
+  const throwing = {
+    get: async () => { throw new Error("DO fora do ar"); },
+    put: async () => { throw new Error("DO fora do ar"); },
+    transaction: async () => { throw new Error("DO fora do ar"); },
+  };
+  let modelCalls = 0;
+  const gated = await attemptModelCall(throwing, "nash", async () => {
+    modelCalls += 1;
+    return "nunca-deveria-existir";
+  }, { now: DAY1, kind: "image" });
+  assert.equal(modelCalls, 0);
+  assert.equal(gated.allowed, false);
+  assert.equal(gated.counted, false);
+  assert.match(gated.error, /Contador de uso indisponível/);
 });
 
 test("usage: no teto, a recusa é honesta e o mock de IA é chamado ZERO vezes", async () => {

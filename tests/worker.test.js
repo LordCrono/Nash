@@ -1772,6 +1772,9 @@ test("image generation uses FLUX through Workers AI and returns a JPEG data URI"
   let called = false;
   const imageEnv = {
     ...env,
+    /* I1 / 0.3: a rota FLUX passa pelo portão (kind "image", fail-closed)
+     * e exige o contador — sem NASH_MEMORY a geração é recusada (503). */
+    NASH_MEMORY: memoryBinding(),
     AI: { async run(model, input) {
       called = true;
       assert.equal(model, "@cf/black-forest-labs/flux-1-schnell");
@@ -1844,7 +1847,7 @@ test("image generation rejects anonymous, cross-origin, invalid and credential-b
 });
 
 test("image generation reports provider errors without leaking provider details", async () => {
-  const imageEnv = { ...env, AI: { async run() { throw new Error("upstream internal failure"); } } };
+  const imageEnv = { ...env, NASH_MEMORY: memoryBinding(), AI: { async run() { throw new Error("upstream internal failure"); } } };
   const cookie = await login(imageEnv);
   const response = await worker.fetch(req("/api/images/generate", {
     method: "POST",
@@ -2446,6 +2449,9 @@ test("Compute Manager blocks FLUX fallback until the same request explicitly aut
   const comfyEnv = {
     ...env,
     AI: ai,
+    /* I1 / 0.3: o fallback FLUX passa pelo portão (kind "image",
+     * fail-closed) e exige o contador — sem NASH_MEMORY é recusado. */
+    NASH_MEMORY: memoryBinding(),
     COMFYUI_BASE_URL: "https://comfy.example.com",
     COMFYUI_API_TOKEN: "test-comfy-token-123456",
     COMFYUI_CHECKPOINT: "sdxl.safetensors",

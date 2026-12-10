@@ -27,9 +27,12 @@
  *   pausedAt — ISO de quando o teto foi atingido naquele dia (null se não).
  *
  * Regras honestas:
- *   - Só contam chamadas de TEXTO/modelo. Chamadas de imagem FLUX NÃO
- *     contam (`kind: "image"` é no-op no contador, mas a chamada em si
- *     continua — o módulo nunca bloqueia geração de imagem).
+ *   - TODAS as chamadas contam, inclusive imagem (FLUX) — I1 / HUNK 4:
+ *     `kind: "image"` conta 1 no teto diário do assistente, como
+ *     qualquer chamada de modelo. É onde está o custo pago/GPU; imagem
+ *     fora do teto era o buraco que o I1 fecha. Sem contador
+ *     (storage indisponível), `attemptModelCall` RECUSA (fail-closed),
+ *     nunca executa sem contar.
  *   - Conta-se a chamada CONCLUÍDA: se o modelo lançar erro, nada é
  *     incrementado (a tentativa não virou chamada útil; o erro propaga
  *     para o chamador). O teto existe para travar loops que consomem
@@ -71,10 +74,10 @@ export function isAssistant(value) {
   return DUO_MISSION_AUTHORS.includes(value);
 }
 
-/* Só chamadas de imagem são excluídas da contagem. Qualquer outro kind
- * ("text", undefined, "model") conta como chamada de modelo. */
+/* I1 / HUNK 4: toda chamada de modelo conta, inclusive imagem (FLUX).
+ * O kind só existe para proveniência; nenhum kind escapa do teto. */
 export function shouldCountModelCall(kind) {
-  return kind !== "image";
+  return true;
 }
 
 function dayOf(now) {
@@ -201,10 +204,6 @@ export async function recordModelCallInStore(store, assistant, { now, kind } = {
   if (!isAssistant(assistant)) {
     return { counted: false, error: `Assistente desconhecido: ${assistant}.` };
   }
-  if (!shouldCountModelCall(kind)) {
-    const record = normalizeUsageRecord(await readRecord(store, ASSISTANT_USAGE_KEY, null), now);
-    return { counted: false, reason: "image_not_counted", ...assistantView(usageView(record), assistant) };
-  }
   const record = normalizeUsageRecord(await readRecord(store, ASSISTANT_USAGE_KEY, null), now);
   const view = usageView(record);
   const item = assistantView(view, assistant);
@@ -268,8 +267,11 @@ export async function setDailyLimits(storage, limits, { now } = {}) {
 /* Portão completo para o chamador de modelo (futura fiação em /api/chat e
  * no loop de agente): checa o teto ANTES de invocar o modelo; no teto,
  * devolve a mensagem honesta sem invocar `callModel` nenhuma vez; fora do
- * teto, invoca o modelo UMA vez e conta a chamada concluída. Chamadas de
- * imagem (kind "image") passam direto sem contar. `callModel` é uma
+ * teto, invoca o modelo UMA vez e conta a chamada concluída. Imagem
+ * (kind "image") conta como qualquer chamada (I1 / HUNK 4). Storage
+ * indisponível (check ou record lançando) → RECUSA fail-closed, sem
+ * invocar o modelo (check) — o módulo nunca executa sem contar.
+ * `callModel` é uma
  * função () => Promise<qualquer coisa>; o resultado volta intacto em
  * `result`. Erro do modelo propaga e NÃO é contado. */
 export async function attemptModelCall(storage, assistant, callModel, { now, kind } = {}) {
@@ -279,15 +281,21 @@ export async function attemptModelCall(storage, assistant, callModel, { now, kin
   if (!isAssistant(assistant)) {
     return { allowed: false, counted: false, error: `Assistente desconhecido: ${assistant}.` };
   }
-  if (!shouldCountModelCall(kind)) {
-    const result = await callModel();
-    return { allowed: true, counted: false, reason: "image_not_counted", result };
+  let check;
+  try {
+    check = await checkUsage(storage, assistant, { now });
+  } catch {
+    return { allowed: false, counted: false, error: "Contador de uso indisponível." };
   }
-  const check = await checkUsage(storage, assistant, { now });
   if (!check.allowed) {
     return { allowed: false, counted: false, reason: "limit_reached", message: check.message, ...check };
   }
   const result = await callModel();
-  const recorded = await recordModelCall(storage, assistant, { now, kind });
+  let recorded;
+  try {
+    recorded = await recordModelCall(storage, assistant, { now, kind });
+  } catch {
+    return { allowed: true, counted: false, reason: "usage_record_failed", result };
+  }
   return { allowed: true, counted: recorded.counted === true, result, ...recorded };
 }
