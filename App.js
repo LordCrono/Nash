@@ -63,12 +63,31 @@ function initNash() {
   }
 
   // ---------- Service worker (PWA, offline do app shell) ----------
+  // A Central de Atualizações (nash-updates.js) gerencia a atualização
+  // controlada: o registro é passado para ela, que pede update(),
+  // acompanha updatefound e só ativa o SW novo com consentimento do
+  // usuário (mensagem SKIP_WAITING após o toque em ATUALIZAR NASH).
   if ("serviceWorker" in navigator) {
     window.addEventListener("load", () => {
-      navigator.serviceWorker.register("sw.js").catch((e) => {
-        console.warn("NASH: service worker não registrado.", e);
-      });
+      navigator.serviceWorker
+        .register("sw.js")
+        .then((registration) => {
+          if (window.NashUpdates && typeof window.NashUpdates.init === "function") {
+            window.NashUpdates.init(registration);
+          }
+        })
+        .catch((e) => {
+          console.warn("NASH: service worker não registrado.", e);
+          // Sem SW, a Central ainda verifica updates.json (banner +
+          // Central funcionam; a aplicação é só um reload da página).
+          if (window.NashUpdates && typeof window.NashUpdates.init === "function") {
+            window.NashUpdates.init(null);
+          }
+        });
     });
+  } else if (window.NashUpdates && typeof window.NashUpdates.init === "function") {
+    // Sem suporte a service worker: a Central ainda verifica a versão.
+    window.NashUpdates.init(null);
   }
 
   // ---------- Painel de configuração (chaves, sem console) ----------

@@ -24,7 +24,17 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="NASH">
-  <link rel="apple-touch-icon" href="icon-192.png">
+  <link rel="apple-touch-icon" href="apple-touch-icon.png">
+  <!-- Splash screens iOS (Fase 2) — apple-touch-startup-image por tamanho -->
+  <link rel="apple-touch-startup-image" media="screen and (device-width: 375px) and (device-height: 667px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)" href="splash-750x1334.png">
+  <link rel="apple-touch-startup-image" media="screen and (device-width: 375px) and (device-height: 812px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="splash-1125x2436.png">
+  <link rel="apple-touch-startup-image" media="screen and (device-width: 390px) and (device-height: 844px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="splash-1170x2532.png">
+  <link rel="apple-touch-startup-image" media="screen and (device-width: 393px) and (device-height: 852px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="splash-1179x2556.png">
+  <link rel="apple-touch-startup-image" media="screen and (device-width: 428px) and (device-height: 926px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="splash-1284x2778.png">
+  <link rel="apple-touch-startup-image" media="screen and (device-width: 430px) and (device-height: 932px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="splash-1290x2796.png">
+  <link rel="apple-touch-startup-image" media="screen and (device-width: 768px) and (device-height: 1024px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)" href="splash-1536x2048.png">
+  <link rel="apple-touch-startup-image" media="screen and (device-width: 834px) and (device-height: 1194px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)" href="splash-1668x2388.png">
+  <link rel="apple-touch-startup-image" media="screen and (device-width: 1024px) and (device-height: 1366px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)" href="splash-2048x2732.png">
   <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
   <link rel="icon" type="image/svg+xml" href="icon.svg">
   <title>NASH — Sua inteligência, sua evolução</title>
@@ -37,6 +47,11 @@
     <p style="padding:16px;text-align:center">O NASH precisa de JavaScript ativado para conversar. Ative o JavaScript no navegador e recarregue a página.</p>
   </noscript>
   <main class="app">
+    <!-- Banner de atualização (Fase 2) — aparece quando há versão nova -->
+    <div id="update-banner" class="update-banner" hidden>
+      <span id="update-banner-text">Atualização disponível</span>
+      <button type="button" id="update-banner-action" class="update-banner-action">Ver</button>
+    </div>
     <header class="topbar">
       <div class="brand">NASH<span>.</span></div>
       <div class="topbar-actions">
@@ -44,13 +59,14 @@
           <span class="status-dot"></span>
           <span class="status-text">A carregar…</span>
         </div>
+        <button type="button" id="update-open-topbar" class="settings-button" aria-label="Central de Atualizações">v2.0.0</button>
         <button type="button" id="settings-open" class="settings-button" aria-label="Configurar chaves e provedores" aria-haspopup="dialog">Configurar</button>
       </div>
     </header>
 
     <section class="welcome">
       <div class="orb">N</div>
-      <p class="eyebrow">NASH CORE · VERSÃO 0.1</p>
+      <p class="eyebrow">NASH CORE · VERSÃO 2.0.0</p>
       <h1>Uma nova forma<br>de <span>evoluir.</span></h1>
       <p class="description">
         Conhecimento, criatividade e tecnologia trabalhando juntos.
@@ -148,7 +164,7 @@
     <section class="chat">
       <div class="chat-heading">
         <span>CONVERSA</span>
-        <span class="version">NASH 0.1</span>
+        <span class="version">NASH 2.0</span>
       </div>
 
       <div id="messages" class="messages">
@@ -174,6 +190,31 @@
 
     <footer>FEITO PARA EVOLUIR. CONSTRUÍDO SEM LIMITES.</footer>
   </main>
+
+  <!-- Central de Atualizações v1 (Fase 2) — nunca afirma "atualizado" sem confirmar a versão carregada -->
+  <div id="update-center-overlay" class="settings-overlay" hidden>
+    <section class="settings-panel" role="dialog" aria-modal="true" aria-labelledby="update-center-title" id="update-center" data-state="idle">
+      <div class="settings-head">
+        <h2 id="update-center-title">Atualizações</h2>
+        <button type="button" id="update-close" class="settings-close" aria-label="Fechar Central de Atualizações">✕</button>
+      </div>
+      <p class="settings-intro">NASH — Sua inteligência, sua evolução.</p>
+      <div class="update-versions">
+        <p>Versão instalada: <strong id="update-installed-version">v2.0.0</strong></p>
+        <p>Versão mais recente: <strong id="update-latest-version">—</strong></p>
+      </div>
+      <p class="update-status" id="update-status" role="status" aria-live="polite">Verificando atualizações…</p>
+      <pre class="update-notes" id="update-notes"></pre>
+      <div class="update-progress" id="update-progress" hidden>
+        <div class="update-progress-bar" id="update-progress-bar"></div>
+      </div>
+      <div class="settings-actions">
+        <button type="button" id="update-apply" class="settings-save" disabled>ATUALIZAR NASH</button>
+        <button type="button" id="update-later" class="settings-clear">Deixar para depois</button>
+      </div>
+      <p class="update-open-row"><button type="button" id="update-open" class="settings-test">Abrir o NASH</button></p>
+    </section>
+  </div>
 
   <!-- Painel de configuração — chaves só no localStorage, nunca em arquivo -->
   <div id="settings-overlay" class="settings-overlay" hidden>
@@ -293,6 +334,7 @@
   <script src="nash-router.js" defer></script>
   <script src="nash-agent.js" defer></script>
   <script src="nash-mission.js" defer></script>
+  <script src="nash-updates.js"></script>
   <script src="App.js"></script>
 </body>
 </html>
