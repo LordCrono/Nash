@@ -1,0 +1,6 @@
+# Áudio não entra no repo (tamanho); identidade provada em CHECKSUMS.txt
+*.wav
+*.mp3
+*.flac
+*.aiff
+__pycache__/

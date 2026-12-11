@@ -1,0 +1,385 @@
+{
+  "results": [
+    {
+      "id": "C1",
+      "command": "voce pode mixar",
+      "source": "WhatsApp, 2026-12-10 21:39 -03",
+      "intents_detected": [
+        "authorize_beat_mix"
+      ],
+      "expected_intents": [
+        "authorize_beat_mix"
+      ],
+      "missing": [],
+      "extra": [],
+      "params": {
+        "beat_mix_allowed": true
+      },
+      "profile_suggested": "approved",
+      "style_tags": [],
+      "intensities": {
+        "authorize_beat_mix": {
+          "magnitude": 1.0,
+          "direction": 1
+        }
+      },
+      "ambiguities": [],
+      "uncovered": [],
+      "executed": "Beat liberado p/ mix a partir da v3: deltas por stem (808 +1,58 dB na v3; hi-hat/clap na v4). Antes, beat intocavel.",
+      "verdict": "match"
+    },
+    {
+      "id": "C2",
+      "command": "ta bem melhor. hi-hat e clap somem em alguns momentos. mais efeitos, mais reverb. fresh air",
+      "source": "WhatsApp, 2026-12-10 21:55 -03 (feedback da v3)",
+      "intents_detected": [
+        "stem_hihat_clap_up",
+        "reverb_up",
+        "fresh_air",
+        "partial_approval"
+      ],
+      "expected_intents": [
+        "partial_approval",
+        "stem_hihat_clap_up",
+        "reverb_up",
+        "fresh_air"
+      ],
+      "missing": [],
+      "extra": [],
+      "params": {
+        "stems": {
+          "hihat_db": 2.0,
+          "clap_db": 2.0
+        },
+        "reverb": {
+          "base_db": -16,
+          "wet_delta": 0.05
+        },
+        "profile": "approved-v4",
+        "fresh_air_db": 1.44,
+        "fresh_air_band": "12-16 kHz (HP 10 kHz + tanh)",
+        "action": "acknowledge_progress"
+      },
+      "profile_suggested": "approved-v4",
+      "style_tags": [],
+      "intensities": {
+        "stem_hihat_clap_up": {
+          "magnitude": 1.0,
+          "direction": 1
+        },
+        "reverb_up": {
+          "magnitude": 1.0,
+          "direction": 1
+        },
+        "fresh_air": {
+          "magnitude": 1.0,
+          "direction": 1
+        },
+        "partial_approval": {
+          "magnitude": 1.0,
+          "direction": 1
+        }
+      },
+      "ambiguities": [
+        "'mais efeitos/reverb' e ambiguo: mapeado p/ reverb de base (-16 dB) + throws; a v4 fez os dois, mas o comando nao distingue.",
+        "Aprovacao parcial ('ta bem melhor') SEM ordem de pausa: continuar iterando nas correcoes que acompanham o elogio."
+      ],
+      "uncovered": [],
+      "executed": "v4 — as 4 correcoes: (1) hi-hat/clap +2,0 dB 8-16 kHz; (2) reverb de base -16 dB na voz inteira; (3) fresh air +1,44 dB 12-16 kHz; (4) palavrao restaurado (regra absoluta).",
+      "verdict": "partial"
+    },
+    {
+      "id": "C3",
+      "command": "mais Auto-Tune, no estilo geral de Felipe Ret, Menor Toddy, Jovem Dex, Tz da Coronel — mais presente, mais marcado",
+      "source": "audio, 2026-12-10 22:03 -03",
+      "intents_detected": [
+        "tuning_up"
+      ],
+      "expected_intents": [
+        "tuning_up"
+      ],
+      "missing": [],
+      "extra": [],
+      "params": {
+        "tuning": {
+          "corr": 0.95,
+          "filter": 0.05,
+          "via": "Mid"
+        },
+        "profile": "approved-v4"
+      },
+      "profile_suggested": "approved-v4",
+      "style_tags": [
+        "felipe ret",
+        "menor toddy",
+        "jovem dex",
+        "tz da coronel"
+      ],
+      "intensities": {
+        "tuning_up": {
+          "magnitude": 1.0,
+          "direction": 1
+        }
+      },
+      "ambiguities": [],
+      "uncovered": [],
+      "executed": "v4 §8: Auto-Tune extra via Mid, corr 0,95 / filter 0,05 (mediana 33,3 -> 23,4 cents).",
+      "verdict": "match"
+    },
+    {
+      "id": "C4",
+      "command": "testar tirar as batidas do 808 no compasso 4. mais automacoes na voz. pesquisar e implementar a travadinha do Derek, do Recayd Mob, e outros efeitos vocais",
+      "source": "WhatsApp, 2026-12-10 22:41 -03 (origem da v5)",
+      "intents_detected": [
+        "arrangement_808_bar4",
+        "vocal_automation",
+        "stutter",
+        "creative_effects"
+      ],
+      "expected_intents": [
+        "arrangement_808_bar4",
+        "vocal_automation",
+        "stutter",
+        "creative_effects"
+      ],
+      "missing": [],
+      "extra": [],
+      "params": {
+        "arrangement": {
+          "remove_808_bar": 4,
+          "mode": "testar"
+        },
+        "vocal_design": {
+          "automation": true,
+          "design": "full",
+          "stutter": true,
+          "moderation": null
+        },
+        "design": "full"
+      },
+      "profile_suggested": "approved",
+      "style_tags": [
+        "recayd mob",
+        "derek"
+      ],
+      "intensities": {
+        "arrangement_808_bar4": {
+          "magnitude": 1.0,
+          "direction": -1
+        },
+        "vocal_automation": {
+          "magnitude": 1.0,
+          "direction": 1
+        },
+        "stutter": {
+          "magnitude": 1.0,
+          "direction": 1
+        },
+        "creative_effects": {
+          "magnitude": 1.0,
+          "direction": 1
+        }
+      },
+      "ambiguities": [
+        "'travadinha do Derek' nao tem builder provado no engine: mapeado p/ stutter generico (M7); a variante especifica e hipotese.",
+        "Delegacao aberta ('a criterio da producao'): so liga design=full; efeitos novos precisam de proposta + aprovacao do dono, nao sao inventados."
+      ],
+      "uncovered": [],
+      "executed": "v5 (memoria): remocao-teste do 808 no compasso 4 + mais automacoes + travadinha. A variante especifica 'do Derek' nao tem builder provado registrado.",
+      "verdict": "partial"
+    },
+    {
+      "id": "C5",
+      "command": "open hats muito altos, abaixar. hi-hat e clap sobem um pouco mais. mais throws no fim das frases, com mais frequencia. vamos brincar: mais travadinhas com moderacao, sem cansar, e outros efeitos vocais criativos, a criterio da producao",
+      "source": "WhatsApp, 2026-12-10 23:06-23:10 -03 (origem da v6)",
+      "intents_detected": [
+        "stem_hihat_clap_up",
+        "stem_open_hat_down",
+        "delay_throws_up",
+        "stutter",
+        "creative_effects"
+      ],
+      "expected_intents": [
+        "stem_open_hat_down",
+        "stem_hihat_clap_up",
+        "delay_throws_up",
+        "stutter",
+        "creative_effects"
+      ],
+      "missing": [],
+      "extra": [],
+      "params": {
+        "stems": {
+          "hihat_db": 1.0,
+          "clap_db": 1.0,
+          "open_hat_db": -3.0
+        },
+        "delay_throws": {
+          "count_delta": 2,
+          "frequency": "mais frequente",
+          "placement": "fim das frases"
+        },
+        "profile": "approved-v4",
+        "vocal_design": {
+          "stutter": true,
+          "moderation": "com moderacao",
+          "design": "full"
+        },
+        "design": "full"
+      },
+      "profile_suggested": "approved-v4",
+      "style_tags": [],
+      "intensities": {
+        "stem_hihat_clap_up": {
+          "magnitude": 0.5,
+          "direction": 1
+        },
+        "stem_open_hat_down": {
+          "magnitude": 1.5,
+          "direction": 1
+        },
+        "delay_throws_up": {
+          "magnitude": 1.0,
+          "direction": 1
+        },
+        "stutter": {
+          "magnitude": 1.0,
+          "direction": 1
+        },
+        "creative_effects": {
+          "magnitude": 1.0,
+          "direction": 1
+        }
+      },
+      "ambiguities": [
+        "Delegacao aberta ('a criterio da producao'): so liga design=full; efeitos novos precisam de proposta + aprovacao do dono, nao sao inventados.",
+        "Open hat (abaixar) x hi-hat fechado (subir) no mesmo comando: stems distintos, deltas opostos — nao confundir."
+      ],
+      "uncovered": [],
+      "executed": "v6 (memoria): open hats abaixados; hi-hat/clap subiram um pouco; mais throws no fim das frases com mais frequencia; travadinhas com moderacao + efeitos criativos.",
+      "verdict": "partial"
+    },
+    {
+      "id": "C6",
+      "command": "ta cada vez melhor. Vamos deixar assim por enquanto.",
+      "source": "audio, 2026-12-11 00:22 -03 (veredicto da v8)",
+      "intents_detected": [
+        "approve_pause",
+        "partial_approval"
+      ],
+      "expected_intents": [
+        "approve_pause",
+        "partial_approval"
+      ],
+      "missing": [],
+      "extra": [],
+      "params": {
+        "action": "approve_and_pause"
+      },
+      "profile_suggested": "approved",
+      "style_tags": [],
+      "intensities": {
+        "approve_pause": {
+          "magnitude": 1.0,
+          "direction": 1
+        },
+        "partial_approval": {
+          "magnitude": 1.0,
+          "direction": 1
+        }
+      },
+      "ambiguities": [],
+      "uncovered": [],
+      "executed": "v8 aprovada por ora; mix pausada. Nenhum delta novo.",
+      "verdict": "match"
+    },
+    {
+      "id": "C7",
+      "command": "Junte meu vocal com esse beat, aplique Auto-Tune, deixe minha voz mais encorpada, adicione reverb e delay, trap melodico com referencias de Travis Scott, entregue a musica pronta",
+      "source": "missao NASH AI MUSIC PRODUCER, 2026-12-10 16:43 -03",
+      "intents_detected": [
+        "reverb_up",
+        "delay_throws_up",
+        "tuning_up",
+        "vocal_body",
+        "produce_song"
+      ],
+      "expected_intents": [
+        "produce_song",
+        "tuning_up",
+        "vocal_body",
+        "reverb_up",
+        "delay_throws_up"
+      ],
+      "missing": [],
+      "extra": [],
+      "params": {
+        "reverb": {
+          "base_db": -16,
+          "wet_delta": 0.05
+        },
+        "profile": "melodic-trap",
+        "delay_throws": {
+          "count_delta": 2,
+          "frequency": "mais frequente",
+          "placement": "fim das frases"
+        },
+        "tuning": {
+          "corr": 0.95,
+          "filter": 0.05,
+          "via": "Mid"
+        },
+        "balance": {
+          "vocal_gain_db": 1.5
+        },
+        "design": "full",
+        "loudness": {
+          "lufs": -14.0,
+          "tp_dbTP": -1.0,
+          "tp_band_dbTP": [
+            -1.5,
+            -1.0
+          ]
+        },
+        "action": "produce_and_deliver"
+      },
+      "profile_suggested": "melodic-trap",
+      "style_tags": [
+        "travis scott"
+      ],
+      "intensities": {
+        "reverb_up": {
+          "magnitude": 1.0,
+          "direction": 1
+        },
+        "delay_throws_up": {
+          "magnitude": 1.0,
+          "direction": 1
+        },
+        "tuning_up": {
+          "magnitude": 1.0,
+          "direction": 1
+        },
+        "vocal_body": {
+          "magnitude": 1.0,
+          "direction": 1
+        },
+        "produce_song": {
+          "magnitude": 1.0,
+          "direction": 1
+        }
+      },
+      "ambiguities": [],
+      "uncovered": [],
+      "executed": "Missao canonica: vocal+beat, Auto-Tune, voz encorpada, reverb+delay, trap melodico, musica pronta (pipeline do Rapid Mix Engine).",
+      "verdict": "match"
+    }
+  ],
+  "summary": {
+    "total": 7,
+    "match": 4,
+    "partial": 3,
+    "miss": 0,
+    "not_covered": []
+  }
+}
