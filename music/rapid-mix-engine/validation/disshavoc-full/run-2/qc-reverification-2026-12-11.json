@@ -1,0 +1,149 @@
+{
+  "items": {
+    "F1": {
+      "item": "Clareza vocal",
+      "method": "energia 2-4 kHz na final",
+      "value": 3.09,
+      "status": "owner",
+      "note": "sem limiar objetivo \u2014 dono julga"
+    },
+    "F2": {
+      "item": "Inteligibilidade",
+      "method": "escuta do dono",
+      "value": null,
+      "status": "owner",
+      "note": "sem m\u00e9trica objetiva \u2014 dono julga"
+    },
+    "F3": {
+      "item": "Presen\u00e7a vocal",
+      "method": "RMS vocal vs beat",
+      "value": -5.63,
+      "status": "pass",
+      "threshold": "vocal >= beat - 6 dB"
+    },
+    "F4": {
+      "item": "Controle de sibil\u00e2ncia",
+      "method": "sibil\u00e2ncia medida ap\u00f3s tratamento",
+      "value": 0.112,
+      "status": "pass",
+      "threshold": "<= 0,35"
+    },
+    "F5": {
+      "item": "Integra\u00e7\u00e3o vocal (lag)",
+      "method": "lag medido pelo pipeline (correla\u00e7\u00e3o cruzada)",
+      "value": 0,
+      "status": "pass",
+      "threshold": "0 amostras"
+    },
+    "F6": {
+      "item": "Preserva\u00e7\u00e3o do beat",
+      "method": "subtra\u00e7\u00e3o (beat na mix vs original)",
+      "value": {
+        "residual_max_dbfs": -331.1,
+        "correlation": 1.0
+      },
+      "status": "pass",
+      "threshold": "res\u00edduo < -100 dBFS, corr > 0,999"
+    },
+    "F7": {
+      "item": "Impacto do 808",
+      "method": "sub 20-60 Hz beat-na-mix vs beat original (sem vocal)",
+      "value": {
+        "sub_beat_in_mix_pct": 65.35,
+        "sub_original_pct": 65.32,
+        "sub_final_pct": 52.22,
+        "sub_original_dbfs": -14.26,
+        "sub_final_dbfs": -17.92
+      },
+      "status": "pass",
+      "threshold": "queda de participa\u00e7\u00e3o do beat-na-mix < 1 ponto percentual",
+      "note": "sub na final (52,22%) \u00e9 dilui\u00e7\u00e3o pela voz, n\u00e3o perda \u2014 v4 aprovada tem 52,19%"
+    },
+    "F8": {
+      "item": "Kick / transientes",
+      "method": "crest factor da final",
+      "value": 13.98,
+      "status": "pass",
+      "threshold": "crest > 5 dB",
+      "note": "sem kick no projeto \u2014 crest geral"
+    },
+    "F9": {
+      "item": "Fase",
+      "method": "correla\u00e7\u00e3o L\u00d7R",
+      "value": 0.9746,
+      "status": "pass",
+      "threshold": "corr >= 0,3"
+    },
+    "F10": {
+      "item": "Clipping",
+      "method": "amostras >= 0,999999",
+      "value": 0,
+      "status": "pass",
+      "threshold": "0"
+    },
+    "F11": {
+      "item": "True peak",
+      "method": "loudnorm",
+      "value": -1.05,
+      "status": "pass",
+      "threshold": "<= -1,0 dBTP"
+    },
+    "F12": {
+      "item": "Loudness",
+      "method": "LUFS integrado",
+      "value": -14.1,
+      "status": "pass",
+      "threshold": "-14,0 \u00b1 0,5 LU"
+    },
+    "F13": {
+      "item": "Din\u00e2mica",
+      "method": "LRA + crest",
+      "value": {
+        "lra": 1.8,
+        "crest_db": 13.98
+      },
+      "status": "pass",
+      "threshold": "LRA >= 1,0 e crest > 5 dB"
+    },
+    "F14": {
+      "item": "Equil\u00edbrio tonal",
+      "method": "energia por banda vs MixMaster_4",
+      "value": {
+        "bands": {
+          "20-60": 52.22,
+          "60-120": 10.64,
+          "120-250": 4.1,
+          "250-500": 13.05,
+          "500-1000": 5.28,
+          "1-2k": 3.75,
+          "2-4k": 3.09,
+          "4-8k": 3.11,
+          "8-16k": 4.39
+        },
+        "max_deviation_pp": 6.2,
+        "worst_band": "120-250"
+      },
+      "status": "pass",
+      "threshold": "desvio <= 10 pontos percentuais",
+      "note": "a final tem vocal \u2014 desvio no sub \u00e9 dilui\u00e7\u00e3o esperada"
+    },
+    "F15": {
+      "item": "Compatibilidade mono",
+      "method": "fold-down mono: RMS mono vs est\u00e9reo",
+      "value": 0.06,
+      "status": "pass",
+      "threshold": "perda <= 3 dB"
+    },
+    "F16": {
+      "item": "Qualidade geral",
+      "method": "escuta do dono",
+      "value": null,
+      "status": "owner",
+      "note": "checkpoint final \u2014 dono julga"
+    }
+  },
+  "fails": [],
+  "blocked": [],
+  "passed": true,
+  "gate": "APROVADO"
+}
