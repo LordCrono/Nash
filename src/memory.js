@@ -10,6 +10,13 @@ import { normalizeBackgroundPermissions } from "./background-permissions.js";
 import { normalizeComfyRunnerSession } from "./comfyui-runner-session.js";
 const MEMORY_KEY = "nash:owner-memory:v1";
 const MEMORY_NOTES_KEY = "nash:memory-notes:v1";
+const CORE_MEMORY_KEY = "nash:core-memory:v1";
+const MAX_CORE_MEMORY_ENTRIES = 200;
+const MAX_CORE_MEMORY_VALUE_BYTES = 32768;
+const MAX_CORE_MEMORY_TOTAL_BYTES = 262144;
+const CORE_OBSERVABILITY_KEY = "nash:core-observability:v1";
+const MAX_CORE_OBSERVABILITY_EVENTS = 500;
+const MAX_CORE_OBSERVABILITY_BYTES = 262144;
 const MAX_MEMORY_NOTES = 100;
 const MAX_MEMORY_NOTE_CHARS = 4000;
 const MAX_MEMORY_PROJECT_CHARS = 64;
@@ -53,6 +60,17 @@ const JOB_TRANSITIONS = {
   completed: new Set(),
   cancelled: new Set(),
 };
+function durableJobRunAtMs(job) {
+  const parsed = typeof job?.runAt === "string" ? Date.parse(job.runAt) : Number.NaN;
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
+function isDurableJobDue(job, now = Date.now()) {
+  if (!job || !["queued", "checkpointed"].includes(job.status)) return false;
+  const runAt = durableJobRunAtMs(job);
+  return runAt === null || runAt <= now;
+}
+
 const MAX_STUDY_ENTRIES = 30;
 const MAX_STUDY_ENTRY_CHARS = 6000;
 const MAX_MEMORY_CHARS = 8000;
@@ -63,7 +81,7 @@ const BACKUP_VERSION = 1;
 const DURABLE_SHA256_FINGERPRINT = /^sha256:[a-f0-9]{64}$/;
 
 function isBackupStorageKey(key) {
-  return key === MEMORY_KEY || key === MEMORY_NOTES_KEY || key === STUDY_KEY || key === JOBS_KEY || key === SCHEDULES_KEY ||
+  return key === MEMORY_KEY || key === MEMORY_NOTES_KEY || key === CORE_MEMORY_KEY || key === CORE_OBSERVABILITY_KEY || key === STUDY_KEY || key === JOBS_KEY || key === SCHEDULES_KEY ||
     key === NOTIFICATIONS_KEY || key === CONVERSATION_KEY || key === CHAT_INDEX_KEY ||
     key === TOOL_RUNS_KEY || key === WORK_LEDGER_KEY || key === AUTONOMY_KEY ||
     /^nash:conversation-archive:v1:page:\d+$/.test(key) ||
@@ -98,6 +116,23 @@ function validateBackupRecordValue(key, value) {
   if (key === MEMORY_KEY) {
     return typeof value.content === "string" && value.content.length <= MAX_MEMORY_CHARS && validVersion;
   }
+  if (key === CORE_MEMORY_KEY) {
+    return validVersion && isPlainRecord(value.entries) &&
+      Object.keys(value.entries).length <= MAX_CORE_MEMORY_ENTRIES &&
+      Object.entries(value.entries).every(([entryKey, entry]) => entryKey.startsWith("core:") &&
+        entryKey.length <= 517 && isPlainRecord(entry) &&
+        typeof entry.updatedAt === "string" && Number.isFinite(Date.parse(entry.updatedAt)) &&
+        Object.prototype.hasOwnProperty.call(entry, "value"));
+  }
+  if (key === CORE_OBSERVABILITY_KEY) {
+    return validVersion && Array.isArray(value.events) &&
+      value.events.length <= MAX_CORE_OBSERVABILITY_EVENTS &&
+      value.events.every(item => isPlainRecord(item) &&
+        typeof item.ts === "string" && Number.isFinite(Date.parse(item.ts)) &&
+        ["info", "error"].includes(item.level) &&
+        typeof item.name === "string" && item.name.length > 0 && item.name.length <= 160 &&
+        isPlainRecord(item.fields));
+  }
   if (key === MEMORY_NOTES_KEY) {
     return Array.isArray(value.notes) && value.notes.length <= MAX_MEMORY_NOTES && validVersion &&
       value.notes.every(isValidMemoryNote);
@@ -107,6 +142,9 @@ function validateBackupRecordValue(key, value) {
       value.jobs.every(item => isPlainRecord(item) && typeof item.id === "string" && JOB_STATUSES.has(item.status) &&
       (item.permissions === undefined || normalizeBackgroundPermissions(item.permissions) !== null) &&
       (item.paidInferenceConsent === undefined || typeof item.paidInferenceConsent === "boolean") &&
+      (item.runAt === undefined || item.runAt === null ||
+        (typeof item.runAt === "string" && Number.isFinite(Date.parse(item.runAt)))) &&
+      (item.intervalMs === undefined || item.intervalMs === null) &&
       /* FASE 5 — Lote O: author opcional do job (proveniência do ledger). */
       (item.author === undefined || ["nash", "fashionbat"].includes(item.author)));
   }
@@ -601,7 +639,10 @@ export class NashMemory {
     );
     const candidates = [];
     for (const job of jobs.jobs) {
-      if (["queued", "checkpointed"].includes(job.status)) candidates.push(now + 1000);
+      if (["queued", "checkpointed"].includes(job.status)) {
+        const runAt = durableJobRunAtMs(job);
+        candidates.push(runAt !== null && runAt > now ? runAt : now + 1000);
+      }
       else if (job.status === "retrying") {
         const parsedNextAttempt = typeof job.nextAttemptAt === "string" ? Date.parse(job.nextAttemptAt) : Number.NaN;
         const retryAt = Number.isFinite(job.retryAt) ? job.retryAt : Number.NaN;
@@ -633,9 +674,10 @@ export class NashMemory {
     );
     const index = expiredRunningIndex >= 0
       ? expiredRunningIndex
-      : current.jobs.findIndex(job => ["queued", "checkpointed"].includes(job.status) || isDurableTaskRetryDue(job, now));
+      : current.jobs.findIndex(job => isDurableJobDue(job, now) || isDurableTaskRetryDue(job, now));
     if (index < 0) {
-      const waitingRetry = current.jobs.some(item => item.status === "retrying");
+      const waitingRetry = current.jobs.some(item => item.status === "retrying" ||
+        (["queued", "checkpointed"].includes(item.status) && !isDurableJobDue(item, now)));
       if (waitingRetry) {
         await this.scheduleNextAlarm();
         return;
@@ -1084,7 +1126,9 @@ export class NashMemory {
     const isMemorySearch = url.pathname === "/memory/search";
     const isMemoryNotes = url.pathname === "/memory/notes";
     const isNashverse = url.pathname === "/nashverse";
-    if (url.pathname !== "/memory" && !isBackup && !isStudy && !isJobs && !isSchedules && !isNotifications && !isConversation && !isChats && !isGoogleToken && !isToolRuns && !isToolRunLease && !isAutonomy && !isPassword && !isRecoveryCode && !isComfyRunnerSession && !isKaggleToken && !isMemorySearch && !isMemoryNotes && !isNashverse) return json({ error: "Rota interna não encontrada." }, 404);
+    const isCoreMemory = url.pathname === "/core-memory";
+    const isCoreObservability = url.pathname === "/core-observability";
+    if (url.pathname !== "/memory" && !isBackup && !isStudy && !isJobs && !isSchedules && !isNotifications && !isConversation && !isChats && !isGoogleToken && !isToolRuns && !isToolRunLease && !isAutonomy && !isPassword && !isRecoveryCode && !isComfyRunnerSession && !isKaggleToken && !isMemorySearch && !isMemoryNotes && !isNashverse && !isCoreMemory && !isCoreObservability) return json({ error: "Rota interna não encontrada." }, 404);
     if (isNashverse) {
       if (request.method !== "POST") return json({ error: "Método não permitido." }, 405);
       try {
@@ -1108,11 +1152,132 @@ export class NashMemory {
     if ((isConversation || isGoogleToken) && !["GET", "POST", "DELETE"].includes(request.method)) return json({ error: "Método não permitido." }, 405);
     if (isMemorySearch && request.method !== "GET") return json({ error: "Método não permitido." }, 405);
     if (isMemoryNotes && !["POST", "DELETE"].includes(request.method)) return json({ error: "Método não permitido." }, 405);
-    if (!isBackup && !isStudy && !isJobs && !isSchedules && !isNotifications && !isConversation && !isChats && !isGoogleToken && !isToolRuns && !isToolRunLease && !isAutonomy && !isPassword && !isRecoveryCode && !isComfyRunnerSession && !isKaggleToken && !isMemorySearch && !isMemoryNotes && !["GET", "PUT", "DELETE"].includes(request.method)) {
+    if (isCoreMemory && !["GET", "PUT", "DELETE"].includes(request.method)) return json({ error: "Método não permitido." }, 405);
+    if (isCoreObservability && !["GET", "POST", "DELETE"].includes(request.method)) return json({ error: "Método não permitido." }, 405);
+    if (!isBackup && !isStudy && !isJobs && !isSchedules && !isNotifications && !isConversation && !isChats && !isGoogleToken && !isToolRuns && !isToolRunLease && !isAutonomy && !isPassword && !isRecoveryCode && !isComfyRunnerSession && !isKaggleToken && !isMemorySearch && !isMemoryNotes && !isCoreMemory && !isCoreObservability && !["GET", "PUT", "DELETE"].includes(request.method)) {
       return json({ error: "Método não permitido." }, 405);
     }
 
     try {
+
+      if (isCoreMemory) {
+        const validCoreKey = key => typeof key === "string" && key.trim().length > 0 && key.length <= 512;
+        const storageKey = key => "core:" + key;
+        if (request.method === "GET") {
+          const record = await this.ctx.storage.get(CORE_MEMORY_KEY) || { entries: {}, version: 0, updatedAt: null };
+          const key = url.searchParams.get("key");
+          if (key !== null) {
+            if (!validCoreKey(key)) return json({ error: "Chave de memória do CORE inválida." }, 400);
+            const entry = record.entries[storageKey(key)];
+            return json({ key, value: entry ? entry.value : null, version: record.version });
+          }
+          const prefix = url.searchParams.get("prefix") || "";
+          if (prefix.length > 512) return json({ error: "Prefixo de memória do CORE inválido." }, 400);
+          const keys = Object.keys(record.entries)
+            .map(entryKey => entryKey.slice("core:".length))
+            .filter(entryKey => entryKey.startsWith(prefix));
+          return json({ keys, version: record.version });
+        }
+        const raw = await request.text();
+        if (new TextEncoder().encode(raw).byteLength > MAX_CORE_MEMORY_VALUE_BYTES + 4096) {
+          return json({ error: "Valor de memória do CORE acima do limite." }, 413);
+        }
+        let body;
+        try { body = JSON.parse(raw); } catch { return json({ error: "JSON inválido." }, 400); }
+        if (!body || typeof body !== "object" || Array.isArray(body) || !validCoreKey(body.key) ||
+            Object.keys(body).some(key => !["key", "value"].includes(key))) {
+          return json({ error: "Chave de memória do CORE inválida." }, 400);
+        }
+        if (request.method === "PUT") {
+          if (!Object.prototype.hasOwnProperty.call(body, "value") || body.value === undefined) {
+            return json({ error: "Valor de memória do CORE ausente." }, 400);
+          }
+          const serialized = JSON.stringify(body.value);
+          if (typeof serialized !== "string" ||
+              new TextEncoder().encode(serialized).byteLength > MAX_CORE_MEMORY_VALUE_BYTES) {
+            return json({ error: "Valor de memória do CORE acima do limite." }, 413);
+          }
+          if (redactSecrets(serialized) !== serialized) {
+            return json({ error: "A memória do CORE não aceita credenciais ou segredos." }, 400);
+          }
+        }
+        const outcome = await this.ctx.storage.transaction(async transaction => {
+          const current = await transaction.get(CORE_MEMORY_KEY) || { entries: {}, version: 0, updatedAt: null };
+          const entries = { ...current.entries };
+          const key = storageKey(body.key);
+          if (request.method === "DELETE") {
+            const existed = Object.prototype.hasOwnProperty.call(entries, key);
+            if (!existed) return { existed: false, version: current.version };
+            delete entries[key];
+            const next = { entries, version: current.version + 1, updatedAt: new Date().toISOString() };
+            await transaction.put(CORE_MEMORY_KEY, next);
+            return { existed: true, version: next.version };
+          }
+          if (!Object.prototype.hasOwnProperty.call(entries, key) &&
+              Object.keys(entries).length >= MAX_CORE_MEMORY_ENTRIES) {
+            return { capacity: true };
+          }
+          entries[key] = { value: body.value, updatedAt: new Date().toISOString() };
+          if (new TextEncoder().encode(JSON.stringify(entries)).byteLength > MAX_CORE_MEMORY_TOTAL_BYTES) {
+            return { capacity: true };
+          }
+          const next = { entries, version: current.version + 1, updatedAt: new Date().toISOString() };
+          await transaction.put(CORE_MEMORY_KEY, next);
+          return { version: next.version };
+        });
+        if (outcome.capacity) return json({ error: "Memória do CORE atingiu o limite persistente." }, 429);
+        return json(request.method === "DELETE"
+          ? { key: body.key, deleted: outcome.existed, version: outcome.version }
+          : { key: body.key, version: outcome.version });
+      }
+      if (isCoreObservability) {
+        if (request.method === "GET") {
+          return json(await this.ctx.storage.get(CORE_OBSERVABILITY_KEY) ||
+            { events: [], version: 0, updatedAt: null });
+        }
+        if (request.method === "DELETE") {
+          const outcome = await this.ctx.storage.transaction(async transaction => {
+            const current = await transaction.get(CORE_OBSERVABILITY_KEY) ||
+              { events: [], version: 0, updatedAt: null };
+            const next = { events: [], version: current.version + 1, updatedAt: new Date().toISOString() };
+            await transaction.put(CORE_OBSERVABILITY_KEY, next);
+            return next;
+          });
+          return json(outcome);
+        }
+        const raw = await request.text();
+        if (new TextEncoder().encode(raw).byteLength > 16384) {
+          return json({ error: "Evento de observabilidade acima do limite." }, 413);
+        }
+        let body;
+        try { body = JSON.parse(raw); } catch { return json({ error: "JSON inválido." }, 400); }
+        const event = body?.event;
+        const maxEvents = body?.maxEvents ?? MAX_CORE_OBSERVABILITY_EVENTS;
+        if (!isPlainRecord(event) ||
+            typeof event.ts !== "string" || !Number.isFinite(Date.parse(event.ts)) ||
+            !["info", "error"].includes(event.level) ||
+            typeof event.name !== "string" || !event.name.trim() || event.name.length > 160 ||
+            !isPlainRecord(event.fields) ||
+            !Number.isSafeInteger(maxEvents) || maxEvents < 1 ||
+            maxEvents > MAX_CORE_OBSERVABILITY_EVENTS ||
+            redactSecrets(JSON.stringify(event).replaceAll('"[redacted]"', '"[REDACTED SECRET]"')) !==
+              JSON.stringify(event).replaceAll('"[redacted]"', '"[REDACTED SECRET]"')) {
+          return json({ error: "Evento de observabilidade inválido ou contendo possível credencial." }, 400);
+        }
+        const outcome = await this.ctx.storage.transaction(async transaction => {
+          const current = await transaction.get(CORE_OBSERVABILITY_KEY) ||
+            { events: [], version: 0, updatedAt: null };
+          let events = [...current.events, event].slice(-maxEvents);
+          while (events.length > 1 &&
+              new TextEncoder().encode(JSON.stringify(events)).byteLength > MAX_CORE_OBSERVABILITY_BYTES) {
+            events = events.slice(1);
+          }
+          const next = { events, version: current.version + 1, updatedAt: new Date().toISOString() };
+          await transaction.put(CORE_OBSERVABILITY_KEY, next);
+          return next;
+        });
+        return json({ ...outcome, event });
+      }
       if (isKaggleToken) {
         if (request.method === "GET") {
           return json({ record: await this.ctx.storage.get(KAGGLE_TOKEN_KEY) || null });
@@ -1860,6 +2025,9 @@ export class NashMemory {
                 redactSecrets(task.input) !== task.input ||
                 normalizeBackgroundPermissions(task.permissions) === null ||
                 (task.paidInferenceConsent !== undefined && typeof task.paidInferenceConsent !== "boolean") ||
+                (task.runAt !== undefined && task.runAt !== null &&
+                  (typeof task.runAt !== "string" || !Number.isFinite(Date.parse(task.runAt)))) ||
+                (task.intervalMs !== undefined && task.intervalMs !== null) ||
                 (task.idempotencyKey !== undefined &&
                   (typeof task.idempotencyKey !== "string" || !/^[A-Za-z0-9._:-]{8,120}$/.test(task.idempotencyKey) ||
                     redactSecrets(task.idempotencyKey) !== task.idempotencyKey))) {
@@ -1872,6 +2040,7 @@ export class NashMemory {
             });
             const permissions = normalizeBackgroundPermissions(task.permissions);
             const paidInferenceConsent = task.paidInferenceConsent === true;
+            const runAt = task.runAt ? new Date(Date.parse(task.runAt)).toISOString() : null;
             const duplicate = jobs.find(item => item.fingerprint === fingerprint);
             if (duplicate) {
               const existingPermissions = normalizeBackgroundPermissions(duplicate.permissions);
@@ -1879,6 +2048,8 @@ export class NashMemory {
                   (duplicate.paidInferenceConsent === true) !== paidInferenceConsent) {
                 return { permissionConflict: true, existingJobId: duplicate.id };
               }
+              const existingRunAt = duplicate.runAt ? new Date(Date.parse(duplicate.runAt)).toISOString() : null;
+              if (existingRunAt !== runAt) return { scheduleConflict: true, existingJobId: duplicate.id };
               return { duplicate, record: current };
             }
             const createdAt = new Date().toISOString();
@@ -1891,6 +2062,8 @@ export class NashMemory {
               input: task.input.trim(),
               permissions,
               paidInferenceConsent,
+              runAt,
+              intervalMs: null,
               status: "queued",
               steps: [],
               cursor: 0,
@@ -1917,9 +2090,35 @@ export class NashMemory {
             const index = jobs.findIndex(job => job.id === id);
             if (index < 0) return { missing: true };
             const currentJob = jobs[index];
-            if (Object.keys(body).some(key => !["expectedVersion", "id", "action", "status"].includes(key))) return { invalid: true };
+            if (Object.keys(body).some(key => !["expectedVersion", "id", "action", "status", "error"].includes(key)) ||
+                (body.error !== undefined && (body.status !== "failed" || typeof body.error !== "string" || body.error.length > 500))) return { invalid: true };
             const action = body.action || (body.status === "cancelled" ? "cancel" : null);
-            if (action) {
+            if (action === "retry_scheduled") {
+              if (body.status !== undefined) return { invalid: true };
+              if (!["failed", "blocked"].includes(currentJob.status)) {
+                return { invalidTransition: true, message: "Somente tarefas com falha ou bloqueadas podem ser repetidas." };
+              }
+              const retrySchedule = buildRetrySchedule(
+                Number.isSafeInteger(currentJob.retryCount) ? currentJob.retryCount : 0,
+              );
+              if (!retrySchedule.retry) {
+                return { invalidTransition: true, message: "Limite de repetições automáticas atingido." };
+              }
+              const timestamp = new Date().toISOString();
+              jobs[index] = {
+                ...currentJob,
+                status: "retrying",
+                retryCount: retrySchedule.retryCount,
+                nextAttemptAt: retrySchedule.nextAttemptAt,
+                retryAt: retrySchedule.retryAt,
+                executionId: null,
+                leaseUntil: null,
+                error: null,
+                checkpoint: { ...(currentJob.checkpoint && typeof currentJob.checkpoint === "object" && !Array.isArray(currentJob.checkpoint) ? currentJob.checkpoint : {}),
+                  stage: "retry_scheduled", retryScheduledAt: timestamp },
+                updatedAt: timestamp,
+              };
+            } else if (action) {
               if (body.status !== undefined && body.status !== "cancelled") return { invalid: true };
               const transition = transitionDurableTask(currentJob, action);
               if (!transition.ok) return { invalidTransition: true, message: transition.error };
@@ -1936,7 +2135,14 @@ export class NashMemory {
               jobs[index] = {
                 ...currentJob,
                 status: body.status,
-                ...(body.status === "failed" ? { attempts: (currentJob.attempts || 0) + 1 } : {}),
+                ...(body.status === "failed" ? {
+                  attempts: (currentJob.attempts || 0) + 1,
+                  error: redactSecrets(body.error || "Execução falhou.").slice(0, 500),
+                  executionId: null,
+                  leaseUntil: null,
+                  retryAt: null,
+                  nextAttemptAt: null,
+                } : {}),
                 updatedAt: new Date().toISOString(),
               };
             } else {
@@ -1950,13 +2156,12 @@ export class NashMemory {
         if (outcome.conflict) return json({ error: "A fila foi atualizada em outra solicitação. Recarregue antes de salvar.", version: outcome.version }, 409);
         if (outcome.duplicate) return json({ ...outcome.record, deduplicated: true, existingJobId: outcome.duplicate.id, existingStatus: outcome.duplicate.status });
         if (outcome.permissionConflict) return json({ error: "Já existe uma tarefa com o mesmo conteúdo, permissões ou consentimento de inferência paga diferentes. Use uma chave idempotencyKey nova para criar outra execução.", existingJobId: outcome.existingJobId }, 409);
+        if (outcome.scheduleConflict) return json({ error: "Já existe uma tarefa idempotente com horário de execução diferente. Use uma chave idempotencyKey nova para criar outra execução.", existingJobId: outcome.existingJobId }, 409);
         if (outcome.capacity) return json({ error: "A fila atingiu o limite de 50 tarefas ativas ou pendentes. Conclua ou cancele tarefas antes de adicionar outra." }, 429);
         if (outcome.missing) return json({ error: "Tarefa não encontrada." }, 404);
         if (outcome.invalidTransition) return json({ error: outcome.message || "Transição de estado não permitida." }, 409);
         if (outcome.invalid) return json({ error: "Tarefa ou ação inválida." }, 400);
-        if (request.method === "POST" && !outcome.duplicate) {
-          if (typeof this.ctx.storage.setAlarm === "function") await this.ctx.storage.setAlarm(Date.now() + 1000);
-        } else if (request.method === "PATCH") {
+        if ((request.method === "POST" && !outcome.duplicate) || request.method === "PATCH") {
           await this.scheduleNextAlarm();
         }
         return json(outcome.record);
