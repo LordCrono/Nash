@@ -1,1 +1,66 @@
-{"app":"NASH","channels":{"beta":{"latest":null},"stable":{"latest":"2.0.0"}},"updated_at":"2026-12-10T20:00:00-03:00","versions":[{"artifact_url":null,"changelog":["Central de Atualizações v1","Detecção de nova versão com aviso (banner in-app)","Splash screen iOS","Ícone 180x180 canônico","Service worker com atualização controlada"],"channel":"stable","fixes":["Usuário não fica mais preso em versão antiga por cache (SW com atualização controlada)"],"min_os":"iOS 16.4","notes":"Primeira versão instalável no iPhone. Central de Atualizações, detecção de nova versão, splash screen.","platform":"ios-pwa","published_at":"2026-12-10T20:00:00-03:00","published_by":"nash-release","release_date":"2026-12-10","sha256":null,"signature":null,"status":"estavel","update_destination":"https://lordcrono.github.io/Nash/","version":"2.0.0"}]}
+{
+  "app": "NASH",
+  "channels": {
+    "beta": {
+      "latest": null
+    },
+    "stable": {
+      "latest": "2.0.1"
+    }
+  },
+  "updated_at": "2026-12-11T22:00:00-03:00",
+  "versions": [
+    {
+      "artifact_url": null,
+      "changelog": [
+        "Correções da Central de Atualizações e do service worker",
+        "Instruções de instalação no iPhone no repositório"
+      ],
+      "channel": "stable",
+      "fixes": [
+        "HTML e assets sempre da mesma versão (fim da versão mista)",
+        "ATUALIZAR NASH aguarda o service worker novo ficar pronto",
+        "Central nunca afirma atualização sem confirmar a versão carregada",
+        "\"Deixar para depois\" volta a avisar na próxima abertura"
+      ],
+      "min_os": "iOS 16.4",
+      "notes": "Correções de confiabilidade da atualização. Nenhuma funcionalidade nova.",
+      "platform": "ios-pwa",
+      "published_at": null,
+      "published_by": null,
+      "release_date": "2026-12-11",
+      "release_url": null,
+      "sha256": null,
+      "signature": null,
+      "status": "estavel",
+      "update_destination": "https://lordcrono.github.io/Nash/",
+      "version": "2.0.1"
+    },
+    {
+      "artifact_url": null,
+      "changelog": [
+        "Central de Atualizações v1",
+        "Detecção de nova versão com aviso (banner in-app)",
+        "Splash screen iOS",
+        "Ícone 180x180 canônico",
+        "Service worker com atualização controlada"
+      ],
+      "channel": "stable",
+      "fixes": [
+        "Usuário não fica mais preso em versão antiga por cache (SW com atualização controlada)"
+      ],
+      "min_os": "iOS 16.4",
+      "notes": "Primeira versão instalável no iPhone. Central de Atualizações, detecção de nova versão, splash screen.",
+      "platform": "ios-pwa",
+      "published_at": "2026-12-11T13:22:26-03:00",
+      "published_by": "nash-release",
+      "release_date": "2026-12-11",
+      "release_url": "https://github.com/LordCrono/Nash/releases/tag/v2.0.0",
+      "sha256": null,
+      "signature": null,
+      "status": "estavel",
+      "update_destination": "https://lordcrono.github.io/Nash/",
+      "version": "2.0.0"
+    }
+  ]
+}

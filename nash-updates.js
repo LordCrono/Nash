@@ -33,7 +33,7 @@
 (function () {
   "use strict";
 
-  var APP_VERSION = "2.0.0";
+  var APP_VERSION = "2.0.1";
   var UPDATES_URL = "updates.json";
   var CHECK_TIMEOUT_MS = 8000;
   var LS_TARGET = "nash:update:target";
@@ -45,6 +45,8 @@
   var checkState = "idle"; // idle | checking | available | up-to-date | updating | done | error | offline | incompatible
   var checkError = "";
   var reloadedForUpdate = false;
+  var dismissedVersion = null; // dispensa só nesta sessão (banner volta na próxima abertura)
+  var lastCheckAt = 0;
 
   function $(id) {
     return document.getElementById(id);
@@ -95,6 +97,10 @@
       if (pa[i] < pb[i]) return -1;
     }
     return 0;
+  }
+
+  function isValidSemver(v) {
+    return typeof v === "string" && /^\d+\.\d+\.\d+$/.test(v.trim());
   }
 
   // Busca updates.json sempre da rede (nunca do cache do navegador nem
@@ -234,7 +240,7 @@
     var showProgress = false;
 
     if (checkState === "available" && latestEntry) {
-      bannerVisible = !lsGet(LS_DISMISSED_PREFIX + latestEntry.version);
+      bannerVisible = dismissedVersion !== latestEntry.version;
       bannerMsg = "Atualização disponível — v" + latestEntry.version;
       statusMsg = "Atualização disponível — v" + latestEntry.version;
       canUpdate = true;
@@ -257,6 +263,12 @@
       statusMsg = "Verificação de atualização ainda não executada.";
     }
 
+    var topbarBtn = $("update-open-topbar");
+    if (topbarBtn) topbarBtn.textContent = "v" + APP_VERSION;
+    var retryBtn = $("update-retry");
+    if (retryBtn) {
+      show(retryBtn, checkState === "error" || checkState === "offline" || checkState === "incompatible");
+    }
     if (bannerText) bannerText.textContent = bannerMsg;
     show(banner, bannerVisible);
     if (statusEl) statusEl.textContent = statusMsg;
@@ -264,6 +276,7 @@
     if (progress) {
       show(progress, showProgress);
       if (progressBar) progressBar.style.width = showProgress ? "60%" : "0%";
+      progress.setAttribute("aria-valuenow", showProgress ? "60" : "0");
     }
     if (center) {
       center.setAttribute("data-state", checkState);
@@ -274,6 +287,14 @@
     var overlay = $("update-center-overlay");
     show(overlay, true);
     render();
+    var closeBtn = $("update-close");
+    if (closeBtn && typeof closeBtn.focus === "function") closeBtn.focus();
+    // Abrir a Central re-verifica (exceto durante atualização ou
+    // logo após uma confirmação): PWA retomado do background no
+    // iOS não fica dias sem detectar versão nova.
+    if (checkState === "idle" || checkState === "up-to-date" || checkState === "offline") {
+      checkForUpdate();
+    }
   }
 
   function closeCenter() {
@@ -283,15 +304,19 @@
 
   function dismissUpdate() {
     if (latestEntry) {
-      lsSet(LS_DISMISSED_PREFIX + latestEntry.version, new Date().toISOString());
+      // Dispensa só nesta sessão: o banner volta na próxima
+      // abertura, como prometido. Nada permanente no localStorage.
+      dismissedVersion = latestEntry.version;
+      lsDel(LS_DISMISSED_PREFIX + latestEntry.version);
     }
     closeCenter();
     render();
   }
 
   // Pergunta ao SW ativo qual versão ele está servindo (para confirmar
-  // a versão carregada depois de uma atualização). Fallback: a versão
-  // bundled deste build. Timeout curto; nunca trava a Central.
+  // a versão carregada depois de uma atualização). Sem resposta ou
+  // sem controller, resolve null — a Central NUNCA afirma a versão
+  // bundled como se fosse confirmação do SW. Timeout curto.
   function confirmLoadedVersion(timeoutMs) {
     return new Promise(function (resolve) {
       var done = false;
@@ -317,14 +342,14 @@
             } catch (e) {
               /* ignora */
             }
-            finish(APP_VERSION);
+            finish(null); // sem resposta do SW: não afirmar versão
           }, timeoutMs || 3000);
           return;
         }
       } catch (e) {
         /* ignora e usa o fallback */
       }
-      finish(APP_VERSION);
+      finish(null); // sem controller: não afirmar versão
     });
   }
 
@@ -339,15 +364,18 @@
     var target = lsGet(LS_TARGET);
     if (!target) return Promise.resolve(false);
     return confirmLoadedVersion(3000).then(function (loaded) {
-      if (semverCompare(loaded, target) === 0) {
+      if (loaded && semverCompare(loaded, target) === 0) {
         checkState = "done";
         lsDel(LS_TARGET);
         render();
         openCenter();
       } else {
         checkState = "error";
-        checkError = "a versão carregada (" + loaded + ") não é a alvo (" + target + "). A versão anterior continua instalada.";
-        lsDel(LS_TARGET);
+        checkError = loaded
+          ? "a versão carregada (" + loaded + ") não é a alvo (" + target + "). A versão anterior continua instalada."
+          : "não foi possível confirmar a versão carregada com o service worker. Toque em Tentar de novo.";
+        // O alvo é MANTIDO: a próxima abertura (ou o botão Tentar
+        // de novo) confirma de novo em vez de perder o caminho.
         render();
         openCenter();
       }
@@ -361,22 +389,26 @@
     if (checkState === "updating") return Promise.resolve();
     checkState = "checking";
     checkError = "";
+    lastCheckAt = Date.now();
     render();
+    var swCheck = Promise.resolve();
     if (registration && typeof registration.update === "function") {
       try {
-        registration.update().catch(function () {
+        swCheck = Promise.resolve(registration.update()).catch(function () {
           /* falha de update do SW não impede a verificação de versão */
         });
       } catch (e) {
         /* ignora */
       }
     }
-    return fetchUpdates()
+    return swCheck.then(fetchUpdates)
       .then(function (manifest) {
         latestEntry = latestStable(manifest);
-        if (!latestEntry) {
-          checkState = "up-to-date";
-          checkError = "";
+        if (!latestEntry || !isValidSemver(latestEntry.version)) {
+          // Manifesto quebrado NÃO vira "você está na mais recente":
+          // é erro de verificação, com botão de tentar de novo.
+          checkState = "error";
+          checkError = "manifesto de versões inválido ou sem versão estável publicada.";
           render();
           return;
         }
@@ -404,16 +436,54 @@
       });
   }
 
-  // Aplica a atualização: só com SW waiting (nunca força ativação sem
-  // SW novo). Envia SKIP_WAITING, guarda a versão alvo e recarrega
-  // quando o SW novo assumir (controllerchange). Se não houver SW
-  // waiting, recarrega a página (o navegador baixa o shell novo).
+  // Aguarda um SW em "waiting" (instalando -> installed) por até
+  // timeoutMs. Resolve o worker ou null. É o que fecha a corrida:
+  // o banner pode aparecer (updates.json) antes de o SW novo
+  // terminar de instalar.
+  function waitForWaitingWorker(timeoutMs) {
+    return new Promise(function (resolve) {
+      if (!registration) return resolve(null);
+      if (registration.waiting) return resolve(registration.waiting);
+      var done = false;
+      function finish(w) {
+        if (done) return;
+        done = true;
+        resolve(w || null);
+      }
+      var deadline = setTimeout(function () { finish(registration.waiting); }, timeoutMs);
+      function watch(worker) {
+        if (!worker) return;
+        worker.addEventListener("statechange", function () {
+          if (worker.state === "installed") {
+            clearTimeout(deadline);
+            finish(worker);
+          } else if (worker.state === "redundant") {
+            clearTimeout(deadline);
+            finish(null);
+          }
+        });
+      }
+      watch(registration.installing);
+      if (typeof registration.addEventListener === "function") {
+        registration.addEventListener("updatefound", function () {
+          watch(registration.installing);
+        });
+      }
+    });
+  }
+
+  // Aplica a atualização: pede registration.update(), AGUARDA o SW
+  // novo ficar em "waiting" e só então envia SKIP_WAITING. Sem SW
+  // waiting (download ainda não terminou, SW não suportado), NÃO
+  // recarrega às cegas: volta para "available" com mensagem e o
+  // usuário pode tocar de novo. Nunca afirma conclusão sem
+  // confirmar a versão carregada depois do reload.
   function applyUpdate() {
-    if (checkState !== "available" || !latestEntry) return;
+    if (checkState !== "available" || !latestEntry) return Promise.resolve();
     checkState = "updating";
     checkError = "";
     render();
-    lsSet(LS_TARGET, latestEntry.version);
+    var target = latestEntry.version;
 
     function reloadOnce() {
       if (reloadedForUpdate) return;
@@ -423,31 +493,33 @@
       }, 400);
     }
 
-    try {
-      if (waitingWorker) {
-        if (navigator.serviceWorker) {
-          navigator.serviceWorker.addEventListener("controllerchange", reloadOnce, { once: true });
-        }
-        waitingWorker.postMessage({ type: "SKIP_WAITING" });
-        // Segurança: se o controllerchange não chegar, recarrega mesmo
-        // assim após 5 s (a página nova vem da rede, network-first).
-        setTimeout(reloadOnce, 5000);
-        return;
-      }
-      if (registration && registration.waiting) {
-        waitingWorker = registration.waiting;
-        if (navigator.serviceWorker) {
-          navigator.serviceWorker.addEventListener("controllerchange", reloadOnce, { once: true });
-        }
-        registration.waiting.postMessage({ type: "SKIP_WAITING" });
-        setTimeout(reloadOnce, 5000);
-        return;
-      }
-    } catch (e) {
-      /* cai para o reload simples */
+    var updatePromise = Promise.resolve();
+    if (registration && typeof registration.update === "function") {
+      try {
+        updatePromise = Promise.resolve(registration.update()).catch(function () {});
+      } catch (e) { /* segue para aguardar o waiting */ }
     }
-    // Sem SW waiting (ex.: SW não suportado): recarrega a página.
-    reloadOnce();
+    return updatePromise
+      .then(function () { return waitForWaitingWorker(15000); })
+      .then(function (worker) {
+        if (!worker) {
+          checkState = "available";
+          checkError = "a nova versão ainda está baixando ou o service worker não está pronto. Toque em ATUALIZAR NASH de novo em instantes.";
+          render();
+          openCenter();
+          return;
+        }
+        waitingWorker = worker;
+        lsSet(LS_TARGET, target);
+        if (navigator.serviceWorker) {
+          navigator.serviceWorker.addEventListener("controllerchange", reloadOnce, { once: true });
+        }
+        worker.postMessage({ type: "SKIP_WAITING" });
+        // Segurança: se o controllerchange não chegar em 10 s,
+        // recarrega uma vez — a confirmação pós-reload verifica a
+        // versão de verdade e mostra erro se não for a alvo.
+        setTimeout(reloadOnce, 10000);
+      });
   }
 
   function trackWaitingWorker(worker) {
@@ -488,6 +560,37 @@
     if (openBtn) openBtn.addEventListener("click", openCenter);
     var openBtn2 = $("update-open");
     if (openBtn2) openBtn2.addEventListener("click", closeCenter);
+    var retryBtn = $("update-retry");
+    if (retryBtn) {
+      retryBtn.addEventListener("click", function () {
+        if (lsGet(LS_TARGET)) {
+          confirmAfterReload().then(function (confirmed) {
+            if (!confirmed) checkForUpdate();
+          });
+        } else {
+          checkForUpdate();
+        }
+      });
+    }
+    document.addEventListener("keydown", function (event) {
+      if (event.key === "Escape") closeCenter();
+    });
+    document.addEventListener("visibilitychange", function () {
+      if (document.visibilityState !== "visible") return;
+      if (checkState === "updating" || checkState === "done") return;
+      if (Date.now() - lastCheckAt < 60000) return;
+      checkForUpdate();
+    });
+    // Limpa dispensas permanentes gravadas pela 2.0.0 (o banner
+    // daquela versão nunca mais voltaria — defeito corrigido).
+    try {
+      var legacy = [];
+      for (var i = 0; i < window.localStorage.length; i++) {
+        var k = window.localStorage.key(i);
+        if (k && k.indexOf(LS_DISMISSED_PREFIX) === 0) legacy.push(k);
+      }
+      legacy.forEach(lsDel);
+    } catch (e) { /* armazenamento indisponível: segue */ }
 
     render();
     // Primeiro confirma uma eventual atualização recém-aplicada; só
