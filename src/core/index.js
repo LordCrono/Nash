@@ -24,6 +24,7 @@ import { OBSERVABILITY_METHODS, createDurableObjectObservability, createInMemory
 import { RESOURCE_MANAGER_METHODS, createComputeResourceManager } from "./resource-manager.js";
 import { createCoreMissionService } from "./mission-envelope.js";
 import { createCoreRouter } from "./router.js";
+import { createCoreMissionRunner } from "./autonomy.js";
 import { buildNashPlan } from "../core.js";
 import { probeComputePlan } from "../compute.js";
 
@@ -93,6 +94,12 @@ export function createCoreContainer({ env = {}, overrides = {} } = {}) {
     permissionManager: container.permissionManager,
     observability: container.observability,
   });
+  container.autonomy = createCoreMissionRunner({
+    missions: container.missions,
+    executionRuntime: container.executionRuntime,
+    router: container.router,
+    observability: container.observability,
+  });
   CONTAINER_ENV.set(container, env);
   return Object.freeze(container);
 }
@@ -117,6 +124,12 @@ export function replaceCoreProvider(container, slot, provider) {
     memoryProvider: next.memoryProvider,
     toolRegistry: next.toolRegistry,
     permissionManager: next.permissionManager,
+    observability: next.observability,
+  });
+  next.autonomy = createCoreMissionRunner({
+    missions: next.missions,
+    executionRuntime: next.executionRuntime,
+    router: next.router,
     observability: next.observability,
   });
   CONTAINER_ENV.set(next, CONTAINER_ENV.get(container) || {});

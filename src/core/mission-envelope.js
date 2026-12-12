@@ -341,6 +341,7 @@ function normalizeAgentTask(step, index, { toolRegistry, permissionManager, perm
     evidenceRequired,
     status: blockers.length ? "blocked" : "pending",
     blockers,
+    attempts: 0,
     result: null,
   };
 }
@@ -542,7 +543,7 @@ function deriveStatus(envelope) {
   if (steps.length && steps.every(step => step.status === "completed")) return "completed";
   if (steps.some(step => step.status === "failed")) return "failed";
   if (steps.some(step => step.status === "blocked" || step.blockers.length)) return "blocked";
-  if (steps.some(step => step.status === "completed")) return "checkpointed";
+  if (steps.some(step => ["completed", "incomplete"].includes(step.status))) return "checkpointed";
   return envelope.scheduler.jobId ? "queued" : "planning";
 }
 
@@ -730,6 +731,7 @@ export function createCoreMissionService({
         const normalized = normalizeAgentResult(result, step, now);
         step.result = normalized;
         step.status = normalized.status;
+        step.attempts = (step.attempts || 0) + 1;
         envelope.evidence = [...envelope.evidence, ...normalized.evidence].slice(-MAX_EVIDENCE);
         envelope.checkpoint.completedStepIds = envelope.plan.steps
           .filter(item => item.status === "completed")
