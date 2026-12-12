@@ -23,12 +23,21 @@
  * - Se a ativação falhar, o SW antigo continua no controle e o app
  *   continua funcionando na versão anterior.
  *
- * NAVEGAÇÃO: network-first com fallback offline (adaptado do padrão
- * da consolidação): com rede, serve a página nova e guarda cópia;
- * sem rede, serve a página do cache; sem cache, responde 503.
+ * NAVEGAÇÃO: cache-first do shell instalado (coerência de versão):
+ * a página servida é sempre a da versão instalada, combinando com os
+ * assets do mesmo cache — nunca HTML novo com JS/CSS antigos. Sem
+ * cache (primeira visita), vai à rede sem gravar no cache da versão
+ * atual; sem rede e sem cache, responde 503. A versão nova chega
+ * pelo ciclo do SW (waiting -> consentimento -> activate).
+ *
+ * Ressalva honesta: pelo ciclo de vida padrão do SW, se o usuário
+ * fechar o app com um SW em "waiting" e não restarem clientes do SW
+ * antigo, o navegador pode ativar o novo na próxima abertura mesmo
+ * sem o toque. O consentimento é a regra do fluxo; essa ativação do
+ * navegador não pode ser desligada pela página.
  */
 
-var APP_VERSION = "2.0.0";
+var APP_VERSION = "2.0.1";
 var CACHE_NAME = "nash-" + APP_VERSION + "-shell";
 var APP_SHELL = [
   "./",
@@ -60,29 +69,48 @@ function shellUrl(path) {
   return new URL(path, self.registration.scope).href;
 }
 
+var CRITICAL_SHELL = [
+  "./",
+  "./index.html",
+  "./style.css",
+  "./App.js",
+  "./nash-updates.js",
+  "./nash-router.js",
+  "./nash-agent.js",
+  "./nash-mission.js",
+  "./manifest.json"
+];
+
 self.addEventListener("install", function (event) {
   event.waitUntil(
-    caches
-      .open(CACHE_NAME)
-      .then(function (cache) {
-        // Arquivo por arquivo: se um falhar (ex.: 404 num deploy
-        // parcial), os outros ainda entram no cache e o app continua
-        // a funcionar — o service worker nunca quebra a página.
-        return Promise.all(
-          APP_SHELL.map(function (path) {
-            // cache: 'reload' ignora o cache HTTP do navegador/CDN, para
-            // o deploy novo não ficar preso atrás de um arquivo velho.
-            var req = new Request(shellUrl(path), { cache: "reload" });
-            return cache.add(req).catch(function () {
-              /* arquivo indisponível: segue sem ele */
-            });
-          })
-        );
-      })
-      // NÃO chamar skipWaiting() aqui: o SW novo fica em "waiting"
-      // até o usuário confirmar a atualização na Central (mensagem
-      // SKIP_WAITING). É isso que impede o usuário de ficar preso
-      // numa versão antiga sem saber — e de ser atualizado sem aviso.
+    caches.open(CACHE_NAME).then(function (cache) {
+      function add(path) {
+        // cache: 'reload' ignora o cache HTTP do navegador/CDN, para
+        // o deploy novo não ficar preso atrás de um arquivo velho.
+        return cache.add(new Request(shellUrl(path), { cache: "reload" }));
+      }
+      // Shell crítico: se qualquer arquivo essencial falhar (deploy
+      // parcial, 404), a instalação do SW novo FALHA e o SW antigo
+      // continua no controle com o cache íntegro — nunca trocamos
+      // uma versão funcional por um shell incompleto.
+      var critical = Promise.all(CRITICAL_SHELL.map(add));
+      // Opcionais (ícones, splashes, config de exemplo): falha não
+      // bloqueia a atualização.
+      var optional = Promise.all(
+        APP_SHELL.filter(function (path) {
+          return CRITICAL_SHELL.indexOf(path) === -1;
+        }).map(function (path) {
+          return add(path).catch(function () {
+            /* arquivo opcional indisponível: segue sem ele */
+          });
+        })
+      );
+      return Promise.all([critical, optional]);
+    })
+    // NÃO chamar skipWaiting() aqui: o SW novo fica em "waiting"
+    // até o usuário confirmar a atualização na Central (mensagem
+    // SKIP_WAITING), ressalvada a ativação pelo navegador quando não
+    // restam clientes do SW antigo (ver cabeçalho).
   );
 });
 
@@ -96,7 +124,9 @@ self.addEventListener("activate", function (event) {
         return Promise.all(
           keys
             .filter(function (key) {
-              return key !== CACHE_NAME;
+              // Só caches do NASH: a origem lordcrono.github.io é
+              // compartilhada com outros projetos do GitHub Pages.
+              return key.indexOf("nash-") === 0 && key !== CACHE_NAME;
             })
             .map(function (key) {
               return caches.delete(key);
@@ -140,35 +170,28 @@ self.addEventListener("fetch", function (event) {
   // busca com cache: "no-store"; aqui só garantimos não interceptar.
   if (url.pathname.endsWith("/updates.json")) return;
 
-  // Navegação: network-first com fallback offline. Com rede, serve
-  // a página nova e guarda cópia no cache; sem rede, serve a cópia;
-  // sem cópia, responde 503 com mensagem em português.
+  // Navegação: cache-first do shell instalado (coerência de
+  // versão — HTML e assets sempre da mesma versão). Sem cache
+  // (primeira visita), rede sem gravar no cache atual; sem rede e
+  // sem cache, 503 em português.
   if (request.mode === "navigate") {
     event.respondWith(
-      fetch(request)
-        .then(function (response) {
-          if (response && response.ok) {
-            var copy = response.clone();
-            caches.open(CACHE_NAME).then(function (cache) {
-              cache.put(shellUrl("./index.html"), copy);
-            });
-          }
-          return response;
-        })
-        .catch(function () {
-          return caches.match(shellUrl("./index.html")).then(function (cached) {
-            if (cached) return cached;
-            return new Response(
-              "NASH está offline. Conecte-se à internet para entrar e conversar.",
-              { status: 503, headers: { "content-type": "text/plain; charset=utf-8" } }
-            );
-          });
-        })
+      caches.match(shellUrl("./index.html")).then(function (cached) {
+        if (cached) return cached;
+        return fetch(request).catch(function () {
+          return new Response(
+            "NASH está offline. Conecte-se à internet para entrar e conversar.",
+            { status: 503, headers: { "content-type": "text/plain; charset=utf-8" } }
+          );
+        });
+      })
     );
     return;
   }
 
-  // Assets do shell: cache-first com atualização em segundo plano.
+  // Assets do shell: cache-first (mesma versão do HTML servido).
+  // Miss de arquivo crítico vai à rede SEM gravar no cache atual
+  // (não misturar versões); opcional pode ser guardado.
   var isShell = APP_SHELL.some(function (path) {
     return url.href === shellUrl(path);
   });
@@ -178,8 +201,10 @@ self.addEventListener("fetch", function (event) {
     caches.match(request).then(function (cached) {
       if (cached) return cached;
       return fetch(request).then(function (response) {
-        // Guarda uma cópia só se a resposta for válida.
-        if (response && response.ok) {
+        var isCritical = CRITICAL_SHELL.some(function (path) {
+          return url.href === shellUrl(path);
+        });
+        if (response && response.ok && !isCritical) {
           var copy = response.clone();
           caches.open(CACHE_NAME).then(function (cache) {
             cache.put(request, copy);
