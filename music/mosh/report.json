@@ -1,0 +1,983 @@
+{
+  "version": 5,
+  "project": "Mosh v5",
+  "bpm": 118,
+  "cost": "R$ 0",
+  "shaBefore": {
+    "Smoky - Mosh - FULL MIX - MASTER -.wav": "9f3d8b62735b6214307151e33267e7acf908e9d33e74f02d02c2ed8c03a46d2d",
+    "Mosh_final_v4.wav": "d0d09f5f1db89b4d25d2170716e09331088a3224743fd8de5096df1b214f3322",
+    "beat_mix_raw.wav": "9739547604443e29e3f6c510ed1a6920c8545c1d37b0e49f5d8d2865d64997b8",
+    "vocal_mix_v4.wav": "a5d86df9e425cb42788560b678390038b2d50009325aaa7e15e1af2c168c8d8d",
+    "stem - 8.wav": "f172f159f8352be5848f4eb45484ed7214a9d9de14fd047a6c74c72023de901e"
+  },
+  "templateCorrVsFirstBlock": {
+    "20": 1.0,
+    "36": 1.0,
+    "52": 1.0,
+    "68": 1.0,
+    "84": 1.0
+  },
+  "beat": {
+    "calibrationGainDbSameAsV4": -15.24,
+    "introDiffVsV4BeatRmsDb": -240.0,
+    "introMaxAbsDiffVsV4Beat": 0.0,
+    "stem8OldRmsDb": -22.9,
+    "stem8NewRmsDb": -28.91,
+    "stem8OldPeak": 0.9777,
+    "stem8NewPeak": 0.9759
+  },
+  "finalSong": {
+    "file": "/home/hatch/workspace/nash-music-studio/projects/mosh/v5/Mosh_final_v5.wav",
+    "mp3": "/home/hatch/workspace/nash-music-studio/projects/mosh/v5/Mosh_final_v5.mp3",
+    "bytes": 59402802,
+    "sha256": "bcb357b1d7e56885216166d4b75297d045afc6d98ebc065a370c25c5becc297b",
+    "mp3Bytes": 8983031,
+    "mp3Sha256": "0039d0792e3e1833b6b9a8a2f1f1e047793032cdca18af5576454c662b0c3640",
+    "durationSeconds": 224.5,
+    "peakDbFS": -1.4,
+    "lufsIntegrated": -14.01,
+    "truePeakDbTP": -1.12,
+    "clippedSamples": 0,
+    "loudnorm": {
+      "method": "ganho linear medido com pyloudnorm (BS.1770) + alimiter -1,4 dBFS; ffmpeg loudnorm nao usado (travou nesta VM)",
+      "songRaw": {
+        "bytes": 79203692,
+        "durationSeconds": 224.5,
+        "lufsIntegrated": -21.02,
+        "truePeakDbTP": -2.96,
+        "peakDbFS": -3.0
+      },
+      "initialGainDb": 7.02,
+      "finalGainDb": 7.29,
+      "lastCorrectionDb": 0.04
+    },
+    "lufsCorrectionDb": 0.04
+  },
+  "bubble": {
+    "triggerBars": [
+      20,
+      24,
+      36,
+      40,
+      52,
+      56,
+      68,
+      72,
+      84,
+      88,
+      92,
+      96
+    ],
+    "triggerSec": [
+      41.69,
+      49.83,
+      74.24,
+      82.37,
+      106.78,
+      114.92,
+      139.32,
+      147.46,
+      171.86,
+      180.0,
+      188.14,
+      196.27
+    ],
+    "peakSec": [
+      44.96,
+      53.1,
+      77.51,
+      85.64,
+      110.05,
+      118.19,
+      142.59,
+      150.73,
+      175.13,
+      183.27,
+      191.41,
+      199.54
+    ],
+    "segmentLenSec": 3.42,
+    "candidates": [
+      {
+        "peakSec": 44.96,
+        "bar": 20,
+        "written": true,
+        "stem11RmsDb": -240.0,
+        "stem8OldRmsDb": -14.22,
+        "stem8NewRmsDb": -14.22,
+        "masterLow45_250RmsDb": -20.05,
+        "v4Low45_250RmsDb": -21.0,
+        "v5Low45_250RmsDb": -23.49
+      },
+      {
+        "peakSec": 47.0,
+        "bar": 21,
+        "written": false,
+        "stem11RmsDb": -22.71,
+        "stem8OldRmsDb": -14.22,
+        "stem8NewRmsDb": -240.0,
+        "masterLow45_250RmsDb": -27.17,
+        "v4Low45_250RmsDb": -18.97,
+        "v5Low45_250RmsDb": -23.44
+      },
+      {
+        "peakSec": 49.03,
+        "bar": 22,
+        "written": false,
+        "stem11RmsDb": -13.24,
+        "stem8OldRmsDb": -14.22,
+        "stem8NewRmsDb": -240.0,
+        "masterLow45_250RmsDb": -17.66,
+        "v4Low45_250RmsDb": -13.05,
+        "v5Low45_250RmsDb": -13.84
+      },
+      {
+        "peakSec": 51.07,
+        "bar": 23,
+        "written": false,
+        "stem11RmsDb": -240.0,
+        "stem8OldRmsDb": -14.22,
+        "stem8NewRmsDb": -39.84,
+        "masterLow45_250RmsDb": -33.86,
+        "v4Low45_250RmsDb": -22.29,
+        "v5Low45_250RmsDb": -31.41
+      },
+      {
+        "peakSec": 53.1,
+        "bar": 24,
+        "written": true,
+        "stem11RmsDb": -240.0,
+        "stem8OldRmsDb": -14.22,
+        "stem8NewRmsDb": -14.22,
+        "masterLow45_250RmsDb": -20.27,
+        "v4Low45_250RmsDb": -21.15,
+        "v5Low45_250RmsDb": -22.42
+      },
+      {
+        "peakSec": 55.13,
+        "bar": 25,
+        "written": false,
+        "stem11RmsDb": -22.71,
+        "stem8OldRmsDb": -14.22,
+        "stem8NewRmsDb": -240.0,
+        "masterLow45_250RmsDb": -28.51,
+        "v4Low45_250RmsDb": -19.99,
+        "v5Low45_250RmsDb": -23.75
+      },
+      {
+        "peakSec": 57.17,
+        "bar": 26,
+        "written": false,
+        "stem11RmsDb": -13.24,
+        "stem8OldRmsDb": -14.22,
+        "stem8NewRmsDb": -240.0,
+        "masterLow45_250RmsDb": -17.77,
+        "v4Low45_250RmsDb": -13.24,
+        "v5Low45_250RmsDb": -13.77
+      },
+      {
+        "peakSec": 59.2,
+        "bar": 27,
+        "written": false,
+        "stem11RmsDb": -240.0,
+        "stem8OldRmsDb": -14.23,
+        "stem8NewRmsDb": -240.0,
+        "masterLow45_250RmsDb": -28.49,
+        "v4Low45_250RmsDb": -21.68,
+        "v5Low45_250RmsDb": -27.48
+      },
+      {
+        "peakSec": 77.51,
+        "bar": 36,
+        "written": true,
+        "stem11RmsDb": -240.0,
+        "stem8OldRmsDb": -14.22,
+        "stem8NewRmsDb": -14.22,
+        "masterLow45_250RmsDb": -19.6,
+        "v4Low45_250RmsDb": -22.7,
+        "v5Low45_250RmsDb": -23.06
+      },
+      {
+        "peakSec": 79.54,
+        "bar": 37,
+        "written": false,
+        "stem11RmsDb": -22.71,
+        "stem8OldRmsDb": -14.22,
+        "stem8NewRmsDb": -240.0,
+        "masterLow45_250RmsDb": -26.17,
+        "v4Low45_250RmsDb": -20.75,
+        "v5Low45_250RmsDb": -23.56
+      },
+      {
+        "peakSec": 81.58,
+        "bar": 38,
+        "written": false,
+        "stem11RmsDb": -13.24,
+        "stem8OldRmsDb": -14.22,
+        "stem8NewRmsDb": -240.0,
+        "masterLow45_250RmsDb": -17.51,
+        "v4Low45_250RmsDb": -14.38,
+        "v5Low45_250RmsDb": -14.19
+      },
+      {
+        "peakSec": 83.61,
+        "bar": 39,
+        "written": false,
+        "stem11RmsDb": -240.0,
+        "stem8OldRmsDb": -14.22,
+        "stem8NewRmsDb": -39.84,
+        "masterLow45_250RmsDb": -33.92,
+        "v4Low45_250RmsDb": -23.3,
+        "v5Low45_250RmsDb": -30.78
+      },
+      {
+        "peakSec": 85.64,
+        "bar": 40,
+        "written": true,
+        "stem11RmsDb": -240.0,
+        "stem8OldRmsDb": -14.22,
+        "stem8NewRmsDb": -14.22,
+        "masterLow45_250RmsDb": -19.94,
+        "v4Low45_250RmsDb": -23.35,
+        "v5Low45_250RmsDb": -23.74
+      },
+      {
+        "peakSec": 87.68,
+        "bar": 41,
+        "written": false,
+        "stem11RmsDb": -22.7,
+        "stem8OldRmsDb": -14.22,
+        "stem8NewRmsDb": -240.0,
+        "masterLow45_250RmsDb": -27.66,
+        "v4Low45_250RmsDb": -20.7,
+        "v5Low45_250RmsDb": -24.69
+      },
+      {
+        "peakSec": 89.71,
+        "bar": 42,
+        "written": false,
+        "stem11RmsDb": -13.24,
+        "stem8OldRmsDb": -14.22,
+        "stem8NewRmsDb": -240.0,
+        "masterLow45_250RmsDb": -17.69,
+        "v4Low45_250RmsDb": -13.4,
+        "v5Low45_250RmsDb": -13.77
+      },
+      {
+        "peakSec": 91.74,
+        "bar": 43,
+        "written": false,
+        "stem11RmsDb": -240.0,
+        "stem8OldRmsDb": -14.23,
+        "stem8NewRmsDb": -240.0,
+        "masterLow45_250RmsDb": -35.36,
+        "v4Low45_250RmsDb": -22.66,
+        "v5Low45_250RmsDb": -29.06
+      },
+      {
+        "peakSec": 110.05,
+        "bar": 52,
+        "written": true,
+        "stem11RmsDb": -240.0,
+        "stem8OldRmsDb": -14.22,
+        "stem8NewRmsDb": -14.22,
+        "masterLow45_250RmsDb": -19.64,
+        "v4Low45_250RmsDb": -23.04,
+        "v5Low45_250RmsDb": -23.17
+      },
+      {
+        "peakSec": 112.08,
+        "bar": 53,
+        "written": false,
+        "stem11RmsDb": -22.7,
+        "stem8OldRmsDb": -14.22,
+        "stem8NewRmsDb": -240.0,
+        "masterLow45_250RmsDb": -26.51,
+        "v4Low45_250RmsDb": -20.66,
+        "v5Low45_250RmsDb": -23.04
+      },
+      {
+        "peakSec": 114.12,
+        "bar": 54,
+        "written": false,
+        "stem11RmsDb": -13.24,
+        "stem8OldRmsDb": -14.22,
+        "stem8NewRmsDb": -240.0,
+        "masterLow45_250RmsDb": -18.15,
+        "v4Low45_250RmsDb": -13.62,
+        "v5Low45_250RmsDb": -13.85
+      },
+      {
+        "peakSec": 116.15,
+        "bar": 55,
+        "written": false,
+        "stem11RmsDb": -240.0,
+        "stem8OldRmsDb": -14.22,
+        "stem8NewRmsDb": -39.84,
+        "masterLow45_250RmsDb": -33.33,
+        "v4Low45_250RmsDb": -23.51,
+        "v5Low45_250RmsDb": -31.9
+      },
+      {
+        "peakSec": 118.19,
+        "bar": 56,
+        "written": true,
+        "stem11RmsDb": -240.0,
+        "stem8OldRmsDb": -14.22,
+        "stem8NewRmsDb": -14.22,
+        "masterLow45_250RmsDb": -19.5,
+        "v4Low45_250RmsDb": -23.55,
+        "v5Low45_250RmsDb": -23.65
+      },
+      {
+        "peakSec": 120.22,
+        "bar": 57,
+        "written": false,
+        "stem11RmsDb": -22.71,
+        "stem8OldRmsDb": -14.22,
+        "stem8NewRmsDb": -240.0,
+        "masterLow45_250RmsDb": -27.32,
+        "v4Low45_250RmsDb": -20.6,
+        "v5Low45_250RmsDb": -23.57
+      },
+      {
+        "peakSec": 122.25,
+        "bar": 58,
+        "written": false,
+        "stem11RmsDb": -13.24,
+        "stem8OldRmsDb": -14.22,
+        "stem8NewRmsDb": -240.0,
+        "masterLow45_250RmsDb": -17.86,
+        "v4Low45_250RmsDb": -13.47,
+        "v5Low45_250RmsDb": -13.78
+      },
+      {
+        "peakSec": 124.29,
+        "bar": 59,
+        "written": false,
+        "stem11RmsDb": -240.0,
+        "stem8OldRmsDb": -14.23,
+        "stem8NewRmsDb": -240.0,
+        "masterLow45_250RmsDb": -28.7,
+        "v4Low45_250RmsDb": -22.39,
+        "v5Low45_250RmsDb": -27.25
+      },
+      {
+        "peakSec": 142.59,
+        "bar": 68,
+        "written": true,
+        "stem11RmsDb": -240.0,
+        "stem8OldRmsDb": -14.22,
+        "stem8NewRmsDb": -14.22,
+        "masterLow45_250RmsDb": -19.87,
+        "v4Low45_250RmsDb": -23.09,
+        "v5Low45_250RmsDb": -23.24
+      },
+      {
+        "peakSec": 144.63,
+        "bar": 69,
+        "written": false,
+        "stem11RmsDb": -22.71,
+        "stem8OldRmsDb": -14.22,
+        "stem8NewRmsDb": -240.0,
+        "masterLow45_250RmsDb": -26.8,
+        "v4Low45_250RmsDb": -20.83,
+        "v5Low45_250RmsDb": -23.57
+      },
+      {
+        "peakSec": 146.66,
+        "bar": 70,
+        "written": false,
+        "stem11RmsDb": -13.24,
+        "stem8OldRmsDb": -14.22,
+        "stem8NewRmsDb": -240.0,
+        "masterLow45_250RmsDb": -17.54,
+        "v4Low45_250RmsDb": -14.68,
+        "v5Low45_250RmsDb": -14.44
+      },
+      {
+        "peakSec": 148.69,
+        "bar": 71,
+        "written": false,
+        "stem11RmsDb": -240.0,
+        "stem8OldRmsDb": -14.22,
+        "stem8NewRmsDb": -39.84,
+        "masterLow45_250RmsDb": -33.61,
+        "v4Low45_250RmsDb": -22.92,
+        "v5Low45_250RmsDb": -30.0
+      },
+      {
+        "peakSec": 150.73,
+        "bar": 72,
+        "written": true,
+        "stem11RmsDb": -240.0,
+        "stem8OldRmsDb": -14.22,
+        "stem8NewRmsDb": -14.22,
+        "masterLow45_250RmsDb": -19.76,
+        "v4Low45_250RmsDb": -22.81,
+        "v5Low45_250RmsDb": -22.99
+      },
+      {
+        "peakSec": 152.76,
+        "bar": 73,
+        "written": false,
+        "stem11RmsDb": -22.71,
+        "stem8OldRmsDb": -14.22,
+        "stem8NewRmsDb": -240.0,
+        "masterLow45_250RmsDb": -28.8,
+        "v4Low45_250RmsDb": -21.21,
+        "v5Low45_250RmsDb": -24.49
+      },
+      {
+        "peakSec": 154.8,
+        "bar": 74,
+        "written": false,
+        "stem11RmsDb": -13.24,
+        "stem8OldRmsDb": -14.22,
+        "stem8NewRmsDb": -240.0,
+        "masterLow45_250RmsDb": -17.77,
+        "v4Low45_250RmsDb": -13.79,
+        "v5Low45_250RmsDb": -13.94
+      },
+      {
+        "peakSec": 156.83,
+        "bar": 75,
+        "written": false,
+        "stem11RmsDb": -240.0,
+        "stem8OldRmsDb": -14.23,
+        "stem8NewRmsDb": -240.0,
+        "masterLow45_250RmsDb": -35.18,
+        "v4Low45_250RmsDb": -23.65,
+        "v5Low45_250RmsDb": -32.49
+      },
+      {
+        "peakSec": 175.13,
+        "bar": 84,
+        "written": true,
+        "stem11RmsDb": -240.0,
+        "stem8OldRmsDb": -14.22,
+        "stem8NewRmsDb": -14.22,
+        "masterLow45_250RmsDb": -20.03,
+        "v4Low45_250RmsDb": -21.87,
+        "v5Low45_250RmsDb": -24.17
+      },
+      {
+        "peakSec": 177.17,
+        "bar": 85,
+        "written": false,
+        "stem11RmsDb": -22.71,
+        "stem8OldRmsDb": -14.22,
+        "stem8NewRmsDb": -240.0,
+        "masterLow45_250RmsDb": -29.96,
+        "v4Low45_250RmsDb": -21.69,
+        "v5Low45_250RmsDb": -25.73
+      },
+      {
+        "peakSec": 179.2,
+        "bar": 86,
+        "written": false,
+        "stem11RmsDb": -13.24,
+        "stem8OldRmsDb": -14.22,
+        "stem8NewRmsDb": -240.0,
+        "masterLow45_250RmsDb": -17.37,
+        "v4Low45_250RmsDb": -13.4,
+        "v5Low45_250RmsDb": -13.85
+      },
+      {
+        "peakSec": 181.24,
+        "bar": 87,
+        "written": false,
+        "stem11RmsDb": -240.0,
+        "stem8OldRmsDb": -14.22,
+        "stem8NewRmsDb": -39.84,
+        "masterLow45_250RmsDb": -40.41,
+        "v4Low45_250RmsDb": -22.22,
+        "v5Low45_250RmsDb": -41.98
+      },
+      {
+        "peakSec": 183.27,
+        "bar": 88,
+        "written": true,
+        "stem11RmsDb": -240.0,
+        "stem8OldRmsDb": -14.22,
+        "stem8NewRmsDb": -14.22,
+        "masterLow45_250RmsDb": -20.17,
+        "v4Low45_250RmsDb": -22.32,
+        "v5Low45_250RmsDb": -24.16
+      },
+      {
+        "peakSec": 185.3,
+        "bar": 89,
+        "written": false,
+        "stem11RmsDb": -22.7,
+        "stem8OldRmsDb": -14.22,
+        "stem8NewRmsDb": -240.0,
+        "masterLow45_250RmsDb": -30.06,
+        "v4Low45_250RmsDb": -21.63,
+        "v5Low45_250RmsDb": -25.73
+      },
+      {
+        "peakSec": 187.34,
+        "bar": 90,
+        "written": false,
+        "stem11RmsDb": -13.24,
+        "stem8OldRmsDb": -14.22,
+        "stem8NewRmsDb": -240.0,
+        "masterLow45_250RmsDb": -18.39,
+        "v4Low45_250RmsDb": -13.35,
+        "v5Low45_250RmsDb": -13.85
+      },
+      {
+        "peakSec": 189.37,
+        "bar": 91,
+        "written": false,
+        "stem11RmsDb": -240.0,
+        "stem8OldRmsDb": -14.22,
+        "stem8NewRmsDb": -39.84,
+        "masterLow45_250RmsDb": -56.76,
+        "v4Low45_250RmsDb": -21.85,
+        "v5Low45_250RmsDb": -41.95
+      },
+      {
+        "peakSec": 191.41,
+        "bar": 92,
+        "written": true,
+        "stem11RmsDb": -240.0,
+        "stem8OldRmsDb": -14.22,
+        "stem8NewRmsDb": -14.22,
+        "masterLow45_250RmsDb": -38.86,
+        "v4Low45_250RmsDb": -22.1,
+        "v5Low45_250RmsDb": -24.17
+      },
+      {
+        "peakSec": 193.44,
+        "bar": 93,
+        "written": false,
+        "stem11RmsDb": -22.71,
+        "stem8OldRmsDb": -14.22,
+        "stem8NewRmsDb": -240.0,
+        "masterLow45_250RmsDb": -42.98,
+        "v4Low45_250RmsDb": -21.58,
+        "v5Low45_250RmsDb": -25.73
+      },
+      {
+        "peakSec": 195.47,
+        "bar": 94,
+        "written": false,
+        "stem11RmsDb": -13.24,
+        "stem8OldRmsDb": -14.22,
+        "stem8NewRmsDb": -240.0,
+        "masterLow45_250RmsDb": -19.05,
+        "v4Low45_250RmsDb": -13.3,
+        "v5Low45_250RmsDb": -13.84
+      },
+      {
+        "peakSec": 197.51,
+        "bar": 95,
+        "written": false,
+        "stem11RmsDb": -240.0,
+        "stem8OldRmsDb": -14.22,
+        "stem8NewRmsDb": -39.84,
+        "masterLow45_250RmsDb": -23.95,
+        "v4Low45_250RmsDb": -21.77,
+        "v5Low45_250RmsDb": -42.06
+      },
+      {
+        "peakSec": 199.54,
+        "bar": 96,
+        "written": true,
+        "stem11RmsDb": -240.0,
+        "stem8OldRmsDb": -14.22,
+        "stem8NewRmsDb": -14.22,
+        "masterLow45_250RmsDb": -35.94,
+        "v4Low45_250RmsDb": -21.99,
+        "v5Low45_250RmsDb": -24.17
+      },
+      {
+        "peakSec": 201.58,
+        "bar": 97,
+        "written": false,
+        "stem11RmsDb": -22.71,
+        "stem8OldRmsDb": -14.22,
+        "stem8NewRmsDb": -240.0,
+        "masterLow45_250RmsDb": -40.11,
+        "v4Low45_250RmsDb": -21.53,
+        "v5Low45_250RmsDb": -25.73
+      },
+      {
+        "peakSec": 203.61,
+        "bar": 98,
+        "written": false,
+        "stem11RmsDb": -13.24,
+        "stem8OldRmsDb": -14.22,
+        "stem8NewRmsDb": -240.0,
+        "masterLow45_250RmsDb": -23.76,
+        "v4Low45_250RmsDb": -13.27,
+        "v5Low45_250RmsDb": -13.86
+      }
+    ],
+    "written": {
+      "n": 12,
+      "masterMedianDb": -20.0,
+      "masterMeanDb": -22.8,
+      "v4MedianDb": -22.5,
+      "v4MeanDb": -22.4,
+      "v5MedianDb": -23.6,
+      "v5MeanDb": -23.5
+    },
+    "extra": {
+      "n": 35,
+      "masterMedianDb": -27.3,
+      "masterMeanDb": -27.6,
+      "v4MedianDb": -20.8,
+      "v4MeanDb": -18.9,
+      "v5MedianDb": -23.8,
+      "v5MeanDb": -23.6
+    },
+    "extraNo808": {
+      "n": 11,
+      "masterMedianDb": -33.9,
+      "masterMeanDb": -34.9,
+      "v4MedianDb": -22.4,
+      "v4MeanDb": -22.6,
+      "v5MedianDb": -31.4,
+      "v5MeanDb": -33.3
+    },
+    "writtenNo808": {
+      "n": 12,
+      "masterMedianDb": -20.0,
+      "masterMeanDb": -22.8,
+      "v4MedianDb": -22.5,
+      "v4MeanDb": -22.4,
+      "v5MedianDb": -23.6,
+      "v5MeanDb": -23.5
+    },
+    "stem8OldSwellPeaksSec": [
+      43.43,
+      44.96,
+      46.99,
+      49.03,
+      51.06,
+      53.09,
+      55.13,
+      57.16,
+      59.2,
+      75.98,
+      77.5,
+      79.53,
+      81.57,
+      83.6,
+      85.64,
+      87.67,
+      89.7,
+      91.74,
+      108.52,
+      110.04,
+      112.08,
+      114.11,
+      116.14,
+      118.18,
+      120.21,
+      122.25,
+      124.28,
+      141.06,
+      142.59,
+      144.62,
+      146.65,
+      148.69,
+      150.72,
+      152.75,
+      154.79,
+      156.82,
+      173.6,
+      175.13,
+      177.16,
+      179.2,
+      181.23,
+      183.26,
+      185.3,
+      187.33,
+      189.36,
+      191.4,
+      193.43,
+      195.47,
+      197.5,
+      199.53,
+      201.57,
+      203.6,
+      205.64
+    ],
+    "stem8NewSwellPeaksSec": [
+      43.43,
+      44.96,
+      51.57,
+      53.09,
+      75.98,
+      77.5,
+      84.11,
+      85.64,
+      108.52,
+      110.04,
+      116.65,
+      118.18,
+      141.06,
+      142.59,
+      149.2,
+      150.72,
+      173.6,
+      175.13,
+      181.74,
+      183.26,
+      189.87,
+      191.4,
+      198.01,
+      199.53
+    ],
+    "stem8OldMainPeaksSec": [
+      44.96,
+      46.99,
+      49.03,
+      51.06,
+      53.09,
+      55.13,
+      57.16,
+      59.2,
+      77.5,
+      79.53,
+      81.57,
+      83.6,
+      85.64,
+      87.67,
+      89.7,
+      91.74,
+      110.04,
+      112.08,
+      114.11,
+      116.14,
+      118.18,
+      120.21,
+      122.25,
+      124.28,
+      142.59,
+      144.62,
+      146.65,
+      148.69,
+      150.72,
+      152.75,
+      154.79,
+      156.82,
+      175.13,
+      177.16,
+      179.2,
+      181.23,
+      183.26,
+      185.3,
+      187.33,
+      189.36,
+      191.4,
+      193.43,
+      195.47,
+      197.5,
+      199.53,
+      201.57,
+      203.6,
+      205.64
+    ],
+    "stem8NewMainPeaksSec": [
+      44.96,
+      53.09,
+      77.5,
+      85.64,
+      110.04,
+      118.18,
+      142.59,
+      150.72,
+      175.13,
+      183.26,
+      191.4,
+      199.53
+    ]
+  },
+  "ab": {
+    "file": "/home/hatch/workspace/nash-music-studio/projects/mosh/v5/AB_v4_v5.mp3",
+    "blocks": "v4 40,68-65,09 -> 0,5 s silencio -> v5 40,68-65,09",
+    "durationSeconds": 49.32,
+    "lufsIntegrated": -14.0,
+    "truePeakDbTP": -1.8,
+    "sha256": "23b0eaab8b48cc086914024a4c30324aeeb1c0e5e30993a9e857f50b36c0e945",
+    "loudnorm": {
+      "method": "ganho linear medido pyloudnorm + alimiter",
+      "raw": {
+        "bytes": 17400184,
+        "durationSeconds": 49.32,
+        "lufsIntegrated": -13.52,
+        "truePeakDbTP": -1.32,
+        "peakDbFS": -1.4
+      },
+      "gainDb": -0.48
+    }
+  },
+  "timbreV4Preservado": {
+    "antes": {
+      "pluck": {
+        "specIntro": {
+          "bandsPct60_250_250_1k_1_4k_4_8k_8_16k": [
+            62.0,
+            32.3,
+            5.7,
+            0.1,
+            0.0
+          ],
+          "centroidHz": 373
+        },
+        "specDrop": {
+          "bandsPct60_250_250_1k_1_4k_4_8k_8_16k": [
+            62.0,
+            32.3,
+            5.7,
+            0.1,
+            0.0
+          ],
+          "centroidHz": 372
+        },
+        "decayIntro": {
+          "n": 19,
+          "medianDecay250msDb": -13.3
+        },
+        "decayDrop": {
+          "n": 24,
+          "medianDecay250msDb": -18.6
+        },
+        "harmIntro": {
+          "n": 19,
+          "medianF0Pct": 43.6,
+          "medianH2overF0": 0.56,
+          "medianH3overF0": 0.2
+        },
+        "harmDrop": {
+          "n": 24,
+          "medianF0Pct": 43.2,
+          "medianH2overF0": 0.46,
+          "medianH3overF0": 0.18
+        },
+        "attackPeaksIntro": 62
+      },
+      "piano": {
+        "specIntro": {
+          "bandsPct60_250_250_1k_1_4k_4_8k_8_16k": [
+            0.0,
+            76.0,
+            23.8,
+            0.2,
+            0.0
+          ],
+          "centroidHz": 858
+        },
+        "specDrop": {
+          "bandsPct60_250_250_1k_1_4k_4_8k_8_16k": [
+            0.0,
+            71.4,
+            28.4,
+            0.2,
+            0.0
+          ],
+          "centroidHz": 885
+        },
+        "decayIntro": {
+          "n": 8,
+          "medianDecay250msDb": -0.6
+        },
+        "decayDrop": {
+          "n": 52,
+          "medianDecay250msDb": -1.4
+        },
+        "harmIntro": {
+          "n": 8,
+          "medianF0Pct": 69.6,
+          "medianH2overF0": 0.23,
+          "medianH3overF0": 0.09
+        },
+        "harmDrop": {
+          "n": 25,
+          "medianF0Pct": 77.6,
+          "medianH2overF0": 0.18,
+          "medianH3overF0": 0.06
+        },
+        "attackPeaksIntro": 10
+      }
+    },
+    "depois": {
+      "pluck": {
+        "specIntro": {
+          "bandsPct60_250_250_1k_1_4k_4_8k_8_16k": [
+            43.8,
+            43.9,
+            12.2,
+            0.1,
+            0.0
+          ],
+          "centroidHz": 527
+        },
+        "decayIntro": {
+          "n": 24,
+          "medianDecay250msDb": -9.9
+        },
+        "harmIntro": {
+          "n": 24,
+          "medianF0Pct": 34.7,
+          "medianH2overF0": 0.59,
+          "medianH3overF0": 0.29
+        },
+        "attackPeaksIntro": 22
+      },
+      "piano": {
+        "specIntro": {
+          "bandsPct60_250_250_1k_1_4k_4_8k_8_16k": [
+            0.0,
+            77.1,
+            22.2,
+            0.7,
+            0.0
+          ],
+          "centroidHz": 864
+        },
+        "decayIntro": {
+          "n": 10,
+          "medianDecay250msDb": -4.5
+        },
+        "harmIntro": {
+          "n": 10,
+          "medianF0Pct": 77.1,
+          "medianH2overF0": 0.19,
+          "medianH3overF0": 0.06
+        },
+        "attackPeaksIntro": 10
+      }
+    },
+    "attackPeaksIntroBeatV4": 48,
+    "attackPeaksIntroMaster": 40,
+    "attackPeaksIntroRender": 140,
+    "gap8_16k_10_14Db": {
+      "master": -75.5,
+      "render": -42.3,
+      "beatV4": -65.9
+    }
+  },
+  "qc": {
+    "lufs_-14_±0.5": true,
+    "tp_na_banda_[-1.5,-1.0]": true,
+    "zero_clipping": true,
+    "duracao_224.5": true,
+    "bolha_so_disparos_escritos": true,
+    "pass": true
+  },
+  "shaAfter": {
+    "Smoky - Mosh - FULL MIX - MASTER -.wav": "9f3d8b62735b6214307151e33267e7acf908e9d33e74f02d02c2ed8c03a46d2d",
+    "Mosh_final_v4.wav": "d0d09f5f1db89b4d25d2170716e09331088a3224743fd8de5096df1b214f3322",
+    "beat_mix_raw.wav": "9739547604443e29e3f6c510ed1a6920c8545c1d37b0e49f5d8d2865d64997b8",
+    "vocal_mix_v4.wav": "a5d86df9e425cb42788560b678390038b2d50009325aaa7e15e1af2c168c8d8d",
+    "stem - 8.wav": "f172f159f8352be5848f4eb45484ed7214a9d9de14fd047a6c74c72023de901e"
+  },
+  "originaisIntactos": true,
+  "durationSecondsBuild": 47.8
+}

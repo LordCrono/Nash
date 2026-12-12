@@ -1,0 +1,10 @@
+# Checksums SHA-256 — áudios validados (arquivos fora do repo)
+# Gerado em 2026-12-11. Áudio não versionado por tamanho (WAV 54–59 MB);
+# o checksum prova a identidade exata do arquivo aprovado/validado.
+
+453407806f2dc35bb362a81ca1947cb30895a8a768e948c0d15f892c7ce769f3  DissHavoc_final_v8.wav  (54110802 bytes)
+746fa0d3c9270a61f6e5b42b909806338bd4fe272a554896508f65751ea2ad2b  DissHavoc_final_v8.mp3  (8182640 bytes)
+e779944a0a9f0290a4f752595d2d2187102910b6b02f7d590d3c3f0bb0a96566  DissHavoc_final_v6.wav  (54110802 bytes)
+4674be79878d35bd96f6fb9f7533c3b9ca78fa1517ce63b129140c0fd692ac69  DissHavoc_final_v6.mp3  (8182640 bytes)
+bcb357b1d7e56885216166d4b75297d045afc6d98ebc065a370c25c5becc297b  Mosh_final_v5.wav  (59402802 bytes)
+0039d0792e3e1833b6b9a8a2f1f1e047793032cdca18af5576454c662b0c3640  Mosh_final_v5.mp3  (8983031 bytes)

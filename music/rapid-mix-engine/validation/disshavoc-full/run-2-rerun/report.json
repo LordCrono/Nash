@@ -1,0 +1,362 @@
+{
+  "files": {
+    "DissHavoc_rapid_final.wav": {
+      "status": "ok",
+      "bytes": 53636634,
+      "sha256": "fff232c27cc4f08e75ecb0115052c2901fced71c9fcd251211c03269f70db531"
+    },
+    "DissHavoc_rapid_final.mp3": {
+      "status": "ok",
+      "bytes": 8110542,
+      "sha256": "eb717b207fb66b135f616031bf486dc99e1ce80f6d46f5c243e95b0d9fed62c0"
+    },
+    "DissHavoc_rapid_mix-sem-master.wav": {
+      "status": "ok",
+      "bytes": 71515464,
+      "sha256": "fdc58b1f75c018bd9b2bed28d550d1abb6b6ff886375b325e3119ed603ad725b"
+    },
+    "DissHavoc_rapid_vocal-bus.wav": {
+      "status": "ok",
+      "bytes": 71515464,
+      "sha256": "339e588491a28cb8529bee2f6af470071a6f8b6ac21846b957ae18ace0285392"
+    },
+    "DissHavoc_rapid_beat-usado.wav": {
+      "status": "ok",
+      "bytes": 53386026,
+      "sha256": "d26cac5c3ad75ae963b3e253cfb7c0aee23ea0dff1fab6f0a17887dad2decb37"
+    }
+  },
+  "master": {
+    "target_lufs": -14.0,
+    "target_tp": -1.0,
+    "passes": 1,
+    "loudnorm_pass1": {
+      "input_i": "-17.04",
+      "input_tp": "-2.99",
+      "input_lra": "1.80",
+      "input_thresh": "-27.07",
+      "output_i": "-14.07",
+      "output_tp": "-1.00",
+      "output_lra": "1.60",
+      "output_thresh": "-24.10",
+      "normalization_type": "dynamic",
+      "target_offset": "0.07"
+    },
+    "overshoot_fix": "trim -0.07 dB (TP -0.98 > -1,0)"
+  },
+  "report": {
+    "project": "DissHavoc_rapid",
+    "date": "2026-12-11 05:33 UTC",
+    "profile": "approved",
+    "design": "full",
+    "timings": {
+      "intake": 1.05,
+      "analyze": 21.09,
+      "strategy": 0.0,
+      "mix": 0.46,
+      "design": 5.05,
+      "master": 41.69,
+      "qc": 19.33
+    },
+    "total_s": 88.67,
+    "budget_s": 600.0,
+    "within_budget": true,
+    "strategy": {
+      "profile": "approved",
+      "design": "full",
+      "decisions": [
+        {
+          "rule": "BASE-vocal-chain",
+          "measurement": "cadeia NASH VOCAL SIGNATURE v1.0 (aprovada)",
+          "action": "aplicar cadeia aprovada ao vocal (ou usar vocal-mix já tratado)",
+          "params": {
+            "chain": "approved-v1.0"
+          }
+        },
+        {
+          "rule": "BASE-balance",
+          "measurement": "perfil D5: vocal +1.5 dB, beat 0.0 dB",
+          "action": "balanço voz/beat do perfil",
+          "params": {
+            "vocal_gain_db": 1.5,
+            "beat_gain_db": 0.0
+          }
+        },
+        {
+          "rule": "BASE-master",
+          "measurement": "perfil D4: LUFS -14.0, TP -1.0 dBTP",
+          "action": "master loudnorm dual-pass linear, uma só passada no caminho do beat",
+          "params": {
+            "lufs": -14.0,
+            "tp": -1.0
+          }
+        },
+        {
+          "rule": "BASE-beat-fidelity",
+          "measurement": "NASH BEAT FIDELITY v1.0 — beat só leitura",
+          "action": "beat intocado (só ganho global); conflitos resolvidos na voz",
+          "params": {}
+        },
+        {
+          "rule": "R1-noise",
+          "measurement": "piso de ruído -36.3 dBFS",
+          "action": "afftdn nr=12 nf=-50",
+          "params": {
+            "nr": 12,
+            "nf": -50
+          }
+        },
+        {
+          "rule": "R2-tuning",
+          "measurement": "desvio de pitch 1022.3 cents",
+          "action": "x42-autotune, escala medida, corr 0,7",
+          "params": {
+            "corr": 0.7,
+            "tuning": 440,
+            "key": "Am",
+            "key_confidence": 0.673
+          }
+        }
+      ],
+      "stop": null,
+      "rules_fired": [
+        "R1-noise",
+        "R2-tuning"
+      ]
+    },
+    "measurements": {
+      "lufs": -14.1,
+      "tp": -1.05,
+      "lra": 1.8,
+      "peak_dbfs": -1.06,
+      "rms_dbfs": -15.04,
+      "clipping": 0,
+      "sub_pct": 52.22,
+      "dur_s": 202.708,
+      "target_lufs": -14.0,
+      "target_tp": -1.0,
+      "master_passes": 1,
+      "loudnorm_pass1": {
+        "input_i": "-17.04",
+        "input_tp": "-2.99",
+        "input_lra": "1.80",
+        "input_thresh": "-27.07",
+        "output_i": "-14.07",
+        "output_tp": "-1.00",
+        "output_lra": "1.60",
+        "output_thresh": "-24.10",
+        "normalization_type": "dynamic",
+        "target_offset": "0.07"
+      },
+      "overshoot_fix": "trim -0.07 dB (TP -0.98 > -1,0)",
+      "sidechain": {
+        "max_gr_db": 4.48,
+        "mean_gr_db": 1.84,
+        "thresh_db": -15.578092587277355,
+        "ratio": 2.0
+      },
+      "global_gain_db": -6.66,
+      "moment_timings_s": {
+        "M1": 0.0,
+        "M2": 0.09,
+        "M3": 0.24,
+        "M4": 0.78,
+        "M5": 0.45,
+        "M6": 0.0,
+        "M6b": 0.0,
+        "M7": 0.0,
+        "M8": 0.37,
+        "M9": 0.0,
+        "M10": 0.33
+      },
+      "mid_tune": null,
+      "raw_vocal_treatment": null,
+      "fresh_air": null,
+      "v4_audit": null
+    },
+    "qc": {
+      "items": {
+        "F1": {
+          "item": "Clareza vocal",
+          "method": "energia 2-4 kHz na final",
+          "value": 3.09,
+          "status": "owner",
+          "note": "sem limiar objetivo — dono julga"
+        },
+        "F2": {
+          "item": "Inteligibilidade",
+          "method": "escuta do dono",
+          "value": null,
+          "status": "owner",
+          "note": "sem métrica objetiva — dono julga"
+        },
+        "F3": {
+          "item": "Presença vocal",
+          "method": "RMS vocal vs beat",
+          "value": -5.63,
+          "status": "pass",
+          "threshold": "vocal >= beat - 6 dB"
+        },
+        "F4": {
+          "item": "Controle de sibilância",
+          "method": "sibilância medida após tratamento",
+          "value": 0.112,
+          "status": "pass",
+          "threshold": "<= 0,35"
+        },
+        "F5": {
+          "item": "Integração vocal (lag)",
+          "method": "lag medido pelo pipeline (correlação cruzada)",
+          "value": 0,
+          "status": "pass",
+          "threshold": "0 amostras"
+        },
+        "F6": {
+          "item": "Preservação do beat",
+          "method": "subtração (beat na mix vs original)",
+          "value": {
+            "residual_max_dbfs": -331.1,
+            "correlation": 1.0
+          },
+          "status": "pass",
+          "threshold": "resíduo < -100 dBFS, corr > 0,999"
+        },
+        "F7": {
+          "item": "Impacto do 808",
+          "method": "sub 20-60 Hz beat-na-mix vs beat original (sem vocal)",
+          "value": {
+            "sub_beat_in_mix_pct": 65.35,
+            "sub_original_pct": 65.32,
+            "sub_final_pct": 52.22,
+            "sub_original_dbfs": -14.26,
+            "sub_final_dbfs": -17.92
+          },
+          "status": "pass",
+          "threshold": "queda de participação do beat-na-mix < 1 ponto percentual",
+          "note": "sub na final (52,22%) é diluição pela voz, não perda — v4 aprovada tem 52,19%"
+        },
+        "F8": {
+          "item": "Kick / transientes",
+          "method": "crest factor da final",
+          "value": 13.98,
+          "status": "pass",
+          "threshold": "crest > 5 dB",
+          "note": "sem kick no projeto — crest geral"
+        },
+        "F9": {
+          "item": "Fase",
+          "method": "correlação L×R",
+          "value": 0.9746,
+          "status": "pass",
+          "threshold": "corr >= 0,3"
+        },
+        "F10": {
+          "item": "Clipping",
+          "method": "amostras >= 0,999999",
+          "value": 0,
+          "status": "pass",
+          "threshold": "0"
+        },
+        "F11": {
+          "item": "True peak",
+          "method": "loudnorm",
+          "value": -1.05,
+          "status": "pass",
+          "threshold": "<= -1,0 dBTP"
+        },
+        "F12": {
+          "item": "Loudness",
+          "method": "LUFS integrado",
+          "value": -14.1,
+          "status": "pass",
+          "threshold": "-14,0 ± 0,5 LU"
+        },
+        "F13": {
+          "item": "Dinâmica",
+          "method": "LRA + crest",
+          "value": {
+            "lra": 1.8,
+            "crest_db": 13.98
+          },
+          "status": "pass",
+          "threshold": "LRA >= 1,0 e crest > 5 dB"
+        },
+        "F14": {
+          "item": "Equilíbrio tonal",
+          "method": "energia por banda vs MixMaster_4",
+          "value": {
+            "bands": {
+              "20-60": 52.22,
+              "60-120": 10.64,
+              "120-250": 4.1,
+              "250-500": 13.05,
+              "500-1000": 5.28,
+              "1-2k": 3.75,
+              "2-4k": 3.09,
+              "4-8k": 3.11,
+              "8-16k": 4.39
+            },
+            "max_deviation_pp": 6.2,
+            "worst_band": "120-250"
+          },
+          "status": "pass",
+          "threshold": "desvio <= 10 pontos percentuais",
+          "note": "a final tem vocal — desvio no sub é diluição esperada"
+        },
+        "F15": {
+          "item": "Compatibilidade mono",
+          "method": "fold-down mono: RMS mono vs estéreo",
+          "value": 0.06,
+          "status": "pass",
+          "threshold": "perda <= 3 dB"
+        },
+        "F16": {
+          "item": "Qualidade geral",
+          "method": "escuta do dono",
+          "value": null,
+          "status": "owner",
+          "note": "checkpoint final — dono julga"
+        }
+      },
+      "fails": [],
+      "blocked": [],
+      "passed": true,
+      "gate": "APROVADO"
+    },
+    "problems": [],
+    "intake": {
+      "vocal": {
+        "path": "/home/hatch/workspace/nash-music-studio/rapid-mix-engine/validation/disshavoc-full/run-2-rerun/originals/vocal-mix.wav",
+        "sha256": "a3f78d52963a7391042e4b3d5e28f443f7946ed869bc5875702eab2f7aa08d44",
+        "info": {
+          "path": "/home/hatch/workspace/nash-music-studio/rapid-mix-engine/validation/disshavoc-full/run-2-rerun/originals/vocal-mix.wav",
+          "bytes": 35757766,
+          "sha256": "a3f78d52963a7391042e4b3d5e28f443f7946ed869bc5875702eab2f7aa08d44",
+          "durationSeconds": 202.708,
+          "format": "wav",
+          "codec": "pcm_s16le",
+          "sampleRate": 44100,
+          "channels": 2
+        }
+      },
+      "beat": {
+        "path": "/home/hatch/workspace/nash-music-studio/rapid-mix-engine/validation/disshavoc-full/run-2-rerun/originals/DissHavoc_BEAT-OFICIAL_LYNX-corrigido.wav",
+        "sha256": "d26cac5c3ad75ae963b3e253cfb7c0aee23ea0dff1fab6f0a17887dad2decb37",
+        "info": {
+          "path": "/home/hatch/workspace/nash-music-studio/rapid-mix-engine/validation/disshavoc-full/run-2-rerun/originals/DissHavoc_BEAT-OFICIAL_LYNX-corrigido.wav",
+          "bytes": 53386026,
+          "sha256": "d26cac5c3ad75ae963b3e253cfb7c0aee23ea0dff1fab6f0a17887dad2decb37",
+          "durationSeconds": 201.761,
+          "format": "wav",
+          "codec": "pcm_s24le",
+          "sampleRate": 44100,
+          "channels": 2
+        }
+      }
+    },
+    "tune": null,
+    "raw_vocal": null,
+    "v4_audit": null,
+    "fresh_air": null
+  }
+}
