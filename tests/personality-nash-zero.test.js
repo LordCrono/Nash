@@ -190,7 +190,7 @@ test("client: zero and unchained turns count under the NASH daily cap", () => {
   const counted = NashDuo.recordTurn(plan, [{ author: "zero", text: "x" }], new Date("2026-12-09T10:00:00-03:00"));
   assert.equal(counted.nash, 1);
   assert.equal(counted.fashionbat, 0);
-  deepEqual(NashDuo.getTodayCallCounts(), { date: counted.date, nash: 1, fashionbat: 0 });
+  deepEqual(NashDuo.getCallCounts(counted.date), { date: counted.date, nash: 1, fashionbat: 0 });
 });
 
 /* --- Rota do Worker: mode -> prompt da persona (mesmo harness do duo-server.test.js) --- */

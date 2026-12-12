@@ -18,9 +18,10 @@
  *   createInMemoryMemoryProvider() — Map-backed, working, no I/O.
  *   createKvMemoryProvider(namespace) — adapts any Cloudflare KV-like
  *     binding ({ get, put, delete, list }) storing values as JSON text.
- *     NOTE: the Durable Object NashMemory class (src/memory.js) is NOT
- *     adapted here — it needs a DO ctx.storage, not a KV interface. A
- *     DO-backed adapter is a follow-up once its internal routes exist.
+ *   createDurableObjectMemoryProvider({ memoryBinding }) — production
+ *     adapter over NashMemory's internal /core-memory route. Keys are
+ *     namespaced inside the DO and cannot overwrite owner memory, jobs,
+ *     notes, tokens or any other NashMemory record.
  */
 
 import { assertContract } from "./contracts.js";
@@ -100,6 +101,76 @@ export function createKvMemoryProvider(namespace) {
       if (typeof prefix !== "string") throw new TypeError("Memory Provider: prefix inválido.");
       const page = await namespace.list({ prefix });
       return (page?.keys || []).map(entry => entry.name);
+    },
+  };
+  assertMemoryProvider(provider);
+  return provider;
+}
+
+
+const CORE_MEMORY_URL = "https://nash-memory.internal/core-memory";
+
+/**
+ * Durable CORE memory backed by NashMemory. This is deliberately a small,
+ * bounded key/value surface for CORE context/checkpoints — not a second
+ * general database and not a place for credentials (the DO rejects values
+ * that look like secrets).
+ */
+export function createDurableObjectMemoryProvider({ memoryBinding, memoryStub } = {}) {
+  if (!memoryStub && !(memoryBinding && typeof memoryBinding.idFromName === "function" &&
+      typeof memoryBinding.get === "function")) {
+    throw new TypeError("Memory Provider durável exige o binding NASH_MEMORY ou um stub do Durable Object.");
+  }
+
+  function resolveStub() {
+    const stub = memoryStub || memoryBinding.get(memoryBinding.idFromName("nash-owner-memory"));
+    if (!stub || typeof stub.fetch !== "function") {
+      throw new Error("Memory Provider durável: stub do Durable Object indisponível.");
+    }
+    return stub;
+  }
+
+  async function request(path, init) {
+    const response = await resolveStub().fetch(CORE_MEMORY_URL + path, init);
+    const record = await response.json().catch(() => null);
+    if (!response.ok || !record || typeof record !== "object") {
+      throw new Error(record?.error || "Memory Provider durável: memória persistente indisponível.");
+    }
+    return record;
+  }
+
+  const provider = {
+    contract: MEMORY_PROVIDER_CONTRACT,
+    version: MEMORY_PROVIDER_VERSION,
+    durable: true,
+    async get(key) {
+      validateKey(key);
+      const record = await request("?key=" + encodeURIComponent(key));
+      return record.value === null || record.value === undefined ? null : cloneJson(record.value);
+    },
+    async put(key, value) {
+      validateKey(key);
+      await request("", {
+        method: "PUT",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ key, value: cloneJson(value) }),
+      });
+    },
+    async delete(key) {
+      validateKey(key);
+      const record = await request("", {
+        method: "DELETE",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ key }),
+      });
+      return record.deleted === true;
+    },
+    async list(prefix = "") {
+      if (typeof prefix !== "string" || prefix.length > 512) {
+        throw new TypeError("Memory Provider: prefix inválido.");
+      }
+      const record = await request("?prefix=" + encodeURIComponent(prefix));
+      return Array.isArray(record.keys) ? [...record.keys] : [];
     },
   };
   assertMemoryProvider(provider);
