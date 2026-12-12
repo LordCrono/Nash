@@ -18,7 +18,7 @@ import { TOOL_REGISTRY_METHODS, createStaticToolRegistry } from "./tool-registry
 import { MEMORY_PROVIDER_METHODS, createInMemoryMemoryProvider } from "./memory-provider.js";
 import { STORAGE_PROVIDER_METHODS, createInMemoryStorageProvider, createR2StorageProvider } from "./storage-provider.js";
 import { EXECUTION_RUNTIME_METHODS, createToolRuntimeExecutor } from "./execution-runtime.js";
-import { TASK_SCHEDULER_METHODS, createInMemoryTaskScheduler } from "./task-scheduler.js";
+import { TASK_SCHEDULER_METHODS, createDurableObjectTaskScheduler, createInMemoryTaskScheduler } from "./task-scheduler.js";
 import { PERMISSION_MANAGER_METHODS, createBackgroundPermissionManager } from "./permission-manager.js";
 import { OBSERVABILITY_METHODS, createInMemoryObservability } from "./observability.js";
 import { RESOURCE_MANAGER_METHODS, createComputeResourceManager } from "./resource-manager.js";
@@ -56,7 +56,11 @@ export function createCoreContainer({ env = {}, overrides = {} } = {}) {
       (env.NASH_R2 ? createR2StorageProvider(env.NASH_R2) : createInMemoryStorageProvider()),
     executionRuntime: overrides.executionRuntime ??
       createToolRuntimeExecutor({ env, buildNashPlan, probeComputePlan }),
-    taskScheduler: overrides.taskScheduler ?? createInMemoryTaskScheduler(),
+    taskScheduler: overrides.taskScheduler ??
+      (env.NASH_MEMORY && typeof env.NASH_MEMORY.idFromName === "function" &&
+        typeof env.NASH_MEMORY.get === "function"
+        ? createDurableObjectTaskScheduler({ memoryBinding: env.NASH_MEMORY })
+        : createInMemoryTaskScheduler()),
     permissionManager: overrides.permissionManager ?? createBackgroundPermissionManager(),
     observability: overrides.observability ?? createInMemoryObservability(),
     resourceManager: overrides.resourceManager ?? createComputeResourceManager({ env }),

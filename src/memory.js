@@ -53,6 +53,17 @@ const JOB_TRANSITIONS = {
   completed: new Set(),
   cancelled: new Set(),
 };
+function durableJobRunAtMs(job) {
+  const parsed = typeof job?.runAt === "string" ? Date.parse(job.runAt) : Number.NaN;
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
+function isDurableJobDue(job, now = Date.now()) {
+  if (!job || !["queued", "checkpointed"].includes(job.status)) return false;
+  const runAt = durableJobRunAtMs(job);
+  return runAt === null || runAt <= now;
+}
+
 const MAX_STUDY_ENTRIES = 30;
 const MAX_STUDY_ENTRY_CHARS = 6000;
 const MAX_MEMORY_CHARS = 8000;
@@ -107,6 +118,9 @@ function validateBackupRecordValue(key, value) {
       value.jobs.every(item => isPlainRecord(item) && typeof item.id === "string" && JOB_STATUSES.has(item.status) &&
       (item.permissions === undefined || normalizeBackgroundPermissions(item.permissions) !== null) &&
       (item.paidInferenceConsent === undefined || typeof item.paidInferenceConsent === "boolean") &&
+      (item.runAt === undefined || item.runAt === null ||
+        (typeof item.runAt === "string" && Number.isFinite(Date.parse(item.runAt)))) &&
+      (item.intervalMs === undefined || item.intervalMs === null) &&
       /* FASE 5 — Lote O: author opcional do job (proveniência do ledger). */
       (item.author === undefined || ["nash", "fashionbat"].includes(item.author)));
   }
@@ -601,7 +615,10 @@ export class NashMemory {
     );
     const candidates = [];
     for (const job of jobs.jobs) {
-      if (["queued", "checkpointed"].includes(job.status)) candidates.push(now + 1000);
+      if (["queued", "checkpointed"].includes(job.status)) {
+        const runAt = durableJobRunAtMs(job);
+        candidates.push(runAt !== null && runAt > now ? runAt : now + 1000);
+      }
       else if (job.status === "retrying") {
         const parsedNextAttempt = typeof job.nextAttemptAt === "string" ? Date.parse(job.nextAttemptAt) : Number.NaN;
         const retryAt = Number.isFinite(job.retryAt) ? job.retryAt : Number.NaN;
@@ -633,9 +650,10 @@ export class NashMemory {
     );
     const index = expiredRunningIndex >= 0
       ? expiredRunningIndex
-      : current.jobs.findIndex(job => ["queued", "checkpointed"].includes(job.status) || isDurableTaskRetryDue(job, now));
+      : current.jobs.findIndex(job => isDurableJobDue(job, now) || isDurableTaskRetryDue(job, now));
     if (index < 0) {
-      const waitingRetry = current.jobs.some(item => item.status === "retrying");
+      const waitingRetry = current.jobs.some(item => item.status === "retrying" ||
+        (["queued", "checkpointed"].includes(item.status) && !isDurableJobDue(item, now)));
       if (waitingRetry) {
         await this.scheduleNextAlarm();
         return;
@@ -1860,6 +1878,9 @@ export class NashMemory {
                 redactSecrets(task.input) !== task.input ||
                 normalizeBackgroundPermissions(task.permissions) === null ||
                 (task.paidInferenceConsent !== undefined && typeof task.paidInferenceConsent !== "boolean") ||
+                (task.runAt !== undefined && task.runAt !== null &&
+                  (typeof task.runAt !== "string" || !Number.isFinite(Date.parse(task.runAt)))) ||
+                (task.intervalMs !== undefined && task.intervalMs !== null) ||
                 (task.idempotencyKey !== undefined &&
                   (typeof task.idempotencyKey !== "string" || !/^[A-Za-z0-9._:-]{8,120}$/.test(task.idempotencyKey) ||
                     redactSecrets(task.idempotencyKey) !== task.idempotencyKey))) {
@@ -1872,6 +1893,7 @@ export class NashMemory {
             });
             const permissions = normalizeBackgroundPermissions(task.permissions);
             const paidInferenceConsent = task.paidInferenceConsent === true;
+            const runAt = task.runAt ? new Date(Date.parse(task.runAt)).toISOString() : null;
             const duplicate = jobs.find(item => item.fingerprint === fingerprint);
             if (duplicate) {
               const existingPermissions = normalizeBackgroundPermissions(duplicate.permissions);
@@ -1879,6 +1901,8 @@ export class NashMemory {
                   (duplicate.paidInferenceConsent === true) !== paidInferenceConsent) {
                 return { permissionConflict: true, existingJobId: duplicate.id };
               }
+              const existingRunAt = duplicate.runAt ? new Date(Date.parse(duplicate.runAt)).toISOString() : null;
+              if (existingRunAt !== runAt) return { scheduleConflict: true, existingJobId: duplicate.id };
               return { duplicate, record: current };
             }
             const createdAt = new Date().toISOString();
@@ -1891,6 +1915,8 @@ export class NashMemory {
               input: task.input.trim(),
               permissions,
               paidInferenceConsent,
+              runAt,
+              intervalMs: null,
               status: "queued",
               steps: [],
               cursor: 0,
@@ -1917,9 +1943,35 @@ export class NashMemory {
             const index = jobs.findIndex(job => job.id === id);
             if (index < 0) return { missing: true };
             const currentJob = jobs[index];
-            if (Object.keys(body).some(key => !["expectedVersion", "id", "action", "status"].includes(key))) return { invalid: true };
+            if (Object.keys(body).some(key => !["expectedVersion", "id", "action", "status", "error"].includes(key)) ||
+                (body.error !== undefined && (body.status !== "failed" || typeof body.error !== "string" || body.error.length > 500))) return { invalid: true };
             const action = body.action || (body.status === "cancelled" ? "cancel" : null);
-            if (action) {
+            if (action === "retry_scheduled") {
+              if (body.status !== undefined) return { invalid: true };
+              if (!["failed", "blocked"].includes(currentJob.status)) {
+                return { invalidTransition: true, message: "Somente tarefas com falha ou bloqueadas podem ser repetidas." };
+              }
+              const retrySchedule = buildRetrySchedule(
+                Number.isSafeInteger(currentJob.retryCount) ? currentJob.retryCount : 0,
+              );
+              if (!retrySchedule.retry) {
+                return { invalidTransition: true, message: "Limite de repetições automáticas atingido." };
+              }
+              const timestamp = new Date().toISOString();
+              jobs[index] = {
+                ...currentJob,
+                status: "retrying",
+                retryCount: retrySchedule.retryCount,
+                nextAttemptAt: retrySchedule.nextAttemptAt,
+                retryAt: retrySchedule.retryAt,
+                executionId: null,
+                leaseUntil: null,
+                error: null,
+                checkpoint: { ...(currentJob.checkpoint && typeof currentJob.checkpoint === "object" && !Array.isArray(currentJob.checkpoint) ? currentJob.checkpoint : {}),
+                  stage: "retry_scheduled", retryScheduledAt: timestamp },
+                updatedAt: timestamp,
+              };
+            } else if (action) {
               if (body.status !== undefined && body.status !== "cancelled") return { invalid: true };
               const transition = transitionDurableTask(currentJob, action);
               if (!transition.ok) return { invalidTransition: true, message: transition.error };
@@ -1936,7 +1988,14 @@ export class NashMemory {
               jobs[index] = {
                 ...currentJob,
                 status: body.status,
-                ...(body.status === "failed" ? { attempts: (currentJob.attempts || 0) + 1 } : {}),
+                ...(body.status === "failed" ? {
+                  attempts: (currentJob.attempts || 0) + 1,
+                  error: redactSecrets(body.error || "Execução falhou.").slice(0, 500),
+                  executionId: null,
+                  leaseUntil: null,
+                  retryAt: null,
+                  nextAttemptAt: null,
+                } : {}),
                 updatedAt: new Date().toISOString(),
               };
             } else {
@@ -1950,13 +2009,12 @@ export class NashMemory {
         if (outcome.conflict) return json({ error: "A fila foi atualizada em outra solicitação. Recarregue antes de salvar.", version: outcome.version }, 409);
         if (outcome.duplicate) return json({ ...outcome.record, deduplicated: true, existingJobId: outcome.duplicate.id, existingStatus: outcome.duplicate.status });
         if (outcome.permissionConflict) return json({ error: "Já existe uma tarefa com o mesmo conteúdo, permissões ou consentimento de inferência paga diferentes. Use uma chave idempotencyKey nova para criar outra execução.", existingJobId: outcome.existingJobId }, 409);
+        if (outcome.scheduleConflict) return json({ error: "Já existe uma tarefa idempotente com horário de execução diferente. Use uma chave idempotencyKey nova para criar outra execução.", existingJobId: outcome.existingJobId }, 409);
         if (outcome.capacity) return json({ error: "A fila atingiu o limite de 50 tarefas ativas ou pendentes. Conclua ou cancele tarefas antes de adicionar outra." }, 429);
         if (outcome.missing) return json({ error: "Tarefa não encontrada." }, 404);
         if (outcome.invalidTransition) return json({ error: outcome.message || "Transição de estado não permitida." }, 409);
         if (outcome.invalid) return json({ error: "Tarefa ou ação inválida." }, 400);
-        if (request.method === "POST" && !outcome.duplicate) {
-          if (typeof this.ctx.storage.setAlarm === "function") await this.ctx.storage.setAlarm(Date.now() + 1000);
-        } else if (request.method === "PATCH") {
+        if ((request.method === "POST" && !outcome.duplicate) || request.method === "PATCH") {
           await this.scheduleNextAlarm();
         }
         return json(outcome.record);
