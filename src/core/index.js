@@ -25,6 +25,7 @@ import { RESOURCE_MANAGER_METHODS, createComputeResourceManager } from "./resour
 import { createCoreMissionService } from "./mission-envelope.js";
 import { createCoreRouter } from "./router.js";
 import { createCoreMissionRunner } from "./autonomy.js";
+import { createCoreAgentSupervisor } from "./agents.js";
 import { buildNashPlan } from "../core.js";
 import { probeComputePlan } from "../compute.js";
 
@@ -100,6 +101,12 @@ export function createCoreContainer({ env = {}, overrides = {} } = {}) {
     router: container.router,
     observability: container.observability,
   });
+  container.agents = createCoreAgentSupervisor({
+    missions: container.missions,
+    autonomy: container.autonomy,
+    toolRegistry: container.toolRegistry,
+    observability: container.observability,
+  });
   CONTAINER_ENV.set(container, env);
   return Object.freeze(container);
 }
@@ -130,6 +137,12 @@ export function replaceCoreProvider(container, slot, provider) {
     missions: next.missions,
     executionRuntime: next.executionRuntime,
     router: next.router,
+    observability: next.observability,
+  });
+  next.agents = createCoreAgentSupervisor({
+    missions: next.missions,
+    autonomy: next.autonomy,
+    toolRegistry: next.toolRegistry,
     observability: next.observability,
   });
   CONTAINER_ENV.set(next, CONTAINER_ENV.get(container) || {});

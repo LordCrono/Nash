@@ -12,7 +12,7 @@ export const CORE_AUTONOMY_VERSION = 1;
 
 const AUTO_EVIDENCE_CHECKS = new Set([
   "status", "output-or-error", "tool-output", "plan-output",
-  "executor-state", "model-output",
+  "executor-state", "model-output", "review-verdict",
 ]);
 
 async function sha256Hex(value) {
@@ -121,7 +121,7 @@ export function createCoreMissionRunner({
       value: { status: result.status, outputSha256: outputHash },
     }];
     for (const check of step.evidenceRequired) {
-      if (AUTO_EVIDENCE_CHECKS.has(check) && !evidence.some(item => item.check === check)) {
+      if (AUTO_EVIDENCE_CHECKS.has(check) && (check !== "review-verdict" || step.role === "reviewer") && !evidence.some(item => item.check === check)) {
         evidence.push({ check, value: { status: result.status, outputSha256: outputHash } });
       }
     }
