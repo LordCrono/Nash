@@ -14,6 +14,9 @@ const CORE_MEMORY_KEY = "nash:core-memory:v1";
 const MAX_CORE_MEMORY_ENTRIES = 200;
 const MAX_CORE_MEMORY_VALUE_BYTES = 32768;
 const MAX_CORE_MEMORY_TOTAL_BYTES = 262144;
+const CORE_OBSERVABILITY_KEY = "nash:core-observability:v1";
+const MAX_CORE_OBSERVABILITY_EVENTS = 500;
+const MAX_CORE_OBSERVABILITY_BYTES = 262144;
 const MAX_MEMORY_NOTES = 100;
 const MAX_MEMORY_NOTE_CHARS = 4000;
 const MAX_MEMORY_PROJECT_CHARS = 64;
@@ -78,7 +81,7 @@ const BACKUP_VERSION = 1;
 const DURABLE_SHA256_FINGERPRINT = /^sha256:[a-f0-9]{64}$/;
 
 function isBackupStorageKey(key) {
-  return key === MEMORY_KEY || key === MEMORY_NOTES_KEY || key === CORE_MEMORY_KEY || key === STUDY_KEY || key === JOBS_KEY || key === SCHEDULES_KEY ||
+  return key === MEMORY_KEY || key === MEMORY_NOTES_KEY || key === CORE_MEMORY_KEY || key === CORE_OBSERVABILITY_KEY || key === STUDY_KEY || key === JOBS_KEY || key === SCHEDULES_KEY ||
     key === NOTIFICATIONS_KEY || key === CONVERSATION_KEY || key === CHAT_INDEX_KEY ||
     key === TOOL_RUNS_KEY || key === WORK_LEDGER_KEY || key === AUTONOMY_KEY ||
     /^nash:conversation-archive:v1:page:\d+$/.test(key) ||
@@ -120,6 +123,15 @@ function validateBackupRecordValue(key, value) {
         entryKey.length <= 517 && isPlainRecord(entry) &&
         typeof entry.updatedAt === "string" && Number.isFinite(Date.parse(entry.updatedAt)) &&
         Object.prototype.hasOwnProperty.call(entry, "value"));
+  }
+  if (key === CORE_OBSERVABILITY_KEY) {
+    return validVersion && Array.isArray(value.events) &&
+      value.events.length <= MAX_CORE_OBSERVABILITY_EVENTS &&
+      value.events.every(item => isPlainRecord(item) &&
+        typeof item.ts === "string" && Number.isFinite(Date.parse(item.ts)) &&
+        ["info", "error"].includes(item.level) &&
+        typeof item.name === "string" && item.name.length > 0 && item.name.length <= 160 &&
+        isPlainRecord(item.fields));
   }
   if (key === MEMORY_NOTES_KEY) {
     return Array.isArray(value.notes) && value.notes.length <= MAX_MEMORY_NOTES && validVersion &&
@@ -1115,7 +1127,8 @@ export class NashMemory {
     const isMemoryNotes = url.pathname === "/memory/notes";
     const isNashverse = url.pathname === "/nashverse";
     const isCoreMemory = url.pathname === "/core-memory";
-    if (url.pathname !== "/memory" && !isBackup && !isStudy && !isJobs && !isSchedules && !isNotifications && !isConversation && !isChats && !isGoogleToken && !isToolRuns && !isToolRunLease && !isAutonomy && !isPassword && !isRecoveryCode && !isComfyRunnerSession && !isKaggleToken && !isMemorySearch && !isMemoryNotes && !isNashverse && !isCoreMemory) return json({ error: "Rota interna não encontrada." }, 404);
+    const isCoreObservability = url.pathname === "/core-observability";
+    if (url.pathname !== "/memory" && !isBackup && !isStudy && !isJobs && !isSchedules && !isNotifications && !isConversation && !isChats && !isGoogleToken && !isToolRuns && !isToolRunLease && !isAutonomy && !isPassword && !isRecoveryCode && !isComfyRunnerSession && !isKaggleToken && !isMemorySearch && !isMemoryNotes && !isNashverse && !isCoreMemory && !isCoreObservability) return json({ error: "Rota interna não encontrada." }, 404);
     if (isNashverse) {
       if (request.method !== "POST") return json({ error: "Método não permitido." }, 405);
       try {
@@ -1140,7 +1153,8 @@ export class NashMemory {
     if (isMemorySearch && request.method !== "GET") return json({ error: "Método não permitido." }, 405);
     if (isMemoryNotes && !["POST", "DELETE"].includes(request.method)) return json({ error: "Método não permitido." }, 405);
     if (isCoreMemory && !["GET", "PUT", "DELETE"].includes(request.method)) return json({ error: "Método não permitido." }, 405);
-    if (!isBackup && !isStudy && !isJobs && !isSchedules && !isNotifications && !isConversation && !isChats && !isGoogleToken && !isToolRuns && !isToolRunLease && !isAutonomy && !isPassword && !isRecoveryCode && !isComfyRunnerSession && !isKaggleToken && !isMemorySearch && !isMemoryNotes && !isCoreMemory && !["GET", "PUT", "DELETE"].includes(request.method)) {
+    if (isCoreObservability && !["GET", "POST", "DELETE"].includes(request.method)) return json({ error: "Método não permitido." }, 405);
+    if (!isBackup && !isStudy && !isJobs && !isSchedules && !isNotifications && !isConversation && !isChats && !isGoogleToken && !isToolRuns && !isToolRunLease && !isAutonomy && !isPassword && !isRecoveryCode && !isComfyRunnerSession && !isKaggleToken && !isMemorySearch && !isMemoryNotes && !isCoreMemory && !isCoreObservability && !["GET", "PUT", "DELETE"].includes(request.method)) {
       return json({ error: "Método não permitido." }, 405);
     }
 
@@ -1215,6 +1229,54 @@ export class NashMemory {
         return json(request.method === "DELETE"
           ? { key: body.key, deleted: outcome.existed, version: outcome.version }
           : { key: body.key, version: outcome.version });
+      }
+      if (isCoreObservability) {
+        if (request.method === "GET") {
+          return json(await this.ctx.storage.get(CORE_OBSERVABILITY_KEY) ||
+            { events: [], version: 0, updatedAt: null });
+        }
+        if (request.method === "DELETE") {
+          const outcome = await this.ctx.storage.transaction(async transaction => {
+            const current = await transaction.get(CORE_OBSERVABILITY_KEY) ||
+              { events: [], version: 0, updatedAt: null };
+            const next = { events: [], version: current.version + 1, updatedAt: new Date().toISOString() };
+            await transaction.put(CORE_OBSERVABILITY_KEY, next);
+            return next;
+          });
+          return json(outcome);
+        }
+        const raw = await request.text();
+        if (new TextEncoder().encode(raw).byteLength > 16384) {
+          return json({ error: "Evento de observabilidade acima do limite." }, 413);
+        }
+        let body;
+        try { body = JSON.parse(raw); } catch { return json({ error: "JSON inválido." }, 400); }
+        const event = body?.event;
+        const maxEvents = body?.maxEvents ?? MAX_CORE_OBSERVABILITY_EVENTS;
+        if (!isPlainRecord(event) ||
+            typeof event.ts !== "string" || !Number.isFinite(Date.parse(event.ts)) ||
+            !["info", "error"].includes(event.level) ||
+            typeof event.name !== "string" || !event.name.trim() || event.name.length > 160 ||
+            !isPlainRecord(event.fields) ||
+            !Number.isSafeInteger(maxEvents) || maxEvents < 1 ||
+            maxEvents > MAX_CORE_OBSERVABILITY_EVENTS ||
+            redactSecrets(JSON.stringify(event).replaceAll('"[redacted]"', '"[REDACTED SECRET]"')) !==
+              JSON.stringify(event).replaceAll('"[redacted]"', '"[REDACTED SECRET]"')) {
+          return json({ error: "Evento de observabilidade inválido ou contendo possível credencial." }, 400);
+        }
+        const outcome = await this.ctx.storage.transaction(async transaction => {
+          const current = await transaction.get(CORE_OBSERVABILITY_KEY) ||
+            { events: [], version: 0, updatedAt: null };
+          let events = [...current.events, event].slice(-maxEvents);
+          while (events.length > 1 &&
+              new TextEncoder().encode(JSON.stringify(events)).byteLength > MAX_CORE_OBSERVABILITY_BYTES) {
+            events = events.slice(1);
+          }
+          const next = { events, version: current.version + 1, updatedAt: new Date().toISOString() };
+          await transaction.put(CORE_OBSERVABILITY_KEY, next);
+          return next;
+        });
+        return json({ ...outcome, event });
       }
       if (isKaggleToken) {
         if (request.method === "GET") {

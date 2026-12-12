@@ -20,8 +20,9 @@ import { STORAGE_PROVIDER_METHODS, createInMemoryStorageProvider, createR2Storag
 import { EXECUTION_RUNTIME_METHODS, createToolRuntimeExecutor } from "./execution-runtime.js";
 import { TASK_SCHEDULER_METHODS, createDurableObjectTaskScheduler, createInMemoryTaskScheduler } from "./task-scheduler.js";
 import { PERMISSION_MANAGER_METHODS, createBackgroundPermissionManager } from "./permission-manager.js";
-import { OBSERVABILITY_METHODS, createInMemoryObservability } from "./observability.js";
+import { OBSERVABILITY_METHODS, createDurableObjectObservability, createInMemoryObservability } from "./observability.js";
 import { RESOURCE_MANAGER_METHODS, createComputeResourceManager } from "./resource-manager.js";
+import { createCoreMissionService } from "./mission-envelope.js";
 import { buildNashPlan } from "../core.js";
 import { probeComputePlan } from "../compute.js";
 
@@ -66,12 +67,23 @@ export function createCoreContainer({ env = {}, overrides = {} } = {}) {
         ? createDurableObjectTaskScheduler({ memoryBinding: env.NASH_MEMORY })
         : createInMemoryTaskScheduler()),
     permissionManager: overrides.permissionManager ?? createBackgroundPermissionManager(),
-    observability: overrides.observability ?? createInMemoryObservability(),
+    observability: overrides.observability ??
+      (env.NASH_MEMORY && typeof env.NASH_MEMORY.idFromName === "function" &&
+        typeof env.NASH_MEMORY.get === "function"
+        ? createDurableObjectObservability({ memoryBinding: env.NASH_MEMORY })
+        : createInMemoryObservability()),
     resourceManager: overrides.resourceManager ?? createComputeResourceManager({ env }),
   };
   for (const [slot, methods] of Object.entries(SLOTS)) {
     assertContract(container[slot], methods, `core:${slot}`);
   }
+  container.missions = createCoreMissionService({
+    taskScheduler: container.taskScheduler,
+    memoryProvider: container.memoryProvider,
+    toolRegistry: container.toolRegistry,
+    permissionManager: container.permissionManager,
+    observability: container.observability,
+  });
   return Object.freeze(container);
 }
 
@@ -82,5 +94,13 @@ export function replaceCoreProvider(container, slot, provider) {
     throw new TypeError(`Core container: slot desconhecido "${slot}".`);
   }
   assertContract(provider, SLOTS[slot], `core:${slot}`);
-  return Object.freeze({ ...container, [slot]: provider });
+  const next = { ...container, [slot]: provider };
+  next.missions = createCoreMissionService({
+    taskScheduler: next.taskScheduler,
+    memoryProvider: next.memoryProvider,
+    toolRegistry: next.toolRegistry,
+    permissionManager: next.permissionManager,
+    observability: next.observability,
+  });
+  return Object.freeze(next);
 }
