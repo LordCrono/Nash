@@ -26,6 +26,11 @@ import { createCoreMissionService } from "./mission-envelope.js";
 import { createCoreRouter } from "./router.js";
 import { createCoreMissionRunner } from "./autonomy.js";
 import { createCoreAgentSupervisor } from "./agents.js";
+import { createCoreContinuity } from "./continuity.js";
+import { createCoreMultiverse } from "./multiverse.js";
+import { createCoreEvolution } from "./evolution.js";
+import { createCoreIndependence } from "./independence.js";
+import { createCoreSingularity } from "./singularity.js";
 import { buildNashPlan } from "../core.js";
 import { probeComputePlan } from "../compute.js";
 
@@ -107,6 +112,27 @@ export function createCoreContainer({ env = {}, overrides = {} } = {}) {
     toolRegistry: container.toolRegistry,
     observability: container.observability,
   });
+  container.continuity = createCoreContinuity({
+    memoryProvider: container.memoryProvider,
+    missions: container.missions,
+  });
+  container.multiverse = createCoreMultiverse({ missions: container.missions });
+  container.evolution = createCoreEvolution({
+    memoryProvider: container.memoryProvider,
+    observability: container.observability,
+  });
+  container.independence = createCoreIndependence({
+    env,
+    router: container.router,
+    resourceManager: container.resourceManager,
+  });
+  container.singularity = createCoreSingularity({
+    missions: container.missions,
+    agents: container.agents,
+    evolution: container.evolution,
+    independence: container.independence,
+    continuity: container.continuity,
+  });
   CONTAINER_ENV.set(container, env);
   return Object.freeze(container);
 }
@@ -144,6 +170,27 @@ export function replaceCoreProvider(container, slot, provider) {
     autonomy: next.autonomy,
     toolRegistry: next.toolRegistry,
     observability: next.observability,
+  });
+  next.continuity = createCoreContinuity({
+    memoryProvider: next.memoryProvider,
+    missions: next.missions,
+  });
+  next.multiverse = createCoreMultiverse({ missions: next.missions });
+  next.evolution = createCoreEvolution({
+    memoryProvider: next.memoryProvider,
+    observability: next.observability,
+  });
+  next.independence = createCoreIndependence({
+    env: CONTAINER_ENV.get(container) || {},
+    router: next.router,
+    resourceManager: next.resourceManager,
+  });
+  next.singularity = createCoreSingularity({
+    missions: next.missions,
+    agents: next.agents,
+    evolution: next.evolution,
+    independence: next.independence,
+    continuity: next.continuity,
   });
   CONTAINER_ENV.set(next, CONTAINER_ENV.get(container) || {});
   return Object.freeze(next);

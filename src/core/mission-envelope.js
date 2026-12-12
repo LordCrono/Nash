@@ -472,6 +472,7 @@ export function createMissionEnvelope(input = {}, {
       stage: "started",
       completedStepIds: [],
       blockedStepIds: steps.filter(step => step.blockers.length).map(step => step.stepId),
+      nextStepId: steps.find(step => !step.blockers.length && !step.dependsOn.length)?.stepId || null,
       hash: null,
     },
     scheduler: { jobId: null, status: null, checkpoint: null },
@@ -740,6 +741,11 @@ export function createCoreMissionService({
           .filter(item => item.status === "blocked" || item.blockers.length)
           .map(item => item.stepId);
         envelope.checkpoint.cursor = envelope.checkpoint.completedStepIds.length;
+        const completedIds = new Set(envelope.checkpoint.completedStepIds);
+        envelope.checkpoint.nextStepId = envelope.plan.steps.find(step =>
+          ["pending", "incomplete"].includes(step.status) &&
+          !step.blockers.length &&
+          step.dependsOn.every(dependency => completedIds.has(dependency)))?.stepId || null;
         envelope.checkpoint.stage = normalized.status === "completed"
           ? "tool_finished"
           : normalized.status;
