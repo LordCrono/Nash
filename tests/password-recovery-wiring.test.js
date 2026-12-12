@@ -10,7 +10,7 @@ const authClient = await readFile(new URL("../public/neon-auth.js", import.meta.
 const app = await readFile(new URL("../public/App.js", import.meta.url), "utf8");
 
 test("owner recovery-code storage remains private and single-use", () => {
-  assert.ok(memory.includes('if (!isBackup && !isStudy && !isJobs && !isSchedules && !isNotifications && !isConversation && !isChats && !isGoogleToken && !isToolRuns && !isToolRunLease && !isAutonomy && !isPassword && !isRecoveryCode && !isComfyRunnerSession && !isKaggleToken && !isMemorySearch && !isMemoryNotes && !["GET", "PUT", "DELETE"].includes(request.method))'));
+  assert.ok(memory.includes('if (!isBackup && !isStudy && !isJobs && !isSchedules && !isNotifications && !isConversation && !isChats && !isGoogleToken && !isToolRuns && !isToolRunLease && !isAutonomy && !isPassword && !isRecoveryCode && !isComfyRunnerSession && !isKaggleToken && !isMemorySearch && !isMemoryNotes && !isCoreMemory && !["GET", "PUT", "DELETE"].includes(request.method))'));
   assert.ok(memory.includes('"nash:owner-recovery-code:v1"'));
   assert.ok(memory.includes('transaction.put(PASSWORD_KEY'));
   assert.ok(memory.includes('attempts >= 5'));

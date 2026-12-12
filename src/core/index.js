@@ -15,7 +15,7 @@ import { assertContract } from "./contracts.js";
 import { AGENT_ADAPTER_METHODS, createNashAgentAdapter } from "./agent-adapter.js";
 import { MODEL_PROVIDER_METHODS, createExternalModelProvider } from "./model-provider.js";
 import { TOOL_REGISTRY_METHODS, createStaticToolRegistry } from "./tool-registry.js";
-import { MEMORY_PROVIDER_METHODS, createInMemoryMemoryProvider } from "./memory-provider.js";
+import { MEMORY_PROVIDER_METHODS, createDurableObjectMemoryProvider, createInMemoryMemoryProvider } from "./memory-provider.js";
 import { STORAGE_PROVIDER_METHODS, createInMemoryStorageProvider, createR2StorageProvider } from "./storage-provider.js";
 import { EXECUTION_RUNTIME_METHODS, createToolRuntimeExecutor } from "./execution-runtime.js";
 import { TASK_SCHEDULER_METHODS, createDurableObjectTaskScheduler, createInMemoryTaskScheduler } from "./task-scheduler.js";
@@ -51,7 +51,11 @@ export function createCoreContainer({ env = {}, overrides = {} } = {}) {
     modelProvider,
     agentAdapter: overrides.agentAdapter ?? createNashAgentAdapter({ modelProvider }),
     toolRegistry: overrides.toolRegistry ?? createStaticToolRegistry({ env }),
-    memoryProvider: overrides.memoryProvider ?? createInMemoryMemoryProvider(),
+    memoryProvider: overrides.memoryProvider ??
+      (env.NASH_MEMORY && typeof env.NASH_MEMORY.idFromName === "function" &&
+        typeof env.NASH_MEMORY.get === "function"
+        ? createDurableObjectMemoryProvider({ memoryBinding: env.NASH_MEMORY })
+        : createInMemoryMemoryProvider()),
     storageProvider: overrides.storageProvider ??
       (env.NASH_R2 ? createR2StorageProvider(env.NASH_R2) : createInMemoryStorageProvider()),
     executionRuntime: overrides.executionRuntime ??

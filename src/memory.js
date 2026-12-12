@@ -10,6 +10,10 @@ import { normalizeBackgroundPermissions } from "./background-permissions.js";
 import { normalizeComfyRunnerSession } from "./comfyui-runner-session.js";
 const MEMORY_KEY = "nash:owner-memory:v1";
 const MEMORY_NOTES_KEY = "nash:memory-notes:v1";
+const CORE_MEMORY_KEY = "nash:core-memory:v1";
+const MAX_CORE_MEMORY_ENTRIES = 200;
+const MAX_CORE_MEMORY_VALUE_BYTES = 32768;
+const MAX_CORE_MEMORY_TOTAL_BYTES = 262144;
 const MAX_MEMORY_NOTES = 100;
 const MAX_MEMORY_NOTE_CHARS = 4000;
 const MAX_MEMORY_PROJECT_CHARS = 64;
@@ -74,7 +78,7 @@ const BACKUP_VERSION = 1;
 const DURABLE_SHA256_FINGERPRINT = /^sha256:[a-f0-9]{64}$/;
 
 function isBackupStorageKey(key) {
-  return key === MEMORY_KEY || key === MEMORY_NOTES_KEY || key === STUDY_KEY || key === JOBS_KEY || key === SCHEDULES_KEY ||
+  return key === MEMORY_KEY || key === MEMORY_NOTES_KEY || key === CORE_MEMORY_KEY || key === STUDY_KEY || key === JOBS_KEY || key === SCHEDULES_KEY ||
     key === NOTIFICATIONS_KEY || key === CONVERSATION_KEY || key === CHAT_INDEX_KEY ||
     key === TOOL_RUNS_KEY || key === WORK_LEDGER_KEY || key === AUTONOMY_KEY ||
     /^nash:conversation-archive:v1:page:\d+$/.test(key) ||
@@ -108,6 +112,14 @@ function validateBackupRecordValue(key, value) {
   const validVersion = Number.isSafeInteger(value.version) && value.version >= 0;
   if (key === MEMORY_KEY) {
     return typeof value.content === "string" && value.content.length <= MAX_MEMORY_CHARS && validVersion;
+  }
+  if (key === CORE_MEMORY_KEY) {
+    return validVersion && isPlainRecord(value.entries) &&
+      Object.keys(value.entries).length <= MAX_CORE_MEMORY_ENTRIES &&
+      Object.entries(value.entries).every(([entryKey, entry]) => entryKey.startsWith("core:") &&
+        entryKey.length <= 517 && isPlainRecord(entry) &&
+        typeof entry.updatedAt === "string" && Number.isFinite(Date.parse(entry.updatedAt)) &&
+        Object.prototype.hasOwnProperty.call(entry, "value"));
   }
   if (key === MEMORY_NOTES_KEY) {
     return Array.isArray(value.notes) && value.notes.length <= MAX_MEMORY_NOTES && validVersion &&
@@ -1102,7 +1114,8 @@ export class NashMemory {
     const isMemorySearch = url.pathname === "/memory/search";
     const isMemoryNotes = url.pathname === "/memory/notes";
     const isNashverse = url.pathname === "/nashverse";
-    if (url.pathname !== "/memory" && !isBackup && !isStudy && !isJobs && !isSchedules && !isNotifications && !isConversation && !isChats && !isGoogleToken && !isToolRuns && !isToolRunLease && !isAutonomy && !isPassword && !isRecoveryCode && !isComfyRunnerSession && !isKaggleToken && !isMemorySearch && !isMemoryNotes && !isNashverse) return json({ error: "Rota interna não encontrada." }, 404);
+    const isCoreMemory = url.pathname === "/core-memory";
+    if (url.pathname !== "/memory" && !isBackup && !isStudy && !isJobs && !isSchedules && !isNotifications && !isConversation && !isChats && !isGoogleToken && !isToolRuns && !isToolRunLease && !isAutonomy && !isPassword && !isRecoveryCode && !isComfyRunnerSession && !isKaggleToken && !isMemorySearch && !isMemoryNotes && !isNashverse && !isCoreMemory) return json({ error: "Rota interna não encontrada." }, 404);
     if (isNashverse) {
       if (request.method !== "POST") return json({ error: "Método não permitido." }, 405);
       try {
@@ -1126,11 +1139,83 @@ export class NashMemory {
     if ((isConversation || isGoogleToken) && !["GET", "POST", "DELETE"].includes(request.method)) return json({ error: "Método não permitido." }, 405);
     if (isMemorySearch && request.method !== "GET") return json({ error: "Método não permitido." }, 405);
     if (isMemoryNotes && !["POST", "DELETE"].includes(request.method)) return json({ error: "Método não permitido." }, 405);
-    if (!isBackup && !isStudy && !isJobs && !isSchedules && !isNotifications && !isConversation && !isChats && !isGoogleToken && !isToolRuns && !isToolRunLease && !isAutonomy && !isPassword && !isRecoveryCode && !isComfyRunnerSession && !isKaggleToken && !isMemorySearch && !isMemoryNotes && !["GET", "PUT", "DELETE"].includes(request.method)) {
+    if (isCoreMemory && !["GET", "PUT", "DELETE"].includes(request.method)) return json({ error: "Método não permitido." }, 405);
+    if (!isBackup && !isStudy && !isJobs && !isSchedules && !isNotifications && !isConversation && !isChats && !isGoogleToken && !isToolRuns && !isToolRunLease && !isAutonomy && !isPassword && !isRecoveryCode && !isComfyRunnerSession && !isKaggleToken && !isMemorySearch && !isMemoryNotes && !isCoreMemory && !["GET", "PUT", "DELETE"].includes(request.method)) {
       return json({ error: "Método não permitido." }, 405);
     }
 
     try {
+
+      if (isCoreMemory) {
+        const validCoreKey = key => typeof key === "string" && key.trim().length > 0 && key.length <= 512;
+        const storageKey = key => "core:" + key;
+        if (request.method === "GET") {
+          const record = await this.ctx.storage.get(CORE_MEMORY_KEY) || { entries: {}, version: 0, updatedAt: null };
+          const key = url.searchParams.get("key");
+          if (key !== null) {
+            if (!validCoreKey(key)) return json({ error: "Chave de memória do CORE inválida." }, 400);
+            const entry = record.entries[storageKey(key)];
+            return json({ key, value: entry ? entry.value : null, version: record.version });
+          }
+          const prefix = url.searchParams.get("prefix") || "";
+          if (prefix.length > 512) return json({ error: "Prefixo de memória do CORE inválido." }, 400);
+          const keys = Object.keys(record.entries)
+            .map(entryKey => entryKey.slice("core:".length))
+            .filter(entryKey => entryKey.startsWith(prefix));
+          return json({ keys, version: record.version });
+        }
+        const raw = await request.text();
+        if (new TextEncoder().encode(raw).byteLength > MAX_CORE_MEMORY_VALUE_BYTES + 4096) {
+          return json({ error: "Valor de memória do CORE acima do limite." }, 413);
+        }
+        let body;
+        try { body = JSON.parse(raw); } catch { return json({ error: "JSON inválido." }, 400); }
+        if (!body || typeof body !== "object" || Array.isArray(body) || !validCoreKey(body.key) ||
+            Object.keys(body).some(key => !["key", "value"].includes(key))) {
+          return json({ error: "Chave de memória do CORE inválida." }, 400);
+        }
+        if (request.method === "PUT") {
+          if (!Object.prototype.hasOwnProperty.call(body, "value") || body.value === undefined) {
+            return json({ error: "Valor de memória do CORE ausente." }, 400);
+          }
+          const serialized = JSON.stringify(body.value);
+          if (typeof serialized !== "string" ||
+              new TextEncoder().encode(serialized).byteLength > MAX_CORE_MEMORY_VALUE_BYTES) {
+            return json({ error: "Valor de memória do CORE acima do limite." }, 413);
+          }
+          if (redactSecrets(serialized) !== serialized) {
+            return json({ error: "A memória do CORE não aceita credenciais ou segredos." }, 400);
+          }
+        }
+        const outcome = await this.ctx.storage.transaction(async transaction => {
+          const current = await transaction.get(CORE_MEMORY_KEY) || { entries: {}, version: 0, updatedAt: null };
+          const entries = { ...current.entries };
+          const key = storageKey(body.key);
+          if (request.method === "DELETE") {
+            const existed = Object.prototype.hasOwnProperty.call(entries, key);
+            if (!existed) return { existed: false, version: current.version };
+            delete entries[key];
+            const next = { entries, version: current.version + 1, updatedAt: new Date().toISOString() };
+            await transaction.put(CORE_MEMORY_KEY, next);
+            return { existed: true, version: next.version };
+          }
+          if (!Object.prototype.hasOwnProperty.call(entries, key) &&
+              Object.keys(entries).length >= MAX_CORE_MEMORY_ENTRIES) {
+            return { capacity: true };
+          }
+          entries[key] = { value: body.value, updatedAt: new Date().toISOString() };
+          if (new TextEncoder().encode(JSON.stringify(entries)).byteLength > MAX_CORE_MEMORY_TOTAL_BYTES) {
+            return { capacity: true };
+          }
+          const next = { entries, version: current.version + 1, updatedAt: new Date().toISOString() };
+          await transaction.put(CORE_MEMORY_KEY, next);
+          return { version: next.version };
+        });
+        if (outcome.capacity) return json({ error: "Memória do CORE atingiu o limite persistente." }, 429);
+        return json(request.method === "DELETE"
+          ? { key: body.key, deleted: outcome.existed, version: outcome.version }
+          : { key: body.key, version: outcome.version });
+      }
       if (isKaggleToken) {
         if (request.method === "GET") {
           return json({ record: await this.ctx.storage.get(KAGGLE_TOKEN_KEY) || null });
