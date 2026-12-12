@@ -5,11 +5,37 @@
       "latest": null
     },
     "stable": {
-      "latest": "2.0.0"
+      "latest": "2.0.1"
     }
   },
   "updated_at": "2026-12-11T22:00:00-03:00",
   "versions": [
+    {
+      "artifact_url": null,
+      "changelog": [
+        "Correções da Central de Atualizações e do service worker",
+        "Instruções de instalação no iPhone no repositório"
+      ],
+      "channel": "stable",
+      "fixes": [
+        "HTML e assets sempre da mesma versão (fim da versão mista)",
+        "ATUALIZAR NASH aguarda o service worker novo ficar pronto",
+        "Central nunca afirma atualização sem confirmar a versão carregada",
+        "\"Deixar para depois\" volta a avisar na próxima abertura"
+      ],
+      "min_os": "iOS 16.4",
+      "notes": "Correções de confiabilidade da atualização. Nenhuma funcionalidade nova.",
+      "platform": "ios-pwa",
+      "published_at": null,
+      "published_by": null,
+      "release_date": "2026-12-11",
+      "release_url": null,
+      "sha256": null,
+      "signature": null,
+      "status": "estavel",
+      "update_destination": "https://lordcrono.github.io/Nash/",
+      "version": "2.0.1"
+    },
     {
       "artifact_url": null,
       "changelog": [
