@@ -23,6 +23,7 @@ import { PERMISSION_MANAGER_METHODS, createBackgroundPermissionManager } from ".
 import { OBSERVABILITY_METHODS, createDurableObjectObservability, createInMemoryObservability } from "./observability.js";
 import { RESOURCE_MANAGER_METHODS, createComputeResourceManager } from "./resource-manager.js";
 import { createCoreMissionService } from "./mission-envelope.js";
+import { createCoreRouter } from "./router.js";
 import { buildNashPlan } from "../core.js";
 import { probeComputePlan } from "../compute.js";
 
@@ -42,6 +43,7 @@ const SLOTS = Object.freeze({
 });
 
 export const CORE_SLOT_NAMES = Object.freeze(Object.keys(SLOTS));
+const CONTAINER_ENV = new WeakMap();
 
 /** Builds the container. `overrides` may replace any slot; each override
  *  is validated against its contract. `env` feeds the default providers. */
@@ -77,6 +79,13 @@ export function createCoreContainer({ env = {}, overrides = {} } = {}) {
   for (const [slot, methods] of Object.entries(SLOTS)) {
     assertContract(container[slot], methods, `core:${slot}`);
   }
+  container.router = createCoreRouter({
+    env,
+    toolRegistry: container.toolRegistry,
+    permissionManager: container.permissionManager,
+    resourceManager: container.resourceManager,
+    observability: container.observability,
+  });
   container.missions = createCoreMissionService({
     taskScheduler: container.taskScheduler,
     memoryProvider: container.memoryProvider,
@@ -84,6 +93,7 @@ export function createCoreContainer({ env = {}, overrides = {} } = {}) {
     permissionManager: container.permissionManager,
     observability: container.observability,
   });
+  CONTAINER_ENV.set(container, env);
   return Object.freeze(container);
 }
 
@@ -95,6 +105,13 @@ export function replaceCoreProvider(container, slot, provider) {
   }
   assertContract(provider, SLOTS[slot], `core:${slot}`);
   const next = { ...container, [slot]: provider };
+  next.router = createCoreRouter({
+    env: CONTAINER_ENV.get(container) || {},
+    toolRegistry: next.toolRegistry,
+    permissionManager: next.permissionManager,
+    resourceManager: next.resourceManager,
+    observability: next.observability,
+  });
   next.missions = createCoreMissionService({
     taskScheduler: next.taskScheduler,
     memoryProvider: next.memoryProvider,
@@ -102,5 +119,6 @@ export function replaceCoreProvider(container, slot, provider) {
     permissionManager: next.permissionManager,
     observability: next.observability,
   });
+  CONTAINER_ENV.set(next, CONTAINER_ENV.get(container) || {});
   return Object.freeze(next);
 }
