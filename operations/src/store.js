@@ -1,5 +1,5 @@
-import { createHash } from 'node:crypto';
-import { mkdir, open, readFile, rename } from 'node:fs/promises';
+import { createHash, randomBytes } from 'node:crypto';
+import { mkdir, open, readFile, rename, stat, unlink } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import { normalizeMission } from './model.js';
 import { redact } from './redact.js';
@@ -91,17 +91,76 @@ export class MemoryStore {
  *   fsync do diretório quando o sistema permite.
  * - CAS por hash: se outro escritor alterou o arquivo desde o load/último
  *   save desta instância, o save falha explicitamente em vez de sobrescrever.
+ * - load() é obrigatório antes do primeiro save() quando o arquivo já
+ *   existe: salvar sem carregar sobrescreveria estado desconhecido.
+ * - Lockfile exclusivo (`<path>.lock`, open 'wx') serializa escritores de
+ *   processos diferentes no mesmo host; a revalidação de hash acontece
+ *   dentro do lock, fechando a janela check-then-rename entre processos.
+ *   Lock abandonado há mais de lockStaleMs é quebrado (processo morto).
  *
- * Isso não é lock distribuído nem banco transacional. Escritores simultâneos
- * em máquinas diferentes ainda exigem coordenador externo.
+ * Limite honesto: isso não é lock distribuído nem banco transacional.
+ * Lockfile em filesystem de rede (NFS/SMB) ou entre máquinas não é
+ * confiável; escritores em hosts diferentes ainda exigem coordenador
+ * externo (ex.: Durable Object). Um escritor legítimo parado por mais de
+ * lockStaleMs dentro do save pode ter o lock quebrado por outro processo —
+ * o CAS por hash continua recusando a sobrescrita silenciosa nesse caso.
  */
 export class JsonFileStore {
-  constructor(path) {
+  constructor(path, { lockTimeoutMs = 5000, lockRetryMs = 25, lockStaleMs = 30000 } = {}) {
     if (!path) throw new TypeError('JsonFileStore precisa de path');
+    for (const [name, value] of Object.entries({ lockTimeoutMs, lockRetryMs, lockStaleMs })) {
+      if (!Number.isFinite(value) || value <= 0) throw new TypeError(`${name} deve ser finito e maior que zero`);
+    }
     this.path = path;
+    this.lockPath = `${path}.lock`;
+    this.lockTimeoutMs = lockTimeoutMs;
+    this.lockRetryMs = lockRetryMs;
+    this.lockStaleMs = lockStaleMs;
     this.sequence = 0;
     this.baseHash = undefined;
     this.queue = Promise.resolve();
+  }
+
+  async #acquireLock() {
+    await mkdir(dirname(this.path), { recursive: true });
+    const token = `${process.pid}:${randomBytes(8).toString('hex')}`;
+    const deadline = Date.now() + this.lockTimeoutMs;
+    for (;;) {
+      try {
+        const handle = await open(this.lockPath, 'wx');
+        await handle.writeFile(token, 'utf8');
+        await handle.close();
+        return token;
+      } catch (error) {
+        if (error?.code !== 'EEXIST') throw error;
+      }
+      // Lock abandonado por processo morto: quebra após lockStaleMs.
+      try {
+        const info = await stat(this.lockPath);
+        if (Date.now() - info.mtimeMs > this.lockStaleMs) {
+          await unlink(this.lockPath).catch(() => {});
+          continue;
+        }
+      } catch (error) {
+        if (error?.code === 'ENOENT') continue;
+        throw error;
+      }
+      if (Date.now() >= deadline) {
+        const error = new Error(`Lock do estado de operações ocupado por outro processo há mais de ${this.lockTimeoutMs}ms; save recusado`);
+        error.code = 'STORE_LOCK_TIMEOUT';
+        throw error;
+      }
+      await new Promise((resolve) => setTimeout(resolve, this.lockRetryMs));
+    }
+  }
+
+  async #releaseLock(token) {
+    try {
+      // Só remove se o lock ainda é nosso (pode ter sido quebrado como stale).
+      if ((await readFile(this.lockPath, 'utf8')) === token) await unlink(this.lockPath);
+    } catch {
+      // Lock já removido/quebrado: nada a fazer.
+    }
   }
 
   async load() {
@@ -128,44 +187,56 @@ export class JsonFileStore {
         const safeState = validateState(clone(redact(state)));
         const content = `${JSON.stringify(safeState, null, 2)}\n`;
 
-        if (this.baseHash !== undefined) {
+        const lockToken = await this.#acquireLock();
+        try {
+          // Revalidação dentro do lock: nenhum outro processo escreve entre
+          // a checagem de hash e o rename.
           let currentHash = null;
           try {
             currentHash = hash(await readFile(this.path, 'utf8'));
           } catch (error) {
             if (error?.code !== 'ENOENT') throw error;
           }
-          if (currentHash !== this.baseHash) {
+          if (this.baseHash === undefined && currentHash !== null) {
+            const error = new Error('load() obrigatório antes do primeiro save(): o arquivo de estado já existe e salvar sem carregar sobrescreveria estado desconhecido');
+            error.code = 'STORE_NOT_LOADED';
+            throw error;
+          }
+          if (this.baseHash !== undefined && currentHash !== this.baseHash) {
             const error = new Error('Estado de operações mudou fora desta instância; save recusado para não sobrescrever');
             error.code = 'STORE_CONFLICT';
             throw error;
           }
-        }
-
-        await mkdir(dirname(this.path), { recursive: true });
-        const temporary = `${this.path}.tmp-${process.pid}-${sequence}`;
-        const handle = await open(temporary, 'w');
-        try {
-          await handle.writeFile(content, 'utf8');
-          await handle.sync();
+          return await this.#writeAtomically(content, safeState, sequence);
         } finally {
-          await handle.close();
+          await this.#releaseLock(lockToken);
         }
-        await rename(temporary, this.path);
-        try {
-          const directory = await open(dirname(this.path), 'r');
-          try {
-            await directory.sync();
-          } finally {
-            await directory.close();
-          }
-        } catch {
-          // Alguns sistemas de arquivos não permitem fsync de diretório.
-        }
-        this.baseHash = hash(content);
-        return clone(safeState);
       });
     this.queue = operation;
     return operation;
+  }
+
+  async #writeAtomically(content, safeState, sequence) {
+    const temporary = `${this.path}.tmp-${process.pid}-${sequence}`;
+    const handle = await open(temporary, 'w');
+    try {
+      await handle.writeFile(content, 'utf8');
+      await handle.sync();
+    } finally {
+      await handle.close();
+    }
+    await rename(temporary, this.path);
+    try {
+      const directory = await open(dirname(this.path), 'r');
+      try {
+        await directory.sync();
+      } finally {
+        await directory.close();
+      }
+    } catch {
+      // Alguns sistemas de arquivos não permitem fsync de diretório.
+    }
+    this.baseHash = hash(content);
+    return clone(safeState);
   }
 }

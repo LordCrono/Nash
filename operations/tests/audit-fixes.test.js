@@ -147,3 +147,96 @@ test('achado 1: painel renderizado não exibe segredo em nenhum campo', async ()
   assert.ok(rendered.includes('Missão'), 'painel não renderizou a missão');
   assert.ok(rendered.includes('[REDACTED]'));
 });
+
+// --- Achado 2 (médio): CAS não atômico entre processos --------------------
+
+test('achado 2: save sem load recusa sobrescrever arquivo existente', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'nash-audit-'));
+  const path = join(directory, 'missions.json');
+  const first = new JsonFileStore(path);
+  await first.load();
+  await first.save({ version: 1, note: 'original', missions: [], events: [] });
+
+  const blind = new JsonFileStore(path);
+  await assert.rejects(
+    () => blind.save({ version: 1, note: 'sobrescrita cega', missions: [], events: [] }),
+    (error) => error.code === 'STORE_NOT_LOADED' && /load\(\) obrigatório/.test(error.message),
+  );
+  assert.equal(JSON.parse(await readFile(path, 'utf8')).note, 'original');
+
+  // Arquivo inexistente: primeiro save sem load continua permitido.
+  const fresh = new JsonFileStore(join(directory, 'novo.json'));
+  await fresh.save({ version: 1, note: 'criado', missions: [], events: [] });
+  assert.equal(JSON.parse(await readFile(join(directory, 'novo.json'), 'utf8')).note, 'criado');
+});
+
+test('achado 2: lockfile ocupado recusa com timeout; lock stale é quebrado', async () => {
+  const { writeFile, utimes } = await import('node:fs/promises');
+  const directory = await mkdtemp(join(tmpdir(), 'nash-audit-'));
+  const path = join(directory, 'missions.json');
+  const store = new JsonFileStore(path, { lockTimeoutMs: 200, lockRetryMs: 20, lockStaleMs: 1000 });
+  await store.load();
+  await store.save({ version: 1, note: 'v1', missions: [], events: [] });
+
+  // Outro processo "segurando" o lock agora.
+  await writeFile(`${path}.lock`, '999999:outro');
+  await assert.rejects(
+    () => store.save({ version: 1, note: 'v2', missions: [], events: [] }),
+    (error) => error.code === 'STORE_LOCK_TIMEOUT',
+  );
+  assert.equal(JSON.parse(await readFile(path, 'utf8')).note, 'v1');
+
+  // Lock abandonado (mtime antigo): quebrado e save prossegue.
+  const old = new Date(Date.now() - 60_000);
+  await utimes(`${path}.lock`, old, old);
+  await store.save({ version: 1, note: 'v2', missions: [], events: [] });
+  assert.equal(JSON.parse(await readFile(path, 'utf8')).note, 'v2');
+});
+
+test('achado 2: corrida real entre 2 processos não perde atualização em silêncio', async () => {
+  const { spawn } = await import('node:child_process');
+  const { writeFile } = await import('node:fs/promises');
+  const directory = await mkdtemp(join(tmpdir(), 'nash-audit-race-'));
+  const path = join(directory, 'missions.json');
+  const seed = new JsonFileStore(path);
+  await seed.load();
+  await seed.save({ version: 1, note: 'base', missions: [], events: [] });
+
+  // Filho: carrega, espera a largada sincronizada e salva payload grande.
+  const childSource = `
+    import { existsSync } from 'node:fs';
+    import { JsonFileStore } from ${JSON.stringify(new URL('../src/store.js', import.meta.url).href)};
+    const [path, note, goFile] = process.argv.slice(2);
+    const store = new JsonFileStore(path);
+    await store.load();
+    while (!existsSync(goFile)) await new Promise((r) => setTimeout(r, 2));
+    try {
+      await store.save({ version: 1, note, missions: [], events: [{ filler: 'x'.repeat(2_000_000) }] });
+      console.log('ok');
+    } catch (error) {
+      console.log(error.code ?? 'ERRO');
+    }
+  `;
+  const childPath = join(directory, 'child.mjs');
+  await writeFile(childPath, childSource);
+  const goFile = join(directory, 'go');
+  const run = (note) => new Promise((resolve, reject) => {
+    const child = spawn(process.execPath, [childPath, path, note, goFile], { stdio: ['ignore', 'pipe', 'pipe'] });
+    let out = '';
+    let err = '';
+    child.stdout.on('data', (d) => { out += d; });
+    child.stderr.on('data', (d) => { err += d; });
+    child.on('error', reject);
+    child.on('close', () => resolve({ note, result: out.trim(), err }));
+  });
+  const racers = [run('processo-a'), run('processo-b')];
+  await new Promise((resolve) => setTimeout(resolve, 300)); // ambos carregaram
+  await writeFile(goFile, 'go');
+  const results = await Promise.all(racers);
+
+  const winners = results.filter((r) => r.result === 'ok');
+  const losers = results.filter((r) => r.result === 'STORE_CONFLICT');
+  assert.equal(winners.length, 1, `esperado 1 vencedor: ${JSON.stringify(results)}`);
+  assert.equal(losers.length, 1, `perdedor deve ver STORE_CONFLICT: ${JSON.stringify(results)}`);
+  assert.equal(JSON.parse(await readFile(path, 'utf8')).note, winners[0].note);
+});
