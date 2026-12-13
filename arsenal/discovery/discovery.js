@@ -26,6 +26,14 @@ export function evaluateCandidate(candidate) {
   const blockers = [];
   if (candidate.credit_card_required === true) blockers.push('BLOCKED — PAID DEPENDENCY: exige cartão de crédito');
   if (candidate.free_route === false) blockers.push('BLOCKED — PAID DEPENDENCY: sem rota gratuita viável');
+  // Tipos estritos: "talvez"/string não é auditoria. AUDITED exige
+  // cartão === false e rota gratuita === true, verificados.
+  if (candidate.credit_card_required !== false && candidate.credit_card_required !== true) {
+    missing.push('credit_card_required (booleano verificado)');
+  }
+  if (candidate.free_route !== true && candidate.free_route !== false) {
+    missing.push('free_route (booleano verificado)');
+  }
   return {
     complete: missing.length === 0,
     missing,
@@ -85,9 +93,17 @@ export class DiscoveryEngine {
       license: candidate.license ?? null,
       evidence: {},
     };
-    if (this.registry.get(tool.name)) {
+    const existing = this.registry.get(tool.name);
+    if (existing) {
       this.memory?.record('discovery-duplicate', { name: tool.name });
-      return { tool: this.registry.get(tool.name), evaluation, gate, duplicate: true };
+      // Redescoberta paga demove: ferramenta que virou paga/cartão não
+      // continua aprovada no catálogo.
+      if (evaluation.blockers.length && existing.status !== 'BLOCKED') {
+        const demoted = this.registry.transition(tool.name, 'BLOCKED');
+        this.memory?.record('demoted-paid', { name: tool.name, blockers: evaluation.blockers });
+        return { tool: demoted, evaluation, gate, duplicate: true, demoted: true };
+      }
+      return { tool: existing, evaluation, gate, duplicate: true };
     }
     const registered = this.registry.register(tool);
     this.memory?.record('discovery', { name: tool.name, status, blockers: evaluation.blockers });
@@ -96,6 +112,9 @@ export class DiscoveryEngine {
 
   // Promove DISCOVERED -> AUDITED somente com avaliação completa e gate ok.
   audit(name, candidate) {
+    if (candidate?.name !== name) {
+      return { ok: false, reason: 'candidato não corresponde ao registro auditado' };
+    }
     const evaluation = evaluateCandidate(candidate);
     const gate = securityGate(candidate);
     if (evaluation.blockers.length) {
@@ -107,6 +126,24 @@ export class DiscoveryEngine {
     if (!gate.pass) {
       return { ok: false, reason: `security gate: ${gate.issues.join('; ')}` };
     }
+    // Persiste os dados auditados no registro (não só o status).
+    const current = this.registry.get(name);
+    const merged = {
+      ...current,
+      description: candidate.purpose ?? candidate.description ?? current.description,
+      capabilities: candidate.capabilities ?? current.capabilities,
+      docs_url: candidate.docs_url ?? current.docs_url,
+      limits: candidate.free_limits ?? current.limits,
+      license: candidate.license ?? current.license,
+      cost: {
+        free_route: candidate.free_route,
+        credit_card_required: candidate.credit_card_required,
+        real_cost: candidate.real_cost ?? current.cost?.real_cost,
+      },
+      pricing_source_url: candidate.pricing_source_url ?? current.pricing_source_url,
+      last_verified: candidate.verified_at ?? new Date().toISOString().slice(0, 10),
+    };
+    this.registry.update(name, merged);
     const tool = this.registry.transition(name, 'AUDITED');
     this.memory?.record('audit-passed', { name });
     return { ok: true, tool };

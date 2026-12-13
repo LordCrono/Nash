@@ -54,11 +54,15 @@ export class BaseAdapter {
       if (!this.enabled) throw new AdapterError(`adaptador desativado: ${this.name}`, { code: 'DISABLED', tool: this.name });
       const errors = validateParams(params, schema);
       if (errors.length) throw new AdapterError(errors.join('; '), { code: 'INVALID_PARAMS', tool: this.name });
+      let timer;
       const result = await Promise.race([
         this._execute(operation, params),
-        new Promise((_, reject) =>
-          setTimeout(() => reject(new AdapterError(`timeout de ${this.timeoutMs}ms em ${this.name}`, { code: 'TIMEOUT', tool: this.name })), this.timeoutMs)),
-      ]);
+        new Promise((_, reject) => {
+          timer = setTimeout(() => reject(new AdapterError(
+            `timeout de ${this.timeoutMs}ms em ${this.name}`,
+            { code: 'TIMEOUT', tool: this.name })), this.timeoutMs);
+        }),
+      ]).finally(() => clearTimeout(timer));
       record.ok = true;
       record.ms = Date.now() - started;
       this.history.push(record);
@@ -68,9 +72,10 @@ export class BaseAdapter {
       record.error = err.code ?? 'ERROR';
       this.history.push(record);
       // Erro nunca carrega corpo/headers/segredos: só código e mensagem segura.
+      // Mensagem genérica: err.message pode conter URL/chave/stderr.
       throw err instanceof AdapterError
         ? err
-        : new AdapterError(`falha em ${this.name}: ${err.message}`, { code: 'EXECUTION_FAILED', tool: this.name });
+        : new AdapterError(`falha de execução em ${this.name}`, { code: 'EXECUTION_FAILED', tool: this.name });
     }
   }
 }
@@ -82,7 +87,20 @@ export function restAdapter({ name, baseUrl, capabilities, permissions, timeoutM
     name, kind: 'rest', capabilities, permissions, timeoutMs,
     execute: async (operation, params) => {
       const { path = '/', method = 'GET', body = null, query = null } = params;
-      const url = new URL(path, baseUrl);
+      // Anti-SSRF: path nunca pode trocar o host (URL absoluta ou
+      // protocol-relative), método é allowlist — params podem vir de
+      // prompt injection e headers carregam credencial.
+      if (typeof path !== 'string' || /^[a-z][a-z0-9+.-]*:/i.test(path) || path.startsWith('//')) {
+        throw new AdapterError('path deve ser relativo ao baseUrl', { code: 'NOT_ALLOWED', tool: name });
+      }
+      if (!['GET', 'POST', 'PUT', 'PATCH'].includes(method)) {
+        throw new AdapterError(`método não permitido: ${method}`, { code: 'NOT_ALLOWED', tool: name });
+      }
+      const base = new URL(baseUrl);
+      const url = new URL(path, base);
+      if (url.origin !== base.origin) {
+        throw new AdapterError('origem fora do baseUrl', { code: 'NOT_ALLOWED', tool: name });
+      }
       if (query) for (const [k, v] of Object.entries(query)) url.searchParams.set(k, String(v));
       const res = await fetchImpl(url, {
         method,
@@ -103,6 +121,9 @@ export function mcpAdapter({ name, capabilities, permissions, timeoutMs, transpo
   return new BaseAdapter({
     name, kind: 'mcp', capabilities, permissions, timeoutMs,
     execute: async (operation, params) => {
+      if (!['tools/list', 'tools/call', 'ping'].includes(operation)) {
+        throw new AdapterError(`método MCP não permitido: ${operation}`, { code: 'NOT_ALLOWED', tool: name });
+      }
       if (!transport || typeof transport.send !== 'function') {
         throw new AdapterError(`transporte MCP não configurado para ${name}`, { code: 'NOT_CONFIGURED', tool: name });
       }
@@ -114,22 +135,34 @@ export function mcpAdapter({ name, capabilities, permissions, timeoutMs, transpo
 }
 
 // --- Processo local: executa binário permitido (allowlist) sem shell.
-export function localProcessAdapter({ name, command, allowedCommands, capabilities, permissions, timeoutMs, execImpl = null }) {
+export function localProcessAdapter({ name, command, allowedCommands = [], operationTemplates = null, capabilities, permissions, timeoutMs, execImpl = null }) {
   return new BaseAdapter({
     name, kind: 'local-process', capabilities, permissions, timeoutMs,
     execute: async (operation, params) => {
       if (!allowedCommands.includes(command)) {
         throw new AdapterError(`comando fora da allowlist: ${command}`, { code: 'NOT_ALLOWED', tool: name });
       }
-      const args = params.args ?? [];
-      if (!Array.isArray(args) || args.some((a) => typeof a !== 'string')) {
-        throw new AdapterError('args deve ser array de strings', { code: 'INVALID_PARAMS', tool: name });
+      // Args livres = sobrescrever arquivo/protocolo de rede. Só templates
+      // fixos por operação, declarados na construção do adaptador.
+      const template = operationTemplates?.[operation];
+      if (!Array.isArray(template)) {
+        throw new AdapterError(`operação sem template permitido: ${operation}`, { code: 'NOT_ALLOWED', tool: name });
       }
+      const args = template.map((a) => {
+        if (a === '{path}') {
+          const v = params.path;
+          if (!v || typeof v !== 'string' || /^[a-z][a-z0-9+.-]*:/i.test(v) || v.startsWith('-')) {
+            throw new AdapterError('path local inválido', { code: 'INVALID_PARAMS', tool: name });
+          }
+          return v;
+        }
+        return a;
+      });
       const run = execImpl ?? (await import('node:child_process')).execFile;
       return new Promise((resolve, reject) => {
-        run(command, args, { timeout: timeoutMs }, (err, stdout, stderr) => {
+        run(command, args, { timeout: timeoutMs, env: { PATH: process.env.PATH ?? '' }, maxBuffer: 8 * 1024 * 1024 }, (err, stdout, stderr) => {
           if (err && !stdout && !stderr) {
-            reject(new AdapterError(`processo ${command} falhou: ${err.message}`, { code: 'PROCESS_FAILED', tool: name }));
+            reject(new AdapterError(`processo ${command} falhou`, { code: 'PROCESS_FAILED', tool: name }));
           } else {
             resolve({ stdout: String(stdout ?? ''), stderr: String(stderr ?? ''), exitCode: err?.code ?? 0 });
           }
@@ -149,10 +182,19 @@ export function databaseAdapter({ name, capabilities, permissions, timeoutMs, cl
         throw new AdapterError(`cliente de banco não configurado para ${name}`, { code: 'NOT_CONFIGURED', tool: name });
       }
       const { table, action = 'select', filters = {}, limit = 100 } = params;
+      if (!['select', 'insert', 'update', 'delete'].includes(action)) {
+        throw new AdapterError(`ação não permitida: ${action}`, { code: 'NOT_ALLOWED', tool: name });
+      }
+      if (!Number.isInteger(limit) || limit < 1 || limit > 1000) {
+        throw new AdapterError('limit deve ser inteiro entre 1 e 1000', { code: 'INVALID_PARAMS', tool: name });
+      }
+      if (!filters || typeof filters !== 'object' || Array.isArray(filters)) {
+        throw new AdapterError('filters deve ser objeto', { code: 'INVALID_PARAMS', tool: name });
+      }
       if (!table || !/^[a-z_][a-z0-9_]*$/i.test(table)) {
         throw new AdapterError('tabela inválida', { code: 'INVALID_PARAMS', tool: name });
       }
-      return client.query({ table, action, filters, limit: Math.min(limit, 1000) });
+      return client.query({ table, action, filters, limit });
     },
   });
 }

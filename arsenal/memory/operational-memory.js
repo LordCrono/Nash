@@ -10,8 +10,10 @@ export class OperationalMemory {
   }
 
   record(type, data = {}) {
-    const entry = { type, at: new Date().toISOString(), ...data };
+    const { type: _t, at: _a, result: _r, ...safe } = data ?? {};
+    const entry = { ...safe, type, at: new Date().toISOString() };
     this.entries.push(entry);
+    if (this.entries.length > 1000) this.entries.splice(0, this.entries.length - 1000);
     return entry;
   }
 

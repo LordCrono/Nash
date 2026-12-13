@@ -10,7 +10,7 @@ export function supabaseAdapter({ env = process.env, fetchImpl = globalThis.fetc
   const url = env.SUPABASE_URL ?? null;
   const publishable = env.SUPABASE_PUBLISHABLE_KEY ?? null;
   const secret = env.SUPABASE_SECRET_KEY ?? null;
-  const configured = Boolean(url && (publishable || secret));
+  const configured = Boolean(url && /^https:\/\//.test(url) && (publishable || secret));
 
   return new BaseAdapter({
     name: 'Supabase',
@@ -25,12 +25,15 @@ export function supabaseAdapter({ env = process.env, fetchImpl = globalThis.fetc
         });
       }
       // Operações de backend exigem secret; cliente usa publishable + RLS.
-      const backendOps = ['heartbeat', 'usage-snapshot'];
-      const key = backendOps.includes(operation) ? secret : (publishable ?? secret);
+      // heartbeat é backend (secret); select é cliente (publishable + RLS).
+      // Nunca usar secret em select: bypassaria RLS.
+      const key = operation === 'heartbeat' ? secret : publishable;
       if (!key) {
-        throw new AdapterError(`operação ${operation} exige secret key no backend`, {
-          code: 'SECRET_REQUIRED', tool: 'Supabase',
-        });
+        throw new AdapterError(
+          operation === 'heartbeat'
+            ? 'operação heartbeat exige secret key no backend'
+            : 'operação select exige publishable key (RLS); secret não é aceita aqui',
+          { code: 'SECRET_REQUIRED', tool: 'Supabase' });
       }
       if (operation === 'heartbeat') {
         // Operação real e verificável: INSERT retornando a linha criada.
@@ -49,10 +52,13 @@ export function supabaseAdapter({ env = process.env, fetchImpl = globalThis.fetc
       }
       if (operation === 'select') {
         const { table, limit = 100 } = params;
-        if (!table || !/^[a-z_][a-z0-9_]*$/i.test(table)) {
+        const ALLOWED_TABLES = ['conversations', 'messages', 'memories', 'preferences',
+          'projects', 'decisions', 'missions', 'checkpoints', 'agent_runs',
+          'library_items', 'media_assets', 'heartbeat', 'usage_snapshots'];
+        if (!ALLOWED_TABLES.includes(table)) {
           throw new AdapterError('tabela inválida', { code: 'INVALID_PARAMS', tool: 'Supabase' });
         }
-        const res = await fetchImpl(`${url}/rest/v1/${table}?select=*&limit=${Math.min(limit, 1000)}`, {
+        const res = await fetchImpl(`${url}/rest/v1/${table}?select=*&limit=${Math.max(1, Math.min(Number(limit) || 100, 1000))}`, {
           headers: { apikey: key, authorization: `Bearer ${key}` },
         });
         if (!res.ok) throw new AdapterError(`select HTTP ${res.status}`, { code: `HTTP_${res.status}`, tool: 'Supabase' });
