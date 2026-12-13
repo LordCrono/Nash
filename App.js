@@ -1016,8 +1016,19 @@ function initNash() {
     updateMissionPromptCount();
   }
 
-  if (missionDownloadEl) {("click", function () {
-      // O href já aponta para o blob da sessão ou para a URL do gerador.
+  if (missionDownloadEl) {
+    missionDownloadEl.addEventListener("click", function (event) {
+      var href = missionDownloadEl.getAttribute("href");
+      if (!href || href === "#") {
+        // Ainda não há imagem gerada: não navega para "#" nem recarrega.
+        event.preventDefault();
+        return;
+      }
+      // O href já aponta para o blob da sessão ou para a URL do gerador
+      // (showMissionResult); garante um nome de arquivo no download.
+      if (!missionDownloadEl.download) {
+        missionDownloadEl.download = "nash-imagem.png";
+      }
     });
   }
 
