@@ -17,8 +17,8 @@ const { registry, orchestrator, capability } = arsenal;
 test('catálogo: status Top 5 conforme evidência (sem pular degrau)', () => {
   assert.equal(registry.get('MarkItDown').status, 'VALIDATED');
   assert.equal(registry.get('DuckDB').status, 'VALIDATED');
-  assert.equal(registry.get('librosa').status, 'IMPLEMENTED');
-  assert.equal(registry.get('faster-whisper').status, 'IMPLEMENTED');
+  assert.equal(registry.get('librosa').status, 'VALIDATED');
+  assert.equal(registry.get('faster-whisper').status, 'VALIDATED');
   assert.equal(registry.get('Demucs (HTDemucs v4)').status, 'AUDITED');
   for (const name of ['MarkItDown', 'DuckDB', 'librosa', 'faster-whisper']) {
     const t = registry.get(name);
@@ -40,12 +40,12 @@ test('gate: autorizadas executam; Demucs/DISCOVERED/versão errada recusados', (
   assert.throws(() => assertExecutable({ status: 'VALIDATED' }), /sem id/);
 });
 
-test('orchestrator real: só VALIDATED são candidatas; IMPLEMENTED/Demucs fora', () => {
+test('orchestrator real: VALIDATED são candidatas; Demucs fora', () => {
   const names = (cap) => orchestrator.candidates(cap).map((c) => c.tool.name);
   assert.ok(names('HTML').includes('MarkItDown'));
   assert.ok(names('SQL analítico').includes('DuckDB'));
-  assert.ok(!names('BPM/beat tracking').includes('librosa'));
-  assert.ok(!names('STT').includes('faster-whisper'));
+  assert.ok(names('BPM/beat tracking').includes('librosa'));
+  assert.ok(names('STT').includes('faster-whisper'));
   assert.ok(!names('stems').some((n) => n.includes('Demucs')));
   assert.equal(orchestrator.adapters.has('Demucs (HTDemucs v4)'), false);
 });
@@ -54,7 +54,7 @@ test('capability engine real reconhece as capacidades validadas', () => {
   const map = capability.capabilityMap();
   assert.equal(map.get('HTML').nivel, 'possui');
   assert.equal(map.get('SQL analítico').nivel, 'possui');
-  assert.equal(map.get('BPM/beat tracking').nivel, 'incompleta');
+  assert.equal(map.get('BPM/beat tracking').nivel, 'possui');
 });
 
 test('operação fora da allowlist é recusada antes de qualquer processo', async () => {

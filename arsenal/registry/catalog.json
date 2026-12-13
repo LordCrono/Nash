@@ -1358,7 +1358,7 @@
    "VAD",
    "int8"
   ],
-  "status": "IMPLEMENTED",
+  "status": "VALIDATED",
   "docs_url": "https://github.com/SYSTRAN/faster-whisper",
   "credentials_required": "secret/env quando aplicável (ver docs)",
   "permissions": [],
@@ -1378,7 +1378,7 @@
    "av==16.0.1 (PyAV/FFmpeg embutido; av 19.1.0 quebra transcribe)",
    "huggingface_hub"
   ],
-  "tests": "PASS no módulo 2026-12-13: 13 PASS tiny CPU/int8, timestamps ordenados, pin av conferido; NOT RUN: PT-BR (sem TTS local), base/small, GPU, iPhone, Actions/Colab.",
+  "tests": "PASS no módulo 2026-12-13: 13 PASS/1 NOT RUN (PT-BR) + job tiny EN recall 93,8%. Operacionalização 2026-12-13: PT-BR sintético local (Piper pt_BR-faber-medium, 10,495s, 29 palavras) — tiny pt detectado 0,9954 WER 41,4%; base WER 13,8% recall 89,7% 4,39s RSS ~319MB; small WER 20,7% 9,12s RSS ~608MB; base EN recall 100% WER 0%. Pin av==16.0.1 verificado em toda execução. Amostra única de TTS, não generaliza p/ voz real. NOT RUN: voz real do dono, Actions/Colab/iPhone.",
   "last_verified": "2026-12-13",
   "license": "MIT",
   "self_hosting": "Job efêmero sob demanda: GitHub Actions privado (workflow_dispatch) ou Colab/Kaggle gratuito; Cloudflare Workers inviável (nativos CTranslate2/PyAV, 128 MB, 10 ms CPU Free)",
@@ -1389,10 +1389,10 @@
    "whisper.cpp"
   ],
   "pricing_source_url": "https://github.com/SYSTRAN/faster-whisper/blob/master/LICENSE",
-  "status_reason": "IMPLEMENTED 2026-12-13: adaptador integrado + job sintético EN no módulo PASS. VALIDATED pendente: teste PT-BR (sem TTS PT-BR local) e base/small. ACTIVE pendente de rota operacional.",
+  "status_reason": "VALIDATED 2026-12-13: adaptador no módulo + PT-BR e modelos tiny/base/small executados com latência/memória/qualidade medidas. ACTIVE pendente de rota operacional comprovada; voz real do dono NOT RUN.",
   "evidence": {
    "integration": "Adaptador no módulo arsenal/adapters/faster-whisper/ (adapter.py+cli.py+contract.json, faster-whisper==1.2.1 + av==16.0.1 obrigatório) registrado via adapters/top5.js atrás do gate (2026-12-13). Orchestrator não executa IMPLEMENTED: aguarda VALIDATED.",
-   "test": "Teste no módulo 2026-12-13: test_adapter.py 13 PASS/0 FAIL/1 NOT RUN (PT-BR) + run_job.py PASS tiny CPU recall 93,8%, com venv pinado e modelo do cache local."
+   "test": "Teste no módulo (13 PASS) e jobs PT-BR tiny/base/small + base EN 2026-12-13 com WER/recall medidos. Relatório: arsenal/docs/OPERACIONALIZACAO-TOP5.md."
   },
   "acquisition_category": "transcrição automática",
   "source_stage": "catalogo-inicial-43",
@@ -16375,7 +16375,7 @@
    "onset",
    "HPSS"
   ],
-  "status": "IMPLEMENTED",
+  "status": "VALIDATED",
   "docs_url": "https://librosa.org/doc/latest/index.html",
   "credentials_required": false,
   "permissions": [],
@@ -16398,7 +16398,7 @@
    "soxr",
    "pooch"
   ],
-  "tests": "PASS no módulo 2026-12-13: 21/21 sintético + job 4/4, original intacto (hash). NOT RUN: áudio real do dono, Actions/Colab/Kaggle, iPhone, arquivos longos.",
+  "tests": "PASS no módulo 2026-12-13: 21/21 sintético + job 4/4; áudio REAL do dono 2026-12-13 (operacionalização): Santa.wav 138,291s BPM estimado 129,20, A menor corr 0,804, 10,81s parede, RSS 518,8MB; DissHavoc_final.wav 202,708s BPM estimado 136,00, E menor corr 0,709, 8,41s, RSS 649,8MB; sha256+mtime idênticos antes/depois (byte a byte preservado). BPM/tonalidade são estimativas sem referência do dono. NOT RUN: Actions/Colab/iPhone.",
   "last_verified": "2026-12-13",
   "license": "ISC",
   "self_hosting": "Biblioteca offline sob demanda (job assíncrono devolvendo JSON), sem servidor permanente; Actions com cache ou Colab/Kaggle manual",
@@ -16410,10 +16410,10 @@
    "Madmom"
   ],
   "pricing_source_url": "https://github.com/librosa/librosa",
-  "status_reason": "IMPLEMENTED 2026-12-13: adaptador integrado + job sintético no módulo PASS. VALIDATED pendente: teste com áudio real do dono (critério anterior) — BPM/tonalidade são estimativas. ACTIVE pendente de rota operacional.",
+  "status_reason": "VALIDATED 2026-12-13: adaptador no módulo + áudio real do dono analisado somente leitura com hash preservado. ACTIVE pendente de rota operacional comprovada (Actions/Colab NOT RUN p/ librosa).",
   "evidence": {
    "integration": "Adaptador no módulo arsenal/adapters/librosa/ (adapter.py+cli.py+contract.json, librosa==1.0.1, somente leitura, só relatórios) registrado via adapters/top5.js atrás do gate (2026-12-13). Orchestrator não executa IMPLEMENTED: aguarda VALIDATED.",
-   "test": "Teste no módulo 2026-12-13: test_adapter.py 21/21 PASS + run_job.py PASS (BPM 120→117,45 estimado, tom 440→440,36 Hz, hash do original inalterado) com venv pinado. Sintético apenas."
+   "test": "Teste no módulo (21/21 + job 4/4) e job com áudio real do dono 2026-12-13: Santa/DissHavoc, hash antes=depois, estimativas declaradas. Relatório: arsenal/docs/OPERACIONALIZACAO-TOP5.md."
   },
   "acquisition_category": "produção musical/processamento de áudio",
   "source_stage": "aquisicao-total-clusters",

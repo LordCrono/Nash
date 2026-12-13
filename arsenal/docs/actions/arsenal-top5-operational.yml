@@ -1,0 +1,143 @@
+# Arsenal Top 5 — rota operacional GitHub Actions (gratuita, R$ 0).
+#
+# Executa MarkItDown 0.1.10 e/ou DuckDB 2.0.1 (VALIDATED) sobre fixtures
+# SINTÉTICAS geradas dentro do job, pelo caminho operacional completo:
+# catálogo real -> Orchestrator (gate de autorização) -> JobQueue
+# (idempotência/checkpoint/custo) -> adaptador Python pinado -> validação
+# de marcadores/valores conhecidos (arsenal/executor/run-job.mjs).
+#
+# Garantias: sem secrets, sem deploy, sem escrita no repo, sem produção.
+# Runner padrão (ubuntu-latest) em repo público = gratuito e ilimitado
+# (docs oficiais do GitHub); custo registrado: R$ 0. NUNCA larger runner
+# (pago mesmo em repo público). librosa/faster-whisper/Demucs fora desta
+# rota (IMPLEMENTED/BLOCKED — sem promoção automática).
+#
+# Gatilhos: push nesta branch tocando arsenal/** funciona SEM merge (push
+# usa o workflow do commit empurrado). workflow_dispatch só existe depois
+# que este arquivo estiver na branch padrão (main) — regra do GitHub.
+
+name: Arsenal Top 5 Operational
+
+"on":
+  push:
+    branches:
+      - feat/arsenal-top5-operational
+    paths:
+      - "arsenal/**"
+      - ".github/workflows/arsenal-top5-operational.yml"
+  workflow_dispatch:
+    inputs:
+      ferramenta:
+        description: "Ferramenta VALIDATED a executar"
+        required: true
+        type: choice
+        default: markitdown
+        options:
+          - markitdown
+          - duckdb
+
+permissions:
+  contents: read
+
+concurrency:
+  group: arsenal-top5-operational-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  arsenal-operational:
+    name: Arsenal operacional (fixture sintética, R$ 0)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      FERRAMENTA: ${{ inputs.ferramenta || 'ambas' }}
+    steps:
+      - name: Marcar início (duração no summary)
+        run: echo "JOB_START_EPOCH=$(date +%s)" >> "$GITHUB_ENV"
+
+      - name: Checkout (somente leitura, sem credencial persistida)
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Setup Node 22 (engines do arsenal)
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Setup Python 3.12 (versão testada dos adaptadores)
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: |
+            arsenal/adapters/markitdown/requirements.txt
+            arsenal/adapters/duckdb/requirements.txt
+
+      - name: Venvs pinados por ferramenta
+        run: |
+          set -euo pipefail
+          case "$FERRAMENTA" in
+            markitdown|ambas)
+              python -m venv .venv-markitdown
+              .venv-markitdown/bin/python -m pip install -q -r arsenal/adapters/markitdown/requirements.txt
+              echo "NASH_TOP5_PYTHON_MARKITDOWN=$GITHUB_WORKSPACE/.venv-markitdown/bin/python" >> "$GITHUB_ENV"
+              ;;
+          esac
+          case "$FERRAMENTA" in
+            duckdb|ambas)
+              python -m venv .venv-duckdb
+              .venv-duckdb/bin/python -m pip install -q -r arsenal/adapters/duckdb/requirements.txt
+              echo "NASH_TOP5_PYTHON_DUCKDB=$GITHUB_WORKSPACE/.venv-duckdb/bin/python" >> "$GITHUB_ENV"
+              ;;
+          esac
+
+      - name: Suíte do Arsenal (regressões + executor)
+        run: cd arsenal && npm test
+
+      - name: Jobs operacionais reais via Orchestrator + fila
+        run: |
+          set -euo pipefail
+          case "$FERRAMENTA" in
+            markitdown|ambas)
+              node arsenal/executor/run-job.mjs --tool markitdown --evidence evidence-markitdown.json
+              ;;
+          esac
+          case "$FERRAMENTA" in
+            duckdb|ambas)
+              node arsenal/executor/run-job.mjs --tool duckdb --evidence evidence-duckdb.json
+              ;;
+          esac
+
+      - name: Summary do job (custo R$ 0 e duração)
+        if: always()
+        run: |
+          set -euo pipefail
+          fim=$(date +%s)
+          duracao=$(( fim - JOB_START_EPOCH ))
+          {
+            echo "## Arsenal Top 5 Operational"
+            echo ""
+            echo "- Ferramenta(s): \`$FERRAMENTA\`"
+            echo "- Evento/ref: \`$GITHUB_EVENT_NAME\` / \`$GITHUB_REF\` @ \`$GITHUB_SHA\`"
+            echo "- Runner: \`ubuntu-latest\` (padrão, repo público)"
+            echo "- Duração do job até aqui: **${duracao}s**"
+            echo "- Custo: **R\$ 0** (runner padrão em repo público; sem secrets, sem deploy)"
+            for f in evidence-markitdown.json evidence-duckdb.json; do
+              if [ -f "$f" ]; then
+                echo ""
+                echo "### $f"
+                echo '```json'
+                cat "$f"
+                echo '```'
+              fi
+            done
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload das evidências dos jobs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: arsenal-top5-evidence-${{ github.run_id }}
+          path: evidence-*.json
+          if-no-files-found: warn
+          retention-days: 14
