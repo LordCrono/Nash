@@ -208,7 +208,7 @@
         ],
         "data": {
           "pr": 255,
-          "head": "368f37ab633da2520527ea9a17dea0d1619860ba",
+          "headAtPrCreation": "368f37ab633da2520527ea9a17dea0d1619860ba",
           "tests": "31/31 PASS"
         },
         "updatedAt": "2026-12-13T22:17:40+00:00"

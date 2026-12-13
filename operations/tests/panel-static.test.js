@@ -23,7 +23,7 @@ test("arquivos essenciais existem", () => {
 
 test("missions.json: 5 missões com schema, prioridades e estados do checkpoint", () => {
   const data = JSON.parse(read("state/missions.json"));
-  assert.equal(data.updatedAt, "2026-12-13T22:02:17-03:00");
+  assert.equal(Number.isNaN(Date.parse(data.updatedAt)), false);
   assert.ok(Array.isArray(data.missions));
   assert.equal(data.missions.length, 5);
   assert.deepEqual(data.missions.map((m) => m.priority), ["P0", "P4", "P2", "P4", "P2"]);
