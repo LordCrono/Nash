@@ -148,7 +148,26 @@ export function compareMissions(a, b) {
 }
 
 export function normalizeResourcePath(path) {
-  return String(path).trim().replaceAll('\\', '/').replace(/^\.\//, '').replace(/\/{2,}/g, '/');
+  // Canonicalização para detecção de conflito de lock: resolve segmentos
+  // '.' e '..', remove barra inicial/duplicada, normaliza separadores e
+  // caixa. Sem isso, 'operations/src/../secret.txt', '/operations/secret.txt'
+  // e 'OPERATIONS/SECRET.TXT' furavam o lock de 'operations/secret.txt'.
+  // Caixa baixa é conservadora: em filesystem case-sensitive pode gerar
+  // conflito falso entre arquivos distintos só pela caixa — preferível a
+  // deixar duas missões escreverem no mesmo arquivo. Segmentos glob ('*')
+  // são preservados; '..' que escaparia da raiz é mantido como '..'.
+  const segments = [];
+  for (const segment of String(path).trim().replaceAll('\\', '/').split('/')) {
+    if (segment === '' || segment === '.') continue;
+    if (segment === '..') {
+      const last = segments[segments.length - 1];
+      if (last !== undefined && last !== '..' && !last.includes('*')) segments.pop();
+      else segments.push('..');
+      continue;
+    }
+    segments.push(segment);
+  }
+  return segments.join('/').toLowerCase();
 }
 
 export function resourceKeys(mission) {

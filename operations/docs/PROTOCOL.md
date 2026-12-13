@@ -15,8 +15,12 @@
   estado, checkpoint, logs, resultado/erro, próxima ação, chave de
   idempotência, etapas, tentativas e datas. Nenhuma missão registrada é
   apagada pelo orquestrador.
-- **Store JSON local** com escrita por arquivo temporário + rename, para não
-  deixar JSON parcial em queda do processo.
+- **Store JSON local** com escrita por temporário aleatório exclusivo
+  (`open 'wx'`) + rename, para não deixar JSON parcial em queda do processo
+  nem seguir symlink plantado. `load()` é obrigatório antes do primeiro
+  `save()` sobre arquivo existente, e um lockfile exclusivo serializa
+  escritores de processos diferentes no mesmo host, com revalidação de hash
+  (CAS) dentro do lock.
 - **Painel somente leitura** (`public/`): lê `../state/missions.json`, mostra
   totais, estados, recursos declarados, dependências, checkpoints e próximas
   ações. Iniciar/pausar/retomar/cancelar estão desabilitados e marcados
@@ -30,9 +34,11 @@
   orquestrador sem um host chamar.
 - Backend autenticado do painel para iniciar/pausar/retomar/cancelar de verdade.
 - Wiring no app/PWA/Worker.
-- Lock distribuído entre máquinas/processos. Os locks atuais são cooperativos
-  dentro de um processo; um coordenador como Durable Object ainda precisa ser
-  desenhado, aprovado e validado antes de substituir qualquer autoridade do CORE.
+- Lock distribuído entre máquinas. Os locks de recurso são cooperativos
+  dentro de um processo; o lockfile do store cobre escritores no mesmo host,
+  mas não é confiável em filesystem de rede nem entre máquinas. Um
+  coordenador como Durable Object ainda precisa ser desenhado, aprovado e
+  validado antes de substituir qualquer autoridade do CORE.
 - Merge/deploy de qualquer branch citada, sempre com aprovação do dono.
 
 Durable Objects continuam sendo a autoridade operacional atual de filas,
@@ -75,8 +81,9 @@ Antes de executar, o orquestrador verifica:
 
 Recurso disputado faz a missão aguardar (`WAITING`) enquanto independentes
 continuam. Recurso não declarado (`null`) bloqueia execução pelo orquestrador
-até ser declarado; ausência honesta não vira zero inventado. O lock atual não
-coordena processos/máquinas diferentes.
+até ser declarado; ausência honesta não vira zero inventado. Caminhos de
+arquivo são canonicalizados (`.`/`..`, barras, caixa) antes do lock. O lock
+de recurso atual não coordena processos/máquinas diferentes.
 
 ## 6. Dependências
 
@@ -117,7 +124,9 @@ retomar depois, sem declarar que algo rodou no intervalo.
 
 - R$0: sem billing, assinatura, crédito pago ou estouro de cota.
 - Segredos nunca entram em estado, logs, painel ou frontend; logs/resultados
-  passam por redação de campos e padrões conhecidos.
+  passam por redação de campos e padrões conhecidos (chave=valor/chave: valor,
+  Bearer/Basic, GitHub `gh[pousr]_`, AWS `AKIA`, Slack `xox[baprs]-`, PEM, JWT,
+  URL com senha). O painel redige todo texto exibido, sem exceção de campo.
 - Permissões mínimas, isolamento por branch/módulo e limites de recursos.
 - Compras, billing, produção, exclusões irreversíveis, segurança crítica,
   elevação de privilégios e dados privados exigem aprovação humana.

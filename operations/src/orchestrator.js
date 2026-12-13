@@ -112,7 +112,9 @@ export class TaskOrchestrator {
     for (const mission of this.state.missions) {
       mission.name = redact(mission.name);
       mission.objective = redact(mission.objective);
+      mission.owner = redact(mission.owner);
       mission.responsible = redact(mission.responsible);
+      mission.resources = redact(mission.resources);
       mission.nextAction = redact(mission.nextAction);
       mission.checkpoint.summary = redact(mission.checkpoint.summary);
       mission.checkpoint.data = redact(mission.checkpoint.data);
@@ -675,6 +677,12 @@ export class TaskOrchestrator {
                   mission.nextAction = 'Executor assentou; retomar explicitamente do checkpoint.';
                   await this.#event('quarantine-settled', mission, 'Executor em quarentena assentou; locks liberados.');
                 }
+              })
+              .catch((error) => {
+                // Assentamento já ocorreu e locks já foram liberados acima;
+                // falha ao persistir o evento é registrada (redigida) sem
+                // derrubar o host com unhandled rejection.
+                this.persistenceError = safeError(error);
               });
             return clone(mission);
           }
@@ -717,6 +725,9 @@ export class TaskOrchestrator {
                   this.zombies.delete(mission.id);
                   this.locks.release(mission.id, keys);
                   this.#grantAdmission();
+                })
+                .catch((error) => {
+                  this.persistenceError = safeError(error);
                 });
               return clone(mission);
             }
