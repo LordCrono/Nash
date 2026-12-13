@@ -1,0 +1,1647 @@
+[
+  {
+    "name": "Supabase",
+    "category": "bancos/auth/storage",
+    "description": "Backend Postgres com auth, storage, realtime e edge functions",
+    "capabilities": [
+      "Postgres",
+      "Auth",
+      "Storage",
+      "Realtime",
+      "Edge Functions",
+      "pgvector"
+    ],
+    "status": "IMPLEMENTED",
+    "docs_url": "https://supabase.com/docs",
+    "credentials_required": "secret/env quando aplicável (ver docs)",
+    "permissions": [],
+    "limits": "Free $0: 2 projetos ativos, 500 MB DB/projeto, 50k MAU, 1 GB storage, 5 GB egress +5 GB cached, 500k invocações edge, 2M msgs realtime, upload máx 50 MB, pausa após 1 semana de inatividade, sem backup automático",
+    "cost": {
+      "free_route": true,
+      "credit_card_required": null,
+      "credit_card_note": "não verificado",
+      "real_cost": "R$ 0 no Free; Pro US$25/mês (não usar)"
+    },
+    "version": "unknown",
+    "dependencies": [
+      "Postgres"
+    ],
+    "tests": "testes locais; validação ao vivo pendente (secret key não inserida)",
+    "last_verified": "2026-12-13",
+    "license": "Apache-2.0 (core); serviço hospedado proprietário",
+    "self_hosting": "sim — stack open source (exige servidor)",
+    "security_risks": "RLS mal configurada expõe dados; service_role nunca no PWA",
+    "architecture_compatibility": "Alta: já integrado parcialmente; pausa exige keep-alive legítimo",
+    "alternatives": [
+      "Neon",
+      "Appwrite",
+      "PocketBase"
+    ],
+    "pricing_source_url": "https://supabase.com/pricing",
+    "status_reason": "Rota gratuita viável e já em uso; cartão não confirmado na fonte",
+    "evidence": {
+      "integration": "schema/RLS/buckets/hardening aplicados no projeto real; adaptador backend secret-only (PR #252)",
+      "test": "testes locais; validação ao vivo pendente (secret key não inserida)"
+    }
+  },
+  {
+    "name": "Cloudflare (Workers/Pages/D1/R2/DO)",
+    "category": "hospedagem/dev tools",
+    "description": "Edge compute, sites, SQL, object storage e estado consistente",
+    "capabilities": [
+      "Workers",
+      "Pages",
+      "D1",
+      "R2",
+      "Durable Objects",
+      "KV",
+      "Workers AI"
+    ],
+    "status": "ACTIVE",
+    "docs_url": "https://developers.cloudflare.com/workers/",
+    "credentials_required": "secret/env quando aplicável (ver docs)",
+    "permissions": [],
+    "limits": "Workers Free: 100k req/dia, 10 ms CPU/invocação; Pages: 500 builds/mês, 20k arquivos/site, 25 MiB/arquivo; D1: 5M linhas lidas/dia, 100k escritas/dia, 5 GB total, 500 MB/DB; R2: 10 GB-mês, 1M ops A e 10M ops B/mês, egress grátis; DO SQLite: 100k req/dia, 13k GB-s/dia, 5 GB; Workers AI: 10k Neurons/dia",
+    "cost": {
+      "free_route": true,
+      "credit_card_required": null,
+      "credit_card_note": "não verificado",
+      "real_cost": "R$ 0 no Free; Paid US$5/mês (não usar)"
+    },
+    "version": "unknown",
+    "dependencies": [
+      "Conta Cloudflare"
+    ],
+    "tests": "smoke autenticado; anônimo rejeitado 401",
+    "last_verified": "2026-12-13",
+    "license": "Serviço proprietário; workerd/wrangler open source",
+    "self_hosting": "não — hospedado",
+    "security_risks": "CPU 10 ms no Free; verificar se R2 exige pagamento na ativação",
+    "architecture_compatibility": "Altíssima: autoridade atual (Worker+DO); R2 plano B de storage",
+    "alternatives": [
+      "GitHub Pages",
+      "Netlify"
+    ],
+    "pricing_source_url": "https://developers.cloudflare.com/workers/platform/pricing/",
+    "status_reason": "Free amplo e já em uso; cartão p/ R2 não verificado — confirmar antes de ativar",
+    "evidence": {
+      "integration": "Worker CORE fechado + Durable Objects + PWA",
+      "test": "smoke autenticado; anônimo rejeitado 401"
+    }
+  },
+  {
+    "name": "Appwrite",
+    "category": "bancos/auth/storage",
+    "description": "Backend open source: auth, DB, storage, functions, realtime",
+    "capabilities": [
+      "Auth",
+      "Databases",
+      "Storage",
+      "Functions",
+      "Realtime"
+    ],
+    "status": "AUDITED",
+    "docs_url": "https://appwrite.io/docs",
+    "credentials_required": "secret/env quando aplicável (ver docs)",
+    "permissions": [],
+    "limits": "Cloud Free $0: 2 projetos, 75k MAU, 2 GB storage, 5 GB banda, 500k leituras/250k escritas DB/mês, 750k execuções, 1 DB e 1 bucket/projeto, arquivo máx 50 MB, sem backups, pausa após 1 semana inativo",
+    "cost": {
+      "free_route": true,
+      "credit_card_required": null,
+      "credit_card_note": "não verificado",
+      "real_cost": "R$ 0 no Free; Pro US$25/mês (não usar)"
+    },
+    "version": "unknown",
+    "dependencies": [],
+    "tests": "none",
+    "last_verified": "2026-12-13",
+    "license": "BSD-3-Clause",
+    "self_hosting": "sim — self-hostável (exige servidor)",
+    "security_risks": "Pausa por inatividade; limite congela API",
+    "architecture_compatibility": "Média: alternativa ao Supabase, duplicaria backend",
+    "alternatives": [
+      "Supabase",
+      "PocketBase"
+    ],
+    "pricing_source_url": "https://appwrite.io/pricing",
+    "status_reason": "Free viável como reserva",
+    "evidence": {}
+  },
+  {
+    "name": "Neon",
+    "category": "bancos",
+    "description": "Postgres serverless com branching e scale-to-zero",
+    "capabilities": [
+      "Postgres",
+      "Branching",
+      "Scale-to-zero"
+    ],
+    "status": "AUDITED",
+    "docs_url": "https://neon.com/docs",
+    "credentials_required": "secret/env quando aplicável (ver docs)",
+    "permissions": [],
+    "limits": "Free $0 sem cartão e sem prazo: 100 projetos, 100 CU-h/mês/projeto, até 2 CU, 1 GB storage/projeto (20 GB total), 5 GB egress/projeto, 10 branches, scale-to-zero após 5 min",
+    "cost": {
+      "free_route": true,
+      "credit_card_required": false,
+      "credit_card_note": null,
+      "real_cost": "R$ 0 no Free"
+    },
+    "version": "unknown",
+    "dependencies": [
+      "Postgres"
+    ],
+    "tests": "none",
+    "last_verified": "2026-12-13",
+    "license": "Apache-2.0 (core); serviço hospedado",
+    "self_hosting": "parcial — core open source",
+    "security_risks": "Suspensão ao estourar CU-h/egress até próximo ciclo",
+    "architecture_compatibility": "Alta como DB reserva; cold start após idle",
+    "alternatives": [
+      "Supabase",
+      "Turso"
+    ],
+    "pricing_source_url": "https://neon.com/pricing",
+    "status_reason": "Free sem cartão confirmado na página oficial",
+    "evidence": {}
+  },
+  {
+    "name": "Upstash",
+    "category": "bancos/automação",
+    "description": "Redis serverless, filas QStash, vector e workflow via HTTP",
+    "capabilities": [
+      "Redis REST",
+      "QStash",
+      "Vector",
+      "Workflow"
+    ],
+    "status": "AUDITED",
+    "docs_url": "https://upstash.com/docs",
+    "credentials_required": "secret/env quando aplicável (ver docs)",
+    "permissions": [],
+    "limits": "Free $0: Redis 250 MB, 500k comandos/mês, 10 GB banda, 1 DB; QStash 1.000 msgs/dia, msg máx 1 MB; Vector 1 GB, 10k queries/dia; Workflow 1.000 steps/dia",
+    "cost": {
+      "free_route": true,
+      "credit_card_required": false,
+      "credit_card_note": null,
+      "real_cost": "R$ 0 no Free"
+    },
+    "version": "unknown",
+    "dependencies": [],
+    "tests": "none",
+    "last_verified": "2026-12-13",
+    "license": "Serviço proprietário; SDKs open source",
+    "self_hosting": "não",
+    "security_risks": "PAYG exige cartão — nunca ativar; tokens são segredo",
+    "architecture_compatibility": "Alta: REST combina com Worker; QStash p/ jobs",
+    "alternatives": [
+      "Cloudflare KV/Queues"
+    ],
+    "pricing_source_url": "https://upstash.com/pricing/redis",
+    "status_reason": "Free sem cartão; cartão só p/ PAYG",
+    "evidence": {}
+  },
+  {
+    "name": "Qdrant",
+    "category": "memória vetorial",
+    "description": "Banco vetorial p/ busca semântica e memória",
+    "capabilities": [
+      "Busca vetorial",
+      "Filtros",
+      "Busca híbrida"
+    ],
+    "status": "AUDITED",
+    "docs_url": "https://qdrant.tech/documentation/",
+    "credentials_required": "secret/env quando aplicável (ver docs)",
+    "permissions": [],
+    "limits": "Cloud Free permanente sem cartão: single-node 0,5 vCPU, 1 GB RAM, 4 GB disco (~1M vetores 768-dim); suspende após 1 semana inativo, apaga após 4 semanas",
+    "cost": {
+      "free_route": true,
+      "credit_card_required": false,
+      "credit_card_note": null,
+      "real_cost": "R$ 0 no Free"
+    },
+    "version": "unknown",
+    "dependencies": [
+      "Embeddings"
+    ],
+    "tests": "none",
+    "last_verified": "2026-12-13",
+    "license": "Apache-2.0",
+    "self_hosting": "sim — Docker/binário",
+    "security_risks": "Apagamento após 4 semanas inativo",
+    "architecture_compatibility": "Alta p/ memória; tratar como reconstruível c/ backup",
+    "alternatives": [
+      "LanceDB",
+      "Chroma",
+      "pgvector"
+    ],
+    "pricing_source_url": "https://qdrant.tech/pricing/",
+    "status_reason": "Free sem cartão confirmado",
+    "evidence": {}
+  },
+  {
+    "name": "Langfuse",
+    "category": "monitoramento",
+    "description": "Observabilidade de LLM: traces, evals, prompts",
+    "capabilities": [
+      "Tracing",
+      "Evals",
+      "Prompt management"
+    ],
+    "status": "AUDITED",
+    "docs_url": "https://langfuse.com/docs",
+    "credentials_required": "secret/env quando aplicável (ver docs)",
+    "permissions": [],
+    "limits": "Hobby grátis sem cartão: 50k units/mês, 2 usuários, 30 dias de dados; self-host OSS sem limite",
+    "cost": {
+      "free_route": true,
+      "credit_card_required": false,
+      "credit_card_note": null,
+      "real_cost": "R$ 0 no Hobby"
+    },
+    "version": "unknown",
+    "dependencies": [
+      "SDK/OTEL"
+    ],
+    "tests": "none",
+    "last_verified": "2026-12-13",
+    "license": "MIT (core; ee comercial)",
+    "self_hosting": "sim — MIT (cloud free resolve)",
+    "security_risks": "Traces podem conter dados pessoais — mascarar",
+    "architecture_compatibility": "Alta: instrumentar chamadas de modelo",
+    "alternatives": [
+      "Sentry",
+      "Grafana Cloud"
+    ],
+    "pricing_source_url": "https://langfuse.com/pricing",
+    "status_reason": "Hobby sem cartão confirmado",
+    "evidence": {}
+  },
+  {
+    "name": "n8n",
+    "category": "automação",
+    "description": "Automação visual com nós de IA/MCP",
+    "capabilities": [
+      "Workflows",
+      "Integrações",
+      "AI Agent/MCP"
+    ],
+    "status": "BLOCKED",
+    "docs_url": "https://docs.n8n.io",
+    "credentials_required": "secret/env quando aplicável (ver docs)",
+    "permissions": [],
+    "limits": "Community self-hosted licença US$0; Cloud sem free permanente: Starter US$20/mês anual",
+    "cost": {
+      "free_route": false,
+      "credit_card_required": null,
+      "credit_card_note": "não verificado",
+      "real_cost": "Licença R$ 0; hospedagem custa VPS ou Cloud pago"
+    },
+    "version": "unknown",
+    "dependencies": [
+      "Servidor 24/7"
+    ],
+    "tests": "none",
+    "last_verified": "2026-12-13",
+    "license": "Sustainable Use License (fair-code, não OSI); .ee comercial",
+    "self_hosting": "sim — exige servidor",
+    "security_risks": "Licença restringe hosting comercial p/ terceiros",
+    "architecture_compatibility": "Baixa: sem computador/VPS não há onde rodar grátis",
+    "alternatives": [
+      "Activepieces",
+      "GitHub Actions",
+      "Upstash Workflow"
+    ],
+    "pricing_source_url": "https://n8n.io/pricing",
+    "status_reason": "Cloud pago e self-host exige servidor que o dono não tem",
+    "evidence": {}
+  },
+  {
+    "name": "Ollama",
+    "category": "modelos de IA",
+    "description": "LLMs open-weight locais com API OpenAI-compatível",
+    "capabilities": [
+      "LLMs locais",
+      "Embeddings",
+      "API local"
+    ],
+    "status": "AUDITED",
+    "docs_url": "https://github.com/ollama/ollama",
+    "credentials_required": "secret/env quando aplicável (ver docs)",
+    "permissions": [],
+    "limits": "Software grátis/ilimitado no próprio hardware; Cloud pago à parte",
+    "cost": {
+      "free_route": true,
+      "credit_card_required": false,
+      "credit_card_note": null,
+      "real_cost": "R$ 0"
+    },
+    "version": "unknown",
+    "dependencies": [
+      "Hardware ou Colab/Kaggle"
+    ],
+    "tests": "none",
+    "last_verified": "2026-12-13",
+    "license": "MIT (modelos: licenças próprias)",
+    "self_hosting": "sim — local",
+    "security_risks": "Porta 11434 sem auth; licença por modelo",
+    "architecture_compatibility": "Média: viável em Colab/Kaggle efêmero",
+    "alternatives": [
+      "Groq",
+      "Gemini API",
+      "llama.cpp"
+    ],
+    "pricing_source_url": "https://ollama.com/pricing",
+    "status_reason": "MIT confirmado",
+    "evidence": {}
+  },
+  {
+    "name": "LiteLLM",
+    "category": "APIs gratuitas/dev tools",
+    "description": "Gateway/SDK único p/ 100+ provedores com budgets",
+    "capabilities": [
+      "Proxy OpenAI-compatível",
+      "Fallback",
+      "Budgets",
+      "Logs"
+    ],
+    "status": "AUDITED",
+    "docs_url": "https://docs.litellm.ai",
+    "credentials_required": "secret/env quando aplicável (ver docs)",
+    "permissions": [],
+    "limits": "OSS US$0 self-hosted, produção liberada; Enterprise anual pago",
+    "cost": {
+      "free_route": true,
+      "credit_card_required": false,
+      "credit_card_note": null,
+      "real_cost": "R$ 0 no OSS"
+    },
+    "version": "unknown",
+    "dependencies": [
+      "Python/Docker",
+      "Chaves de provedores"
+    ],
+    "tests": "none",
+    "last_verified": "2026-12-13",
+    "license": "MIT (core; enterprise comercial)",
+    "self_hosting": "sim",
+    "security_risks": "Concentra chaves; incidentes supply-chain 2026 — pin de versão",
+    "architecture_compatibility": "Média: biblioteca em Colab/Actions; não roda no Worker",
+    "alternatives": [
+      "OpenRouter"
+    ],
+    "pricing_source_url": "https://www.litellm.ai/pricing",
+    "status_reason": "OSS grátis; fixar versão auditada",
+    "evidence": {}
+  },
+  {
+    "name": "Hugging Face",
+    "category": "modelos de IA/hospedagem",
+    "description": "Hub de modelos/datasets/Spaces e inferência",
+    "capabilities": [
+      "Model hub",
+      "Datasets",
+      "Spaces",
+      "ZeroGPU"
+    ],
+    "status": "AUDITED",
+    "docs_url": "https://huggingface.co/docs",
+    "credentials_required": "secret/env quando aplicável (ver docs)",
+    "permissions": [],
+    "limits": "Free $0: repos, Spaces estáticos, ZeroGPU 5 min/dia e até 2 Spaces ZeroGPU, Hub API 1.000 req/5 min; Inference Providers SEM crédito grátis p/ Free (comprar créditos ou PRO US$9/mês)",
+    "cost": {
+      "free_route": true,
+      "credit_card_required": null,
+      "credit_card_note": "não verificado",
+      "real_cost": "R$ 0 Hub/ZeroGPU; inferência paga"
+    },
+    "version": "unknown",
+    "dependencies": [],
+    "tests": "none",
+    "last_verified": "2026-12-13",
+    "license": "Hub proprietário; libs Apache-2.0; modelo a modelo",
+    "self_hosting": "parcial",
+    "security_risks": "Licença por modelo; Spaces públicos expõem dados",
+    "architecture_compatibility": "Média: baixar pesos e ZeroGPU curto; inferência API grátis acabou",
+    "alternatives": [
+      "Ollama",
+      "Kaggle",
+      "Colab"
+    ],
+    "pricing_source_url": "https://huggingface.co/pricing",
+    "status_reason": "Não contar com Inference API gratuita",
+    "evidence": {}
+  },
+  {
+    "name": "GitHub (Actions/Pages)",
+    "category": "dev tools/hospedagem",
+    "description": "Repos, CI/CD e hospedagem estática",
+    "capabilities": [
+      "Actions",
+      "Pages",
+      "PRs"
+    ],
+    "status": "ACTIVE",
+    "docs_url": "https://docs.github.com",
+    "credentials_required": "secret/env quando aplicável (ver docs)",
+    "permissions": [],
+    "limits": "Free: repos ilimitados; Actions repo público runners padrão grátis/ilimitado; privado US$12/mês compute (=2.000 min Linux), 500 MB artifacts, cache 10 GB; Pages só repo público no Free; job máx 6 h",
+    "cost": {
+      "free_route": true,
+      "credit_card_required": null,
+      "credit_card_note": "não verificado",
+      "real_cost": "R$ 0 no Free"
+    },
+    "version": "unknown",
+    "dependencies": [],
+    "tests": "updates.json verificado ao vivo",
+    "last_verified": "2026-12-13",
+    "license": "Serviço proprietário",
+    "self_hosting": "parcial — runners próprios",
+    "security_risks": "Repo público: zero segredo no código",
+    "architecture_compatibility": "Altíssima: PWA no Pages, CI público ilimitado",
+    "alternatives": [
+      "Cloudflare Pages",
+      "Netlify"
+    ],
+    "pricing_source_url": "https://github.com/pricing",
+    "status_reason": "Base atual do Nash",
+    "evidence": {
+      "integration": "repo, CI e PWA 2.0.1 em GitHub Pages",
+      "test": "updates.json verificado ao vivo"
+    }
+  },
+  {
+    "name": "ComfyUI",
+    "category": "imagem/vídeo",
+    "description": "Geração imagem/vídeo por nós (SD1.5+FaceID)",
+    "capabilities": [
+      "Workflows",
+      "SD1.5",
+      "ControlNet/FaceID"
+    ],
+    "status": "IMPLEMENTED",
+    "docs_url": "https://github.com/Comfy-Org/ComfyUI",
+    "credentials_required": "secret/env quando aplicável (ver docs)",
+    "permissions": [],
+    "limits": "Software grátis; custo é GPU gratuita efêmera",
+    "cost": {
+      "free_route": true,
+      "credit_card_required": false,
+      "credit_card_note": null,
+      "real_cost": "R$ 0"
+    },
+    "version": "unknown",
+    "dependencies": [
+      "Python",
+      "PyTorch",
+      "GPU"
+    ],
+    "tests": "gerações avaliadas; identidade ainda não aprovada pelo dono",
+    "last_verified": "2026-12-13",
+    "license": "GPL-3.0 (modelos/nós próprios)",
+    "self_hosting": "sim — local/Colab",
+    "security_risks": "Custom nodes = código arbitrário; licença de pesos separada",
+    "architecture_compatibility": "Alta: stack travada no Colab",
+    "alternatives": [
+      "InvokeAI"
+    ],
+    "pricing_source_url": "https://github.com/Comfy-Org/ComfyUI/blob/master/LICENSE",
+    "status_reason": "GPL-3.0; saída não herda GPL",
+    "evidence": {
+      "integration": "SD 1.5 + FaceID v1 no Colab para identidade visual",
+      "test": "gerações avaliadas; identidade ainda não aprovada pelo dono"
+    }
+  },
+  {
+    "name": "FFmpeg",
+    "category": "áudio/imagem/vídeo",
+    "description": "Áudio/vídeo: mix, master, loudness, conversão",
+    "capabilities": [
+      "Transcode",
+      "Filtros",
+      "loudnorm"
+    ],
+    "status": "ACTIVE",
+    "docs_url": "https://ffmpeg.org/documentation.html",
+    "credentials_required": "secret/env quando aplicável (ver docs)",
+    "permissions": [],
+    "limits": "Software grátis sem limites",
+    "cost": {
+      "free_route": true,
+      "credit_card_required": false,
+      "credit_card_note": null,
+      "real_cost": "R$ 0"
+    },
+    "version": "unknown",
+    "dependencies": [],
+    "tests": "teste real via Orchestrator (ffmpeg -version) + mixes validados",
+    "last_verified": "2026-12-13",
+    "license": "LGPL-2.1+ padrão; builds c/ GPL viram GPL",
+    "self_hosting": "sim — binário",
+    "security_risks": "Build pode incluir codecs GPL/patentes",
+    "architecture_compatibility": "Altíssima: já usado na música",
+    "alternatives": [
+      "SoX"
+    ],
+    "pricing_source_url": "https://ffmpeg.org/legal.html",
+    "status_reason": "Usar como processo separado",
+    "evidence": {
+      "integration": "pipeline de música local + adaptador local-process do Arsenal",
+      "test": "teste real via Orchestrator (ffmpeg -version) + mixes validados"
+    }
+  },
+  {
+    "name": "Whisper (OpenAI open source)",
+    "category": "voz/STT",
+    "description": "Transcrição multilíngue",
+    "capabilities": [
+      "STT",
+      "Timestamps"
+    ],
+    "status": "AUDITED",
+    "docs_url": "https://github.com/openai/whisper",
+    "credentials_required": "secret/env quando aplicável (ver docs)",
+    "permissions": [],
+    "limits": "Software e pesos grátis",
+    "cost": {
+      "free_route": true,
+      "credit_card_required": false,
+      "credit_card_note": null,
+      "real_cost": "R$ 0"
+    },
+    "version": "unknown",
+    "dependencies": [
+      "Python/PyTorch ou runtime"
+    ],
+    "tests": "none",
+    "last_verified": "2026-12-13",
+    "license": "MIT código e pesos",
+    "self_hosting": "sim",
+    "security_risks": "Áudio a terceiros se API hospedada",
+    "architecture_compatibility": "Alta via faster-whisper/Groq",
+    "alternatives": [
+      "faster-whisper",
+      "Groq Whisper"
+    ],
+    "pricing_source_url": "https://github.com/openai/whisper/blob/main/LICENSE",
+    "status_reason": "MIT confirmado",
+    "evidence": {}
+  },
+  {
+    "name": "Piper (TTS)",
+    "category": "voz/TTS",
+    "description": "TTS neural local leve",
+    "capabilities": [
+      "TTS offline",
+      "Vozes multilíngues"
+    ],
+    "status": "AUDITED",
+    "docs_url": "https://github.com/OHF-Voice/piper1-gpl",
+    "credentials_required": "secret/env quando aplicável (ver docs)",
+    "permissions": [],
+    "limits": "Software grátis; vozes variam (algumas não-comerciais)",
+    "cost": {
+      "free_route": true,
+      "credit_card_required": false,
+      "credit_card_note": null,
+      "real_cost": "R$ 0"
+    },
+    "version": "unknown",
+    "dependencies": [
+      "ONNX",
+      "Arquivo de voz"
+    ],
+    "tests": "none",
+    "last_verified": "2026-12-13",
+    "license": "GPL-3.0+ fork mantido; original MIT arquivado out/2025; voz a voz",
+    "self_hosting": "sim",
+    "security_risks": "Licença da voz pode proibir comercial",
+    "architecture_compatibility": "Média: conferir licença da voz pt-BR",
+    "alternatives": [
+      "Kokoro"
+    ],
+    "pricing_source_url": "https://github.com/OHF-Voice/piper1-gpl/blob/main/COPYING",
+    "status_reason": "Migração MIT→GPL confirmada",
+    "evidence": {}
+  },
+  {
+    "name": "Playwright",
+    "category": "browser automation",
+    "description": "Automação/testes de browser",
+    "capabilities": [
+      "Automação",
+      "E2E",
+      "Screenshots",
+      "MCP Apache-2.0"
+    ],
+    "status": "AUDITED",
+    "docs_url": "https://playwright.dev/docs/intro",
+    "credentials_required": "secret/env quando aplicável (ver docs)",
+    "permissions": [],
+    "limits": "Software grátis",
+    "cost": {
+      "free_route": true,
+      "credit_card_required": false,
+      "credit_card_note": null,
+      "real_cost": "R$ 0"
+    },
+    "version": "unknown",
+    "dependencies": [
+      "Node/Python",
+      "Browsers"
+    ],
+    "tests": "none",
+    "last_verified": "2026-12-13",
+    "license": "Apache-2.0",
+    "self_hosting": "sim — local/CI",
+    "security_risks": "Respeitar ToS; sessões sensíveis",
+    "architecture_compatibility": "Alta em Actions; não no Worker",
+    "alternatives": [
+      "Puppeteer"
+    ],
+    "pricing_source_url": "https://github.com/microsoft/playwright/blob/main/LICENSE",
+    "status_reason": "Apache-2.0",
+    "evidence": {}
+  },
+  {
+    "name": "MCP (Model Context Protocol)",
+    "category": "colaboração entre agentes/dev tools",
+    "description": "Protocolo aberto agente↔ferramentas",
+    "capabilities": [
+      "Tools/resources",
+      "SDKs MIT",
+      "Servidores referência"
+    ],
+    "status": "AUDITED",
+    "docs_url": "https://modelcontextprotocol.io",
+    "credentials_required": "secret/env quando aplicável (ver docs)",
+    "permissions": [],
+    "limits": "Protocolo/SDKs grátis",
+    "cost": {
+      "free_route": true,
+      "credit_card_required": false,
+      "credit_card_note": null,
+      "real_cost": "R$ 0"
+    },
+    "version": "unknown",
+    "dependencies": [
+      "Cliente/servidor MCP"
+    ],
+    "tests": "none",
+    "last_verified": "2026-12-13",
+    "license": "Transição: novo Apache-2.0, docs CC-BY-4.0, antigo MIT",
+    "self_hosting": "sim",
+    "security_risks": "Servidor MCP de terceiros = código não confiável",
+    "architecture_compatibility": "Alta: expor ferramentas do Nash c/ permissão",
+    "alternatives": [
+      "A2A",
+      "REST próprio"
+    ],
+    "pricing_source_url": "https://github.com/modelcontextprotocol/modelcontextprotocol",
+    "status_reason": "Padrão aberto",
+    "evidence": {}
+  },
+  {
+    "name": "LangGraph",
+    "category": "agentes",
+    "description": "Agentes stateful em grafo c/ checkpoints",
+    "capabilities": [
+      "Grafos",
+      "Checkpoints",
+      "Human-in-the-loop"
+    ],
+    "status": "AUDITED",
+    "docs_url": "https://langchain-ai.github.io/langgraph/",
+    "credentials_required": "secret/env quando aplicável (ver docs)",
+    "permissions": [],
+    "limits": "Biblioteca grátis; plataforma hospedada paga à parte",
+    "cost": {
+      "free_route": true,
+      "credit_card_required": false,
+      "credit_card_note": null,
+      "real_cost": "R$ 0 biblioteca"
+    },
+    "version": "unknown",
+    "dependencies": [
+      "Python/JS",
+      "LLM"
+    ],
+    "tests": "none",
+    "last_verified": "2026-12-13",
+    "license": "MIT biblioteca",
+    "self_hosting": "sim — biblioteca",
+    "security_risks": "Checkpoints c/ estado sensível; custo do LLM",
+    "architecture_compatibility": "Média: Colab/Actions/executor",
+    "alternatives": [
+      "AutoGen",
+      "código próprio"
+    ],
+    "pricing_source_url": "https://github.com/langchain-ai/langgraph/blob/main/LICENSE",
+    "status_reason": "MIT confirmado",
+    "evidence": {}
+  },
+  {
+    "name": "AutoGen",
+    "category": "agentes/colaboração entre agentes",
+    "description": "Agentes conversacionais multi-agente Microsoft",
+    "capabilities": [
+      "Multi-agente",
+      "Tools"
+    ],
+    "status": "DISCOVERED",
+    "docs_url": "https://microsoft.github.io/autogen/",
+    "credentials_required": "secret/env quando aplicável (ver docs)",
+    "permissions": [],
+    "limits": "Software grátis",
+    "cost": {
+      "free_route": true,
+      "credit_card_required": false,
+      "credit_card_note": null,
+      "real_cost": "R$ 0"
+    },
+    "version": "unknown",
+    "dependencies": [
+      "Python/.NET",
+      "LLM"
+    ],
+    "tests": "none",
+    "last_verified": "2026-12-13",
+    "license": "Código MIT; docs CC-BY-4.0",
+    "self_hosting": "sim — biblioteca",
+    "security_risks": "Multi-agente queima cota free",
+    "architecture_compatibility": "Baixa-média: relatos de manutenção/direcionamento a Agent Framework",
+    "alternatives": [
+      "LangGraph",
+      "AG2"
+    ],
+    "pricing_source_url": "https://github.com/microsoft/autogen",
+    "status_reason": "Manutenção incerta — revalidar antes de adotar",
+    "evidence": {}
+  },
+  {
+    "name": "PocketBase",
+    "category": "bancos/auth/storage",
+    "description": "Backend binário único SQLite/auth/storage",
+    "capabilities": [
+      "SQLite",
+      "Auth",
+      "Storage",
+      "Realtime"
+    ],
+    "status": "BLOCKED",
+    "docs_url": "https://pocketbase.io/docs/",
+    "credentials_required": "secret/env quando aplicável (ver docs)",
+    "permissions": [],
+    "limits": "Software grátis sem quotas; sem cloud oficial",
+    "cost": {
+      "free_route": false,
+      "credit_card_required": false,
+      "credit_card_note": null,
+      "real_cost": "Licença R$ 0; host custa"
+    },
+    "version": "unknown",
+    "dependencies": [
+      "Servidor 24/7"
+    ],
+    "tests": "none",
+    "last_verified": "2026-12-13",
+    "license": "MIT",
+    "self_hosting": "sim — exige servidor",
+    "security_risks": "Pré-1.0; backup/TLS/SMTP próprios",
+    "architecture_compatibility": "Baixa: sem host gratuito always-on",
+    "alternatives": [
+      "Supabase",
+      "Appwrite"
+    ],
+    "pricing_source_url": "https://pocketbase.io/faq/",
+    "status_reason": "Sem hospedagem gratuita viável",
+    "evidence": {}
+  },
+  {
+    "name": "Turso",
+    "category": "bancos",
+    "description": "SQLite/libSQL distribuído",
+    "capabilities": [
+      "libSQL",
+      "Sync",
+      "Vector"
+    ],
+    "status": "AUDITED",
+    "docs_url": "https://docs.turso.tech",
+    "credentials_required": "secret/env quando aplicável (ver docs)",
+    "permissions": [],
+    "limits": "Free sem cartão: 100 DBs, 5 GB, 500M leituras/mês, 10M escritas/mês, 3 GB sync; arquiva após 10 dias inativo; estourar métrica bloqueia tudo",
+    "cost": {
+      "free_route": true,
+      "credit_card_required": false,
+      "credit_card_note": null,
+      "real_cost": "R$ 0 no Free"
+    },
+    "version": "unknown",
+    "dependencies": [],
+    "tests": "none",
+    "last_verified": "2026-12-13",
+    "license": "libSQL MIT; serviço hospedado",
+    "self_hosting": "parcial",
+    "security_risks": "Bloqueio total em quota; aquisição Supabase 2026",
+    "architecture_compatibility": "Média-alta reserva; atenção arquivamento",
+    "alternatives": [
+      "Neon",
+      "D1"
+    ],
+    "pricing_source_url": "https://turso.tech/pricing",
+    "status_reason": "Free sem cartão confirmado",
+    "evidence": {}
+  },
+  {
+    "name": "Groq",
+    "category": "APIs gratuitas/modelos de IA",
+    "description": "Inferência rápida open-weight + Whisper",
+    "capabilities": [
+      "LLMs",
+      "Whisper STT"
+    ],
+    "status": "AUDITED",
+    "docs_url": "https://console.groq.com/docs",
+    "credentials_required": "secret/env quando aplicável (ver docs)",
+    "permissions": [],
+    "limits": "Free permanente sem cartão: modelos principais 30 RPM, 1.000 req/dia, 8k TPM, 200k tokens/dia/modelo; whisper-large-v3 20 RPM, 2.000 req/dia",
+    "cost": {
+      "free_route": true,
+      "credit_card_required": false,
+      "credit_card_note": null,
+      "real_cost": "R$ 0 Free; Developer exige pagamento"
+    },
+    "version": "unknown",
+    "dependencies": [
+      "Chave API"
+    ],
+    "tests": "none",
+    "last_verified": "2026-12-13",
+    "license": "Serviço proprietário",
+    "self_hosting": "não",
+    "security_risks": "Prompts a terceiro; chave segredo",
+    "architecture_compatibility": "Altíssima via Worker HTTPS",
+    "alternatives": [
+      "Gemini API",
+      "OpenRouter"
+    ],
+    "pricing_source_url": "https://console.groq.com/docs/rate-limits",
+    "status_reason": "Free sem cartão confirmado",
+    "evidence": {}
+  },
+  {
+    "name": "Google Gemini API",
+    "category": "APIs gratuitas/modelos de IA",
+    "description": "Gemini Flash/Flash-Lite e Gemma",
+    "capabilities": [
+      "LLM multimodal",
+      "Contexto longo"
+    ],
+    "status": "AUDITED",
+    "docs_url": "https://ai.google.dev/gemini-api/docs",
+    "credentials_required": "secret/env quando aplicável (ver docs)",
+    "permissions": [],
+    "limits": "Free: grátis em Flash/Flash-Lite/Gemma selecionados; limites numéricos não publicados (só no AI Studio); conteúdo free usado p/ melhorar produtos c/ revisão humana fora EEA/CH/UK",
+    "cost": {
+      "free_route": true,
+      "credit_card_required": null,
+      "credit_card_note": "não verificado",
+      "real_cost": "R$ 0 free tier"
+    },
+    "version": "unknown",
+    "dependencies": [
+      "Conta Google",
+      "Chave API"
+    ],
+    "tests": "none",
+    "last_verified": "2026-12-13",
+    "license": "Serviço proprietário",
+    "self_hosting": "não",
+    "security_risks": "Treinamento/revisão no free; limites opacos",
+    "architecture_compatibility": "Alta técnica; privacidade impede dados sensíveis",
+    "alternatives": [
+      "Groq",
+      "OpenRouter"
+    ],
+    "pricing_source_url": "https://ai.google.dev/gemini-api/docs/pricing",
+    "status_reason": "Só conteúdo não sensível; limites numéricos não verificados",
+    "evidence": {}
+  },
+  {
+    "name": "OpenRouter",
+    "category": "APIs gratuitas",
+    "description": "Roteador multi-modelo c/ variantes :free",
+    "capabilities": [
+      "Roteamento",
+      "Modelos :free"
+    ],
+    "status": "AUDITED",
+    "docs_url": "https://openrouter.ai/docs",
+    "credentials_required": "secret/env quando aplicável (ver docs)",
+    "permissions": [],
+    "limits": "Modelos :free: 20 RPM, 50 req/dia sem compra; 1.000/dia só após comprar ≥US$10",
+    "cost": {
+      "free_route": true,
+      "credit_card_required": false,
+      "credit_card_note": null,
+      "real_cost": "R$ 0 :free"
+    },
+    "version": "unknown",
+    "dependencies": [
+      "Chave API"
+    ],
+    "tests": "none",
+    "last_verified": "2026-12-13",
+    "license": "Serviço proprietário",
+    "self_hosting": "não",
+    "security_risks": "Upstream varia privacidade; catálogo muda",
+    "architecture_compatibility": "Média: fallback, teto baixo",
+    "alternatives": [
+      "Groq",
+      "LiteLLM"
+    ],
+    "pricing_source_url": "https://openrouter.ai/docs/api-reference/limits",
+    "status_reason": "Free sem compra confirmado",
+    "evidence": {}
+  },
+  {
+    "name": "Tavily",
+    "category": "busca web",
+    "description": "Busca/extração p/ agentes",
+    "capabilities": [
+      "Search",
+      "Extract",
+      "Crawl"
+    ],
+    "status": "AUDITED",
+    "docs_url": "https://docs.tavily.com",
+    "credentials_required": "secret/env quando aplicável (ver docs)",
+    "permissions": [],
+    "limits": "Free 1.000 créditos/mês sem cartão (básica=1, avançada=2)",
+    "cost": {
+      "free_route": true,
+      "credit_card_required": false,
+      "credit_card_note": null,
+      "real_cost": "R$ 0 Free"
+    },
+    "version": "unknown",
+    "dependencies": [
+      "Chave API"
+    ],
+    "tests": "none",
+    "last_verified": "2026-12-13",
+    "license": "Serviço proprietário; MCP MIT",
+    "self_hosting": "não",
+    "security_risks": "Consultas a terceiro; termos de armazenamento",
+    "architecture_compatibility": "Alta p/ Worker",
+    "alternatives": [
+      "SearXNG",
+      "Exa"
+    ],
+    "pricing_source_url": "https://www.tavily.com/pricing",
+    "status_reason": "Free sem cartão confirmado",
+    "evidence": {}
+  },
+  {
+    "name": "Brave Search API",
+    "category": "busca web",
+    "description": "Busca índice próprio",
+    "capabilities": [
+      "Web search",
+      "Answers"
+    ],
+    "status": "BLOCKED",
+    "docs_url": "https://api-dashboard.search.brave.com/app/documentation",
+    "credentials_required": "secret/env quando aplicável (ver docs)",
+    "permissions": [],
+    "limits": "US$5 crédito/mês (~1.000 buscas) MAS exige cartão; proíbe cache/armazenar resultados",
+    "cost": {
+      "free_route": false,
+      "credit_card_required": true,
+      "credit_card_note": null,
+      "real_cost": "Crédito grátis c/ cartão"
+    },
+    "version": "unknown",
+    "dependencies": [
+      "Cartão"
+    ],
+    "tests": "none",
+    "last_verified": "2026-12-13",
+    "license": "Serviço proprietário",
+    "self_hosting": "não",
+    "security_risks": "Cartão + proibição de cache vs memória",
+    "architecture_compatibility": "Inviável sem cartão",
+    "alternatives": [
+      "Tavily",
+      "SearXNG"
+    ],
+    "pricing_source_url": "https://api-dashboard.search.brave.com/app/plans",
+    "status_reason": "Exige cartão de crédito",
+    "evidence": {}
+  },
+  {
+    "name": "SearXNG",
+    "category": "busca web",
+    "description": "Metabusca auto-hospedada JSON",
+    "capabilities": [
+      "Agrega engines",
+      "JSON API"
+    ],
+    "status": "BLOCKED",
+    "docs_url": "https://docs.searxng.org",
+    "credentials_required": "secret/env quando aplicável (ver docs)",
+    "permissions": [],
+    "limits": "Software grátis; exige servidor próprio",
+    "cost": {
+      "free_route": false,
+      "credit_card_required": false,
+      "credit_card_note": null,
+      "real_cost": "Licença R$ 0; host custa"
+    },
+    "version": "unknown",
+    "dependencies": [
+      "Servidor 24/7"
+    ],
+    "tests": "none",
+    "last_verified": "2026-12-13",
+    "license": "AGPL-3.0",
+    "self_hosting": "sim — exige servidor",
+    "security_risks": "AGPL ao servir modificado",
+    "architecture_compatibility": "Baixa: sem host; engines bloqueiam datacenter",
+    "alternatives": [
+      "Tavily"
+    ],
+    "pricing_source_url": "https://github.com/searxng/searxng/blob/master/LICENSE",
+    "status_reason": "Sem hospedagem gratuita viável",
+    "evidence": {}
+  },
+  {
+    "name": "Sentry",
+    "category": "monitoramento",
+    "description": "Erros, tracing, replay, uptime",
+    "capabilities": [
+      "Erros",
+      "Tracing",
+      "Replay"
+    ],
+    "status": "AUDITED",
+    "docs_url": "https://docs.sentry.io",
+    "credentials_required": "secret/env quando aplicável (ver docs)",
+    "permissions": [],
+    "limits": "Developer grátis: 1 usuário, 5k erros/mês, 5M spans, 50 replays, 5 GB logs, 30 dias",
+    "cost": {
+      "free_route": true,
+      "credit_card_required": null,
+      "credit_card_note": "não verificado",
+      "real_cost": "R$ 0 Developer"
+    },
+    "version": "unknown",
+    "dependencies": [
+      "SDK"
+    ],
+    "tests": "none",
+    "last_verified": "2026-12-13",
+    "license": "Functional Source License self-host",
+    "self_hosting": "parcial",
+    "security_risks": "Scrubbing de dados pessoais",
+    "architecture_compatibility": "Alta PWA/Worker",
+    "alternatives": [
+      "Grafana Cloud",
+      "Langfuse"
+    ],
+    "pricing_source_url": "https://sentry.io/pricing/",
+    "status_reason": "Free viável; cartão não confirmado",
+    "evidence": {}
+  },
+  {
+    "name": "Grafana Cloud",
+    "category": "monitoramento",
+    "description": "Métricas/logs/traces hospedado",
+    "capabilities": [
+      "Metrics",
+      "Logs",
+      "Traces",
+      "Dashboards"
+    ],
+    "status": "AUDITED",
+    "docs_url": "https://grafana.com/docs/grafana-cloud/",
+    "credentials_required": "secret/env quando aplicável (ver docs)",
+    "permissions": [],
+    "limits": "Free sem cartão: 10k séries, 50 GB/mês logs/traces/profiles cada, 3 usuários, retenção 14 dias",
+    "cost": {
+      "free_route": true,
+      "credit_card_required": false,
+      "credit_card_note": null,
+      "real_cost": "R$ 0 Free"
+    },
+    "version": "unknown",
+    "dependencies": [
+      "OTLP"
+    ],
+    "tests": "none",
+    "last_verified": "2026-12-13",
+    "license": "Hospedado; stack AGPL-3.0",
+    "self_hosting": "parcial",
+    "security_risks": "Cardinalidade; logs pessoais",
+    "architecture_compatibility": "Média: retenção curta",
+    "alternatives": [
+      "Sentry",
+      "Langfuse"
+    ],
+    "pricing_source_url": "https://grafana.com/pricing/",
+    "status_reason": "Free sem cartão confirmado",
+    "evidence": {}
+  },
+  {
+    "name": "Kokoro-82M",
+    "category": "voz/TTS",
+    "description": "TTS open-weight 82M",
+    "capabilities": [
+      "TTS",
+      "Vozes preset"
+    ],
+    "status": "DISCOVERED",
+    "docs_url": "https://github.com/hexgrad/kokoro",
+    "credentials_required": "secret/env quando aplicável (ver docs)",
+    "permissions": [],
+    "limits": "Software/pesos grátis",
+    "cost": {
+      "free_route": true,
+      "credit_card_required": false,
+      "credit_card_note": null,
+      "real_cost": "R$ 0"
+    },
+    "version": "unknown",
+    "dependencies": [
+      "Python",
+      "espeak-ng"
+    ],
+    "tests": "none",
+    "last_verified": "2026-12-13",
+    "license": "Apache-2.0 código e pesos",
+    "self_hosting": "sim",
+    "security_risks": "Qualidade pt-BR a validar",
+    "architecture_compatibility": "Alta Colab/Actions; pt-BR não verificado",
+    "alternatives": [
+      "Piper"
+    ],
+    "pricing_source_url": "https://huggingface.co/hexgrad/Kokoro-82M",
+    "status_reason": "Licença limpa; pt-BR não verificado",
+    "evidence": {}
+  },
+  {
+    "name": "faster-whisper",
+    "category": "voz/STT",
+    "description": "Whisper em CTranslate2 rápido",
+    "capabilities": [
+      "STT",
+      "VAD",
+      "int8"
+    ],
+    "status": "AUDITED",
+    "docs_url": "https://github.com/SYSTRAN/faster-whisper",
+    "credentials_required": "secret/env quando aplicável (ver docs)",
+    "permissions": [],
+    "limits": "Software grátis; pesos MIT",
+    "cost": {
+      "free_route": true,
+      "credit_card_required": false,
+      "credit_card_note": null,
+      "real_cost": "R$ 0"
+    },
+    "version": "unknown",
+    "dependencies": [
+      "Python 3.9+"
+    ],
+    "tests": "none",
+    "last_verified": "2026-12-13",
+    "license": "MIT",
+    "self_hosting": "sim",
+    "security_risks": "Fixar origem do modelo",
+    "architecture_compatibility": "Alta: STT padrão Colab/Actions",
+    "alternatives": [
+      "Whisper",
+      "whisper.cpp"
+    ],
+    "pricing_source_url": "https://github.com/SYSTRAN/faster-whisper/blob/master/LICENSE",
+    "status_reason": "MIT confirmado",
+    "evidence": {}
+  },
+  {
+    "name": "Google Colab",
+    "category": "hospedagem/modelos de IA",
+    "description": "Notebooks c/ GPU gratuita limitada",
+    "capabilities": [
+      "GPU T4",
+      "Notebooks",
+      "Drive"
+    ],
+    "status": "IMPLEMENTED",
+    "docs_url": "https://research.google.com/colaboratory/faq.html",
+    "credentials_required": "secret/env quando aplicável (ver docs)",
+    "permissions": [],
+    "limits": "Free: GPU muito limitada (T4 sujeito a quota), sessão máx 12 h, limites/idle não publicados, para sem interação",
+    "cost": {
+      "free_route": true,
+      "credit_card_required": false,
+      "credit_card_note": null,
+      "real_cost": "R$ 0 Free"
+    },
+    "version": "unknown",
+    "dependencies": [
+      "Conta Google"
+    ],
+    "tests": "sessões de geração executadas",
+    "last_verified": "2026-12-13",
+    "license": "Serviço proprietário",
+    "self_hosting": "não",
+    "security_risks": "Efêmero fora do Drive",
+    "architecture_compatibility": "Alta já em uso ComfyUI; imprevisível",
+    "alternatives": [
+      "Kaggle"
+    ],
+    "pricing_source_url": "https://colab.research.google.com/signup",
+    "status_reason": "Quota não publicada/não verificada numericamente",
+    "evidence": {
+      "integration": "runtime GPU gratuito do ComfyUI",
+      "test": "sessões de geração executadas"
+    }
+  },
+  {
+    "name": "Kaggle Notebooks",
+    "category": "hospedagem/modelos de IA",
+    "description": "Notebooks GPU semanal publicada",
+    "capabilities": [
+      "2x T4",
+      "Save & Run All"
+    ],
+    "status": "AUDITED",
+    "docs_url": "https://www.kaggle.com/docs/notebooks",
+    "credentials_required": "secret/env quando aplicável (ver docs)",
+    "permissions": [],
+    "limits": "Free sem cartão (telefone): GPU ~30 h/semana+, sessões 12 h, 20 GB working, TPU ~20 h/semana",
+    "cost": {
+      "free_route": true,
+      "credit_card_required": false,
+      "credit_card_note": null,
+      "real_cost": "R$ 0"
+    },
+    "version": "unknown",
+    "dependencies": [
+      "Conta Kaggle",
+      "Telefone"
+    ],
+    "tests": "none",
+    "last_verified": "2026-12-13",
+    "license": "Serviço proprietário",
+    "self_hosting": "não",
+    "security_risks": "Configuração pública acidental",
+    "architecture_compatibility": "Alta: GPU previsível",
+    "alternatives": [
+      "Colab"
+    ],
+    "pricing_source_url": "https://www.kaggle.com/docs/efficient-gpu-usage",
+    "status_reason": "Quota publicada; telefone, não cartão",
+    "evidence": {}
+  },
+  {
+    "name": "Keycloak",
+    "category": "auth/segurança",
+    "description": "IdP OIDC/SAML completo",
+    "capabilities": [
+      "OIDC",
+      "SAML",
+      "Passkeys"
+    ],
+    "status": "BLOCKED",
+    "docs_url": "https://www.keycloak.org/documentation",
+    "credentials_required": "secret/env quando aplicável (ver docs)",
+    "permissions": [],
+    "limits": "Software grátis; sem cloud free oficial",
+    "cost": {
+      "free_route": false,
+      "credit_card_required": false,
+      "credit_card_note": null,
+      "real_cost": "Licença R$ 0; host custa"
+    },
+    "version": "unknown",
+    "dependencies": [
+      "Servidor",
+      "Postgres"
+    ],
+    "tests": "none",
+    "last_verified": "2026-12-13",
+    "license": "Apache-2.0",
+    "self_hosting": "sim — exige servidor",
+    "security_risks": "IdP mal configurado compromete tudo",
+    "architecture_compatibility": "Baixa: Supabase Auth já cobre",
+    "alternatives": [
+      "Supabase Auth",
+      "authentik"
+    ],
+    "pricing_source_url": "https://github.com/keycloak/keycloak/blob/main/LICENSE.txt",
+    "status_reason": "Sem hospedagem gratuita viável",
+    "evidence": {}
+  },
+  {
+    "name": "MinIO",
+    "category": "storage",
+    "description": "Object storage S3 auto-hospedado",
+    "capabilities": [
+      "S3 API"
+    ],
+    "status": "BLOCKED",
+    "docs_url": "https://min.io/docs/minio/linux/index.html",
+    "credentials_required": "secret/env quando aplicável (ver docs)",
+    "permissions": [],
+    "limits": "Software grátis, mas community arquivada abr/2026 sem manutenção (relatos verificados)",
+    "cost": {
+      "free_route": false,
+      "credit_card_required": false,
+      "credit_card_note": null,
+      "real_cost": "Licença R$ 0; host custa"
+    },
+    "version": "unknown",
+    "dependencies": [
+      "Servidor",
+      "Discos"
+    ],
+    "tests": "none",
+    "last_verified": "2026-12-13",
+    "license": "AGPL-3.0",
+    "self_hosting": "sim — exige servidor",
+    "security_risks": "Sem patches community",
+    "architecture_compatibility": "Baixa: arquivado + sem host",
+    "alternatives": [
+      "R2",
+      "Supabase Storage",
+      "Garage"
+    ],
+    "pricing_source_url": "https://github.com/minio/minio",
+    "status_reason": "Arquivado/sem manutenção e sem host gratuito",
+    "evidence": {}
+  },
+  {
+    "name": "Activepieces",
+    "category": "automação",
+    "description": "Automação open source c/ IA/MCP",
+    "capabilities": [
+      "Flows",
+      "Integrações",
+      "MCP"
+    ],
+    "status": "BLOCKED",
+    "docs_url": "https://www.activepieces.com/docs",
+    "credentials_required": "secret/env quando aplicável (ver docs)",
+    "permissions": [],
+    "limits": "Self-host grátis; cloud free limitado (limites não verificados)",
+    "cost": {
+      "free_route": false,
+      "credit_card_required": null,
+      "credit_card_note": "não verificado",
+      "real_cost": "Licença R$ 0; host custa"
+    },
+    "version": "unknown",
+    "dependencies": [
+      "Servidor 24/7"
+    ],
+    "tests": "none",
+    "last_verified": "2026-12-13",
+    "license": "MIT core; ee comercial",
+    "self_hosting": "sim — exige servidor",
+    "security_risks": "Credenciais concentradas",
+    "architecture_compatibility": "Baixa-média: problema de host igual n8n",
+    "alternatives": [
+      "n8n",
+      "GitHub Actions"
+    ],
+    "pricing_source_url": "https://www.activepieces.com/pricing",
+    "status_reason": "Sem host gratuito viável; cloud free não verificado",
+    "evidence": {}
+  },
+  {
+    "name": "LanceDB",
+    "category": "memória vetorial",
+    "description": "Vetorial embutido formato Lance",
+    "capabilities": [
+      "Vetorial",
+      "Híbrida",
+      "Multimodal"
+    ],
+    "status": "AUDITED",
+    "docs_url": "https://lancedb.github.io/lancedb/",
+    "credentials_required": "secret/env quando aplicável (ver docs)",
+    "permissions": [],
+    "limits": "Software grátis sem servidor",
+    "cost": {
+      "free_route": true,
+      "credit_card_required": false,
+      "credit_card_note": null,
+      "real_cost": "R$ 0"
+    },
+    "version": "unknown",
+    "dependencies": [
+      "Python/JS",
+      "Disco/objeto"
+    ],
+    "tests": "none",
+    "last_verified": "2026-12-13",
+    "license": "Apache-2.0",
+    "self_hosting": "sim — embutido",
+    "security_risks": "Backup do índice",
+    "architecture_compatibility": "Média: Colab/Actions/arquivo R2; não Worker",
+    "alternatives": [
+      "Qdrant",
+      "Chroma"
+    ],
+    "pricing_source_url": "https://github.com/lancedb/lancedb/blob/main/LICENSE",
+    "status_reason": "Apache-2.0 confirmado",
+    "evidence": {}
+  },
+  {
+    "name": "Chroma",
+    "category": "memória vetorial",
+    "description": "Embeddings simples p/ RAG",
+    "capabilities": [
+      "Vetorial",
+      "Full-text"
+    ],
+    "status": "AUDITED",
+    "docs_url": "https://docs.trychroma.com",
+    "credentials_required": "secret/env quando aplicável (ver docs)",
+    "permissions": [],
+    "limits": "Software grátis; Cloud pago à parte",
+    "cost": {
+      "free_route": true,
+      "credit_card_required": false,
+      "credit_card_note": null,
+      "real_cost": "R$ 0 OSS"
+    },
+    "version": "unknown",
+    "dependencies": [
+      "Python/JS"
+    ],
+    "tests": "none",
+    "last_verified": "2026-12-13",
+    "license": "Apache-2.0",
+    "self_hosting": "sim — lib/servidor",
+    "security_risks": "Persistência efêmera free",
+    "architecture_compatibility": "Média protótipos",
+    "alternatives": [
+      "Qdrant",
+      "LanceDB"
+    ],
+    "pricing_source_url": "https://github.com/chroma-core/chroma/blob/main/LICENSE",
+    "status_reason": "Apache-2.0 confirmado",
+    "evidence": {}
+  },
+  {
+    "name": "Trivy",
+    "category": "segurança/dev tools",
+    "description": "Scanner CVE/IaC/segredos/SBOM",
+    "capabilities": [
+      "CVE",
+      "IaC",
+      "SBOM"
+    ],
+    "status": "AUDITED",
+    "docs_url": "https://trivy.dev/latest/docs/",
+    "credentials_required": "secret/env quando aplicável (ver docs)",
+    "permissions": [],
+    "limits": "Software grátis",
+    "cost": {
+      "free_route": true,
+      "credit_card_required": false,
+      "credit_card_note": null,
+      "real_cost": "R$ 0"
+    },
+    "version": "unknown",
+    "dependencies": [
+      "CI/binário"
+    ],
+    "tests": "none",
+    "last_verified": "2026-12-13",
+    "license": "Apache-2.0",
+    "self_hosting": "sim — CI",
+    "security_risks": "Incidente supply-chain 2026 — pin+checksum",
+    "architecture_compatibility": "Alta em Actions público",
+    "alternatives": [
+      "Gitleaks",
+      "osv-scanner"
+    ],
+    "pricing_source_url": "https://github.com/aquasecurity/trivy/blob/main/LICENSE",
+    "status_reason": "Pin de versão obrigatório",
+    "evidence": {}
+  },
+  {
+    "name": "Gitleaks",
+    "category": "segurança/dev tools",
+    "description": "Scanner de segredos git",
+    "capabilities": [
+      "Secret detection",
+      "SARIF"
+    ],
+    "status": "AUDITED",
+    "docs_url": "https://github.com/gitleaks/gitleaks",
+    "credentials_required": "secret/env quando aplicável (ver docs)",
+    "permissions": [],
+    "limits": "Software grátis (binário MIT direto)",
+    "cost": {
+      "free_route": true,
+      "credit_card_required": false,
+      "credit_card_note": null,
+      "real_cost": "R$ 0"
+    },
+    "version": "unknown",
+    "dependencies": [
+      "CI/binário"
+    ],
+    "tests": "none",
+    "last_verified": "2026-12-13",
+    "license": "MIT binário; Action v2+ licença própria orgs",
+    "self_hosting": "sim — CI",
+    "security_risks": "Não usar Action sem revisar licença",
+    "architecture_compatibility": "Alta: protege repo público",
+    "alternatives": [
+      "Trivy"
+    ],
+    "pricing_source_url": "https://github.com/gitleaks/gitleaks/blob/master/LICENSE",
+    "status_reason": "MIT core confirmado",
+    "evidence": {}
+  },
+  {
+    "name": "Vercel",
+    "category": "hospedagem",
+    "description": "Frontend/serverless",
+    "capabilities": [
+      "Deploys",
+      "Functions",
+      "CDN"
+    ],
+    "status": "BLOCKED",
+    "docs_url": "https://vercel.com/docs",
+    "credentials_required": "secret/env quando aplicável (ver docs)",
+    "permissions": [],
+    "limits": "Hobby $0: 100 GB, 1M CDN req, 1M invocações, 4 h CPU/mês — só pessoal/não-comercial",
+    "cost": {
+      "free_route": false,
+      "credit_card_required": null,
+      "credit_card_note": "não verificado",
+      "real_cost": "R$ 0 só não-comercial"
+    },
+    "version": "unknown",
+    "dependencies": [],
+    "tests": "none",
+    "last_verified": "2026-12-13",
+    "license": "Serviço proprietário",
+    "self_hosting": "não",
+    "security_risks": "Comercial no Hobby viola termos",
+    "architecture_compatibility": "Baixa: ambição comercial + já Pages/Cloudflare",
+    "alternatives": [
+      "Cloudflare Pages",
+      "Netlify"
+    ],
+    "pricing_source_url": "https://vercel.com/pricing",
+    "status_reason": "Hobby proíbe uso comercial",
+    "evidence": {}
+  },
+  {
+    "name": "Netlify",
+    "category": "hospedagem",
+    "description": "Estática/serverless por créditos",
+    "capabilities": [
+      "Sites",
+      "Functions",
+      "Forms"
+    ],
+    "status": "AUDITED",
+    "docs_url": "https://docs.netlify.com",
+    "credentials_required": "secret/env quando aplicável (ver docs)",
+    "permissions": [],
+    "limits": "Free $0 comercial permitido: 300 créditos/mês teto rígido (banda 20/GB, deploy 15, req 2/10k, compute 10/GB-h); estourou pausa até mês seguinte",
+    "cost": {
+      "free_route": true,
+      "credit_card_required": null,
+      "credit_card_note": "não verificado",
+      "real_cost": "R$ 0 Free"
+    },
+    "version": "unknown",
+    "dependencies": [],
+    "tests": "none",
+    "last_verified": "2026-12-13",
+    "license": "Serviço proprietário",
+    "self_hosting": "não",
+    "security_risks": "Pausa total ao estourar",
+    "architecture_compatibility": "Média reserva Pages; 300 créditos pouco",
+    "alternatives": [
+      "Cloudflare Pages",
+      "GitHub Pages"
+    ],
+    "pricing_source_url": "https://www.netlify.com/pricing/",
+    "status_reason": "Free comercial; teto rígido sem surpresa",
+    "evidence": {}
+  }
+]
