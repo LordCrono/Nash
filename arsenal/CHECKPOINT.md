@@ -56,3 +56,15 @@ linhagem do Worker) for tomada pelo dono.
 5. Promover ferramentas AUDITED → APPROVED → IMPLEMENTED uma a uma, com
    teste, começando pelas de maior valor e rota gratuita confirmada
    (ex.: Upstash, Qdrant, Langfuse, Tavily, Groq).
+
+## Etapa Aquisição Total (2026-12-13, simultânea ao Resgate)
+- Catálogo: 43 → 785 candidatos, 30/30 categorias. ACTIVE 3,
+  VALIDATED 3 (FFprobe/loudnorm/SQLite locais), IMPLEMENTED 3,
+  AUDITED 77, DISCOVERED 595 (não auditadas), BLOCKED 104.
+- Top 100 priorizado + top 30 validação documental (`docs/VALIDACAO-TOP30.md`,
+  `registry/priorities.json`); nenhuma das 30 integrada/validada ao vivo.
+- Capability Engine, agentes especializados, composition root isolado,
+  painel atualizado. Sem wiring no runtime (Resgate P0 no núcleo).
+- Revisão independente: P0 de segurança/honestidade corrigidos com testes
+  adversariais. Testes: 38/38 PASS.
+- Relatório completo: `docs/RELATORIO-AQUISICAO.md`.

@@ -34,8 +34,11 @@ test('registry: transições respeitam a escada de evidência', () => {
   r.transition('FerramentaX', 'APPROVED');
   assert.throws(() => r.transition('FerramentaX', 'IMPLEMENTED'), /evidence.integration/);
   r.transition('FerramentaX', 'IMPLEMENTED', { integration: 'adapter x' });
+  assert.throws(() => r.transition('FerramentaX', 'VALIDATED'), /evidence.test nova/);
   r.transition('FerramentaX', 'VALIDATED', { test: 'suite 10/10' });
-  const active = r.transition('FerramentaX', 'ACTIVE');
+  assert.throws(() => r.transition('FerramentaX', 'ACTIVE'), /novas/);
+  const active = r.transition('FerramentaX', 'ACTIVE',
+    { integration: 'wiring runtime v1', test: 'smoke runtime 5/5' });
   assert.equal(active.status, 'ACTIVE');
 });
 
@@ -135,8 +138,8 @@ test('discovery: avaliação completa + gate promove para AUDITED', () => {
 
 test('orchestrator: escolhe por score e tenta alternativa em falha', async () => {
   const registry = new ToolRegistry([
-    baseTool({ name: 'Fraca', status: 'AUDITED', capabilities: ['audio'] }),
-    baseTool({ name: 'Forte', status: 'VALIDATED', capabilities: ['audio'], evidence: { integration: 'x', test: 'y' } }),
+    baseTool({ name: 'Fraca', status: 'VALIDATED', capabilities: ['audio'], evidence: { integration: 'x', test: 'y' } }),
+    baseTool({ name: 'Forte', status: 'VALIDATED', capabilities: ['audio'], reliability: 10, evidence: { integration: 'x', test: 'y' } }),
   ]);
   const memory = new OperationalMemory();
   const orch = new ToolOrchestrator({ registry, memory });
@@ -165,6 +168,7 @@ test('score penaliza cartão e premia free/open source', () => {
 test('caminho real local: FFmpeg via adaptador de processo', async () => {
   const ffmpeg = localProcessAdapter({
     name: 'FFmpeg', command: 'ffmpeg', allowedCommands: ['ffmpeg'],
+    operationTemplates: { version: ['-version'] },
     capabilities: ['audio', 'video'], timeoutMs: 10000,
   });
   const registry = new ToolRegistry([
@@ -176,7 +180,7 @@ test('caminho real local: FFmpeg via adaptador de processo', async () => {
   ]);
   const orch = new ToolOrchestrator({ registry });
   orch.registerAdapter(ffmpeg);
-  const out = await orch.execute('audio', 'version', { args: ['-version'] });
+  const out = await orch.execute('audio', 'version');
   assert.equal(out.ok, true);
   assert.match(out.result.stdout + out.result.stderr, /ffmpeg version/i);
 });

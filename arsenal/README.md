@@ -10,12 +10,17 @@ integração e teste comprovados — a regra é enforced no código do Registry.
 
 | Módulo | Pasta | Estado nesta etapa |
 |---|---|---|
-| Tool Registry | `registry/` | Implementado + testado; catálogo inicial verificado em `catalog.json` |
+| Tool Registry | `registry/` | Implementado + testado; catálogo com 785 candidatos em `catalog.json`, priorização em `priorities.json` |
 | Tool Discovery Engine | `discovery/` | Pipeline implementado + testado; execução contínua pendente de agendamento |
 | Universal Tool Adapter | `adapter/` | Contrato + REST/MCP/processo local/banco + adaptador Supabase; testado |
 | Tool Orchestrator | `orchestrator/` | Implementado + testado (simulados + FFmpeg real local) |
 | Memória operacional | `memory/` | Implementado; log versionado em `memory/log.json` |
+| Capability Engine | `capability/` | Possui/incompleta/adquirível + lacunas nas 30 categorias; testado |
+| Agentes especializados | `agents/` | 10 papéis, escopo mínimo, verificação cruzada; esqueleto verificável |
+| Adaptadores locais | `adapter/local-tools.js` | FFprobe/loudnorm/SQLite VALIDATED, testados sem custo |
+| Composition root | `index.js` | Monta tudo isolado; sem wiring no runtime nesta etapa |
 | Painel NASH ARSENAL Ω | `panel/` | Protótipo estático responsivo, sem deploy; botões sem backend marcados pendentes |
+| Relatório Aquisição | `docs/RELATORIO-AQUISICAO.md` | Contagens reais, top 100/30, bloqueios |
 | Auditoria do repo | `docs/AUDITORIA.md` | Documento |
 | Arquitetura | `docs/ARQUITETURA.md` | Documento |
 | Checkpoint | `CHECKPOINT.md` | Estado e próximos passos |
