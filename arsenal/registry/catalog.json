@@ -1358,34 +1358,41 @@
    "VAD",
    "int8"
   ],
-  "status": "AUDITED",
+  "status": "APPROVED",
   "docs_url": "https://github.com/SYSTRAN/faster-whisper",
   "credentials_required": "secret/env quando aplicável (ver docs)",
   "permissions": [],
-  "limits": "Software grátis; pesos MIT",
+  "limits": "Modelos: tiny 78,2 MB medidos, base ~145 MB, small ~488 MB (download HF); RAM int8 tiny 252 MB medidos, base ~1 GB/small ~2 GB estimados; GPU exige CUDA 12 + cuDNN 9; sem servidor permanente gratuito confiável",
   "cost": {
    "free_route": true,
    "credit_card_required": false,
    "credit_card_note": null,
    "real_cost": "R$ 0"
   },
-  "version": "unknown",
+  "version": "1.2.1 + av==16.0.1 obrigatório (validado local 2026-12-13)",
   "dependencies": [
-   "Python 3.9+"
+   "Python >=3.9",
+   "ctranslate2>=4,<5",
+   "tokenizers",
+   "onnxruntime (VAD)",
+   "av==16.0.1 (PyAV/FFmpeg embutido; av 19.1.0 quebra transcribe)",
+   "huggingface_hub"
   ],
-  "tests": "none",
+  "tests": "PASS com ressalva 2026-12-13: tiny CPU/int8 transcreveu fala TTS sintética de 5,87 s em 2,09 s (~2,8x tempo real), RSS 252 MB, texto correto exceto pontuação e jumps->jump; FAIL sem pin av (TypeError metadata_errors); NOT RUN: PT-BR, base/small, GPU, iPhone",
   "last_verified": "2026-12-13",
   "license": "MIT",
-  "self_hosting": "sim",
-  "security_risks": "Fixar origem do modelo",
-  "architecture_compatibility": "Alta: STT padrão Colab/Actions",
+  "self_hosting": "Job efêmero sob demanda: GitHub Actions privado (workflow_dispatch) ou Colab/Kaggle gratuito; Cloudflare Workers inviável (nativos CTranslate2/PyAV, 128 MB, 10 ms CPU Free)",
+  "security_risks": "Wheels nativos + model.bin binário do HF: só fontes oficiais Systran/* e versões pinadas (faster-whisper==1.2.1, av==16.0.1); PyAV empacota FFmpeg (possível GPL em redistribuição de binário); áudio enviado a GitHub/Google nas rotas gratuitas",
+  "architecture_compatibility": "STT sob demanda gratuito via Actions privado ou Colab/Kaggle no Safari; inglês sintético limpo não prova PT-BR nem vocal com beat — testar base/small antes de uso real",
   "alternatives": [
    "Whisper",
    "whisper.cpp"
   ],
   "pricing_source_url": "https://github.com/SYSTRAN/faster-whisper/blob/master/LICENSE",
-  "status_reason": "MIT confirmado",
-  "evidence": {},
+  "status_reason": "APPROVED com ressalva 2026-12-13: MIT código/modelos + prova real tiny CPU PASS com pin av==16.0.1. VALIDATED exige adaptador/job real e teste PT-BR (pendentes).",
+  "evidence": {
+   "test": "Validação Real Top 5 (2026-12-13): faster-whisper 1.2.1 + av 16.0.1, modelo tiny 78,2 MB, CPU int8, 5,87 s de fala sintética transcritos em 2,09 s com 1 erro de palavra. Relatório: arsenal/docs/VALIDACAO-TOP5.md"
+  },
   "acquisition_category": "transcrição automática",
   "source_stage": "catalogo-inicial-43",
   "acquisition_categories": [
@@ -6883,11 +6890,11 @@
    "embutido",
    "extensões"
   ],
-  "status": "AUDITED",
+  "status": "APPROVED",
   "docs_url": "https://duckdb.org/faq",
   "credentials_required": "nenhuma (biblioteca embutida)",
   "permissions": [],
-  "limits": "Limites do processo/host (RAM/disco do Colab/Actions/navegador); sem servidor nem multiusuário concorrente de escrita",
+  "limits": "Embutido in-process, sem servidor; 1 processo escritor por arquivo, vários leitores read-only; não substitui Supabase/D1 (auth/escritas concorrentes); papel: analytics/ETL batch",
   "cost": {
    "free_route": true,
    "credit_card_required": false,
@@ -6895,16 +6902,16 @@
    "real_cost": "R$ 0",
    "free_route_note": "Embutido em Colab/GitHub Actions/navegador (WASM)"
   },
-  "version": "2.0 LTS (FAQ oficial; suporte até out/2027)",
+  "version": "2.0.1 Python (validado local 2026-12-13); linha 2.0 LTS",
   "dependencies": [
-   "runtime Python/JS/WASM"
+   "runtime Python/JS/WASM; pacote Python sem dependências (wheel 24,9 MB)"
   ],
-  "tests": "não executado nesta etapa",
+  "tests": "PASS local 2026-12-13: 29/29 verificações vs Python puro (agregações, GROUP BY, window, JOIN, read_csv, COPY/read_parquet, enable_external_access=false, reabertura read-only); benchmark 1M linhas GROUP BY 11,7 ms; NOT RUN: WASM/iPhone, Actions, Colab/Kaggle, integração Nash",
   "last_verified": "2026-12-13",
   "license": "MIT (sem edição enterprise, FAQ oficial)",
-  "self_hosting": "Em processo: CPU/RAM do host efêmero; arquivo .duckdb precisa persistir fora (storage gratuito) entre sessões",
-  "security_risks": "Arquivo local sem controle de acesso próprio; proteger onde o arquivo de dados fica",
-  "architecture_compatibility": "Analytics/exportações e consultas sobre Parquet/CSV do Nash em jobs efêmeros gratuitos; não é banco transacional do app",
+  "self_hosting": "Em processo no host efêmero (Actions/Colab/local); prova com 2 threads/512 MB; arquivo .duckdb persiste fora entre sessões",
+  "security_risks": "Extensões rodam com privilégios do processo; community = terceiros; SQL livre lê/escreve arquivos/URLs — mitigar com enable_external_access=false, autoload/autoinstall/community desligados, lock_configuration",
+  "architecture_compatibility": "Analytics batch gratuito via GitHub Actions disparado do iPhone (rota principal) ou Colab; DuckDB-Wasm na PWA é futuro a testar no Safari; Cloudflare Workers Free inviável (nativo não roda, CPU 10 ms/req, 128 MB)",
   "alternatives": [
    "ClickHouse",
    "Pandas",
@@ -6912,8 +6919,10 @@
    "SQLite"
   ],
   "pricing_source_url": "https://duckdb.org/faq",
-  "status_reason": "Verificado na FAQ oficial em 2026-12-13: MIT integral, sem edição paga",
-  "evidence": {},
+  "status_reason": "APPROVED 2026-12-13: MIT comercial confirmado + prova real local PASS 29/29. VALIDATED exige adaptador no arsenal + teste no módulo e job real em Actions (pendentes).",
+  "evidence": {
+   "test": "Validação Real Top 5 (2026-12-13): duckdb 2.0.1, Python 3.12.3, 5.000 faixas sintéticas, 29/29 PASS vs cálculo independente, consultas 1,8-41,7 ms, benchmark 1M linhas. Relatório: arsenal/docs/VALIDACAO-TOP5.md"
+  },
   "acquisition_category": "bancos SQL/NoSQL",
   "source_stage": "aquisicao-total-clusters",
   "acquisition_categories": [
@@ -16073,7 +16082,7 @@
   "docs_url": "https://github.com/facebookresearch/demucs",
   "credentials_required": false,
   "permissions": [],
-  "limits": "Sem limite de uso self-hosted; repo original sem manutenção ativa, fork adefossez/demucs",
+  "limits": "venv 1,1 GB; pesos htdemucs 84 MB (ft = 4x84 MB e 4x tempo); CPU lenta neste executor; repo original arquivado 2025-01-01, fork adefossez mantido sem desenvolvimento ativo",
   "cost": {
    "free_route": true,
    "credit_card_required": false,
@@ -16081,26 +16090,34 @@
    "real_cost": "R$ 0 self-hosted",
    "free_route_note": "Self-hosted gratuito Colab/Kaggle/Actions CPU"
   },
-  "version": "não verificado",
+  "version": "demucs 4.1.0 + torch 2.15.0+cpu (validado local 2026-12-13)",
   "dependencies": [
-   "Python",
-   "PyTorch",
-   "FFmpeg"
+   "Python >=3.10",
+   "PyTorch CPU (índice oficial CPU; PyPI puro puxa build CUDA)",
+   "numpy (não declarado p/ Linux: instalar junto)",
+   "einops",
+   "julius",
+   "lameenc",
+   "sphn",
+   "safetensors",
+   "huggingface-hub"
   ],
-  "tests": "não executado nesta etapa",
+  "tests": "PASS local CPU sintético 2026-12-13: mistura conhecida 12 s separada 2x com stems bit-idênticos; soma vs mistura erro RMS 0,6%, bass corr 0,9999, other corr 0,9805, vocals silêncio correto, drums NÃO capturou cliques sintéticos; 57,5 s parede em cache (4,8x duração), RSS pico ~1,0 GB; NOT RUN: música/voz reais, config padrão, GPU Colab/Kaggle, iPhone; BLOCKED: uso comercial (licença dos pesos)",
   "last_verified": "2026-12-13",
   "license": "Código MIT; ATENÇÃO pesos: licença não clara/CC-BY-NC provável (MusDB + dados Meta) — verificar antes de lançamento comercial",
-  "self_hosting": "Sim: Colab/Kaggle T4 ou CPU lenta; GPU recomendada, VRAM modesta (não oficial exata)",
-  "security_risks": "Pesos com licença incerta; artefatos/bleeding; nunca substituir original",
-  "architecture_compatibility": "Preservar original intacto; trabalhar em cópia, transformação reversível e comparável (A/B), sem alterar timbres/samples/arranjo/identidade sonora sem aprovação.",
+  "self_hosting": "Job efêmero sob demanda: Colab/Kaggle GPU gratuita (privado) é a rota; Actions só para material público (repo público expõe áudio/stems); Workers inviável (128 MB vs ~1 GB medidos); sem servidor permanente",
+  "security_risks": "BLOQUEIO JURÍDICO: código MIT mas pesos sem licença clara (MusDB com dados só para pesquisa; 6-stem provável CC-BY-NC) — uso comercial dos stems BLOCKED até decisão/licença do dono; safetensors ok, evitar fallback pickle weights_only=False; só pesos da origem oficial",
+  "architecture_compatibility": "Candidato a job efêmero de stems preservando original intacto, cópia reversível e A/B; qualidade em música real NOT RUN; comercial bloqueado pela licença dos pesos",
   "alternatives": [
    "Mel-Band RoFormer",
    "Spleeter",
    "UVR"
   ],
   "pricing_source_url": "https://github.com/adefossez/demucs",
-  "status_reason": "Prioritário stems; código MIT verificado, pesos com ressalva registrada.",
-  "evidence": {},
+  "status_reason": "AUDITED mantido 2026-12-13 apesar da prova local PASS: promoção bloqueada pelo uso comercial sem licença clara dos pesos. Validado tecnicamente em sintético CPU; próximo passo é teste em música real via Colab GPU com julgamento do dono e decisão sobre licença.",
+  "evidence": {
+   "test": "Validação Real Top 5 (2026-12-13): demucs 4.1.0 + torch 2.15.0+cpu, mistura sintética 12 s, 4 stems íntegros, soma erro RMS 0,6%, determinismo bit-idêntico, RSS ~1,0 GB. Relatório: arsenal/docs/VALIDACAO-TOP5.md"
+  },
   "acquisition_category": "separação de stems",
   "source_stage": "aquisicao-total-clusters",
   "acquisition_categories": [
@@ -16356,11 +16373,11 @@
    "onset",
    "HPSS"
   ],
-  "status": "AUDITED",
+  "status": "APPROVED",
   "docs_url": "https://librosa.org/doc/latest/index.html",
   "credentials_required": false,
   "permissions": [],
-  "limits": "BPM médio pode errar half/double-time trap; sem downbeat nativo",
+  "limits": "CPU-only, GPU desnecessária; venv 501 MB/27 pacotes, instalação ~137 s sem cache; BPM é estimativa (quantização ±~3 mesmo em sintético ideal; música real pode errar oitava/half-double-time trap); sem downbeat nativo",
   "cost": {
    "free_route": true,
    "credit_card_required": false,
@@ -16368,26 +16385,33 @@
    "real_cost": "R$ 0",
    "free_route_note": "Self-hosted gratuito"
   },
-  "version": "não verificado",
+  "version": "1.0.1 (validado local 2026-12-13; exige Python >=3.12)",
   "dependencies": [
-   "Python",
-   "NumPy/SciPy",
-   "soundfile/FFmpeg"
+   "Python >=3.12",
+   "numpy",
+   "scipy",
+   "numba/llvmlite",
+   "scikit-learn",
+   "soundfile",
+   "soxr",
+   "pooch"
   ],
-  "tests": "não executado nesta etapa",
+  "tests": "PASS local 2026-12-13: loop sintético 120 BPM/16,0 s medido 117,45 BPM (erro -2,55, tolerância ±5), duração exata, tom 440 Hz medido 440,0/440,36 Hz, chroma/MFCC/centroide/RMS extraídos; análise fria 22 s (JIT numba), quente 0,043 s; NOT RUN: Actions/Colab/Kaggle reais, iPhone, áudio real, arquivos longos",
   "last_verified": "2026-12-13",
   "license": "ISC",
-  "self_hosting": "Sim CPU Colab/Actions/navegador via Pyodide (não verificado)",
-  "security_risks": "Análise não altera áudio; validar BPM/tonalidade com ouvido/segunda ferramenta",
-  "architecture_compatibility": "Preservar original intacto; trabalhar em cópia, transformação reversível e comparável (A/B), sem alterar timbres/samples/arranjo/identidade sonora sem aprovação.",
+  "self_hosting": "Biblioteca offline sob demanda (job assíncrono devolvendo JSON), sem servidor permanente; Actions com cache ou Colab/Kaggle manual",
+  "security_risks": "Supply chain (fixar versões); parsing de áudio hostil via libsndfile nativo (isolar/limitar); pooch pode baixar datasets se usado (não usar); cache JIT em diretório controlado",
+  "architecture_compatibility": "Análise offline do Studio via job gratuito (Actions workflow_dispatch com entrada privada, latência de minutos; Colab/Kaggle avulso); Cloudflare Workers inviável (deps nativas sem rota Pyodide comprovada); nunca prometer análise instantânea no PWA",
   "alternatives": [
    "Essentia",
    "aubio",
    "Madmom"
   ],
   "pricing_source_url": "https://github.com/librosa/librosa",
-  "status_reason": "Base de análise BPM/tonalidade/problemas de mix do Studio.",
-  "evidence": {},
+  "status_reason": "APPROVED com restrições 2026-12-13: ISC comercial + prova real local PASS nas tolerâncias. VALIDATED exige adaptador/job real e teste com áudio real do dono (pendentes).",
+  "evidence": {
+   "test": "Validação Real Top 5 (2026-12-13): librosa 1.0.1, Python 3.12.3, loop 120 BPM medido 117,45, tom 440 Hz exato, features completas. Relatório: arsenal/docs/VALIDACAO-TOP5.md"
+  },
   "acquisition_category": "produção musical/processamento de áudio",
   "source_stage": "aquisicao-total-clusters",
   "acquisition_categories": [
@@ -30069,11 +30093,11 @@
    "HTML",
    "MCP server"
   ],
-  "status": "AUDITED",
+  "status": "APPROVED",
   "docs_url": "https://github.com/microsoft/markitdown",
   "credentials_required": false,
   "permissions": [],
-  "limits": "Sem limites; Python 3.10-3.14; extras Azure/OCR-LLM pagos opcionais",
+  "limits": "Biblioteca local sem quota/chave; Python 3.10-3.14; extras Azure Doc Intel/LLM/transcrição são serviços web faturáveis — fora da rota R$ 0; PDF sem estrutura Markdown (texto preservado)",
   "cost": {
    "free_route": true,
    "credit_card_required": false,
@@ -30081,22 +30105,30 @@
    "real_cost": "R$ 0 na rota free descrita",
    "free_route_note": "OSS MIT em Actions/Colab; sem conta; extras Azure/LLM são pagos e opcionais"
   },
-  "version": "não verificado",
-  "dependencies": [],
-  "tests": "não executado nesta etapa",
+  "version": "0.1.10 (validado local 2026-12-13)",
+  "dependencies": [
+   "Python 3.10-3.14",
+   "beautifulsoup4",
+   "magika/onnxruntime",
+   "markdownify",
+   "extras por formato: [pdf] pdfminer.six/pdfplumber, [docx] mammoth"
+  ],
+  "tests": "PASS local 2026-12-13: HTML/DOCX/PDF sintéticos convertidos via convert_local() com 11/11 marcadores de correspondência (título/lista/tabela); CLI idêntica à API; RSS pico ~103 MiB (PDF); venv [pdf,docx] 275 MB; NOT RUN: PPTX/XLSX/áudio/Azure/OCR, Actions/Colab/Workers/iPhone",
   "last_verified": "2026-12-13",
   "license": "MIT",
-  "self_hosting": "Python 3.10-3.14, leve",
-  "security_risks": "I/O com privilégios do processo: sanitizar entradas (SSRF/path traversal); sem OCR embutido p/ scan",
-  "architecture_compatibility": "Compatível com free-first (Workers/Actions/Colab/Kaggle/navegador) apenas na rota descrita em cost.free_route; sem host 24/7 próprio, serviços contínuos dependem de tier hospedado free.",
+  "self_hosting": "Sem servidor permanente: CLI/biblioteca sob demanda; venv [pdf,docx] 275 MB, instalação efêmera ~1m40s",
+  "security_risks": "I/O com privilégios do processo; entrada não confiável exige sanitização (caminhos, URIs/SSRF, limites); usar convert_local()/convert_stream(); plugins desligados por padrão; extras de rede enviam dados para fora",
+  "architecture_compatibility": "Job sob demanda gratuito: GitHub Actions privado devolvendo .md (a testar) ou Colab manual; Workers Free não recomendado sem spike (deps nativas, sem suporte oficial); não é disponibilidade no iPhone",
   "alternatives": [
    "Docling",
    "PyMuPDF",
    "Unstructured"
   ],
   "pricing_source_url": "https://github.com/microsoft/markitdown",
-  "status_reason": "AUDITED 2026-12-13 no repo oficial: MIT, sem conta; alerta oficial de I/O com privilégios do processo.",
-  "evidence": {},
+  "status_reason": "APPROVED 2026-12-13: auditoria oficial (MIT, comercial ok) + prova real local PASS 11/11 em HTML/DOCX/PDF sintéticos. VALIDATED exige adaptador no arsenal + teste no módulo (pendente).",
+  "evidence": {
+   "test": "Validação Real Top 5 (2026-12-13): markitdown[pdf,docx] 0.1.10, Python 3.12.3, conversão local de HTML (0,07s), DOCX (0,02s) e PDF (0,18s) sintéticos com 11/11 marcadores; CLI 1,63s idêntica. Relatório: arsenal/docs/VALIDACAO-TOP5.md"
+  },
   "acquisition_category": "processamento de documentos",
   "source_stage": "aquisicao-total-clusters",
   "acquisition_categories": [

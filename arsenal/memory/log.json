@@ -39,5 +39,17 @@
   "at": "2026-12-13",
   "problem": "DISCOVERED em massa sem auditoria e sem host gratuito permanente para self-hosted (dono iPhone-only)",
   "solution": "DISCOVERED nunca alega free_route; BLOCKED quando sem host; auditar por prioridade"
+ },
+ {
+  "type": "validation",
+  "at": "2026-12-13",
+  "name": "Validação Real Top 5",
+  "status": "5 provas reais locais executadas (sintético, R$ 0): MarkItDown PASS 11/11, DuckDB PASS 29/29, librosa PASS nas tolerâncias, faster-whisper PASS com pin av==16.0.1, Demucs PASS CPU sintético. AUDITED 77->73, APPROVED 0->4; Demucs mantido AUDITED por bloqueio comercial da licença dos pesos. Relatório: docs/VALIDACAO-TOP5.md"
+ },
+ {
+  "type": "problem",
+  "at": "2026-12-13",
+  "problem": "Demucs: código MIT mas pesos sem licença clara (MusDB pesquisa); faster-whisper quebra com av>=19 sem pin; nenhuma das 5 roda em Cloudflare Workers Free nem tem servidor permanente gratuito",
+  "solution": "Demucs comercial BLOCKED até decisão do dono; pin faster-whisper==1.2.1 + av==16.0.1 registrado; rota das 5 = job efêmero gratuito (Actions privado/Colab/Kaggle), nunca promessa de iPhone/permanente"
  }
 ]

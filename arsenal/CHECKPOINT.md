@@ -68,3 +68,21 @@ linhagem do Worker) for tomada pelo dono.
 - Revisão independente: P0 de segurança/honestidade corrigidos com testes
   adversariais. Testes: 38/38 PASS.
 - Relatório completo: `docs/RELATORIO-AQUISICAO.md`.
+
+## Etapa Validação Real Top 5 (2026-12-13, Aquisição Total fase 2)
+- 5 provas reais locais executadas com arquivos sintéticos, R$ 0, ambientes
+  isolados: MarkItDown 0.1.10 PASS (HTML/DOCX/PDF 11/11), DuckDB 2.0.1
+  PASS 29/29, librosa 1.0.1 PASS (120 BPM medido 117,45; 440 Hz exato),
+  faster-whisper 1.2.1 PASS com pin av==16.0.1 (tiny CPU, 2,8x tempo
+  real), Demucs 4.1.0 PASS CPU sintético (soma dos stems erro RMS 0,6%).
+- Registry: AUDITED 77 -> 73, APPROVED 0 -> 4 (MarkItDown, DuckDB,
+  librosa, faster-whisper). Demucs mantido AUDITED: uso comercial
+  BLOCKED pela licença incerta dos pesos, apesar da prova técnica.
+- Nenhuma vira VALIDATED ainda: falta adaptador no arsenal + teste no
+  módulo e job real na rota gratuita (Actions privado/Colab/Kaggle).
+  Nenhuma roda em Cloudflare Workers Free; nenhuma tem servidor
+  permanente gratuito; teste local != iPhone.
+- Relatório completo: `docs/VALIDACAO-TOP5.md`.
+- Próximos passos: adaptadores + jobs reais das 4 APPROVED; teste Demucs
+  em música real via Colab GPU com julgamento do dono e decisão de
+  licença; teste faster-whisper PT-BR com base/small.
