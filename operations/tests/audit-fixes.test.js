@@ -308,3 +308,48 @@ test('achado 4: symlink no caminho final é substituído, não seguido', async (
   assert.equal((await lstat(path)).isSymbolicLink(), false);
   assert.equal(JSON.parse(await readFile(path, 'utf8')).note, 'novo estado');
 });
+
+// --- Achado 5 (baixo): unhandled rejection no assentamento da quarentena --
+
+test('achado 5: falha ao persistir quarantine-settled não derruba o host', async () => {
+  const { MemoryStore } = await import('../src/index.js');
+  const inner = new MemoryStore();
+  let failSaves = false;
+  const store = {
+    load: () => inner.load(),
+    save: async (state) => {
+      if (failSaves) throw new Error('disco cheio password=SEGREDO1');
+      return inner.save(state);
+    },
+  };
+  const unhandled = [];
+  const onUnhandled = (reason) => unhandled.push(reason);
+  process.on('unhandledRejection', onUnhandled);
+  try {
+    const orchestrator = new TaskOrchestrator({
+      store,
+      heartbeatTimeoutMs: 20,
+      quarantineGraceMs: 10,
+      sleep: async () => {},
+    });
+    await orchestrator.register(mission('zombie-persistencia'), {
+      executor: async () => {
+        await new Promise((resolve) => setTimeout(resolve, 120));
+        return 'tarde';
+      },
+    });
+    const [result] = await orchestrator.runAvailable();
+    assert.equal(result.state, 'BLOCKED'); // quarentena
+    failSaves = true; // assentamento vai falhar ao persistir o evento
+    await new Promise((resolve) => setTimeout(resolve, 250));
+    assert.deepEqual(unhandled, [], 'unhandled rejection escapou para o host');
+    assert.ok(orchestrator.persistenceError, 'erro de persistência não registrado');
+    assert.equal(JSON.stringify(orchestrator.persistenceError).includes('SEGREDO'), false);
+    // Locks liberados no assentamento apesar da falha de persistência.
+    assert.deepEqual(orchestrator.locks.snapshot(), []);
+    const settled = await orchestrator.get('zombie-persistencia');
+    assert.match(settled.nextAction, /retomar explicitamente/i);
+  } finally {
+    process.off('unhandledRejection', onUnhandled);
+  }
+});
