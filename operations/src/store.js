@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from 'node:crypto';
-import { mkdir, open, readFile, rename, stat, unlink } from 'node:fs/promises';
+import { mkdir, open, readFile, rename, stat, unlink, utimes } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import { normalizeMission } from './model.js';
 import { redact } from './redact.js';
@@ -95,27 +95,45 @@ export class MemoryStore {
  *   existe: salvar sem carregar sobrescreveria estado desconhecido.
  * - Lockfile exclusivo (`<path>.lock`, open 'wx') serializa escritores de
  *   processos diferentes no mesmo host; a revalidação de hash acontece
- *   dentro do lock, fechando a janela check-then-rename entre processos.
- *   Lock abandonado há mais de lockStaleMs é quebrado (processo morto).
+ *   dentro do lock. Lock abandonado há mais de lockStaleMs é quebrado
+ *   (processo morto).
+ * - Durante o save, o holder renova o mtime do lockfile (heartbeat a cada
+ *   lockStaleMs/3), então um save legítimo longo não parece abandonado.
+ * - Imediatamente antes do rename, o holder reverifica a posse do lock
+ *   (token) e o hash atual do arquivo: se o processo foi pausado por mais
+ *   de lockStaleMs (ex.: SIGSTOP — heartbeat também para), outro escritor
+ *   quebrou o lock e gravou, o save pausado aborta com STORE_CONFLICT em
+ *   vez de sobrescrever a versão mais nova (lost update).
  *
  * Limite honesto: isso não é lock distribuído nem banco transacional.
  * Lockfile em filesystem de rede (NFS/SMB) ou entre máquinas não é
  * confiável; escritores em hosts diferentes ainda exigem coordenador
- * externo (ex.: Durable Object). Um escritor legítimo parado por mais de
- * lockStaleMs dentro do save pode ter o lock quebrado por outro processo —
- * o CAS por hash continua recusando a sobrescrita silenciosa nesse caso.
+ * externo (ex.: Durable Object). Resta uma janela residual mínima entre a
+ * reverificação pré-rename e o rename em si: uma pausa exatamente nesse
+ * intervalo, longa o bastante para outro escritor quebrar o lock, gravar
+ * e liberar, ainda poderia sobrescrever — não há compare-and-rename
+ * atômico no filesystem local para fechar essa janela por completo.
  */
 export class JsonFileStore {
-  constructor(path, { lockTimeoutMs = 5000, lockRetryMs = 25, lockStaleMs = 30000 } = {}) {
+  constructor(
+    path,
+    { lockTimeoutMs = 5000, lockRetryMs = 25, lockStaleMs = 30000, onBeforeRename = null } = {},
+  ) {
     if (!path) throw new TypeError('JsonFileStore precisa de path');
     for (const [name, value] of Object.entries({ lockTimeoutMs, lockRetryMs, lockStaleMs })) {
       if (!Number.isFinite(value) || value <= 0) throw new TypeError(`${name} deve ser finito e maior que zero`);
+    }
+    if (onBeforeRename !== null && typeof onBeforeRename !== 'function') {
+      throw new TypeError('onBeforeRename deve ser função ou null');
     }
     this.path = path;
     this.lockPath = `${path}.lock`;
     this.lockTimeoutMs = lockTimeoutMs;
     this.lockRetryMs = lockRetryMs;
     this.lockStaleMs = lockStaleMs;
+    // Hook opcional do host (observabilidade/teste), chamado com o
+    // temporário já gravado e fsyncado, antes da reverificação e do rename.
+    this.onBeforeRename = onBeforeRename;
     this.sequence = 0;
     this.baseHash = undefined;
     this.queue = Promise.resolve();
@@ -135,10 +153,22 @@ export class JsonFileStore {
         if (error?.code !== 'EEXIST') throw error;
       }
       // Lock abandonado por processo morto: quebra após lockStaleMs.
+      // Reconfirma token+mtime antes de remover, para não apagar um lock
+      // novo criado por outro processo que quebrou o stale antes de nós.
       try {
         const info = await stat(this.lockPath);
         if (Date.now() - info.mtimeMs > this.lockStaleMs) {
-          await unlink(this.lockPath).catch(() => {});
+          const tokenBefore = await readFile(this.lockPath, 'utf8').catch(() => null);
+          const confirm = await stat(this.lockPath);
+          const tokenAfter = await readFile(this.lockPath, 'utf8').catch(() => null);
+          if (
+            tokenBefore !== null &&
+            tokenBefore === tokenAfter &&
+            confirm.mtimeMs === info.mtimeMs &&
+            Date.now() - confirm.mtimeMs > this.lockStaleMs
+          ) {
+            await unlink(this.lockPath).catch(() => {});
+          }
           continue;
         }
       } catch (error) {
@@ -161,6 +191,27 @@ export class JsonFileStore {
     } catch {
       // Lock já removido/quebrado: nada a fazer.
     }
+  }
+
+  // Heartbeat do holder: renova o mtime enquanto o lock ainda é nosso,
+  // para um save longo não ser confundido com lock abandonado.
+  async #touchLock(token) {
+    try {
+      if ((await readFile(this.lockPath, 'utf8')) !== token) return;
+      const now = new Date();
+      await utimes(this.lockPath, now, now);
+    } catch {
+      // Lock removido/quebrado: a reverificação pré-rename decide o save.
+    }
+  }
+
+  #startLockHeartbeat(token) {
+    const intervalMs = Math.max(10, Math.floor(this.lockStaleMs / 3));
+    const timer = setInterval(() => {
+      void this.#touchLock(token);
+    }, intervalMs);
+    timer.unref?.();
+    return timer;
   }
 
   async load() {
@@ -188,9 +239,12 @@ export class JsonFileStore {
         const content = `${JSON.stringify(safeState, null, 2)}\n`;
 
         const lockToken = await this.#acquireLock();
+        const heartbeat = this.#startLockHeartbeat(lockToken);
         try {
-          // Revalidação dentro do lock: nenhum outro processo escreve entre
-          // a checagem de hash e o rename.
+          // Revalidação dentro do lock. A posse e o hash são reverificados
+          // de novo imediatamente antes do rename (ver #writeAtomically):
+          // se este processo pausar além de lockStaleMs no meio do save, o
+          // lock pode ser quebrado e outro escritor gravar nesse intervalo.
           let currentHash = null;
           try {
             currentHash = hash(await readFile(this.path, 'utf8'));
@@ -207,8 +261,12 @@ export class JsonFileStore {
             error.code = 'STORE_CONFLICT';
             throw error;
           }
-          return await this.#writeAtomically(content, safeState);
+          return await this.#writeAtomically(content, safeState, {
+            lockToken,
+            expectedHash: this.baseHash === undefined ? null : this.baseHash,
+          });
         } finally {
+          clearInterval(heartbeat);
           await this.#releaseLock(lockToken);
         }
       });
@@ -216,7 +274,7 @@ export class JsonFileStore {
     return operation;
   }
 
-  async #writeAtomically(content, safeState) {
+  async #writeAtomically(content, safeState, { lockToken, expectedHash }) {
     // Nome aleatório + 'wx': um symlink pré-plantado no caminho previsível
     // antigo (tmp-<pid>-<seq>) não é seguido nem sobrescreve a vítima.
     let temporary = null;
@@ -239,6 +297,29 @@ export class JsonFileStore {
       throw error;
     }
     await handle.close();
+    try {
+      if (this.onBeforeRename) await this.onBeforeRename();
+      // Reverificação imediatamente antes do rename: se o lock foi
+      // quebrado como stale durante uma pausa deste processo e outro
+      // escritor gravou, abortar em vez de sobrescrever (lost update).
+      const owner = await readFile(this.lockPath, 'utf8').catch(() => null);
+      let currentHash = null;
+      try {
+        currentHash = hash(await readFile(this.path, 'utf8'));
+      } catch (error) {
+        if (error?.code !== 'ENOENT') throw error;
+      }
+      if (owner !== lockToken || currentHash !== expectedHash) {
+        const error = new Error(
+          'Lock do estado foi quebrado ou o arquivo mudou durante o save; save recusado para não sobrescrever a versão mais nova',
+        );
+        error.code = 'STORE_CONFLICT';
+        throw error;
+      }
+    } catch (error) {
+      await unlink(temporary).catch(() => {});
+      throw error;
+    }
     await rename(temporary, this.path);
     try {
       const directory = await open(dirname(this.path), 'r');

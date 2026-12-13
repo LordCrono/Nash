@@ -591,6 +591,48 @@ export class TaskOrchestrator {
     return this.#guardedCall(mission, generation, controller, invoke);
   }
 
+  // Entrada em quarentena (executor ou validador). O zombie e o handler de
+  // assentamento são registrados ANTES de persistir o bloqueio: se o store
+  // falhar nesse ponto, o lock continua com dono conhecido e é liberado no
+  // assentamento, em vez de vazar permanentemente em processo. A falha de
+  // persistência vira persistenceError redigido e a missão fica BLOCKED em
+  // memória com próxima ação clara; nenhum erro cru escapa ao chamador.
+  async #enterQuarantine(mission, outcome, keys, { reason, nextAction, message, settleNextAction }) {
+    mission.error = safeError(outcome.error);
+    this.zombies.set(mission.id, outcome.invokePromise);
+    outcome.invokePromise
+      .catch(() => {})
+      .finally(async () => {
+        this.zombies.delete(mission.id);
+        this.locks.release(mission.id, keys);
+        this.#grantAdmission();
+        if (settleNextAction && mission.state === 'BLOCKED') {
+          mission.nextAction = settleNextAction;
+          await this.#event('quarantine-settled', mission, 'Executor em quarentena assentou; locks liberados.');
+        }
+      })
+      .catch((error) => {
+        // Assentamento já ocorreu e locks já foram liberados acima; falha
+        // ao persistir o evento é registrada (redigida) sem derrubar o host
+        // com unhandled rejection.
+        this.persistenceError = safeError(error);
+      });
+    try {
+      await this.#setBlocked(mission, nextAction, message, { error: mission.error }, reason);
+    } catch (error) {
+      this.persistenceError = safeError(error);
+      mission.state = 'BLOCKED';
+      mission.blockedReason = reason;
+      mission.nextAction = nextAction;
+      mission.updatedAt = this.#iso();
+    }
+    // Zombie assentou durante o registro do bloqueio: locks já liberados,
+    // próxima ação reflete o assentamento em vez de aguardar para sempre.
+    if (settleNextAction && !this.zombies.has(mission.id) && mission.state === 'BLOCKED') {
+      mission.nextAction = settleNextAction;
+    }
+  }
+
   async execute(id) {
     if (!this.state) await this.init();
     const mission = this.#mission(id);
@@ -658,32 +700,12 @@ export class TaskOrchestrator {
           }
           if (outcome.quarantined) {
             quarantined = true;
-            mission.error = safeError(outcome.error);
-            await this.#setBlocked(
-              mission,
-              'Executor em quarentena após timeout/heartbeat; aguardar assentamento antes de retry.',
-              'Tentativa colocada em quarentena; locks preservados e retry não iniciado.',
-              { error: mission.error },
-              'quarantine',
-            );
-            this.zombies.set(mission.id, outcome.invokePromise);
-            outcome.invokePromise
-              .catch(() => {})
-              .finally(async () => {
-                this.zombies.delete(mission.id);
-                this.locks.release(mission.id, keys);
-                this.#grantAdmission();
-                if (mission.state === 'BLOCKED') {
-                  mission.nextAction = 'Executor assentou; retomar explicitamente do checkpoint.';
-                  await this.#event('quarantine-settled', mission, 'Executor em quarentena assentou; locks liberados.');
-                }
-              })
-              .catch((error) => {
-                // Assentamento já ocorreu e locks já foram liberados acima;
-                // falha ao persistir o evento é registrada (redigida) sem
-                // derrubar o host com unhandled rejection.
-                this.persistenceError = safeError(error);
-              });
+            await this.#enterQuarantine(mission, outcome, keys, {
+              reason: 'quarantine',
+              nextAction: 'Executor em quarentena após timeout/heartbeat; aguardar assentamento antes de retry.',
+              message: 'Tentativa colocada em quarentena; locks preservados e retry não iniciado.',
+              settleNextAction: 'Executor assentou; retomar explicitamente do checkpoint.',
+            });
             return clone(mission);
           }
 
@@ -710,25 +732,12 @@ export class TaskOrchestrator {
             );
             if (validation.quarantined) {
               quarantined = true;
-              mission.error = safeError(validation.error);
-              await this.#setBlocked(
-                mission,
-                'Validador em quarentena após timeout/heartbeat; aguardar assentamento.',
-                'Validação colocada em quarentena; locks preservados.',
-                { error: mission.error },
-                'validation-quarantine',
-              );
-              this.zombies.set(mission.id, validation.invokePromise);
-              validation.invokePromise
-                .catch(() => {})
-                .finally(async () => {
-                  this.zombies.delete(mission.id);
-                  this.locks.release(mission.id, keys);
-                  this.#grantAdmission();
-                })
-                .catch((error) => {
-                  this.persistenceError = safeError(error);
-                });
+              await this.#enterQuarantine(mission, validation, keys, {
+                reason: 'validation-quarantine',
+                nextAction: 'Validador em quarentena após timeout/heartbeat; aguardar assentamento.',
+                message: 'Validação colocada em quarentena; locks preservados.',
+                settleNextAction: null,
+              });
               return clone(mission);
             }
             if (mission.state === 'CANCELLED') return clone(mission);
@@ -836,7 +845,15 @@ export class TaskOrchestrator {
       }
     } finally {
       if (lockHeld && !quarantined) this.locks.release(mission.id, keys);
-      await this.#persist();
+      try {
+        await this.#persist();
+      } catch (error) {
+        // Em quarentena, a missão já está BLOCKED com zombie registrado e
+        // lock com dono: falha de persistência aqui é registrada redigida,
+        // sem lançar erro cru ao chamador nem mascarar a quarentena.
+        if (!quarantined) throw error;
+        this.persistenceError = safeError(error);
+      }
     }
   }
 
