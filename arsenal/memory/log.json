@@ -1,0 +1,6 @@
+[
+  {"type":"decision","at":"2026-12-13","decision":"Arsenal já existe na linhagem do Worker (3 catálogos, 2 registries, 4 orquestradores); esta etapa entrega a camada que faltava (catálogo externo verificado + discovery) sem criar inventário concorrente","source":"docs/AUDITORIA.md"},
+  {"type":"discovery","at":"2026-12-13","name":"catálogo inicial","status":"43 ferramentas verificadas em fonte oficial: ACTIVE 3, IMPLEMENTED 3, AUDITED 27, DISCOVERED 2, BLOCKED 8"},
+  {"type":"problem","at":"2026-12-13","problem":"main (PWA estático) e linhagem do Worker divergem; sem decisão de tronco, módulo novo nasce órfão","solution":"módulo isolado arsenal/ + facade proposta para a linhagem"},
+  {"type":"decision","at":"2026-12-13","decision":"ACTIVE só com evidence.integration + evidence.test, enforced no Registry"}
+]
