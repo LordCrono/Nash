@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "node --test tests/arsenal.test.js tests/aquisicao.test.js tests/security.test.js tests/top5-adapters.test.js"
+    "test": "node --test tests/arsenal.test.js tests/aquisicao.test.js tests/security.test.js tests/top5-adapters.test.js tests/executor.test.js"
   },
   "engines": {
     "node": ">=22"
