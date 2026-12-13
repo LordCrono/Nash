@@ -59,14 +59,14 @@
           <span class="status-dot"></span>
           <span class="status-text">A carregar…</span>
         </div>
-        <button type="button" id="update-open-topbar" class="settings-button" aria-label="Central de Atualizações">v2.0.1</button>
+        <button type="button" id="update-open-topbar" class="settings-button" aria-label="Central de Atualizações">v2.0.2</button>
         <button type="button" id="settings-open" class="settings-button" aria-label="Configurar chaves e provedores" aria-haspopup="dialog">Configurar</button>
       </div>
     </header>
 
     <section class="welcome">
       <div class="orb">N</div>
-      <p class="eyebrow">NASH CORE · VERSÃO 2.0.1</p>
+      <p class="eyebrow">NASH CORE · VERSÃO 2.0.2</p>
       <h1>Uma nova forma<br>de <span>evoluir.</span></h1>
       <p class="description">
         Conhecimento, criatividade e tecnologia trabalhando juntos.
@@ -92,7 +92,7 @@
           <div class="reality-item"><span class="reality-num" data-reality="functional">—</span><span class="reality-label">Habilidades funcionais</span></div>
           <div class="reality-item"><span class="reality-num" data-reality="missionsDone">—</span><span class="reality-label">Missões concluídas com evidência</span></div>
         </div>
-        <p class="reality-note">Só números de testes reais. Campos sem dados mostram “—”.</p>
+        <p class="reality-note">Habilidades internas cadastradas, não a quantidade de cartões. Só números de testes reais; sem dados, “—”.</p>
       </div>
 
       <div class="mission-grid" id="mission-grid">
@@ -103,8 +103,8 @@
         </button>
         <button type="button" class="mission-card" data-mission="retrato-nash">
           <span class="mission-emoji" aria-hidden="true">🖤</span>
-          <strong>Nash — retrato com identidade travada</strong>
-          <small>Mesmo rosto, mesmos piercings: usa o mapa exato (NASH ID). Grátis, sem chave.</small>
+          <strong>Nash — retrato com mapa de identidade</strong>
+          <small>Prompt com o mapa exato (NASH ID). Não garante o mesmo rosto; confira visualmente.</small>
         </button>
         <button type="button" class="mission-card mission-locked" data-mission="criar-video" disabled>
           <span class="mission-emoji" aria-hidden="true">🎬</span>
@@ -136,14 +136,16 @@
       <div class="mission-panel" id="mission-panel" hidden>
         <h3 id="mission-panel-title">Gerar imagem</h3>
         <p class="mission-panel-note">Gratuito, sem chave, sem cadastro — API Pollinations (modelo flux).</p>
-        <p class="mission-panel-note" id="mission-identity-note" hidden>Identidade travada (NASH ID v1): o pedido ganha o mapa exato de piercings, cabelo e roupa SMOKY 2. O gerador é só texto — a validação final é visual: confira a imagem contra a foto exata antes de aprovar.</p>
+        <p class="mission-panel-note" id="mission-identity-note" hidden>Mapa de identidade (NASH ID v1): o pedido ganha piercings, cabelo e roupa SMOKY 2 no prompt. O gerador é só texto e não garante o mesmo rosto — a validação final é visual, contra a foto exata.</p>
         <div class="mission-resume" id="mission-resume" hidden>
           <span>Há uma missão parada: continua de onde parou, sem repetir as etapas prontas.</span>
           <button type="button" id="mission-resume-btn" class="settings-test">Continuar de onde parou</button>
+          <button type="button" id="mission-resume-dismiss" class="settings-clear">Ignorar</button>
         </div>
         <label class="field">
           <span>O que a imagem deve mostrar?</span>
-          <input type="text" id="mission-prompt" placeholder="Ex.: um farol no topo de uma montanha ao pôr do sol" autocomplete="off" autocapitalize="off" spellcheck="false">
+          <input type="text" id="mission-prompt" maxlength="500" placeholder="Ex.: um farol no topo de uma montanha ao pôr do sol" autocomplete="off" autocapitalize="off" spellcheck="false">
+          <small id="mission-prompt-count">0 / 500 caracteres</small>
         </label>
         <button type="button" id="mission-start" class="settings-test">Gerar imagem</button>
         <div class="mission-steps" id="mission-steps" role="status" aria-live="polite"></div>
@@ -164,13 +166,12 @@
     <section class="chat">
       <div class="chat-heading">
         <span>CONVERSA</span>
-        <span class="version">NASH 2.0</span>
+        <button type="button" id="chat-clear" class="chat-clear">Apagar conversa</button>
       </div>
 
       <div id="messages" class="messages">
         <div class="message nash-message">
-          Olá! Sou o NASH. Minha interface está pronta para começar
-          a ganhar vida. O que vamos construir hoje?
+          Olá! Sou o NASH. Posso conversar agora pela rota gratuita sem chave. O que vamos construir hoje?
         </div>
       </div>
 
@@ -185,7 +186,7 @@
         >
         <button type="submit" aria-label="Enviar">↑</button>
       </form>
-      <p class="notice">Roteador híbrido v3 · Local primeiro, nuvem gratuita como reserva</p>
+      <p class="notice">Chat gratuito sem chave via Pollinations (limite por IP) · chave salva em Configurar tem prioridade · histórico salvo neste aparelho</p>
     </section>
 
     <footer>FEITO PARA EVOLUIR. CONSTRUÍDO SEM LIMITES.</footer>
@@ -200,7 +201,7 @@
       </div>
       <p class="settings-intro">NASH — Sua inteligência, sua evolução.</p>
       <div class="update-versions">
-        <p>Versão instalada: <strong id="update-installed-version">v2.0.1</strong></p>
+        <p>Versão instalada: <strong id="update-installed-version">v2.0.2</strong></p>
         <p>Versão mais recente: <strong id="update-latest-version">—</strong></p>
       </div>
       <p class="update-status" id="update-status" role="status" aria-live="polite">Verificando atualizações…</p>
@@ -225,8 +226,7 @@
         <button type="button" id="settings-close" class="settings-close" aria-label="Fechar configurações">✕</button>
       </div>
       <p class="settings-intro">
-        Cole aqui suas chaves gratuitas. Elas ficam só neste navegador
-        (localStorage) e nunca vão para o repositório nem para nenhum arquivo.
+        O chat já funciona sem chave pela Pollinations, com limite por IP. Chaves gratuitas opcionais ficam só neste navegador (localStorage), nunca no repositório, e têm prioridade quando salvas.
       </p>
 
       <form id="settings-form" class="settings-form" autocomplete="off">
@@ -288,16 +288,16 @@
         <fieldset>
           <legend>Como o Nash escolhe</legend>
           <label class="toggle">
-            <input type="checkbox" id="toggle-local-first" checked>
-            <span>Local primeiro, nuvem gratuita como reserva</span>
+            <input type="checkbox" id="toggle-local-first">
+            <span>Provedor local primeiro (só no aparelho/PC onde ele roda)</span>
           </label>
-          <small>Desligado, a nuvem passa a ser tentada antes dos provedores locais.</small>
+          <small>No iPhone publicado, localhost não é tentado. Desligado, chave salva e Pollinations vêm antes do local.</small>
         </fieldset>
 
         <fieldset>
           <legend>Diagnóstico</legend>
           <button type="button" id="settings-test" class="settings-test">Testar conexão</button>
-          <small>Testa cada provedor com chave salva e mostra o resultado abaixo. Nenhuma chave é exibida.</small>
+          <small>Testa a Pollinations sem chave e os provedores configurados. O teste consome uma resposta do limite anônimo. Nenhuma chave é exibida.</small>
           <div class="settings-test-results" id="settings-test-results" role="status" aria-live="polite"></div>
         </fieldset>
 

@@ -134,6 +134,7 @@ function initNash() {
         saved = false;
       }
       badge.classList.toggle("saved", saved);
+      badge.textContent = saved ? "salva" : "não configurada";
     });
   }
 
@@ -149,6 +150,7 @@ function initNash() {
       saved = false;
     }
     badge.classList.toggle("saved", saved);
+    badge.textContent = saved ? "salvo" : "não configurado";
   }
 
   function refreshConfigFields() {
@@ -156,7 +158,7 @@ function initNash() {
     if (!r || typeof r.getConfig !== "function") return;
     try {
       var cfg = r.getConfig();
-      if (localFirstToggle) localFirstToggle.checked = cfg.localFirst !== false;
+      if (localFirstToggle) localFirstToggle.checked = cfg.localFirst === true;
       if (colabInput && cfg.colab && cfg.colab.baseUrl) {
         colabInput.value = cfg.colab.baseUrl;
       }
@@ -234,7 +236,7 @@ function initNash() {
         });
 
         var patch = {
-          localFirst: localFirstToggle ? localFirstToggle.checked : true
+          localFirst: localFirstToggle ? localFirstToggle.checked : false
         };
         var colabUrl = colabInput ? colabInput.value.trim() : "";
         var kaggleUrl = kaggleInput ? kaggleInput.value.trim() : "";
@@ -611,6 +613,8 @@ function initNash() {
   var missionEvidenceText = document.getElementById("mission-evidence-text");
   var missionResumeEl = document.getElementById("mission-resume");
   var missionResumeBtn = document.getElementById("mission-resume-btn");
+  var missionResumeDismissBtn = document.getElementById("mission-resume-dismiss");
+  var missionPromptCount = document.getElementById("mission-prompt-count");
   var missionHistoryEl = document.getElementById("mission-history");
   var missionPanelTitle = document.getElementById("mission-panel-title");
   var missionIdentityNote = document.getElementById("mission-identity-note");
@@ -755,7 +759,7 @@ function initNash() {
       lines.push("  nenhum — a missão não entregou arquivo");
     }
     if (evidence.identity) {
-      lines.push("Identidade: travada (" + evidence.identity.method + ")");
+      lines.push("Mapa de identidade no prompt: " + evidence.identity.method);
       lines.push("Veredicto humano: " + evidence.identity.humanVerdict);
       lines.push("Checklist — conferir contra a foto exata:");
       evidence.identity.checklist.forEach(function (item) {
@@ -813,12 +817,14 @@ function initNash() {
     }
     var interrupted = null;
     for (var i = list.length - 1; i >= 0; i--) {
-      if (list[i].status === "failed" || list[i].status === "running") {
+      if (list[i].status === "running") {
         interrupted = list[i];
         break;
       }
     }
-    if (!interrupted) {
+    var dismissedId = null;
+    try { dismissedId = window.localStorage.getItem("nash:mission-resume-dismissed"); } catch (e) {}
+    if (!interrupted || interrupted.id === dismissedId) {
       missionResumeEl.hidden = true;
       pendingResumeId = null;
       return;
@@ -826,14 +832,37 @@ function initNash() {
     pendingResumeId = interrupted.id;
     if (interrupted.kind === "gerar-imagem-identidade") {
       missionIdentityMode = true;
-      if (missionPanelTitle) missionPanelTitle.textContent = "Nash — retrato com identidade travada";
+      if (missionPanelTitle) missionPanelTitle.textContent = "Nash — retrato com mapa de identidade";
       if (missionIdentityNote) missionIdentityNote.hidden = false;
     }
     if (missionPrompt && interrupted.asked) missionPrompt.value = interrupted.asked;
+    updateMissionPromptCount();
     missionResumeEl.hidden = false;
     if (missionPanel) missionPanel.hidden = false;
-    renderMissionSteps(interrupted);
-    renderEvidence(interrupted);
+  }
+
+  function missionPromptLimit() {
+    return missionIdentityMode ? 300 : 500;
+  }
+
+  function updateMissionPromptCount() {
+    if (!missionPrompt) return;
+    var limit = missionPromptLimit();
+    missionPrompt.maxLength = limit;
+    if (missionPromptCount) {
+      missionPromptCount.textContent = missionPrompt.value.length + " / " + limit + " caracteres";
+    }
+  }
+
+  function validateMissionPrompt(prompt) {
+    var limit = missionPromptLimit();
+    if (!prompt) return "Escreva o que a imagem deve mostrar.";
+    if (prompt.length < 3) return "Pedido curto demais — descreva a imagem com pelo menos 3 caracteres.";
+    if (prompt.length > limit) {
+      return "Pedido longo demais (máx. " + limit + " caracteres" +
+        (missionIdentityMode ? " com o mapa de identidade" : "") + "). Encurte o texto e tente de novo.";
+    }
+    return null;
   }
 
   function runImageMission(prompt, resumeId) {
@@ -868,9 +897,16 @@ function initNash() {
 
     var promise;
     if (resumeId) {
+      var resumeOpts = {};
+      try {
+        var prior = m.getMission(resumeId);
+        var priorUrl = prior && prior.context && prior.context.imageUrl;
+        var seedMatch = priorUrl && /[?&]seed=(\d+)/.exec(priorUrl);
+        if (seedMatch) resumeOpts.seed = parseInt(seedMatch[1], 10);
+      } catch (e) {}
       var def = isIdentity
-        ? m.buildIdentityImageMission(prompt, {})
-        : m.buildImageMission(prompt, {});
+        ? m.buildIdentityImageMission(prompt, resumeOpts)
+        : m.buildImageMission(prompt, resumeOpts);
       promise = m.resumeMission(resumeId, def, { onStep: onStep });
     } else {
       promise = isIdentity
@@ -922,13 +958,14 @@ function initNash() {
       missionIdentityMode = kind === "retrato-nash";
       if (missionPanelTitle) {
         missionPanelTitle.textContent = missionIdentityMode
-          ? "Nash — retrato com identidade travada"
+          ? "Nash — retrato com mapa de identidade"
           : "Gerar imagem";
       }
       if (missionIdentityNote) missionIdentityNote.hidden = !missionIdentityMode;
       if (missionIdentityMode && missionPrompt && !missionPrompt.value.trim()) {
         missionPrompt.value = missionIdentityDefaultPrompt;
       }
+      updateMissionPromptCount();
       if (missionPanel) {
         missionPanel.hidden = false;
         missionPanel.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -940,8 +977,9 @@ function initNash() {
   if (missionStartBtn) {
     missionStartBtn.addEventListener("click", function () {
       var prompt = missionPrompt ? missionPrompt.value.trim() : "";
-      if (!prompt) {
-        if (missionStepsEl) missionStepsEl.textContent = "Escreva o que a imagem deve mostrar.";
+      var invalid = validateMissionPrompt(prompt);
+      if (invalid) {
+        if (missionStepsEl) missionStepsEl.textContent = invalid;
         if (missionPrompt) missionPrompt.focus();
         return;
       }
@@ -952,13 +990,33 @@ function initNash() {
   if (missionResumeBtn) {
     missionResumeBtn.addEventListener("click", function () {
       var prompt = missionPrompt ? missionPrompt.value.trim() : "";
-      if (!pendingResumeId || !prompt) return;
+      if (!pendingResumeId) return;
+      var invalid = validateMissionPrompt(prompt);
+      if (invalid) {
+        if (missionStepsEl) missionStepsEl.textContent = invalid;
+        if (missionPrompt) missionPrompt.focus();
+        return;
+      }
       runImageMission(prompt, pendingResumeId);
     });
   }
 
-  if (missionDownloadEl) {
-    missionDownloadEl.addEventListener("click", function () {
+  if (missionResumeDismissBtn) {
+    missionResumeDismissBtn.addEventListener("click", function () {
+      try {
+        if (pendingResumeId) window.localStorage.setItem("nash:mission-resume-dismissed", pendingResumeId);
+      } catch (e) {}
+      pendingResumeId = null;
+      if (missionResumeEl) missionResumeEl.hidden = true;
+    });
+  }
+
+  if (missionPrompt) {
+    missionPrompt.addEventListener("input", updateMissionPromptCount);
+    updateMissionPromptCount();
+  }
+
+  if (missionDownloadEl) {("click", function () {
       // O href já aponta para o blob da sessão ou para a URL do gerador.
     });
   }
@@ -1012,22 +1070,89 @@ function initNash() {
     }
   });
 
-  function addMessage(content, sender) {
-    const message = document.createElement("div");
+  var CHAT_STORAGE_KEY = "nash:chat-history:v1";
+  var NASH_SYSTEM_PROMPT =
+    "Você é o NASH, parceiro do dono: direto, calmo, esperto e prático. " +
+    "Responda em português brasileiro, com clareza e sem inventar fatos, " +
+    "resultados ou capacidades. Se não souber ou não puder executar algo, diga isso claramente.";
+  var chatHistory = [];
+  var chatBusy = false;
+  var sendButton = form.querySelector('button[type="submit"]');
+  var clearChatButton = document.getElementById("chat-clear");
 
+  function saveChatHistory() {
+    try {
+      window.localStorage.setItem(CHAT_STORAGE_KEY, JSON.stringify(chatHistory.slice(-100)));
+    } catch (e) {
+      console.warn("NASH: não consegui salvar o histórico da conversa.", e);
+    }
+  }
+
+  function loadChatHistory() {
+    try {
+      var parsed = JSON.parse(window.localStorage.getItem(CHAT_STORAGE_KEY) || "[]");
+      if (!Array.isArray(parsed)) return [];
+      return parsed.filter(function (m) {
+        return m && (m.role === "user" || m.role === "assistant") &&
+          typeof m.content === "string" && m.content.trim();
+      }).slice(-100);
+    } catch (e) {
+      return [];
+    }
+  }
+
+  function renderChatHistory() {
+    messageList.textContent = "";
+    if (!chatHistory.length) {
+      var greeting = document.createElement("div");
+      greeting.className = "message nash-message";
+      greeting.textContent =
+        "Olá! Sou o NASH. Posso conversar agora pela rota gratuita sem chave; " +
+        "se você salvar uma chave em Configurar, uso ela primeiro. O que vamos construir hoje?";
+      messageList.appendChild(greeting);
+      return;
+    }
+    chatHistory.forEach(function (m) {
+      var node = document.createElement("div");
+      node.className = "message " + (m.role === "user" ? "user-message" : "assistant-message");
+      node.textContent = m.content;
+      messageList.appendChild(node);
+    });
+    messageList.scrollTop = messageList.scrollHeight;
+  }
+
+  function addMessage(content, sender, persist) {
+    const message = document.createElement("div");
     message.classList.add("message", `${sender}-message`);
     message.textContent = content;
-
     messageList.appendChild(message);
-
     messageList.scrollTop = messageList.scrollHeight;
-
+    if (persist) {
+      chatHistory.push({
+        role: sender === "user" ? "user" : "assistant",
+        content: String(content)
+      });
+      chatHistory = chatHistory.slice(-100);
+      saveChatHistory();
+    }
     return message;
   }
 
+  chatHistory = loadChatHistory();
+  renderChatHistory();
+
+  if (clearChatButton) {
+    clearChatButton.addEventListener("click", function () {
+      if (chatBusy) return;
+      chatHistory = [];
+      saveChatHistory();
+      renderChatHistory();
+      setStatus("Conversa apagada");
+      input.focus();
+    });
+  }
+
   function setStatus(text) {
-    // Novo layout: o texto fica em .status-text; sem ele, cai no
-    // comportamento antigo (troca o texto mantendo o ponto).
     const textEl = document.querySelector(".status-text");
     if (textEl) {
       textEl.textContent = text;
@@ -1041,35 +1166,46 @@ function initNash() {
   }
 
   function buildHistory() {
-    // Monta o histórico a partir do que já está na tela, no formato
-    // [{role, content}]. Limita às últimas 20 mensagens para não
-    // estourar o contexto dos planos gratuitos.
-    const nodes = messageList.querySelectorAll(".message");
-    const history = [];
-    nodes.forEach((node) => {
-      const text = node.textContent.trim();
-      if (!text) return;
-      const isUser = node.classList.contains("user-message");
-      const isAssistant =
-        node.classList.contains("assistant-message") ||
-        node.classList.contains("nash-message");
-      if (!isUser && !isAssistant) return;
-      history.push({ role: isUser ? "user" : "assistant", content: text });
-    });
-    return history.slice(-20);
+    return [{ role: "system", content: NASH_SYSTEM_PROMPT }]
+      .concat(chatHistory.slice(-20));
   }
 
-  function handleLocalResponse() {
+  function describeAttempts(attempts) {
+    if (!attempts || !attempts.length) return "";
+    return attempts.filter(function (a) { return a && !a.ok; }).map(function (a) {
+      var parts = [a.provider || "provedor"];
+      if (a.status) parts.push("HTTP " + a.status);
+      else if (a.reason) parts.push(a.reason);
+      if (a.message && a.message !== ("HTTP " + a.status)) {
+        parts.push(String(a.message).replace(/\s+/g, " ").slice(0, 180));
+      }
+      if (a.retryAfter) {
+        var seconds = parseInt(a.retryAfter, 10);
+        if (!isNaN(seconds) && seconds >= 3600) {
+          parts.push("tente novamente em cerca de " + Math.ceil(seconds / 3600) + "h");
+        } else if (!isNaN(seconds) && seconds >= 60) {
+          parts.push("tente novamente em cerca de " + Math.ceil(seconds / 60) + " min");
+        } else {
+          parts.push("tente novamente após " + a.retryAfter + "s");
+        }
+      }
+      return parts.join(": ");
+    }).join("; ");
+  }
+
+  function handleUnavailableResponse(result, error) {
+    var detail = result ? describeAttempts(result.attempts) : "";
+    if (!detail && error && error.message) detail = String(error.message);
     addMessage(
-      "Recebi sua mensagem. Ainda estou em modo local. Minha conexão com uma IA será implementada na próxima etapa.",
-      "assistant"
+      "Não consegui falar com nenhum provedor de IA agora." +
+        (detail ? " Motivo: " + detail + "." : "") +
+        " Sua mensagem ficou salva; verifique a conexão e envie de novo, ou configure uma chave gratuita em Configurar.",
+      "assistant",
+      true
     );
+    setStatus("IA indisponível");
   }
 
-  // Espera o roteador (carregado com defer, em segundo plano) ficar
-  // pronto por até maxMs, checando a cada 100ms. Em internet lenta, a
-  // mensagem enviada antes do roteador chegar ainda usa a IA em vez
-  // de cair direto no modo local. Sem roteador, resolve null.
   function waitForRouter(maxMs) {
     return new Promise(function (resolve) {
       if (window.NashRouter && typeof window.NashRouter.chat === "function") {
@@ -1093,56 +1229,65 @@ function initNash() {
   async function handleRouterResponse() {
     const router = await waitForRouter(3000);
     if (!router) {
-      handleLocalResponse();
-      setStatus("modo local");
+      handleUnavailableResponse(null, new Error("roteador não carregado"));
       return;
     }
 
-    const thinking = addMessage("NASH está equilibrando provedores…", "assistant");
-
+    const thinking = addMessage("NASH está pensando…", "assistant", false);
+    setStatus("Pensando…");
     try {
       const result = await router.chat(buildHistory());
-      // Remove o "pensando…" e mostra a resposta real.
       if (thinking && thinking.parentNode) thinking.remove();
 
-      addMessage(result.text, "assistant");
-
-      if (result.provider && result.provider !== "local-fallback") {
-        setStatus("via " + result.provider + " · grátis");
-      } else {
-        setStatus("modo local");
+      if (!result || !result.provider || result.provider === "local-fallback" || !result.text) {
+        handleUnavailableResponse(result, null);
+        return;
       }
+
+      addMessage(result.text, "assistant", true);
+      setStatus("via " + result.provider + " · grátis");
+      try {
+        if (window.NashMission && typeof window.NashMission.markSkillTested === "function") {
+          window.NashMission.markSkillTested("roteador-hibrido", true, result.provider);
+          renderRealityCheck();
+        }
+      } catch (e) {}
     } catch (e) {
-      // O roteador já devolve fallback sem lançar erro. Este catch é
-      // só uma rede de segurança para a UI nunca travar.
       if (thinking && thinking.parentNode) thinking.remove();
-      console.error("NASH: falha no roteador, usando fallback local.", e);
-      handleLocalResponse();
-      setStatus("modo local");
+      console.error("NASH: falha no roteador.", e);
+      handleUnavailableResponse(null, e);
     }
   }
 
-  form.addEventListener("submit", (event) => {
+  form.addEventListener("submit", async (event) => {
     event.preventDefault();
+    if (chatBusy) return;
 
     const message = input.value.trim();
-
     if (!message) {
       input.focus();
       return;
     }
 
-    addMessage(message, "user");
-
+    chatBusy = true;
+    input.disabled = true;
+    if (sendButton) sendButton.disabled = true;
+    if (clearChatButton) clearChatButton.disabled = true;
+    addMessage(message, "user", true);
     input.value = "";
-    input.focus();
 
-    handleRouterResponse();
+    try {
+      await handleRouterResponse();
+    } finally {
+      chatBusy = false;
+      input.disabled = false;
+      if (sendButton) sendButton.disabled = false;
+      if (clearChatButton) clearChatButton.disabled = false;
+      input.focus();
+    }
   });
 
-  // A interface já está pronta: o chat funciona agora, mesmo que o
-  // roteador ainda esteja a carregar em segundo plano.
-  setStatus("Pronto");
+  setStatus("Chat pronto");
 
   console.log("NASH CORE: interface inicial carregada.");
 }

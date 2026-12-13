@@ -89,7 +89,7 @@
   // com frequência — confirme o nome atual no painel de cada provedor
   // antes de usar em produção. O usuário pode trocar em NashRouter.setConfig.
   var DEFAULT_CONFIG = {
-    localFirst: true, // v3: locais primeiro, depois nuvem gratuita.
+    localFirst: false, // Resgate: nuvem configurada/sem chave primeiro; local só onde ele existe.
     ollama: {
       enabled: true,
       baseUrl: 'http://localhost:11434',
@@ -183,6 +183,14 @@
       model: 'Meta-Llama-3.3-70b-Instruct',
       timeoutMs: 30000
     },
+    pollinations: {
+      enabled: true,
+      // Classic API: gratuita, sem cadastro e sem chave. Limite severo
+      // por IP (1 resposta por vez, intervalo de 45s, até 100/dia).
+      baseUrl: 'https://text.pollinations.ai',
+      model: 'pollinations-classic',
+      timeoutMs: 60000
+    },
     colab: {
       enabled: false, // DESATIVADO por padrão, por decisão de segurança.
       baseUrl: '', // ex.: https://SEU-ENDERECO.ngrok-free.app/v1 — só o usuário preenche
@@ -216,6 +224,12 @@
     var s = safeStorage();
     if (!s) return;
     try { s.setItem(key, value); } catch (e) { /* storage cheio/bloqueado: segue sem salvar */ }
+  }
+
+  function storeRemove(key) {
+    var s = safeStorage();
+    if (!s) return;
+    try { s.removeItem(key); } catch (e) { /* storage bloqueado: segue */ }
   }
 
   function todayKey() {
@@ -278,7 +292,7 @@
 
   function emptyUsage() {
     var providers = {};
-    var all = ['ollama', 'lmstudio', 'jan', 'llamacpp', 'gpt4all', 'webllm', 'gemini', 'groq', 'openrouter', 'mistral', 'cloudflare', 'nvidia', 'cohere', 'sambanova', 'colab', 'kaggle'];
+    var all = ['ollama', 'lmstudio', 'jan', 'llamacpp', 'gpt4all', 'webllm', 'gemini', 'groq', 'openrouter', 'mistral', 'cloudflare', 'nvidia', 'cohere', 'sambanova', 'pollinations', 'colab', 'kaggle'];
     all.forEach(function (p) {
       providers[p] = { requests: 0, estTokens: 0, errors: 0, last429At: 0 };
     });
@@ -397,7 +411,7 @@
     var kind = classification && classification.kind ? classification.kind : 'simple';
     var colabOn = !!(config.colab && config.colab.enabled && config.colab.baseUrl);
     var kaggleOn = !!(config.kaggle && config.kaggle.enabled && config.kaggle.baseUrl);
-    var localFirst = config.localFirst !== false; // padrão v3: local primeiro
+    var localFirst = config.localFirst === true;
     var cloudOrders = {
       simple: ['cloudflare', 'groq', 'mistral', 'openrouter', 'gemini', 'nvidia', 'cohere', 'sambanova'],
       code: ['mistral', 'groq', 'nvidia', 'openrouter', 'gemini', 'cohere', 'cloudflare', 'sambanova'],
@@ -408,8 +422,6 @@
       heavy: (colabOn ? ['colab'] : []).concat(kaggleOn ? ['kaggle'] : []).concat(['gemini', 'nvidia', 'groq', 'mistral', 'openrouter', 'cohere', 'cloudflare', 'sambanova'])
     };
     var cloud = (cloudOrders[kind] || cloudOrders.simple).slice();
-    // Mistral sem créditos (402 recente): vai para o fim da fila da
-    // nuvem até os créditos voltarem — continua tentando, por último.
     if (isMistralNoCredits()) {
       var mi = cloud.indexOf('mistral');
       if (mi !== -1) { cloud.splice(mi, 1); cloud.push('mistral'); }
@@ -417,38 +429,43 @@
     if (colabOn && cloud.indexOf('colab') === -1) cloud.push('colab');
     if (kaggleOn && cloud.indexOf('kaggle') === -1) cloud.push('kaggle');
 
-    // Monta a ordem: locais primeiro (se localFirst), depois nuvem.
-    var order = localFirst ? LOCAL_ORDER.concat(cloud) : cloud.concat(LOCAL_ORDER);
-    // Em localFirst:false, a ordem de nuvem por força vem antes; os
-    // locais continuam no fim como reserva — sem loop, uma vez cada.
-
-    // Filtra: desativado, sem chave (quando precisa), sem URL (Colab,
-    // Kaggle e Cloudflare, que exigem URL configurada), em cooldown.
-    // WebLLM não precisa de baseUrl nem chave; é pulado fora do
-    // navegador (sem WebGPU) na hora da chamada, não aqui.
-    var filtered = order.filter(function (name) {
+    function pageHostname() {
+      try {
+        return String((global.location && global.location.hostname) || '').toLowerCase();
+      } catch (e) { return ''; }
+    }
+    function isLoopbackHost(host) {
+      return host === 'localhost' || host === '127.0.0.1' || host === '::1' || host === '[::1]';
+    }
+    function providerUsable(name) {
       var cfg = config[name];
       if (!cfg || !cfg.enabled) return false;
-      if (name === 'colab' && !cfg.baseUrl) return false;
-      if (name === 'kaggle' && !cfg.baseUrl) return false;
-      if (name === 'cloudflare' && !cfg.baseUrl) return false;
+      if ((name === 'colab' || name === 'kaggle' || name === 'cloudflare') && !cfg.baseUrl) return false;
       if (KEYED_PROVIDERS.indexOf(name) !== -1 && !getKey(name)) return false;
       if (isCoolingDown(name)) return false;
+      if (LOCAL_ORDER.indexOf(name) !== -1) {
+        if (name === 'webllm') {
+          return typeof navigator !== 'undefined' && !!navigator.gpu &&
+            !!(global.WebLLM && global.WebLLM.CreateMLCEngine);
+        }
+        var host = '';
+        try { host = new URL(cfg.baseUrl).hostname.toLowerCase(); } catch (e) { return false; }
+        // Num PWA publicado (ex.: GitHub Pages no iPhone), localhost é o
+        // próprio telefone e não há Ollama/LM Studio/etc. escutando.
+        // Não gastar 8-15s por provedor impossível antes da nuvem.
+        if (isLoopbackHost(host) && !isLoopbackHost(pageHostname())) return false;
+      }
       return true;
-    });
-    if (filtered.length) return filtered;
+    }
 
-    // Relaxamento: se o filtro zerou tudo, devolve a ordem sem o filtro
-    // de cooldown/chave, exceto desativados e provedores sem URL — o
-    // chat() vai falhar com clareza e cair no fallback local, sem loop.
-    return order.filter(function (name) {
-      var cfg = config[name];
-      if (!cfg || !cfg.enabled) return false;
-      if (name === 'colab' && !cfg.baseUrl) return false;
-      if (name === 'kaggle' && !cfg.baseUrl) return false;
-      if (name === 'cloudflare' && !cfg.baseUrl) return false;
-      return true;
-    });
+    var usableCloud = cloud.filter(providerUsable);
+    var usableLocal = LOCAL_ORDER.filter(providerUsable);
+    var noKey = providerUsable('pollinations') ? ['pollinations'] : [];
+    // Chave configurada pelo dono vem antes da rota anônima limitada.
+    // Local só vem primeiro se ele pediu E o provedor local é alcançável.
+    return localFirst
+      ? usableLocal.concat(usableCloud, noKey)
+      : usableCloud.concat(noKey, usableLocal);
   }
 
   // ---------- fetch com timeout ----------
@@ -487,7 +504,8 @@
 
   function toOpenAI(messages) {
     return (messages || []).map(function (m) {
-      return { role: m.role === 'assistant' ? 'assistant' : 'user', content: String(m.content || '') };
+      var role = m.role === 'assistant' || m.role === 'system' ? m.role : 'user';
+      return { role: role, content: String(m.content || '') };
     });
   }
 
@@ -717,12 +735,26 @@
     // estável que esta chave pode usar (cache de 7 dias) e só usa o
     // modelo configurado quando a descoberta falha. O modelo usado
     // fica em geminiModelInfo para o chat e o diagnóstico mostrarem.
-    var contents = (messages || []).map(function (m) {
-      return {
-        role: m.role === 'assistant' ? 'model' : 'user',
-        parts: [{ text: String(m.content || '') }]
-      };
+    var systemText = (messages || []).filter(function (m) {
+      return m && m.role === 'system' && String(m.content || '').trim();
+    }).map(function (m) { return String(m.content).trim(); }).join('\n\n');
+    var contents = [];
+    (messages || []).forEach(function (m) {
+      if (!m || m.role === 'system') return;
+      var text = String(m.content || '').trim();
+      if (!text) return;
+      var role = m.role === 'assistant' ? 'model' : 'user';
+      // Gemini espera começar pelo usuário; saudação fixa da UI não é
+      // turno real da conversa e não pode abrir contents como model.
+      if (!contents.length && role === 'model') return;
+      var last = contents[contents.length - 1];
+      if (last && last.role === role) {
+        last.parts[0].text += '\n\n' + text;
+      } else {
+        contents.push({ role: role, parts: [{ text: text }] });
+      }
     });
+    if (!contents.length) contents.push({ role: 'user', parts: [{ text: 'Olá' }] });
 
     // Uma tentativa num modelo específico.
     function tryGeminiModel(model) {
@@ -734,7 +766,9 @@
         headers: {
           'Content-Type': 'application/json'
         },
-        body: JSON.stringify({ contents: contents })
+        body: JSON.stringify(systemText
+          ? { systemInstruction: { parts: [{ text: systemText }] }, contents: contents }
+          : { contents: contents })
       }, cfg.timeoutMs || 30000).then(function (res) {
         if (!res.ok) {
           var err = new Error('HTTP ' + res.status);
@@ -861,6 +895,27 @@
     });
   }
 
+  function callPollinations(cfg, messages) {
+    var url = String(cfg.baseUrl || 'https://text.pollinations.ai').replace(/\/$/, '') + '/';
+    return fetchWithTimeout(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ messages: toOpenAI(messages) })
+    }, cfg.timeoutMs || 60000).then(function (res) {
+      return res.text().then(function (body) {
+        if (!res.ok) {
+          var err = new Error(body && body.trim() ? body.trim().slice(0, 240) : 'HTTP ' + res.status);
+          err.status = res.status;
+          try { err.retryAfter = res.headers.get('Retry-After'); } catch (e) {}
+          throw err;
+        }
+        var text = String(body || '').trim();
+        if (!text) throw new Error('Resposta vazia da Pollinations.');
+        return text;
+      });
+    });
+  }
+
   // callProvider resolve { text, model }: o modelo de VERDADE que
   // foi usado na chamada (no Gemini, o descoberto; nos demais, o
   // configurado). O chat() e o diagnóstico usam esse modelo, e não
@@ -885,6 +940,7 @@
     if (name === 'nvidia') return wrap(callOpenAICompatible(cfg, getKey('nvidia'), messages), function () { return (cfg && cfg.model) || null; });
     if (name === 'cohere') return wrap(callOpenAICompatible(cfg, getKey('cohere'), messages), function () { return (cfg && cfg.model) || null; });
     if (name === 'sambanova') return wrap(callOpenAICompatible(cfg, getKey('sambanova'), messages), function () { return (cfg && cfg.model) || null; });
+    if (name === 'pollinations') return wrap(callPollinations(cfg, messages), function () { return (cfg && cfg.model) || 'pollinations-classic'; });
     if (name === 'colab') return wrap(callOnDemand(cfg, messages, 'Colab'), function () { return (cfg && cfg.model) || null; });
     if (name === 'kaggle') return wrap(callOnDemand(cfg, messages, 'Kaggle'), function () { return (cfg && cfg.model) || null; });
     return Promise.reject(new Error('Provedor desconhecido: ' + name));
@@ -925,7 +981,7 @@
 
   // ---------- entrada principal ----------
 
-  var LOCAL_FALLBACK_TEXT = 'Recebi sua mensagem. Ainda estou em modo local. Minha conexão com uma IA será implementada na próxima etapa.';
+  var LOCAL_FALLBACK_TEXT = 'Não consegui falar com nenhum provedor de IA agora.';
 
   /**
    * chat(messages) — tenta os provedores em ordem, uma vez cada.
@@ -949,7 +1005,7 @@
         model: null,
         classification: classification,
         fallbackUsed: true,
-        attempts: [{ provider: 'local-fallback', ok: false, reason: 'Nenhum provedor habilitado/configurado. Configure uma chave gratuita ou ligue o Ollama local.' }]
+        attempts: [{ provider: 'local-fallback', ok: false, reason: 'Nenhum provedor utilizável neste aparelho. Verifique a conexão ou configure uma chave gratuita.' }]
       });
     }
 
@@ -973,7 +1029,7 @@
           var is429 = kind === 'rate_limited';
           recordUsage(name, estTokens, false, is429);
           if (name === 'mistral' && err && err.status === 402) setMistralNoCredits();
-          attempts.push({ provider: name, ok: false, reason: kind, status: err && err.status ? err.status : null });
+          attempts.push({ provider: name, ok: false, reason: kind, status: err && err.status ? err.status : null, retryAfter: err && err.retryAfter ? String(err.retryAfter) : null, message: err && err.message ? String(err.message).slice(0, 240) : null });
           // Não registra a chave no erro. Não tenta o mesmo provedor de novo.
           return null;
         });
@@ -1002,14 +1058,14 @@
     gpt4all: 'GPT4All', webllm: 'WebLLM', gemini: 'Gemini', groq: 'Groq',
     openrouter: 'OpenRouter', mistral: 'Mistral', cloudflare: 'Cloudflare',
     nvidia: 'NVIDIA', cohere: 'Cohere', sambanova: 'SambaNova',
-    colab: 'Colab', kaggle: 'Kaggle'
+    pollinations: 'Pollinations (sem chave)', colab: 'Colab', kaggle: 'Kaggle'
   };
 
   // Provedores testados pelo "Testar conexão": os de nuvem com chave e
   // as GPUs sob demanda com endpoint. Os locais já têm probeLocals().
   var TESTABLE_PROVIDERS = [
     'gemini', 'groq', 'openrouter', 'mistral', 'cloudflare',
-    'nvidia', 'cohere', 'sambanova', 'colab', 'kaggle'
+    'nvidia', 'cohere', 'sambanova', 'pollinations', 'colab', 'kaggle'
   ];
 
   function providerLabel(name) {
@@ -1092,8 +1148,17 @@
    * Nunca inclui valores de chave nos resultados.
    */
   function testAll() {
+    var config = getConfig();
+    var relevant = TESTABLE_PROVIDERS.filter(function (name) {
+      var cfg = config[name];
+      if (!cfg || !cfg.enabled) return false;
+      if (name === 'pollinations') return true;
+      if (KEYED_PROVIDERS.indexOf(name) !== -1) return !!getKey(name);
+      if (name === 'colab' || name === 'kaggle' || name === 'cloudflare') return !!cfg.baseUrl;
+      return true;
+    });
     var chain = Promise.resolve([]);
-    TESTABLE_PROVIDERS.forEach(function (name) {
+    relevant.forEach(function (name) {
       chain = chain.then(function (results) {
         return testProvider(name).then(function (res) {
           results.push(res);
