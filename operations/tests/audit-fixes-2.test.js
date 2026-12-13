@@ -262,3 +262,105 @@ test('item 2: holder pausado com lock quebrado aborta sem sobrescrever', async (
   const leftovers = (await readdir(directory)).filter((name) => name.includes('.tmp-'));
   assert.deepEqual(leftovers, []);
 });
+
+// --- Item 3 (média-alta): falha de store na entrada da quarentena ---------
+
+// Store que falha só ao persistir a entrada em quarentena (blockedReason
+// quarantine/validation-quarantine), com segredo na mensagem de erro.
+async function quarantineEntryFailureStore() {
+  const { MemoryStore } = await import('../src/index.js');
+  const inner = new MemoryStore();
+  const control = { armed: true };
+  const store = {
+    load: () => inner.load(),
+    save: async (state) => {
+      const entering = state.missions.some((m) =>
+        ['quarantine', 'validation-quarantine'].includes(m.blockedReason),
+      );
+      if (control.armed && entering) throw new Error('disco cheio senha=SEGREDO1');
+      return inner.save(state);
+    },
+  };
+  return { store, control };
+}
+
+test('item 3: falha ao persistir entrada em quarentena não vaza lock nem erro cru', async () => {
+  const { store, control } = await quarantineEntryFailureStore();
+  const unhandled = [];
+  const onUnhandled = (reason) => unhandled.push(reason);
+  process.on('unhandledRejection', onUnhandled);
+  try {
+    let calls = 0;
+    const orchestrator = new TaskOrchestrator({
+      store,
+      heartbeatTimeoutMs: 20,
+      quarantineGraceMs: 10,
+      sleep: async () => {},
+    });
+    await orchestrator.register(mission('zombie-entrada'), {
+      executor: async () => {
+        calls += 1;
+        if (calls === 1) await new Promise((resolve) => setTimeout(resolve, 150));
+        return 'ok';
+      },
+    });
+
+    // Não lança erro cru: resolve com a missão BLOCKED em quarentena.
+    const [result] = await orchestrator.runAvailable();
+    assert.equal(result.state, 'BLOCKED');
+    assert.equal(result.blockedReason, 'quarantine');
+    assert.match(result.nextAction, /quarentena/i);
+    assert.ok(orchestrator.persistenceError, 'falha de persistência não registrada');
+    assert.equal(JSON.stringify(orchestrator.persistenceError).includes('SEGREDO'), false);
+    // Lock preservado durante a quarentena (com dono), não vazado.
+    assert.equal(orchestrator.locks.snapshot().length > 0, true);
+
+    control.armed = false;
+    await new Promise((resolve) => setTimeout(resolve, 300)); // assentamento
+    assert.deepEqual(unhandled, [], 'unhandled rejection escapou para o host');
+    assert.deepEqual(orchestrator.locks.snapshot(), [], 'lock vazou após assentamento');
+    const settled = await orchestrator.get('zombie-entrada');
+    assert.match(settled.nextAction, /retomar explicitamente/i);
+
+    // Retomada explícita funciona: nenhum lock permanente bloqueia o recurso.
+    await orchestrator.resume('zombie-entrada');
+    const done = await orchestrator.execute('zombie-entrada');
+    assert.equal(done.state, 'COMPLETED');
+  } finally {
+    process.off('unhandledRejection', onUnhandled);
+  }
+});
+
+test('item 3: falha ao persistir quarentena do validador não vaza lock', async () => {
+  const { store, control } = await quarantineEntryFailureStore();
+  let validations = 0;
+  const orchestrator = new TaskOrchestrator({
+    store,
+    heartbeatTimeoutMs: 20,
+    quarantineGraceMs: 10,
+    sleep: async () => {},
+  });
+  await orchestrator.register(mission('validador-entrada'), {
+    executor: async () => 'resultado',
+    validator: async () => {
+      validations += 1;
+      if (validations === 1) await new Promise((resolve) => setTimeout(resolve, 150));
+      return true;
+    },
+  });
+
+  const [result] = await orchestrator.runAvailable();
+  assert.equal(result.state, 'BLOCKED');
+  assert.equal(result.blockedReason, 'validation-quarantine');
+  assert.ok(orchestrator.persistenceError, 'falha de persistência não registrada');
+  assert.equal(JSON.stringify(orchestrator.persistenceError).includes('SEGREDO'), false);
+  assert.equal(orchestrator.locks.snapshot().length > 0, true);
+
+  control.armed = false;
+  await new Promise((resolve) => setTimeout(resolve, 300)); // assentamento
+  assert.deepEqual(orchestrator.locks.snapshot(), [], 'lock vazou após assentamento');
+
+  await orchestrator.resume('validador-entrada');
+  const done = await orchestrator.execute('validador-entrada');
+  assert.equal(done.state, 'COMPLETED');
+});
