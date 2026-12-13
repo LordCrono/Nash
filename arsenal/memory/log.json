@@ -51,5 +51,17 @@
   "at": "2026-12-13",
   "problem": "Demucs: código MIT mas pesos sem licença clara (MusDB pesquisa); faster-whisper quebra com av>=19 sem pin; nenhuma das 5 roda em Cloudflare Workers Free nem tem servidor permanente gratuito",
   "solution": "Demucs comercial BLOCKED até decisão do dono; pin faster-whisper==1.2.1 + av==16.0.1 registrado; rota das 5 = job efêmero gratuito (Actions privado/Colab/Kaggle), nunca promessa de iPhone/permanente"
+ },
+ {
+  "type": "decision",
+  "at": "2026-12-13",
+  "decision": "Integração Top 5 no módulo: MarkItDown e DuckDB VALIDATED (adaptador+teste+job no arsenal); librosa e faster-whisper IMPLEMENTED (VALIDATED aguarda áudio real do dono e PT-BR); Demucs sem adaptador, AUDITED/BLOCKED comercial; nenhuma ACTIVE sem rota operacional além do job efêmero local",
+  "source": "adapters/README.md"
+ },
+ {
+  "type": "problem",
+  "at": "2026-12-13",
+  "problem": "priorities.json defasado após promoções Top 5 quebrava a suíte na base 3228a93 (37/38)",
+  "solution": "regenerado a partir do catálogo atualizado com registry/prioritization.js nesta branch"
  }
 ]

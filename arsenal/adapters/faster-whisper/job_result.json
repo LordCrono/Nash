@@ -1,0 +1,46 @@
+{
+  "job": "faster-whisper tiny CPU int8 — WAV sintético local (efêmero)",
+  "tool_id": "faster-whisper",
+  "versoes": {
+    "faster-whisper": "1.2.1",
+    "av": "16.0.1"
+  },
+  "modelo": "tiny",
+  "hardware": {
+    "device": "cpu",
+    "compute_type": "int8",
+    "plataforma": "Linux-7.0.0-56-generic-x86_64-with-glibc2.39",
+    "cpu_logicas": 4,
+    "python": "3.12.3",
+    "rss_max_mb": 236.6
+  },
+  "tempos": {
+    "duracao_audio_s": 5.87,
+    "tempo_processamento_s": 1.92,
+    "tempo_total_job_s": 1.921,
+    "nota": "tempo_processamento inclui carga do modelo (1ª chamada, cache local)"
+  },
+  "idioma_detectado": "en",
+  "probabilidade_idioma": 0.9855,
+  "segmentos": [
+    {
+      "inicio_s": 0.0,
+      "fim_s": 6.0,
+      "texto": "Hello Nash, this is a transcription test, the quick brown fox jump over the lazy dog."
+    }
+  ],
+  "texto": "Hello Nash, this is a transcription test, the quick brown fox jump over the lazy dog.",
+  "esperado": "Hello Nash. This is a transcription test. The quick brown fox jumps over the lazy dog.",
+  "comparacao": {
+    "palavras_esperadas": 16,
+    "palavras_presentes": 15,
+    "recall_palavras": 0.9375
+  },
+  "custo_brl": 0,
+  "reutilizado_da_validacao_anterior": [
+    "teste-fala.wav",
+    "esperado.txt",
+    "modelos-cache/tiny (sem novo download)"
+  ],
+  "pt_br": "NOT RUN — sem TTS PT-BR local (flite só vozes EN; sem espeak/piper)"
+}

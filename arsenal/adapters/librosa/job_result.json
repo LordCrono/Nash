@@ -1,0 +1,203 @@
+{
+  "job": "librosa-adapter-job-efemero",
+  "tool_id": "librosa",
+  "tool_version": "1.0.1",
+  "python": "3.12.3",
+  "custo_brl": 0.0,
+  "somente_leitura": true,
+  "hash_original_inalterado": true,
+  "sha256": {
+    "sintetico_120bpm_16s_22050hz.wav": "5d7f2725b864ba81710d04de38f5ee9b0c23e07ecc2d4a5a7d8692fdae8cb872",
+    "tom_440hz_4s_22050hz.wav": "f74322ec0bfde5dc6caf6a2a57385c59ca5cd6682983f796a693c4d9db0d88d4"
+  },
+  "tempos_s": {
+    "loop_frio_primeira_analise_incl_jit": 4.6894,
+    "loop_quente_mesmo_processo": 0.5143,
+    "tom_quente": 0.2071,
+    "job_total": 5.4139,
+    "nota": "frio inclui compilação JIT do numba; job efêmero paga o frio a cada execução"
+  },
+  "conhecido_vs_medido": {
+    "loop_bpm": {
+      "conhecido": 120.0,
+      "medido_estimado": 117.45383522727273,
+      "erro": -2.5462,
+      "tolerancia_declarada": 5.0,
+      "status": "PASS",
+      "nota": "ESTIMATIVA; erro de oitava (60/240) seria FAIL, não PASS"
+    },
+    "loop_duracao_s": {
+      "conhecido": 16.0,
+      "medido": 16.0,
+      "status": "PASS"
+    },
+    "tom_frequencia_hz": {
+      "conhecido": 440.0,
+      "medido_estimado": 440.3613448493107,
+      "erro": 0.3613,
+      "tolerancia_declarada": 2.0,
+      "status": "PASS"
+    },
+    "tom_duracao_s": {
+      "conhecido": 4.0,
+      "medido": 4.0,
+      "status": "PASS"
+    },
+    "tom_tonalidade_estimada": "A menor",
+    "loop_tonalidade_estimada": "C menor",
+    "loop_bpm_quente_confere_frio": true
+  },
+  "relatorios": {
+    "loop": {
+      "tool_id": "librosa",
+      "tool_version": "1.0.1",
+      "arquivo": "sintetico_120bpm_16s_22050hz.wav",
+      "duracao_s": 16.0,
+      "sample_rate_hz": 22050,
+      "samples": 352800,
+      "bpm_estimado": 117.45383522727273,
+      "bpm_metodo": "librosa.beat.beat_track (onset envelope + programação dinâmica)",
+      "bpm_incerteza": "ESTIMATIVA, nunca exata: tolerância declarada ±5 BPM no sintético de 120 BPM (medido 117,45 na validação); música real varia mais e erro de oitava (metade/dobro, ex. 60/240) é possível",
+      "bpm_eh_estimativa": true,
+      "beats_detectados": 29,
+      "beat_times_s_primeiros_10": [
+        1.0217,
+        1.5325,
+        2.0201,
+        2.531,
+        3.0186,
+        3.5294,
+        4.0171,
+        4.5279,
+        5.0155,
+        5.5263
+      ],
+      "tonalidade_estimada": "C menor",
+      "tonalidade_metodo": "chroma CQT médio (12 classes) x perfis Krumhansl-Schmuckler maior/menor (correlação máxima)",
+      "tonalidade_incerteza": "ESTIMATIVA, nunca exata: material percussivo/sem altura definida gera chroma difuso e tonalidade pouco confiável",
+      "tonalidade_eh_estimativa": true,
+      "tonalidade_correlacao": 0.29562780216200485,
+      "frequencia_fundamental_hz": 179.2447774316171,
+      "frequencia_metodo": "librosa.yin (fmin=50 Hz, fmax=1000 Hz), mediana dos frames; ESTIMATIVA, válido para som afinado monofônico",
+      "caracteristicas_espectrais": {
+        "centroide_espectral_media_hz": 254.3206787109375,
+        "centroide_espectral_mediana_hz": 87.53031921386719,
+        "rms_media": 0.07735758274793625,
+        "rms_max": 0.31460416316986084,
+        "zcr_media": 0.0032523777173913042,
+        "pico_abs": 0.980010986328125,
+        "chroma_media_por_classe": [
+          0.781363,
+          0.778903,
+          0.861194,
+          0.971027,
+          0.882403,
+          0.90973,
+          0.722739,
+          0.708436,
+          0.711838,
+          0.544396,
+          0.609739,
+          0.704725
+        ],
+        "chroma_classe_max": "D#",
+        "chroma_shape": [
+          12,
+          690
+        ],
+        "mfcc_media_13": [
+          -466.9723,
+          35.3043,
+          11.2382,
+          24.9202,
+          24.8388,
+          15.962,
+          7.7249,
+          9.5354,
+          12.1628,
+          8.3303,
+          6.0076,
+          6.3184,
+          5.5439
+        ],
+        "mfcc_shape": [
+          13,
+          690
+        ]
+      },
+      "somente_leitura": true,
+      "custo_brl": 0.0,
+      "tempo_analise_s": 4.6891
+    },
+    "tom": {
+      "tool_id": "librosa",
+      "tool_version": "1.0.1",
+      "arquivo": "tom_440hz_4s_22050hz.wav",
+      "duracao_s": 4.0,
+      "sample_rate_hz": 22050,
+      "samples": 88200,
+      "bpm_estimado": 0.0,
+      "bpm_metodo": "librosa.beat.beat_track (onset envelope + programação dinâmica)",
+      "bpm_incerteza": "ESTIMATIVA, nunca exata: tolerância declarada ±5 BPM no sintético de 120 BPM (medido 117,45 na validação); música real varia mais e erro de oitava (metade/dobro, ex. 60/240) é possível",
+      "bpm_eh_estimativa": true,
+      "beats_detectados": 0,
+      "beat_times_s_primeiros_10": [],
+      "tonalidade_estimada": "A menor",
+      "tonalidade_metodo": "chroma CQT médio (12 classes) x perfis Krumhansl-Schmuckler maior/menor (correlação máxima)",
+      "tonalidade_incerteza": "ESTIMATIVA, nunca exata: material percussivo/sem altura definida gera chroma difuso e tonalidade pouco confiável",
+      "tonalidade_eh_estimativa": true,
+      "tonalidade_correlacao": 0.681868313119088,
+      "frequencia_fundamental_hz": 440.3613448493107,
+      "frequencia_metodo": "librosa.yin (fmin=50 Hz, fmax=1000 Hz), mediana dos frames; ESTIMATIVA, válido para som afinado monofônico",
+      "caracteristicas_espectrais": {
+        "centroide_espectral_media_hz": 442.3146667480469,
+        "centroide_espectral_mediana_hz": 442.1940612792969,
+        "rms_media": 0.3515123128890991,
+        "rms_max": 0.35406431555747986,
+        "zcr_media": 0.03957618316473988,
+        "pico_abs": 0.5,
+        "chroma_media_por_classe": [
+          0.000792,
+          0.000596,
+          0.000639,
+          0.000487,
+          0.000321,
+          0.000508,
+          0.00102,
+          0.00218,
+          0.006578,
+          1.0,
+          0.008922,
+          0.002252
+        ],
+        "chroma_classe_max": "A",
+        "chroma_shape": [
+          12,
+          173
+        ],
+        "mfcc_media_13": [
+          -480.4114,
+          39.8522,
+          29.4794,
+          14.4619,
+          -2.447,
+          -18.377,
+          -30.8256,
+          -37.965,
+          -38.8344,
+          -33.4651,
+          -22.8988,
+          -9.0325,
+          5.7259
+        ],
+        "mfcc_shape": [
+          13,
+          173
+        ]
+      },
+      "somente_leitura": true,
+      "custo_brl": 0.0,
+      "tempo_analise_s": 0.2071
+    }
+  }
+}
