@@ -1,8 +1,9 @@
 # Catálogo de pesquisa — NASH Tool Registry
 
-Verificado em **2026-12-13** em fontes oficiais (pricing/docs/licença do próprio projeto). R$ 0, sem cartão. Status apenas DISCOVERED/AUDITED/BLOCKED — nada aqui está ACTIVE/VALIDATED.
-
-**Total: 43 ferramentas** — AUDITED: 33, BLOCKED: 8, DISCOVERED: 2.
+Documento histórico da primeira etapa (43 ferramentas). O catálogo atual
+tem 785 candidatos — ver `docs/RELATORIO-AQUISICAO.md` e
+`registry/catalog.json`. Verificado em **2026-12-13** em fontes oficiais
+(pricing/docs/licença do próprio projeto). R$ 0, sem cartão.
 
 ## BLOCKED (sem rota gratuita viável p/ o Nash ou exige cartão)
 
