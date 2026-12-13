@@ -240,3 +240,34 @@ test('achado 2: corrida real entre 2 processos não perde atualização em silê
   assert.equal(losers.length, 1, `perdedor deve ver STORE_CONFLICT: ${JSON.stringify(results)}`);
   assert.equal(JSON.parse(await readFile(path, 'utf8')).note, winners[0].note);
 });
+
+// --- Achado 3 (baixo): lock não canonicalizado -----------------------------
+
+test('achado 3: variantes de caminho conflitam com o lock original', async () => {
+  const { ResourceLockManager, normalizeResourcePath } = await import('../src/index.js').then(
+    async (index) => ({ ...index, ...(await import('../src/model.js')) }),
+  );
+  assert.equal(normalizeResourcePath('operations/src/../secret.txt'), 'operations/secret.txt');
+  assert.equal(normalizeResourcePath('/operations/secret.txt'), 'operations/secret.txt');
+  assert.equal(normalizeResourcePath('./operations//secret.txt'), 'operations/secret.txt');
+  assert.equal(normalizeResourcePath('OPERATIONS/Secret.TXT'), 'operations/secret.txt');
+  assert.equal(normalizeResourcePath('operations\\secret.txt'), 'operations/secret.txt');
+  assert.equal(normalizeResourcePath('../fora.txt'), '../fora.txt');
+
+  const locks = new ResourceLockManager();
+  assert.equal(locks.tryAcquire('a', ['file:operations/secret.txt']).acquired, true);
+  for (const variant of [
+    'file:operations/src/../secret.txt',
+    'file:/operations/secret.txt',
+    'file:./operations//secret.txt',
+    'file:OPERATIONS/SECRET.TXT',
+    'file:operations\\secret.txt',
+  ]) {
+    assert.equal(locks.tryAcquire('b', [variant]).acquired, false, `furou o lock: ${variant}`);
+  }
+  // Glob continua funcional após canonicalização, inclusive com caixa.
+  assert.equal(locks.tryAcquire('b', ['file:Operations/**']).acquired, false);
+  // Caminho realmente distinto não conflita.
+  assert.equal(locks.tryAcquire('b', ['file:operations/outro.txt']).acquired, true);
+  assert.equal(locks.tryAcquire('b', ['file:../secret.txt']).acquired, true);
+});
