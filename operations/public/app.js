@@ -10,17 +10,25 @@ const RUNNING_STATES = new Set(["RUNNING", "RETRYING", "VALIDATING"]);
 const PRIORITY_RANK = { P0: 0, P1: 1, P2: 2, P3: 3, P4: 4, P5: 5 };
 
 function redactText(value) {
+  // Mesmos padrões de src/redact.js: o painel nunca exibe segredo, mesmo se
+  // o estado versionado contiver um por engano.
   return String(value)
+    .replace(/-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z0-9 ]*PRIVATE KEY-----/g, "[REDACTED]")
+    .replace(/-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----[\s\S]*$/g, "[REDACTED]")
     .replace(/\b(?:Bearer|Basic)\s+[A-Za-z0-9._~+/=-]+/gi, "[REDACTED]")
-    .replace(/\b(?:sk|ghp|github_pat|sb_secret)[-_][A-Za-z0-9._~+/=-]+/g, "[REDACTED]")
+    .replace(/\b(?:gh[pousr]|github_pat)_[A-Za-z0-9_]+/g, "[REDACTED]")
+    .replace(/\b(?:sk|sb_secret)[-_][A-Za-z0-9._~+/=-]+/g, "[REDACTED]")
+    .replace(/\b(?:AKIA|ASIA)[0-9A-Z]{16}\b/g, "[REDACTED]")
+    .replace(/\bxox[baprs]-[A-Za-z0-9-]+/g, "[REDACTED]")
     .replace(/\beyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\b/g, "[REDACTED]")
     .replace(/([?&](?:access_token|token|api[_-]?key|secret|password)=)[^&\s]+/gi, "$1[REDACTED]")
-    .replace(/(\b[a-z][a-z0-9+.-]*:\/\/[^:\s/@]+:)[^@\s]+(@)/gi, "$1[REDACTED]$2");
+    .replace(/(\b[a-z][a-z0-9+.-]*:\/\/[^:\s/@]+:)[^@\s]+(@)/gi, "$1[REDACTED]$2")
+    .replace(/\b(password|passwd|pwd|secret|token|access[_-]?token|refresh[_-]?token|api[_-]?key|apikey|client[_-]?secret|authorization|cookie|credential|credentials|private[_-]?key|session(?:id)?|auth)(["']?\s*[:=]\s*)(?!\[REDACTED\])("[^"]*"|'[^']*'|[^\s,;}\]]+)/gi, "$1$2[REDACTED]");
 }
 
 function el(tag, text, className) {
   const node = document.createElement(tag);
-  if (text != null) node.textContent = String(text);
+  if (text != null) node.textContent = redactText(text);
   if (className) node.className = className;
   return node;
 }
@@ -156,7 +164,7 @@ async function load() {
     const data = await response.json();
     const missions = Array.isArray(data) ? data : data.missions;
     if (!Array.isArray(missions)) throw new Error("missions.json sem lista de missões");
-    updated.textContent = `Estado atualizado em: ${formatDate(data.updatedAt)}`;
+    updated.textContent = redactText(`Estado atualizado em: ${formatDate(data.updatedAt)}`);
     renderSummary(missions);
     missionsBox.replaceChildren(
       ...(missions.length

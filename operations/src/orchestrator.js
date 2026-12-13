@@ -112,7 +112,9 @@ export class TaskOrchestrator {
     for (const mission of this.state.missions) {
       mission.name = redact(mission.name);
       mission.objective = redact(mission.objective);
+      mission.owner = redact(mission.owner);
       mission.responsible = redact(mission.responsible);
+      mission.resources = redact(mission.resources);
       mission.nextAction = redact(mission.nextAction);
       mission.checkpoint.summary = redact(mission.checkpoint.summary);
       mission.checkpoint.data = redact(mission.checkpoint.data);
