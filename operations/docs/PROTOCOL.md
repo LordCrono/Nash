@@ -20,7 +20,13 @@
   nem seguir symlink plantado. `load()` é obrigatório antes do primeiro
   `save()` sobre arquivo existente, e um lockfile exclusivo serializa
   escritores de processos diferentes no mesmo host, com revalidação de hash
-  (CAS) dentro do lock.
+  (CAS) dentro do lock. Durante o save o holder renova o lockfile
+  (heartbeat) e, imediatamente antes do rename, reverifica posse do lock e
+  hash atual: um processo pausado além da janela stale (ex.: SIGSTOP) cujo
+  lock foi quebrado aborta com `STORE_CONFLICT` em vez de sobrescrever a
+  versão mais nova. Resta uma janela residual mínima entre essa
+  reverificação e o rename, sem compare-and-rename atômico no filesystem
+  local para fechá-la por completo.
 - **Painel somente leitura** (`public/`): lê `../state/missions.json`, mostra
   totais, estados, recursos declarados, dependências, checkpoints e próximas
   ações. Iniciar/pausar/retomar/cancelar estão desabilitados e marcados
@@ -124,9 +130,20 @@ retomar depois, sem declarar que algo rodou no intervalo.
 
 - R$0: sem billing, assinatura, crédito pago ou estouro de cota.
 - Segredos nunca entram em estado, logs, painel ou frontend; logs/resultados
-  passam por redação de campos e padrões conhecidos (chave=valor/chave: valor,
-  Bearer/Basic, GitHub `gh[pousr]_`, AWS `AKIA`, Slack `xox[baprs]-`, PEM, JWT,
-  URL com senha). O painel redige todo texto exibido, sem exceção de campo.
+  passam por redação de campos e padrões conhecidos. A chave sensível é
+  detectada por segmento do nome (separadores `_`/`-`/`.` ou camelCase),
+  cobrindo compostos como `senha=`, `secret_key=`, `authToken=`,
+  `session_id=`, flag de CLI (`--token <valor>`), elemento XML
+  (`<password>...</password>`), JSON escapado, query string, Bearer/Basic,
+  GitHub `gh[pousr]_`, AWS `AKIA`, Slack `xox[baprs]-`, PEM, JWT e URL com
+  senha — sem destruir nomes legítimos como `author`, `secretaria` ou
+  `idempotencyKey`. Redação é por padrões conhecidos, não garantia absoluta
+  contra formatos novos. O painel redige todo texto exibido, sem exceção de
+  campo.
+- Falha de persistência na entrada ou no assentamento da quarentena é
+  registrada redigida em `persistenceError`, sem vazar lock, sem unhandled
+  rejection e sem erro cru ao chamador; a missão fica `BLOCKED` com próxima
+  ação clara e o lock é liberado no assentamento do zombie.
 - Permissões mínimas, isolamento por branch/módulo e limites de recursos.
 - Compras, billing, produção, exclusões irreversíveis, segurança crítica,
   elevação de privilégios e dados privados exigem aprovação humana.
