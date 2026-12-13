@@ -185,3 +185,80 @@ test('item 1: painel renderizado não exibe formatos compostos', async () => {
   assert.ok(rendered.includes('Missão'), 'painel não renderizou a missão');
   assert.ok(rendered.includes('[REDACTED]'));
 });
+
+// --- Item 2 (média-alta): lost update com holder pausado além do stale ----
+
+test('item 2: heartbeat impede quebra de lock de save longo além do stale', async () => {
+  const { access } = await import('node:fs/promises');
+  const directory = await mkdtemp(join(tmpdir(), 'nash-audit2-'));
+  const path = join(directory, 'missions.json');
+  const seed = new JsonFileStore(path);
+  await seed.load();
+  await seed.save({ version: 1, note: 'base', missions: [], events: [] });
+
+  // Holder "lento": pausa 900ms com o temporário pronto, 3x a janela stale.
+  const holder = new JsonFileStore(path, {
+    lockStaleMs: 300,
+    lockTimeoutMs: 4000,
+    lockRetryMs: 20,
+    onBeforeRename: () => new Promise((resolve) => setTimeout(resolve, 900)),
+  });
+  await holder.load();
+  const contender = new JsonFileStore(path, {
+    lockStaleMs: 300,
+    lockTimeoutMs: 4000,
+    lockRetryMs: 20,
+  });
+  await contender.load();
+
+  const holderSave = holder.save({ version: 1, note: 'holder', missions: [], events: [] });
+  // Espera o holder adquirir o lock antes de lançar o concorrente.
+  for (let attempt = 0; attempt < 200; attempt += 1) {
+    try {
+      await access(`${path}.lock`);
+      break;
+    } catch {
+      await new Promise((resolve) => setTimeout(resolve, 5));
+    }
+  }
+  const contenderSave = contender.save({ version: 1, note: 'contender', missions: [], events: [] });
+
+  await holderSave; // heartbeat manteve o lock vivo durante a pausa
+  await assert.rejects(
+    contenderSave,
+    (error) => error.code === 'STORE_CONFLICT',
+    'concorrente deveria ver STORE_CONFLICT, não sobrescrever',
+  );
+  assert.equal(JSON.parse(await readFile(path, 'utf8')).note, 'holder');
+});
+
+test('item 2: holder pausado com lock quebrado aborta sem sobrescrever', async () => {
+  const { readdir, writeFile } = await import('node:fs/promises');
+  const directory = await mkdtemp(join(tmpdir(), 'nash-audit2-'));
+  const path = join(directory, 'missions.json');
+  const seed = new JsonFileStore(path);
+  await seed.load();
+  await seed.save({ version: 1, note: 'base', missions: [], events: [] });
+
+  // Simula o interleaving do SIGSTOP: enquanto o holder está pausado antes
+  // do rename, outro escritor quebra o lock stale, grava a versão nova e
+  // mantém o lock dele. Ao retomar, o holder deve abortar.
+  const holder = new JsonFileStore(path, {
+    lockStaleMs: 300,
+    onBeforeRename: async () => {
+      await writeFile(`${path}.lock`, '999999:breaker');
+      await writeFile(path, `${JSON.stringify({ version: 1, note: 'breaker', missions: [], events: [] })}\n`);
+    },
+  });
+  await holder.load();
+  await assert.rejects(
+    () => holder.save({ version: 1, note: 'holder-pausado', missions: [], events: [] }),
+    (error) => error.code === 'STORE_CONFLICT',
+  );
+  // Versão mais nova intacta, lock do breaker não removido pelo holder e
+  // nenhum temporário órfão deixado para trás.
+  assert.equal(JSON.parse(await readFile(path, 'utf8')).note, 'breaker');
+  assert.equal(await readFile(`${path}.lock`, 'utf8'), '999999:breaker');
+  const leftovers = (await readdir(directory)).filter((name) => name.includes('.tmp-'));
+  assert.deepEqual(leftovers, []);
+});
