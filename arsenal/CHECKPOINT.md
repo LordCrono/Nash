@@ -86,3 +86,24 @@ linhagem do Worker) for tomada pelo dono.
 - Próximos passos: adaptadores + jobs reais das 4 APPROVED; teste Demucs
   em música real via Colab GPU com julgamento do dono e decisão de
   licença; teste faster-whisper PT-BR com base/small.
+
+## Etapa Integração Controlada Top 5 (2026-12-13, autorização do dono)
+- Adaptadores das 4 aprovadas dentro do módulo (`adapters/<ferramenta>/`:
+  adapter.py + cli.py JSON + contract.json + requirements pinados +
+  test_adapter.py + run_job.py), registrados no Orchestrator real via
+  `adapters/top5.js` atrás do gate `authorized-tools.json`/`gate.js`.
+  Demucs sem adaptador: AUDITED/BLOCKED comercial (licença dos pesos).
+- Testes Python no módulo (venv pinado, sintéticos): MarkItDown 16/16,
+  DuckDB 8/8, librosa 21/21, faster-whisper 13 PASS/1 NOT RUN (PT-BR);
+  jobs reais PASS nas 4. Gate 9/9.
+- Registry: MarkItDown e DuckDB APPROVED -> VALIDATED (evidence.integration
+  + evidence.test novas); librosa e faster-whisper -> IMPLEMENTED
+  (VALIDATED aguarda áudio real do dono / PT-BR). Contagens: ACTIVE 3,
+  VALIDATED 5, IMPLEMENTED 5, AUDITED 73, DISCOVERED 595, BLOCKED 104.
+  Nenhuma ACTIVE: rota operacional além do job efêmero local NOT RUN
+  (Actions/Colab/Kaggle); Workers Free/iPhone não rodam.
+- Suíte do Arsenal executada (antes NOT RUN): base 3228a93 tinha falha
+  pré-existente 37/38 (priorities.json defasado); regenerado do catálogo
+  atualizado. Final: 45/45 PASS com venvs apontados (jobs reais DuckDB e
+  MarkItDown via Orchestrator), 43 PASS + 2 skip declarados sem venv.
+- Sem wiring no runtime/PWA/Worker; sem merge/deploy nesta etapa.

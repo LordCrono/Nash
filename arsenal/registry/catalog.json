@@ -1358,7 +1358,7 @@
    "VAD",
    "int8"
   ],
-  "status": "APPROVED",
+  "status": "IMPLEMENTED",
   "docs_url": "https://github.com/SYSTRAN/faster-whisper",
   "credentials_required": "secret/env quando aplicável (ver docs)",
   "permissions": [],
@@ -1378,7 +1378,7 @@
    "av==16.0.1 (PyAV/FFmpeg embutido; av 19.1.0 quebra transcribe)",
    "huggingface_hub"
   ],
-  "tests": "PASS com ressalva 2026-12-13: tiny CPU/int8 transcreveu fala TTS sintética de 5,87 s em 2,09 s (~2,8x tempo real), RSS 252 MB, texto correto exceto pontuação e jumps->jump; FAIL sem pin av (TypeError metadata_errors); NOT RUN: PT-BR, base/small, GPU, iPhone",
+  "tests": "PASS no módulo 2026-12-13: 13 PASS tiny CPU/int8, timestamps ordenados, pin av conferido; NOT RUN: PT-BR (sem TTS local), base/small, GPU, iPhone, Actions/Colab.",
   "last_verified": "2026-12-13",
   "license": "MIT",
   "self_hosting": "Job efêmero sob demanda: GitHub Actions privado (workflow_dispatch) ou Colab/Kaggle gratuito; Cloudflare Workers inviável (nativos CTranslate2/PyAV, 128 MB, 10 ms CPU Free)",
@@ -1389,9 +1389,10 @@
    "whisper.cpp"
   ],
   "pricing_source_url": "https://github.com/SYSTRAN/faster-whisper/blob/master/LICENSE",
-  "status_reason": "APPROVED com ressalva 2026-12-13: MIT código/modelos + prova real tiny CPU PASS com pin av==16.0.1. VALIDATED exige adaptador/job real e teste PT-BR (pendentes).",
+  "status_reason": "IMPLEMENTED 2026-12-13: adaptador integrado + job sintético EN no módulo PASS. VALIDATED pendente: teste PT-BR (sem TTS PT-BR local) e base/small. ACTIVE pendente de rota operacional.",
   "evidence": {
-   "test": "Validação Real Top 5 (2026-12-13): faster-whisper 1.2.1 + av 16.0.1, modelo tiny 78,2 MB, CPU int8, 5,87 s de fala sintética transcritos em 2,09 s com 1 erro de palavra. Relatório: arsenal/docs/VALIDACAO-TOP5.md"
+   "integration": "Adaptador no módulo arsenal/adapters/faster-whisper/ (adapter.py+cli.py+contract.json, faster-whisper==1.2.1 + av==16.0.1 obrigatório) registrado via adapters/top5.js atrás do gate (2026-12-13). Orchestrator não executa IMPLEMENTED: aguarda VALIDATED.",
+   "test": "Teste no módulo 2026-12-13: test_adapter.py 13 PASS/0 FAIL/1 NOT RUN (PT-BR) + run_job.py PASS tiny CPU recall 93,8%, com venv pinado e modelo do cache local."
   },
   "acquisition_category": "transcrição automática",
   "source_stage": "catalogo-inicial-43",
@@ -6890,7 +6891,7 @@
    "embutido",
    "extensões"
   ],
-  "status": "APPROVED",
+  "status": "VALIDATED",
   "docs_url": "https://duckdb.org/faq",
   "credentials_required": "nenhuma (biblioteca embutida)",
   "permissions": [],
@@ -6906,7 +6907,7 @@
   "dependencies": [
    "runtime Python/JS/WASM; pacote Python sem dependências (wheel 24,9 MB)"
   ],
-  "tests": "PASS local 2026-12-13: 29/29 verificações vs Python puro (agregações, GROUP BY, window, JOIN, read_csv, COPY/read_parquet, enable_external_access=false, reabertura read-only); benchmark 1M linhas GROUP BY 11,7 ms; NOT RUN: WASM/iPhone, Actions, Colab/Kaggle, integração Nash",
+  "tests": "PASS no módulo 2026-12-13: 8/8 (import transacional, GROUP BY/JOIN/export vs cálculo independente, 13 SQL destrutivos recusados, timeout/cleanup) + job 7/7; validação prévia 29/29. NOT RUN: WASM/iPhone, Actions, Colab/Kaggle.",
   "last_verified": "2026-12-13",
   "license": "MIT (sem edição enterprise, FAQ oficial)",
   "self_hosting": "Em processo no host efêmero (Actions/Colab/local); prova com 2 threads/512 MB; arquivo .duckdb persiste fora entre sessões",
@@ -6919,9 +6920,10 @@
    "SQLite"
   ],
   "pricing_source_url": "https://duckdb.org/faq",
-  "status_reason": "APPROVED 2026-12-13: MIT comercial confirmado + prova real local PASS 29/29. VALIDATED exige adaptador no arsenal + teste no módulo e job real em Actions (pendentes).",
+  "status_reason": "VALIDATED 2026-12-13: adaptador integrado + teste/job real no módulo PASS. ACTIVE pendente: rota operacional além do job efêmero local (Actions/Colab/WASM NOT RUN).",
   "evidence": {
-   "test": "Validação Real Top 5 (2026-12-13): duckdb 2.0.1, Python 3.12.3, 5.000 faixas sintéticas, 29/29 PASS vs cálculo independente, consultas 1,8-41,7 ms, benchmark 1M linhas. Relatório: arsenal/docs/VALIDACAO-TOP5.md"
+   "integration": "Adaptador no módulo arsenal/adapters/duckdb/ (adapter.py+cli.py+contract.json, duckdb==2.0.1, enable_external_access=false, sessão temporária com cleanup) registrado no Orchestrator via adapters/top5.js atrás do gate (2026-12-13). Motor analítico efêmero: não substitui Supabase/Durable Objects/memória operacional.",
+   "test": "Teste no módulo 2026-12-13: test_adapter.py 8/8 PASS + run_job.py PASS 7/7 conferências vs Python puro, executados de arsenal/adapters/duckdb/ com venv pinado; job real via Orchestrator em tests/top5-adapters.test.js."
   },
   "acquisition_category": "bancos SQL/NoSQL",
   "source_stage": "aquisicao-total-clusters",
@@ -16114,7 +16116,7 @@
    "UVR"
   ],
   "pricing_source_url": "https://github.com/adefossez/demucs",
-  "status_reason": "AUDITED mantido 2026-12-13 apesar da prova local PASS: promoção bloqueada pelo uso comercial sem licença clara dos pesos. Validado tecnicamente em sintético CPU; próximo passo é teste em música real via Colab GPU com julgamento do dono e decisão sobre licença.",
+  "status_reason": "AUDITED mantido 2026-12-13 apesar da prova local PASS: promoção bloqueada pelo uso comercial sem licença clara dos pesos. Validado tecnicamente em sintético CPU; próximo passo é teste em música real via Colab GPU com julgamento do dono e decisão sobre licença. Integração Top 5 (2026-12-13): NÃO integrado, sem adaptador no arsenal; gate recusa execução até esclarecer licença dos pesos/uso comercial.",
   "evidence": {
    "test": "Validação Real Top 5 (2026-12-13): demucs 4.1.0 + torch 2.15.0+cpu, mistura sintética 12 s, 4 stems íntegros, soma erro RMS 0,6%, determinismo bit-idêntico, RSS ~1,0 GB. Relatório: arsenal/docs/VALIDACAO-TOP5.md"
   },
@@ -16373,7 +16375,7 @@
    "onset",
    "HPSS"
   ],
-  "status": "APPROVED",
+  "status": "IMPLEMENTED",
   "docs_url": "https://librosa.org/doc/latest/index.html",
   "credentials_required": false,
   "permissions": [],
@@ -16396,7 +16398,7 @@
    "soxr",
    "pooch"
   ],
-  "tests": "PASS local 2026-12-13: loop sintético 120 BPM/16,0 s medido 117,45 BPM (erro -2,55, tolerância ±5), duração exata, tom 440 Hz medido 440,0/440,36 Hz, chroma/MFCC/centroide/RMS extraídos; análise fria 22 s (JIT numba), quente 0,043 s; NOT RUN: Actions/Colab/Kaggle reais, iPhone, áudio real, arquivos longos",
+  "tests": "PASS no módulo 2026-12-13: 21/21 sintético + job 4/4, original intacto (hash). NOT RUN: áudio real do dono, Actions/Colab/Kaggle, iPhone, arquivos longos.",
   "last_verified": "2026-12-13",
   "license": "ISC",
   "self_hosting": "Biblioteca offline sob demanda (job assíncrono devolvendo JSON), sem servidor permanente; Actions com cache ou Colab/Kaggle manual",
@@ -16408,9 +16410,10 @@
    "Madmom"
   ],
   "pricing_source_url": "https://github.com/librosa/librosa",
-  "status_reason": "APPROVED com restrições 2026-12-13: ISC comercial + prova real local PASS nas tolerâncias. VALIDATED exige adaptador/job real e teste com áudio real do dono (pendentes).",
+  "status_reason": "IMPLEMENTED 2026-12-13: adaptador integrado + job sintético no módulo PASS. VALIDATED pendente: teste com áudio real do dono (critério anterior) — BPM/tonalidade são estimativas. ACTIVE pendente de rota operacional.",
   "evidence": {
-   "test": "Validação Real Top 5 (2026-12-13): librosa 1.0.1, Python 3.12.3, loop 120 BPM medido 117,45, tom 440 Hz exato, features completas. Relatório: arsenal/docs/VALIDACAO-TOP5.md"
+   "integration": "Adaptador no módulo arsenal/adapters/librosa/ (adapter.py+cli.py+contract.json, librosa==1.0.1, somente leitura, só relatórios) registrado via adapters/top5.js atrás do gate (2026-12-13). Orchestrator não executa IMPLEMENTED: aguarda VALIDATED.",
+   "test": "Teste no módulo 2026-12-13: test_adapter.py 21/21 PASS + run_job.py PASS (BPM 120→117,45 estimado, tom 440→440,36 Hz, hash do original inalterado) com venv pinado. Sintético apenas."
   },
   "acquisition_category": "produção musical/processamento de áudio",
   "source_stage": "aquisicao-total-clusters",
@@ -30093,7 +30096,7 @@
    "HTML",
    "MCP server"
   ],
-  "status": "APPROVED",
+  "status": "VALIDATED",
   "docs_url": "https://github.com/microsoft/markitdown",
   "credentials_required": false,
   "permissions": [],
@@ -30113,7 +30116,7 @@
    "markdownify",
    "extras por formato: [pdf] pdfminer.six/pdfplumber, [docx] mammoth"
   ],
-  "tests": "PASS local 2026-12-13: HTML/DOCX/PDF sintéticos convertidos via convert_local() com 11/11 marcadores de correspondência (título/lista/tabela); CLI idêntica à API; RSS pico ~103 MiB (PDF); venv [pdf,docx] 275 MB; NOT RUN: PPTX/XLSX/áudio/Azure/OCR, Actions/Colab/Workers/iPhone",
+  "tests": "PASS no módulo 2026-12-13: 16/16 (HTML/DOCX/PDF sintéticos, arquivo inválido/URI/traversal recusados, limite/timeout) + job 3/3 marcadores; validação prévia 11/11. NOT RUN: PPTX/XLSX/áudio/Azure/OCR, Actions/Colab/Workers/iPhone.",
   "last_verified": "2026-12-13",
   "license": "MIT",
   "self_hosting": "Sem servidor permanente: CLI/biblioteca sob demanda; venv [pdf,docx] 275 MB, instalação efêmera ~1m40s",
@@ -30125,9 +30128,10 @@
    "Unstructured"
   ],
   "pricing_source_url": "https://github.com/microsoft/markitdown",
-  "status_reason": "APPROVED 2026-12-13: auditoria oficial (MIT, comercial ok) + prova real local PASS 11/11 em HTML/DOCX/PDF sintéticos. VALIDATED exige adaptador no arsenal + teste no módulo (pendente).",
+  "status_reason": "VALIDATED 2026-12-13: adaptador integrado ao arsenal + teste/job real no módulo PASS. ACTIVE pendente: rota operacional além do job efêmero local (Actions/Colab NOT RUN); PPTX/XLSX/áudio NOT RUN.",
   "evidence": {
-   "test": "Validação Real Top 5 (2026-12-13): markitdown[pdf,docx] 0.1.10, Python 3.12.3, conversão local de HTML (0,07s), DOCX (0,02s) e PDF (0,18s) sintéticos com 11/11 marcadores; CLI 1,63s idêntica. Relatório: arsenal/docs/VALIDACAO-TOP5.md"
+   "integration": "Adaptador no módulo arsenal/adapters/markitdown/ (adapter.py+cli.py+contract.json, requirements pinados markitdown[pdf,docx]==0.1.10, Azure/LLM fora, plugins off) registrado no Orchestrator via adapters/top5.js atrás do gate authorized-tools.json (2026-12-13).",
+   "test": "Teste no módulo 2026-12-13: test_adapter.py 16/16 PASS + run_job.py PASS marcadores 3/3 (HTML/DOCX/PDF sintéticos) executados de arsenal/adapters/markitdown/ com venv pinado; suíte JS tests/top5-adapters.test.js prova gate+candidates no Orchestrator real."
   },
   "acquisition_category": "processamento de documentos",
   "source_stage": "aquisicao-total-clusters",
