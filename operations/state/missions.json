@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-13T22:02:17-03:00",
+  "updatedAt": "2026-12-13T22:17:40+00:00",
   "note": "Registro persistente inicial, honesto e versionável. Estado declarado neste checkpoint; não prova execução em background contínuo. Sem segredos neste arquivo.",
   "missions": [
     {
@@ -197,23 +197,32 @@
       },
       "state": "RUNNING",
       "checkpoint": {
-        "summary": "Branch isolada criada da main; módulo operations/ em implementação/testes. Background contínuo NÃO está ativo nesta etapa.",
+        "summary": "Branch feat/continuous-operations publicada; PR draft #255 aberto; orquestrador, painel, estado, docs e 31/31 testes locais.",
         "completedSteps": [
-          "Branch feat/continuous-operations criada"
+          "branch-isolada",
+          "orquestrador",
+          "estado-persistente",
+          "painel",
+          "testes",
+          "pr-draft"
         ],
-        "data": null,
-        "updatedAt": "2026-12-13T22:02:17-03:00"
+        "data": {
+          "pr": 255,
+          "head": "368f37ab633da2520527ea9a17dea0d1619860ba",
+          "tests": "31/31 PASS"
+        },
+        "updatedAt": "2026-12-13T22:17:40+00:00"
       },
       "logs": [],
       "result": null,
       "error": null,
-      "nextAction": "Validar testes, publicar PR draft da branch feat/continuous-operations e aguardar aprovação para qualquer merge/deploy ou ativação de executor contínuo.",
+      "nextAction": "Aguardar revisão e aprovação do dono para merge; ativar host/agendador externo e backend do painel em etapa aprovada.",
       "idempotencyKey": "mission:continuous-operations:v1",
       "steps": [],
       "attempts": 0,
       "maxAttempts": 3,
       "createdAt": "2026-12-13T22:02:17-03:00",
-      "updatedAt": "2026-12-13T22:02:17-03:00",
+      "updatedAt": "2026-12-13T22:17:40+00:00",
       "startedAt": null,
       "finishedAt": null,
       "lastHeartbeatAt": null,
