@@ -1,0 +1,104 @@
+{
+  "tool_id": "librosa",
+  "nome": "librosa — análise de áudio/MIR (somente leitura)",
+  "versao_fixada": "1.0.1",
+  "versao_pacote": "librosa==1.0.1",
+  "licenca": "ISC",
+  "custo_brl": 0.0,
+  "custo": "R$ 0 — biblioteca local gratuita, sem rede, sem créditos, sem cartão",
+  "capacidades": [
+    "duracao_s exata (frames/samplerate do arquivo)",
+    "bpm_estimado via librosa.beat.beat_track (ESTIMATIVA, erro de oitava possível)",
+    "tonalidade_estimada via chroma CQT + perfis Krumhansl-Schmuckler (ESTIMATIVA)",
+    "frequencia_fundamental_hz via YIN (mediana; ESTIMATIVA, válido p/ som afinado monofônico)",
+    "características espectrais: centroide, RMS, ZCR, pico, chroma (12), MFCC (13)",
+    "somente leitura: nenhum byte do arquivo de entrada é escrito"
+  ],
+  "dependencias": {
+    "python": ">=3.12",
+    "diretas": [
+      "librosa==1.0.1",
+      "numba>=0.61",
+      "numpy>=2.1",
+      "scipy>=1.15",
+      "scikit-learn>=1.6",
+      "joblib>=1.2",
+      "decorator>=5.2.1",
+      "soundfile>=0.12.1",
+      "pooch>=1.7",
+      "soxr>=1.0",
+      "lazy_loader>=0.3",
+      "msgpack>=1.0.5"
+    ],
+    "nota": "versões exatas instaladas em requirements.txt (pip freeze do venv)"
+  },
+  "hardware": {
+    "cpu": "obrigatória (CPU-only; GPU não usada nem necessária)",
+    "gpu": "não usada",
+    "ram": "deps científicas + JIT numba; venv ~500 MB em disco (medido na validação)",
+    "rede": "nenhuma em runtime (só pip install na instalação)",
+    "jit": "1ª chamada de cada função paga compilação numba (frio ~22 s no sintético de 16 s; quente ~0,043 s no beat_track) — job efêmero paga o frio toda vez"
+  },
+  "limites": {
+    "max_file_bytes": 52428800,
+    "max_duracao_s": 600.0,
+    "timeout_padrao_s": 120.0,
+    "sample_rate_alvo_hz": 22050,
+    "canais": "convertido para mono na análise (arquivo original intacto)"
+  },
+  "entrada": {
+    "tipo": "caminho local para arquivo .wav (único formato validado)",
+    "recusado": [
+      "URI/URL (http://, https://, file://, ftp://, data:, qualquer '://')",
+      "path traversal (componente '..' no caminho)",
+      "extensão diferente de .wav",
+      "arquivo acima de max_file_bytes ou max_duracao_s"
+    ]
+  },
+  "saida": {
+    "tipo": "dict JSON-serializável (relatório)",
+    "campos": [
+      "tool_id",
+      "tool_version",
+      "arquivo",
+      "duracao_s",
+      "sample_rate_hz",
+      "samples",
+      "bpm_estimado",
+      "bpm_metodo",
+      "bpm_incerteza",
+      "tonalidade_estimada",
+      "tonalidade_metodo",
+      "tonalidade_incerteza",
+      "frequencia_fundamental_hz",
+      "frequencia_metodo",
+      "caracteristicas_espectrais",
+      "somente_leitura",
+      "custo_brl",
+      "tempo_analise_s"
+    ]
+  },
+  "timeout": {
+    "padrao_s": 120.0,
+    "mecanismo": "deadline com checkpoints entre estágios + SIGALRM (thread principal); estouro levanta AnalysisTimeoutError, sem matar o processo"
+  },
+  "erros_tipados": [
+    "InputSecurityError",
+    "InputNotFoundError",
+    "UnsupportedFormatError",
+    "InvalidAudioError",
+    "LimitExceededError",
+    "AnalysisTimeoutError",
+    "VersionMismatchError",
+    "DependencyError"
+  ],
+  "restricoes_musicais": [
+    "NUNCA alterar o áudio original, timbres, samples, melodia, arranjo ou 808 — só relatórios",
+    "somente leitura: o adaptador não escreve no arquivo de entrada (hash provado em teste)",
+    "BPM é ESTIMATIVA: declarar método e incerteza, nunca afirmar exato; erro de oitava (metade/dobro) possível",
+    "tonalidade é ESTIMATIVA: declarar método e incerteza, nunca afirmar exata",
+    "frequência fundamental é ESTIMATIVA (YIN); só faz sentido em som afinado monofônico",
+    "nenhuma censura/corte de conteúdo: análise não modifica nem julga o áudio",
+    "R$ 0 permanente: nenhum serviço pago, crédito ou cartão"
+  ]
+}

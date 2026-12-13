@@ -1,0 +1,33 @@
+{
+  "tool_id": "nash.markitdown",
+  "versao_fixada": "0.1.10",
+  "versao_instalada": "0.1.10",
+  "executado_em_utc": "2026-12-13T22:48:36.060454+00:00",
+  "entrada": {
+    "tipo": "documento sintetico efemero (TemporaryDirectory)",
+    "formato": "html",
+    "bytes": 210,
+    "geracao_s": 0.000106
+  },
+  "saida": {
+    "markdown": "# NASHJOBTITULO1357\n\nNASHJOBPARAGRAFO1357 documento sintetico do job efemero local.\n\n* NASHJOBITEM1357",
+    "markdown_chars": 102,
+    "duracao_conversao_s": 0.077959
+  },
+  "marcadores": {
+    "esperados": [
+      "NASHJOBTITULO1357",
+      "NASHJOBPARAGRAFO1357",
+      "NASHJOBITEM1357"
+    ],
+    "encontrados": [
+      "NASHJOBTITULO1357",
+      "NASHJOBPARAGRAFO1357",
+      "NASHJOBITEM1357"
+    ],
+    "conferidos": "3/3"
+  },
+  "duracao_total_job_s": 0.079493,
+  "custo_estimado_brl": 0,
+  "status": "PASS"
+}

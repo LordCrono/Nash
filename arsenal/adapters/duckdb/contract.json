@@ -1,0 +1,67 @@
+{
+  "tool_id": "nash.duckdb",
+  "adapter_version": "1.0.0",
+  "engine": "duckdb",
+  "engine_version_pinned": "2.0.1",
+  "cost_brl": 0,
+  "scope": "Motor analítico local e efêmero sobre dados sintéticos/locais. NÃO substitui Supabase, Durable Objects nem a memória operacional da NASH; não persiste entre sessões.",
+  "capabilities": [
+    "criar_banco_temporario_isolado",
+    "importar_csv",
+    "importar_registros_list_dict",
+    "sql_somente_leitura_analitica",
+    "agrupar_group_by",
+    "filtrar",
+    "join_via_sql_somente_leitura",
+    "exportar_csv",
+    "exportar_json",
+    "timeout_com_interrupt",
+    "cleanup_garantido_context_manager"
+  ],
+  "dependencies": [
+    "duckdb==2.0.1"
+  ],
+  "hardware": {
+    "cpu": "threads limitadas por configuração (padrão 2)",
+    "ram": "memory_limit do DuckDB (padrão 256MB)",
+    "disco": "somente diretório temporário da sessão, removido ao fechar",
+    "rede": "nenhuma (enable_external_access=false)",
+    "gpu": "não usa"
+  },
+  "limits": {
+    "memory_limit_mb_default": 256,
+    "threads_default": 2,
+    "max_result_rows_default": 10000,
+    "max_import_rows_default": 200000,
+    "timeout_s_default": 10.0
+  },
+  "security": {
+    "enable_external_access": false,
+    "autoload_known_extensions": false,
+    "autoinstall_known_extensions": false,
+    "consulta_somente_leitura": true,
+    "ddl_dml_destrutivo_na_consulta": "recusado",
+    "paths_fora_do_diretorio_temporario": "recusados",
+    "insercao_sempre_em_transacao": true
+  },
+  "input": {
+    "csv": "arquivo .csv dentro do diretório temporário da sessão",
+    "records": "list[dict] com valores int/float/bool/str/None",
+    "sql": "SELECT ou WITH ... SELECT, uma única instrução, parâmetros opcionais"
+  },
+  "output": {
+    "query": "list[dict]",
+    "export": "arquivo CSV/JSON dentro do diretório temporário da sessão"
+  },
+  "errors": [
+    "VersionMismatchError",
+    "InvalidInputError",
+    "InvalidCSVError",
+    "UnsafeSQLError",
+    "PathOutsideTempError",
+    "RowLimitExceededError",
+    "QueryTimeoutError",
+    "QueryExecutionError",
+    "SessionClosedError"
+  ]
+}

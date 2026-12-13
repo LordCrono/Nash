@@ -1,0 +1,107 @@
+{
+  "tool_id": "nash.markitdown",
+  "nome": "MarkItDown (adaptador NASH Ω)",
+  "versao_fixada": "0.1.10",
+  "pacote": "markitdown[pdf,docx]",
+  "capacidades": [
+    "html",
+    "docx",
+    "pdf"
+  ],
+  "extensoes_aceitas": [
+    ".docx",
+    ".htm",
+    ".html",
+    ".pdf"
+  ],
+  "dependencias": {
+    "python": ">=3.10 (testado em 3.12.3)",
+    "pacotes": "requirements.txt (versões exatas instaladas)",
+    "extras_pagos_desabilitados": [
+      "azure-document-intelligence",
+      "llm (cliente de modelo de linguagem)"
+    ],
+    "plugins": "desligados (enable_plugins=False)",
+    "rede": "nenhuma em tempo de conversão; só pip install na instalação"
+  },
+  "requisitos_hardware": {
+    "cpu": "qualquer CPU comum (conversão local, sem GPU)",
+    "ram": "folgado com 512 MiB livres p/ o processo (magika/onnxruntime)",
+    "disco": "venv com dependências ~ algumas centenas de MiB",
+    "gpu": "não necessária"
+  },
+  "limites": {
+    "tamanho_maximo_bytes_padrao": 10485760,
+    "tamanho_maximo_configuravel": "max_bytes no construtor/convert()",
+    "timeout_s_padrao": 30.0,
+    "timeout_configuravel": "timeout_s no construtor/convert() (None desliga)"
+  },
+  "entrada": {
+    "tipo": "caminho de arquivo local (str ou pathlib.Path)",
+    "formatos": [
+      "html",
+      "docx",
+      "pdf"
+    ],
+    "recusas": [
+      "URI de qualquer esquema (http/https/file/data/...)",
+      "path traversal (componente '..')",
+      "caminho fora de base_dir, quando base_dir é configurado",
+      "extensão fora da allowlist",
+      "arquivo inexistente, não-regular ou vazio",
+      "arquivo acima de max_bytes",
+      "assinatura do conteúdo incompatível com a extensão (PDF sem %PDF-/%%EOF, DOCX sem ZIP/word/document.xml, HTML sem marcação)"
+    ]
+  },
+  "saida": {
+    "tipo": "dict",
+    "campos": {
+      "markdown": "str — conteúdo convertido em Markdown",
+      "formato": "str — 'html' | 'docx' | 'pdf'",
+      "bytes": "int — tamanho do arquivo de entrada em bytes",
+      "duracao_s": "float — duração da conversão em segundos"
+    }
+  },
+  "timeout": {
+    "padrao_s": 30.0,
+    "mecanismo": "SIGALRM/setitimer na thread principal (interrompe de fato); ThreadPoolExecutor com espera limitada fora dela (a thread trabalhadora não pode ser morta — limitação declarada)"
+  },
+  "erros": [
+    {
+      "codigo": "invalid_file",
+      "classe": "InvalidFileError",
+      "quando": "arquivo inválido: inexistente, vazio, corrompido/ilegível"
+    },
+    {
+      "codigo": "unsupported_format",
+      "classe": "UnsupportedFormatError",
+      "quando": "formato fora da allowlist [html, docx, pdf]"
+    },
+    {
+      "codigo": "limit_exceeded",
+      "classe": "LimitExceededError",
+      "quando": "arquivo maior que max_bytes"
+    },
+    {
+      "codigo": "timeout",
+      "classe": "ConversionTimeoutError",
+      "quando": "conversão excedeu timeout_s"
+    },
+    {
+      "codigo": "security_refused",
+      "classe": "SecurityError",
+      "quando": "URI, traversal ou fora de base_dir"
+    }
+  ],
+  "custo_estimado": {
+    "valor": 0,
+    "moeda": "BRL",
+    "observacao": "R$ 0: conversão local, sem Azure/LLM, sem rede"
+  },
+  "evidencias": {
+    "validacao_previa": "MarkItDown 0.1.10 APPROVED: HTML/DOCX/PDF sinteticos, 11/11 marcadores (validacao anterior a integracao)",
+    "testes_locais": "test_adapter.py: 16 PASS, 0 FAIL, 0 NOT RUN (HTML/DOCX/PDF 3/3 marcadores cada; ver RELATORIO.md)",
+    "job_local": "run_job.py: PASS, marcadores 3/3, ver job_result.json",
+    "ambiente": "Python 3.12.3, venv local, markitdown[pdf,docx]==0.1.10, plugins desligados, Azure/LLM fora da rota"
+  }
+}

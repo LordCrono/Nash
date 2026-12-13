@@ -1,0 +1,136 @@
+{
+  "tool_id": "nash.duckdb",
+  "job": "analise_sintetica_faixas_artistas",
+  "dataset": {
+    "artistas": 50,
+    "faixas": 5000,
+    "sintetico": true
+  },
+  "settings": {
+    "enable_external_access": "False",
+    "autoload_known_extensions": "False",
+    "autoinstall_known_extensions": "False",
+    "memory_limit": "244.1 MiB",
+    "threads": "2",
+    "duckdb_version": "2.0.1"
+  },
+  "tempos_s": {
+    "importacao_s": 0.0813,
+    "q1_top_artistas_s": 0.0066,
+    "q2_por_genero_s": 0.0047,
+    "q3_filtro_s": 0.0016,
+    "q4_group_by_api_s": 0.0018,
+    "exportacao_s": 0.0011,
+    "total_s": 0.161
+  },
+  "conferencias": {
+    "importacao_contagens": true,
+    "q1_top1_confere_python": true,
+    "q2_genero_confere_python": true,
+    "q3_filtro_confere_python": true,
+    "q4_ano_confere_python": true,
+    "export_json_legivel": true,
+    "cleanup_temp_removido": true
+  },
+  "todas_conferencias_ok": true,
+  "top_artistas": [
+    {
+      "nome": "artista_04",
+      "genero": "phonk",
+      "total_plays": 5117600,
+      "n_faixas": 100
+    },
+    {
+      "nome": "artista_45",
+      "genero": "trap",
+      "total_plays": 5112300,
+      "n_faixas": 100
+    },
+    {
+      "nome": "artista_09",
+      "genero": "phonk",
+      "total_plays": 5096100,
+      "n_faixas": 100
+    },
+    {
+      "nome": "artista_48",
+      "genero": "grime",
+      "total_plays": 5082400,
+      "n_faixas": 100
+    },
+    {
+      "nome": "artista_30",
+      "genero": "trap",
+      "total_plays": 5071800,
+      "n_faixas": 100
+    },
+    {
+      "nome": "artista_21",
+      "genero": "boom_bap",
+      "total_plays": 5071500,
+      "n_faixas": 100
+    },
+    {
+      "nome": "artista_12",
+      "genero": "drill",
+      "total_plays": 5066200,
+      "n_faixas": 100
+    },
+    {
+      "nome": "artista_35",
+      "genero": "trap",
+      "total_plays": 5055300,
+      "n_faixas": 100
+    },
+    {
+      "nome": "artista_26",
+      "genero": "boom_bap",
+      "total_plays": 5050000,
+      "n_faixas": 100
+    },
+    {
+      "nome": "artista_01",
+      "genero": "boom_bap",
+      "total_plays": 5047500,
+      "n_faixas": 100
+    }
+  ],
+  "por_genero": [
+    {
+      "genero": "boom_bap",
+      "total_plays": 50097500,
+      "duracao_media": 207.62
+    },
+    {
+      "genero": "drill",
+      "total_plays": 49959500,
+      "duracao_media": 211.38
+    },
+    {
+      "genero": "grime",
+      "total_plays": 49921500,
+      "duracao_media": 210.34
+    },
+    {
+      "genero": "phonk",
+      "total_plays": 49978500,
+      "duracao_media": 209.5
+    },
+    {
+      "genero": "trap",
+      "total_plays": 50040500,
+      "duracao_media": 208.46
+    }
+  ],
+  "exports_no_temp_da_sessao": {
+    "top_artistas_csv": {
+      "bytes": 340,
+      "sha256": "fd8f3c4bf61969aaaec01a8ba37b5364e0fe577308b3577cb05f00bca7168189"
+    },
+    "por_genero_json": {
+      "bytes": 448,
+      "sha256": "f91a6536e21e266ab9e9bbe7b2b8dd2434ee4b7098eb11bae934e6e36ff61152"
+    }
+  },
+  "escopo": "Motor analítico local e efêmero sobre dados sintéticos/locais. NÃO substitui Supabase, Durable Objects nem a memória operacional da NASH; não persiste entre sessões."
+}

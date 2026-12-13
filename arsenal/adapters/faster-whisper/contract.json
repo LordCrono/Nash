@@ -1,0 +1,79 @@
+{
+  "tool_id": "faster-whisper",
+  "versao_fixada": "1.2.1",
+  "descricao": "Transcrição de fala local (Whisper via CTranslate2), CPU, multilíngue.",
+  "capacidades": [
+    "transcricao_audio_local",
+    "deteccao_automatica_de_idioma",
+    "segmentos_com_timestamps",
+    "idioma_forcavel_via_parametro"
+  ],
+  "dependencias": {
+    "faster-whisper": "==1.2.1",
+    "av": "==16.0.1",
+    "pin_obrigatorio": "av==16.0.1",
+    "motivo_pin": "av 19.1.0 quebra transcribe(): TypeError: open() got an unexpected keyword argument 'metadata_errors'",
+    "transitivas_congeladas_em": "requirements.txt"
+  },
+  "hardware": {
+    "device": "cpu",
+    "compute_type": "int8",
+    "gpu": "não requerida (não validado neste adaptador)",
+    "ram_observada_mb": "~252 (tiny, prova anterior 2026-12-13)"
+  },
+  "limites": {
+    "modelos_permitidos": [
+      "tiny",
+      "base",
+      "small"
+    ],
+    "modelo_padrao": "tiny",
+    "duracao_maxima_s": 600,
+    "tamanho_maximo_bytes": 209715200,
+    "timeout_padrao_s": 300,
+    "formatos_aceitos": [
+      ".wav",
+      ".mp3",
+      ".flac",
+      ".ogg",
+      ".m4a",
+      ".opus"
+    ]
+  },
+  "entrada": {
+    "api": "transcribe(path, language=None, model='tiny', timeout_s=None, max_duration_s=None)",
+    "path": "caminho local de arquivo de áudio (URI e traversal são recusados)",
+    "language": "código de idioma (ex.: 'pt', 'en') ou None para detecção automática"
+  },
+  "saida": {
+    "texto": "str — transcrição completa",
+    "idioma_detectado": "str — código do idioma detectado/usado",
+    "probabilidade_idioma": "float 0..1",
+    "segmentos": "[{inicio_s, fim_s, texto}] com timestamps ordenados",
+    "duracao_audio_s": "float",
+    "tempo_processamento_s": "float (inclui carga do modelo na 1ª chamada)",
+    "modelo": "str"
+  },
+  "timeout": {
+    "padrao_s": 300,
+    "mecanismo": "cooperativo: deadline checado antes e entre segmentos",
+    "limitacao": "não interrompe a decodificação nativa no meio de um segmento"
+  },
+  "erros_tipados": [
+    "SecurityError",
+    "InvalidInputError",
+    "UnsupportedFormatError",
+    "DurationLimitError",
+    "SizeLimitError",
+    "TimeoutAdapterError",
+    "DependencyError",
+    "ModelNotAvailableError",
+    "TranscriptionError"
+  ],
+  "custo": {
+    "valor": 0,
+    "moeda": "BRL",
+    "observacao": "R$ 0, sem API paga; áudio nunca sai da máquina"
+  },
+  "privacidade": "áudio processado localmente; único tráfego possível é download do modelo (Hugging Face Systran/*) quando ausente do cache local"
+}
