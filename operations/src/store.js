@@ -207,7 +207,7 @@ export class JsonFileStore {
             error.code = 'STORE_CONFLICT';
             throw error;
           }
-          return await this.#writeAtomically(content, safeState, sequence);
+          return await this.#writeAtomically(content, safeState);
         } finally {
           await this.#releaseLock(lockToken);
         }
@@ -216,15 +216,29 @@ export class JsonFileStore {
     return operation;
   }
 
-  async #writeAtomically(content, safeState, sequence) {
-    const temporary = `${this.path}.tmp-${process.pid}-${sequence}`;
-    const handle = await open(temporary, 'w');
+  async #writeAtomically(content, safeState) {
+    // Nome aleatório + 'wx': um symlink pré-plantado no caminho previsível
+    // antigo (tmp-<pid>-<seq>) não é seguido nem sobrescreve a vítima.
+    let temporary = null;
+    let handle = null;
+    for (let attempt = 0; attempt < 10 && handle === null; attempt += 1) {
+      temporary = `${this.path}.tmp-${process.pid}-${randomBytes(8).toString('hex')}`;
+      try {
+        handle = await open(temporary, 'wx');
+      } catch (error) {
+        if (error?.code !== 'EEXIST') throw error;
+      }
+    }
+    if (handle === null) throw new Error('Não foi possível criar arquivo temporário exclusivo para o estado');
     try {
       await handle.writeFile(content, 'utf8');
       await handle.sync();
-    } finally {
-      await handle.close();
+    } catch (error) {
+      await handle.close().catch(() => {});
+      await unlink(temporary).catch(() => {});
+      throw error;
     }
+    await handle.close();
     await rename(temporary, this.path);
     try {
       const directory = await open(dirname(this.path), 'r');

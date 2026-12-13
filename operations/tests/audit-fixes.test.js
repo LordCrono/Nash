@@ -271,3 +271,40 @@ test('achado 3: variantes de caminho conflitam com o lock original', async () =>
   assert.equal(locks.tryAcquire('b', ['file:operations/outro.txt']).acquired, true);
   assert.equal(locks.tryAcquire('b', ['file:../secret.txt']).acquired, true);
 });
+
+// --- Achado 4 (baixo): temporário previsível segue symlink -----------------
+
+test('achado 4: symlink no temporário previsível não é seguido', async () => {
+  const { lstat, symlink, writeFile } = await import('node:fs/promises');
+  const directory = await mkdtemp(join(tmpdir(), 'nash-audit-'));
+  const path = join(directory, 'missions.json');
+  const victim = join(directory, 'vitima.txt');
+  await writeFile(victim, 'conteúdo original da vítima');
+  // Symlink plantado exatamente no nome previsível antigo do 1º save.
+  await symlink(victim, `${path}.tmp-${process.pid}-1`);
+
+  const store = new JsonFileStore(path);
+  await store.load();
+  await store.save({ version: 1, note: 'estado', missions: [], events: [] });
+
+  assert.equal(await readFile(victim, 'utf8'), 'conteúdo original da vítima');
+  assert.equal((await lstat(path)).isSymbolicLink(), false);
+  assert.equal(JSON.parse(await readFile(path, 'utf8')).note, 'estado');
+});
+
+test('achado 4: symlink no caminho final é substituído, não seguido', async () => {
+  const { lstat, symlink, writeFile } = await import('node:fs/promises');
+  const directory = await mkdtemp(join(tmpdir(), 'nash-audit-'));
+  const path = join(directory, 'missions.json');
+  const victim = join(directory, 'vitima.txt');
+  await writeFile(victim, JSON.stringify({ version: 1, note: 'vítima', missions: [], events: [] }));
+  await symlink(victim, path);
+
+  const store = new JsonFileStore(path);
+  await store.load();
+  await store.save({ version: 1, note: 'novo estado', missions: [], events: [] });
+
+  assert.equal(JSON.parse(await readFile(victim, 'utf8')).note, 'vítima');
+  assert.equal((await lstat(path)).isSymbolicLink(), false);
+  assert.equal(JSON.parse(await readFile(path, 'utf8')).note, 'novo estado');
+});
