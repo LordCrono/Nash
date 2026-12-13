@@ -85,7 +85,7 @@ begin
        where c.conrelid = format('public.%I', r.tbl)::regclass
          and c.contype in ('u', 'p')
          and (
-           select array_agg(a.attname order by k.ord)
+           select array_agg(a.attname::text order by k.ord)
              from unnest(c.conkey) with ordinality as k(attnum, ord)
              join pg_attribute a
                on a.attrelid = c.conrelid and a.attnum = k.attnum
@@ -123,7 +123,7 @@ begin
         on c.conrelid = format('public.%I', t.tbl)::regclass
        and c.contype = 'f'
        and (
-         select array_agg(a.attname order by k.ord)
+         select array_agg(a.attname::text order by k.ord)
            from unnest(c.conkey) with ordinality as k(attnum, ord)
            join pg_attribute a
              on a.attrelid = c.conrelid and a.attnum = k.attnum
