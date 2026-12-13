@@ -1,71 +1,84 @@
-# Checkpoint — missão Supabase Free-first
+# Checkpoint — missão Supabase Free-first + Hardening Ω
 
-**Atualizado:** 2026-12-13 · **Regra:** R$ 0, só plano Free, sem conta criada
-nesta missão, sem merge/deploy.
+**Atualizado:** 2026-12-13 (hardening) · **Regra:** R$ 0, só plano Free,
+sem merge/deploy, sem secrets no repo/chat.
+Código implementado ≠ integração validada: estados abaixo distinguem
+PASS / FAIL / BLOCKED / NOT RUN.
 
-## Feito (com evidência)
+## Estado real alcançado (evidência fora deste repo)
 
-- [x] Auditoria do código real (`main` PWA 2.0.1 + linhagem do Worker
-      @ `16591b9b`) → `docs/AUDITORIA.md`
-- [x] Arquitetura com diagrama Mermaid e fonte única de verdade por
-      entidade → `docs/ARQUITETURA.md`
-- [x] Schema SQL versionado (conversas, mensagens, memórias, preferências,
-      projetos, decisões, missões, checkpoints, execuções de agentes,
-      `library_items`, `media_assets`, `heartbeat`, `usage_snapshots`)
-      → `migrations/0001_schema.sql`
-- [x] RLS de isolamento por usuário em todas as tabelas privadas
-      → `migrations/0002_rls.sql`
-- [x] Buckets privados `beats`/`fotos`/`studio` com teto de tamanho, MIME
-      restrito e policies por prefixo do dono
-      → `migrations/0003_storage_buckets.sql`
-- [x] Free Resource Manager (cotas oficiais, alerta 70%, corte 90%,
-      anti-pausa 48 h/crítico 5 dias, registro de bloqueios)
-      → `src/free-resource-manager.js`
-- [x] Abstração de provedor + cliente Supabase encapsulado, fail-closed,
-      secret key recusada fora de backend → `src/provider-abstraction.js`,
-      `src/config.js`
-- [x] Checklist de validação real → `docs/VALIDACAO-REAL.md`
+- [x] Conta Supabase criada pelo dono via GitHub; organização e projeto
+      `nash` no plano **Free**, região sa-east-1, sem cartão.
+- [x] Migrações 0001–0003 aplicadas no projeto real e verificadas por
+      consulta: 13 tabelas com RLS, 45 policies em `public`, 4 em
+      `storage`, buckets privados `beats`/`fotos`/`studio`.
+- [x] Cadastro público de usuários **desligado**; usuário de login do
+      dono criado e confirmado (senha definida por ele, fora do repo).
+- [ ] Migração 0004 (hardening cross-owner) **ainda não aplicada** no
+      projeto real — ver bloqueios.
+- [ ] Secret key ainda não inserida como secret do Worker/Actions.
 
-## Testes executados (sem conta Supabase)
+## Hardening entregue nesta etapa (branch `feat/supabase-free-first`)
 
-`npm test` (Node 24, `node --test`): **17/17 verdes** em 2026-12-13.
+- [x] **Integridade cross-owner** → `migrations/0004_cross_owner_integrity.sql`
+      FKs compostas `(coluna_pai, owner_id) → pai(id, owner_id)` nas 5
+      relações (messages→conversations, checkpoints→missions,
+      decisions→projects, missions→projects, agent_runs→missions),
+      uniques `(id, owner_id)` nas tabelas-pai, idempotente, com queries
+      de diagnóstico para linhas cross-owner pré-existentes. Vale também
+      para secret key/service_role, que bypassa RLS.
+- [x] **Testes negativos SQL** → `tests/sql/0004_cross_owner_negative.sql`
+      11 casos (cross-owner, isolamento, anon, same-owner), transação com
+      ROLLBACK. **NOT RUN** — rodar em ambiente de teste após aplicar a 0004.
+- [x] **Cliente backend secret-only** → `src/backend-client.js`
+      Exige `SUPABASE_URL` + `SUPABASE_SECRET_KEY` de ambiente; fail-closed
+      sem rede; recusa publishable no lugar da secret; allowlist de
+      tabelas/colunas; timeout; erros sem corpo/headers/chave;
+      `heartbeat()` faz **INSERT real** e retorna a linha.
+- [x] **Heartbeat observável** → `src/heartbeat-runner.js`
+      Escrita real + registro em sink persistente obrigatório injetado
+      (sem sink, não executa). Agendamento (Actions 2×/dia e/ou cron do
+      Worker) apenas desenhado em `docs/INTEGRACAO-BACKEND.md` —
+      **pendente de ativação**; prevenção de pausa NÃO declarada comprovada.
+- [x] **Adaptadores** → `src/adapters.js`
+      Auth, Storage (prefixo do dono, TTL de signed URL ≤ 3600 s) e
+      espelho de memória: `implemented-untested-live`.
+      Realtime: `pending` explícito (lança erro; limites Free não
+      verificados). Adaptadores de cliente recusam a presença de
+      `SUPABASE_SECRET_KEY` no ambiente.
+- [x] Durable Objects seguem autoridade operacional; Postgres é espelho
+      consultável atrás de flag desligada por padrão. Nenhuma migração de
+      filas/memória/checkpoints foi feita.
 
-- Free Resource Manager: ok/warn/blocked, corte de upload com registro,
-  leitura/exclusão nunca cortadas, teto de 50 MB, anti-pausa.
-- Abstração: contrato no provedor em memória; Supabase sem configuração
-  falha fechado sem rede; secret key recusada no frontend; REST montado
-  com publishable key + JWT (fetch simulado); erro HTTP sem vazamento.
-- Migrações (estrutural): tabelas + `owner_id`, RLS + `auth.uid()`, anon
-  sem policy, buckets privados com tetos/MIME, nenhum segredo/dado pessoal.
+## Testes
 
-**Não testado** (exige conta): conexão real, isolamento RLS ao vivo,
-upload/download, Range 206 no iPhone, Realtime, reinicialização.
-Ver `docs/VALIDACAO-REAL.md`. Integração não está "concluída" — está
-pronta para conectar.
+| Categoria | Resultado |
+| --- | --- |
+| Novos testes locais (hardening estrutural 22 + backend/adaptadores/heartbeat 40), fetch simulado, Node 24 | **PASS 62/62** |
+| Suíte anterior do módulo (17 testes) | **NOT RUN** nesta etapa — clone local do repo falhou em checagem de risco de execução; não executamos código vindo do clone. Último registro: 17/17 em 2026-12-13 |
+| Isolamento multiusuário / RLS ao vivo (script SQL negativo) | **NOT RUN** — exige aplicar a 0004 e rodar em ambiente de teste |
+| Conexão backend real com secret key | **BLOCKED** — dono ainda não inseriu `SUPABASE_SECRET_KEY` como secret do Worker/Actions |
+| Auth/Storage/Memória ao vivo | **NOT RUN** — sem validação no projeto real/iPhone |
+| Range 206 no iPhone | **NOT RUN** — portão de teste antes de migrar beats |
+| Build/CI | Sem build do módulo; check `Workers Builds: nash` do HEAD anterior: **FAIL** pré-existente (build Cloudflare, sem deploy) |
 
-## Bloqueios registrados (sem custo)
+## Bloqueios restantes (motivo exato)
 
-- Conta Supabase inexistente → implementação fail-closed até o dono criar.
-- Range 206 em signed URL não garantido → portão de teste; plano B proxy
-  no Worker.
-- Limites Realtime/Edge Functions/SMTP não verificados → nada depende
-  deles; conferir no dashboard.
-- R2 exige método de pagamento → fora do R$ 0; só com decisão do dono.
-
-## Depende do dono
-
-1. Criar a conta e o projeto Supabase **Free, sem cartão** (se pedir
-   cartão, parar e decidir antes).
-2. Guardar a senha do banco; fornecer URL + publishable key e inserir a
-   secret key como secret do Worker/Actions pelo canal seguro — nunca em
-   chat/repo.
-3. Criar o usuário de login do app; manter cadastro público desligado.
-4. Aprovar merge deste PR e qualquer deploy (nada disso é automático).
-5. Testar no iPhone real (login, play/seek/Range, lock screen) e dar o
-   veredito.
+1. **Aplicar a migração 0004 no projeto real** — exige sessão no painel
+   (SQL Editor) ou credencial de banco; agentes não têm a senha do banco
+   nem devem tê-la. Dono aplica ou autoriza sessão assistida.
+2. **Secret key no backend** — só o dono insere como secret do
+   Worker/Actions pelo canal seguro. Sem isso, backend real = BLOCKED
+   por desenho (fail-closed).
+3. **Agendamento do heartbeat** — ativar Actions/cron depende de secret
+   configurado e de decisão do dono; até lá, anti-pausa não é comprovada.
+4. **Wiring no runtime do Worker/PWA** — não feito; entra atrás de flag,
+   com DO como autoridade, só após 1–3 e validação real.
+5. **Merge deste PR e qualquer deploy** — aprovação do dono.
 
 ## Próximo passo
 
-Dono cria a conta (item 1) → aplicar migrações 0001–0003 → rodar o
-checklist de validação real → só então ligar bibliotecas atrás de flag,
-com rollback. O CORE segue no Durable Object o tempo todo.
+Dono aplica a 0004 (ou autoriza sessão assistida) → rodar script SQL
+negativo em ambiente de teste → inserir secret no Worker/Actions →
+teste de conexão backend + Range no iPhone → só então wiring atrás de
+flag, com rollback. O CORE segue no Durable Object o tempo todo.
