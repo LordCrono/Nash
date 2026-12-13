@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NASH ARSENAL Ω</title>
+<style>
+  :root { color-scheme: dark; }
+  body { font-family: -apple-system, system-ui, sans-serif; margin: 0; background: #0b0b10; color: #eee; }
+  header { padding: 16px; position: sticky; top: 0; background: #0b0b10ee; backdrop-filter: blur(6px); }
+  h1 { font-size: 20px; margin: 0 0 4px; letter-spacing: .04em; }
+  .sub { color: #9a9ab0; font-size: 13px; }
+  .controls { display: flex; flex-wrap: wrap; gap: 8px; padding: 0 16px 12px; }
+  input, select { background: #17171f; color: #eee; border: 1px solid #2c2c3a; border-radius: 10px; padding: 10px; font-size: 15px; }
+  input[type=search] { flex: 1 1 180px; }
+  label.chk { display: flex; align-items: center; gap: 6px; font-size: 14px; color: #cfcfe0; }
+  main { padding: 0 16px 32px; display: grid; gap: 10px; }
+  .card { background: #14141c; border: 1px solid #262633; border-radius: 14px; padding: 14px; }
+  .card h2 { font-size: 16px; margin: 0 0 2px; }
+  .meta { color: #9a9ab0; font-size: 13px; }
+  .badge { display: inline-block; font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 999px; border: 1px solid #3a3a4d; }
+  .ACTIVE { color: #7ee2a0; } .VALIDATED { color: #a8e07e; } .IMPLEMENTED { color: #ffe08a; }
+  .AUDITED, .APPROVED { color: #8ac7ff; } .DISCOVERED { color: #cfcfe0; }
+  .BLOCKED { color: #ff9a9a; } .DEPRECATED { color: #777; }
+  .actions { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
+  button { background: #1e1e2a; color: #eee; border: 1px solid #34344a; border-radius: 10px; padding: 8px 12px; font-size: 14px; }
+  button:disabled { opacity: .45; }
+  .note { font-size: 12px; color: #8a8aa0; margin-top: 8px; }
+  .alert { border-color: #5a2c2c; }
+</style>
+</head>
+<body>
+<header>
+  <h1>NASH ARSENAL Ω</h1>
+  <div class="sub">Protótipo na branch — sem deploy. IMPLEMENTADO ≠ VALIDADO ≠ ATIVO.</div>
+</header>
+<div class="controls">
+  <input type="search" id="q" placeholder="Buscar por capacidade ou nome…">
+  <select id="cat"><option value="">Todas as categorias</option></select>
+  <label class="chk"><input type="checkbox" id="freeOnly"> Só grátis</label>
+  <label class="chk"><input type="checkbox" id="ossOnly"> Só open source</label>
+</div>
+<main id="list"></main>
+<script>
+// O catálogo é carregado de ../registry/catalog.json quando servido junto
+// ao repo. Botões sem backend real ficam desabilitados e marcados como
+// pendentes — nunca fingem ação.
+const OSS = /mit|apache|bsd|gpl|mpl|isc|unlicense/i;
+let tools = [];
+const $ = (id) => document.getElementById(id);
+
+function render() {
+  const q = $('q').value.toLowerCase();
+  const cat = $('cat').value;
+  const freeOnly = $('freeOnly').checked;
+  const ossOnly = $('ossOnly').checked;
+  const filtered = tools.filter((t) =>
+    (!q || t.name.toLowerCase().includes(q) ||
+      (t.capabilities ?? []).some((c) => c.toLowerCase().includes(q)) ||
+      t.description.toLowerCase().includes(q)) &&
+    (!cat || t.category === cat) &&
+    (!freeOnly || (t.cost?.free_route && t.status !== 'BLOCKED')) &&
+    (!ossOnly || (t.license && OSS.test(t.license))));
+  $('list').innerHTML = filtered.map((t) => `
+    <article class="card ${t.status === 'BLOCKED' ? 'alert' : ''}">
+      <h2>${t.name} <span class="badge ${t.status}">${t.status}</span></h2>
+      <div class="meta">${t.category} · ${t.license ?? 'licença não verificada'} · verificado em ${t.last_verified}</div>
+      <p>${t.description}</p>
+      <div class="meta">Limites: ${t.limits}</div>
+      <div class="meta">Custo: ${t.cost?.real_cost ?? 'não verificado'}${t.cost?.credit_card_required ? ' · exige cartão' : ''}</div>
+      <div class="actions">
+        <button disabled title="Backend de teste ainda não conectado">Testar (pendente)</button>
+        <button disabled title="Conexão exige credencial em secret + aprovação">Conectar (pendente)</button>
+        <button disabled title="Ativação exige integração + teste comprovados">Ativar/Desativar (pendente)</button>
+      </div>
+      <div class="note">Histórico e consumo: aguardando wiring com o Orchestrator/Free Resource Manager.</div>
+    </article>`).join('') || '<p class="meta">Nenhuma ferramenta encontrada.</p>';
+}
+
+fetch('../registry/catalog.json')
+  .then((r) => r.json())
+  .then((data) => {
+    tools = data;
+    const cats = [...new Set(tools.map((t) => t.category))].sort();
+    $('cat').innerHTML = '<option value="">Todas as categorias</option>' +
+      cats.map((c) => `<option>${c}</option>`).join('');
+    render();
+  })
+  .catch(() => {
+    $('list').innerHTML = '<p class="meta">Catálogo não carregado (abra servindo a pasta arsenal/).</p>';
+  });
+
+for (const id of ['q', 'cat', 'freeOnly', 'ossOnly']) $(id).addEventListener('input', render);
+</script>
+</body>
+</html>
