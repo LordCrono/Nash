@@ -59,14 +59,14 @@
           <span class="status-dot"></span>
           <span class="status-text">A carregar…</span>
         </div>
-        <button type="button" id="update-open-topbar" class="settings-button" aria-label="Central de Atualizações">v2.0.3</button>
+        <button type="button" id="update-open-topbar" class="settings-button" aria-label="Central de Atualizações">v2.0.4</button>
         <button type="button" id="settings-open" class="settings-button" aria-label="Configurar chaves e provedores" aria-haspopup="dialog">Configurar</button>
       </div>
     </header>
 
     <section class="welcome">
       <div class="orb">N</div>
-      <p class="eyebrow">NASH CORE · VERSÃO 2.0.3</p>
+      <p class="eyebrow">NASH CORE · VERSÃO 2.0.4</p>
       <h1>Uma nova forma<br>de <span>evoluir.</span></h1>
       <p class="description">
         Conhecimento, criatividade e tecnologia trabalhando juntos.
@@ -172,6 +172,10 @@
           <input type="number" id="batch-variations" min="1" max="20" value="1">
         </label>
         <label class="field">
+          <span><input type="checkbox" id="batch-translate" checked> Traduzir prompts PT→EN antes de gerar (recomendado: o modelo entende melhor em inglês; se a tradução falhar, usa o prompt original)</span>
+        </label>
+        <p class="mission-panel-note">A fila retoma sozinha ao reabrir o app, respeitando o ritmo do provedor — mantenha o app aberto para acompanhar. Ao iniciar um lote novo, pendentes de sessão anterior são descartadas com aviso (nunca rodam antes do prompt novo) e prontas/falhas antigas saem da galeria.</p>
+        <label class="field">
           <span>Chave gratuita Pollinations (opcional, fica só neste aparelho)</span>
           <input type="password" id="batch-key" autocomplete="off" placeholder="sem chave = fila anônima">
         </label>
@@ -226,7 +230,7 @@
       </div>
       <p class="settings-intro">NASH — Sua inteligência, sua evolução.</p>
       <div class="update-versions">
-        <p>Versão instalada: <strong id="update-installed-version">v2.0.3</strong></p>
+        <p>Versão instalada: <strong id="update-installed-version">v2.0.4</strong></p>
         <p>Versão mais recente: <strong id="update-latest-version">—</strong></p>
       </div>
       <p class="update-status" id="update-status" role="status" aria-live="polite">Verificando atualizações…</p>

@@ -1072,17 +1072,45 @@ function initNash() {
     return "nash-lote-" + item.seed + ".jpg";
   }
 
+  var batchTranslateEl = document.getElementById("batch-translate");
+
+  // Status com countdown: atualizado a cada segundo pelo onTick da
+  // fila (sem reconstruir a galeria). Deixa claro em que estado a
+  // fila está e quanto falta para a próxima imagem.
+  function renderBatchStatus(snap) {
+    if (!batchStatusEl) return;
+    if (!snap || !snap.total) {
+      batchStatusEl.textContent = snap && snap.notice ? snap.notice : "";
+      return;
+    }
+    var parts = [];
+    if (snap.notice) parts.push(snap.notice);
+    parts.push("imagem " + Math.min(snap.done + (snap.pending ? 1 : 0), snap.total) +
+      " de " + snap.total + " · " + snap.done + " pronta" + (snap.done === 1 ? "" : "s"));
+    if (snap.failed) parts.push(snap.failed + (snap.failed === 1 ? " falhou" : " falharam"));
+    var runningItem = snap.items.some(function (i) { return i.status === "running"; });
+    if (snap.paused && snap.pending) {
+      parts.push("fila pausada — toque em Retomar");
+    } else if (runningItem) {
+      parts.push("gerando agora… mantenha o app aberto");
+    } else if (snap.pending && snap.secondsUntilNext > 0) {
+      parts.push("próxima em " + snap.secondsUntilNext +
+        "s (ritmo do provedor gratuito) · mantenha o app aberto");
+    } else if (snap.pending) {
+      parts.push("próxima imagem saindo… mantenha o app aberto");
+    } else if (!snap.failed) {
+      parts.push("lote concluído");
+    }
+    batchStatusEl.textContent = parts.join(" · ");
+  }
+
   function renderBatch(items) {
     if (!batchGalleryEl || !batchStatusEl) return;
     var done = items.filter(function (i) { return i.status === "done"; }).length;
-    var failed = items.filter(function (i) { return i.status === "failed"; }).length;
     var active = items.some(function (i) {
       return i.status === "queued" || i.status === "waiting" || i.status === "running";
     });
-    batchStatusEl.textContent = items.length
-      ? done + "/" + items.length + " prontas" + (failed ? " · " + failed + " falharam" : "") +
-        (active ? " · fila rodando no ritmo do provedor gratuito…" : "")
-      : "";
+    if (batchQueue) renderBatchStatus(batchQueue.snapshot());
     if (batchPauseBtn) batchPauseBtn.hidden = !active;
     if (batchCancelBtn) batchCancelBtn.hidden = !active;
     if (batchDownloadAllBtn) batchDownloadAllBtn.hidden = done === 0;
@@ -1113,19 +1141,63 @@ function initNash() {
       state.className = "batch-state";
       var labels = { queued: "na fila", waiting: "aguardando ritmo do provedor",
         running: "gerando…", done: "pronta", failed: "falhou", cancelled: "cancelada" };
-      state.textContent = (labels[item.status] || item.status) + " · " + item.prompt +
-        (item.error ? " — " + item.error : "");
+      var text = (labels[item.status] || item.status) + " · " + item.prompt;
+      // Prompt efetivamente enviado (tradução) fica visível por item.
+      if (item.effectivePrompt && item.effectivePrompt !== item.prompt) {
+        text += " · enviado ao gerador: " + item.effectivePrompt;
+      }
+      if (item.translationNote) text += " (" + item.translationNote + ")";
+      if (item.error) text += " — " + item.error;
+      state.textContent = text;
       cell.appendChild(state);
+      if (item.status === "failed" || item.status === "cancelled") {
+        var retry = document.createElement("button");
+        retry.type = "button";
+        retry.className = "settings-test";
+        retry.textContent = "Tentar de novo";
+        retry.addEventListener("click", function () {
+          var q = ensureBatchQueue();
+          if (q) q.retryItem(item.id);
+        });
+        cell.appendChild(retry);
+      }
       batchGalleryEl.appendChild(cell);
     });
   }
 
+  var batchListenersOn = false;
   function ensureBatchQueue() {
     if (batchQueue) return batchQueue;
     if (!window.NashBatch) return null;
-    batchQueue = window.NashBatch.createQueue({ onChange: renderBatch });
+    batchQueue = window.NashBatch.createQueue({
+      onChange: renderBatch,
+      onTick: renderBatchStatus,
+      translateEnabled: function () {
+        return !batchTranslateEl || batchTranslateEl.checked;
+      }
+    });
     batchQueue.load();
     renderBatch(batchQueue.items());
+    if (!batchListenersOn) {
+      batchListenersOn = true;
+      // Auto-resume: iOS pausa timers em background e pode matar o
+      // PWA; ao voltar/abrir, a fila pendente retoma sozinha
+      // respeitando o nextRunAt persistido.
+      var resumeBatch = function () {
+        if (batchQueue) {
+          renderBatch(batchQueue.items());
+          batchQueue.autoResume();
+        }
+      };
+      document.addEventListener("visibilitychange", function () {
+        if (document.visibilityState === "visible") resumeBatch();
+      });
+      window.addEventListener("pageshow", resumeBatch);
+      window.addEventListener("focus", resumeBatch);
+      window.addEventListener("online", resumeBatch);
+    }
+    // Fila persistida de sessão anterior retoma na abertura.
+    batchQueue.autoResume();
     return batchQueue;
   }
 
@@ -1149,7 +1221,9 @@ function initNash() {
         if (batchStatusEl) batchStatusEl.textContent = "Escreva pelo menos um prompt (um por linha).";
         return;
       }
-      q.enqueue(expanded);
+      // Lote novo isola a fila antiga (descarta pendentes da
+      // sessão anterior com aviso visível) antes de rodar.
+      q.startNewBatch(expanded);
       q.run();
     });
   }
@@ -1191,7 +1265,7 @@ function initNash() {
       }
     });
   }
-  // Fila persistida de sessão anterior reaparece na abertura.
+  // Fila persistida de sessão anterior reaparece e RETOMA na abertura.
   (function waitBatch(tries) {
     if (ensureBatchQueue()) return;
     if (tries > 30) return;
