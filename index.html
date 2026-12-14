@@ -59,14 +59,14 @@
           <span class="status-dot"></span>
           <span class="status-text">A carregar…</span>
         </div>
-        <button type="button" id="update-open-topbar" class="settings-button" aria-label="Central de Atualizações">v2.0.4</button>
+        <button type="button" id="update-open-topbar" class="settings-button" aria-label="Central de Atualizações">v2.0.5</button>
         <button type="button" id="settings-open" class="settings-button" aria-label="Configurar chaves e provedores" aria-haspopup="dialog">Configurar</button>
       </div>
     </header>
 
     <section class="welcome">
       <div class="orb">N</div>
-      <p class="eyebrow">NASH CORE · VERSÃO 2.0.4</p>
+      <p class="eyebrow">NASH CORE · VERSÃO 2.0.5</p>
       <h1>Uma nova forma<br>de <span>evoluir.</span></h1>
       <p class="description">
         Conhecimento, criatividade e tecnologia trabalhando juntos.
@@ -99,7 +99,7 @@
         <button type="button" class="mission-card" data-mission="gerar-imagem">
           <span class="mission-emoji" aria-hidden="true">🎨</span>
           <strong>Gerar imagem</strong>
-          <small>Primeira missão real: uma imagem de verdade, com prova.</small>
+          <small>Uma ou várias imagens de verdade, com prova e fila com contagem.</small>
         </button>
         <button type="button" class="mission-card" data-mission="retrato-nash">
           <span class="mission-emoji" aria-hidden="true">🖤</span>
@@ -147,6 +147,11 @@
           <input type="text" id="mission-prompt" maxlength="500" placeholder="Ex.: um farol no topo de uma montanha ao pôr do sol" autocomplete="off" autocapitalize="off" spellcheck="false">
           <small id="mission-prompt-count">0 / 500 caracteres</small>
         </label>
+        <label class="field">
+          <span>Quantidade de imagens (1 a 20)</span>
+          <input type="number" id="mission-quantity" min="1" max="20" step="1" value="1" inputmode="numeric">
+          <small>Mais de 1 entra na fila de lote com contagem visível. Também funciona escrever "prompt x3" no campo acima.</small>
+        </label>
         <button type="button" id="mission-start" class="settings-test">Gerar imagem</button>
         <div class="mission-steps" id="mission-steps" role="status" aria-live="polite"></div>
         <div class="mission-result" id="mission-result" hidden>
@@ -162,6 +167,7 @@
 
       <div class="mission-panel" id="batch-panel">
         <h3>Gerar várias imagens em lote</h3>
+        <p class="mission-panel-note">Mesma fila do painel "Gerar imagem" acima — aqui dá para colar vários prompts diferentes, um por linha.</p>
         <p class="mission-panel-note">Uma por linha, ou "prompt x10" para 10 variações. Fila sequencial respeitando o limite gratuito: sem chave, 1 imagem a cada ~46s por IP (regra do provedor). Com chave gratuita salva da Pollinations, o ritmo acelera e o teto vira o saldo da conta.</p>
         <label class="field">
           <span>Prompts (um por linha)</span>
@@ -230,7 +236,7 @@
       </div>
       <p class="settings-intro">NASH — Sua inteligência, sua evolução.</p>
       <div class="update-versions">
-        <p>Versão instalada: <strong id="update-installed-version">v2.0.4</strong></p>
+        <p>Versão instalada: <strong id="update-installed-version">v2.0.5</strong></p>
         <p>Versão mais recente: <strong id="update-latest-version">—</strong></p>
       </div>
       <p class="update-status" id="update-status" role="status" aria-live="polite">Verificando atualizações…</p>
@@ -355,6 +361,8 @@
       </form>
     </section>
   </div>
+
+  <div id="batch-sticky-status" class="batch-sticky-status" role="status" aria-live="polite" hidden></div>
 
   <!-- Roteador em segundo plano (defer): o chat não espera por ele para
        abrir. O agente também vai com defer, depois do roteador e antes

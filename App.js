@@ -615,6 +615,7 @@ function initNash() {
   var missionResumeBtn = document.getElementById("mission-resume-btn");
   var missionResumeDismissBtn = document.getElementById("mission-resume-dismiss");
   var missionPromptCount = document.getElementById("mission-prompt-count");
+  var missionQuantityEl = document.getElementById("mission-quantity");
   var missionHistoryEl = document.getElementById("mission-history");
   var missionPanelTitle = document.getElementById("mission-panel-title");
   var missionIdentityNote = document.getElementById("mission-identity-note");
@@ -985,16 +986,78 @@ function initNash() {
     });
   }
 
+  // CORREÇÃO 2.0.5: painel principal e lote são O MESMO fluxo.
+  // Quantidade > 1 (seletor ou "prompt xN") entra na fila do lote
+  // com countdown visível; xN nunca é ignorado em silêncio.
+  function missionQuantity() {
+    var n = parseInt(missionQuantityEl && missionQuantityEl.value, 10);
+    if (!n || n < 1) n = 1;
+    return Math.min(20, n);
+  }
+  function missionTotalCount(prompt) {
+    if (window.NashBatch && window.NashBatch.parsePromptCount) {
+      return window.NashBatch.parsePromptCount(prompt, missionQuantity());
+    }
+    var m = /^(.*?)\s*[x×]\s*(\d{1,2})$/i.exec(prompt || "");
+    return m ? Math.min(50, parseInt(m[2], 10)) : missionQuantity();
+  }
+  function missionBasePrompt(prompt) {
+    var m = /^(.*?)\s*[x×]\s*(\d{1,2})$/i.exec(prompt || "");
+    return m ? m[1].trim() : prompt;
+  }
+  function updateMissionStartLabel() {
+    if (!missionStartBtn) return;
+    var prompt = missionPrompt ? missionPrompt.value.trim() : "";
+    var total = missionTotalCount(prompt);
+    missionStartBtn.textContent = total > 1
+      ? "Gerar " + total + " imagens em lote"
+      : "Gerar imagem";
+  }
+
   if (missionStartBtn) {
     missionStartBtn.addEventListener("click", function () {
       var prompt = missionPrompt ? missionPrompt.value.trim() : "";
-      var invalid = validateMissionPrompt(prompt);
+      var base = missionBasePrompt(prompt);
+      var invalid = validateMissionPrompt(base);
       if (invalid) {
         if (missionStepsEl) missionStepsEl.textContent = invalid;
         if (missionPrompt) missionPrompt.focus();
         return;
       }
-      runImageMission(prompt, null);
+      var total = missionTotalCount(prompt);
+      if (total <= 1) {
+        runImageMission(base, null);
+        return;
+      }
+      // Várias imagens: mesma fila do lote, com countdown fixo.
+      if (missionStepsEl) {
+        missionStepsEl.textContent = "Entrando na fila de lote (" + total +
+          " imagens)… a contagem fica fixa no rodapé da tela.";
+      }
+      waitForBatch(30000).then(function (q) {
+        if (!q) {
+          if (missionStepsEl) {
+            missionStepsEl.textContent = "Motor de lote não carregou (rede lenta?). " +
+              "Recarregue a página e tente de novo — nada foi gerado.";
+          }
+          return;
+        }
+        var expanded = window.NashBatch.expandPrompts(prompt, missionQuantity());
+        if (missionIdentityMode) {
+          var m = mission();
+          if (m && m.buildIdentityPrompt) {
+            expanded = expanded.map(function (it) {
+              return { prompt: it.prompt, seed: it.seed,
+                effectivePrompt: m.buildIdentityPrompt(it.prompt),
+                translationNote: "mapa de identidade (NASH ID) no prompt" };
+            });
+          }
+        }
+        q.startNewBatch(expanded);
+        q.run();
+        var panel = document.getElementById("batch-panel");
+        if (panel) panel.scrollIntoView({ behavior: "smooth", block: "start" });
+      });
     });
   }
 
@@ -1023,8 +1086,16 @@ function initNash() {
   }
 
   if (missionPrompt) {
-    missionPrompt.addEventListener("input", updateMissionPromptCount);
+    missionPrompt.addEventListener("input", function () {
+      updateMissionPromptCount();
+      updateMissionStartLabel();
+    });
     updateMissionPromptCount();
+    updateMissionStartLabel();
+  }
+  if (missionQuantityEl) {
+    missionQuantityEl.addEventListener("input", updateMissionStartLabel);
+    missionQuantityEl.addEventListener("change", updateMissionStartLabel);
   }
 
   if (missionDownloadEl) {
@@ -1064,6 +1135,8 @@ function initNash() {
   var batchCancelBtn = document.getElementById("batch-cancel");
   var batchDownloadAllBtn = document.getElementById("batch-download-all");
   var batchStatusEl = document.getElementById("batch-status");
+  var batchStickyEl = document.getElementById("batch-sticky-status");
+  var batchStickyDismissed = null;
   var batchGalleryEl = document.getElementById("batch-gallery");
   var batchQueue = null;
   var batchObjectUrls = {};
@@ -1081,6 +1154,7 @@ function initNash() {
     if (!batchStatusEl) return;
     if (!snap || !snap.total) {
       batchStatusEl.textContent = snap && snap.notice ? snap.notice : "";
+      if (batchStickyEl) batchStickyEl.hidden = true;
       return;
     }
     var parts = [];
@@ -1101,7 +1175,27 @@ function initNash() {
     } else if (!snap.failed) {
       parts.push("lote concluído");
     }
-    batchStatusEl.textContent = parts.join(" · ");
+    var text = parts.join(" · ");
+    batchStatusEl.textContent = text;
+    // Barra fixa no rodapé (2.0.5): countdown visível sem rolar,
+    // durante toda a fila e no resultado final até o toque fechar.
+    if (batchStickyEl) {
+      var signature = snap.total + "/" + snap.done + "/" + snap.failed;
+      if (snap.pending) batchStickyDismissed = null;
+      if (batchStickyDismissed === signature && !snap.pending) {
+        batchStickyEl.hidden = true;
+      } else {
+        batchStickyEl.hidden = false;
+        batchStickyEl.textContent = "🎨 " + text +
+          (snap.pending ? "" : " (toque para fechar)");
+        batchStickyEl.onclick = function () {
+          batchStickyDismissed = signature;
+          batchStickyEl.hidden = true;
+          var panel = document.getElementById("batch-panel");
+          if (panel) panel.scrollIntoView({ behavior: "smooth", block: "start" });
+        };
+      }
+    }
   }
 
   function renderBatch(items) {
@@ -1203,11 +1297,18 @@ function initNash() {
 
   if (batchStartBtn) {
     batchStartBtn.addEventListener("click", function () {
-      var q = ensureBatchQueue();
-      if (!q) {
-        if (batchStatusEl) batchStatusEl.textContent = "Motor de lote ainda carregando — tente de novo em instantes.";
+      if (!ensureBatchQueue()) {
+        if (batchStatusEl) batchStatusEl.textContent = "Motor de lote carregando… aguardando para iniciar a fila.";
+        waitForBatch(30000).then(function (q) {
+          if (!q) {
+            if (batchStatusEl) batchStatusEl.textContent = "Motor de lote não carregou (rede lenta?). Recarregue a página e tente de novo — nada foi gerado.";
+            return;
+          }
+          batchStartBtn.click();
+        });
         return;
       }
+      var q = ensureBatchQueue();
       try {
         if (batchKeyEl && batchKeyEl.value.trim()) {
           window.localStorage.setItem("nash:key:pollinations", batchKeyEl.value.trim());
@@ -1265,12 +1366,37 @@ function initNash() {
       }
     });
   }
-  // Fila persistida de sessão anterior reaparece e RETOMA na abertura.
-  (function waitBatch(tries) {
-    if (ensureBatchQueue()) return;
-    if (tries > 30) return;
-    setTimeout(function () { waitBatch(tries + 1); }, 100);
-  })(0);
+  // Espera robusta pelo motor de lote (nash-batch.js, defer): rede
+  // lenta no iPhone pode passar dos antigos 3s. Poll até o limite
+  // pedido + nova tentativa em load/visibility/pageshow/focus.
+  function waitForBatch(maxMs) {
+    return new Promise(function (resolve) {
+      var q = ensureBatchQueue();
+      if (q) { resolve(q); return; }
+      var waited = 0;
+      var timer = setInterval(function () {
+        waited += 100;
+        var ready = ensureBatchQueue();
+        if (ready) {
+          clearInterval(timer);
+          resolve(ready);
+        } else if (waited >= maxMs) {
+          clearInterval(timer);
+          resolve(null);
+        }
+      }, 100);
+    });
+  }
+
+  // Fila persistida de sessão anterior reaparece e RETOMA na
+  // abertura, mesmo se o motor demorar a carregar.
+  waitForBatch(120000);
+  ["load", "pageshow", "focus", "online"].forEach(function (ev) {
+    window.addEventListener(ev, function () { ensureBatchQueue(); });
+  });
+  document.addEventListener("visibilitychange", function () {
+    if (document.visibilityState === "visible") ensureBatchQueue();
+  });
 
   // Localiza a área da conversa.
   const chatRoot =
