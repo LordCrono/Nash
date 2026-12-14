@@ -86,7 +86,7 @@ test('limite persistente vira failed com erro claro e fila continua', async () =
     sleep: async (ms) => { clock += ms; },
     getKey: () => null,
     maxRetries: 1,
-    fetchImpl: async (url) => (url.includes('/a?') || url.includes('%61')
+    fetchImpl: async (url) => (url.includes('/a%2C') || url.includes('/a?')
       ? errRes(402, '5') : okRes()),
   });
   q.enqueue([{ prompt: 'a', seed: 1 }, { prompt: 'b', seed: 2 }]);
@@ -312,7 +312,7 @@ test('erro na 2ª: retry automático e, esgotado, retry manual conclui', async (
     getKey: () => 'sk-teste',
     maxRetries: 1,
     fetchImpl: async (url) => {
-      if (url.includes('/b?') || url.includes('%62')) {
+      if (url.includes('/b%2C') || url.includes('/b?')) {
         bCalls++;
         if (bCalls <= 2) return errRes(503, null); // automático esgota
       }
