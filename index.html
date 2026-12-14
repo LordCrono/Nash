@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <meta name="theme-color" content="#09090f">
+  <meta name="theme-color" content="#020604">
   <meta name="description" content="NASH — Sua inteligência, sua evolução. IA pessoal, modular e gratuita, no PC, iPhone e Android.">
   <link rel="canonical" href="https://lordcrono.github.io/Nash/">
   <!-- Open Graph / Twitter Card -->
@@ -59,19 +59,26 @@
           <span class="status-dot"></span>
           <span class="status-text">A carregar…</span>
         </div>
-        <button type="button" id="update-open-topbar" class="settings-button" aria-label="Central de Atualizações">v2.0.5</button>
+        <button type="button" id="update-open-topbar" class="settings-button" aria-label="Central de Atualizações">v2.1.0</button>
         <button type="button" id="settings-open" class="settings-button" aria-label="Configurar chaves e provedores" aria-haspopup="dialog">Configurar</button>
       </div>
     </header>
 
-    <section class="welcome">
+    <section class="welcome" id="inicio">
       <div class="orb">N</div>
-      <p class="eyebrow">NASH CORE · VERSÃO 2.0.5</p>
+      <p class="eyebrow">NASH CORE · VERSÃO 2.1.0</p>
       <h1>Uma nova forma<br>de <span>evoluir.</span></h1>
       <p class="description">
         Conhecimento, criatividade e tecnologia trabalhando juntos.
         Este é o começo.
       </p>
+
+      <div class="quick-actions" aria-label="Ações rápidas">
+        <button type="button" class="chip" data-quick="imagem">✦ Criar imagem</button>
+        <button type="button" class="chip" data-quick="chat">💬 Conversar</button>
+        <button type="button" class="chip" data-quick="missoes">◎ Missões</button>
+        <button type="button" class="chip" data-quick="configurar">⚙ Configurar</button>
+      </div>
     </section>
 
     <section class="missions" id="missions">
@@ -198,7 +205,7 @@
       <div class="mission-history" id="mission-history"></div>
     </section>
 
-    <section class="chat">
+    <section class="chat" id="chat">
       <div class="chat-heading">
         <span>CONVERSA</span>
         <button type="button" id="chat-clear" class="chat-clear">Apagar conversa</button>
@@ -236,7 +243,7 @@
       </div>
       <p class="settings-intro">NASH — Sua inteligência, sua evolução.</p>
       <div class="update-versions">
-        <p>Versão instalada: <strong id="update-installed-version">v2.0.5</strong></p>
+        <p>Versão instalada: <strong id="update-installed-version">v2.1.0</strong></p>
         <p>Versão mais recente: <strong id="update-latest-version">—</strong></p>
       </div>
       <p class="update-status" id="update-status" role="status" aria-live="polite">Verificando atualizações…</p>
@@ -362,6 +369,14 @@
     </section>
   </div>
 
+  <!-- Navegação inferior NASH DARK: só destinos reais do app -->
+  <nav class="bottom-nav" aria-label="Navegação principal">
+    <a href="#inicio" class="bottom-nav-item"><span aria-hidden="true">⌂</span>Início</a>
+    <a href="#missions" class="bottom-nav-item"><span aria-hidden="true">◎</span>Missões</a>
+    <a href="#chat" class="bottom-nav-item"><span aria-hidden="true">💬</span>Chat</a>
+    <button type="button" class="bottom-nav-item" data-quick="configurar"><span aria-hidden="true">⚙</span>Configurar</button>
+  </nav>
+
   <div id="batch-sticky-status" class="batch-sticky-status" role="status" aria-live="polite" hidden></div>
 
   <!-- Roteador em segundo plano (defer): o chat não espera por ele para
@@ -375,5 +390,26 @@
   <script src="nash-batch.js" defer></script>
   <script src="nash-updates.js"></script>
   <script src="App.js"></script>
+  <script>
+    // NASH DARK: chips e navegação inferior apontam só para funções reais.
+    document.addEventListener("click", function (e) {
+      var t = e.target.closest("[data-quick]");
+      if (!t) return;
+      var acao = t.getAttribute("data-quick");
+      if (acao === "configurar") {
+        var b = document.getElementById("settings-open");
+        if (b) b.click();
+      } else if (acao === "imagem") {
+        var card = document.querySelector('[data-mission="gerar-imagem"]');
+        if (card) { card.scrollIntoView({ behavior: "smooth" }); card.click(); }
+      } else if (acao === "chat") {
+        var input = document.getElementById("user-input");
+        document.getElementById("chat").scrollIntoView({ behavior: "smooth" });
+        if (input) setTimeout(function () { input.focus(); }, 350);
+      } else if (acao === "missoes") {
+        document.getElementById("missions").scrollIntoView({ behavior: "smooth" });
+      }
+    });
+  </script>
 </body>
 </html>
