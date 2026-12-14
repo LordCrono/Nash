@@ -1167,3 +1167,11 @@ footer {
   font-size: 12px;
   opacity: .85;
 }
+
+/* Geração em lote */
+.batch-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0; }
+.batch-gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px; margin-top: 10px; }
+.batch-item { display: flex; flex-direction: column; gap: 6px; font-size: 12px; }
+.batch-item img { width: 100%; border-radius: 10px; display: block; }
+.batch-item .batch-state { opacity: .85; word-break: break-word; }
+#batch-prompts { width: 100%; }

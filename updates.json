@@ -5,11 +5,37 @@
       "latest": null
     },
     "stable": {
-      "latest": "2.0.2"
+      "latest": "2.0.3"
     }
   },
-  "updated_at": "2026-12-13T19:00:00-03:00",
+  "updated_at": "2026-12-13T22:00:00-03:00",
   "versions": [
+    {
+      "artifact_url": null,
+      "changelog": [
+        "Recuperação P0: atualização automática do PWA",
+        "Histórico preservado na atualização",
+        "Banner de missão parada obsoleto limpo"
+      ],
+      "channel": "stable",
+      "fixes": [
+        "PWA instalado sai da versão antiga sem depender de clique em banner",
+        "Service worker novo ativa sozinho e navega para o shell novo",
+        "Missão antiga interrompida não reabre após missão nova concluída"
+      ],
+      "min_os": "iOS 16.4",
+      "notes": "Correção do incidente em que o app ficou preso na versão anterior no iPhone.",
+      "platform": "ios-pwa",
+      "published_at": null,
+      "published_by": null,
+      "release_date": "2026-12-13",
+      "release_url": null,
+      "sha256": null,
+      "signature": null,
+      "status": "estavel",
+      "update_destination": "https://lordcrono.github.io/Nash/",
+      "version": "2.0.3"
+    },
     {
       "artifact_url": null,
       "changelog": [

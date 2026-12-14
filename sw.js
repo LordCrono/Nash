@@ -13,31 +13,26 @@
  * preso numa versão antiga: a página nova carregou com o App.js
  * antigo, sem o botão "Testar conexão" funcionando).
  *
- * ATUALIZAÇÃO CONTROLADA (a correção do defeito):
- * - O SW novo NÃO ativa sozinho no install (sem skipWaiting() aqui).
- * - Ele fica em "waiting" até o usuário tocar em ATUALIZAR NASH na
- *   Central de Atualizações; só então a página envia a mensagem
- *   {type: "SKIP_WAITING"} e o SW novo ativa.
- * - O cache da versão anterior é mantido durante a transição e só é
- *   apagado no activate do SW novo, depois da confirmação.
- * - Se a ativação falhar, o SW antigo continua no controle e o app
- *   continua funcionando na versão anterior.
+ * ATUALIZAÇÃO AUTOMÁTICA (Recuperação P0, 2.0.3):
+ * - O modelo anterior (SW novo em "waiting" até o usuário tocar
+ *   ATUALIZAR) prendeu o PWA instalado na versão quebrada: o
+ *   cache-first servia o shell antigo e nada funcionava.
+ * - Agora, com o shell crítico íntegro em cache, o SW novo chama
+ *   skipWaiting() no install, assume no activate, apaga caches de
+ *   versões anteriores, faz clients.claim() e, em upgrade, navega
+ *   os clientes abertos para a mesma URL (shell novo na hora).
+ * - Se o shell crítico falhar no install, o SW antigo continua.
+ * - A Central de Atualizações vira informativa; aplicar não
+ *   depende mais de clique em banner.
  *
  * NAVEGAÇÃO: cache-first do shell instalado (coerência de versão):
  * a página servida é sempre a da versão instalada, combinando com os
  * assets do mesmo cache — nunca HTML novo com JS/CSS antigos. Sem
  * cache (primeira visita), vai à rede sem gravar no cache da versão
- * atual; sem rede e sem cache, responde 503. A versão nova chega
- * pelo ciclo do SW (waiting -> consentimento -> activate).
- *
- * Ressalva honesta: pelo ciclo de vida padrão do SW, se o usuário
- * fechar o app com um SW em "waiting" e não restarem clientes do SW
- * antigo, o navegador pode ativar o novo na próxima abertura mesmo
- * sem o toque. O consentimento é a regra do fluxo; essa ativação do
- * navegador não pode ser desligada pela página.
+ * atual; sem rede e sem cache, responde 503.
  */
 
-var APP_VERSION = "2.0.2";
+var APP_VERSION = "2.0.3";
 var CACHE_NAME = "nash-" + APP_VERSION + "-shell";
 var APP_SHELL = [
   "./",
@@ -48,6 +43,7 @@ var APP_SHELL = [
   "./nash-router.js",
   "./nash-agent.js",
   "./nash-mission.js",
+  "./nash-batch.js",
   "./nash-config.example.js",
   "./manifest.json",
   "./icon-192.png",
@@ -78,6 +74,7 @@ var CRITICAL_SHELL = [
   "./nash-router.js",
   "./nash-agent.js",
   "./nash-mission.js",
+  "./nash-batch.js",
   "./manifest.json"
 ];
 
@@ -106,11 +103,16 @@ self.addEventListener("install", function (event) {
         })
       );
       return Promise.all([critical, optional]);
+    }).then(function () {
+      // RECUPERAÇÃO P0 (2.0.3): ativa imediatamente. O modelo
+      // anterior (waiting até o usuário tocar ATUALIZAR) prendeu o
+      // PWA instalado na versão quebrada: cache-first servia o
+      // shell antigo para sempre e nada funcionava no iPhone.
+      // O shell crítico já está íntegro em cache neste ponto; se
+      // qualquer arquivo essencial tivesse falhado, o install
+      // teria rejeitado e o SW antigo seguiria no controle.
+      return self.skipWaiting();
     })
-    // NÃO chamar skipWaiting() aqui: o SW novo fica em "waiting"
-    // até o usuário confirmar a atualização na Central (mensagem
-    // SKIP_WAITING), ressalvada a ativação pelo navegador quando não
-    // restam clientes do SW antigo (ver cabeçalho).
   );
 });
 
@@ -121,27 +123,50 @@ self.addEventListener("activate", function (event) {
       .then(function (keys) {
         // Apaga só os caches de outras versões, depois que o SW novo
         // assumiu. O cache antigo existiu durante toda a transição.
-        return Promise.all(
-          keys
-            .filter(function (key) {
+        var stale = keys.filter(function (key) {
               // Só caches do NASH: a origem lordcrono.github.io é
               // compartilhada com outros projetos do GitHub Pages.
-              return key.indexOf("nash-") === 0 && key !== CACHE_NAME;
-            })
-            .map(function (key) {
-              return caches.delete(key);
-            })
-        );
+          return key.indexOf("nash-") === 0 && key !== CACHE_NAME;
+        });
+        return Promise.all(
+          stale.map(function (key) {
+            return caches.delete(key);
+          })
+        ).then(function () {
+          return stale;
+        });
       })
-      .then(function () {
-        return self.clients.claim();
+      .then(function (deleted) {
+        return self.clients.claim().then(function () { return deleted; });
+      })
+      .then(function (deleted) {
+        // Upgrade de verdade (havia cache de versão anterior): a
+        // página aberta ainda roda o JS antigo. Navega os clientes
+        // para a mesma URL para entrarem já no shell novo, sem
+        // depender de fechar/reabrir nem de clique em banner.
+        // Na primeira instalação (sem cache antigo) não navega.
+        var upgraded = deleted && deleted.length > 0;
+        if (!upgraded || !self.clients.matchAll) return null;
+        return self.clients
+          .matchAll({ type: "window", includeUncontrolled: true })
+          .then(function (clients) {
+            return Promise.all(
+              clients.map(function (client) {
+                if (client && typeof client.navigate === "function") {
+                  return client.navigate(client.url).catch(function () {});
+                }
+                return null;
+              })
+            );
+          })
+          .catch(function () {});
       })
   );
 });
 
 // Mensagens da página (Central de Atualizações):
-// - {type: "SKIP_WAITING"}: ativa o SW novo (só após o usuário tocar
-//   em ATUALIZAR NASH). Sem essa mensagem, o SW waiting nunca assume.
+// - {type: "SKIP_WAITING"}: ativa um SW em waiting (compatibilidade
+//   com páginas antigas; o install já chama skipWaiting).
 // - {type: "GET_VERSION"}: responde {type: "VERSION", version} com a
 //   versão deste SW, para a Central confirmar a versão carregada.
 self.addEventListener("message", function (event) {

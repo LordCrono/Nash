@@ -33,7 +33,7 @@
 (function () {
   "use strict";
 
-  var APP_VERSION = "2.0.2";
+  var APP_VERSION = "2.0.3";
   var UPDATES_URL = "updates.json";
   var CHECK_TIMEOUT_MS = 8000;
   var LS_TARGET = "nash:update:target";
@@ -424,6 +424,9 @@
         }
         checkState = "available";
         render();
+        // RECUPERAÇÃO P0: aplica sozinho. Depender de clique em
+        // banner prendeu o PWA na versão quebrada no iPhone.
+        applyUpdate();
       })
       .catch(function (err) {
         var msg = err && err.message ? String(err.message) : "";
@@ -450,11 +453,14 @@
         done = true;
         resolve(w || null);
       }
-      var deadline = setTimeout(function () { finish(registration.waiting); }, timeoutMs);
+      var deadline = setTimeout(function () { finish(registration.waiting || registration.active); }, timeoutMs);
       function watch(worker) {
         if (!worker) return;
         worker.addEventListener("statechange", function () {
-          if (worker.state === "installed") {
+          if (worker.state === "installed" || worker.state === "activating" || worker.state === "activated") {
+            // Com skipWaiting no install (2.0.3) o worker pode nem
+            // passar por "waiting": qualquer estado pós-instalação
+            // serve para aplicar/recarregar.
             clearTimeout(deadline);
             finish(worker);
           } else if (worker.state === "redundant") {
@@ -525,10 +531,34 @@
   function trackWaitingWorker(worker) {
     if (!worker) return;
     waitingWorker = worker;
+    // RECUPERAÇÃO P0: SW novo esperando nunca fica esperando clique.
+    try {
+      if (navigator.serviceWorker && navigator.serviceWorker.controller) {
+        navigator.serviceWorker.addEventListener("controllerchange", function () {
+          if (reloadedForUpdate) return;
+          reloadedForUpdate = true;
+          window.location.reload();
+        }, { once: true });
+      }
+      worker.postMessage({ type: "SKIP_WAITING" });
+    } catch (e) { /* o SW novo também chama skipWaiting no install */ }
   }
 
   function init(swRegistration) {
     registration = swRegistration || null;
+    // RECUPERAÇÃO P0: se um SW novo assumir durante a sessão
+    // (skipWaiting no install), recarrega uma vez para entrar no
+    // shell novo. Sem controller anterior (primeira instalação)
+    // não recarrega.
+    try {
+      if (navigator.serviceWorker && navigator.serviceWorker.controller) {
+        navigator.serviceWorker.addEventListener("controllerchange", function () {
+          if (reloadedForUpdate) return;
+          reloadedForUpdate = true;
+          window.location.reload();
+        }, { once: true });
+      }
+    } catch (e) { /* sem SW: segue */ }
     if (registration) {
       trackWaitingWorker(registration.waiting);
       if (typeof registration.addEventListener === "function") {
