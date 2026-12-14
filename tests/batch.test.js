@@ -466,3 +466,85 @@ test('tradução desligada: prompt vai como digitado, sem chamada de texto', asy
   assert.match(urls[0], /um%20farol/);
   assert.equal(q.items()[0].effectivePrompt, null);
 });
+
+// ---- Regressões 2.0.5: dois fluxos confusos unificados ----
+// Cenário exato relatado no iPhone (2.0.4): dono digitou x3 no
+// painel principal "Gerar imagem", saiu 1 imagem e nenhum
+// countdown — o x3 era ignorado em silêncio pelo fluxo individual.
+
+test('parsePromptCount: xN reconhecido em qualquer fluxo, nunca ignorado', () => {
+  const batch = loadBatch();
+  assert.equal(batch.parsePromptCount('garota gótica x3', 1), 3);
+  assert.equal(batch.parsePromptCount('garota gótica', 3), 3);
+  assert.equal(batch.parsePromptCount('garota gótica', 1), 1);
+  assert.equal(batch.parsePromptCount('a x2\nb', 2), 4);
+  assert.equal(batch.parsePromptCount('retrato x3', 5), 3); // xN manda
+});
+
+test('x3 do painel principal gera 3 na fila, com countdown nos ticks', async () => {
+  const batch = loadBatch();
+  let clock = 0;
+  const ticks = [];
+  const q = batch.createQueue({
+    now: () => clock,
+    sleep: async (ms) => { clock += ms; },
+    getKey: () => null,
+    onTick: (snap) => ticks.push(snap),
+    fetchImpl: async () => okRes(),
+  });
+  // Mesmo caminho do botão principal: expandPrompts(prompt, quantidade)
+  q.startNewBatch(batch.expandPrompts('garota gótica de véu preto x3', 1, 10));
+  await q.run();
+  assert.equal(q.items().length, 3);
+  assert.ok(q.items().every((i) => i.status === 'done'));
+  assert.ok(q.items().every((i) => i.prompt === 'garota gótica de véu preto'));
+  // Countdown existiu durante a espera entre imagens
+  assert.ok(ticks.some((t) => t.pending > 0 && t.secondsUntilNext > 0));
+});
+
+test('prompt efetivo pré-montado (identidade) é preservado e pula tradução', async () => {
+  const batch = loadBatch();
+  let clock = 0;
+  const urls = [];
+  const q = batch.createQueue({
+    now: () => clock,
+    sleep: async (ms) => { clock += ms; },
+    getKey: () => null,
+    translateEnabled: true,
+    translateImpl: async () => { throw new Error('não devia traduzir'); },
+    fetchImpl: async (url) => { urls.push(url); return okRes(); },
+  });
+  q.startNewBatch([{
+    prompt: 'Nash sorrindo', seed: 7,
+    effectivePrompt: 'Nash smiling, gothic black outfit',
+    translationNote: 'mapa de identidade (NASH ID) no prompt',
+  }]);
+  await q.run();
+  assert.equal(q.items()[0].status, 'done');
+  assert.match(urls[0], /Nash%20smiling/);
+  assert.match(q.items()[0].translationNote, /mapa de identidade/);
+});
+
+test('UI unificada: quantidade no painel principal, barra fixa e espera robusta', () => {
+  const root = path.join(__dirname, '..');
+  const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+  const app = fs.readFileSync(path.join(root, 'App.js'), 'utf8');
+  const css = fs.readFileSync(path.join(root, 'style.css'), 'utf8');
+  // Seletor de quantidade dentro do painel principal
+  const panel = html.slice(html.indexOf('id="mission-panel"'),
+    html.indexOf('id="batch-panel"'));
+  assert.match(panel, /id="mission-quantity"/);
+  assert.match(panel, /prompt x3/);
+  // Barra fixa de progresso fora dos painéis (visível sem rolar)
+  assert.match(html, /id="batch-sticky-status"/);
+  assert.match(css, /\.batch-sticky-status \{[^}]*position: fixed/);
+  // Botão principal roteia total > 1 para a mesma fila do lote
+  assert.match(app, /missionTotalCount\(prompt\)/);
+  assert.match(app, /q\.startNewBatch\(expanded\)/);
+  assert.match(app, /Gerar " \+ total \+ " imagens em lote/);
+  // Countdown também na barra fixa
+  assert.match(app, /batchStickyEl\.textContent/);
+  // Motor de lote: espera robusta, sem a janela antiga de ~3s
+  assert.match(app, /waitForBatch\(120000\)/);
+  assert.doesNotMatch(app, /tries > 30/);
+});
