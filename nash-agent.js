@@ -382,7 +382,23 @@
   // quando ainda não existe nenhuma melhoria salva. Migra as propostas
   // do 0.1 (nash:agent-proposals), se existirem, em vez de duplicar.
   function seedImprovements() {
-    if (listImprovements().length) return listImprovements();
+    var existing = listImprovements();
+    if (existing.length) {
+      var migratedStale = false;
+      existing.forEach(function (imp) {
+        if (imp && imp.status === 'pendente' && imp.title &&
+            imp.title.indexOf('Mistral 402:') === 0) {
+          // Esta melhoria já está aplicada na main; reexecutar criaria
+          // um PR duplicado/quebrado a partir de sementes antigas.
+          imp.status = 'fundida';
+          imp.edits = [];
+          imp.updatedAt = nowISO();
+          migratedStale = true;
+        }
+      });
+      if (migratedStale) saveImprovements(existing);
+      return existing;
+    }
     var old = loadJSON(OLD_PROPOSALS_KEY, []);
     if (Array.isArray(old) && old.length) {
       var migrated = old.map(function (p) {
@@ -420,8 +436,8 @@
         title: 'Mistral 402: avisar "sem créditos" e deixar o Mistral por último',
         why: 'O teste de conexão retorna HTTP 402 no Mistral mesmo com a chave salva — 402 é "pagamento necessário", ou seja, a conta está sem créditos gratuitos. Hoje o Nash só mostra "HTTP 402" e continua tentando o Mistral no meio da fila.',
         changes: 'No roteador: (1) erro 402 vira tipo no_credits; (2) o diagnóstico passa a mostrar "HTTP 402 — sem créditos: verifique o plano gratuito em console.mistral.ai"; (3) depois de um 402, o Mistral vai para o fim da ordem da nuvem por 24h. Nada muda no modelo nem na chave.',
-        edits: SEED_MISTRAL_EDITS,
-        status: 'pendente',
+        edits: [],
+        status: 'fundida',
         branch: null,
         prUrl: null,
         prNumber: null
@@ -665,56 +681,60 @@
     log('execute', 'Executando "' + imp.title + '" na branch ' + branch + '…');
 
     var baseSha = null;
-    return ghFetch('/repos/' + GITHUB_OWNER + '/' + GITHUB_REPO + '/git/ref/heads/main', 'GET', token)
-      .then(function (ref) {
-        baseSha = ref && ref.object && ref.object.sha;
-        if (!baseSha) throw new Error('Não consegui ler a main do repositório.');
-        return ghFetch('/repos/' + GITHUB_OWNER + '/' + GITHUB_REPO + '/git/refs', 'POST', token, {
-          ref: 'refs/heads/' + branch,
-          sha: baseSha
+    var byPath = {};
+    var paths = [];
+    imp.edits.forEach(function (edit) {
+      if (!byPath[edit.path]) { byPath[edit.path] = []; paths.push(edit.path); }
+      byPath[edit.path].push(edit);
+    });
+    var prepared = {};
+    var prepareChain = Promise.resolve();
+    paths.forEach(function (path) {
+      prepareChain = prepareChain.then(function () {
+        return readRepoFile(path, token).then(function (current) {
+          try {
+            prepared[path] = {
+              sha: current.sha,
+              text: applyEditsToText(current.text, byPath[path])
+            };
+          } catch (e) {
+            throw new Error('Edição falhou em ' + path + ': ' + e.message + ' Nenhuma branch foi criada.');
+          }
         });
-      })
-      .then(function () {
-        // Um arquivo por vez, na ordem das edições: lê cada arquivo
-        // uma única vez, aplica todas as edições dele em sequência e
-        // commita uma vez — senão uma edição apagaria a anterior.
-        var byPath = {};
-        var paths = [];
-        imp.edits.forEach(function (edit) {
-          if (!byPath[edit.path]) { byPath[edit.path] = []; paths.push(edit.path); }
-          byPath[edit.path].push(edit);
+      });
+    });
+
+    return prepareChain.then(function () {
+      return ghFetch('/repos/' + GITHUB_OWNER + '/' + GITHUB_REPO + '/git/ref/heads/main', 'GET', token);
+    }).then(function (ref) {
+      baseSha = ref && ref.object && ref.object.sha;
+      if (!baseSha) throw new Error('Não consegui ler a main do repositório.');
+      return ghFetch('/repos/' + GITHUB_OWNER + '/' + GITHUB_REPO + '/git/refs', 'POST', token, {
+        ref: 'refs/heads/' + branch,
+        sha: baseSha
+      });
+    }).then(function () {
+      var chain = Promise.resolve();
+      paths.forEach(function (path) {
+        chain = chain.then(function () {
+          var body = {
+            message: commitMessage,
+            content: toBase64(prepared[path].text),
+            branch: branch
+          };
+          if (prepared[path].sha) body.sha = prepared[path].sha;
+          return ghFetch('/repos/' + GITHUB_OWNER + '/' + GITHUB_REPO + '/contents/' + path, 'PUT', token, body);
         });
-        var chain = Promise.resolve();
-        paths.forEach(function (path) {
-          chain = chain.then(function () {
-            return readRepoFile(path, token).then(function (current) {
-              var newText;
-              try {
-                newText = applyEditsToText(current.text, byPath[path]);
-              } catch (e) {
-                throw new Error('Edição falhou em ' + path + ': ' + e.message);
-              }
-              var body = {
-                message: commitMessage,
-                content: toBase64(newText),
-                branch: branch
-              };
-              if (current.sha) body.sha = current.sha;
-              return ghFetch('/repos/' + GITHUB_OWNER + '/' + GITHUB_REPO + '/contents/' + path, 'PUT', token, body);
-            });
-          });
-        });
-        return chain;
-      })
-      .then(function () {
-        return ghFetch('/repos/' + GITHUB_OWNER + '/' + GITHUB_REPO + '/pulls', 'POST', token, {
-          title: prTitle,
-          head: branch,
-          base: 'main',
-          body: prBody
-        });
-      })
-      .then(function (pr) {
+      });
+      return chain;
+    }).then(function () {
+      return ghFetch('/repos/' + GITHUB_OWNER + '/' + GITHUB_REPO + '/pulls', 'POST', token, {
+        title: prTitle,
+        head: branch,
+        base: 'main',
+        body: prBody
+      });
+    }).then(function (pr) {
         var prUrl = (pr && pr.html_url) || ('https://github.com/' + GITHUB_OWNER + '/' + GITHUB_REPO + '/pull/' + (pr && pr.number));
         var prNumber = pr && pr.number ? pr.number : null;
         imp.status = 'pr-aberta';

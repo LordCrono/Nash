@@ -37,7 +37,7 @@
  * navegador não pode ser desligada pela página.
  */
 
-var APP_VERSION = "2.0.1";
+var APP_VERSION = "2.0.2";
 var CACHE_NAME = "nash-" + APP_VERSION + "-shell";
 var APP_SHELL = [
   "./",

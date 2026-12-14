@@ -719,7 +719,11 @@ footer {
   }
 
   .status-text {
-    display: none;
+    display: inline;
+    max-width: 92px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   .settings-panel {
@@ -1138,4 +1142,28 @@ footer {
   .reality-grid {
     grid-template-columns: 1fr 1fr;
   }
+}
+
+/* Resgate P0: controles reais e estados legíveis no iPhone. */
+.chat-clear {
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--border, rgba(255,255,255,.18));
+  border-radius: 999px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.chat-clear:disabled,
+.input-area input:disabled,
+.input-area button:disabled {
+  opacity: .55;
+  cursor: wait;
+}
+.key-status {
+  font-style: normal;
+  font-size: 12px;
+  opacity: .85;
 }

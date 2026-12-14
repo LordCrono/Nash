@@ -543,7 +543,7 @@
     return {
       id: id,
       kind: identityLock ? "gerar-imagem-identidade" : "gerar-imagem",
-      title: (identityLock ? "Nash (identidade travada): " : "Gerar imagem: ") + cleanPrompt.slice(0, 80),
+      title: (identityLock ? "Nash (mapa de identidade): " : "Gerar imagem: ") + cleanPrompt.slice(0, 80),
       asked: cleanPrompt,
       cost: "free",
       toolsUsed: identityLock
@@ -568,7 +568,7 @@
             if (cleanPrompt.length > maxLen) {
               var e2 = new Error(
                 "Pedido longo demais (máx. " + maxLen + " caracteres" +
-                (identityLock ? " com a identidade travada" : "") + ")."
+                (identityLock ? " com o mapa de identidade" : "") + ")."
               );
               e2.recoverable = false;
               throw e2;
@@ -585,7 +585,7 @@
             ctx.record.context.imageUrl = url;
             if (identityLock) {
               ctx.record.context.identity = {
-                locked: true,
+                locked: false,
                 method: "NASH ID v1 — mapa exato de piercings (IDENTIDADE.md)",
                 checklist: IDENTITY_CHECKLIST.map(function (c) { return c.label; }),
                 humanVerdict: "pendente — conferir a imagem gerada contra a foto exata antes de aprovar",
@@ -598,13 +598,13 @@
         },
         {
           id: "travar-identidade",
-          label: "Travar identidade (NASH ID)",
+          label: "Aplicar mapa de identidade (NASH ID)",
           run: function (ctx) {
             if (!identityLock) return Promise.resolve();
             var check = checkIdentityPrompt(ctx.lockedPrompt || "");
             if (!check.locked) {
               var e = new Error(
-                "Trava de identidade falhou — marcadores ausentes no prompt: " +
+                "Mapa de identidade falhou — marcadores ausentes no prompt: " +
                 check.missing.join(", ") + "."
               );
               e.recoverable = false;
@@ -884,9 +884,9 @@
       },
       {
         id: "roteador-hibrido",
-        name: "Roteador híbrido v3 (16 provedores)",
-        version: "3.0",
-        requires: "chave gratuita de ao menos um provedor na nuvem",
+        name: "Chat por roteador (Pollinations sem chave ou chave salva)",
+        version: "3.1",
+        requires: "internet; Pollinations sem chave ou chave gratuita salva",
         tested: false,
         functional: false,
         evidenceRef: null,
@@ -911,6 +911,11 @@
       });
       if (!found) {
         list.push(seed);
+        changed = true;
+      } else if (found.name !== seed.name || found.version !== seed.version || found.requires !== seed.requires) {
+        found.name = seed.name;
+        found.version = seed.version;
+        found.requires = seed.requires;
         changed = true;
       }
     });
