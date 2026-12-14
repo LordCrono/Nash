@@ -1054,6 +1054,150 @@ function initNash() {
     checkInterruptedMission();
   });
 
+
+  // ---------- Geração em lote (nash-batch.js) ----------
+  var batchPromptsEl = document.getElementById("batch-prompts");
+  var batchVariationsEl = document.getElementById("batch-variations");
+  var batchKeyEl = document.getElementById("batch-key");
+  var batchStartBtn = document.getElementById("batch-start");
+  var batchPauseBtn = document.getElementById("batch-pause");
+  var batchCancelBtn = document.getElementById("batch-cancel");
+  var batchDownloadAllBtn = document.getElementById("batch-download-all");
+  var batchStatusEl = document.getElementById("batch-status");
+  var batchGalleryEl = document.getElementById("batch-gallery");
+  var batchQueue = null;
+  var batchObjectUrls = {};
+
+  function batchFileName(item) {
+    return "nash-lote-" + item.seed + ".jpg";
+  }
+
+  function renderBatch(items) {
+    if (!batchGalleryEl || !batchStatusEl) return;
+    var done = items.filter(function (i) { return i.status === "done"; }).length;
+    var failed = items.filter(function (i) { return i.status === "failed"; }).length;
+    var active = items.some(function (i) {
+      return i.status === "queued" || i.status === "waiting" || i.status === "running";
+    });
+    batchStatusEl.textContent = items.length
+      ? done + "/" + items.length + " prontas" + (failed ? " · " + failed + " falharam" : "") +
+        (active ? " · fila rodando no ritmo do provedor gratuito…" : "")
+      : "";
+    if (batchPauseBtn) batchPauseBtn.hidden = !active;
+    if (batchCancelBtn) batchCancelBtn.hidden = !active;
+    if (batchDownloadAllBtn) batchDownloadAllBtn.hidden = done === 0;
+    if (batchPauseBtn) {
+      batchPauseBtn.textContent = batchQueue && batchQueue.isPaused() ? "Retomar" : "Pausar";
+    }
+    batchGalleryEl.textContent = "";
+    items.forEach(function (item) {
+      var cell = document.createElement("div");
+      cell.className = "batch-item";
+      if (item.status === "done") {
+        if (item.blob && !batchObjectUrls[item.id]) {
+          try { batchObjectUrls[item.id] = URL.createObjectURL(item.blob); } catch (e) {}
+        }
+        var img = document.createElement("img");
+        img.src = batchObjectUrls[item.id] || item.url;
+        img.alt = item.prompt;
+        img.loading = "lazy";
+        cell.appendChild(img);
+        var dl = document.createElement("a");
+        dl.className = "settings-test";
+        dl.href = batchObjectUrls[item.id] || item.url;
+        dl.download = batchFileName(item);
+        dl.textContent = "Baixar";
+        cell.appendChild(dl);
+      }
+      var state = document.createElement("span");
+      state.className = "batch-state";
+      var labels = { queued: "na fila", waiting: "aguardando ritmo do provedor",
+        running: "gerando…", done: "pronta", failed: "falhou", cancelled: "cancelada" };
+      state.textContent = (labels[item.status] || item.status) + " · " + item.prompt +
+        (item.error ? " — " + item.error : "");
+      cell.appendChild(state);
+      batchGalleryEl.appendChild(cell);
+    });
+  }
+
+  function ensureBatchQueue() {
+    if (batchQueue) return batchQueue;
+    if (!window.NashBatch) return null;
+    batchQueue = window.NashBatch.createQueue({ onChange: renderBatch });
+    batchQueue.load();
+    renderBatch(batchQueue.items());
+    return batchQueue;
+  }
+
+  if (batchStartBtn) {
+    batchStartBtn.addEventListener("click", function () {
+      var q = ensureBatchQueue();
+      if (!q) {
+        if (batchStatusEl) batchStatusEl.textContent = "Motor de lote ainda carregando — tente de novo em instantes.";
+        return;
+      }
+      try {
+        if (batchKeyEl && batchKeyEl.value.trim()) {
+          window.localStorage.setItem("nash:key:pollinations", batchKeyEl.value.trim());
+          batchKeyEl.value = "";
+        }
+      } catch (e) {}
+      var variations = parseInt(batchVariationsEl && batchVariationsEl.value, 10) || 1;
+      var expanded = window.NashBatch.expandPrompts(
+        batchPromptsEl ? batchPromptsEl.value : "", variations);
+      if (!expanded.length) {
+        if (batchStatusEl) batchStatusEl.textContent = "Escreva pelo menos um prompt (um por linha).";
+        return;
+      }
+      q.enqueue(expanded);
+      q.run();
+    });
+  }
+  if (batchPauseBtn) {
+    batchPauseBtn.addEventListener("click", function () {
+      var q = ensureBatchQueue();
+      if (!q) return;
+      if (q.isPaused()) q.resume(); else q.pause();
+      renderBatch(q.items());
+    });
+  }
+  if (batchCancelBtn) {
+    batchCancelBtn.addEventListener("click", function () {
+      var q = ensureBatchQueue();
+      if (q) q.cancel();
+    });
+  }
+  if (batchDownloadAllBtn) {
+    batchDownloadAllBtn.addEventListener("click", function () {
+      var q = ensureBatchQueue();
+      if (!q) return;
+      // Safari iOS não baixa vários arquivos de uma vez de forma
+      // confiável: dispara um download por imagem, espaçado, e a
+      // galeria mantém o botão individual de cada uma.
+      var doneItems = q.items().filter(function (i) { return i.status === "done"; });
+      doneItems.forEach(function (item, idx) {
+        setTimeout(function () {
+          var a = document.createElement("a");
+          a.href = batchObjectUrls[item.id] || item.url;
+          a.download = batchFileName(item);
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+        }, idx * 600);
+      });
+      if (batchStatusEl) {
+        batchStatusEl.textContent = "Baixando " + doneItems.length +
+          " imagens, uma por vez. Se o Safari bloquear, use o botão Baixar de cada imagem.";
+      }
+    });
+  }
+  // Fila persistida de sessão anterior reaparece na abertura.
+  (function waitBatch(tries) {
+    if (ensureBatchQueue()) return;
+    if (tries > 30) return;
+    setTimeout(function () { waitBatch(tries + 1); }, 100);
+  })(0);
+
   // Localiza a área da conversa.
   const chatRoot =
     form.closest("[data-chat], .chat, #chat, .chat-container") ||

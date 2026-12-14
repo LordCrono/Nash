@@ -160,6 +160,31 @@
         </div>
       </div>
 
+      <div class="mission-panel" id="batch-panel">
+        <h3>Gerar várias imagens em lote</h3>
+        <p class="mission-panel-note">Uma por linha, ou "prompt x10" para 10 variações. Fila sequencial respeitando o limite gratuito: sem chave, 1 imagem a cada ~46s por IP (regra do provedor). Com chave gratuita salva da Pollinations, o ritmo acelera e o teto vira o saldo da conta.</p>
+        <label class="field">
+          <span>Prompts (um por linha)</span>
+          <textarea id="batch-prompts" rows="4" placeholder="um farol ao pôr do sol&#10;retrato gótico neon x5"></textarea>
+        </label>
+        <label class="field">
+          <span>Variações por prompt</span>
+          <input type="number" id="batch-variations" min="1" max="20" value="1">
+        </label>
+        <label class="field">
+          <span>Chave gratuita Pollinations (opcional, fica só neste aparelho)</span>
+          <input type="password" id="batch-key" autocomplete="off" placeholder="sem chave = fila anônima">
+        </label>
+        <div class="batch-actions">
+          <button type="button" id="batch-start" class="settings-test">Gerar em lote</button>
+          <button type="button" id="batch-pause" class="settings-clear" hidden>Pausar</button>
+          <button type="button" id="batch-cancel" class="settings-clear" hidden>Cancelar fila</button>
+          <button type="button" id="batch-download-all" class="settings-test" hidden>Baixar todas</button>
+        </div>
+        <div class="mission-steps" id="batch-status" role="status" aria-live="polite"></div>
+        <div class="batch-gallery" id="batch-gallery"></div>
+      </div>
+
       <div class="mission-history" id="mission-history"></div>
     </section>
 
@@ -335,6 +360,7 @@
   <script src="nash-router.js" defer></script>
   <script src="nash-agent.js" defer></script>
   <script src="nash-mission.js" defer></script>
+  <script src="nash-batch.js" defer></script>
   <script src="nash-updates.js"></script>
   <script src="App.js"></script>
 </body>
