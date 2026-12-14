@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""NASH DARK: gera ícone e splash screens em código (sem IA de imagem).
-Esfera líquida verde-ácido sobre preto profundo, letra N no centro.
+"""NASH Ω: gera ícone e splash screens em código (sem IA de imagem).
+Logo triangular verde-ácido sobre preto profundo, a partir da
+referência de 6 telas do dono (2026-12-14).
 Uso: python3 tools/gerar-icones.py  (a partir da raiz do repo)"""
-import math, os
+import os
 from PIL import Image, ImageDraw, ImageFont
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -11,65 +12,74 @@ FONT_CANDIDATES = [
     "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf",
 ]
 FONT = next((f for f in FONT_CANDIDATES if os.path.exists(f)), None)
+BG = (2, 6, 4)
+ACCENT = (34, 229, 132)
+LIGHT = (125, 255, 184)
+DARK_GREEN = (10, 122, 69)
 
-def lerp(a, b, t): return tuple(int(a[i] + (b[i] - a[i]) * t) for i in range(3))
+# Mesma geometria do symbol #nash-logo no index.html (viewBox 100x100)
+OUTER = [(50, 5), (95, 91), (76, 91), (50, 35), (24, 91), (5, 91)]
+INNER = [(50, 60), (61, 83), (39, 83)]
+BAR = (36, 70, 64, 76)  # x0, y0, x1, y1
 
-def sphere(size):
-    """Esfera verde com brilho, sombra e faixas líquidas (swirls)."""
-    img = Image.new("RGBA", (size, size), (0, 0, 0, 0))
-    px = img.load()
-    cx = cy = size / 2
-    r = size / 2
-    stops = [(0.0, (184, 255, 214)), (0.30, (34, 229, 132)),
-             (0.58, (10, 122, 69)), (0.85, (3, 36, 15)), (1.0, (1, 10, 5))]
-    for y in range(size):
-        for x in range(size):
-            dx, dy = (x - cx) / r, (y - cy) / r
-            d2 = dx * dx + dy * dy
-            if d2 > 1: continue
-            # luz vinda do canto superior esquerdo
-            light = max(0.0, min(1.0, 0.5 - 0.55 * dx - 0.55 * dy))
-            t = 1.0 - light
-            for i in range(len(stops) - 1):
-                if stops[i][0] <= t <= stops[i + 1][0]:
-                    f = (t - stops[i][0]) / (stops[i + 1][0] - stops[i][0])
-                    col = lerp(stops[i][1], stops[i + 1][1], f); break
-            else:
-                col = stops[-1][1]
-            # faixa líquida diagonal (swirl)
-            swirl = math.sin((dx * 1.6 + dy * 2.4) * math.pi)
-            if swirl > 0.72:
-                col = lerp(col, (125, 255, 184), (swirl - 0.72) * 1.4)
-            edge = min(1.0, (1 - math.sqrt(d2)) * size / 6)
-            px[x, y] = col + (int(255 * edge),)
+def draw_logo(img, box):
+    """Desenha o triângulo NASH Ω dentro de box=(x, y, tamanho)."""
+    x0, y0, size = box
+    s = size / 100.0
+    # glow: cópias ampliadas e transparentes atrás
+    glow = Image.new("RGBA", img.size, (0, 0, 0, 0))
+    gd = ImageDraw.Draw(glow)
+    for grow, alpha in [(1.16, 26), (1.09, 44), (1.04, 70)]:
+        cx, cy = x0 + size / 2, y0 + size / 2
+        pts = [(cx + (x0 + px * s - cx) * grow, cy + (y0 + py * s - cy) * grow)
+               for px, py in OUTER]
+        gd.polygon(pts, fill=ACCENT + (alpha,))
+    img.paste(Image.alpha_composite(img.convert("RGBA"), glow).convert("RGB"), (0, 0))
+    d = ImageDraw.Draw(img)
+    # corpo com gradiente vertical simples (faixas)
+    mask = Image.new("L", img.size, 0)
+    ImageDraw.Draw(mask).polygon(
+        [(x0 + px * s, y0 + py * s) for px, py in OUTER], fill=255)
+    grad = Image.new("RGB", img.size, DARK_GREEN)
+    gp = grad.load()
+    for yy in range(img.height):
+        t = max(0.0, min(1.0, (yy - y0) / max(1, size)))
+        col = tuple(int(LIGHT[i] + (DARK_GREEN[i] - LIGHT[i]) * t) for i in range(3))
+        for xx in range(img.width):
+            gp[xx, yy] = col
+    img.paste(grad, (0, 0), mask)
+    d = ImageDraw.Draw(img)
+    d.polygon([(x0 + px * s, y0 + py * s) for px, py in INNER], fill=BG)
+    d.rounded_rectangle(
+        [x0 + BAR[0] * s, y0 + BAR[1] * s, x0 + BAR[2] * s, y0 + BAR[3] * s],
+        radius=max(1, int(2 * s)), fill=LIGHT)
     return img
 
 def icon(size):
-    img = Image.new("RGB", (size, size), (2, 6, 4))
+    img = Image.new("RGB", (size, size), BG)
+    # brilho verde profundo atrás do logo
     d = ImageDraw.Draw(img, "RGBA")
-    # glow verde profundo atrás da esfera
     for i in range(28, 0, -1):
-        rr = size * 0.36 + i * size * 0.012
+        rr = size * 0.34 + i * size * 0.012
         d.ellipse([size/2-rr, size/2-rr, size/2+rr, size/2+rr],
                   fill=(10, 90, 48, int(10 * (28 - i) / 28)))
-    sp = sphere(int(size * 0.72))
-    img.paste(sp, (int(size * 0.14), int(size * 0.14)), sp)
+    logo = int(size * 0.68)
+    img = draw_logo(img, ((size - logo) // 2, int(size * 0.13), logo))
     d = ImageDraw.Draw(img)
-    if FONT:
-        font = ImageFont.truetype(FONT, int(size * 0.42))
-        d.text((size/2, size/2), "N", font=font, fill=(234, 255, 242),
-               anchor="mm", stroke_width=max(1, size // 128),
-               stroke_fill=(2, 30, 16))
-    # anel fino verde-ácido
     m = size * 0.035
     d.rounded_rectangle([m, m, size-m, size-m], radius=size*0.20,
-                        outline=(34, 229, 132), width=max(2, size // 85))
+                        outline=ACCENT, width=max(2, size // 85))
     return img
 
 def splash(w, h):
-    img = Image.new("RGB", (w, h), (2, 6, 4))
+    img = Image.new("RGB", (w, h), BG)
     base = icon(min(w, h))
     img.paste(base, ((w - base.width)//2, (h - base.height)//2))
+    if FONT:
+        d = ImageDraw.Draw(img)
+        font = ImageFont.truetype(FONT, max(28, min(w, h) // 14))
+        d.text((w/2, (h + base.height)//2 + min(w, h) // 10), "NASH Ω",
+               font=font, fill=(234, 255, 242), anchor="mm")
     return img
 
 if __name__ == "__main__":

@@ -5,11 +5,38 @@
       "latest": null
     },
     "stable": {
-      "latest": "2.1.1"
+      "latest": "2.2.0"
     }
   },
-  "updated_at": "2026-12-14T18:58:00-03:00",
+  "updated_at": "2026-12-14T20:15:12-03:00",
   "versions": [
+    {
+      "artifact_url": null,
+      "changelog": [
+        "Interface nova de verdade: 5 telas (Home/Chat/Missões/Studios/Memória) trocando sem recarregar, com deep-link por hash",
+        "Home Command Center com logo triangular NASH Ω, anel de presença e cards só com dado real do aparelho",
+        "Studios na frente: estilo/formato visíveis no topo, galeria com estrela e download; Music Studio honesto (motor ainda fora do app)",
+        "Mission Control com fila de imagens ao vivo (posição e contagem) e Memória com o que o app guarda no aparelho",
+        "Ícone novo triangular NASH Ω em todos os tamanhos e splash screens"
+      ],
+      "channel": "stable",
+      "fixes": [
+        "2.1.1 só mudou a cor: página longa única com seletores escondidos nos painéis",
+        "Navegação inferior agora troca de tela de verdade, com estado ativo"
+      ],
+      "min_os": "iOS 16.4",
+      "notes": "Nenhuma função removida: chat, histórico, fila de imagens com contagem, galeria, missões, chaves e atualização automática preservados. Cards mostram só dado real deste aparelho; sem dado, —. Music/vídeo ainda não rodam no PWA e aparecem desabilitados com o motivo. Validação no iPhone real após o merge.",
+      "platform": "ios-pwa",
+      "published_at": null,
+      "published_by": null,
+      "release_date": "2026-12-14",
+      "release_url": null,
+      "sha256": null,
+      "signature": null,
+      "status": "estavel",
+      "update_destination": "https://lordcrono.github.io/Nash/",
+      "version": "2.2.0"
+    },
     {
       "artifact_url": null,
       "changelog": [

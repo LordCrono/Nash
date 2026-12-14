@@ -17,11 +17,12 @@ test('paleta DARK: preto profundo + verde ácido, sem roxo antigo', () => {
   assert.equal(m.background_color, '#020604');
 });
 
-test('navegação inferior só com destinos reais existentes', () => {
+test('navegação inferior: 5 telas reais com deep-link por hash', () => {
   assert.match(html, /class="bottom-nav"/);
-  for (const alvo of ['#inicio', '#missions', '#chat']) {
-    assert.match(html, new RegExp(`href="${alvo}"`));
-    assert.match(html, new RegExp(`id="${alvo.slice(1)}"`));
+  for (const tela of ['home', 'chat', 'missoes', 'studios', 'memoria']) {
+    assert.match(html, new RegExp(`href="#${tela}"`), tela);
+    assert.match(html, new RegExp(`data-nav="${tela}"`), tela);
+    assert.match(html, new RegExp(`data-view="${tela}"`), tela);
   }
   // Configurar abre o painel real existente, não é botão decorativo
   assert.match(html, /data-quick="configurar"/);
