@@ -34,6 +34,11 @@
  *   prompt original se falhar/limitar; o prompt efetivamente
  *   enviado fica guardado e visível por item. Tradução nunca
  *   bloqueia a fila.
+ *
+ * CORREÇÃO 2.0.5 (dois fluxos confusos): o painel principal
+ * "Gerar imagem" ganhou seletor de quantidade e usa ESTA fila
+ * quando o total passa de 1; "prompt xN" é reconhecido em
+ * qualquer fluxo (parsePromptCount) em vez de ignorado.
  */
 (function (global) {
   "use strict";
@@ -63,6 +68,21 @@
     }
     return "https://image.pollinations.ai/prompt/" + prompt +
       "?width=1024&height=1024&model=flux&nologo=true&seed=" + item.seed;
+  }
+
+  // "prompt xN" no fim da linha = N variações. Exportado para a UI
+  // do painel principal reconhecer a quantidade ANTES de decidir o
+  // fluxo — xN nunca é ignorado em silêncio (correção 2.0.5).
+  function parsePromptCount(text, variations) {
+    var lines = String(text || "").split(/\r?\n/).map(function (l) { return l.trim(); })
+      .filter(Boolean);
+    var total = 0;
+    lines.forEach(function (line) {
+      var m = /^(.*?)\s*[x×]\s*(\d{1,2})$/i.exec(line);
+      total += m ? Math.min(50, parseInt(m[2], 10))
+                 : Math.max(1, variations || 1);
+    });
+    return Math.min(MAX_ITEMS, total);
   }
 
   // Expande entrada do usuário em itens: linhas não vazias viram
@@ -254,7 +274,11 @@
         return {
           id: "batch-" + now() + "-" + items.length + "-" + i + "-" +
             Math.floor(Math.random() * 100000),
-          prompt: it.prompt, effectivePrompt: null, translationNote: null,
+          prompt: it.prompt,
+          // Prompt efetivo pré-montado (ex.: mapa de identidade no
+          // painel principal) é preservado e pula a tradução.
+          effectivePrompt: it.effectivePrompt || null,
+          translationNote: it.translationNote || null,
           seed: it.seed, status: "queued", attempts: 0,
           url: null, error: null, sessionId: sessionId
         };
@@ -526,6 +550,7 @@
   var api = {
     createQueue: createQueue,
     expandPrompts: expandPrompts,
+    parsePromptCount: parsePromptCount,
     buildUrl: buildUrl,
     translateViaPollinations: translateViaPollinations,
     ANON_INTERVAL_MS: ANON_INTERVAL_MS,
