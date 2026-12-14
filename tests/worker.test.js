@@ -2916,6 +2916,7 @@ test("backup restore rejects malformed durable records before changing storage",
   const jobs = backup.records.find(record => record.key === "nash:durable-jobs:v1");
   assert.ok(jobs);
   jobs.value.jobs = [null];
+  const original = structuredClone(backup);
   const canonical = JSON.stringify([...backup.records].sort((a, b) => a.key.localeCompare(b.key)));
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(canonical));
   backup.checksum = [...new Uint8Array(digest)].map(byte => byte.toString(16).padStart(2, "0")).join("");
