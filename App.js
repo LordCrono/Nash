@@ -822,6 +822,17 @@ function initNash() {
         break;
       }
     }
+    // RECUPERAÇÃO P0: missão "running" antiga com missão mais nova
+    // já concluída/falhada depois dela é resíduo obsoleto — o
+    // banner "missão parada" não pode persistir para sempre.
+    // Só oferece retomar se a interrompida for a missão mais
+    // recente; senão dispensa e limpa.
+    if (interrupted && list.length && list[list.length - 1].id !== interrupted.id) {
+      try {
+        window.localStorage.setItem("nash:mission-resume-dismissed", interrupted.id);
+      } catch (e) {}
+      interrupted = null;
+    }
     var dismissedId = null;
     try { dismissedId = window.localStorage.getItem("nash:mission-resume-dismissed"); } catch (e) {}
     if (!interrupted || interrupted.id === dismissedId) {
@@ -1151,6 +1162,12 @@ function initNash() {
 
   chatHistory = loadChatHistory();
   renderChatHistory();
+  // RECUPERAÇÃO P0: histórico sobrevive a reload de atualização —
+  // salva também ao esconder/fechar a página, não só ao enviar.
+  window.addEventListener("pagehide", saveChatHistory);
+  document.addEventListener("visibilitychange", function () {
+    if (document.visibilityState === "hidden") saveChatHistory();
+  });
 
   if (clearChatButton) {
     clearChatButton.addEventListener("click", function () {
