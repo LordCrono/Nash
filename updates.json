@@ -5,11 +5,38 @@
       "latest": null
     },
     "stable": {
-      "latest": "2.0.3"
+      "latest": "2.0.4"
     }
   },
-  "updated_at": "2026-12-13T22:00:00-03:00",
+  "updated_at": "2026-12-13T22:32:00-03:00",
   "versions": [
+    {
+      "artifact_url": null,
+      "changelog": [
+        "Lote de imagens retoma sozinho ao reabrir o app",
+        "Contagem regressiva visível entre imagens",
+        "Tradução PT→EN opcional do prompt, com fallback",
+        "Retry manual por imagem que falhou"
+      ],
+      "channel": "stable",
+      "fixes": [
+        "Fila persistida não ficava parada ao reabrir (pacing com nextRunAt persistido)",
+        "Prompt novo não roda atrás de fila antiga de sessão anterior",
+        "Timeout de 120s na geração com erro visível, sem travar a fila"
+      ],
+      "min_os": "iOS 16.4",
+      "notes": "Correção do lote de imagens. Sem chave, o ritmo segue ~1 imagem/min (regra do provedor); com chave gratuita, ritmo maior. Validação no iPhone real após o merge.",
+      "platform": "ios-pwa",
+      "published_at": null,
+      "published_by": null,
+      "release_date": "2026-12-13",
+      "release_url": null,
+      "sha256": null,
+      "signature": null,
+      "status": "estavel",
+      "update_destination": "https://lordcrono.github.io/Nash/",
+      "version": "2.0.4"
+    },
     {
       "artifact_url": null,
       "changelog": [
