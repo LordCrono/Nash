@@ -5,11 +5,36 @@
       "latest": null
     },
     "stable": {
-      "latest": "2.0.4"
+      "latest": "2.0.5"
     }
   },
-  "updated_at": "2026-12-13T22:32:00-03:00",
+  "updated_at": "2026-12-13T22:57:00-03:00",
   "versions": [
+    {
+      "artifact_url": null,
+      "changelog": [
+        "Painel Gerar imagem com quantidade: uma ou várias na mesma fila",
+        "prompt x3 reconhecido em qualquer fluxo, nunca ignorado",
+        "Contagem da fila fixa no rodapé, visível sem rolar"
+      ],
+      "channel": "stable",
+      "fixes": [
+        "Dois fluxos de imagem confusos unificados (lote escondido abaixo da página)",
+        "Motor de lote carrega mesmo em rede lenta (espera robusta, sem janela de 3s)"
+      ],
+      "min_os": "iOS 16.4",
+      "notes": "Correção do lote: gerar várias a partir do painel principal. Sem chave, ~1 imagem/min (regra do provedor); iOS suspende em background e a fila retoma ao voltar. Validação no iPhone real após o merge.",
+      "platform": "ios-pwa",
+      "published_at": null,
+      "published_by": null,
+      "release_date": "2026-12-13",
+      "release_url": null,
+      "sha256": null,
+      "signature": null,
+      "status": "estavel",
+      "update_destination": "https://lordcrono.github.io/Nash/",
+      "version": "2.0.5"
+    },
     {
       "artifact_url": null,
       "changelog": [
