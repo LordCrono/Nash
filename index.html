@@ -142,7 +142,7 @@
 
       <div class="mission-panel" id="mission-panel" hidden>
         <h3 id="mission-panel-title">Gerar imagem</h3>
-        <p class="mission-panel-note">Gratuito, sem chave, sem cadastro — API Pollinations (modelo flux).</p>
+        <p class="mission-panel-note">Gratuito, sem chave, sem cadastro — API Pollinations. Estilo e formato abaixo melhoram a qualidade dentro do gratuito.</p>
         <p class="mission-panel-note" id="mission-identity-note" hidden>Mapa de identidade (NASH ID v1): o pedido ganha piercings, cabelo e roupa SMOKY 2 no prompt. O gerador é só texto e não garante o mesmo rosto — a validação final é visual, contra a foto exata.</p>
         <div class="mission-resume" id="mission-resume" hidden>
           <span>Há uma missão parada: continua de onde parou, sem repetir as etapas prontas.</span>
@@ -153,6 +153,26 @@
           <span>O que a imagem deve mostrar?</span>
           <input type="text" id="mission-prompt" maxlength="500" placeholder="Ex.: um farol no topo de uma montanha ao pôr do sol" autocomplete="off" autocapitalize="off" spellcheck="false">
           <small id="mission-prompt-count">0 / 500 caracteres</small>
+        </label>
+        <label class="field">
+          <span>Estilo da imagem</span>
+          <select id="mission-style">
+            <option value="foto" selected>Foto realista</option>
+            <option value="cinema">Cinematográfico</option>
+            <option value="anime">Anime</option>
+            <option value="arte">Arte digital</option>
+            <option value="cru">Sem direção de arte</option>
+          </select>
+          <small>Direção de arte automática (luz, lente, detalhe) somada ao prompt — visível na galeria.</small>
+        </label>
+        <label class="field">
+          <span>Formato</span>
+          <select id="mission-format">
+            <option value="retrato" selected>Retrato 4:5 (recomendado)</option>
+            <option value="quadrado">Quadrado 1:1</option>
+            <option value="paisagem">Paisagem 16:9</option>
+            <option value="story">Story 9:16</option>
+          </select>
         </label>
         <label class="field">
           <span>Quantidade de imagens (1 a 20)</span>
@@ -183,6 +203,26 @@
         <label class="field">
           <span>Variações por prompt</span>
           <input type="number" id="batch-variations" min="1" max="20" value="1">
+        </label>
+        <label class="field">
+          <span>Estilo da imagem</span>
+          <select id="batch-style">
+            <option value="foto" selected>Foto realista</option>
+            <option value="cinema">Cinematográfico</option>
+            <option value="anime">Anime</option>
+            <option value="arte">Arte digital</option>
+            <option value="cru">Sem direção de arte</option>
+          </select>
+        </label>
+        <label class="field">
+          <span>Formato</span>
+          <select id="batch-format">
+            <option value="retrato" selected>Retrato 4:5 (recomendado)</option>
+            <option value="quadrado">Quadrado 1:1</option>
+            <option value="paisagem">Paisagem 16:9</option>
+            <option value="story">Story 9:16</option>
+          </select>
+          <small>Sem chave a marca d'água do provedor permanece; com chave gratuita salva ela sai.</small>
         </label>
         <label class="field">
           <span><input type="checkbox" id="batch-translate" checked> Traduzir prompts PT→EN antes de gerar (recomendado: o modelo entende melhor em inglês; se a tradução falhar, usa o prompt original)</span>

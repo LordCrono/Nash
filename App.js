@@ -907,9 +907,16 @@ function initNash() {
       }
     }
 
+    var quality = imageQuality();
+    var qualityOpts = {
+      width: quality.width, height: quality.height,
+      negativePrompt: quality.negativePrompt,
+      finalPrompt: (!isIdentity && window.NashBatch && window.NashBatch.applyArtDirection)
+        ? window.NashBatch.applyArtDirection(prompt, quality) : null
+    };
     var promise;
     if (resumeId) {
-      var resumeOpts = {};
+      var resumeOpts = qualityOpts;
       try {
         var prior = m.getMission(resumeId);
         var priorUrl = prior && prior.context && prior.context.imageUrl;
@@ -921,9 +928,11 @@ function initNash() {
         : m.buildImageMission(prompt, resumeOpts);
       promise = m.resumeMission(resumeId, def, { onStep: onStep });
     } else {
+      var startOpts = { onStep: onStep };
+      Object.keys(qualityOpts).forEach(function (k) { startOpts[k] = qualityOpts[k]; });
       promise = isIdentity
-        ? m.startIdentityImageMission(prompt, { onStep: onStep })
-        : m.startImageMission(prompt, { onStep: onStep });
+        ? m.startIdentityImageMission(prompt, startOpts)
+        : m.startImageMission(prompt, startOpts);
     }
 
     promise
@@ -986,6 +995,51 @@ function initNash() {
     });
   }
 
+  // QUALIDADE 2.0.6: estilo/formato compartilhados entre os dois
+  // painéis e persistidos neste aparelho.
+  var missionStyleEl = document.getElementById("mission-style");
+  var missionFormatEl = document.getElementById("mission-format");
+  var batchStyleEl = document.getElementById("batch-style");
+  var batchFormatEl = document.getElementById("batch-format");
+  function imageQuality() {
+    var style = (missionStyleEl && missionStyleEl.value) ||
+      (batchStyleEl && batchStyleEl.value) || "foto";
+    var format = (missionFormatEl && missionFormatEl.value) ||
+      (batchFormatEl && batchFormatEl.value) || "retrato";
+    if (window.NashBatch && window.NashBatch.normalizeQuality) {
+      return window.NashBatch.normalizeQuality({ style: style, format: format });
+    }
+    var dims = { retrato: [832, 1040], quadrado: [1024, 1024],
+      paisagem: [1280, 720], story: [720, 1280] }[format] || [832, 1040];
+    return { style: style, format: format, width: dims[0], height: dims[1],
+      artDirection: style !== "cru", enhance: true,
+      negativePrompt: "blurry, low quality, deformed, distorted face, " +
+        "extra fingers, bad anatomy, watermark text, oversaturated, noisy" };
+  }
+  function syncQualitySelectors(source) {
+    var q = imageQuality();
+    [missionStyleEl, batchStyleEl].forEach(function (el) {
+      if (el && el !== source) el.value = q.style;
+    });
+    [missionFormatEl, batchFormatEl].forEach(function (el) {
+      if (el && el !== source) el.value = q.format;
+    });
+    try {
+      window.localStorage.setItem("nash:image-quality:v1",
+        JSON.stringify({ style: q.style, format: q.format }));
+    } catch (e) {}
+  }
+  try {
+    var savedQ = JSON.parse(window.localStorage.getItem("nash:image-quality:v1") || "null");
+    if (savedQ) {
+      [missionStyleEl, batchStyleEl].forEach(function (el) { if (el && savedQ.style) el.value = savedQ.style; });
+      [missionFormatEl, batchFormatEl].forEach(function (el) { if (el && savedQ.format) el.value = savedQ.format; });
+    }
+  } catch (e) {}
+  [missionStyleEl, missionFormatEl, batchStyleEl, batchFormatEl].forEach(function (el) {
+    if (el) el.addEventListener("change", function () { syncQualitySelectors(el); });
+  });
+
   // CORREÇÃO 2.0.5: painel principal e lote são O MESMO fluxo.
   // Quantidade > 1 (seletor ou "prompt xN") entra na fila do lote
   // com countdown visível; xN nunca é ignorado em silêncio.
@@ -1042,14 +1096,14 @@ function initNash() {
           }
           return;
         }
-        var expanded = window.NashBatch.expandPrompts(prompt, missionQuantity());
+        var expanded = window.NashBatch.expandPrompts(prompt, missionQuantity(), null, imageQuality());
         if (missionIdentityMode) {
           var m = mission();
           if (m && m.buildIdentityPrompt) {
             expanded = expanded.map(function (it) {
-              return { prompt: it.prompt, seed: it.seed,
-                effectivePrompt: m.buildIdentityPrompt(it.prompt),
-                translationNote: "mapa de identidade (NASH ID) no prompt" };
+              it.effectivePrompt = m.buildIdentityPrompt(it.prompt);
+              it.translationNote = "mapa de identidade (NASH ID) no prompt";
+              return it;
             });
           }
         }
@@ -1235,15 +1289,37 @@ function initNash() {
       state.className = "batch-state";
       var labels = { queued: "na fila", waiting: "aguardando ritmo do provedor",
         running: "gerando…", done: "pronta", failed: "falhou", cancelled: "cancelada" };
-      var text = (labels[item.status] || item.status) + " · " + item.prompt;
+      var text = (item.favorite ? "★ melhor · " : "") +
+        (labels[item.status] || item.status) + " · " + item.prompt;
+      if (item.status === "done") {
+        var q = window.NashBatch && window.NashBatch.normalizeQuality
+          ? window.NashBatch.normalizeQuality(item) : item;
+        text += " · " + (item.modelUsed || "pollinations") + " · " +
+          (q.width || item.width || 1024) + "x" + (q.height || item.height || 1024) +
+          " · estilo " + (q.style || "foto") + " · formato " + (q.format || "retrato") +
+          " · seed " + item.seed;
+      }
       // Prompt efetivamente enviado (tradução) fica visível por item.
-      if (item.effectivePrompt && item.effectivePrompt !== item.prompt) {
-        text += " · enviado ao gerador: " + item.effectivePrompt;
+      var sentPrompt = item.finalPrompt || item.effectivePrompt;
+      if (sentPrompt && sentPrompt !== item.prompt) {
+        text += " · enviado ao gerador: " + sentPrompt;
       }
       if (item.translationNote) text += " (" + item.translationNote + ")";
       if (item.error) text += " — " + item.error;
       state.textContent = text;
       cell.appendChild(state);
+      if (item.status === "done") {
+        cell.className = "batch-item" + (item.favorite ? " batch-item-best" : "");
+        var fav = document.createElement("button");
+        fav.type = "button";
+        fav.className = "settings-test";
+        fav.textContent = item.favorite ? "★ Melhor variação" : "☆ Marcar como melhor";
+        fav.addEventListener("click", function () {
+          var q2 = ensureBatchQueue();
+          if (q2 && q2.toggleFavorite) q2.toggleFavorite(item.id);
+        });
+        cell.appendChild(fav);
+      }
       if (item.status === "failed" || item.status === "cancelled") {
         var retry = document.createElement("button");
         retry.type = "button";
@@ -1317,7 +1393,7 @@ function initNash() {
       } catch (e) {}
       var variations = parseInt(batchVariationsEl && batchVariationsEl.value, 10) || 1;
       var expanded = window.NashBatch.expandPrompts(
-        batchPromptsEl ? batchPromptsEl.value : "", variations);
+        batchPromptsEl ? batchPromptsEl.value : "", variations, null, imageQuality());
       if (!expanded.length) {
         if (batchStatusEl) batchStatusEl.textContent = "Escreva pelo menos um prompt (um por linha).";
         return;

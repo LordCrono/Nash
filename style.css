@@ -1054,7 +1054,8 @@ footer {
   font-size: 14px;
 }
 
-.mission-panel .field input {
+.mission-panel .field input,
+.mission-panel .field select {
   background: var(--background);
   border: 1px solid var(--border);
   border-radius: 10px;
@@ -1331,4 +1332,10 @@ footer {
 
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
+}
+
+.batch-item-best {
+  outline: 2px solid var(--accent);
+  border-radius: 12px;
+  padding: 6px;
 }
