@@ -32,7 +32,7 @@
  * atual; sem rede e sem cache, responde 503.
  */
 
-var APP_VERSION = "2.0.5";
+var APP_VERSION = "2.1.0";
 var CACHE_NAME = "nash-" + APP_VERSION + "-shell";
 var APP_SHELL = [
   "./",

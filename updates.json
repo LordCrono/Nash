@@ -5,11 +5,33 @@
       "latest": null
     },
     "stable": {
-      "latest": "2.0.5"
+      "latest": "2.1.0"
     }
   },
-  "updated_at": "2026-12-13T22:57:00-03:00",
+  "updated_at": "2026-12-14T18:47:00-03:00",
   "versions": [
+    {
+      "artifact_url": null,
+      "changelog": [
+        "Interface NASH DARK: preto profundo, verde ácido, cards grafite arredondados",
+        "Navegação inferior e chips de ação para funções reais",
+        "Ícone novo do app (esfera verde) em todos os tamanhos"
+      ],
+      "channel": "stable",
+      "fixes": [],
+      "min_os": "iOS 16.4",
+      "notes": "Nova identidade visual a partir das referências do dono. Nenhuma função removida: chat, histórico, lote de imagens, missões e atualização automática preservados. Validação no iPhone real após o merge.",
+      "platform": "ios-pwa",
+      "published_at": null,
+      "published_by": null,
+      "release_date": "2026-12-14",
+      "release_url": null,
+      "sha256": null,
+      "signature": null,
+      "status": "estavel",
+      "update_destination": "https://lordcrono.github.io/Nash/",
+      "version": "2.1.0"
+    },
     {
       "artifact_url": null,
       "changelog": [
