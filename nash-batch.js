@@ -39,6 +39,15 @@
  * "Gerar imagem" ganhou seletor de quantidade e usa ESTA fila
  * quando o total passa de 1; "prompt xN" é reconhecido em
  * qualquer fluxo (parsePromptCount) em vez de ignorado.
+ *
+ * QUALIDADE 2.0.6: direção de arte transparente e editável
+ * (estilo/formato na UI), enhance+private+negative_prompt quando
+ * o provedor aceita, metadados por imagem na galeria e marcação
+ * de melhor variação. Sondas reais 14/12/2026 no anônimo:
+ * HTTP 200 com enhance/private/nologo/negative_prompt e formato
+ * 4:5 honrado (832x1040 pedido -> 686x858 entregue, teto de
+ * pixels do provedor); catálogo legacy lista só "sana" e a marca
+ * d'água permanece sem conta mesmo com nologo=true.
  */
 (function (global) {
   "use strict";
@@ -55,19 +64,92 @@
     try { return global.localStorage || null; } catch (e) { return null; }
   }
 
+  // ----- Qualidade (2.0.6): estilo, formato, direção de arte -----
+  var STYLES = {
+    foto: { label: "Foto realista",
+      suffix: "photorealistic, shot on a full-frame camera, 85mm lens, " +
+        "natural skin texture, sharp focus, detailed eyes, soft directional light" },
+    cinema: { label: "Cinematográfico",
+      suffix: "cinematic film still, dramatic chiaroscuro lighting, " +
+        "shallow depth of field, anamorphic lens, rich color grading, " +
+        "atmospheric haze, highly detailed" },
+    anime: { label: "Anime",
+      suffix: "high-quality anime illustration, clean line art, " +
+        "cel shading, vibrant colors, detailed background, studio quality" },
+    arte: { label: "Arte digital",
+      suffix: "detailed digital painting, dynamic composition, " +
+        "dramatic lighting, intricate details, trending on artstation quality" },
+    cru: { label: "Sem direção de arte", suffix: "" }
+  };
+  var FORMATS = {
+    retrato: { label: "Retrato 4:5", width: 832, height: 1040 },
+    quadrado: { label: "Quadrado 1:1", width: 1024, height: 1024 },
+    paisagem: { label: "Paisagem 16:9", width: 1280, height: 720 },
+    story: { label: "Story 9:16", width: 720, height: 1280 }
+  };
+  var DEFAULT_NEGATIVE = "blurry, low quality, deformed, distorted face, " +
+    "extra fingers, bad anatomy, watermark text, oversaturated, noisy";
+
+  function normalizeQuality(opts) {
+    opts = opts || {};
+    var style = STYLES[opts.style] ? opts.style : "foto";
+    var format = FORMATS[opts.format] ? opts.format : "retrato";
+    return {
+      style: style, format: format,
+      width: FORMATS[format].width, height: FORMATS[format].height,
+      artDirection: opts.artDirection !== false && style !== "cru",
+      enhance: opts.enhance !== false,
+      negativePrompt: opts.negativePrompt != null
+        ? String(opts.negativePrompt) : DEFAULT_NEGATIVE
+    };
+  }
+
+  // Direção de arte transparente: sufixo de estilo + composição,
+  // sem duplicar se já presente. Editável = desligar na UI ou
+  // estilo "cru"; o prompt final fica visível na galeria.
+  function applyArtDirection(prompt, quality) {
+    var q = normalizeQuality(quality);
+    var base = String(prompt || "").trim();
+    if (!q.artDirection || !base) return base;
+    var suffix = STYLES[q.style].suffix;
+    if (!suffix || base.toLowerCase().indexOf(suffix.slice(0, 24).toLowerCase()) >= 0) {
+      return base;
+    }
+    return (base + ", " + suffix).slice(0, 900);
+  }
+
   function effectivePrompt(item) {
-    return item.effectivePrompt || item.prompt;
+    return item.finalPrompt || item.effectivePrompt || item.prompt;
+  }
+
+  function itemQuality(item) {
+    return normalizeQuality(item || {});
   }
 
   function buildUrl(item, hasKey) {
+    var q = itemQuality(item);
     var prompt = encodeURIComponent(effectivePrompt(item));
+    var dims = "&width=" + q.width + "&height=" + q.height;
+    var neg = q.negativePrompt
+      ? "&negative_prompt=" + encodeURIComponent(q.negativePrompt) : "";
+    var enh = q.enhance ? "&enhance=true" : "";
     if (hasKey) {
+      // gen.pollinations.ai: negative_prompt suportado em flux;
+      // nologo vale com conta/chave.
       return "https://gen.pollinations.ai/image/" + prompt +
         "?model=black-forest-labs/flux.1-schnell&seed=" + item.seed +
-        "&width=1024&height=1024";
+        dims + enh + neg + "&nologo=true&private=true";
     }
+    // Legacy anônimo: enhance/private/nologo/negative_prompt
+    // aceitos (HTTP 200 em sonda real), mas a marca d'água só sai
+    // com conta — nologo aqui é pedido, não garantia.
     return "https://image.pollinations.ai/prompt/" + prompt +
-      "?width=1024&height=1024&model=flux&nologo=true&seed=" + item.seed;
+      "?" + dims.slice(1) + "&model=flux&nologo=true&private=true" +
+      enh + neg + "&seed=" + item.seed;
+  }
+
+  function modelLabel(hasKey) {
+    return hasKey ? "flux.1-schnell (com chave)" : "flux/sana (anônimo)";
   }
 
   // "prompt xN" no fim da linha = N variações. Exportado para a UI
@@ -87,7 +169,8 @@
 
   // Expande entrada do usuário em itens: linhas não vazias viram
   // prompts; "prompt xN" ou variações pedidas geram seeds distintas.
-  function expandPrompts(text, variations, baseSeed) {
+  function expandPrompts(text, variations, baseSeed, quality) {
+    var q = normalizeQuality(quality);
     var lines = String(text || "").split(/\r?\n/).map(function (l) { return l.trim(); })
       .filter(Boolean);
     var items = [];
@@ -97,7 +180,10 @@
       var prompt = m ? m[1].trim() : line;
       var count = m ? Math.min(50, parseInt(m[2], 10)) : Math.max(1, variations || 1);
       for (var i = 0; i < count; i++) {
-        items.push({ prompt: prompt.slice(0, 500), seed: seed++ });
+        items.push({ prompt: prompt.slice(0, 500), seed: seed++,
+          style: q.style, format: q.format, width: q.width,
+          height: q.height, artDirection: q.artDirection,
+          enhance: q.enhance, negativePrompt: q.negativePrompt });
       }
     });
     return items.slice(0, MAX_ITEMS);
@@ -223,7 +309,15 @@
                      translationNote: it.translationNote || null,
                      seed: it.seed, status: it.status,
                      attempts: it.attempts, url: it.url || null,
-                     error: it.error || null, sessionId: it.sessionId || null };
+                     error: it.error || null, sessionId: it.sessionId || null,
+                     style: it.style || null, format: it.format || null,
+                     width: it.width || null, height: it.height || null,
+                     artDirection: it.artDirection !== false,
+                     enhance: it.enhance !== false,
+                     negativePrompt: it.negativePrompt || null,
+                     finalPrompt: it.finalPrompt || null,
+                     modelUsed: it.modelUsed || null,
+                     favorite: !!it.favorite };
           })
         }));
       } catch (e) { /* sem storage: fila segue em memória */ }
@@ -280,7 +374,14 @@
           effectivePrompt: it.effectivePrompt || null,
           translationNote: it.translationNote || null,
           seed: it.seed, status: "queued", attempts: 0,
-          url: null, error: null, sessionId: sessionId
+          url: null, error: null, sessionId: sessionId,
+          style: it.style || null, format: it.format || null,
+          width: it.width || null, height: it.height || null,
+          artDirection: it.artDirection !== false,
+          enhance: it.enhance !== false,
+          negativePrompt: it.negativePrompt != null ? it.negativePrompt : null,
+          finalPrompt: it.finalPrompt || null,
+          modelUsed: null, favorite: !!it.favorite
         };
       });
     }
@@ -385,8 +486,21 @@
       emit();
     }
 
+    // Prompt final = tradução (ou original) + direção de arte.
+    // Mapa de identidade (effectivePrompt pré-montado) não recebe
+    // sufixo: o mapa já é a direção completa e não pode diluir.
+    function finalizePrompt(item) {
+      if (item.finalPrompt) return;
+      var base = item.effectivePrompt || item.prompt;
+      var isIdentity = item.translationNote &&
+        item.translationNote.indexOf("mapa de identidade") >= 0;
+      item.finalPrompt = isIdentity ? base : applyArtDirection(base, item);
+    }
+
     async function generateOne(item) {
+      finalizePrompt(item);
       var key = getKey();
+      item.modelUsed = modelLabel(!!key);
       var url = buildUrl(item, !!key);
       var headers = {};
       if (key) headers.Authorization = "Bearer " + key;
@@ -531,6 +645,14 @@
       run: run,
       autoResume: autoResume,
       retryItem: retryItem,
+      toggleFavorite: function (id) {
+        var found = null;
+        items.forEach(function (it) { if (it.id === id) found = it; });
+        if (!found) return false;
+        found.favorite = !found.favorite;
+        emit();
+        return found.favorite;
+      },
       pause: function () { paused = true; emit(); },
       resume: function () { paused = false; emit(); if (!running) run(); },
       cancel: function () { cancelled = true; paused = false; emit(); },
@@ -552,6 +674,12 @@
     expandPrompts: expandPrompts,
     parsePromptCount: parsePromptCount,
     buildUrl: buildUrl,
+    STYLES: STYLES,
+    FORMATS: FORMATS,
+    DEFAULT_NEGATIVE: DEFAULT_NEGATIVE,
+    normalizeQuality: normalizeQuality,
+    applyArtDirection: applyArtDirection,
+    modelLabel: modelLabel,
     translateViaPollinations: translateViaPollinations,
     ANON_INTERVAL_MS: ANON_INTERVAL_MS,
     KEY_INTERVAL_MS: KEY_INTERVAL_MS,

@@ -5,22 +5,29 @@
       "latest": null
     },
     "stable": {
-      "latest": "2.1.0"
+      "latest": "2.1.1"
     }
   },
-  "updated_at": "2026-12-14T18:47:00-03:00",
+  "updated_at": "2026-12-14T18:58:00-03:00",
   "versions": [
     {
       "artifact_url": null,
       "changelog": [
         "Interface NASH DARK: preto profundo, verde ácido, cards grafite arredondados",
         "Navegação inferior e chips de ação para funções reais",
-        "Ícone novo do app (esfera verde) em todos os tamanhos"
+        "Ícone novo do app (esfera verde) em todos os tamanhos",
+        "Qualidade de imagem: estilo e formato selecionáveis (retrato 4:5 padrão)",
+        "Direção de arte automática transparente no prompt, visível na galeria",
+        "Melhor variação do lote marcável com estrela",
+        "Modelo, tamanho, estilo e seed de cada imagem na galeria"
       ],
       "channel": "stable",
-      "fixes": [],
+      "fixes": [
+        "Prompt cru sem direção de arte gerava imagem genérica",
+        "Formato quadrado fixo desperdiçava o enquadramento de retrato"
+      ],
       "min_os": "iOS 16.4",
-      "notes": "Nova identidade visual a partir das referências do dono. Nenhuma função removida: chat, histórico, lote de imagens, missões e atualização automática preservados. Validação no iPhone real após o merge.",
+      "notes": "Interface NASH DARK + qualidade de imagem combinadas (2.1.0 + qualidade). Nenhuma função removida: chat, histórico, lote de imagens, missões e atualização automática preservados. Sem chave a marca d'água permanece e o teto é o modelo gratuito. Validação no iPhone real após o merge.",
       "platform": "ios-pwa",
       "published_at": null,
       "published_by": null,
@@ -30,7 +37,7 @@
       "signature": null,
       "status": "estavel",
       "update_destination": "https://lordcrono.github.io/Nash/",
-      "version": "2.1.0"
+      "version": "2.1.1"
     },
     {
       "artifact_url": null,

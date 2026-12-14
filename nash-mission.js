@@ -529,16 +529,22 @@
     var cleanPrompt = String(prompt || "").trim();
     var lockedPrompt = identityLock ? buildIdentityPrompt(cleanPrompt) : cleanPrompt;
     var seed = opts.seed != null ? opts.seed : Math.floor(Math.random() * 1000000);
-    var width = opts.width || 1024;
-    var height = opts.height || 1024;
+    var width = opts.width || 832;
+    var height = opts.height || 1040;
+    // Qualidade 2.0.6: direção de arte vem pronta da UI
+    // (NashBatch.applyArtDirection); identidade nunca recebe sufixo.
+    var finalPrompt = (!identityLock && opts.finalPrompt) ? opts.finalPrompt : lockedPrompt;
+    var negative = opts.negativePrompt != null ? String(opts.negativePrompt) : "";
     var id =
       "img-" + slugify(cleanPrompt) + "-" + String(seed);
     var url =
       POLLINATIONS_BASE +
-      encodeURIComponent(lockedPrompt) +
+      encodeURIComponent(finalPrompt) +
       "?width=" + width +
       "&height=" + height +
-      "&model=flux&nologo=true&seed=" + seed;
+      "&model=flux&nologo=true&private=true&enhance=true" +
+      (negative ? "&negative_prompt=" + encodeURIComponent(negative) : "") +
+      "&seed=" + seed;
 
     return {
       id: id,
@@ -548,11 +554,11 @@
       cost: "free",
       toolsUsed: identityLock
         ? [
-            "Pollinations image API — modelo flux, 1024x1024, gratuito, sem chave, sem cadastro",
+            "Pollinations image API — modelo flux/sana, " + width + "x" + height + ", gratuito, sem chave, sem cadastro",
             "NASH ID v1 — trava de identidade (mapa exato de piercings, IDENTIDADE.md)"
           ]
         : [
-            "Pollinations image API — modelo flux, 1024x1024, gratuito, sem chave, sem cadastro"
+            "Pollinations image API — modelo flux/sana, " + width + "x" + height + ", gratuito, sem chave, sem cadastro"
           ],
       steps: [
         {
@@ -1048,6 +1054,7 @@
         seed: opts.seed,
         width: opts.width,
         height: opts.height,
+        negativePrompt: opts.negativePrompt,
         identityLock: true
       });
     },
@@ -1057,6 +1064,7 @@
         seed: opts.seed,
         width: opts.width,
         height: opts.height,
+        negativePrompt: opts.negativePrompt,
         identityLock: true
       });
       return runMission(def, opts);
