@@ -30,6 +30,18 @@ test("429/5xx/timeout são transitórios; 4xx não", async () => {
   assert.equal(calls, 1);
 });
 
+test("4006 cota diária esgotada não é transitório: sem retry", async () => {
+  const quotaMsg = "4006: you have used up your daily free allocation of 10,000 neurons";
+  assert.equal(isTransientAiError(new Error(quotaMsg)), false);
+  assert.equal(isTransientAiError(Object.assign(new Error("rate limit"), { code: 4006 })), false);
+  let calls = 0;
+  await assert.rejects(runAiWithRetry(async () => {
+    calls++;
+    throw new Error(quotaMsg);
+  }, { sleep: noSleep }), /4006/);
+  assert.equal(calls, 1);
+});
+
 test("esgota tentativas e propaga o último erro", async () => {
   let calls = 0;
   await assert.rejects(
