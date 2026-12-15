@@ -1339,3 +1339,175 @@ footer {
   border-radius: 12px;
   padding: 6px;
 }
+
+/* ---------- COMMAND CENTER 2.2: 5 telas de verdade ---------- */
+
+/* Sem JS, tudo aparece (página longa). Com JS, só a tela ativa. */
+html.js-views .view { display: none; }
+html.js-views .view.view-active { display: block; animation: view-in 0.22s ease-out; }
+html.js-views .view.chat.view-active {
+  display: flex;
+  min-height: calc(100dvh - 230px);
+}
+@keyframes view-in {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  html.js-views .view.view-active { animation: none; }
+}
+
+.brand { display: flex; align-items: center; gap: 9px; }
+.brand-logo { width: 34px; height: 34px; flex-shrink: 0; filter: drop-shadow(0 0 8px #22e58466); }
+.brand span { color: #28dcff; }
+
+.welcome { padding: 30px 0 10px; position: relative; overflow: hidden; }
+/* Logo rede neural já traz anel + nós: container só centraliza e dá glow */
+.presence-ring {
+  width: 168px; height: 168px; margin: 6px auto 20px;
+  border-radius: 50%; display: grid; place-items: center;
+  background: radial-gradient(circle, #04170c 55%, transparent 72%);
+  box-shadow: 0 0 55px #22e58438;
+}
+.presence-logo { width: 156px; height: 156px; filter: drop-shadow(0 0 14px #22e58488); }
+.welcome h1 span { color: #28dcff; }
+.welcome h1 { font-size: clamp(38px, 11vw, 58px); }
+.core-pill {
+  display: inline-flex; align-items: center; gap: 8px;
+  margin-top: 16px; padding: 8px 14px;
+  border: 1px solid #22e58455; border-radius: 999px;
+  background: #07130bcc; color: var(--accent-light);
+  font-size: 12px; font-weight: 700; letter-spacing: 0.4px;
+}
+.quick-actions-big { margin-top: 22px; }
+.quick-actions-big .chip { min-height: 52px; padding: 0 20px; font-size: 15px; }
+.chip-primary {
+  background: var(--accent); color: #02130a; border-color: var(--accent);
+  box-shadow: 0 0 24px #22e58455; font-weight: 800;
+}
+.chip-primary:active { background: var(--accent-light); }
+
+.stat-grid {
+  display: grid; grid-template-columns: 1fr 1fr; gap: 12px;
+  margin-top: 26px; text-align: left;
+}
+.stat-card {
+  background: linear-gradient(160deg, #0e1a12, var(--surface));
+  border: 1px solid #22e58430; border-radius: 20px; padding: 16px;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.35);
+  display: flex; flex-direction: column; gap: 3px;
+}
+.stat-label { font-size: 11px; letter-spacing: 1.4px; text-transform: uppercase; color: var(--muted); }
+.stat-num { font-size: 30px; font-weight: 800; color: var(--accent-light); line-height: 1.15; }
+.stat-text { font-size: 20px; padding-top: 5px; }
+.stat-card small { font-size: 12px; color: var(--muted); line-height: 1.45; }
+.stat-note { margin-top: 12px; font-size: 12px; color: var(--muted); text-align: center; }
+
+.activity-card {
+  margin-top: 18px; text-align: left;
+  background: var(--surface); border: 1px solid #22e58430;
+  border-radius: 22px; padding: 18px;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.35);
+}
+.activity-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.activity-head h2 { font-size: 16px; }
+.activity-more {
+  border: none; background: none; color: var(--accent);
+  font-size: 13px; font-weight: 700; cursor: pointer; min-height: 44px;
+}
+.activity-list { list-style: none; margin-top: 8px; display: flex; flex-direction: column; }
+.activity-list li {
+  padding: 11px 2px; border-top: 1px solid var(--border);
+  font-size: 14px; line-height: 1.5; overflow-wrap: break-word;
+}
+.activity-empty { color: var(--muted); }
+.home-globe {
+  width: 210px; height: 210px; margin: 26px -70px -120px auto;
+  border-radius: 50%; pointer-events: none;
+  background:
+    radial-gradient(circle at 32% 28%, #7dffb855 0%, #22e58433 34%, #0a3d2266 62%, transparent 72%),
+    repeating-linear-gradient(115deg, transparent 0 16px, #22e58422 16px 17px);
+  box-shadow: 0 0 60px #22e58430;
+}
+
+.view-heading {
+  display: flex; justify-content: space-between; align-items: baseline;
+  font-size: 12px; letter-spacing: 2px; color: var(--muted);
+  border-bottom: 1px solid var(--border); padding-bottom: 8px; margin-top: 8px;
+}
+.missions { padding: 0; }
+.studios, .memoria { padding: 0; }
+
+.mission-queue-card {
+  margin-top: 16px; background: linear-gradient(160deg, #0e1a12, var(--surface));
+  border: 1px solid #22e58440; border-radius: 22px; padding: 18px;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.35);
+}
+.mission-queue-card h3 { font-size: 17px; }
+.mission-queue-card p { margin-top: 8px; font-size: 14px; line-height: 1.6; color: var(--accent-light); }
+
+.studio-tabs {
+  display: flex; gap: 8px; margin-top: 16px; overflow-x: auto;
+  padding-bottom: 4px; -webkit-overflow-scrolling: touch;
+}
+.studio-tab {
+  flex-shrink: 0; min-height: 44px; padding: 0 18px;
+  border: 1px solid #22e58440; border-radius: 999px;
+  background: #0b1a11cc; color: var(--muted);
+  font-size: 14px; font-weight: 700; cursor: pointer;
+}
+.studio-tab-active {
+  background: var(--accent); color: #02130a; border-color: var(--accent);
+  box-shadow: 0 0 20px #22e58455;
+}
+.studio-tab:disabled { opacity: 0.5; cursor: not-allowed; }
+.music-wave {
+  display: flex; align-items: center; gap: 5px; height: 64px;
+  margin: 16px 0; padding: 0 6px; opacity: 0.55;
+}
+.music-wave span { flex: 1; border-radius: 4px; background: linear-gradient(180deg, var(--accent), var(--accent-2)); }
+.music-wave span:nth-child(1) { height: 30%; } .music-wave span:nth-child(2) { height: 62%; }
+.music-wave span:nth-child(3) { height: 44%; } .music-wave span:nth-child(4) { height: 84%; }
+.music-wave span:nth-child(5) { height: 52%; } .music-wave span:nth-child(6) { height: 96%; }
+.music-wave span:nth-child(7) { height: 40%; } .music-wave span:nth-child(8) { height: 72%; }
+.music-wave span:nth-child(9) { height: 34%; } .music-wave span:nth-child(10) { height: 88%; }
+.music-wave span:nth-child(11) { height: 48%; } .music-wave span:nth-child(12) { height: 66%; }
+
+.memory-list { display: flex; flex-direction: column; gap: 12px; margin-top: 16px; }
+.memory-row {
+  display: flex; justify-content: space-between; align-items: center; gap: 14px;
+  background: var(--surface); border: 1px solid #22e58430;
+  border-radius: 20px; padding: 16px;
+}
+.memory-row strong { display: block; font-size: 15px; }
+.memory-row small { display: block; margin-top: 4px; font-size: 13px; color: var(--muted); line-height: 1.5; }
+.memory-row button { flex-shrink: 0; }
+
+/* Bottom nav 2.2: 5 telas, ativo em verde como na referência */
+.bottom-nav { grid-template-columns: repeat(5, 1fr); }
+.bottom-nav-item { font-size: 10.5px; }
+.nav-icon { width: 23px; height: 23px; color: var(--muted); }
+.bottom-nav-active {
+  background: linear-gradient(160deg, #14532d, #0b2e1a);
+  color: var(--text);
+  box-shadow: inset 0 0 0 1px #22e58466, 0 0 18px #22e58433;
+}
+.bottom-nav-active .nav-icon { color: var(--accent); filter: drop-shadow(0 0 6px #22e584aa); }
+
+/* Balões da conversa no visual da referência */
+.message { border-radius: 20px; }
+.nash-message, .assistant-message {
+  background: linear-gradient(160deg, #101d14, var(--surface-light));
+  border: 1px solid #22e58438;
+}
+
+/* Footer só na Home; topbar cabendo no iPhone estreito */
+body[data-current-view]:not([data-current-view="home"]) footer { display: none; }
+@media (max-width: 430px) {
+  .brand { font-size: 20px; letter-spacing: 2px; }
+  .brand-logo { width: 25px; height: 25px; }
+  .settings-button { padding: 0 10px; font-size: 13px; }
+  .status-text { display: none; }
+  .stat-num { font-size: 26px; }
+  .memory-row { align-items: flex-start; }
+}

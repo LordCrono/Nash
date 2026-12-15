@@ -987,11 +987,18 @@ function initNash() {
         missionPrompt.value = missionIdentityDefaultPrompt;
       }
       updateMissionPromptCount();
+      // COMMAND CENTER 2.2: o painel vive na tela Studios — troca
+      // de tela antes de abrir/focar (nada de foco em tela escondida).
+      if (window.NashViews) window.NashViews.show("studios", true);
       if (missionPanel) {
         missionPanel.hidden = false;
-        missionPanel.scrollIntoView({ behavior: "smooth", block: "start" });
+        requestAnimationFrame(function () {
+          missionPanel.scrollIntoView({ behavior: "smooth", block: "start" });
+          // Teclado só abre em toque direto no cartão; aba/chip
+          // sintético (isTrusted=false) só troca de tela.
+          if (missionPrompt && event.isTrusted) missionPrompt.focus();
+        });
       }
-      if (missionPrompt) missionPrompt.focus();
     });
   }
 
@@ -1245,8 +1252,14 @@ function initNash() {
         batchStickyEl.onclick = function () {
           batchStickyDismissed = signature;
           batchStickyEl.hidden = true;
+          // A galeria vive na tela Studios (2.2).
+          if (window.NashViews) window.NashViews.show("studios", true);
           var panel = document.getElementById("batch-panel");
-          if (panel) panel.scrollIntoView({ behavior: "smooth", block: "start" });
+          if (panel) {
+            requestAnimationFrame(function () {
+              panel.scrollIntoView({ behavior: "smooth", block: "start" });
+            });
+          }
         };
       }
     }
@@ -1596,7 +1609,8 @@ function initNash() {
       saveChatHistory();
       renderChatHistory();
       setStatus("Conversa apagada");
-      input.focus();
+      // Apagar pela tela Memória não foca o campo escondido do chat.
+      if (!window.NashViews || window.NashViews.current() === "chat") input.focus();
     });
   }
 

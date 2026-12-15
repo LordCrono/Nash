@@ -39,10 +39,38 @@
   <link rel="icon" type="image/svg+xml" href="icon.svg">
   <title>NASH — Sua inteligência, sua evolução</title>
   <!-- CSS crítico: preload para o navegador buscar antes, sem bloquear o resto -->
+  <script>document.documentElement.classList.add("js-views");</script>
   <link rel="preload" href="style.css" as="style">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
+  <!-- Logo NASH IA rede neural desenhado em código (opção G do dono, 2026-12-14);
+       mesma geometria de tools/gerar-icones.py e icon.svg -->
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <defs>
+      <symbol id="nash-logo" viewBox="0 0 100 100">
+        <g stroke="#28c8a0" stroke-opacity="0.45" stroke-width="0.8">
+          <line x1="50" y1="17.8" x2="73.1" y2="73.1"/>
+          <line x1="50" y1="17.8" x2="17.9" y2="47.2"/>
+          <line x1="76.6" y1="37.6" x2="35.4" y2="75.4"/>
+          <line x1="76.6" y1="37.6" x2="40.1" y2="22.9"/>
+          <line x1="73.1" y1="73.1" x2="17.9" y2="47.2"/>
+          <line x1="35.4" y1="75.4" x2="40.1" y2="22.9"/>
+        </g>
+        <circle cx="50" cy="50" r="21" fill="none" stroke="#22e584" stroke-width="2.3"/>
+        <path d="M30.3 42.8 A21 21 0 0 1 69.7 42.8" fill="none" stroke="#28dcff" stroke-width="2.3"/>
+        <path d="M43.7 61.5 L43.7 38.6 L56.4 61.5 L56.4 38.6" fill="none" stroke="#8cff5a" stroke-width="4.4" stroke-linejoin="miter"/>
+        <g>
+          <circle cx="50" cy="17.8" r="3.5" fill="#020a06" stroke="#8cff5a" stroke-width="1.4"/><circle cx="50" cy="17.8" r="1.2" fill="#8cff5a"/>
+          <circle cx="76.6" cy="37.6" r="3.5" fill="#020a06" stroke="#28dcff" stroke-width="1.4"/><circle cx="76.6" cy="37.6" r="1.2" fill="#28dcff"/>
+          <circle cx="73.1" cy="73.1" r="3.5" fill="#020a06" stroke="#8cff5a" stroke-width="1.4"/><circle cx="73.1" cy="73.1" r="1.2" fill="#8cff5a"/>
+          <circle cx="35.4" cy="75.4" r="3.5" fill="#020a06" stroke="#28dcff" stroke-width="1.4"/><circle cx="35.4" cy="75.4" r="1.2" fill="#28dcff"/>
+          <circle cx="17.9" cy="47.2" r="3.5" fill="#020a06" stroke="#8cff5a" stroke-width="1.4"/><circle cx="17.9" cy="47.2" r="1.2" fill="#8cff5a"/>
+          <circle cx="40.1" cy="22.9" r="3.5" fill="#020a06" stroke="#28dcff" stroke-width="1.4"/><circle cx="40.1" cy="22.9" r="1.2" fill="#28dcff"/>
+        </g>
+      </symbol>
+    </defs>
+  </svg>
   <noscript>
     <p style="padding:16px;text-align:center">O NASH precisa de JavaScript ativado para conversar. Ative o JavaScript no navegador e recarregue a página.</p>
   </noscript>
@@ -53,38 +81,82 @@
       <button type="button" id="update-banner-action" class="update-banner-action">Ver</button>
     </div>
     <header class="topbar">
-      <div class="brand">NASH<span>.</span></div>
+      <div class="brand"><svg class="brand-logo" aria-hidden="true"><use href="#nash-logo"/></svg>NASH <span>IA</span></div>
       <div class="topbar-actions">
         <div class="status">
           <span class="status-dot"></span>
           <span class="status-text">A carregar…</span>
         </div>
-        <button type="button" id="update-open-topbar" class="settings-button" aria-label="Central de Atualizações">v2.1.1</button>
+        <button type="button" id="update-open-topbar" class="settings-button" aria-label="Central de Atualizações">v2.2.0</button>
         <button type="button" id="settings-open" class="settings-button" aria-label="Configurar chaves e provedores" aria-haspopup="dialog">Configurar</button>
       </div>
     </header>
 
-    <section class="welcome" id="inicio">
-      <div class="orb">N</div>
-      <p class="eyebrow">NASH CORE · VERSÃO 2.1.1</p>
-      <h1>Uma nova forma<br>de <span>evoluir.</span></h1>
-      <p class="description">
-        Conhecimento, criatividade e tecnologia trabalhando juntos.
-        Este é o começo.
-      </p>
+    <section class="view welcome view-active" id="inicio" data-view="home" aria-label="Command Center">
+      <div class="presence-ring" aria-hidden="true">
+        <svg class="presence-logo"><use href="#nash-logo"/></svg>
+      </div>
+      <p class="eyebrow">NASH COMMAND CENTER · VERSÃO 2.2.0</p>
+      <h1>NASH <span>IA</span></h1>
+      <p class="description">Seu parceiro na jornada criativa.</p>
+      <p class="core-pill" id="home-core-pill"><span class="status-dot"></span><span id="home-core-text">Verificando estado real do aparelho…</span></p>
 
-      <div class="quick-actions" aria-label="Ações rápidas">
-        <button type="button" class="chip" data-quick="imagem">✦ Criar imagem</button>
+      <div class="quick-actions quick-actions-big" aria-label="Ações rápidas">
+        <button type="button" class="chip chip-primary" data-quick="imagem">✦ Criar imagem</button>
         <button type="button" class="chip" data-quick="chat">💬 Conversar</button>
-        <button type="button" class="chip" data-quick="missoes">◎ Missões</button>
+        <button type="button" class="chip" data-quick="missoes">◎ Nova missão</button>
         <button type="button" class="chip" data-quick="configurar">⚙ Configurar</button>
       </div>
+
+      <div class="stat-grid" aria-label="Estado real neste aparelho">
+        <div class="stat-card"><span class="stat-label">Versão instalada</span><strong class="stat-num" data-stat="versao">2.2.0</strong><small>build deste app</small></div>
+        <div class="stat-card"><span class="stat-label">Imagens prontas</span><strong class="stat-num" data-stat="imagens">—</strong><small>na galeria do lote</small></div>
+        <div class="stat-card"><span class="stat-label">Mensagens salvas</span><strong class="stat-num" data-stat="mensagens">—</strong><small>histórico do chat</small></div>
+        <div class="stat-card"><span class="stat-label">Missões registradas</span><strong class="stat-num" data-stat="missoes">—</strong><small>neste aparelho</small></div>
+        <div class="stat-card"><span class="stat-label">Chave de chat</span><strong class="stat-num stat-text" data-stat="chat-chave">—</strong><small>sem chave usa a rota gratuita</small></div>
+        <div class="stat-card"><span class="stat-label">Chave de imagem</span><strong class="stat-num stat-text" data-stat="imagem-chave">—</strong><small>Pollinations, opcional</small></div>
+      </div>
+      <p class="stat-note">Só dado real deste aparelho. Sem dado, “—”. Nada de métrica inventada.</p>
+
+      <div class="activity-card">
+        <div class="activity-head"><h2>Atividade recente</h2><button type="button" class="activity-more" data-go="missoes">Ver missões →</button></div>
+        <ul class="activity-list" id="home-activity">
+          <li class="activity-empty">Nada por aqui ainda. Gere uma imagem ou comece uma conversa.</li>
+        </ul>
+      </div>
+      <div class="home-globe" aria-hidden="true"></div>
     </section>
 
-    <section class="missions" id="missions">
+    <section class="view chat" id="chat" data-view="chat" aria-label="Conversa">
+      <div class="chat-heading">
+        <span>NASH CONVERSATION</span>
+        <button type="button" id="chat-clear" class="chat-clear">Apagar conversa</button>
+      </div>
+
+      <div id="messages" class="messages">
+        <div class="message nash-message">
+          Olá! Sou o NASH. Posso conversar agora pela rota gratuita sem chave. O que vamos construir hoje?
+        </div>
+      </div>
+
+      <form id="chat-form" class="input-area">
+        <input
+          id="user-input"
+          type="text"
+          placeholder="Escreva sua mensagem..."
+          autocomplete="off"
+          enterkeyhint="send"
+          required
+        >
+        <button type="submit" aria-label="Enviar">↑</button>
+      </form>
+      <p class="notice">Chat gratuito sem chave via Pollinations (limite por IP) · chave salva em Configurar tem prioridade · histórico salvo neste aparelho</p>
+    </section>
+
+    <section class="view missions" id="missions" data-view="missoes" aria-label="Mission Control">
       <div class="missions-heading">
-        <span>MISSÕES</span>
-        <span class="version">FASE 1</span>
+        <span>MISSION CONTROL</span>
+        <span class="version">MISSÕES</span>
       </div>
       <p class="missions-intro">
         Escolha uma missão. O NASH executa, guarda o progresso e mostra
@@ -140,7 +212,33 @@
         </button>
       </div>
 
-      <div class="mission-panel" id="mission-panel" hidden>
+      <div class="mission-queue-card" id="mission-queue-card">
+        <h3>Fila de imagens</h3>
+        <p id="mission-queue-status" role="status" aria-live="polite">Nenhuma fila rodando agora.</p>
+        <div class="batch-actions">
+          <button type="button" id="mission-queue-pause" class="settings-clear" hidden>Pausar / retomar</button>
+          <button type="button" id="mission-queue-cancel" class="settings-clear" hidden>Cancelar fila</button>
+          <button type="button" class="settings-test" data-go="studios">Abrir no Studios</button>
+        </div>
+      </div>
+      <div class="mission-history" id="mission-history"></div>
+
+    </section>
+
+    <section class="view studios" id="studios" data-view="studios" aria-label="Studios">
+      <div class="view-heading">
+        <span>CREATIVE STUDIO</span>
+        <span class="version">IMAGEM</span>
+      </div>
+      <p class="missions-intro">Estilo e formato na frente, sem esconder: escolha, escreva o prompt e gere. A fila mostra a contagem o tempo todo.</p>
+      <div class="studio-tabs" role="tablist" aria-label="Studios">
+        <button type="button" class="studio-tab studio-tab-active" data-studio-tab="imagem" role="tab" aria-selected="true">Imagem</button>
+        <button type="button" class="studio-tab" data-studio-tab="personagem" role="tab" aria-selected="false">Personagem</button>
+        <button type="button" class="studio-tab" data-studio-tab="musica" role="tab" aria-selected="false">Música</button>
+        <button type="button" class="studio-tab" data-studio-tab="video" role="tab" aria-selected="false" disabled title="Vídeo ainda não roda neste app — precisa de GPU">Vídeo · em breve</button>
+      </div>
+      <div id="creative-studio">
+      <div class="mission-panel" id="mission-panel">
         <h3 id="mission-panel-title">Gerar imagem</h3>
         <p class="mission-panel-note">Gratuito, sem chave, sem cadastro — API Pollinations. Estilo e formato abaixo melhoram a qualidade dentro do gratuito.</p>
         <p class="mission-panel-note" id="mission-identity-note" hidden>Mapa de identidade (NASH ID v1): o pedido ganha piercings, cabelo e roupa SMOKY 2 no prompt. O gerador é só texto e não garante o mesmo rosto — a validação final é visual, contra a foto exata.</p>
@@ -242,33 +340,49 @@
         <div class="batch-gallery" id="batch-gallery"></div>
       </div>
 
-      <div class="mission-history" id="mission-history"></div>
+      </div>
+      <div class="mission-panel music-studio" id="music-studio" hidden>
+        <h3>NASH Music Studio</h3>
+        <p class="mission-panel-note">Estado real: o motor de música ainda <strong>não roda dentro deste app</strong> — os beats são produzidos fora do PWA por enquanto. Nada aqui finge ser uma DAW funcional.</p>
+        <div class="music-wave" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span></div>
+        <div class="batch-actions">
+          <button type="button" class="settings-clear" disabled title="Exportação só quando o motor de música rodar no app">Exportar WAV · em breve</button>
+          <button type="button" class="settings-clear" disabled title="Exportação só quando o motor de música rodar no app">Exportar MP3 · em breve</button>
+          <button type="button" class="settings-clear" disabled title="Exportação só quando o motor de música rodar no app">Exportar FLAC · em breve</button>
+        </div>
+        <p class="mission-panel-note">Quando o Music Studio entrar no app, ele aparece aqui de verdade — com os projetos reais, não com tela de enfeite.</p>
+      </div>
     </section>
 
-    <section class="chat" id="chat">
-      <div class="chat-heading">
-        <span>CONVERSA</span>
-        <button type="button" id="chat-clear" class="chat-clear">Apagar conversa</button>
+    <section class="view memoria" id="memoria" data-view="memoria" aria-label="Memória">
+      <div class="view-heading">
+        <span>MEMÓRIA</span>
+        <span class="version">NESTE APARELHO</span>
       </div>
-
-      <div id="messages" class="messages">
-        <div class="message nash-message">
-          Olá! Sou o NASH. Posso conversar agora pela rota gratuita sem chave. O que vamos construir hoje?
+      <p class="missions-intro">O que o Nash guarda de verdade neste iPhone — nada sai daqui sem você mandar.</p>
+      <div class="memory-list">
+        <div class="memory-row">
+          <div><strong>Histórico do chat</strong><small data-memory="mensagens">— mensagens salvas</small></div>
+          <button type="button" id="memory-clear-chat" class="settings-clear">Apagar conversa</button>
+        </div>
+        <div class="memory-row">
+          <div><strong>Galeria de imagens</strong><small data-memory="imagens">— imagens prontas no lote</small></div>
+          <button type="button" class="settings-test" data-go="studios">Abrir galeria</button>
+        </div>
+        <div class="memory-row">
+          <div><strong>Missões registradas</strong><small data-memory="missoes">— missões neste aparelho</small></div>
+          <button type="button" class="settings-test" data-go="missoes">Ver missões</button>
+        </div>
+        <div class="memory-row">
+          <div><strong>Chaves configuradas</strong><small data-memory="chaves">—</small></div>
+          <button type="button" id="memory-open-settings" class="settings-test">Configurar</button>
+        </div>
+        <div class="memory-row">
+          <div><strong>Versão e atualização</strong><small>Instalada: v2.2.0 · atualização automática</small></div>
+          <button type="button" id="memory-open-updates" class="settings-test">Atualizações</button>
         </div>
       </div>
-
-      <form id="chat-form" class="input-area">
-        <input
-          id="user-input"
-          type="text"
-          placeholder="Escreva sua mensagem..."
-          autocomplete="off"
-          enterkeyhint="send"
-          required
-        >
-        <button type="submit" aria-label="Enviar">↑</button>
-      </form>
-      <p class="notice">Chat gratuito sem chave via Pollinations (limite por IP) · chave salva em Configurar tem prioridade · histórico salvo neste aparelho</p>
+      <p class="stat-note">Chaves nunca são exibidas — aqui só aparece se existem ou não.</p>
     </section>
 
     <footer>FEITO PARA EVOLUIR. CONSTRUÍDO SEM LIMITES.</footer>
@@ -283,7 +397,7 @@
       </div>
       <p class="settings-intro">NASH — Sua inteligência, sua evolução.</p>
       <div class="update-versions">
-        <p>Versão instalada: <strong id="update-installed-version">v2.1.1</strong></p>
+        <p>Versão instalada: <strong id="update-installed-version">v2.2.0</strong></p>
         <p>Versão mais recente: <strong id="update-latest-version">—</strong></p>
       </div>
       <p class="update-status" id="update-status" role="status" aria-live="polite">Verificando atualizações…</p>
@@ -409,12 +523,13 @@
     </section>
   </div>
 
-  <!-- Navegação inferior NASH DARK: só destinos reais do app -->
+  <!-- Navegação inferior: 5 telas reais (referência Command Center) -->
   <nav class="bottom-nav" aria-label="Navegação principal">
-    <a href="#inicio" class="bottom-nav-item"><span aria-hidden="true">⌂</span>Início</a>
-    <a href="#missions" class="bottom-nav-item"><span aria-hidden="true">◎</span>Missões</a>
-    <a href="#chat" class="bottom-nav-item"><span aria-hidden="true">💬</span>Chat</a>
-    <button type="button" class="bottom-nav-item" data-quick="configurar"><span aria-hidden="true">⚙</span>Configurar</button>
+    <a href="#home" class="bottom-nav-item bottom-nav-active" data-nav="home" aria-current="page"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11 12 4l8 7v9h-6v-6H10v6H4z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>Home</a>
+    <a href="#chat" class="bottom-nav-item" data-nav="chat"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>Chat</a>
+    <a href="#missoes" class="bottom-nav-item" data-nav="missoes"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="12" cy="12" r="3" fill="currentColor"/></svg>Missões</a>
+    <a href="#studios" class="bottom-nav-item" data-nav="studios"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="14" rx="3" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="9" cy="10" r="1.6" fill="currentColor"/><path d="M5 17l5-4 4 3 3-2 2 2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>Studios</a>
+    <a href="#memoria" class="bottom-nav-item" data-nav="memoria"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="6" rx="7" ry="3" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M5 6v12c0 1.7 3.1 3 7 3s7-1.3 7-3V6M5 12c0 1.7 3.1 3 7 3s7-1.3 7-3" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>Memória</a>
   </nav>
 
   <div id="batch-sticky-status" class="batch-sticky-status" role="status" aria-live="polite" hidden></div>
@@ -431,25 +546,293 @@
   <script src="nash-updates.js"></script>
   <script src="App.js"></script>
   <script>
-    // NASH DARK: chips e navegação inferior apontam só para funções reais.
-    document.addEventListener("click", function (e) {
-      var t = e.target.closest("[data-quick]");
-      if (!t) return;
-      var acao = t.getAttribute("data-quick");
-      if (acao === "configurar") {
-        var b = document.getElementById("settings-open");
-        if (b) b.click();
-      } else if (acao === "imagem") {
-        var card = document.querySelector('[data-mission="gerar-imagem"]');
-        if (card) { card.scrollIntoView({ behavior: "smooth" }); card.click(); }
-      } else if (acao === "chat") {
-        var input = document.getElementById("user-input");
-        document.getElementById("chat").scrollIntoView({ behavior: "smooth" });
-        if (input) setTimeout(function () { input.focus(); }, 350);
-      } else if (acao === "missoes") {
-        document.getElementById("missions").scrollIntoView({ behavior: "smooth" });
+    // COMMAND CENTER 2.2: navegação por telas de verdade (views),
+    // deep-link por hash e cards só com dado real deste aparelho.
+    (function () {
+      "use strict";
+      var VIEWS = ["home", "chat", "missoes", "studios", "memoria"];
+      var ALIASES = { inicio: "home", missions: "missoes", "": "home" };
+      var current = "home";
+
+      function viewFromHash() {
+        var h = (window.location.hash || "").replace(/^#/, "").toLowerCase();
+        if (ALIASES[h]) return ALIASES[h];
+        return VIEWS.indexOf(h) >= 0 ? h : "home";
       }
-    });
+
+      function show(view, updateHash) {
+        if (VIEWS.indexOf(view) < 0) view = "home";
+        current = view;
+        document.body.setAttribute("data-current-view", view);
+        document.querySelectorAll("[data-view]").forEach(function (el) {
+          el.classList.toggle("view-active", el.getAttribute("data-view") === view);
+        });
+        document.querySelectorAll("[data-nav]").forEach(function (el) {
+          var active = el.getAttribute("data-nav") === view;
+          el.classList.toggle("bottom-nav-active", active);
+          if (active) el.setAttribute("aria-current", "page");
+          else el.removeAttribute("aria-current");
+        });
+        if (updateHash && window.location.hash !== "#" + view) {
+          window.location.hash = "#" + view;
+        }
+        window.scrollTo(0, 0);
+        refresh();
+        if (view === "chat") {
+          var msgs = document.getElementById("messages");
+          if (msgs) msgs.scrollTop = msgs.scrollHeight;
+        }
+      }
+
+      // ---------- dado real do aparelho (sem inventar métrica) ----------
+      function readJSON(key, fallback) {
+        try {
+          var raw = window.localStorage.getItem(key);
+          if (raw == null) return fallback;
+          var parsed = JSON.parse(raw);
+          return parsed == null ? fallback : parsed;
+        } catch (e) { return fallback; }
+      }
+      function hasKey(provider) {
+        try {
+          var v = window.localStorage.getItem("nash:key:" + provider);
+          return !!(v && v.trim());
+        } catch (e) { return false; }
+      }
+      function chatCount() {
+        var h = readJSON("nash:chat-history:v1", null);
+        return Array.isArray(h) ? h.length : null;
+      }
+      function missionsList() {
+        var m = readJSON("nash:missions", null);
+        if (Array.isArray(m)) return m;
+        if (m && Array.isArray(m.missions)) return m.missions;
+        if (m && typeof m === "object") return Object.keys(m).map(function (k) { return m[k]; });
+        return null;
+      }
+      function batchState() {
+        var b = readJSON("nash:batch-queue:v1", null);
+        if (!b) return null;
+        var items = Array.isArray(b) ? b : (Array.isArray(b.items) ? b.items : null);
+        if (!items) return null;
+        var count = function (st) {
+          return items.filter(function (i) { return i && i.status === st; }).length;
+        };
+        var pending = count("queued") + count("waiting") + count("running");
+        return {
+          items: items, total: items.length, done: count("done"),
+          failed: count("failed"), pending: pending,
+          nextRunAt: (!Array.isArray(b) && b.nextRunAt) || null
+        };
+      }
+      function setStat(name, value) {
+        document.querySelectorAll('[data-stat="' + name + '"]').forEach(function (el) {
+          el.textContent = value == null ? "—" : String(value);
+        });
+      }
+      function setMemory(name, text) {
+        document.querySelectorAll('[data-memory="' + name + '"]').forEach(function (el) {
+          el.textContent = text;
+        });
+      }
+      function plural(n, one, many) { return n + " " + (n === 1 ? one : many); }
+
+      function refreshActivity(missions, batch, msgs) {
+        var list = document.getElementById("home-activity");
+        if (!list) return;
+        list.textContent = "";
+        var rows = [];
+        (missions || []).slice().sort(function (a, b) {
+          return String(b.updatedAt || b.createdAt || "").localeCompare(String(a.updatedAt || a.createdAt || ""));
+        }).slice(0, 4).forEach(function (rec) {
+          if (!rec || !rec.title) return;
+          var mark = rec.status === "done" ? "✓" : rec.status === "failed" ? "✗" : "…";
+          var when = rec.updatedAt || rec.finishedAt || rec.createdAt;
+          var whenText = "";
+          if (when) {
+            var d = new Date(when);
+            if (!isNaN(d)) {
+              whenText = " · " + d.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" }) +
+                " " + d.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+            }
+          }
+          rows.push(mark + " " + rec.title + whenText);
+        });
+        if (batch && batch.done > 0) rows.push("🎨 " + plural(batch.done, "imagem pronta", "imagens prontas") + " na galeria");
+        if (msgs > 0) rows.push("💬 " + plural(msgs, "mensagem", "mensagens") + " na conversa salva");
+        if (!rows.length) {
+          var empty = document.createElement("li");
+          empty.className = "activity-empty";
+          empty.textContent = "Nada por aqui ainda. Gere uma imagem ou comece uma conversa.";
+          list.appendChild(empty);
+          return;
+        }
+        rows.slice(0, 5).forEach(function (text) {
+          var li = document.createElement("li");
+          li.textContent = text;
+          list.appendChild(li);
+        });
+      }
+
+      function refreshQueue(batch) {
+        var status = document.getElementById("mission-queue-status");
+        if (!status) return;
+        var pause = document.getElementById("mission-queue-pause");
+        var cancel = document.getElementById("mission-queue-cancel");
+        if (!batch || !batch.total) {
+          var missions = missionsList() || [];
+          var stopped = null;
+          for (var i = missions.length - 1; i >= 0; i--) {
+            if (missions[i] && missions[i].status === "running") { stopped = missions[i]; break; }
+          }
+          status.textContent = stopped
+            ? "Missão parada: " + (stopped.title || "sem título") + " — abra no Studios para continuar de onde parou."
+            : "Nenhuma fila rodando agora.";
+          if (pause) pause.hidden = true;
+          if (cancel) cancel.hidden = true;
+          return;
+        }
+        var parts = ["imagem " + Math.min(batch.done + (batch.pending ? 1 : 0), batch.total) +
+          " de " + batch.total + " · " + plural(batch.done, "pronta", "prontas")];
+        if (batch.failed) parts.push(plural(batch.failed, "falhou", "falharam"));
+        if (batch.pending) {
+          var secs = batch.nextRunAt ? Math.max(0, Math.ceil((batch.nextRunAt - Date.now()) / 1000)) : 0;
+          parts.push(secs > 0 ? "próxima em " + secs + "s (ritmo do provedor gratuito)" : "gerando / saindo agora");
+          parts.push("mantenha o app aberto");
+        } else {
+          parts.push("fila concluída");
+        }
+        status.textContent = parts.join(" · ");
+        if (pause) pause.hidden = !batch.pending;
+        if (cancel) cancel.hidden = !batch.pending;
+      }
+
+      function refresh() {
+        var msgs = chatCount();
+        var missions = missionsList();
+        var batch = batchState();
+        var chatProviders = ["gemini", "groq", "openrouter", "mistral"].filter(hasKey);
+        var imageKey = hasKey("pollinations");
+        setStat("imagens", batch ? batch.done : null);
+        setStat("mensagens", msgs);
+        setStat("missoes", missions ? missions.length : null);
+        setStat("chat-chave", chatProviders.length ? "salva" : "sem chave");
+        setStat("imagem-chave", imageKey ? "salva" : "sem chave");
+        var core = document.getElementById("home-core-text");
+        if (core) {
+          core.textContent = chatProviders.length
+            ? "Chat com chave salva · imagem " + (imageKey ? "com chave" : "gratuita sem chave")
+            : "Chat gratuito sem chave · imagem " + (imageKey ? "com chave salva" : "gratuita sem chave");
+        }
+        setMemory("mensagens", msgs == null ? "— mensagens salvas" : plural(msgs, "mensagem salva", "mensagens salvas"));
+        setMemory("imagens", batch ? plural(batch.done, "imagem pronta", "imagens prontas") + " no lote" : "— imagens prontas no lote");
+        setMemory("missoes", missions ? plural(missions.length, "missão", "missões") + " neste aparelho" : "— missões neste aparelho");
+        var keyNames = chatProviders.concat(imageKey ? ["pollinations"] : [], hasKey("github") ? ["github"] : []);
+        setMemory("chaves", keyNames.length
+          ? "Salvas neste aparelho: " + keyNames.join(", ") + " (valores nunca exibidos)"
+          : "Nenhuma chave salva — chat e imagem usam a rota gratuita");
+        refreshActivity(missions, batch, msgs);
+        refreshQueue(batch);
+      }
+
+      // ---------- studios: abas reais ----------
+      function showStudioTab(tab) {
+        document.querySelectorAll("[data-studio-tab]").forEach(function (el) {
+          var active = el.getAttribute("data-studio-tab") === tab;
+          el.classList.toggle("studio-tab-active", active);
+          el.setAttribute("aria-selected", active ? "true" : "false");
+        });
+        var creative = document.getElementById("creative-studio");
+        var music = document.getElementById("music-studio");
+        if (creative) creative.hidden = tab === "musica";
+        if (music) music.hidden = tab !== "musica";
+      }
+
+      document.addEventListener("click", function (e) {
+        var go = e.target.closest("[data-go]");
+        if (go) { show(go.getAttribute("data-go"), true); return; }
+
+        var tab = e.target.closest("[data-studio-tab]");
+        if (tab && !tab.disabled) {
+          var name = tab.getAttribute("data-studio-tab");
+          showStudioTab(name);
+          if (name === "personagem") {
+            var card = document.querySelector('[data-mission="retrato-nash"]');
+            if (card) card.click();
+          } else if (name === "imagem") {
+            var imgCard = document.querySelector('[data-mission="gerar-imagem"]');
+            if (imgCard) imgCard.click();
+          }
+          return;
+        }
+
+        if (e.target.closest("#memory-clear-chat")) {
+          var clear = document.getElementById("chat-clear");
+          if (clear) clear.click();
+          setTimeout(refresh, 50);
+          return;
+        }
+        if (e.target.closest("#memory-open-settings")) {
+          var sb = document.getElementById("settings-open");
+          if (sb) sb.click();
+          return;
+        }
+        if (e.target.closest("#memory-open-updates")) {
+          var ub = document.getElementById("update-open-topbar");
+          if (ub) ub.click();
+          return;
+        }
+        if (e.target.closest("#mission-queue-pause")) {
+          var pb = document.getElementById("batch-pause");
+          if (pb) pb.click();
+          setTimeout(refresh, 50);
+          return;
+        }
+        if (e.target.closest("#mission-queue-cancel")) {
+          var cb = document.getElementById("batch-cancel");
+          if (cb) cb.click();
+          setTimeout(refresh, 50);
+          return;
+        }
+
+        var t = e.target.closest("[data-quick]");
+        if (!t) return;
+        var acao = t.getAttribute("data-quick");
+        if (acao === "configurar") {
+          var b = document.getElementById("settings-open");
+          if (b) b.click();
+        } else if (acao === "imagem") {
+          show("studios", true);
+          showStudioTab("imagem");
+          var card2 = document.querySelector('[data-mission="gerar-imagem"]');
+          if (card2) card2.click();
+        } else if (acao === "chat") {
+          show("chat", true);
+          var input = document.getElementById("user-input");
+          if (input) setTimeout(function () { input.focus(); }, 80);
+        } else if (acao === "missoes") {
+          show("missoes", true);
+        }
+      });
+
+      window.addEventListener("hashchange", function () { show(viewFromHash(), false); });
+      window.addEventListener("storage", refresh);
+      document.addEventListener("visibilitychange", function () {
+        if (document.visibilityState === "visible") refresh();
+      });
+      // Countdown da fila e contadores vivos sem recarregar.
+      setInterval(function () {
+        if (current === "home" || current === "missoes" || current === "memoria") refresh();
+      }, 1000);
+
+      window.NashViews = {
+        show: show,
+        current: function () { return current; },
+        refresh: refresh,
+        showStudioTab: showStudioTab
+      };
+      show(viewFromHash(), false);
+    })();
   </script>
 </body>
 </html>
