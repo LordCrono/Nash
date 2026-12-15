@@ -1203,9 +1203,44 @@ function oauthAuthorizePage(params, error = "") {
        * cadeia o Chrome mostra ERR_FAILED sem erro HTTP legível.
        * Só esta página libera os destinos oficiais do redirect. */
       "content-security-policy": SECURITY_HEADERS["content-security-policy"]
-        .replace("form-action 'self'", "form-action 'self' https://chatgpt.com https://claude.ai https://grok.com https://callback.mistral.ai https://console.mistral.ai https://chat.mistral.ai https://oauth-redirect.googleusercontent.com https://gemini.google.com https://accounts.google.com")
+        .replace("form-action 'self'", "form-action 'self' https://chatgpt.com https://claude.ai https://grok.com https://callback.mistral.ai https://console.mistral.ai https://chat.mistral.ai https://oauth-redirect.googleusercontent.com https://oauth-redirect-sandbox.googleusercontent.com https://oauth-redirect-test.googleusercontent.com https://gemini.google.com https://accounts.google.com")
         .replace("style-src 'self'", "style-src 'self' 'unsafe-inline'") } },
   );
+}
+
+/* Erro de authorize em HTML legível: JSON cru vira ERR_FAILED no
+ * navegador e o dono não vê motivo nenhum. */
+function oauthErrorPage(message, status = 400) {
+  const esc = value => String(value ?? "").replace(/[&<>"']/g, c =>
+    ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  return new Response(
+    '<!doctype html><html lang="pt-BR"><head><meta charset="utf-8">' +
+    '<meta name="viewport" content="width=device-width, initial-scale=1">' +
+    "<title>NASH Ω — autorização recusada</title></head>" +
+    '<body style="background:#020a06;color:#eafff2;font-family:system-ui;padding:24px;max-width:420px;margin:auto">' +
+    "<h1>NASH Ω</h1><p>Não foi possível autorizar este cliente MCP.</p>" +
+    '<p style="color:#ff7b7b">' + esc(message) + "</p>" +
+    "<p>Volte ao app da IA e tente conectar de novo. Se repetir, avise a Vesper: " +
+    "o motivo ficou registrado no diagnóstico do Nash.</p></body></html>",
+    { status, headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", ...SECURITY_HEADERS,
+      "content-security-policy": SECURITY_HEADERS["content-security-policy"]
+        .replace("style-src 'self'", "style-src 'self' 'unsafe-inline'") } },
+  );
+}
+async function recordAuthorizeRejection(env, etapa, motivo, params) {
+  try {
+    await oauthAction(env, "record-rejection", {
+      etapa, motivo,
+      campos: [...params.keys()],
+      redirect_uri: params.get("redirect_uri") || "",
+      client_id: params.get("client_id") || "",
+      response_type: params.get("response_type") || "",
+      code_challenge_method: params.get("code_challenge_method") || "",
+      temChallenge: Boolean(params.get("code_challenge")),
+      temState: Boolean(params.get("state")),
+      scope: params.get("scope") || "",
+    });
+  } catch { /* diagnóstico nunca derruba o authorize */ }
 }
 
 const cookie = token => SESSION_COOKIE + "=" + token + "; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=" + SESSION_TTL_SECONDS;
@@ -1248,10 +1283,20 @@ async function handleFetch(request, env) {
     }
     if (url.pathname === "/oauth/authorize" && request.method === "GET") {
       const params = url.searchParams;
-      if (params.get("response_type") !== "code" || !identityForRedirect(params.get("redirect_uri")) ||
-          params.get("code_challenge_method") !== "S256" || !params.get("client_id") ||
-          !params.get("code_challenge")) {
-        return json({ error: "invalid_request", error_description: "Pedido de autorização inválido." }, 400);
+      /* PKCE: challenge presente exige S256 válido; challenge ausente
+       * (Mistral manda só code_challenge_method=S256) é aceito — senha
+       * do dono + redirect oficial exato + state seguem obrigatórios. */
+      const challenge = params.get("code_challenge");
+      const motivo = params.get("response_type") !== "code" ? "response_type diferente de code."
+        : !identityForRedirect(params.get("redirect_uri")) ? "redirect_uri fora da lista oficial das IAs convidadas."
+        : !params.get("client_id") ? "client_id ausente."
+        : !params.get("state") ? "state ausente."
+        : challenge && params.get("code_challenge_method") !== "S256" ? "code_challenge sem método S256."
+        : challenge && challenge.length < 43 ? "code_challenge inválido."
+        : null;
+      if (motivo) {
+        await recordAuthorizeRejection(env, "authorize-get", "invalid_request: " + motivo, params);
+        return oauthErrorPage("Pedido de autorização inválido: " + motivo);
       }
       /* Escopo pedido pode vir errado (Mistral pegou nash:gpt, o
        * primeiro anunciado): normaliza para a identidade do redirect
@@ -1262,12 +1307,18 @@ async function handleFetch(request, env) {
     if (url.pathname === "/oauth/authorize" && request.method === "POST") {
       if (await oauthRateLimited(request, env, "authorize")) return json({ error: "temporarily_unavailable" }, 429);
       const form = await request.formData().catch(() => null);
-      if (!form) return json({ error: "invalid_request" }, 400);
+      if (!form) return oauthErrorPage("Pedido de autorização inválido: formulário ilegível.");
       const params = new URLSearchParams();
       for (const name of ["client_id", "redirect_uri", "state", "code_challenge", "scope"]) {
         params.set(name, String(form.get(name) || ""));
       }
-      if (!identityForRedirect(params.get("redirect_uri"))) return json({ error: "invalid_redirect_uri" }, 400);
+      /* state é exigido no GET de entrada e volta no campo oculto;
+       * aqui o redirect oficial é a trava que importa. */
+      if (!identityForRedirect(params.get("redirect_uri"))) {
+        const motivo = "redirect_uri fora da lista oficial das IAs convidadas.";
+        await recordAuthorizeRejection(env, "authorize-post", "invalid_request: " + motivo, params);
+        return oauthErrorPage("Pedido de autorização inválido: " + motivo);
+      }
       params.set("scope", scopeForIdentity(identityForRedirect(params.get("redirect_uri"))));
       let accepted = false;
       try { accepted = await verifyOwnerPassword(env, String(form.get("password") || "")); } catch { accepted = false; }
@@ -1386,10 +1437,17 @@ async function handleFetch(request, env) {
       const isMissions = url.pathname === "/api/inbox/missions";
       const isMessages = url.pathname === "/api/inbox/messages";
       const isConselho = url.pathname === "/api/inbox/conselho";
-      if (!isMissions && !isMessages && !isConselho && !missionMatch) {
+      const isOAuthDiag = url.pathname === "/api/inbox/oauth-diagnostico";
+      if (!isMissions && !isMessages && !isConselho && !isOAuthDiag && !missionMatch) {
         return json({ error: "Rota da inbox não encontrada." }, 404);
       }
       if (request.method === "GET") {
+        if (isOAuthDiag) {
+          /* Últimas tentativas DCR/authorize (motivo, host/path do
+           * redirect, campos) — só dono/Muse, já autenticados acima. */
+          const result = await oauthAction(env, "get-diagnostics", {});
+          return json(result.body, result.status);
+        }
         if (isConselho) {
           return json({ agentes: COUNCIL_AGENTS.map(({ id, nome, modelo }) => ({ id, nome, modelo })) });
         }

@@ -2,7 +2,8 @@
  * conector MCP do ChatGPT. Mínimo e fechado:
  * - Registro dinâmico (DCR) só aceita redirects oficiais do ChatGPT (estável ou com callback_id).
  * - Authorize exige a senha do dono (verificação na borda, index.js).
- * - PKCE S256 obrigatório; cliente público, sem secret de cliente.
+ * - PKCE S256 quando presente (Mistral omite o challenge: senha do
+ *   dono + redirect oficial exato + state seguram esse caminho).
  * - Tokens opacos: só o hash SHA-256 fica gravado no Durable Object.
  * - Escopo único "nash:gpt": criar missão/mensagem e ler a inbox.
  *   Nunca claim, resultado, transição, concluir ou aprovar.
@@ -41,17 +42,24 @@ export const MISTRAL_DEBUGGER_REDIRECT = "https://console.mistral.ai/build/conne
 export function isMistralRedirect(uri) {
   return uri === MISTRAL_REDIRECT || uri === MISTRAL_DEBUGGER_REDIRECT;
 }
-/* Gemini (custom apps): callback por conta Google em host oficial
- * oauth-redirect.googleusercontent.com, caminho restrito
- * /r/user_bound_custom-mcp-<id>. Ressalva: o Gemini pode pedir
- * client ID/secret em vez de DCR; o registro aqui cobre o DCR. */
+/* Gemini (custom apps): callback por conta Google. O DCR do Gemini
+ * registra SEIS redirects de uma vez — hosts oficiais de produção,
+ * sandbox e test, caminhos /r/ e /a/, mesmo connector-id
+ * user_bound_custom-mcp-<id> (guia oficial do Google). Aceitar só o
+ * de produção rejeitava o registro inteiro. Hosts/caminhos seguem
+ * restritos a essa lista; nada fora dela. */
+const GEMINI_REDIRECT_HOSTS = [
+  "oauth-redirect.googleusercontent.com",
+  "oauth-redirect-sandbox.googleusercontent.com",
+  "oauth-redirect-test.googleusercontent.com",
+];
 export function isGeminiRedirect(uri) {
   try {
     const url = new URL(uri);
     return url.protocol === "https:" &&
-      url.hostname === "oauth-redirect.googleusercontent.com" &&
+      GEMINI_REDIRECT_HOSTS.includes(url.hostname) &&
       !url.search && !url.hash && !url.username && !url.password &&
-      /^\/r\/user_bound_custom-mcp-[A-Za-z0-9._-]{1,200}$/.test(url.pathname);
+      /^\/(r|a)\/user_bound_custom-mcp-[A-Za-z0-9._-]{1,200}$/.test(url.pathname);
   } catch { return false; }
 }
 export function identityForRedirect(uri) {
@@ -109,11 +117,41 @@ const MAX_CLIENTS = 50;
 const MAX_TOKENS = 100;
 
 export function emptyOAuthState() {
-  return { clients: [], codes: [], tokens: [] };
+  return { clients: [], codes: [], tokens: [], diagnosticos: [] };
 }
 
 function fail(status, error, description) {
   return { status, body: { error, ...(description ? { error_description: description } : {}) }, changed: false };
+}
+/* Diagnóstico de conexão (consultável só por dono/Muse): últimas
+ * tentativas DCR/authorize/token, aceitas e rejeitadas, com motivo,
+ * host+path do redirect (sem query) e nomes dos campos presentes.
+ * Nunca segredo, senha, code, token ou verifier. */
+const MAX_DIAGNOSTICOS = 10;
+function redirectHostPath(uri) {
+  try {
+    const url = new URL(uri);
+    return { host: url.hostname, path: url.pathname.slice(0, 200) };
+  } catch { return { host: null, path: null }; }
+}
+function recordDiagnostic(state, now, entry) {
+  if (!Array.isArray(state.diagnosticos)) state.diagnosticos = [];
+  state.diagnosticos.push({ em: new Date(now).toISOString(), ...entry });
+  if (state.diagnosticos.length > MAX_DIAGNOSTICOS) {
+    state.diagnosticos.splice(0, state.diagnosticos.length - MAX_DIAGNOSTICOS);
+  }
+}
+function safeFields(input) {
+  if (!input || typeof input !== "object") return [];
+  return Object.keys(input).slice(0, 30);
+}
+function rejection(state, now, etapa, result, detail = {}) {
+  recordDiagnostic(state, now, {
+    etapa, resultado: "rejeitado",
+    motivo: result.body.error + (result.body.error_description ? ": " + result.body.error_description : ""),
+    ...detail,
+  });
+  return { ...result, changed: true };
 }
 function randomToken(bytes = 32) {
   const raw = crypto.getRandomValues(new Uint8Array(bytes));
@@ -148,16 +186,30 @@ export async function applyOAuthAction(state, action, input, now = Date.now(), s
   switch (action) {
     case "register-client": {
       const redirects = Array.isArray(input?.redirect_uris) ? input.redirect_uris : [];
-      /* 1–4 redirects, todos oficiais da MESMA identidade (alguns
-       * clientes registram mais de um callback). Escopo pedido é
+      /* 1–8 redirects, todos oficiais da MESMA identidade (Gemini
+       * registra seis de uma vez: 3 hosts × /r/+/a/). Escopo pedido é
        * ignorado: o escopo nasce da identidade do redirect — Mistral
        * pediu nash:gpt (primeiro anunciado) e não pode virar gpt. */
-      const identity = redirects.length >= 1 && redirects.length <= 4 &&
+      const identity = redirects.length >= 1 && redirects.length <= 8 &&
         redirects.every(uri => identityForRedirect(uri) === identityForRedirect(redirects[0]))
         ? identityForRedirect(redirects[0]) : null;
       if (!identity) {
-        return fail(400, "invalid_redirect_uri", "Só redirects oficiais das IAs convidadas são aceitos.");
+        return rejection(state, now, "register-client",
+          fail(400, "invalid_redirect_uri", "Só redirects oficiais das IAs convidadas são aceitos."), {
+            campos: safeFields(input),
+            redirects: redirects.slice(0, 8).map(redirectHostPath),
+            tokenEndpointAuthMethod: typeof input?.token_endpoint_auth_method === "string"
+              ? input.token_endpoint_auth_method.slice(0, 40) : null,
+            scopePedido: typeof input?.scope === "string" ? input.scope.slice(0, 80) : null,
+          });
       }
+      recordDiagnostic(state, now, {
+        etapa: "register-client", resultado: "aceito", identidade: identity,
+        campos: safeFields(input),
+        redirects: redirects.map(redirectHostPath),
+        tokenEndpointAuthMethod: typeof input?.token_endpoint_auth_method === "string"
+          ? input.token_endpoint_auth_method.slice(0, 40) : null,
+      });
       /* Cliente confidencial (Gemini/Mistral podem pedir): se o DCR
        * pede client_secret_basic/post, emite segredo (só hash fica)
        * e exige no token; "none"/ausente segue público com PKCE. */
@@ -249,24 +301,42 @@ export async function applyOAuthAction(state, action, input, now = Date.now(), s
             ? { client_id: input.client_id, identity: staticClient.identity, redirect_uris: [input.redirect_uri] }
             : null)
         : state.clients.find(c => c.client_id === input?.client_id);
-      if (!client) return fail(400, "invalid_client", "Cliente não registrado.");
+      const diag = {
+        campos: safeFields(input),
+        clientId: typeof input?.client_id === "string" ? input.client_id.slice(0, 80) : null,
+        redirect: redirectHostPath(input?.redirect_uri),
+        temChallenge: Boolean(input?.code_challenge),
+      };
+      if (!client) return rejection(state, now, "issue-code",
+        fail(400, "invalid_client", "Cliente não registrado."), diag);
       /* Identidade do cliente manda: redirect de outra IA ou escopo
        * pedido incompatível (ex.: Mistral com scope=nash:gpt) nunca
        * emite código/token de outra identidade — escopo é derivado
        * do cliente registrado, o pedido é ignorado/normalizado. */
       if ((client.identity || "gpt") !== identityForRedirect(input.redirect_uri)) {
-        return fail(400, "invalid_redirect_uri", "Redirect não pertence à identidade do cliente.");
+        return rejection(state, now, "issue-code",
+          fail(400, "invalid_redirect_uri", "Redirect não pertence à identidade do cliente."), diag);
       }
-      if (!client.redirect_uris.includes(input.redirect_uri)) return fail(400, "invalid_redirect_uri");
-      if (typeof input.code_challenge !== "string" || input.code_challenge.length < 43) {
-        return fail(400, "invalid_request", "PKCE S256 é obrigatório.");
+      if (!client.redirect_uris.includes(input.redirect_uri)) {
+        return rejection(state, now, "issue-code", fail(400, "invalid_redirect_uri"), diag);
+      }
+      /* PKCE: Mistral manda code_challenge_method=S256 SEM challenge.
+       * Challenge ausente é aceito (senha do dono + redirect oficial
+       * exato registrado + state seguem obrigatórios na borda; código
+       * de uso único, 5 min). Challenge presente tem que ser S256
+       * válido e o token exige o verifier correspondente. */
+      const challenge = typeof input.code_challenge === "string" && input.code_challenge
+        ? input.code_challenge : null;
+      if (challenge && challenge.length < 43) {
+        return rejection(state, now, "issue-code",
+          fail(400, "invalid_request", "code_challenge inválido."), diag);
       }
       const code = randomToken();
       state.codes.push({
         hash: await hashToken(code),
         client_id: client.client_id,
         redirect_uri: input.redirect_uri,
-        code_challenge: input.code_challenge,
+        code_challenge: challenge,
         identity: client.identity || "gpt",
         scope: scopeForIdentity(client.identity),
         expiraEm: now + CODE_TTL_MS,
@@ -288,7 +358,13 @@ export async function applyOAuthAction(state, action, input, now = Date.now(), s
       if (record.client_id !== input.client_id || record.redirect_uri !== input.redirect_uri) {
         return { ...fail(400, "invalid_grant", "Código não pertence a este cliente."), changed: true };
       }
-      if (!await pkceMatches(input.code_verifier, record.code_challenge)) {
+      /* Verifier só é exigido quando o código nasceu com challenge;
+       * código sem PKCE (Mistral) troca sem verifier. */
+      if (record.code_challenge && !await pkceMatches(input.code_verifier, record.code_challenge)) {
+        recordDiagnostic(state, now, {
+          etapa: "exchange-code", resultado: "rejeitado", motivo: "invalid_grant: PKCE não confere.",
+          campos: safeFields(input), temVerifier: Boolean(input?.code_verifier),
+        });
         return { ...fail(400, "invalid_grant", "PKCE não confere."), changed: true };
       }
       return issueTokens(state, record.client_id, now, record.identity);
@@ -313,6 +389,34 @@ export async function applyOAuthAction(state, action, input, now = Date.now(), s
       const record = state.tokens.find(t => t.hash === hash && t.tipo === "access");
       if (!record) return fail(401, "invalid_token");
       return { status: 200, changed: false, body: { identity: record.identity || "gpt", scope: record.scope, client_id: record.client_id } };
+    }
+    case "record-rejection": {
+      /* Rejeição detectada na borda (authorize GET/POST) antes do DO. */
+      recordDiagnostic(state, now, {
+        etapa: typeof input?.etapa === "string" ? input.etapa.slice(0, 40) : "authorize",
+        resultado: "rejeitado",
+        motivo: typeof input?.motivo === "string" ? input.motivo.slice(0, 200) : "invalid_request",
+        campos: Array.isArray(input?.campos) ? input.campos.slice(0, 30).map(String) : [],
+        redirect: redirectHostPath(input?.redirect_uri),
+        clientId: typeof input?.client_id === "string" ? input.client_id.slice(0, 80) : null,
+        responseType: typeof input?.response_type === "string" ? input.response_type.slice(0, 40) : null,
+        codeChallengeMethod: typeof input?.code_challenge_method === "string"
+          ? input.code_challenge_method.slice(0, 40) : null,
+        temChallenge: Boolean(input?.temChallenge),
+        temState: Boolean(input?.temState),
+        scopePedido: typeof input?.scope === "string" ? input.scope.slice(0, 80) : null,
+      });
+      return { status: 200, changed: true, body: { ok: true } };
+    }
+    case "get-diagnostics": {
+      const diagnosticos = Array.isArray(state.diagnosticos) ? state.diagnosticos : [];
+      return {
+        status: 200, changed: false,
+        body: {
+          diagnosticos,
+          ultimaRejeicao: [...diagnosticos].reverse().find(d => d.resultado === "rejeitado") || null,
+        },
+      };
     }
     default:
       return fail(400, "invalid_request", "Ação OAuth desconhecida.");

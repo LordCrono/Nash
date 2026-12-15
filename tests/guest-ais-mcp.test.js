@@ -275,3 +275,94 @@ test("DCR confidencial gemini: segredo emitido, exigido e escopo próprio", asyn
   assert.equal(tokens.status, 200);
   assert.equal(tokens.body.scope, "nash:gemini");
 });
+
+/* Regressão 2026-12-15 (Mistral): authorize com
+ * code_challenge_method=S256 SEM code_challenge era 400. Challenge
+ * ausente emite código e troca sem verifier; com challenge, verifier
+ * continua obrigatório. */
+test("mistral sem PKCE: issue+exchange sem verifier; com challenge exige verifier", async () => {
+  const state = emptyOAuthState();
+  const reg = await applyOAuthAction(state, "register-client", {
+    redirect_uris: [MISTRAL_REDIRECT], client_name: "Mistral",
+    grant_types: ["authorization_code", "refresh_token"],
+    response_types: ["code"], token_endpoint_auth_method: "none",
+  });
+  assert.equal(reg.status, 201);
+  const issued = await applyOAuthAction(state, "issue-code", {
+    client_id: reg.body.client_id, redirect_uri: MISTRAL_REDIRECT,
+    code_challenge: "",
+  });
+  assert.equal(issued.status, 200);
+  const tokens = await applyOAuthAction(state, "exchange-code", {
+    code: issued.body.code, client_id: reg.body.client_id,
+    redirect_uri: MISTRAL_REDIRECT, code_verifier: "",
+  });
+  assert.equal(tokens.status, 200);
+  assert.equal(tokens.body.scope, "nash:mistral");
+
+  const verifier = "f".repeat(64);
+  const challenge = btoa(String.fromCharCode(...new Uint8Array(
+    await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier)))))
+    .replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  const issuedPkce = await applyOAuthAction(state, "issue-code", {
+    client_id: reg.body.client_id, redirect_uri: MISTRAL_REDIRECT,
+    code_challenge: challenge,
+  });
+  assert.equal(issuedPkce.status, 200);
+  const semVerifier = await applyOAuthAction(state, "exchange-code", {
+    code: issuedPkce.body.code, client_id: reg.body.client_id,
+    redirect_uri: MISTRAL_REDIRECT, code_verifier: "",
+  });
+  assert.equal(semVerifier.status, 400);
+});
+
+/* Regressão 2026-12-15 (Gemini): DCR registra SEIS redirects
+ * (3 hosts Google × /r/+/a/); aceitar só produção rejeitava tudo. */
+test("gemini DCR com seis redirects oficiais registra e emite código", async () => {
+  const id = "user_bound_custom-mcp-1234567890-nash_example";
+  const redirects = [
+    "oauth-redirect.googleusercontent.com",
+    "oauth-redirect-sandbox.googleusercontent.com",
+    "oauth-redirect-test.googleusercontent.com",
+  ].flatMap(host => [`https://${host}/r/${id}`, `https://${host}/a/${id}`]);
+  for (const uri of redirects) assert.equal(identityForRedirect(uri), "gemini", uri);
+  assert.equal(identityForRedirect(
+    "https://oauth-redirect-sandbox.googleusercontent.com/r/outro"), null);
+  const state = emptyOAuthState();
+  const reg = await applyOAuthAction(state, "register-client", {
+    redirect_uris: redirects, client_name: "Gemini",
+    grant_types: ["authorization_code", "refresh_token"],
+    response_types: ["code"], token_endpoint_auth_method: "none",
+  });
+  assert.equal(reg.status, 201);
+  assert.equal(reg.body.scope, "nash:gemini");
+  const issued = await applyOAuthAction(state, "issue-code", {
+    client_id: reg.body.client_id, redirect_uri: redirects[0], code_challenge: "",
+  });
+  assert.equal(issued.status, 200);
+});
+
+/* Diagnóstico: rejeição DCR/authorize fica registrada com motivo,
+ * host/path do redirect e campos — sem segredo/query. */
+test("diagnóstico registra rejeição e última rejeição é consultável", async () => {
+  const state = emptyOAuthState();
+  const bad = await applyOAuthAction(state, "register-client", {
+    redirect_uris: ["https://exemplo.com/cb?segredo=1"],
+    token_endpoint_auth_method: "none", scope: "nash:gemini",
+  });
+  assert.equal(bad.status, 400);
+  await applyOAuthAction(state, "record-rejection", {
+    etapa: "authorize-get", motivo: "invalid_request: state ausente.",
+    campos: ["client_id", "redirect_uri"],
+    redirect_uri: GEMINI_REDIRECT + "?code=nao-gravar",
+    client_id: "nash-gemini", temChallenge: false, temState: false,
+  });
+  const diag = await applyOAuthAction(state, "get-diagnostics", {});
+  assert.equal(diag.status, 200);
+  assert.equal(diag.body.diagnosticos.length, 2);
+  assert.match(diag.body.ultimaRejeicao.motivo, /state ausente/);
+  assert.equal(diag.body.ultimaRejeicao.redirect.host,
+    "oauth-redirect.googleusercontent.com");
+  assert.ok(!JSON.stringify(diag.body).includes("nao-gravar"));
+  assert.ok(!JSON.stringify(diag.body).includes("segredo=1"));
+});
