@@ -3,7 +3,14 @@ import { inspectRepository, proposeRepositoryChange, redactSecrets } from "./evo
 
 const PROTOCOL_VERSION = "2025-06-18";
 const MAX_BODY_BYTES = 12000;
-const WRITE_TOOLS = new Set(["nash_memory_save"]);
+const WRITE_TOOLS = new Set(["nash_memory_save", "nash_missao_enviar", "nash_mensagem_enviar"]);
+/* MISSÃO Ω-02: ferramentas da identidade "gpt" (engenheiro principal).
+ * Cria missão/mensagem e lê a inbox — nunca claim, resultado,
+ * transição, concluir ou aprovar (a inbox também recusa). */
+const GPT_TOOLS = new Set([
+  "nash_health", "nash_missao_enviar", "nash_mensagem_enviar",
+  "nash_missoes_listar", "nash_missao_consultar", "nash_mensagens_listar",
+]);
 
 function rpc(id, result) {
   return Response.json({ jsonrpc: "2.0", id, result }, { headers: { "cache-control": "no-store" } });
@@ -66,9 +73,75 @@ function tools() {
       },
       _meta: { securitySchemes: [{ type: "oauth2", scopes: ["nash:read"] }] },
     },
+    {
+      name: "nash_missao_enviar",
+      description: "Envia uma missão para a inbox do NASH (origem GPT). O Nash registra, confirma o recebimento com resposta própria e a missão fica QUEUED para execução autorizada. Idempotente pela idempotencyKey. Não executa nem conclui nada.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          titulo: { type: "string", minLength: 1, maxLength: 160 },
+          descricao: { type: "string", minLength: 1, maxLength: 4000 },
+          prioridade: { type: "string", enum: ["P1", "P2", "P3"] },
+          idempotencyKey: { type: "string", minLength: 1, maxLength: 200, description: "Chave única da missão; reenvio com a mesma chave não duplica." },
+        },
+        required: ["titulo", "descricao", "idempotencyKey"],
+        additionalProperties: false,
+      },
+      annotations: { readOnlyHint: false },
+      _meta: { securitySchemes: [{ type: "oauth2", scopes: ["nash:gpt"] }] },
+    },
+    {
+      name: "nash_mensagem_enviar",
+      description: "Envia uma mensagem para a inbox do NASH (origem GPT) e recebe a resposta registrada do Nash.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          texto: { type: "string", minLength: 1, maxLength: 4000 },
+          idempotencyKey: { type: "string", maxLength: 200 },
+        },
+        required: ["texto"],
+        additionalProperties: false,
+      },
+      annotations: { readOnlyHint: false },
+      _meta: { securitySchemes: [{ type: "oauth2", scopes: ["nash:gpt"] }] },
+    },
+    {
+      name: "nash_missoes_listar",
+      description: "Lista as missões da inbox do NASH com estado, origem e resultado. Somente leitura.",
+      inputSchema: {
+        type: "object",
+        properties: { estado: { type: "string", maxLength: 20 } },
+        additionalProperties: false,
+      },
+      annotations: { readOnlyHint: true },
+      _meta: { securitySchemes: [{ type: "oauth2", scopes: ["nash:gpt"] }] },
+    },
+    {
+      name: "nash_missao_consultar",
+      description: "Consulta uma missão pelo ID: estado, eventos, confirmação do Nash, resultado e evidências. Somente leitura.",
+      inputSchema: {
+        type: "object",
+        properties: { id: { type: "string", minLength: 1, maxLength: 80 } },
+        required: ["id"],
+        additionalProperties: false,
+      },
+      annotations: { readOnlyHint: true },
+      _meta: { securitySchemes: [{ type: "oauth2", scopes: ["nash:gpt"] }] },
+    },
+    {
+      name: "nash_mensagens_listar",
+      description: "Lista as mensagens recentes da inbox do NASH, incluindo respostas vinculadas. Somente leitura.",
+      inputSchema: {
+        type: "object",
+        properties: { limit: { type: "integer", minimum: 1, maximum: 50 } },
+        additionalProperties: false,
+      },
+      annotations: { readOnlyHint: true },
+      _meta: { securitySchemes: [{ type: "oauth2", scopes: ["nash:gpt"] }] },
+    },
   ];
 }
-async function invoke(name, args, env, request) {
+async function invoke(name, args, env, request, deps = {}) {
   if (name === "nash_health") {
     return {
       status: "online",
@@ -129,17 +202,23 @@ async function invoke(name, args, env, request) {
     if (result.error) throw new Error(result.error);
     return result;
   }
+  if (GPT_TOOLS.has(name) && name !== "nash_health") {
+    if (typeof deps.inbox !== "function") throw new Error("A inbox do NASH não está disponível neste ambiente.");
+    const result = await deps.inbox(name, args || {});
+    if (result.status >= 400) throw new Error(result.body?.error || "A inbox recusou a chamada.");
+    return result.body;
+  }
   throw new Error("Ferramenta não encontrada.");
 }
 
-export async function handleMcp(request, env, fetcher = fetch) {
+export async function handleMcp(request, env, fetcher = fetch, deps = {}) {
   if (request.method !== "POST") return new Response("Method Not Allowed", { status: 405, headers: { allow: "POST" } });
   const authorization = request.headers.get("authorization") || "";
   const bearer = authorization.startsWith("Bearer ") ? authorization.slice(7) : "";
   const oauthConfigured = isMcpOAuthConfigured(env);
   const fallbackTokenConfigured = typeof env.NASH_MCP_TOKEN === "string" &&
     env.NASH_MCP_TOKEN.length >= 32;
-  if (!oauthConfigured && !fallbackTokenConfigured) {
+  if (!oauthConfigured && !fallbackTokenConfigured && typeof deps.verifyGpt !== "function") {
     return new Response("MCP authentication is not configured", {
       status: 503,
       headers: { "cache-control": "no-store" },
@@ -163,10 +242,21 @@ export async function handleMcp(request, env, fetcher = fetch) {
     ? "nash:write"
     : "nash:read";
   let authenticated = false;
-  if (oauthConfigured) {
+  let identity = null;
+  if (bearer && typeof deps.verifyGpt === "function" && await deps.verifyGpt(bearer)) {
+    identity = "gpt";
+    authenticated = message.method !== "tools/call" || GPT_TOOLS.has(message.params?.name);
+    if (message.method === "tools/call" && !authenticated && id !== undefined) {
+      return rpc(id, {
+        content: [{ type: "text", text: "O GPT planeja e consulta pela inbox; essa ferramenta não é dele." }],
+        isError: true,
+      });
+    }
+  } else if (oauthConfigured) {
     authenticated = bearer ? await verifyMcpAccessToken(bearer, env, fetcher, requiredScope) : false;
-  } else {
+  } else if (fallbackTokenConfigured) {
     authenticated = requiredScope === "nash:read" && equalSecret(bearer, env.NASH_MCP_TOKEN);
+    if (authenticated) identity = "fallback";
   }
   if (!authenticated) {
     const resourceMetadata = env.NASH_MCP_PUBLIC_URL
@@ -198,12 +288,12 @@ export async function handleMcp(request, env, fetcher = fetch) {
     });
   }
   if (message.method === "ping") return rpc(id, {});
-  if (message.method === "tools/list") return rpc(id, { tools: tools() });
+  if (message.method === "tools/list") return rpc(id, { tools: identity === "gpt" ? tools().filter(t => GPT_TOOLS.has(t.name)) : identity === "fallback" ? tools().filter(t => !GPT_TOOLS.has(t.name) || t.name === "nash_health") : tools() });
   if (message.method === "tools/call") {
     const name = message.params?.name;
     const args = message.params?.arguments || {};
     try {
-      const result = await invoke(name, args, env, request);
+      const result = await invoke(name, args, env, request, deps);
       return rpc(id, { content: [{ type: "text", text: JSON.stringify(result) }], structuredContent: result, isError: false });
     } catch (error) {
       const result = { content: [{ type: "text", text: error instanceof Error ? error.message : "Falha ao executar ferramenta." }], isError: true };
