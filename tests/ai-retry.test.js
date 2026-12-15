@@ -20,6 +20,7 @@ test("429/5xx/timeout são transitórios; 4xx não", async () => {
   assert.equal(isTransientAiError(Object.assign(new Error("x"), { status: 429 })), true);
   assert.equal(isTransientAiError(Object.assign(new Error("x"), { status: 503 })), true);
   assert.equal(isTransientAiError(new Error("request timeout")), true);
+  assert.equal(isTransientAiError(new Error("Workers AI não retornou texto.")), true);
   assert.equal(isTransientAiError(Object.assign(new Error("bad request"), { status: 400 })), false);
   let calls = 0;
   await assert.rejects(runAiWithRetry(async () => {

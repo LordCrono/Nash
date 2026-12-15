@@ -2,7 +2,7 @@
  * Causa-raiz Ω-05: rejectIfBusy:true rejeita sob concorrência e a
  * tentativa única transformava rejeição momentânea em falha final. */
 
-const TRANSIENT = /busy|capacity|overload|too many requests|rate.?limit|429|timeout|timed out|temporar|unavailable|503|502|500|internal error|connection|network|fetch failed/i;
+const TRANSIENT = /busy|capacity|overload|too many requests|rate.?limit|429|timeout|timed out|temporar|unavailable|503|502|500|internal error|connection|network|fetch failed|não retornou texto|no text|empty response/i;
 
 export function isTransientAiError(error) {
   const status = Number(error?.status ?? error?.statusCode ?? error?.code);
