@@ -8,7 +8,7 @@ salvo com a frase, quiz SRS no app, pronúncia e tradução **no aparelho**
 
 ## O que faz
 - Digita em português em qualquer app → barra ao vivo mostra o inglês
-  (Apple Translation on-device, iOS 17.4+; fallback dicionário local
+  (Apple Translation on-device em extensões iOS 18+; no iOS 17.4–17.x usa o dicionário local
   embutido, marcado "local" na barra quando em uso).
 - **Toque na tradução** substitui a frase PT pela EN no campo.
 - **Toque numa palavra** da frase: mostra o significado, ouve a
@@ -24,7 +24,7 @@ salvo com a frase, quiz SRS no app, pronúncia e tradução **no aparelho**
 - Sem botão de ditado em teclado de terceiros.
 - "Permitir Acesso Total" é necessário para o vocabulário chegar ao
   app e para a tradução do sistema; sem ele, salva só local na extensão.
-- Pacote de idioma PT/EN precisa ser baixado uma vez em
+- No iOS 18+, o pacote de idioma PT/EN pode precisar ser baixado uma vez em
   Ajustes → Geral → Traduzir (grátis, fica no aparelho).
 
 ## Build R$0
