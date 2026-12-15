@@ -49,7 +49,8 @@ test('P0: chat sem chave chama Pollinations com system + histórico', async () =
     { role: 'system', content: 'Você é o NASH.' },
     { role: 'user', content: 'oi' },
   ]);
-  assert.equal(seen.url, 'https://text.pollinations.ai/');
+  assert.equal(seen.url, 'https://text.pollinations.ai/openai');
+  assert.equal(seen.body.model, 'openai-fast');
   assert.deepEqual(seen.body.messages.map((m) => m.role), ['system', 'user']);
   assert.equal(result.provider, 'pollinations');
   assert.equal(result.text, 'Resposta real de teste');
@@ -118,7 +119,7 @@ test('contratos da interface do resgate', () => {
   assert.doesNotMatch(app, /Ainda estou em modo local/);
   assert.match(html, /id="chat-clear"/);
   assert.match(html, /maxlength="500"/);
-  assert.match(html, /VERSÃO 2\.2\.0/);
+  assert.match(html, /VERSÃO 2\.2\.1/);
   assert.doesNotMatch(html, /Mesmo rosto, mesmos piercings/);
 });
 

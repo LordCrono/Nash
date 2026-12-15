@@ -1638,8 +1638,11 @@ function initNash() {
       var parts = [a.provider || "provedor"];
       if (a.status) parts.push("HTTP " + a.status);
       else if (a.reason) parts.push(a.reason);
-      if (a.message && a.message !== ("HTTP " + a.status)) {
-        parts.push(String(a.message).replace(/\s+/g, " ").slice(0, 180));
+      // Mensagem curta e humana: nunca despejar JSON cru do provedor
+      // na tela (foi o que aconteceu em 2026-12-14 com o erro 400).
+      if (a.message && a.message !== ("HTTP " + a.status) &&
+          String(a.message).indexOf("{") === -1) {
+        parts.push(String(a.message).replace(/\s+/g, " ").slice(0, 140));
       }
       if (a.retryAfter) {
         var seconds = parseInt(a.retryAfter, 10);
