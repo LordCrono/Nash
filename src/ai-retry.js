@@ -4,9 +4,14 @@
 
 const TRANSIENT = /busy|capacity|overload|too many requests|rate.?limit|429|timeout|timed out|temporar|unavailable|503|502|500|internal error|connection|network|fetch failed|não retornou texto|no text|empty response/i;
 
+/* Cota diária esgotada (4006) não é transitória: retry contra cota
+ * zerada só gasta tempo — erro registrado direto, volta no reset. */
+const QUOTA_EXHAUSTED = /\b4006\b|daily free allocation|neurons.*allocation|quota.*exceeded|cota diária/i;
+
 export function isTransientAiError(error) {
   const status = Number(error?.status ?? error?.statusCode ?? error?.code);
-  if (status === 429 || status >= 500) return true;
+  if (status === 4006 || QUOTA_EXHAUSTED.test(String(error?.message || error || ""))) return false;
+  if (status === 429 || (status >= 500 && status < 600)) return true;
   if (status >= 400 && status < 500) return false;
   return TRANSIENT.test(String(error?.message || error || ""));
 }
