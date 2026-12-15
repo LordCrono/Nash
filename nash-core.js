@@ -97,6 +97,9 @@
     if (status === 403) {
       return "O servidor ainda não liberou a ponte para este app (deploy da OPERAÇÃO ONE pendente).";
     }
+    if (status === 400 && context === "chat") {
+      return "O servidor recusou o histórico da conversa (formato ou tamanho).";
+    }
     if (status === 429) return "Muitas tentativas — aguarde um pouco e tente de novo.";
     if (status >= 500) return "O servidor do Nash respondeu com erro — tente de novo em instantes.";
     return "O servidor do Nash não aceitou a chamada agora.";
@@ -210,6 +213,32 @@
       .then(done, done);
   }
 
+  // Contrato do servidor (validateMessages no Worker): só papéis
+  // user/assistant, no máximo 10 mensagens, cada uma até 4.000
+  // caracteres, total até 12.000, última do usuário. O app monta o
+  // histórico com uma mensagem system + até 20 itens (buildHistory),
+  // então o cliente adapta aqui — a persona vive no servidor, a
+  // system local não atravessa. Sem isso o servidor responde 400
+  // sempre (foi o que aconteceu no iPhone em 2026-12-15 02:12).
+  function sanitizeMessages(messages) {
+    var clean = [];
+    (Array.isArray(messages) ? messages : []).forEach(function (item) {
+      if (!item || (item.role !== "user" && item.role !== "assistant")) return;
+      if (typeof item.content !== "string") return;
+      var content = item.content.trim();
+      if (!content) return;
+      if (content.length > 4000) content = content.slice(0, 4000);
+      clean.push({ role: item.role, content: content });
+    });
+    clean = clean.slice(-10);
+    var total = clean.reduce(function (sum, m) { return sum + m.content.length; }, 0);
+    while (clean.length > 1 && total > 12000) {
+      total -= clean[0].content.length;
+      clean.shift();
+    }
+    return clean;
+  }
+
   // Chat via CORE. Devolve { text, model, provider:"core" } ou lança
   // erro humano com .code — quem chama decide o fallback visível.
   function chat(messages) {
@@ -220,7 +249,7 @@
     }
     return request("/api/chat", {
       method: "POST", auth: true, timeoutMs: 60000,
-      body: { messages: messages }
+      body: { messages: sanitizeMessages(messages) }
     }).then(function (res) {
       if (res.ok && res.data && typeof res.data.reply === "string" && res.data.reply.trim()) {
         return {

@@ -78,6 +78,47 @@ test('chat via CORE: Bearer enviado, resposta com modelo p/ selo', async () => {
   assert.equal(chatCall.opts.headers.Authorization, 'Bearer tok-1');
 });
 
+test('regressão 2026-12-15: payload real do app (system + 20) vira contrato do servidor', async () => {
+  // buildHistory() do App.js: [{role:'system'}] + chatHistory.slice(-20).
+  // O Worker (validateMessages) só aceita user/assistant, máx. 10,
+  // 4.000/mensagem, 12.000 total — antes disso o chat logado dava 400
+  // sempre e caía na rota gratuita.
+  const calls = [];
+  const core = loadCore({}, async (url, opts) => {
+    calls.push({ url, opts });
+    if (url.endsWith('/api/login')) return res(200, { token: 'tok-1', expiresIn: 28800 });
+    return res(200, { reply: 'Oi.', model: 'm', provider: 'cloudflare' });
+  });
+  await core.login('senha');
+  const history = [{ role: 'system', content: 'Você é o NASH...' }];
+  for (let i = 0; i < 19; i++) {
+    history.push({ role: i % 2 ? 'assistant' : 'user', content: 'x'.repeat(2000) });
+  }
+  history.push({ role: 'user', content: 'Olá' });
+  const out = await core.chat(history);
+  assert.equal(out.text, 'Oi.');
+  const sent = JSON.parse(calls.find((c) => c.url.endsWith('/api/chat')).opts.body).messages;
+  assert.ok(sent.length <= 10, 'no máximo 10 mensagens');
+  assert.ok(sent.every((m) => m.role === 'user' || m.role === 'assistant'), 'sem system');
+  assert.ok(sent.every((m) => m.content.length <= 4000));
+  assert.ok(sent.reduce((s, m) => s + m.content.length, 0) <= 12000, 'total dentro do teto');
+  assert.equal(sent[sent.length - 1].content, 'Olá');
+});
+
+test('400 no chat: erro humano distinguindo a causa, sem JSON cru', async () => {
+  const core = loadCore({}, async (url) => {
+    if (url.endsWith('/api/login')) return res(200, { token: 'tok-1', expiresIn: 28800 });
+    return res(400, { error: 'Histórico inválido ou muito longo.' });
+  });
+  await core.login('senha');
+  await assert.rejects(core.chat([{ role: 'user', content: 'oi' }]), (e) => {
+    assert.equal(e.status, 400);
+    assert.match(e.message, /histórico/);
+    assert.ok(!e.message.includes('{'));
+    return true;
+  });
+});
+
 test('CORE cai no chat: erro humano com código p/ fallback visível', async () => {
   const core = loadCore({}, async (url) => {
     if (url.endsWith('/api/login')) return res(200, { token: 'tok-1', expiresIn: 28800 });
@@ -144,7 +185,7 @@ test('logout limpa a sessão mesmo se o servidor não responder', async () => {
   assert.equal(core.hasToken(), false);
 });
 
-test('UI 2.3.0: seção CORE, card na Home, selo e fallback no App', () => {
+test('UI 2.3.1: seção CORE, card na Home, selo e fallback no App', () => {
   const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
   const app = fs.readFileSync(path.join(root, 'App.js'), 'utf8');
   const sw = fs.readFileSync(path.join(root, 'sw.js'), 'utf8');
@@ -162,5 +203,5 @@ test('UI 2.3.0: seção CORE, card na Home, selo e fallback no App', () => {
   for (const id of ['chat-form', 'user-input', 'messages', 'settings-form']) {
     assert.equal(html.split('id="' + id + '"').length - 1, 1, id);
   }
-  assert.equal(fs.readFileSync(path.join(root, 'VERSION'), 'utf8').trim(), '2.3.0');
+  assert.equal(fs.readFileSync(path.join(root, 'VERSION'), 'utf8').trim(), '2.3.1');
 });
