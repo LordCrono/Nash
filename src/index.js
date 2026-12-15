@@ -1183,7 +1183,13 @@ function oauthAuthorizePage(params, error = "") {
     'style="width:100%;padding:12px;border-radius:10px;border:1px solid #22e584;background:#04120a;color:#eafff2"></label>' +
     '<button type="submit" style="margin-top:16px;width:100%;padding:14px;border:0;border-radius:999px;' +
     'background:#22e584;color:#02120a;font-weight:700">Autorizar o GPT</button></form></body></html>',
-    { status: error ? 401 : 200, headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", ...SECURITY_HEADERS } },
+    { status: error ? 401 : 200, headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", ...SECURITY_HEADERS,
+      /* form-action governa também a cadeia de redirect do submit:
+       * com 'self' apenas, o 302 de sucesso para o ChatGPT é barrado
+       * pelo navegador em silêncio (página fica aberta, sem erro).
+       * Só esta página libera o destino oficial do redirect OAuth. */
+      "content-security-policy": SECURITY_HEADERS["content-security-policy"]
+        .replace("form-action 'self'", "form-action 'self' https://chatgpt.com") } },
   );
 }
 

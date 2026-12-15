@@ -315,3 +315,36 @@ test("Ω-02 fix: challenge 401 anuncia o escopo que o GPT pode obter", async () 
   assert.match(challenge, /scope="nash:gpt"/);
   assert.doesNotMatch(challenge, /insufficient_scope/);
 });
+
+test("Ω-02 fix: CSP da página authorize libera o redirect ao ChatGPT", async () => {
+  /* Regressão do sintoma real: dono digitou a senha certa, clicou
+   * "Autorizar o GPT" e a página ficou aberta sem erro — a CSP
+   * form-action 'self' barrava o 302 de sucesso para chatgpt.com. */
+  const env = makeEnv();
+  const register = await worker.fetch(req("/oauth/register", {
+    method: "POST", headers: jsonHeaders(),
+    body: JSON.stringify({ redirect_uris: [REDIRECT], client_name: "ChatGPT" }),
+  }), env);
+  const { client_id } = await register.json();
+  const { challenge } = await pkce();
+  const query = new URLSearchParams({
+    response_type: "code", client_id, redirect_uri: REDIRECT, state: "estado-csp",
+    code_challenge: challenge, code_challenge_method: "S256", scope: "nash:gpt",
+  });
+  const page = await worker.fetch(req("/oauth/authorize?" + query), env);
+  assert.equal(page.status, 200);
+  assert.match(page.headers.get("content-security-policy"),
+    /form-action 'self' https:\/\/chatgpt\.com/);
+  const wrong = await worker.fetch(req("/oauth/authorize", {
+    method: "POST",
+    headers: { "content-type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({
+      client_id, redirect_uri: REDIRECT, state: "estado-csp",
+      code_challenge: challenge, scope: "nash:gpt", password: "senha-errada-teste",
+    }),
+  }), env);
+  assert.equal(wrong.status, 401);
+  assert.match(await wrong.text(), /Senha incorreta/);
+  assert.match(wrong.headers.get("content-security-policy"),
+    /form-action 'self' https:\/\/chatgpt\.com/);
+});
