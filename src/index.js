@@ -1,5 +1,6 @@
 import { compactCheckpointValue } from "./checkpoints.js";
 import { runAiWithRetry, redactDiagnostic, isTransientAiError } from "./ai-retry.js";
+import { COUNCIL_AGENTS, COUNCIL_MAX_QUESTION, COUNCIL_MAX_TOKENS, runCouncil, selectCouncilAgents } from "./conselho.js";
 import { fetchAuthorizedNetwork, networkConfiguration, validateNetworkTarget } from "./network.js";
 import { buildToolRegistry } from "./tool-registry.js";
 import { buildNashArsenal } from "./arsenal.js";
@@ -234,6 +235,7 @@ function pwaSliceMethods(pathname) {
    * ler e postar; a Muse chama server-to-server sem Origin. A
    * autenticação por identidade é exigida na própria rota. */
   if (pathname === "/api/inbox/missions" || pathname === "/api/inbox/messages" ||
+      pathname === "/api/inbox/conselho" ||
       pathname.startsWith("/api/inbox/missions/")) return ["GET", "POST"];
   const route = pathname.startsWith("/api/") ? pathname.slice("/api/".length) : "";
   return Object.hasOwn(PWA_SLICE_METHODS, route) ? PWA_SLICE_METHODS[route] : null;
@@ -1356,10 +1358,14 @@ async function handleFetch(request, env) {
         .exec(url.pathname);
       const isMissions = url.pathname === "/api/inbox/missions";
       const isMessages = url.pathname === "/api/inbox/messages";
-      if (!isMissions && !isMessages && !missionMatch) {
+      const isConselho = url.pathname === "/api/inbox/conselho";
+      if (!isMissions && !isMessages && !isConselho && !missionMatch) {
         return json({ error: "Rota da inbox não encontrada." }, 404);
       }
       if (request.method === "GET") {
+        if (isConselho) {
+          return json({ agentes: COUNCIL_AGENTS.map(({ id, nome, modelo }) => ({ id, nome, modelo })) });
+        }
         if (isMissions) {
           const estado = url.searchParams.get("estado");
           const result = await inboxAction(env, actor, "list-missions", estado ? { estado } : {});
@@ -1390,6 +1396,44 @@ async function handleFetch(request, env) {
       const input = parsed.value && typeof parsed.value === "object" && !Array.isArray(parsed.value)
         ? parsed.value : {};
       let result;
+      if (isConselho) {
+        /* Conselho de IAs: dono/Muse convocam; cada modelo opina com
+         * autoria própria na inbox. Ninguém executa nem conclui nada. */
+        const pergunta = typeof input.pergunta === "string" ? input.pergunta.trim() : "";
+        if (!pergunta || pergunta.length > COUNCIL_MAX_QUESTION) {
+          return json({ error: "Pergunta ao conselho é obrigatória (até " + COUNCIL_MAX_QUESTION + " caracteres)." }, 400);
+        }
+        if (!env.AI?.run) return json({ error: "Workers AI não configurado neste ambiente." }, 503);
+        const selected = selectCouncilAgents(input.agentes);
+        if (selected.error) return json({ error: selected.error }, 400);
+        let contexto = typeof input.contexto === "string" ? input.contexto : "";
+        const missaoId = typeof input.missaoId === "string" ? input.missaoId : null;
+        if (missaoId && !contexto) {
+          const missionResult = await inboxAction(env, actor, "get-mission", { id: missaoId });
+          const mission = missionResult.body?.mission;
+          if (mission) contexto = "Missão: " + mission.titulo + "\n" + mission.descricao;
+        }
+        const opinions = await runCouncil({
+          pergunta, contexto, agents: selected.agents,
+          callModel: (modelo, messages) => env.AI.run(modelo, {
+            messages, max_tokens: COUNCIL_MAX_TOKENS, temperature: 0.4,
+          }),
+        });
+        const registradas = [];
+        for (const opinion of opinions) {
+          const saved = await inboxAction(env, "nash", "council-opinion", {
+            agente: opinion.agente, modelo: opinion.modelo, missaoId,
+            ok: opinion.ok, erro: opinion.erro || null,
+            texto: opinion.ok ? opinion.texto
+              : "[conselho] " + opinion.nome + " não conseguiu opinar agora. Erro: " + opinion.erro,
+          });
+          registradas.push({ ...opinion, mensagemId: saved.body?.message?.id || null });
+        }
+        return json({
+          conselho: registradas,
+          neuronsEstimadosTotal: Math.round(registradas.reduce((sum, o) => sum + o.neuronsEstimados, 0) * 10) / 10,
+        }, 201);
+      }
       if (isMissions) result = await inboxAction(env, actor, "create-mission", input);
       else if (isMessages) result = await inboxMessageWithReply(env, actor, input);
       else if (missionMatch[2] === "claim") {

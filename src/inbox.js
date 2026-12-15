@@ -277,7 +277,7 @@ export function applyInboxAction(state, actor, action, input, now = Date.now()) 
   if (!isRecord(state) || !Array.isArray(state.missions) || !Array.isArray(state.messages)) {
     return fail(500, "Estado da inbox inválido.");
   }
-  if (["gpt", "claude", "grok", "mistral", "gemini"].includes(actor) && ["claim-mission", "result-mission", "transition-mission"].includes(action)) {
+  if ((["gpt", "claude", "grok", "mistral", "gemini"].includes(actor) || actor.startsWith("conselho-")) && ["claim-mission", "result-mission", "transition-mission"].includes(action)) {
     return fail(403, "As IAs convidadas planejam e consultam; executar, postar resultado e concluir não são delas.");
   }
   switch (action) {
@@ -314,6 +314,33 @@ export function applyInboxAction(state, actor, action, input, now = Date.now()) 
       mission.eventos.push(event("nash", texto ? "confirmacao" : "confirmacao_falhou", texto ? "recebimento confirmado" : mission.respostaNash.erro, now));
       mission.atualizadaEm = new Date(now).toISOString();
       return { status: 200, body: { mission }, changed: true };
+    }
+    case "council-opinion": {
+      /* Opinião do Conselho de IAs (modelos Workers AI): ação interna,
+       * gravada com autoria própria do agente-modelo. Só opina — não
+       * altera missão nenhuma. */
+      if (actor !== "nash") return fail(403, "Ação interna do Nash.");
+      const agente = typeof input?.agente === "string" && /^conselho-[a-z]+$/.test(input.agente)
+        ? input.agente : null;
+      const texto = cleanText(input?.texto, MAX_TEXT);
+      if (!agente || !texto) return fail(400, "Opinião do conselho inválida.");
+      if (state.messages.length >= MAX_INBOX_MESSAGES) {
+        return fail(429, "A inbox atingiu o limite de mensagens registradas.");
+      }
+      const message = {
+        id: "msg_" + crypto.randomUUID(),
+        idempotencyKey: null,
+        origem: agente,
+        texto,
+        estado: input?.ok === false ? "falha_resposta" : "registrada",
+        respostaId: null,
+        erro: input?.ok === false ? cleanText(input?.erro, MAX_EVIDENCE_TEXT) : null,
+        modelo: typeof input?.modelo === "string" ? input.modelo.slice(0, 120) : null,
+        missaoId: typeof input?.missaoId === "string" ? input.missaoId.slice(0, 80) : null,
+        em: new Date(now).toISOString(),
+      };
+      state.messages.push(message);
+      return { status: 201, body: { message }, changed: true };
     }
     case "list-messages": {
       const limit = Number.isSafeInteger(input?.limit)
