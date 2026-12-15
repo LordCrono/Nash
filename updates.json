@@ -5,11 +5,32 @@
       "latest": null
     },
     "stable": {
-      "latest": "2.2.1"
+      "latest": "2.3.0"
     }
   },
-  "updated_at": "2026-12-14T23:50:00-03:00",
+  "updated_at": "2026-12-15T00:50:00-03:00",
   "versions": [
+    {
+      "artifact_url": null,
+      "changelog": [
+        "OPERAÇÃO ONE: o app ganha cliente do CORE — login com a senha do Nash em Configurar, status real do servidor e card do CORE na Home",
+        "Logado no CORE, o chat usa o backend do dono com selo via CORE e modelo; se o CORE cair, aviso curto e fallback visível para a rota gratuita"
+      ],
+      "channel": "stable",
+      "fixes": [],
+      "min_os": "iOS 16.4",
+      "notes": "A ponte no servidor (1A, PR #268) ainda precisa do deploy no preview aprovado pelo dono: até lá o status mostra CORE sem ponte/offline honestamente e o chat segue pela rota gratuita. Sessão só neste aparelho, nunca exibida. Validação no iPhone real após deploy da 1A + merge desta versão.",
+      "platform": "ios-pwa",
+      "published_at": null,
+      "published_by": null,
+      "release_date": "2026-12-15",
+      "release_url": null,
+      "sha256": null,
+      "signature": null,
+      "status": "estavel",
+      "update_destination": "https://lordcrono.github.io/Nash/",
+      "version": "2.3.0"
+    },
     {
       "artifact_url": null,
       "changelog": [

@@ -87,7 +87,7 @@
           <span class="status-dot"></span>
           <span class="status-text">A carregar…</span>
         </div>
-        <button type="button" id="update-open-topbar" class="settings-button" aria-label="Central de Atualizações">v2.2.1</button>
+        <button type="button" id="update-open-topbar" class="settings-button" aria-label="Central de Atualizações">v2.3.0</button>
         <button type="button" id="settings-open" class="settings-button" aria-label="Configurar chaves e provedores" aria-haspopup="dialog">Configurar</button>
       </div>
     </header>
@@ -96,7 +96,7 @@
       <div class="presence-ring" aria-hidden="true">
         <svg class="presence-logo"><use href="#nash-logo"/></svg>
       </div>
-      <p class="eyebrow">NASH COMMAND CENTER · VERSÃO 2.2.1</p>
+      <p class="eyebrow">NASH COMMAND CENTER · VERSÃO 2.3.0</p>
       <h1>NASH <span>IA</span></h1>
       <p class="description">Seu parceiro na jornada criativa.</p>
       <p class="core-pill" id="home-core-pill"><span class="status-dot"></span><span id="home-core-text">Verificando estado real do aparelho…</span></p>
@@ -109,12 +109,13 @@
       </div>
 
       <div class="stat-grid" aria-label="Estado real neste aparelho">
-        <div class="stat-card"><span class="stat-label">Versão instalada</span><strong class="stat-num" data-stat="versao">2.2.1</strong><small>build deste app</small></div>
+        <div class="stat-card"><span class="stat-label">Versão instalada</span><strong class="stat-num" data-stat="versao">2.3.0</strong><small>build deste app</small></div>
         <div class="stat-card"><span class="stat-label">Imagens prontas</span><strong class="stat-num" data-stat="imagens">—</strong><small>na galeria do lote</small></div>
         <div class="stat-card"><span class="stat-label">Mensagens salvas</span><strong class="stat-num" data-stat="mensagens">—</strong><small>histórico do chat</small></div>
         <div class="stat-card"><span class="stat-label">Missões registradas</span><strong class="stat-num" data-stat="missoes">—</strong><small>neste aparelho</small></div>
         <div class="stat-card"><span class="stat-label">Chave de chat</span><strong class="stat-num stat-text" data-stat="chat-chave">—</strong><small>sem chave usa a rota gratuita</small></div>
         <div class="stat-card"><span class="stat-label">Chave de imagem</span><strong class="stat-num stat-text" data-stat="imagem-chave">—</strong><small>Pollinations, opcional</small></div>
+        <div class="stat-card"><span class="stat-label">CORE (seu backend)</span><strong class="stat-num stat-text" data-stat="core">—</strong><small>estado real, verificado ao abrir</small></div>
       </div>
       <p class="stat-note">Só dado real deste aparelho. Sem dado, “—”. Nada de métrica inventada.</p>
 
@@ -150,7 +151,7 @@
         >
         <button type="submit" aria-label="Enviar">↑</button>
       </form>
-      <p class="notice">Chat gratuito sem chave via Pollinations (limite por IP) · chave salva em Configurar tem prioridade · histórico salvo neste aparelho</p>
+      <p class="notice">Logado no CORE, o chat usa seu backend · sem login, rota gratuita via Pollinations (limite por IP) · histórico salvo neste aparelho</p>
     </section>
 
     <section class="view missions" id="missions" data-view="missoes" aria-label="Mission Control">
@@ -378,7 +379,7 @@
           <button type="button" id="memory-open-settings" class="settings-test">Configurar</button>
         </div>
         <div class="memory-row">
-          <div><strong>Versão e atualização</strong><small>Instalada: v2.2.1 · atualização automática</small></div>
+          <div><strong>Versão e atualização</strong><small>Instalada: v2.3.0 · atualização automática</small></div>
           <button type="button" id="memory-open-updates" class="settings-test">Atualizações</button>
         </div>
       </div>
@@ -397,7 +398,7 @@
       </div>
       <p class="settings-intro">NASH — Sua inteligência, sua evolução.</p>
       <div class="update-versions">
-        <p>Versão instalada: <strong id="update-installed-version">v2.2.1</strong></p>
+        <p>Versão instalada: <strong id="update-installed-version">v2.3.0</strong></p>
         <p>Versão mais recente: <strong id="update-latest-version">—</strong></p>
       </div>
       <p class="update-status" id="update-status" role="status" aria-live="polite">Verificando atualizações…</p>
@@ -426,6 +427,24 @@
       </p>
 
       <form id="settings-form" class="settings-form" autocomplete="off">
+        <fieldset>
+          <legend>CORE — seu backend (OPERAÇÃO ONE)</legend>
+          <p class="agent-note">Com login no CORE, o chat usa o servidor do Nash (selo “via CORE”) e só cai para a rota gratuita se ele estiver fora. A senha vai direto ao seu servidor; a sessão fica só neste aparelho e nunca é exibida.</p>
+          <label class="field">
+            <span>Servidor do Nash</span>
+            <input type="url" id="core-url" inputmode="url" placeholder="https://nash-preview-mcp.craftg131.workers.dev" autocomplete="off" autocapitalize="off" spellcheck="false">
+            <small>Endereço do Worker do Nash. O padrão já vem preenchido.</small>
+          </label>
+          <label class="field">
+            <span>Senha do Nash</span>
+            <input type="password" id="core-password" placeholder="Sua senha do Nash" autocomplete="off" autocapitalize="off" spellcheck="false">
+          </label>
+          <div class="core-actions">
+            <button type="button" id="core-login" class="settings-test">Entrar no CORE</button>
+            <button type="button" id="core-logout" class="settings-clear">Sair</button>
+          </div>
+          <div class="settings-test-results" id="core-status" role="status" aria-live="polite">Verificando o CORE…</div>
+        </fieldset>
         <fieldset>
           <legend>Chaves gratuitas na nuvem</legend>
 
@@ -544,6 +563,7 @@
   <script src="nash-mission.js" defer></script>
   <script src="nash-batch.js" defer></script>
   <script src="nash-updates.js"></script>
+  <script src="nash-core.js"></script>
   <script src="App.js"></script>
   <script>
     // COMMAND CENTER 2.2: navegação por telas de verdade (views),
