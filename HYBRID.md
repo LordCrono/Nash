@@ -82,3 +82,9 @@ Para usar no repo, o `index.html` precisa carregar `nash-router.js` antes do `Ap
 - Nomes exatos dos modelos gratuitos atuais (confirmar no painel de cada provedor — mudam com frequência).
 - Account ID da Cloudflare, se for usar Workers AI.
 - Se liga Colab e/ou Kaggle e qual URL do endpoint — desativados por padrão.
+
+## Como desbloquear Groq e OpenRouter (pelo iPhone)
+
+- **Groq (`signup_blocked`)**: o cadastro recusa a conta quando ela não pertence a nenhuma organização. Tente criar a conta pelo iPhone, em console.groq.com, ou com outro e-mail; se pedir convite de organização, só um administrador da organização resolve.
+- **OpenRouter (Turnstile)**: a verificação humana do Cloudflare trava no navegador da nuvem. Conclua o cadastro no navegador do próprio iPhone, em openrouter.ai, e crie a chave gratuita lá.
+- Sem esses dois, o Nash continua funcionando com Gemini e Mistral — eles são reserva, não bloqueio.
