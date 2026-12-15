@@ -170,6 +170,63 @@ function initNash() {
     }
   }
 
+  // ----- CORE (OPERAÇÃO ONE 1B): login/status reais, token nunca exibido -----
+  function core() { return window.NashCore || null; }
+
+  function paintCoreStatus(st) {
+    var el = document.getElementById("core-status");
+    if (el && st) el.textContent = st.label + (st.detail ? " — " + st.detail : "");
+    document.querySelectorAll('[data-stat="core"]').forEach(function (card) {
+      card.textContent = !st ? "—"
+        : st.state === "logado" ? "logado"
+        : st.state === "online" ? "online"
+        : st.state === "sem-ponte" ? "sem ponte"
+        : "offline";
+    });
+    var pill = document.getElementById("home-core-text");
+    if (pill && st && st.state === "logado") {
+      pill.textContent = "CORE logado · chat pelo seu backend";
+    }
+  }
+
+  function refreshCoreStatus() {
+    var c = core();
+    var urlEl = document.getElementById("core-url");
+    if (c && urlEl && document.activeElement !== urlEl) urlEl.value = c.getUrl();
+    if (!c) { paintCoreStatus(null); return Promise.resolve(null); }
+    return c.status().then(function (st) { paintCoreStatus(st); return st; })
+      .catch(function () { paintCoreStatus({ state: "offline", label: "CORE offline" }); return null; });
+  }
+
+  function wireCoreSettings() {
+    var loginBtn = document.getElementById("core-login");
+    var logoutBtn = document.getElementById("core-logout");
+    if (loginBtn) loginBtn.addEventListener("click", function () {
+      var c = core();
+      var urlEl = document.getElementById("core-url");
+      var passEl = document.getElementById("core-password");
+      var el = document.getElementById("core-status");
+      if (!c) { if (el) el.textContent = "Cliente CORE não carregado. Recarregue a página."; return; }
+      if (urlEl) urlEl.value = c.setUrl(urlEl.value);
+      loginBtn.disabled = true;
+      if (el) el.textContent = "Entrando no CORE…";
+      c.login(passEl ? passEl.value : "").then(function () {
+        if (passEl) passEl.value = "";
+        return refreshCoreStatus();
+      }).catch(function (e) {
+        if (el) el.textContent = (e && e.message) || "Não consegui entrar no CORE agora.";
+      }).finally(function () { loginBtn.disabled = false; });
+    });
+    if (logoutBtn) logoutBtn.addEventListener("click", function () {
+      var c = core();
+      if (!c) return;
+      logoutBtn.disabled = true;
+      c.logout().then(refreshCoreStatus).finally(function () { logoutBtn.disabled = false; });
+    });
+  }
+  wireCoreSettings();
+  refreshCoreStatus();
+
   function openSettings() {
     if (!overlay) return;
     // Nunca pré-preenche valores de chave: o campo fica vazio e o
@@ -184,6 +241,9 @@ function initNash() {
     if (tokenEl) tokenEl.value = "";
     refreshKeyStatus();
     refreshGithubStatus();
+    var corePass = document.getElementById("core-password");
+    if (corePass) corePass.value = "";
+    refreshCoreStatus();
     refreshConfigFields();
     renderAgentFn();
     setFeedback("");
@@ -1692,6 +1752,35 @@ function initNash() {
   }
 
   async function handleRouterResponse() {
+    // OPERAÇÃO ONE: logado no CORE, o chat usa o backend do dono
+    // (selo "via CORE · modelo"). Falha/offline -> aviso curto e
+    // fallback visível para o roteador atual, histórico preservado.
+    var coreClient = window.NashCore || null;
+    if (coreClient && coreClient.hasToken()) {
+      const coreThinking = addMessage("NASH está pensando…", "assistant", false);
+      setStatus("Pensando via CORE…");
+      try {
+        const coreResult = await coreClient.chat(buildHistory());
+        if (coreThinking && coreThinking.parentNode) coreThinking.remove();
+        const node = addMessage(coreResult.text, "assistant", true);
+        const badge = document.createElement("span");
+        badge.className = "core-badge";
+        badge.textContent = "via CORE" + (coreResult.model ? " · " + coreResult.model : "");
+        node.appendChild(badge);
+        setStatus("via CORE" + (coreResult.model ? " · " + coreResult.model : ""));
+        refreshCoreStatus();
+        return;
+      } catch (coreError) {
+        if (coreThinking && coreThinking.parentNode) coreThinking.remove();
+        const notice = addMessage(
+          ((coreError && coreError.message) || "CORE indisponível agora.") +
+            " Respondendo pela rota gratuita.",
+          "assistant", false);
+        notice.classList.add("core-fallback-notice");
+        refreshCoreStatus();
+      }
+    }
+
     const router = await waitForRouter(3000);
     if (!router) {
       handleUnavailableResponse(null, new Error("roteador não carregado"));

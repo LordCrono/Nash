@@ -1511,3 +1511,11 @@ body[data-current-view]:not([data-current-view="home"]) footer { display: none; 
   .stat-num { font-size: 26px; }
   .memory-row { align-items: flex-start; }
 }
+
+/* OPERAÇÃO ONE 1B — CORE */
+.core-actions { display: flex; gap: 10px; flex-wrap: wrap; margin: 6px 0 10px; }
+.core-badge {
+  display: block; margin-top: 8px; font-size: 0.72rem; letter-spacing: 0.04em;
+  color: var(--cyan, #28dcff); opacity: 0.9;
+}
+.core-fallback-notice { opacity: 0.85; font-size: 0.9em; border-style: dashed; }
