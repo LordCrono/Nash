@@ -5,11 +5,31 @@
       "latest": null
     },
     "stable": {
-      "latest": "2.3.0"
+      "latest": "2.3.1"
     }
   },
-  "updated_at": "2026-12-15T00:50:00-03:00",
+  "updated_at": "2026-12-15T02:20:00-03:00",
   "versions": [
+    {
+      "artifact_url": null,
+      "changelog": [
+        "Chat via CORE consertado: o app adapta o histórico ao contrato do servidor (sem mensagem system, até 10 recentes) — antes o servidor recusava sempre e o chat caía na rota gratuita"
+      ],
+      "channel": "stable",
+      "fixes": [],
+      "min_os": "iOS 16.4",
+      "notes": "Ponte 1A no ar no preview e login provados no iPhone do dono em 2026-12-15; falta o chat via CORE responder no aparelho após este merge.",
+      "platform": "ios-pwa",
+      "published_at": null,
+      "published_by": null,
+      "release_date": "2026-12-15",
+      "release_url": null,
+      "sha256": null,
+      "signature": null,
+      "status": "estavel",
+      "update_destination": "https://lordcrono.github.io/Nash/",
+      "version": "2.3.1"
+    },
     {
       "artifact_url": null,
       "changelog": [
