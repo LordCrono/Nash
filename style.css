@@ -1358,18 +1358,19 @@ html.js-views .view.chat.view-active {
 }
 
 .brand { display: flex; align-items: center; gap: 9px; }
-.brand-logo { width: 30px; height: 30px; flex-shrink: 0; filter: drop-shadow(0 0 8px #22e58466); }
+.brand-logo { width: 34px; height: 34px; flex-shrink: 0; filter: drop-shadow(0 0 8px #22e58466); }
+.brand span { color: #28dcff; }
 
 .welcome { padding: 30px 0 10px; position: relative; overflow: hidden; }
+/* Logo rede neural já traz anel + nós: container só centraliza e dá glow */
 .presence-ring {
-  width: 148px; height: 148px; margin: 6px auto 20px;
+  width: 168px; height: 168px; margin: 6px auto 20px;
   border-radius: 50%; display: grid; place-items: center;
-  background:
-    radial-gradient(circle, #04170c 58%, transparent 59%),
-    conic-gradient(from 210deg, #22e584, #22d3ee 32%, #0a3d22 55%, #22e584 82%, #7dffb8);
-  box-shadow: 0 0 55px #22e58438, inset 0 0 34px #00000090;
+  background: radial-gradient(circle, #04170c 55%, transparent 72%);
+  box-shadow: 0 0 55px #22e58438;
 }
-.presence-logo { width: 74px; height: 74px; filter: drop-shadow(0 0 14px #22e58488); }
+.presence-logo { width: 156px; height: 156px; filter: drop-shadow(0 0 14px #22e58488); }
+.welcome h1 span { color: #28dcff; }
 .welcome h1 { font-size: clamp(38px, 11vw, 58px); }
 .core-pill {
   display: inline-flex; align-items: center; gap: 8px;

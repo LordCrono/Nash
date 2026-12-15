@@ -1,4 +1,4 @@
-// COMMAND CENTER 2.2: 5 telas reais, dado real, logo triangular.
+// COMMAND CENTER 2.2: 5 telas reais, dado real, logo rede neural NASH IA.
 // Regressão do veredito do dono na 2.1.1: "só mudou a cor, não vi
 // nada de novo" — a página longa única virou navegação por telas.
 const test = require('node:test');
@@ -159,15 +159,26 @@ test('Mission Control e Memória com ações reais', () => {
   assert.match(app, /NashViews\.show\("studios", true\)/);
 });
 
-test('logo triangular NASH Ω em código: HTML, SVG e gerador', () => {
+test('logo rede neural NASH IA em código: HTML, SVG e gerador', () => {
+  // escolha G do dono (2026-12-14): N ácido em anel verde/ciano + 6 nós
   assert.match(html, /<symbol id="nash-logo"/);
-  assert.match(html, /M50 5 L95 91 L76 91 L50 35 L24 91 L5 91 Z/);
+  assert.match(html, /M43\.7 61\.5 L43\.7 38\.6 L56\.4 61\.5 L56\.4 38\.6/);
+  assert.match(html, /stroke="#8cff5a"/);
+  assert.match(html, /stroke="#28dcff"/);
+  assert.equal((html.match(/<line /g) || []).length, 6, '6 conexões entre nós');
   assert.match(html, /presence-ring/);
+  assert.match(html, /<h1>NASH <span>IA<\/span><\/h1>/);
+  assert.doesNotMatch(html, /M50 5 L95 91/, 'triângulo antigo fora');
   const svg = fs.readFileSync(path.join(root, 'icon.svg'), 'utf8');
-  assert.match(svg, /M50 5 L95 91 L76 91 L50 35 L24 91 L5 91 Z/);
+  assert.match(svg, /rede neural/);
   assert.match(svg, /#22e584/);
+  assert.match(svg, /#8cff5a/);
+  assert.match(svg, /#28dcff/);
+  assert.equal((svg.match(/<line /g) || []).length, 6, '6 conexões no SVG');
+  assert.doesNotMatch(svg, /M50 5 L95 91/, 'triângulo antigo fora do SVG');
   const gen = fs.readFileSync(path.join(root, 'tools/gerar-icones.py'), 'utf8');
-  assert.match(gen, /OUTER = \[\(50, 5\), \(95, 91\)/);
+  assert.match(gen, /NODES = \[\(-90, 330\), \(-25, 300\), \(45, 335\)/);
+  assert.match(gen, /RING_R = 215/);
   assert.doesNotMatch(gen, /def sphere/);
 });
 
