@@ -1,20 +1,21 @@
 /* =================================
-   NASH DARK — IDENTIDADE VISUAL 2.1
-   Preto profundo, grafite arredondado, verde ácido com glow,
-   ciano secundário. Referências do dono (2026-12-14).
+   NASH UI Ω — EXPERIÊNCIA iOS 2.4 (missão do dono via GPT, 2026-12-15)
+   Fundo escuro roxo profundo, roxo acento principal, azul secundário,
+   rosa só em destaque pontual. Mobile-first iPhone, safe area, toque grande.
    Multiplataforma: PC, iPhone, Android, tablet
    ================================= */
 
 :root {
-  --background: #020604;
-  --surface: #0b120d;
-  --surface-light: #14201a;
-  --text: #f2f7f3;
-  --muted: #9db3a4;
-  --accent: #22e584;
-  --accent-light: #7dffb8;
-  --accent-2: #22d3ee;
-  --border: #1d3325;
+  --background: #07040f;
+  --surface: #120b21;
+  --surface-light: #1d1236;
+  --text: #f4f0ff;
+  --muted: #b3a6d6;
+  --accent: #a855f7;
+  --accent-light: #c084fc;
+  --accent-2: #38bdf8;
+  --accent-3: #f472b6;
+  --border: #2e1f52;
   --danger: #f87171;
   /* Safe-area (notch / barra de gestos do iPhone e do Android). */
   --sat: env(safe-area-inset-top, 0px);
@@ -41,7 +42,7 @@ body {
   /* dvh acompanha o teclado virtual no celular. */
   min-height: 100dvh;
   background:
-    radial-gradient(120% 60% at 50% -10%, #0a3d22 0%, #04170c 45%, var(--background) 78%);
+    radial-gradient(120% 60% at 50% -10%, #2a1454 0%, #120826 45%, var(--background) 78%);
   background-attachment: fixed;
   color: var(--text);
   font-family: -apple-system, BlinkMacSystemFont,
@@ -175,10 +176,10 @@ input {
   font-weight: 800;
   color: white;
   background:
-    radial-gradient(circle at 32% 28%, #b8ffd6 0%, #22e584 28%, #0a7a45 55%, #03240f 82%, #010a05 100%);
-  border: 1px solid #22e58466;
-  box-shadow: 0 0 45px #22e58440, inset -14px -18px 34px #00000090, inset 10px 12px 24px #ffffff2e;
-  color: #eafff2;
+    radial-gradient(circle at 32% 28%, #e9d5ff 0%, #a855f7 28%, #0a7a45 55%, #03240f 82%, #010a05 100%);
+  border: 1px solid #a855f766;
+  box-shadow: 0 0 45px #a855f740, inset -14px -18px 34px #00000090, inset 10px 12px 24px #ffffff2e;
+  color: #f5efff;
   text-shadow: 0 2px 14px #000000aa;
 }
 
@@ -264,8 +265,8 @@ input {
 }
 
 .user-message {
-  background: #0d3d24;
-  border: 1px solid #22e58455;
+  background: #2a1454;
+  border: 1px solid #a855f755;
   align-self: flex-end;
 }
 
@@ -274,7 +275,7 @@ input {
   gap: 10px;
   padding: 8px;
   background: #04120a;
-  border: 1px solid #22e58444;
+  border: 1px solid #a855f744;
   border-radius: 999px;
 }
 
@@ -290,7 +291,7 @@ input {
 }
 
 .input-area input::placeholder {
-  color: #6f8a78;
+  color: #8b7bb8;
 }
 
 .input-area button {
@@ -300,7 +301,7 @@ input {
   border: none;
   border-radius: 10px;
   background: var(--accent);
-  color: #02130a;
+  color: #1a0533;
   font-size: 23px;
   font-weight: bold;
   cursor: pointer;
@@ -316,7 +317,7 @@ input {
 footer {
   text-align: center;
   padding: 25px 0 8px;
-  color: #5f7a68;
+  color: #7c6aa8;
   font-size: 9px;
   letter-spacing: 2px;
 }
@@ -671,7 +672,7 @@ footer {
   border: none;
   border-radius: 10px;
   background: var(--accent);
-  color: #02130a;
+  color: #1a0533;
   font-size: 16px;
   font-weight: 700;
   cursor: pointer;
@@ -1219,9 +1220,9 @@ footer {
 .chip {
   min-height: 44px;
   padding: 0 16px;
-  border: 1px solid #22e58455;
+  border: 1px solid #a855f755;
   border-radius: 999px;
-  background: #0b1a11cc;
+  background: #0d0620cc;
   color: var(--text);
   font-size: 14px;
   font-weight: 600;
@@ -1229,7 +1230,7 @@ footer {
 }
 
 .chip:active {
-  background: #123d24;
+  background: #2a1454;
   border-color: var(--accent);
 }
 
@@ -1245,12 +1246,12 @@ footer {
   grid-template-columns: repeat(4, 1fr);
   gap: 4px;
   padding: 8px;
-  background: #07130bcc;
-  border: 1px solid #22e58440;
+  background: #0d0620cc;
+  border: 1px solid #a855f740;
   border-radius: 22px;
   backdrop-filter: blur(14px);
   -webkit-backdrop-filter: blur(14px);
-  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5), 0 0 24px #22e58414;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5), 0 0 24px #a855f714;
 }
 
 .bottom-nav-item {
@@ -1279,7 +1280,7 @@ footer {
 
 .bottom-nav-item:active,
 .bottom-nav-item:focus-visible {
-  background: #123d24;
+  background: #2a1454;
   color: var(--text);
 }
 
@@ -1288,29 +1289,29 @@ footer {
 .reality-check,
 .mission-panel {
   border-radius: 22px;
-  border-color: #22e58430;
+  border-color: #a855f730;
   box-shadow: 0 10px 28px rgba(0, 0, 0, 0.35);
 }
 
 .mission-card {
   border-radius: 18px;
-  border-color: #22e5842b;
+  border-color: #a855f72b;
 }
 
 .mission-card:hover:not(:disabled),
 .mission-card:active:not(:disabled) {
   border-color: var(--accent);
-  box-shadow: 0 0 18px #22e58426;
+  box-shadow: 0 0 18px #a855f726;
 }
 
 .settings-panel {
-  border-color: #22e58440;
+  border-color: #a855f740;
   border-radius: 24px 24px 0 0;
 }
 
 .settings-button {
   border-radius: 999px;
-  border-color: #22e58440;
+  border-color: #a855f740;
 }
 
 .message {
@@ -1318,12 +1319,12 @@ footer {
 }
 
 .nash-message {
-  border-color: #22e5842b;
+  border-color: #a855f72b;
 }
 
 .input-area button {
   border-radius: 50%;
-  box-shadow: 0 0 16px #22e58455;
+  box-shadow: 0 0 16px #a855f755;
 }
 
 .brand span {
@@ -1358,32 +1359,32 @@ html.js-views .view.chat.view-active {
 }
 
 .brand { display: flex; align-items: center; gap: 9px; }
-.brand-logo { width: 34px; height: 34px; flex-shrink: 0; filter: drop-shadow(0 0 8px #22e58466); }
-.brand span { color: #28dcff; }
+.brand-logo { width: 34px; height: 34px; flex-shrink: 0; filter: drop-shadow(0 0 8px #a855f766); }
+.brand span { color: #38bdf8; }
 
 .welcome { padding: 30px 0 10px; position: relative; overflow: hidden; }
 /* Logo rede neural já traz anel + nós: container só centraliza e dá glow */
 .presence-ring {
   width: 168px; height: 168px; margin: 6px auto 20px;
   border-radius: 50%; display: grid; place-items: center;
-  background: radial-gradient(circle, #04170c 55%, transparent 72%);
-  box-shadow: 0 0 55px #22e58438;
+  background: radial-gradient(circle, #120826 55%, transparent 72%);
+  box-shadow: 0 0 55px #a855f738;
 }
-.presence-logo { width: 156px; height: 156px; filter: drop-shadow(0 0 14px #22e58488); }
-.welcome h1 span { color: #28dcff; }
+.presence-logo { width: 156px; height: 156px; filter: drop-shadow(0 0 14px #a855f788); }
+.welcome h1 span { color: #38bdf8; }
 .welcome h1 { font-size: clamp(38px, 11vw, 58px); }
 .core-pill {
   display: inline-flex; align-items: center; gap: 8px;
   margin-top: 16px; padding: 8px 14px;
-  border: 1px solid #22e58455; border-radius: 999px;
-  background: #07130bcc; color: var(--accent-light);
+  border: 1px solid #a855f755; border-radius: 999px;
+  background: #0d0620cc; color: var(--accent-light);
   font-size: 12px; font-weight: 700; letter-spacing: 0.4px;
 }
 .quick-actions-big { margin-top: 22px; }
 .quick-actions-big .chip { min-height: 52px; padding: 0 20px; font-size: 15px; }
 .chip-primary {
-  background: var(--accent); color: #02130a; border-color: var(--accent);
-  box-shadow: 0 0 24px #22e58455; font-weight: 800;
+  background: var(--accent); color: #1a0533; border-color: var(--accent);
+  box-shadow: 0 0 24px #a855f755; font-weight: 800;
 }
 .chip-primary:active { background: var(--accent-light); }
 
@@ -1392,8 +1393,8 @@ html.js-views .view.chat.view-active {
   margin-top: 26px; text-align: left;
 }
 .stat-card {
-  background: linear-gradient(160deg, #0e1a12, var(--surface));
-  border: 1px solid #22e58430; border-radius: 20px; padding: 16px;
+  background: linear-gradient(160deg, #150b2b, var(--surface));
+  border: 1px solid #a855f730; border-radius: 20px; padding: 16px;
   box-shadow: 0 10px 28px rgba(0, 0, 0, 0.35);
   display: flex; flex-direction: column; gap: 3px;
 }
@@ -1405,7 +1406,7 @@ html.js-views .view.chat.view-active {
 
 .activity-card {
   margin-top: 18px; text-align: left;
-  background: var(--surface); border: 1px solid #22e58430;
+  background: var(--surface); border: 1px solid #a855f730;
   border-radius: 22px; padding: 18px;
   box-shadow: 0 10px 28px rgba(0, 0, 0, 0.35);
 }
@@ -1425,9 +1426,9 @@ html.js-views .view.chat.view-active {
   width: 210px; height: 210px; margin: 26px -70px -120px auto;
   border-radius: 50%; pointer-events: none;
   background:
-    radial-gradient(circle at 32% 28%, #7dffb855 0%, #22e58433 34%, #0a3d2266 62%, transparent 72%),
-    repeating-linear-gradient(115deg, transparent 0 16px, #22e58422 16px 17px);
-  box-shadow: 0 0 60px #22e58430;
+    radial-gradient(circle at 32% 28%, #c084fc55 0%, #a855f733 34%, #2a145466 62%, transparent 72%),
+    repeating-linear-gradient(115deg, transparent 0 16px, #a855f722 16px 17px);
+  box-shadow: 0 0 60px #a855f730;
 }
 
 .view-heading {
@@ -1439,8 +1440,8 @@ html.js-views .view.chat.view-active {
 .studios, .memoria { padding: 0; }
 
 .mission-queue-card {
-  margin-top: 16px; background: linear-gradient(160deg, #0e1a12, var(--surface));
-  border: 1px solid #22e58440; border-radius: 22px; padding: 18px;
+  margin-top: 16px; background: linear-gradient(160deg, #150b2b, var(--surface));
+  border: 1px solid #a855f740; border-radius: 22px; padding: 18px;
   box-shadow: 0 10px 28px rgba(0, 0, 0, 0.35);
 }
 .mission-queue-card h3 { font-size: 17px; }
@@ -1452,13 +1453,13 @@ html.js-views .view.chat.view-active {
 }
 .studio-tab {
   flex-shrink: 0; min-height: 44px; padding: 0 18px;
-  border: 1px solid #22e58440; border-radius: 999px;
-  background: #0b1a11cc; color: var(--muted);
+  border: 1px solid #a855f740; border-radius: 999px;
+  background: #0d0620cc; color: var(--muted);
   font-size: 14px; font-weight: 700; cursor: pointer;
 }
 .studio-tab-active {
-  background: var(--accent); color: #02130a; border-color: var(--accent);
-  box-shadow: 0 0 20px #22e58455;
+  background: var(--accent); color: #1a0533; border-color: var(--accent);
+  box-shadow: 0 0 20px #a855f755;
 }
 .studio-tab:disabled { opacity: 0.5; cursor: not-allowed; }
 .music-wave {
@@ -1476,7 +1477,7 @@ html.js-views .view.chat.view-active {
 .memory-list { display: flex; flex-direction: column; gap: 12px; margin-top: 16px; }
 .memory-row {
   display: flex; justify-content: space-between; align-items: center; gap: 14px;
-  background: var(--surface); border: 1px solid #22e58430;
+  background: var(--surface); border: 1px solid #a855f730;
   border-radius: 20px; padding: 16px;
 }
 .memory-row strong { display: block; font-size: 15px; }
@@ -1488,17 +1489,17 @@ html.js-views .view.chat.view-active {
 .bottom-nav-item { font-size: 10.5px; }
 .nav-icon { width: 23px; height: 23px; color: var(--muted); }
 .bottom-nav-active {
-  background: linear-gradient(160deg, #14532d, #0b2e1a);
+  background: linear-gradient(160deg, #4c1d95, #1e0a45);
   color: var(--text);
-  box-shadow: inset 0 0 0 1px #22e58466, 0 0 18px #22e58433;
+  box-shadow: inset 0 0 0 1px #a855f766, 0 0 18px #a855f733;
 }
-.bottom-nav-active .nav-icon { color: var(--accent); filter: drop-shadow(0 0 6px #22e584aa); }
+.bottom-nav-active .nav-icon { color: var(--accent); filter: drop-shadow(0 0 6px #a855f7aa); }
 
 /* Balões da conversa no visual da referência */
 .message { border-radius: 20px; }
 .nash-message, .assistant-message {
-  background: linear-gradient(160deg, #101d14, var(--surface-light));
-  border: 1px solid #22e58438;
+  background: linear-gradient(160deg, #170d30, var(--surface-light));
+  border: 1px solid #a855f738;
 }
 
 /* Footer só na Home; topbar cabendo no iPhone estreito */
@@ -1516,6 +1517,49 @@ body[data-current-view]:not([data-current-view="home"]) footer { display: none; 
 .core-actions { display: flex; gap: 10px; flex-wrap: wrap; margin: 6px 0 10px; }
 .core-badge {
   display: block; margin-top: 8px; font-size: 0.72rem; letter-spacing: 0.04em;
-  color: var(--cyan, #28dcff); opacity: 0.9;
+  color: var(--cyan, #38bdf8); opacity: 0.9;
 }
 .core-fallback-notice { opacity: 0.85; font-size: 0.9em; border-style: dashed; }
+
+/* =================================
+   NASH UI Ω 2.4 — polimento iOS
+   Roxo principal, azul secundário, rosa pontual.
+   ================================= */
+body {
+  background:
+    radial-gradient(120% 55% at 15% -10%, #3b1470 0%, transparent 55%),
+    radial-gradient(100% 45% at 90% -5%, #0c2a52 0%, transparent 50%),
+    linear-gradient(180deg, #120826 0%, var(--background) 45%);
+  background-attachment: fixed;
+}
+.brand span {
+  background: linear-gradient(90deg, var(--accent-light), var(--accent-2));
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+}
+.status-dot { background: var(--accent-2); box-shadow: 0 0 10px var(--accent-2); }
+.chip-primary {
+  background: linear-gradient(135deg, var(--accent), #7c3aed);
+  color: #fff; border-color: transparent;
+  box-shadow: 0 6px 18px #a855f755;
+}
+button { transition: transform .12s ease, background .15s ease, border-color .15s ease; }
+button:active:not(:disabled) { transform: scale(.97); }
+.bottom-nav { border-radius: 26px; padding: 8px; }
+.bottom-nav-item { min-height: 56px; border-radius: 19px; transition: background .18s ease, color .18s ease; }
+.bottom-nav-active {
+  background: linear-gradient(150deg, #4c1d95, #1e3a8a);
+  box-shadow: inset 0 0 0 1px #a855f766, 0 0 18px #a855f733;
+}
+.bottom-nav-active .nav-icon { color: #fff; filter: drop-shadow(0 0 6px #c084fcaa); }
+/* Rosa: só destaque pontual (melhor imagem do lote e selo CORE). */
+.batch-item-best { border-color: var(--accent-3) !important; box-shadow: 0 0 16px #f472b644; }
+.core-badge { color: var(--accent-3); }
+@keyframes nash-view-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+.view-active, [data-view].active { animation: nash-view-in .22s ease; }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
+}
+@media (min-width: 900px) {
+  .app { max-width: 860px; }
+  .bottom-nav { max-width: 640px; }
+}

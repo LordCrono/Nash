@@ -7,14 +7,17 @@ const root = path.join(__dirname, '..');
 const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
 const css = fs.readFileSync(path.join(root, 'style.css'), 'utf8');
 
-test('paleta DARK: preto profundo + verde ácido, sem roxo antigo', () => {
-  assert.match(css, /--background:\s*#020604/);
-  assert.match(css, /--accent:\s*#22e584/);
+test('paleta UI Ω: fundo roxo profundo + roxo/azul/rosa, sem verde dominante', () => {
+  assert.match(css, /--background:\s*#07040f/);
+  assert.match(css, /--accent-2:\s*#38bdf8/);
+  assert.match(css, /--accent-3:\s*#f472b6/);
+  assert.doesNotMatch(css, /#22e584|#7dffb8/);
+  assert.match(css, /--accent:\s*#a855f7/);
   assert.doesNotMatch(css, /#a78bfa|#7256b5|#27203e|#342752/);
-  assert.match(html, /theme-color" content="#020604"/);
+  assert.match(html, /theme-color" content="#07040f"/);
   const m = JSON.parse(fs.readFileSync(path.join(root, 'manifest.json'), 'utf8'));
-  assert.equal(m.theme_color, '#020604');
-  assert.equal(m.background_color, '#020604');
+  assert.equal(m.theme_color, '#07040f');
+  assert.equal(m.background_color, '#07040f');
 });
 
 test('navegação inferior: 5 telas reais com deep-link por hash', () => {
@@ -44,7 +47,7 @@ test('safe-area e barra do lote acima da navegação', () => {
 
 test('ícone novo em todos os tamanhos do manifest + apple-touch', () => {
   const svg = fs.readFileSync(path.join(root, 'icon.svg'), 'utf8');
-  assert.match(svg, /#22e584/);
+  assert.match(svg, /#a855f7/);
   assert.doesNotMatch(svg, /#7256b5|#a78bfa/);
   const dims = { 'icon-192.png': 192, 'icon-512.png': 512, 'apple-touch-icon.png': 180 };
   for (const [f, size] of Object.entries(dims)) {
