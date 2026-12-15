@@ -12,6 +12,14 @@
 export const MCP_OAUTH_KEY = "nash:mcp-oauth:v1";
 export const GPT_SCOPE = "nash:gpt";
 export const CLAUDE_SCOPE = "nash:claude";
+export const GROK_SCOPE = "nash:grok";
+export const MISTRAL_SCOPE = "nash:mistral";
+export const GEMINI_SCOPE = "nash:gemini";
+/* IAs convidadas da casa: planejam/consultam pela inbox, nunca
+ * executam, concluem ou aprovam. Uma identidade por cliente. */
+export const GUEST_IDENTITIES = ["gpt", "claude", "grok", "mistral", "gemini"];
+export const MCP_SCOPES = [GPT_SCOPE, CLAUDE_SCOPE, GROK_SCOPE, MISTRAL_SCOPE, GEMINI_SCOPE];
+const IDENTITY_NAMES = { gpt: "ChatGPT", claude: "Claude", grok: "Grok", mistral: "Mistral", gemini: "Gemini" };
 export const CLAUDE_REDIRECT = "https://claude.ai/api/mcp/auth_callback";
 /* Callback oficial dos apps hospedados do Claude (claude.ai/Desktop/
  * mobile): valor fixo publicado pela Anthropic. Só esse caminho exato,
@@ -19,13 +27,43 @@ export const CLAUDE_REDIRECT = "https://claude.ai/api/mcp/auth_callback";
 export function isClaudeRedirect(uri) {
   return uri === CLAUDE_REDIRECT;
 }
+export const GROK_REDIRECT = "https://grok.com/connectors-oauth-exchange-code/";
+/* Callback do Grok web (grok.com/connectors), observado/documentado
+ * publicamente; aceita com ou sem a barra final, nada além disso. */
+export function isGrokRedirect(uri) {
+  return uri === GROK_REDIRECT || uri === GROK_REDIRECT.slice(0, -1);
+}
+export const MISTRAL_REDIRECT = "https://callback.mistral.ai/v1/integrations_auth/oauth2_callback";
+export const MISTRAL_DEBUGGER_REDIRECT = "https://console.mistral.ai/build/connectors/debugger/oauth-callback";
+/* Callbacks do Mistral Vibe/Studio: o de produção fica em
+ * callback.mistral.ai (não chat.mistral.ai) e o do debugger em
+ * console.mistral.ai. Só esses caminhos exatos. */
+export function isMistralRedirect(uri) {
+  return uri === MISTRAL_REDIRECT || uri === MISTRAL_DEBUGGER_REDIRECT;
+}
+/* Gemini (custom apps): callback por conta Google em host oficial
+ * oauth-redirect.googleusercontent.com, caminho restrito
+ * /r/user_bound_custom-mcp-<id>. Ressalva: o Gemini pode pedir
+ * client ID/secret em vez de DCR; o registro aqui cobre o DCR. */
+export function isGeminiRedirect(uri) {
+  try {
+    const url = new URL(uri);
+    return url.protocol === "https:" &&
+      url.hostname === "oauth-redirect.googleusercontent.com" &&
+      !url.search && !url.hash && !url.username && !url.password &&
+      /^\/r\/user_bound_custom-mcp-[A-Za-z0-9._-]{1,200}$/.test(url.pathname);
+  } catch { return false; }
+}
 export function identityForRedirect(uri) {
   if (isChatGptRedirect(uri)) return "gpt";
   if (isClaudeRedirect(uri)) return "claude";
+  if (isGrokRedirect(uri)) return "grok";
+  if (isMistralRedirect(uri)) return "mistral";
+  if (isGeminiRedirect(uri)) return "gemini";
   return null;
 }
 export function scopeForIdentity(identity) {
-  return identity === "claude" ? CLAUDE_SCOPE : GPT_SCOPE;
+  return MCP_SCOPES.includes("nash:" + identity) ? "nash:" + identity : GPT_SCOPE;
 }
 export const CHATGPT_REDIRECT = "https://chatgpt.com/connector_platform_oauth_redirect";
 /* Sem issuer identification (RFC 9207) no metadata, o ChatGPT usa o
@@ -89,14 +127,14 @@ export async function applyOAuthAction(state, action, input, now = Date.now()) {
       const redirects = Array.isArray(input?.redirect_uris) ? input.redirect_uris : [];
       const identity = redirects.length === 1 ? identityForRedirect(redirects[0]) : null;
       if (!identity) {
-        return fail(400, "invalid_redirect_uri", "Só redirects oficiais do ChatGPT ou do Claude são aceitos.");
+        return fail(400, "invalid_redirect_uri", "Só redirects oficiais das IAs convidadas são aceitos.");
       }
       if (state.clients.length >= MAX_CLIENTS) return fail(429, "temporarily_unavailable", "Limite de clientes registrados.");
       const client = {
         client_id: "nash" + identity + "_" + crypto.randomUUID(),
         redirect_uris: redirects,
         identity,
-        client_name: typeof input.client_name === "string" ? input.client_name.slice(0, 120) : (identity === "claude" ? "Claude" : "ChatGPT"),
+        client_name: typeof input.client_name === "string" ? input.client_name.slice(0, 120) : (IDENTITY_NAMES[identity] || "Cliente MCP"),
         criadoEm: new Date(now).toISOString(),
       };
       state.clients.push(client);

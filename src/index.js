@@ -20,7 +20,7 @@ import { NashMemory } from "./memory.js";
 import { normalizeBackgroundPermissions } from "./background-permissions.js";
 import { handleMcp } from "./mcp.js";
 import { mcpResourceMetadata } from "./mcp-auth.js";
-import { GPT_SCOPE, CLAUDE_SCOPE, identityForRedirect } from "./mcp-oauth-server.js";
+import { MCP_SCOPES, identityForRedirect } from "./mcp-oauth-server.js";
 import { probeComputePlan } from "./compute.js";
 import { getGameverseStatus, proxyGameverseSignal, endGameverseSession } from "./gameverse-signal.js";
 import { handleAppBuilderRequest } from "./app-builder/serve.js";
@@ -1072,10 +1072,10 @@ async function inboxMessageWithReply(env, actor, input) {
     const thread = (history.body.messages || [])
       .filter(item => item.id !== message.id)
       .slice(-6)
-      .map(item => (item.origem === "nash" ? "Nash" : item.origem === "muse" ? "Vesper (Muse)" : item.origem === "gpt" ? "GPT" : item.origem === "claude" ? "Claude" : "Dono") +
+      .map(item => (item.origem === "nash" ? "Nash" : item.origem === "muse" ? "Vesper (Muse)" : ({ gpt: "GPT", claude: "Claude", grok: "Grok", mistral: "Mistral", gemini: "Gemini" })[item.origem] || "Dono") +
         ": " + item.texto.slice(0, 600))
       .join("\n");
-    const quem = actor === "muse" ? "a Vesper (Muse), sua parceira de execução" : actor === "gpt" ? "o GPT, engenheiro principal da equipe" : actor === "claude" ? "o Claude, membro da equipe" : "o dono";
+    const quem = actor === "muse" ? "a Vesper (Muse), sua parceira de execução" : actor === "gpt" ? "o GPT, engenheiro principal da equipe" : ["claude","grok","mistral","gemini"].includes(actor) ? "o " + actor[0].toUpperCase() + actor.slice(1) + ", membro da equipe" : "o dono";
     const prompt = "Você está falando pela inbox da casa (OPERAÇÃO PONTE). Quem escreveu foi " +
       quem + ". Responda direto para ela/ele, no seu tom, sem fingir que executou algo que não executou." +
       (thread ? "\n\nConversa recente na inbox:\n" + thread : "") +
@@ -1157,7 +1157,7 @@ async function gptInboxTool(env, name, args, actor = "gpt") {
     const mission = created.body.mission;
     let texto = null, modelo = null, erro = null;
     try {
-      const prompt = "Você recebeu uma missão pela inbox da casa (OPERAÇÃO PONTE), enviada pelo " + (actor === "claude" ? "Claude, membro da equipe" : "GPT, engenheiro principal da equipe") + ". " +
+      const prompt = "Você recebeu uma missão pela inbox da casa (OPERAÇÃO PONTE), enviada pelo " + (actor === "gpt" ? "GPT, engenheiro principal da equipe" : actor[0].toUpperCase() + actor.slice(1) + ", membro da equipe") + ". " +
         "Confirme o recebimento direto para ele, no seu tom, resumindo o que entendeu e o estado da missão (QUEUED, aguardando execução autorizada). " +
         "Não finja que já executou.\n\nMissão " + mission.id + ": " + mission.titulo + "\n" + mission.descricao;
       const generated = await inboxGenerate(env, prompt);
@@ -1183,7 +1183,7 @@ function oauthAuthorizePage(params, error = "") {
     '<meta name="viewport" content="width=device-width, initial-scale=1">' +
     "<title>NASH Ω — autorizar cliente MCP</title></head>" +
     '<body style="background:#020a06;color:#eafff2;font-family:system-ui;padding:24px;max-width:420px;margin:auto">' +
-    "<h1>NASH Ω</h1><p>Um cliente MCP (ChatGPT ou Claude) pede acesso à inbox da casa: " +
+    "<h1>NASH Ω</h1><p>Um cliente MCP (IA convidada) pede acesso à inbox da casa: " +
     "enviar missões/mensagens e ler estados e respostas. Ele <strong>não</strong> executa, " +
     "não conclui e não aprova nada. Confirme com a senha do Nash para autorizar.</p>" +
     (error ? '<p style="color:#ff7b7b">' + esc(error) + "</p>" : "") +
@@ -1198,7 +1198,7 @@ function oauthAuthorizePage(params, error = "") {
        * pelo navegador em silêncio (página fica aberta, sem erro).
        * Só esta página libera o destino oficial do redirect OAuth. */
       "content-security-policy": SECURITY_HEADERS["content-security-policy"]
-        .replace("form-action 'self'", "form-action 'self' https://chatgpt.com https://claude.ai") } },
+        .replace("form-action 'self'", "form-action 'self' https://chatgpt.com https://claude.ai https://grok.com https://callback.mistral.ai https://console.mistral.ai https://oauth-redirect.googleusercontent.com") } },
   );
 }
 
@@ -1215,7 +1215,7 @@ async function handleFetch(request, env) {
       return json(metadata || {
         resource: url.origin + "/mcp",
         authorization_servers: [url.origin],
-        scopes_supported: [GPT_SCOPE, CLAUDE_SCOPE],
+        scopes_supported: MCP_SCOPES,
         bearer_methods_supported: ["header"],
       });
     }
@@ -1229,7 +1229,7 @@ async function handleFetch(request, env) {
         grant_types_supported: ["authorization_code", "refresh_token"],
         code_challenge_methods_supported: ["S256"],
         token_endpoint_auth_methods_supported: ["none"],
-        scopes_supported: [GPT_SCOPE, CLAUDE_SCOPE],
+        scopes_supported: MCP_SCOPES,
         authorization_response_iss_parameter_supported: true,
       });
     }

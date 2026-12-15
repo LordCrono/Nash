@@ -277,8 +277,8 @@ export function applyInboxAction(state, actor, action, input, now = Date.now()) 
   if (!isRecord(state) || !Array.isArray(state.missions) || !Array.isArray(state.messages)) {
     return fail(500, "Estado da inbox inválido.");
   }
-  if ((actor === "gpt" || actor === "claude") && ["claim-mission", "result-mission", "transition-mission"].includes(action)) {
-    return fail(403, "GPT e Claude planejam e consultam; executar, postar resultado e concluir não são deles.");
+  if (["gpt", "claude", "grok", "mistral", "gemini"].includes(actor) && ["claim-mission", "result-mission", "transition-mission"].includes(action)) {
+    return fail(403, "As IAs convidadas planejam e consultam; executar, postar resultado e concluir não são delas.");
   }
   switch (action) {
     case "create-mission": return createMission(state, actor, input, now);

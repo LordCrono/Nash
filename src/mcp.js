@@ -88,7 +88,7 @@ function tools() {
         additionalProperties: false,
       },
       annotations: { readOnlyHint: false },
-      _meta: { securitySchemes: [{ type: "oauth2", scopes: ["nash:gpt", "nash:claude"] }] },
+      _meta: { securitySchemes: [{ type: "oauth2", scopes: ["nash:gpt", "nash:claude", "nash:grok", "nash:mistral", "nash:gemini"] }] },
     },
     {
       name: "nash_mensagem_enviar",
@@ -103,7 +103,7 @@ function tools() {
         additionalProperties: false,
       },
       annotations: { readOnlyHint: false },
-      _meta: { securitySchemes: [{ type: "oauth2", scopes: ["nash:gpt", "nash:claude"] }] },
+      _meta: { securitySchemes: [{ type: "oauth2", scopes: ["nash:gpt", "nash:claude", "nash:grok", "nash:mistral", "nash:gemini"] }] },
     },
     {
       name: "nash_missoes_listar",
@@ -114,7 +114,7 @@ function tools() {
         additionalProperties: false,
       },
       annotations: { readOnlyHint: true },
-      _meta: { securitySchemes: [{ type: "oauth2", scopes: ["nash:gpt", "nash:claude"] }] },
+      _meta: { securitySchemes: [{ type: "oauth2", scopes: ["nash:gpt", "nash:claude", "nash:grok", "nash:mistral", "nash:gemini"] }] },
     },
     {
       name: "nash_missao_consultar",
@@ -126,7 +126,7 @@ function tools() {
         additionalProperties: false,
       },
       annotations: { readOnlyHint: true },
-      _meta: { securitySchemes: [{ type: "oauth2", scopes: ["nash:gpt", "nash:claude"] }] },
+      _meta: { securitySchemes: [{ type: "oauth2", scopes: ["nash:gpt", "nash:claude", "nash:grok", "nash:mistral", "nash:gemini"] }] },
     },
     {
       name: "nash_mensagens_listar",
@@ -137,7 +137,7 @@ function tools() {
         additionalProperties: false,
       },
       annotations: { readOnlyHint: true },
-      _meta: { securitySchemes: [{ type: "oauth2", scopes: ["nash:gpt", "nash:claude"] }] },
+      _meta: { securitySchemes: [{ type: "oauth2", scopes: ["nash:gpt", "nash:claude", "nash:grok", "nash:mistral", "nash:gemini"] }] },
     },
   ];
 }
@@ -245,12 +245,12 @@ export async function handleMcp(request, env, fetcher = fetch, deps = {}) {
   let identity = null;
   const verifiedIdentity = bearer && typeof deps.verifyIdentity === "function"
     ? await deps.verifyIdentity(bearer) : null;
-  if (verifiedIdentity === "gpt" || verifiedIdentity === "claude") {
+  if (["gpt", "claude", "grok", "mistral", "gemini"].includes(verifiedIdentity)) {
     identity = verifiedIdentity;
     authenticated = message.method !== "tools/call" || GPT_TOOLS.has(message.params?.name);
     if (message.method === "tools/call" && !authenticated && id !== undefined) {
       return rpc(id, {
-        content: [{ type: "text", text: "GPT e Claude planejam e consultam pela inbox; essa ferramenta não é deles." }],
+        content: [{ type: "text", text: "As IAs convidadas planejam e consultam pela inbox; essa ferramenta não é delas." }],
         isError: true,
       });
     }
@@ -292,7 +292,7 @@ export async function handleMcp(request, env, fetcher = fetch, deps = {}) {
     });
   }
   if (message.method === "ping") return rpc(id, {});
-  if (message.method === "tools/list") return rpc(id, { tools: (identity === "gpt" || identity === "claude") ? tools().filter(t => GPT_TOOLS.has(t.name)) : identity === "fallback" ? tools().filter(t => !GPT_TOOLS.has(t.name) || t.name === "nash_health") : tools() });
+  if (message.method === "tools/list") return rpc(id, { tools: (["gpt", "claude", "grok", "mistral", "gemini"].includes(identity)) ? tools().filter(t => GPT_TOOLS.has(t.name)) : identity === "fallback" ? tools().filter(t => !GPT_TOOLS.has(t.name) || t.name === "nash_health") : tools() });
   if (message.method === "tools/call") {
     const name = message.params?.name;
     const args = message.params?.arguments || {};
