@@ -19,6 +19,7 @@ import { NashMemory } from "./memory.js";
 import { normalizeBackgroundPermissions } from "./background-permissions.js";
 import { handleMcp } from "./mcp.js";
 import { mcpResourceMetadata } from "./mcp-auth.js";
+import { GPT_SCOPE, isChatGptRedirect } from "./mcp-oauth-server.js";
 import { probeComputePlan } from "./compute.js";
 import { getGameverseStatus, proxyGameverseSignal, endGameverseSession } from "./gameverse-signal.js";
 import { handleAppBuilderRequest } from "./app-builder/serve.js";
@@ -1046,10 +1047,10 @@ async function inboxMessageWithReply(env, actor, input) {
     const thread = (history.body.messages || [])
       .filter(item => item.id !== message.id)
       .slice(-6)
-      .map(item => (item.origem === "nash" ? "Nash" : item.origem === "muse" ? "Vesper (Muse)" : "Dono") +
+      .map(item => (item.origem === "nash" ? "Nash" : item.origem === "muse" ? "Vesper (Muse)" : item.origem === "gpt" ? "GPT" : "Dono") +
         ": " + item.texto.slice(0, 600))
       .join("\n");
-    const quem = actor === "muse" ? "a Vesper (Muse), sua parceira de execução" : "o dono";
+    const quem = actor === "muse" ? "a Vesper (Muse), sua parceira de execução" : actor === "gpt" ? "o GPT, engenheiro principal da equipe" : "o dono";
     const prompt = "Você está falando pela inbox da casa (OPERAÇÃO PONTE). Quem escreveu foi " +
       quem + ". Responda direto para ela/ele, no seu tom, sem fingir que executou algo que não executou." +
       (thread ? "\n\nConversa recente na inbox:\n" + thread : "") +
@@ -1082,6 +1083,116 @@ async function inboxMessageWithReply(env, actor, input) {
   };
 }
 
+
+/* MISSÃO Ω-02 — OAuth próprio do conector GPT + ferramentas da inbox.
+ * O estado OAuth mora no DO (hashes apenas); a senha do dono é a mesma
+ * verificação do /api/login. Sem secret novo. */
+async function oauthAction(env, action, input) {
+  const stub = await getMemoryStub(env);
+  if (!stub) return { status: 503, body: { error: "server_error", error_description: "Armazenamento não configurado." } };
+  try {
+    const response = await stub.fetch("https://nash-memory.internal/mcp-oauth", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ action, input }),
+    });
+    return { status: response.status, body: await response.json() };
+  } catch {
+    return { status: 502, body: { error: "server_error", error_description: "Estado OAuth indisponível." } };
+  }
+}
+async function verifyOwnerPassword(env, password) {
+  if (typeof password !== "string" || !password || password.length > 256) return false;
+  const stored = await readStoredPassword(env);
+  if (stored) return verifyStoredPassword(password, stored);
+  return typeof env.NASH_LOGIN_PASSWORD === "string" && env.NASH_LOGIN_PASSWORD.length >= 12 &&
+    safeEqual(password, env.NASH_LOGIN_PASSWORD);
+}
+async function oauthRateLimited(request, env, bucket) {
+  if (typeof env.LOGIN_RATE_LIMITER?.limit !== "function") return true;
+  const clientIp = request.headers.get("CF-Connecting-IP") || "unknown";
+  const limit = await env.LOGIN_RATE_LIMITER.limit({ key: "nash-oauth-" + bucket + ":" + clientIp });
+  return !limit.success;
+}
+/* Ferramenta MCP do GPT sobre a inbox. Missão nova gera confirmação
+ * real do Nash (mesmo caminho de IA do chat) gravada na própria
+ * missão; falha de IA vira erro registrado, nunca resposta inventada. */
+async function gptInboxTool(env, name, args) {
+  if (name === "nash_missoes_listar") {
+    return inboxAction(env, "gpt", "list-missions", typeof args.estado === "string" ? { estado: args.estado } : {});
+  }
+  if (name === "nash_missao_consultar") {
+    return inboxAction(env, "gpt", "get-mission", { id: args.id });
+  }
+  if (name === "nash_mensagens_listar") {
+    return inboxAction(env, "gpt", "list-messages",
+      Number.isSafeInteger(args.limit) ? { limit: args.limit } : {});
+  }
+  if (name === "nash_mensagem_enviar") {
+    return inboxMessageWithReply(env, "gpt", { texto: args.texto, idempotencyKey: args.idempotencyKey });
+  }
+  if (name === "nash_missao_enviar") {
+    const created = await inboxAction(env, "gpt", "create-mission", {
+      titulo: args.titulo, descricao: args.descricao,
+      prioridade: args.prioridade, idempotencyKey: args.idempotencyKey,
+    });
+    if (created.status >= 400 || created.body.duplicated || created.body.mission.respostaNash) return created;
+    const mission = created.body.mission;
+    let texto = null, modelo = null, erro = null;
+    try {
+      const memoryContext = await buildSystemPrompt(env);
+      const prompt = "Você recebeu uma missão pela inbox da casa (OPERAÇÃO PONTE), enviada pelo GPT, engenheiro principal da equipe. " +
+        "Confirme o recebimento direto para ele, no seu tom, resumindo o que entendeu e o estado da missão (QUEUED, aguardando execução autorizada). " +
+        "Não finja que já executou.\n\nMissão " + mission.id + ": " + mission.titulo + "\n" + mission.descricao;
+      const result = await runNashAgent(
+        [{ role: "user", content: prompt.slice(0, 4000) }],
+        env,
+        memoryContext.prompt + "\n\n" + buildNashCapabilityPrompt(),
+        "cloudflare",
+        { persona: "nash" },
+      );
+      const answer = typeof result?.answer === "string" ? result.answer.trim() : "";
+      if (answer) { texto = answer; modelo = result.model || null; }
+      else erro = "O Nash registrou a missão, mas não conseguiu confirmar agora (motor de IA indisponível).";
+    } catch {
+      erro = "O Nash registrou a missão, mas não conseguiu confirmar agora (motor de IA indisponível).";
+    }
+    const completed = await inboxAction(env, "nash", "mission-reply", {
+      id: mission.id, ...(texto ? { texto, modelo } : { erro }),
+    });
+    return { status: created.status, body: { mission: completed.body.mission || mission } };
+  }
+  return { status: 400, body: { error: "Ferramenta desconhecida." } };
+}
+function oauthAuthorizePage(params, error = "") {
+  const esc = value => String(value ?? "").replace(/[&<>"']/g, c =>
+    ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const hidden = ["client_id", "redirect_uri", "state", "code_challenge", "scope"]
+    .map(name => '<input type="hidden" name="' + name + '" value="' + esc(params.get(name) || "") + '">').join("");
+  return new Response(
+    '<!doctype html><html lang="pt-BR"><head><meta charset="utf-8">' +
+    '<meta name="viewport" content="width=device-width, initial-scale=1">' +
+    "<title>NASH Ω — autorizar ChatGPT</title></head>" +
+    '<body style="background:#020a06;color:#eafff2;font-family:system-ui;padding:24px;max-width:420px;margin:auto">' +
+    "<h1>NASH Ω</h1><p>O ChatGPT (engenheiro principal) pede acesso à inbox da casa: " +
+    "enviar missões/mensagens e ler estados e respostas. Ele <strong>não</strong> executa, " +
+    "não conclui e não aprova nada. Confirme com a senha do Nash para autorizar.</p>" +
+    (error ? '<p style="color:#ff7b7b">' + esc(error) + "</p>" : "") +
+    '<form method="POST" action="/oauth/authorize">' + hidden +
+    '<label>Senha do Nash<br><input type="password" name="password" autocomplete="current-password" required ' +
+    'style="width:100%;padding:12px;border-radius:10px;border:1px solid #22e584;background:#04120a;color:#eafff2"></label>' +
+    '<button type="submit" style="margin-top:16px;width:100%;padding:14px;border:0;border-radius:999px;' +
+    'background:#22e584;color:#02120a;font-weight:700">Autorizar o GPT</button></form></body></html>',
+    { status: error ? 401 : 200, headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", ...SECURITY_HEADERS,
+      /* form-action governa também a cadeia de redirect do submit:
+       * com 'self' apenas, o 302 de sucesso para o ChatGPT é barrado
+       * pelo navegador em silêncio (página fica aberta, sem erro).
+       * Só esta página libera o destino oficial do redirect OAuth. */
+      "content-security-policy": SECURITY_HEADERS["content-security-policy"]
+        .replace("form-action 'self'", "form-action 'self' https://chatgpt.com") } },
+  );
+}
+
 const cookie = token => SESSION_COOKIE + "=" + token + "; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=" + SESSION_TTL_SECONDS;
 const expiredCookie = () => SESSION_COOKIE + "=; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=0";
 
@@ -1089,11 +1200,100 @@ export { NashMemory };
 
 async function handleFetch(request, env) {
     const url = new URL(request.url);
-    if (url.pathname === "/.well-known/oauth-protected-resource" && request.method === "GET") {
+    if ((url.pathname === "/.well-known/oauth-protected-resource" ||
+        url.pathname === "/.well-known/oauth-protected-resource/mcp") && request.method === "GET") {
       const metadata = mcpResourceMetadata(env);
-      return metadata ? json(metadata) : json({ error: "OAuth não está configurado neste ambiente." }, 503);
+      return json(metadata || {
+        resource: url.origin + "/mcp",
+        authorization_servers: [url.origin],
+        scopes_supported: [GPT_SCOPE],
+        bearer_methods_supported: ["header"],
+      });
     }
-    if (url.pathname === "/mcp") return handleMcp(request, env);
+    if (url.pathname === "/.well-known/oauth-authorization-server" && request.method === "GET") {
+      return json({
+        issuer: url.origin,
+        authorization_endpoint: url.origin + "/oauth/authorize",
+        token_endpoint: url.origin + "/oauth/token",
+        registration_endpoint: url.origin + "/oauth/register",
+        response_types_supported: ["code"],
+        grant_types_supported: ["authorization_code", "refresh_token"],
+        code_challenge_methods_supported: ["S256"],
+        token_endpoint_auth_methods_supported: ["none"],
+        scopes_supported: [GPT_SCOPE],
+        authorization_response_iss_parameter_supported: true,
+      });
+    }
+    if (url.pathname === "/oauth/register" && request.method === "POST") {
+      if (await oauthRateLimited(request, env, "register")) return json({ error: "temporarily_unavailable" }, 429);
+      const parsed = await readJson(request, 4096);
+      if (parsed.response) return parsed.response;
+      const result = await oauthAction(env, "register-client", parsed.value || {});
+      return json(result.body, result.status);
+    }
+    if (url.pathname === "/oauth/authorize" && request.method === "GET") {
+      const params = url.searchParams;
+      if (params.get("response_type") !== "code" || !isChatGptRedirect(params.get("redirect_uri")) ||
+          params.get("code_challenge_method") !== "S256" || !params.get("client_id") ||
+          !params.get("code_challenge")) {
+        return json({ error: "invalid_request", error_description: "Pedido de autorização inválido." }, 400);
+      }
+      return oauthAuthorizePage(params);
+    }
+    if (url.pathname === "/oauth/authorize" && request.method === "POST") {
+      if (await oauthRateLimited(request, env, "authorize")) return json({ error: "temporarily_unavailable" }, 429);
+      const form = await request.formData().catch(() => null);
+      if (!form) return json({ error: "invalid_request" }, 400);
+      const params = new URLSearchParams();
+      for (const name of ["client_id", "redirect_uri", "state", "code_challenge", "scope"]) {
+        params.set(name, String(form.get(name) || ""));
+      }
+      if (!isChatGptRedirect(params.get("redirect_uri"))) return json({ error: "invalid_redirect_uri" }, 400);
+      let accepted = false;
+      try { accepted = await verifyOwnerPassword(env, String(form.get("password") || "")); } catch { accepted = false; }
+      if (!accepted) return oauthAuthorizePage(params, "Senha incorreta. Tente novamente.");
+      const result = await oauthAction(env, "issue-code", {
+        client_id: params.get("client_id"),
+        redirect_uri: params.get("redirect_uri"),
+        code_challenge: params.get("code_challenge"),
+      });
+      const redirect = new URL(params.get("redirect_uri"));
+      redirect.searchParams.set("iss", url.origin);
+      if (params.get("state")) redirect.searchParams.set("state", params.get("state"));
+      if (result.status >= 400) {
+        redirect.searchParams.set("error", result.body.error || "server_error");
+        return new Response(null, { status: 302, headers: { location: redirect.toString(), "cache-control": "no-store" } });
+      }
+      redirect.searchParams.set("code", result.body.code);
+      return new Response(null, { status: 302, headers: { location: redirect.toString(), "cache-control": "no-store" } });
+    }
+    if (url.pathname === "/oauth/token" && request.method === "POST") {
+      if (await oauthRateLimited(request, env, "token")) return json({ error: "temporarily_unavailable" }, 429);
+      const form = await request.formData().catch(() => null);
+      if (!form) return json({ error: "invalid_request" }, 400);
+      const grant = String(form.get("grant_type") || "");
+      let result;
+      if (grant === "authorization_code") {
+        result = await oauthAction(env, "exchange-code", {
+          code: String(form.get("code") || ""),
+          client_id: String(form.get("client_id") || ""),
+          redirect_uri: String(form.get("redirect_uri") || ""),
+          code_verifier: String(form.get("code_verifier") || ""),
+        });
+      } else if (grant === "refresh_token") {
+        result = await oauthAction(env, "refresh", {
+          refresh_token: String(form.get("refresh_token") || ""),
+          client_id: String(form.get("client_id") || ""),
+        });
+      } else {
+        return json({ error: "unsupported_grant_type" }, 400);
+      }
+      return json(result.body, result.status, { "cache-control": "no-store" });
+    }
+    if (url.pathname === "/mcp") return handleMcp(request, env, fetch, {
+      verifyGpt: async token => (await oauthAction(env, "verify-access", { token })).status === 200,
+      inbox: (name, args) => gptInboxTool(env, name, args),
+    });
     if (!url.pathname.startsWith("/api/")) {
       if (!env.ASSETS) return new Response("NASH assets are not configured.", { status: 503, headers: SECURITY_HEADERS });
       const response = await env.ASSETS.fetch(request);

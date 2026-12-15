@@ -7,8 +7,9 @@
  *
  * Identidades: "dono" (login existente, acesso total) e "muse" (token
  * próprio, escopos limitados: ler, postar missão/mensagem, assumir,
- * postar resultado — nunca concluir, aprovar ou administrar). GPT ainda
- * não entra nesta fatia. Nenhuma missão é apagada: cancelamento e falha
+ * postar resultado — nunca concluir, aprovar ou administrar) e "gpt"
+ * (MISSÃO Ω-02, via MCP OAuth: cria missão/mensagem e lê — nunca
+ * claim, resultado, transição, concluir ou aprovar). Nenhuma missão é apagada: cancelamento e falha
  * são estados terminais consultáveis. */
 
 export const INBOX_KEY = "nash:inbox:v1";
@@ -101,6 +102,7 @@ function createMission(state, actor, input, now) {
     lease: null,
     tentativas: 0,
     resultado: null,
+    respostaNash: null,
     evidencias: [],
     bloqueio: null,
     eventos: [
@@ -275,6 +277,9 @@ export function applyInboxAction(state, actor, action, input, now = Date.now()) 
   if (!isRecord(state) || !Array.isArray(state.missions) || !Array.isArray(state.messages)) {
     return fail(500, "Estado da inbox inválido.");
   }
+  if (actor === "gpt" && ["claim-mission", "result-mission", "transition-mission"].includes(action)) {
+    return fail(403, "O GPT planeja e consulta; executar, postar resultado e concluir não são dele.");
+  }
   switch (action) {
     case "create-mission": return createMission(state, actor, input, now);
     case "list-missions": {
@@ -297,6 +302,19 @@ export function applyInboxAction(state, actor, action, input, now = Date.now()) 
     case "complete-message":
       if (actor !== "nash") return fail(403, "Ação interna do Nash.");
       return completeMessage(state, input, now);
+    case "mission-reply": {
+      if (actor !== "nash") return fail(403, "Ação interna do Nash.");
+      const mission = findMission(state, input?.id);
+      if (!mission) return fail(404, "Missão não encontrada.");
+      if (mission.respostaNash) return { status: 200, body: { mission, duplicated: true }, changed: false };
+      const texto = cleanText(input.texto, MAX_TEXT);
+      mission.respostaNash = texto
+        ? { texto, modelo: typeof input.modelo === "string" ? input.modelo.slice(0, 120) : null, em: new Date(now).toISOString() }
+        : { texto: null, erro: cleanText(input.erro, MAX_EVIDENCE_TEXT) || "O Nash não conseguiu confirmar agora.", em: new Date(now).toISOString() };
+      mission.eventos.push(event("nash", texto ? "confirmacao" : "confirmacao_falhou", texto ? "recebimento confirmado" : mission.respostaNash.erro, now));
+      mission.atualizadaEm = new Date(now).toISOString();
+      return { status: 200, body: { mission }, changed: true };
+    }
     case "list-messages": {
       const limit = Number.isSafeInteger(input?.limit)
         ? Math.min(Math.max(input.limit, 1), 200)
