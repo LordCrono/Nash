@@ -1,0 +1,109 @@
+import Foundation
+
+/// Palavra salva pelo toque no teclado, com a frase de onde veio.
+public struct VocabEntry: Codable, Identifiable, Equatable {
+    public var id: UUID
+    public var wordPT: String
+    public var wordEN: String
+    public var sentencePT: String
+    public var sentenceEN: String
+    public var savedAt: Date
+    // SRS simples (SM-2 leve)
+    public var ease: Double
+    public var intervalDays: Int
+    public var repetitions: Int
+    public var dueAt: Date
+
+    public init(wordPT: String, wordEN: String, sentencePT: String, sentenceEN: String) {
+        self.id = UUID()
+        self.wordPT = wordPT
+        self.wordEN = wordEN
+        self.sentencePT = sentencePT
+        self.sentenceEN = sentenceEN
+        self.savedAt = Date()
+        self.ease = 2.5
+        self.intervalDays = 0
+        self.repetitions = 0
+        self.dueAt = Date()
+    }
+}
+
+/// Persistência compartilhada app ↔ extensão via App Group.
+/// Sem Full Access o container do grupo não é acessível na extensão;
+/// nesse caso cai para UserDefaults local da extensão (honesto: o app
+/// hospedeiro não enxerga até o usuário ligar Full Access).
+public enum VocabStore {
+    public static let appGroup = "group.com.lordcrono.nashkeyboard"
+    private static let key = "nash.vocab.v1"
+
+    private static var defaults: UserDefaults {
+        UserDefaults(suiteName: appGroup) ?? .standard
+    }
+
+    public static func load() -> [VocabEntry] {
+        guard let data = defaults.data(forKey: key),
+              let list = try? JSONDecoder().decode([VocabEntry].self, from: data)
+        else { return [] }
+        return list.sorted { $0.savedAt > $1.savedAt }
+    }
+
+    public static func save(_ list: [VocabEntry]) {
+        if let data = try? JSONEncoder().encode(list) {
+            defaults.set(data, forKey: key)
+        }
+    }
+
+    @discardableResult
+    public static func add(wordPT: String, wordEN: String,
+                           sentencePT: String, sentenceEN: String) -> VocabEntry {
+        var list = load()
+        if let i = list.firstIndex(where: {
+            $0.wordPT.lowercased() == wordPT.lowercased()
+        }) {
+            return list[i]
+        }
+        let entry = VocabEntry(wordPT: wordPT, wordEN: wordEN,
+                               sentencePT: sentencePT, sentenceEN: sentenceEN)
+        list.append(entry)
+        save(list)
+        return entry
+    }
+
+    public static func update(_ entry: VocabEntry) {
+        var list = load()
+        if let i = list.firstIndex(where: { $0.id == entry.id }) {
+            list[i] = entry
+            save(list)
+        }
+    }
+
+    public static func remove(id: UUID) {
+        save(load().filter { $0.id != id })
+    }
+
+    public static func due(now: Date = Date()) -> [VocabEntry] {
+        load().filter { $0.dueAt <= now }
+            .sorted { $0.dueAt < $1.dueAt }
+    }
+
+    /// SM-2 leve: quality 0 (errou) … 5 (fácil).
+    public static func review(_ entry: VocabEntry, quality: Int) -> VocabEntry {
+        var e = entry
+        if quality < 3 {
+            e.repetitions = 0
+            e.intervalDays = 1
+        } else {
+            switch e.repetitions {
+            case 0: e.intervalDays = 1
+            case 1: e.intervalDays = 6
+            default: e.intervalDays = max(1, Int(Double(e.intervalDays) * e.ease))
+            }
+            e.repetitions += 1
+        }
+        let q = Double(quality)
+        e.ease = max(1.3, e.ease + (0.1 - (5 - q) * (0.08 + (5 - q) * 0.02)))
+        e.dueAt = Calendar.current.date(byAdding: .day, value: e.intervalDays, to: Date()) ?? Date()
+        update(e)
+        return e
+    }
+}
