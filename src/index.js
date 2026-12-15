@@ -21,7 +21,7 @@ import { NashMemory } from "./memory.js";
 import { normalizeBackgroundPermissions } from "./background-permissions.js";
 import { handleMcp } from "./mcp.js";
 import { mcpResourceMetadata } from "./mcp-auth.js";
-import { MCP_SCOPES, identityForRedirect } from "./mcp-oauth-server.js";
+import { MCP_SCOPES, identityForRedirect, scopeForIdentity } from "./mcp-oauth-server.js";
 import { probeComputePlan } from "./compute.js";
 import { getGameverseStatus, proxyGameverseSignal, endGameverseSession } from "./gameverse-signal.js";
 import { handleAppBuilderRequest } from "./app-builder/serve.js";
@@ -1198,9 +1198,13 @@ function oauthAuthorizePage(params, error = "") {
       /* form-action governa também a cadeia de redirect do submit:
        * com 'self' apenas, o 302 de sucesso para o ChatGPT é barrado
        * pelo navegador em silêncio (página fica aberta, sem erro).
-       * Só esta página libera o destino oficial do redirect OAuth. */
+       * Mistral/Gemini: o callback redireciona de novo para o app
+       * (chat.mistral.ai / gemini.google.com); sem esses hosts na
+       * cadeia o Chrome mostra ERR_FAILED sem erro HTTP legível.
+       * Só esta página libera os destinos oficiais do redirect. */
       "content-security-policy": SECURITY_HEADERS["content-security-policy"]
-        .replace("form-action 'self'", "form-action 'self' https://chatgpt.com https://claude.ai https://grok.com https://callback.mistral.ai https://console.mistral.ai https://oauth-redirect.googleusercontent.com") } },
+        .replace("form-action 'self'", "form-action 'self' https://chatgpt.com https://claude.ai https://grok.com https://callback.mistral.ai https://console.mistral.ai https://chat.mistral.ai https://oauth-redirect.googleusercontent.com https://gemini.google.com https://accounts.google.com")
+        .replace("style-src 'self'", "style-src 'self' 'unsafe-inline'") } },
   );
 }
 
@@ -1249,6 +1253,10 @@ async function handleFetch(request, env) {
           !params.get("code_challenge")) {
         return json({ error: "invalid_request", error_description: "Pedido de autorização inválido." }, 400);
       }
+      /* Escopo pedido pode vir errado (Mistral pegou nash:gpt, o
+       * primeiro anunciado): normaliza para a identidade do redirect
+       * oficial; o token deriva do cliente registrado, nunca do pedido. */
+      params.set("scope", scopeForIdentity(identityForRedirect(params.get("redirect_uri"))));
       return oauthAuthorizePage(params);
     }
     if (url.pathname === "/oauth/authorize" && request.method === "POST") {
@@ -1260,6 +1268,7 @@ async function handleFetch(request, env) {
         params.set(name, String(form.get(name) || ""));
       }
       if (!identityForRedirect(params.get("redirect_uri"))) return json({ error: "invalid_redirect_uri" }, 400);
+      params.set("scope", scopeForIdentity(identityForRedirect(params.get("redirect_uri"))));
       let accepted = false;
       try { accepted = await verifyOwnerPassword(env, String(form.get("password") || "")); } catch { accepted = false; }
       if (!accepted) return oauthAuthorizePage(params, "Senha incorreta. Tente novamente.");

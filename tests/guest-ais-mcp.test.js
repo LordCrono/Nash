@@ -202,3 +202,76 @@ test("cliente estático mistral/gemini: fluxo completo com segredo", async () =>
     assert.equal(refreshed.status, 200, client_id);
   }
 });
+
+/* Regressão 2026-12-15 (Mistral): authorize veio scope=nash:gpt (o
+ * primeiro escopo anunciado) — escopo deriva do cliente registrado,
+ * pedido incompatível é ignorado; redirect de outra identidade com
+ * cliente Mistral é recusado. DCR confidencial (Gemini) emite
+ * segredo e exige no token. */
+test("mistral com scope=nash:gpt emite token nash:mistral, nunca gpt", async () => {
+  const state = emptyOAuthState();
+  const reg = await applyOAuthAction(state, "register-client", {
+    client_name: "Mistral", redirect_uris: [MISTRAL_REDIRECT],
+    grant_types: ["authorization_code", "refresh_token", "client_credentials"],
+    response_types: ["code", "token"], token_endpoint_auth_method: "none",
+    scope: "nash:gpt",
+  });
+  assert.equal(reg.status, 201);
+  assert.equal(reg.body.scope, "nash:mistral");
+  const verifier = "d".repeat(64);
+  const challenge = btoa(String.fromCharCode(...new Uint8Array(
+    await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier)))))
+    .replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  const cross = await applyOAuthAction(state, "issue-code", {
+    client_id: reg.body.client_id,
+    redirect_uri: "https://chatgpt.com/connector_platform_oauth_redirect",
+    code_challenge: challenge, scope: "nash:gpt",
+  });
+  assert.equal(cross.status, 400);
+  const issued = await applyOAuthAction(state, "issue-code", {
+    client_id: reg.body.client_id, redirect_uri: MISTRAL_REDIRECT,
+    code_challenge: challenge, scope: "nash:gpt",
+  });
+  assert.equal(issued.status, 200);
+  const tokens = await applyOAuthAction(state, "exchange-code", {
+    code: issued.body.code, client_id: reg.body.client_id,
+    redirect_uri: MISTRAL_REDIRECT, code_verifier: verifier, scope: "nash:gpt",
+  });
+  assert.equal(tokens.status, 200);
+  assert.equal(tokens.body.scope, "nash:mistral");
+});
+
+test("DCR confidencial gemini: segredo emitido, exigido e escopo próprio", async () => {
+  const state = emptyOAuthState();
+  const reg = await applyOAuthAction(state, "register-client", {
+    client_name: "Gemini", redirect_uris: [GEMINI_REDIRECT],
+    grant_types: ["authorization_code", "refresh_token"],
+    response_types: ["code"],
+    token_endpoint_auth_method: "client_secret_basic", scope: "",
+  });
+  assert.equal(reg.status, 201);
+  assert.equal(reg.body.scope, "nash:gemini");
+  assert.equal(reg.body.token_endpoint_auth_method, "client_secret_basic");
+  assert.ok(reg.body.client_secret?.length >= 32);
+  const verifier = "e".repeat(64);
+  const challenge = btoa(String.fromCharCode(...new Uint8Array(
+    await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier)))))
+    .replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  const issued = await applyOAuthAction(state, "issue-code", {
+    client_id: reg.body.client_id, redirect_uri: GEMINI_REDIRECT,
+    code_challenge: challenge,
+  });
+  assert.equal(issued.status, 200);
+  const noSecret = await applyOAuthAction(state, "exchange-code", {
+    code: issued.body.code, client_id: reg.body.client_id,
+    redirect_uri: GEMINI_REDIRECT, code_verifier: verifier,
+  });
+  assert.equal(noSecret.status, 401);
+  const tokens = await applyOAuthAction(state, "exchange-code", {
+    code: issued.body.code, client_id: reg.body.client_id,
+    client_secret: reg.body.client_secret,
+    redirect_uri: GEMINI_REDIRECT, code_verifier: verifier,
+  });
+  assert.equal(tokens.status, 200);
+  assert.equal(tokens.body.scope, "nash:gemini");
+});

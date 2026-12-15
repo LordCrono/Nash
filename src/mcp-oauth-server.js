@@ -148,10 +148,21 @@ export async function applyOAuthAction(state, action, input, now = Date.now(), s
   switch (action) {
     case "register-client": {
       const redirects = Array.isArray(input?.redirect_uris) ? input.redirect_uris : [];
-      const identity = redirects.length === 1 ? identityForRedirect(redirects[0]) : null;
+      /* 1–4 redirects, todos oficiais da MESMA identidade (alguns
+       * clientes registram mais de um callback). Escopo pedido é
+       * ignorado: o escopo nasce da identidade do redirect — Mistral
+       * pediu nash:gpt (primeiro anunciado) e não pode virar gpt. */
+      const identity = redirects.length >= 1 && redirects.length <= 4 &&
+        redirects.every(uri => identityForRedirect(uri) === identityForRedirect(redirects[0]))
+        ? identityForRedirect(redirects[0]) : null;
       if (!identity) {
         return fail(400, "invalid_redirect_uri", "Só redirects oficiais das IAs convidadas são aceitos.");
       }
+      /* Cliente confidencial (Gemini/Mistral podem pedir): se o DCR
+       * pede client_secret_basic/post, emite segredo (só hash fica)
+       * e exige no token; "none"/ausente segue público com PKCE. */
+      const authMethod = ["client_secret_basic", "client_secret_post"].includes(input?.token_endpoint_auth_method)
+        ? input.token_endpoint_auth_method : "none";
       /* Reuso idempotente: mesmo redirect oficial da mesma identidade
        * devolve o cliente existente em vez de encher o registro a cada
        * tentativa de conexão (callbacks fixos: Claude/Grok/Mistral).
@@ -162,15 +173,27 @@ export async function applyOAuthAction(state, action, input, now = Date.now(), s
         c.redirect_uris.length === redirects.length &&
         c.redirect_uris.every((uri, i) => uri === redirects[i]));
       if (existing) {
+        /* Re-registro adota o método pedido agora: confidencial gira
+         * o segredo e devolve o novo; "none" limpa o segredo. */
+        let secret = null;
+        if (authMethod !== "none") {
+          secret = randomToken();
+          existing.secretHash = await hashToken(secret);
+        } else {
+          delete existing.secretHash;
+        }
+        existing.authMethod = authMethod;
         return {
-          status: 201, changed: false,
+          status: 201, changed: true,
           body: {
             client_id: existing.client_id,
+            ...(secret ? { client_secret: secret, client_secret_expires_at: 0 } : {}),
+            client_id_issued_at: Math.floor(now / 1000),
             redirect_uris: existing.redirect_uris,
             client_name: existing.client_name,
             grant_types: ["authorization_code", "refresh_token"],
             response_types: ["code"],
-            token_endpoint_auth_method: "none",
+            token_endpoint_auth_method: authMethod,
             scope: scopeForIdentity(identity),
           },
         };
@@ -193,10 +216,13 @@ export async function applyOAuthAction(state, action, input, now = Date.now(), s
           return fail(429, "temporarily_unavailable", "Limite de clientes registrados.");
         }
       }
+      const secret = authMethod !== "none" ? randomToken() : null;
       const client = {
         client_id: "nash" + identity + "_" + crypto.randomUUID(),
         redirect_uris: redirects,
         identity,
+        authMethod,
+        ...(secret ? { secretHash: await hashToken(secret) } : {}),
         client_name: typeof input.client_name === "string" ? input.client_name.slice(0, 120) : (IDENTITY_NAMES[identity] || "Cliente MCP"),
         criadoEm: new Date(now).toISOString(),
       };
@@ -205,11 +231,13 @@ export async function applyOAuthAction(state, action, input, now = Date.now(), s
         status: 201, changed: true,
         body: {
           client_id: client.client_id,
+          ...(secret ? { client_secret: secret, client_secret_expires_at: 0 } : {}),
+          client_id_issued_at: Math.floor(now / 1000),
           redirect_uris: client.redirect_uris,
           client_name: client.client_name,
           grant_types: ["authorization_code", "refresh_token"],
           response_types: ["code"],
-          token_endpoint_auth_method: "none",
+          token_endpoint_auth_method: authMethod,
           scope: scopeForIdentity(identity),
         },
       };
@@ -222,6 +250,13 @@ export async function applyOAuthAction(state, action, input, now = Date.now(), s
             : null)
         : state.clients.find(c => c.client_id === input?.client_id);
       if (!client) return fail(400, "invalid_client", "Cliente não registrado.");
+      /* Identidade do cliente manda: redirect de outra IA ou escopo
+       * pedido incompatível (ex.: Mistral com scope=nash:gpt) nunca
+       * emite código/token de outra identidade — escopo é derivado
+       * do cliente registrado, o pedido é ignorado/normalizado. */
+      if ((client.identity || "gpt") !== identityForRedirect(input.redirect_uri)) {
+        return fail(400, "invalid_redirect_uri", "Redirect não pertence à identidade do cliente.");
+      }
       if (!client.redirect_uris.includes(input.redirect_uri)) return fail(400, "invalid_redirect_uri");
       if (typeof input.code_challenge !== "string" || input.code_challenge.length < 43) {
         return fail(400, "invalid_request", "PKCE S256 é obrigatório.");
@@ -244,7 +279,9 @@ export async function applyOAuthAction(state, action, input, now = Date.now(), s
       if (index < 0) return fail(400, "invalid_grant", "Código inválido ou expirado.");
       const record = state.codes[index];
       const staticClient = staticClients[input.client_id];
-      if (staticClient && !await staticSecretOk(staticClient, input.client_secret)) {
+      const registered = state.clients.find(c => c.client_id === input.client_id);
+      const secretRecord = staticClient || (registered?.secretHash ? registered : null);
+      if (secretRecord && !await staticSecretOk(secretRecord, input.client_secret)) {
         return fail(401, "invalid_client", "Segredo do cliente não confere.");
       }
       state.codes.splice(index, 1); // código é de uso único, mesmo se o PKCE falhar
@@ -263,7 +300,9 @@ export async function applyOAuthAction(state, action, input, now = Date.now(), s
       const record = state.tokens[index];
       if (record.client_id !== input.client_id) return fail(400, "invalid_grant");
       const staticClient = staticClients[input.client_id];
-      if (staticClient && !await staticSecretOk(staticClient, input.client_secret)) {
+      const registered = state.clients.find(c => c.client_id === input.client_id);
+      const secretRecord = staticClient || (registered?.secretHash ? registered : null);
+      if (secretRecord && !await staticSecretOk(secretRecord, input.client_secret)) {
         return fail(401, "invalid_client", "Segredo do cliente não confere.");
       }
       state.tokens.splice(index, 1); // rotação: refresh usado morre
