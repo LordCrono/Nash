@@ -8,6 +8,7 @@ import { buildStableFingerprint, buildTaskFingerprint, buildToolFingerprint, cla
 import { createDurableWorkLedgerRecord, isDurableWorkLedgerRecordShape, MAX_DURABLE_WORK_LEDGER_RECORDS, MAX_DURABLE_WORK_LEDGER_RESULT_BYTES } from "./durable-work-ledger.js";
 import { normalizeBackgroundPermissions } from "./background-permissions.js";
 import { normalizeComfyRunnerSession } from "./comfyui-runner-session.js";
+import { INBOX_KEY, emptyInbox, applyInboxAction } from "./inbox.js";
 const MEMORY_KEY = "nash:owner-memory:v1";
 const MEMORY_NOTES_KEY = "nash:memory-notes:v1";
 const CORE_MEMORY_KEY = "nash:core-memory:v1";
@@ -1128,7 +1129,42 @@ export class NashMemory {
     const isNashverse = url.pathname === "/nashverse";
     const isCoreMemory = url.pathname === "/core-memory";
     const isCoreObservability = url.pathname === "/core-observability";
-    if (url.pathname !== "/memory" && !isBackup && !isStudy && !isJobs && !isSchedules && !isNotifications && !isConversation && !isChats && !isGoogleToken && !isToolRuns && !isToolRunLease && !isAutonomy && !isPassword && !isRecoveryCode && !isComfyRunnerSession && !isKaggleToken && !isMemorySearch && !isMemoryNotes && !isNashverse && !isCoreMemory && !isCoreObservability) return json({ error: "Rota interna não encontrada." }, 404);
+    const isInbox = url.pathname === "/inbox";
+    if (url.pathname !== "/memory" && !isBackup && !isStudy && !isJobs && !isSchedules && !isNotifications && !isConversation && !isChats && !isGoogleToken && !isToolRuns && !isToolRunLease && !isAutonomy && !isPassword && !isRecoveryCode && !isComfyRunnerSession && !isKaggleToken && !isMemorySearch && !isMemoryNotes && !isNashverse && !isCoreMemory && !isCoreObservability && !isInbox) return json({ error: "Rota interna não encontrada." }, 404);
+    if (isInbox) {
+      /* OPERAÇÃO TWO: cada ação da inbox roda numa transação do DO —
+       * claim e idempotência atômicos, sem motor novo. A autenticação
+       * por identidade acontece na borda (index.js); aqui só chega ação
+       * já autorizada com o ator resolvido. */
+      if (request.method !== "POST") return json({ error: "Método não permitido." }, 405);
+      try {
+        const raw = await request.text();
+        if (new TextEncoder().encode(raw).byteLength > 32768) {
+          return json({ error: "Ação da inbox acima do limite." }, 413);
+        }
+        let body;
+        try { body = JSON.parse(raw); } catch { return json({ error: "JSON inválido." }, 400); }
+        if (!body || typeof body !== "object" || Array.isArray(body) ||
+            !["dono", "muse", "nash"].includes(body.actor) ||
+            typeof body.action !== "string") {
+          return json({ error: "Ação da inbox inválida." }, 400);
+        }
+        const outcome = await this.ctx.storage.transaction(async transaction => {
+          const state = await transaction.get(INBOX_KEY) || emptyInbox();
+          const result = applyInboxAction(state, body.actor, body.action, body.input || {});
+          if (result.changed) {
+            state.version += 1;
+            state.updatedAt = new Date().toISOString();
+            await transaction.put(INBOX_KEY, state);
+          }
+          return result;
+        });
+        return json(outcome.body, outcome.status);
+      } catch (error) {
+        console.error("NASH inbox storage failed:", error);
+        return json({ error: "Não foi possível acessar a inbox persistente." }, 500);
+      }
+    }
     if (isNashverse) {
       if (request.method !== "POST") return json({ error: "Método não permitido." }, 405);
       try {
