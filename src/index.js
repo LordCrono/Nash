@@ -1,5 +1,5 @@
 import { compactCheckpointValue } from "./checkpoints.js";
-import { runAiWithRetry, redactDiagnostic } from "./ai-retry.js";
+import { runAiWithRetry, redactDiagnostic, isTransientAiError } from "./ai-retry.js";
 import { fetchAuthorizedNetwork, networkConfiguration, validateNetworkTarget } from "./network.js";
 import { buildToolRegistry } from "./tool-registry.js";
 import { buildNashArsenal } from "./arsenal.js";
@@ -1038,6 +1038,29 @@ async function inboxAction(env, actor, action, input) {
  * do servidor) e é gravada como mensagem origem "nash". Se a IA
  * falhar, a mensagem original fica com estado honesto e erro curto —
  * resposta nunca é inventada. */
+
+/* Geração da inbox com retry também quando runNashAgent devolve
+ * {error, diagnostic} em vez de lançar (busy sob concorrência). */
+async function inboxGenerate(env, prompt) {
+  const memoryContext = await buildSystemPrompt(env);
+  const system = memoryContext.prompt + "\n\n" + buildNashCapabilityPrompt();
+  let result = null;
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    result = await runNashAgent(
+      [{ role: "user", content: prompt.slice(0, 4000) }],
+      env, system, "cloudflare", { persona: "nash" },
+    );
+    const answer = typeof result?.answer === "string" ? result.answer.trim() : "";
+    if (answer) return { answer, model: result.model || null };
+    const diagnostic = result?.diagnostic || result?.error || "";
+    if (attempt >= 3 || !isTransientAiError(new Error(diagnostic))) {
+      return { answer: "", model: null, diagnostic: redactDiagnostic(new Error(diagnostic || "sem diagnóstico"), redactSecrets) };
+    }
+    await new Promise(resolve => setTimeout(resolve, 800 * 2 ** (attempt - 1) + Math.floor(Math.random() * 400)));
+  }
+  return { answer: "", model: null, diagnostic: "tentativas esgotadas" };
+}
+
 async function inboxMessageWithReply(env, actor, input) {
   const created = await inboxAction(env, actor, "create-message", input);
   if (created.status >= 400) return created;
@@ -1057,17 +1080,9 @@ async function inboxMessageWithReply(env, actor, input) {
       quem + ". Responda direto para ela/ele, no seu tom, sem fingir que executou algo que não executou." +
       (thread ? "\n\nConversa recente na inbox:\n" + thread : "") +
       "\n\nMensagem nova:\n" + message.texto;
-    const memoryContext = await buildSystemPrompt(env);
-    const result = await runNashAgent(
-      [{ role: "user", content: prompt.slice(0, 4000) }],
-      env,
-      memoryContext.prompt + "\n\n" + buildNashCapabilityPrompt(),
-      "cloudflare",
-      { persona: "nash" },
-    );
-    const answer = typeof result?.answer === "string" ? result.answer.trim() : "";
-    if (answer) { replyText = answer; model = result.model || null; }
-    else failure = "O Nash não conseguiu responder agora (motor de IA indisponível).";
+    const generated = await inboxGenerate(env, prompt);
+    if (generated.answer) { replyText = generated.answer; model = generated.model; }
+    else failure = "O Nash não conseguiu responder agora (motor de IA indisponível). Diagnóstico: " + generated.diagnostic;
   } catch (error) {
     failure = "O Nash não conseguiu responder agora (motor de IA indisponível). Diagnóstico: " + redactDiagnostic(error, redactSecrets);
   }
@@ -1142,20 +1157,12 @@ async function gptInboxTool(env, name, args, actor = "gpt") {
     const mission = created.body.mission;
     let texto = null, modelo = null, erro = null;
     try {
-      const memoryContext = await buildSystemPrompt(env);
       const prompt = "Você recebeu uma missão pela inbox da casa (OPERAÇÃO PONTE), enviada pelo " + (actor === "claude" ? "Claude, membro da equipe" : "GPT, engenheiro principal da equipe") + ". " +
         "Confirme o recebimento direto para ele, no seu tom, resumindo o que entendeu e o estado da missão (QUEUED, aguardando execução autorizada). " +
         "Não finja que já executou.\n\nMissão " + mission.id + ": " + mission.titulo + "\n" + mission.descricao;
-      const result = await runNashAgent(
-        [{ role: "user", content: prompt.slice(0, 4000) }],
-        env,
-        memoryContext.prompt + "\n\n" + buildNashCapabilityPrompt(),
-        "cloudflare",
-        { persona: "nash" },
-      );
-      const answer = typeof result?.answer === "string" ? result.answer.trim() : "";
-      if (answer) { texto = answer; modelo = result.model || null; }
-      else erro = "O Nash registrou a missão, mas não conseguiu confirmar agora (motor de IA indisponível).";
+      const generated = await inboxGenerate(env, prompt);
+      if (generated.answer) { texto = generated.answer; modelo = generated.model; }
+      else erro = "O Nash registrou a missão, mas não conseguiu confirmar agora (motor de IA indisponível). Diagnóstico: " + generated.diagnostic;
     } catch (error) {
       erro = "O Nash registrou a missão, mas não conseguiu confirmar agora (motor de IA indisponível). Diagnóstico: " + redactDiagnostic(error, redactSecrets);
     }
