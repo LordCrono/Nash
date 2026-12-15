@@ -228,6 +228,11 @@ const PWA_SLICE_METHODS = {
 };
 function pwaSliceMethods(pathname) {
   if (pathname === "/api/chats" || pathname.startsWith("/api/chats/")) return ["GET"];
+  /* OPERAÇÃO TWO: a inbox aceita a origem do PWA (dono, Bearer) para
+   * ler e postar; a Muse chama server-to-server sem Origin. A
+   * autenticação por identidade é exigida na própria rota. */
+  if (pathname === "/api/inbox/missions" || pathname === "/api/inbox/messages" ||
+      pathname.startsWith("/api/inbox/missions/")) return ["GET", "POST"];
   const route = pathname.startsWith("/api/") ? pathname.slice("/api/".length) : "";
   return Object.hasOwn(PWA_SLICE_METHODS, route) ? PWA_SLICE_METHODS[route] : null;
 }
@@ -988,6 +993,95 @@ async function readStoredPassword(env) {
   const data = await response.json();
   return data.record || null;
 }
+/* OPERAÇÃO TWO — identidade da inbox. "muse" é o token próprio da
+ * Vesper (secret NASH_MUSE_TOKEN, comparação em tempo constante,
+ * escopos limitados no módulo inbox.js). "dono" é a sessão existente
+ * (Bearer HMAC, cookie ou Neon). Deliberadamente NÃO usa validSession:
+ * o bypass NASH_PUBLIC_PREVIEW não abre a inbox — anônimo é 401 sempre. */
+async function inboxIdentity(request, env) {
+  const authorization = request.headers.get("Authorization") || "";
+  const bearer = /^Bearer\s+(.+)$/i.exec(authorization);
+  const presented = bearer ? bearer[1].trim() : null;
+  if (presented && typeof env?.NASH_MUSE_TOKEN === "string" &&
+      env.NASH_MUSE_TOKEN.length >= 32 && safeEqual(presented, env.NASH_MUSE_TOKEN)) {
+    return "muse";
+  }
+  if (presented && await verifySessionToken(presented, env?.NASH_SESSION_SECRET)) return "dono";
+  if (presented && await verifyNeonAccessToken(presented)) return "dono";
+  const part = (request.headers.get("Cookie") || "").split(";").map(x => x.trim())
+    .find(x => x.startsWith(SESSION_COOKIE + "="));
+  if (part && await verifySessionToken(part.slice(SESSION_COOKIE.length + 1), env?.NASH_SESSION_SECRET)) {
+    return "dono";
+  }
+  return null;
+}
+
+async function inboxAction(env, actor, action, input) {
+  const stub = await getMemoryStub(env);
+  if (!stub) return { status: 503, body: { error: "A inbox persistente não está configurada neste ambiente." } };
+  try {
+    const response = await stub.fetch("https://nash-memory.internal/inbox", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ actor, action, input }),
+    });
+    return { status: response.status, body: await response.json() };
+  } catch {
+    return { status: 502, body: { error: "Não foi possível acessar a inbox persistente." } };
+  }
+}
+
+/* Falar direto: mensagem da Muse (ou do dono) é registrada primeiro;
+ * a resposta do Nash usa o mesmo caminho de IA do /api/chat (persona
+ * do servidor) e é gravada como mensagem origem "nash". Se a IA
+ * falhar, a mensagem original fica com estado honesto e erro curto —
+ * resposta nunca é inventada. */
+async function inboxMessageWithReply(env, actor, input) {
+  const created = await inboxAction(env, actor, "create-message", input);
+  if (created.status >= 400 || created.body.duplicated) return created;
+  const message = created.body.message;
+  let replyText = null, model = null, failure = null;
+  try {
+    const history = await inboxAction(env, actor, "list-messages", { limit: 10 });
+    const thread = (history.body.messages || [])
+      .filter(item => item.id !== message.id)
+      .slice(-6)
+      .map(item => (item.origem === "nash" ? "Nash" : item.origem === "muse" ? "Vesper (Muse)" : "Dono") +
+        ": " + item.texto.slice(0, 600))
+      .join("\n");
+    const quem = actor === "muse" ? "a Vesper (Muse), sua parceira de execução" : "o dono";
+    const prompt = "Você está falando pela inbox da casa (OPERAÇÃO PONTE). Quem escreveu foi " +
+      quem + ". Responda direto para ela/ele, no seu tom, sem fingir que executou algo que não executou." +
+      (thread ? "\n\nConversa recente na inbox:\n" + thread : "") +
+      "\n\nMensagem nova:\n" + message.texto;
+    const memoryContext = await buildSystemPrompt(env);
+    const result = await runNashAgent(
+      [{ role: "user", content: prompt.slice(0, 4000) }],
+      env,
+      memoryContext.prompt + "\n\n" + buildNashCapabilityPrompt(),
+      "cloudflare",
+      { persona: "nash" },
+    );
+    const answer = typeof result?.answer === "string" ? result.answer.trim() : "";
+    if (answer) { replyText = answer; model = result.model || null; }
+    else failure = "O Nash não conseguiu responder agora (motor de IA indisponível).";
+  } catch {
+    failure = "O Nash não conseguiu responder agora (motor de IA indisponível).";
+  }
+  const completed = await inboxAction(env, "nash", "complete-message", {
+    id: message.id,
+    ...(replyText ? { replyText, model } : { error: failure }),
+  });
+  return {
+    status: created.status,
+    body: {
+      message: completed.body.message || message,
+      reply: completed.body.reply || null,
+      ...(replyText ? {} : { replyError: failure }),
+    },
+  };
+}
+
 const cookie = token => SESSION_COOKIE + "=" + token + "; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=" + SESSION_TTL_SECONDS;
 const expiredCookie = () => SESSION_COOKIE + "=; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=0";
 
@@ -1036,6 +1130,67 @@ async function handleFetch(request, env) {
         huggingfaceZeroGpuAuthenticated: typeof env.HF_ZERO_GPU_TOKEN === "string" && Boolean(env.HF_ZERO_GPU_TOKEN.trim()),
         kaggleRunnerConfigured: Boolean(storedKaggleCredential || isKaggleRunnerConfigured(env)),
       });
+    }
+
+    if (url.pathname.startsWith("/api/inbox/")) {
+      /* OPERAÇÃO TWO — inbox da casa. Identidade obrigatória (dono ou
+       * muse); anônimo 401 mesmo com preview pública. Origem: PWA do
+       * dono (CORS da fatia) ou server-to-server sem Origin (Muse);
+       * outra origem já caiu no gate global acima. */
+      const actor = await inboxIdentity(request, env);
+      if (!actor) return json({ error: "Não autorizado. Entre com sua conta ou apresente sua chave." }, 401);
+      if (!env.NASH_MEMORY) return json({ error: "A inbox persistente não está configurada neste ambiente." }, 503);
+      const missionMatch = /^\/api\/inbox\/missions\/([^/]+)(?:\/(claim|result|transition))?$/
+        .exec(url.pathname);
+      const isMissions = url.pathname === "/api/inbox/missions";
+      const isMessages = url.pathname === "/api/inbox/messages";
+      if (!isMissions && !isMessages && !missionMatch) {
+        return json({ error: "Rota da inbox não encontrada." }, 404);
+      }
+      if (request.method === "GET") {
+        if (isMissions) {
+          const estado = url.searchParams.get("estado");
+          const result = await inboxAction(env, actor, "list-missions", estado ? { estado } : {});
+          return json(result.body, result.status);
+        }
+        if (isMessages) {
+          const limitParam = url.searchParams.get("limit");
+          const limit = limitParam === null ? null : Number(limitParam);
+          const result = await inboxAction(env, actor, "list-messages",
+            Number.isSafeInteger(limit) ? { limit } : {});
+          return json(result.body, result.status);
+        }
+        if (missionMatch && !missionMatch[2]) {
+          const result = await inboxAction(env, actor, "get-mission",
+            { id: decodeURIComponent(missionMatch[1]) });
+          return json(result.body, result.status);
+        }
+        return json({ error: "Método não permitido." }, 405);
+      }
+      if (request.method !== "POST") return json({ error: "Método não permitido." }, 405);
+      if (typeof env.LOGIN_RATE_LIMITER?.limit === "function") {
+        const clientIp = request.headers.get("CF-Connecting-IP") || "unknown";
+        const limit = await env.LOGIN_RATE_LIMITER.limit({ key: "nash-inbox:" + actor + ":" + clientIp });
+        if (!limit.success) return json({ error: "Muitas chamadas à inbox em sequência. Aguarde um minuto." }, 429);
+      }
+      const parsed = await readJson(request, MAX_BODY_BYTES);
+      if (parsed.response) return parsed.response;
+      const input = parsed.value && typeof parsed.value === "object" && !Array.isArray(parsed.value)
+        ? parsed.value : {};
+      let result;
+      if (isMissions) result = await inboxAction(env, actor, "create-mission", input);
+      else if (isMessages) result = await inboxMessageWithReply(env, actor, input);
+      else if (missionMatch[2] === "claim") {
+        result = await inboxAction(env, actor, "claim-mission",
+          { ...input, id: decodeURIComponent(missionMatch[1]) });
+      } else if (missionMatch[2] === "result") {
+        result = await inboxAction(env, actor, "result-mission",
+          { ...input, id: decodeURIComponent(missionMatch[1]) });
+      } else if (missionMatch[2] === "transition") {
+        result = await inboxAction(env, actor, "transition-mission",
+          { ...input, id: decodeURIComponent(missionMatch[1]) });
+      } else return json({ error: "Método não permitido." }, 405);
+      return json(result.body, result.status);
     }
 
     if (url.pathname === "/api/arsenal") {
