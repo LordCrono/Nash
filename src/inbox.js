@@ -240,7 +240,7 @@ function createMessage(state, actor, input, now) {
 function completeMessage(state, input, now) {
   const original = state.messages.find(m => m.id === input?.id);
   if (!original) return fail(404, "Mensagem não encontrada.");
-  if (original.estado !== "registrada") {
+  if (original.estado !== "registrada" && original.estado !== "falha_resposta") {
     return { status: 200, body: { message: original, duplicated: true }, changed: false };
   }
   let reply = null;
@@ -306,7 +306,7 @@ export function applyInboxAction(state, actor, action, input, now = Date.now()) 
       if (actor !== "nash") return fail(403, "Ação interna do Nash.");
       const mission = findMission(state, input?.id);
       if (!mission) return fail(404, "Missão não encontrada.");
-      if (mission.respostaNash) return { status: 200, body: { mission, duplicated: true }, changed: false };
+      if (mission.respostaNash?.texto) return { status: 200, body: { mission, duplicated: true }, changed: false };
       const texto = cleanText(input.texto, MAX_TEXT);
       mission.respostaNash = texto
         ? { texto, modelo: typeof input.modelo === "string" ? input.modelo.slice(0, 120) : null, em: new Date(now).toISOString() }
