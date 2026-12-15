@@ -19,7 +19,7 @@ import { NashMemory } from "./memory.js";
 import { normalizeBackgroundPermissions } from "./background-permissions.js";
 import { handleMcp } from "./mcp.js";
 import { mcpResourceMetadata } from "./mcp-auth.js";
-import { GPT_SCOPE, isChatGptRedirect } from "./mcp-oauth-server.js";
+import { GPT_SCOPE, CLAUDE_SCOPE, identityForRedirect } from "./mcp-oauth-server.js";
 import { probeComputePlan } from "./compute.js";
 import { getGameverseStatus, proxyGameverseSignal, endGameverseSession } from "./gameverse-signal.js";
 import { handleAppBuilderRequest } from "./app-builder/serve.js";
@@ -1047,10 +1047,10 @@ async function inboxMessageWithReply(env, actor, input) {
     const thread = (history.body.messages || [])
       .filter(item => item.id !== message.id)
       .slice(-6)
-      .map(item => (item.origem === "nash" ? "Nash" : item.origem === "muse" ? "Vesper (Muse)" : item.origem === "gpt" ? "GPT" : "Dono") +
+      .map(item => (item.origem === "nash" ? "Nash" : item.origem === "muse" ? "Vesper (Muse)" : item.origem === "gpt" ? "GPT" : item.origem === "claude" ? "Claude" : "Dono") +
         ": " + item.texto.slice(0, 600))
       .join("\n");
-    const quem = actor === "muse" ? "a Vesper (Muse), sua parceira de execução" : actor === "gpt" ? "o GPT, engenheiro principal da equipe" : "o dono";
+    const quem = actor === "muse" ? "a Vesper (Muse), sua parceira de execução" : actor === "gpt" ? "o GPT, engenheiro principal da equipe" : actor === "claude" ? "o Claude, membro da equipe" : "o dono";
     const prompt = "Você está falando pela inbox da casa (OPERAÇÃO PONTE). Quem escreveu foi " +
       quem + ". Responda direto para ela/ele, no seu tom, sem fingir que executou algo que não executou." +
       (thread ? "\n\nConversa recente na inbox:\n" + thread : "") +
@@ -1117,22 +1117,22 @@ async function oauthRateLimited(request, env, bucket) {
 /* Ferramenta MCP do GPT sobre a inbox. Missão nova gera confirmação
  * real do Nash (mesmo caminho de IA do chat) gravada na própria
  * missão; falha de IA vira erro registrado, nunca resposta inventada. */
-async function gptInboxTool(env, name, args) {
+async function gptInboxTool(env, name, args, actor = "gpt") {
   if (name === "nash_missoes_listar") {
-    return inboxAction(env, "gpt", "list-missions", typeof args.estado === "string" ? { estado: args.estado } : {});
+    return inboxAction(env, actor, "list-missions", typeof args.estado === "string" ? { estado: args.estado } : {});
   }
   if (name === "nash_missao_consultar") {
-    return inboxAction(env, "gpt", "get-mission", { id: args.id });
+    return inboxAction(env, actor, "get-mission", { id: args.id });
   }
   if (name === "nash_mensagens_listar") {
-    return inboxAction(env, "gpt", "list-messages",
+    return inboxAction(env, actor, "list-messages",
       Number.isSafeInteger(args.limit) ? { limit: args.limit } : {});
   }
   if (name === "nash_mensagem_enviar") {
-    return inboxMessageWithReply(env, "gpt", { texto: args.texto, idempotencyKey: args.idempotencyKey });
+    return inboxMessageWithReply(env, actor, { texto: args.texto, idempotencyKey: args.idempotencyKey });
   }
   if (name === "nash_missao_enviar") {
-    const created = await inboxAction(env, "gpt", "create-mission", {
+    const created = await inboxAction(env, actor, "create-mission", {
       titulo: args.titulo, descricao: args.descricao,
       prioridade: args.prioridade, idempotencyKey: args.idempotencyKey,
     });
@@ -1141,7 +1141,7 @@ async function gptInboxTool(env, name, args) {
     let texto = null, modelo = null, erro = null;
     try {
       const memoryContext = await buildSystemPrompt(env);
-      const prompt = "Você recebeu uma missão pela inbox da casa (OPERAÇÃO PONTE), enviada pelo GPT, engenheiro principal da equipe. " +
+      const prompt = "Você recebeu uma missão pela inbox da casa (OPERAÇÃO PONTE), enviada pelo " + (actor === "claude" ? "Claude, membro da equipe" : "GPT, engenheiro principal da equipe") + ". " +
         "Confirme o recebimento direto para ele, no seu tom, resumindo o que entendeu e o estado da missão (QUEUED, aguardando execução autorizada). " +
         "Não finja que já executou.\n\nMissão " + mission.id + ": " + mission.titulo + "\n" + mission.descricao;
       const result = await runNashAgent(
@@ -1172,9 +1172,9 @@ function oauthAuthorizePage(params, error = "") {
   return new Response(
     '<!doctype html><html lang="pt-BR"><head><meta charset="utf-8">' +
     '<meta name="viewport" content="width=device-width, initial-scale=1">' +
-    "<title>NASH Ω — autorizar ChatGPT</title></head>" +
+    "<title>NASH Ω — autorizar cliente MCP</title></head>" +
     '<body style="background:#020a06;color:#eafff2;font-family:system-ui;padding:24px;max-width:420px;margin:auto">' +
-    "<h1>NASH Ω</h1><p>O ChatGPT (engenheiro principal) pede acesso à inbox da casa: " +
+    "<h1>NASH Ω</h1><p>Um cliente MCP (ChatGPT ou Claude) pede acesso à inbox da casa: " +
     "enviar missões/mensagens e ler estados e respostas. Ele <strong>não</strong> executa, " +
     "não conclui e não aprova nada. Confirme com a senha do Nash para autorizar.</p>" +
     (error ? '<p style="color:#ff7b7b">' + esc(error) + "</p>" : "") +
@@ -1182,14 +1182,14 @@ function oauthAuthorizePage(params, error = "") {
     '<label>Senha do Nash<br><input type="password" name="password" autocomplete="current-password" required ' +
     'style="width:100%;padding:12px;border-radius:10px;border:1px solid #22e584;background:#04120a;color:#eafff2"></label>' +
     '<button type="submit" style="margin-top:16px;width:100%;padding:14px;border:0;border-radius:999px;' +
-    'background:#22e584;color:#02120a;font-weight:700">Autorizar o GPT</button></form></body></html>',
+    'background:#22e584;color:#02120a;font-weight:700">Autorizar</button></form></body></html>',
     { status: error ? 401 : 200, headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", ...SECURITY_HEADERS,
       /* form-action governa também a cadeia de redirect do submit:
        * com 'self' apenas, o 302 de sucesso para o ChatGPT é barrado
        * pelo navegador em silêncio (página fica aberta, sem erro).
        * Só esta página libera o destino oficial do redirect OAuth. */
       "content-security-policy": SECURITY_HEADERS["content-security-policy"]
-        .replace("form-action 'self'", "form-action 'self' https://chatgpt.com") } },
+        .replace("form-action 'self'", "form-action 'self' https://chatgpt.com https://claude.ai") } },
   );
 }
 
@@ -1206,7 +1206,7 @@ async function handleFetch(request, env) {
       return json(metadata || {
         resource: url.origin + "/mcp",
         authorization_servers: [url.origin],
-        scopes_supported: [GPT_SCOPE],
+        scopes_supported: [GPT_SCOPE, CLAUDE_SCOPE],
         bearer_methods_supported: ["header"],
       });
     }
@@ -1220,7 +1220,7 @@ async function handleFetch(request, env) {
         grant_types_supported: ["authorization_code", "refresh_token"],
         code_challenge_methods_supported: ["S256"],
         token_endpoint_auth_methods_supported: ["none"],
-        scopes_supported: [GPT_SCOPE],
+        scopes_supported: [GPT_SCOPE, CLAUDE_SCOPE],
         authorization_response_iss_parameter_supported: true,
       });
     }
@@ -1233,7 +1233,7 @@ async function handleFetch(request, env) {
     }
     if (url.pathname === "/oauth/authorize" && request.method === "GET") {
       const params = url.searchParams;
-      if (params.get("response_type") !== "code" || !isChatGptRedirect(params.get("redirect_uri")) ||
+      if (params.get("response_type") !== "code" || !identityForRedirect(params.get("redirect_uri")) ||
           params.get("code_challenge_method") !== "S256" || !params.get("client_id") ||
           !params.get("code_challenge")) {
         return json({ error: "invalid_request", error_description: "Pedido de autorização inválido." }, 400);
@@ -1248,7 +1248,7 @@ async function handleFetch(request, env) {
       for (const name of ["client_id", "redirect_uri", "state", "code_challenge", "scope"]) {
         params.set(name, String(form.get(name) || ""));
       }
-      if (!isChatGptRedirect(params.get("redirect_uri"))) return json({ error: "invalid_redirect_uri" }, 400);
+      if (!identityForRedirect(params.get("redirect_uri"))) return json({ error: "invalid_redirect_uri" }, 400);
       let accepted = false;
       try { accepted = await verifyOwnerPassword(env, String(form.get("password") || "")); } catch { accepted = false; }
       if (!accepted) return oauthAuthorizePage(params, "Senha incorreta. Tente novamente.");
@@ -1291,8 +1291,11 @@ async function handleFetch(request, env) {
       return json(result.body, result.status, { "cache-control": "no-store" });
     }
     if (url.pathname === "/mcp") return handleMcp(request, env, fetch, {
-      verifyGpt: async token => (await oauthAction(env, "verify-access", { token })).status === 200,
-      inbox: (name, args) => gptInboxTool(env, name, args),
+      verifyIdentity: async token => {
+        const result = await oauthAction(env, "verify-access", { token });
+        return result.status === 200 ? result.body.identity : null;
+      },
+      inbox: (name, args, actor) => gptInboxTool(env, name, args, actor),
     });
     if (!url.pathname.startsWith("/api/")) {
       if (!env.ASSETS) return new Response("NASH assets are not configured.", { status: 503, headers: SECURITY_HEADERS });

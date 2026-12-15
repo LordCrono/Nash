@@ -11,6 +11,22 @@
 
 export const MCP_OAUTH_KEY = "nash:mcp-oauth:v1";
 export const GPT_SCOPE = "nash:gpt";
+export const CLAUDE_SCOPE = "nash:claude";
+export const CLAUDE_REDIRECT = "https://claude.ai/api/mcp/auth_callback";
+/* Callback oficial dos apps hospedados do Claude (claude.ai/Desktop/
+ * mobile): valor fixo publicado pela Anthropic. Só esse caminho exato,
+ * host claude.ai, https, sem query/fragmento. */
+export function isClaudeRedirect(uri) {
+  return uri === CLAUDE_REDIRECT;
+}
+export function identityForRedirect(uri) {
+  if (isChatGptRedirect(uri)) return "gpt";
+  if (isClaudeRedirect(uri)) return "claude";
+  return null;
+}
+export function scopeForIdentity(identity) {
+  return identity === "claude" ? CLAUDE_SCOPE : GPT_SCOPE;
+}
 export const CHATGPT_REDIRECT = "https://chatgpt.com/connector_platform_oauth_redirect";
 /* Sem issuer identification (RFC 9207) no metadata, o ChatGPT usa o
  * redirect com callback_id: https://chatgpt.com/connector/oauth/{id}.
@@ -71,14 +87,16 @@ export async function applyOAuthAction(state, action, input, now = Date.now()) {
   switch (action) {
     case "register-client": {
       const redirects = Array.isArray(input?.redirect_uris) ? input.redirect_uris : [];
-      if (redirects.length !== 1 || !isChatGptRedirect(redirects[0])) {
-        return fail(400, "invalid_redirect_uri", "Só o redirect oficial do ChatGPT é aceito.");
+      const identity = redirects.length === 1 ? identityForRedirect(redirects[0]) : null;
+      if (!identity) {
+        return fail(400, "invalid_redirect_uri", "Só redirects oficiais do ChatGPT ou do Claude são aceitos.");
       }
       if (state.clients.length >= MAX_CLIENTS) return fail(429, "temporarily_unavailable", "Limite de clientes registrados.");
       const client = {
-        client_id: "nashgpt_" + crypto.randomUUID(),
+        client_id: "nash" + identity + "_" + crypto.randomUUID(),
         redirect_uris: redirects,
-        client_name: typeof input.client_name === "string" ? input.client_name.slice(0, 120) : "ChatGPT",
+        identity,
+        client_name: typeof input.client_name === "string" ? input.client_name.slice(0, 120) : (identity === "claude" ? "Claude" : "ChatGPT"),
         criadoEm: new Date(now).toISOString(),
       };
       state.clients.push(client);
@@ -91,7 +109,7 @@ export async function applyOAuthAction(state, action, input, now = Date.now()) {
           grant_types: ["authorization_code", "refresh_token"],
           response_types: ["code"],
           token_endpoint_auth_method: "none",
-          scope: GPT_SCOPE,
+          scope: scopeForIdentity(identity),
         },
       };
     }
@@ -108,7 +126,8 @@ export async function applyOAuthAction(state, action, input, now = Date.now()) {
         client_id: client.client_id,
         redirect_uri: input.redirect_uri,
         code_challenge: input.code_challenge,
-        scope: GPT_SCOPE,
+        identity: client.identity || "gpt",
+        scope: scopeForIdentity(client.identity),
         expiraEm: now + CODE_TTL_MS,
       });
       return { status: 200, changed: true, body: { code } };
@@ -125,7 +144,7 @@ export async function applyOAuthAction(state, action, input, now = Date.now()) {
       if (!await pkceMatches(input.code_verifier, record.code_challenge)) {
         return { ...fail(400, "invalid_grant", "PKCE não confere."), changed: true };
       }
-      return issueTokens(state, record.client_id, now);
+      return issueTokens(state, record.client_id, now, record.identity);
     }
     case "refresh": {
       const hash = typeof input?.refresh_token === "string" ? await hashToken(input.refresh_token) : "";
@@ -134,26 +153,27 @@ export async function applyOAuthAction(state, action, input, now = Date.now()) {
       const record = state.tokens[index];
       if (record.client_id !== input.client_id) return fail(400, "invalid_grant");
       state.tokens.splice(index, 1); // rotação: refresh usado morre
-      return issueTokens(state, record.client_id, now);
+      return issueTokens(state, record.client_id, now, record.identity);
     }
     case "verify-access": {
       const hash = typeof input?.token === "string" ? await hashToken(input.token) : "";
       const record = state.tokens.find(t => t.hash === hash && t.tipo === "access");
       if (!record) return fail(401, "invalid_token");
-      return { status: 200, changed: false, body: { identity: "gpt", scope: record.scope, client_id: record.client_id } };
+      return { status: 200, changed: false, body: { identity: record.identity || "gpt", scope: record.scope, client_id: record.client_id } };
     }
     default:
       return fail(400, "invalid_request", "Ação OAuth desconhecida.");
   }
 }
 
-async function issueTokens(state, client_id, now) {
+async function issueTokens(state, client_id, now, identity = "gpt") {
+  const scope = scopeForIdentity(identity);
   if (state.tokens.length >= MAX_TOKENS) return fail(429, "temporarily_unavailable", "Limite de tokens ativos.");
   const access = randomToken();
   const refresh = randomToken();
   state.tokens.push(
-    { hash: await hashToken(access), tipo: "access", client_id, scope: GPT_SCOPE, expiraEm: now + ACCESS_TTL_MS },
-    { hash: await hashToken(refresh), tipo: "refresh", client_id, scope: GPT_SCOPE, expiraEm: now + REFRESH_TTL_MS },
+    { hash: await hashToken(access), tipo: "access", client_id, identity, scope, expiraEm: now + ACCESS_TTL_MS },
+    { hash: await hashToken(refresh), tipo: "refresh", client_id, identity, scope, expiraEm: now + REFRESH_TTL_MS },
   );
   return {
     status: 200, changed: true,
@@ -162,7 +182,7 @@ async function issueTokens(state, client_id, now) {
       token_type: "Bearer",
       expires_in: Math.floor(ACCESS_TTL_MS / 1000),
       refresh_token: refresh,
-      scope: GPT_SCOPE,
+      scope,
     },
   };
 }
