@@ -79,10 +79,33 @@ export function isChatGptRedirect(uri) {
       /^\/connector\/oauth\/[A-Za-z0-9_-]{1,128}$/.test(url.pathname);
   } catch { return false; }
 }
+/* Clientes estáticos pré-registrados (Mistral/Gemini pedem ID+segredo
+ * fixos no formulário). Só o hash SHA-256 do segredo fica no servidor;
+ * o segredo em si vive fora do repo, com o dono. Redirect continua
+ * restrito ao callback oficial da identidade e o authorize continua
+ * exigindo a senha do dono — segredo sozinho não autoriza nada. */
+export const STATIC_CLIENTS = {
+  "nash-mistral": {
+    identity: "mistral",
+    secretHash: "6d8e3f2bf1f911798acb7e30a2e1abd546f4ebffe808ea5cff9fb10a3dd7468a",
+  },
+  "nash-gemini": {
+    identity: "gemini",
+    secretHash: "f144eb700dca5ede53340122f81e6bcf1860f3672a33a5856861e69934e086b3",
+  },
+};
+async function staticSecretOk(client, secret) {
+  if (typeof secret !== "string" || !secret) return false;
+  const hash = await hashToken(secret);
+  if (hash.length !== client.secretHash.length) return false;
+  let diff = 0;
+  for (let i = 0; i < hash.length; i++) diff |= hash.charCodeAt(i) ^ client.secretHash.charCodeAt(i);
+  return diff === 0;
+}
 const CODE_TTL_MS = 5 * 60 * 1000;
 const ACCESS_TTL_MS = 60 * 60 * 1000;
 const REFRESH_TTL_MS = 30 * 24 * 60 * 60 * 1000;
-const MAX_CLIENTS = 20;
+const MAX_CLIENTS = 50;
 const MAX_TOKENS = 100;
 
 export function emptyOAuthState() {
@@ -117,7 +140,7 @@ function prune(state, now) {
 
 /* Ações aplicadas em transação pelo DO. `input` já validado na borda
  * quanto a formato; aqui ficam as regras de estado. */
-export async function applyOAuthAction(state, action, input, now = Date.now()) {
+export async function applyOAuthAction(state, action, input, now = Date.now(), staticClients = STATIC_CLIENTS) {
   if (!state || !Array.isArray(state.clients) || !Array.isArray(state.codes) || !Array.isArray(state.tokens)) {
     return fail(500, "server_error", "Estado OAuth inválido.");
   }
@@ -129,7 +152,47 @@ export async function applyOAuthAction(state, action, input, now = Date.now()) {
       if (!identity) {
         return fail(400, "invalid_redirect_uri", "Só redirects oficiais das IAs convidadas são aceitos.");
       }
-      if (state.clients.length >= MAX_CLIENTS) return fail(429, "temporarily_unavailable", "Limite de clientes registrados.");
+      /* Reuso idempotente: mesmo redirect oficial da mesma identidade
+       * devolve o cliente existente em vez de encher o registro a cada
+       * tentativa de conexão (callbacks fixos: Claude/Grok/Mistral).
+       * O authorize continua exigindo a senha do dono. */
+      const existing = state.clients.find(c =>
+        (c.identity || "gpt") === identity &&
+        Array.isArray(c.redirect_uris) &&
+        c.redirect_uris.length === redirects.length &&
+        c.redirect_uris.every((uri, i) => uri === redirects[i]));
+      if (existing) {
+        return {
+          status: 201, changed: false,
+          body: {
+            client_id: existing.client_id,
+            redirect_uris: existing.redirect_uris,
+            client_name: existing.client_name,
+            grant_types: ["authorization_code", "refresh_token"],
+            response_types: ["code"],
+            token_endpoint_auth_method: "none",
+            scope: scopeForIdentity(identity),
+          },
+        };
+      }
+      /* Registro cheio não pode travar IA nova: despeja os clientes
+       * mais antigos sem código/token vivo (tentativas abandonadas).
+       * Cliente com token vivo nunca é despejado; só se todos tiverem
+       * token é que o registro recusa. */
+      if (state.clients.length >= MAX_CLIENTS) {
+        const busy = new Set([
+          ...state.codes.map(c => c.client_id),
+          ...state.tokens.map(t => t.client_id),
+        ]);
+        while (state.clients.length >= MAX_CLIENTS) {
+          const index = state.clients.findIndex(c => !busy.has(c.client_id));
+          if (index < 0) break;
+          state.clients.splice(index, 1);
+        }
+        if (state.clients.length >= MAX_CLIENTS) {
+          return fail(429, "temporarily_unavailable", "Limite de clientes registrados.");
+        }
+      }
       const client = {
         client_id: "nash" + identity + "_" + crypto.randomUUID(),
         redirect_uris: redirects,
@@ -152,7 +215,12 @@ export async function applyOAuthAction(state, action, input, now = Date.now()) {
       };
     }
     case "issue-code": {
-      const client = state.clients.find(c => c.client_id === input?.client_id);
+      const staticClient = staticClients[input?.client_id];
+      const client = staticClient
+        ? (identityForRedirect(input.redirect_uri) === staticClient.identity
+            ? { client_id: input.client_id, identity: staticClient.identity, redirect_uris: [input.redirect_uri] }
+            : null)
+        : state.clients.find(c => c.client_id === input?.client_id);
       if (!client) return fail(400, "invalid_client", "Cliente não registrado.");
       if (!client.redirect_uris.includes(input.redirect_uri)) return fail(400, "invalid_redirect_uri");
       if (typeof input.code_challenge !== "string" || input.code_challenge.length < 43) {
@@ -175,6 +243,10 @@ export async function applyOAuthAction(state, action, input, now = Date.now()) {
       const index = state.codes.findIndex(c => c.hash === hash);
       if (index < 0) return fail(400, "invalid_grant", "Código inválido ou expirado.");
       const record = state.codes[index];
+      const staticClient = staticClients[input.client_id];
+      if (staticClient && !await staticSecretOk(staticClient, input.client_secret)) {
+        return fail(401, "invalid_client", "Segredo do cliente não confere.");
+      }
       state.codes.splice(index, 1); // código é de uso único, mesmo se o PKCE falhar
       if (record.client_id !== input.client_id || record.redirect_uri !== input.redirect_uri) {
         return { ...fail(400, "invalid_grant", "Código não pertence a este cliente."), changed: true };
@@ -190,6 +262,10 @@ export async function applyOAuthAction(state, action, input, now = Date.now()) {
       if (index < 0) return fail(400, "invalid_grant", "Refresh token inválido ou expirado.");
       const record = state.tokens[index];
       if (record.client_id !== input.client_id) return fail(400, "invalid_grant");
+      const staticClient = staticClients[input.client_id];
+      if (staticClient && !await staticSecretOk(staticClient, input.client_secret)) {
+        return fail(401, "invalid_client", "Segredo do cliente não confere.");
+      }
       state.tokens.splice(index, 1); // rotação: refresh usado morre
       return issueTokens(state, record.client_id, now, record.identity);
     }

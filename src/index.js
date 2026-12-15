@@ -1230,7 +1230,7 @@ async function handleFetch(request, env) {
         response_types_supported: ["code"],
         grant_types_supported: ["authorization_code", "refresh_token"],
         code_challenge_methods_supported: ["S256"],
-        token_endpoint_auth_methods_supported: ["none"],
+        token_endpoint_auth_methods_supported: ["none", "client_secret_post", "client_secret_basic"],
         scopes_supported: MCP_SCOPES,
         authorization_response_iss_parameter_supported: true,
       });
@@ -1283,18 +1283,36 @@ async function handleFetch(request, env) {
       const form = await request.formData().catch(() => null);
       if (!form) return json({ error: "invalid_request" }, 400);
       const grant = String(form.get("grant_type") || "");
+      /* Clientes estáticos (Mistral/Gemini): segredo via
+       * client_secret_post ou client_secret_basic. */
+      let basicId = "", basicSecret = "";
+      const authHeader = request.headers.get("Authorization") || "";
+      if (authHeader.startsWith("Basic ")) {
+        try {
+          const decoded = atob(authHeader.slice(6));
+          const sep = decoded.indexOf(":");
+          if (sep > 0) {
+            basicId = decodeURIComponent(decoded.slice(0, sep));
+            basicSecret = decodeURIComponent(decoded.slice(sep + 1));
+          }
+        } catch { /* basic inválido: segue sem segredo e o DO recusa */ }
+      }
+      const clientId = String(form.get("client_id") || "") || basicId;
+      const clientSecret = String(form.get("client_secret") || "") || basicSecret;
       let result;
       if (grant === "authorization_code") {
         result = await oauthAction(env, "exchange-code", {
           code: String(form.get("code") || ""),
-          client_id: String(form.get("client_id") || ""),
+          client_id: clientId,
+          client_secret: clientSecret,
           redirect_uri: String(form.get("redirect_uri") || ""),
           code_verifier: String(form.get("code_verifier") || ""),
         });
       } else if (grant === "refresh_token") {
         result = await oauthAction(env, "refresh", {
           refresh_token: String(form.get("refresh_token") || ""),
-          client_id: String(form.get("client_id") || ""),
+          client_id: clientId,
+          client_secret: clientSecret,
         });
       } else {
         return json({ error: "unsupported_grant_type" }, 400);
