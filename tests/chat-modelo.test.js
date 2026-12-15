@@ -108,6 +108,29 @@ test('limite 402 não queima fallback e erro final é humano, sem JSON cru', asy
   assert.match(attempt.message, /limite gratuito/);
 });
 
+test('provedor inconsistente: 400 em tudo tenta 2 rodadas + GET e erro é humano', async () => {
+  const calls = [];
+  const router = loadRouter({}, async (url, opts) => {
+    calls.push(opts && opts.method ? opts.method : 'GET');
+    return res(400, INVALID);
+  });
+  const result = await router.chat([{ role: 'user', content: 'oi' }]);
+  assert.deepEqual(calls, ['POST', 'POST', 'POST', 'POST', 'POST', 'POST', 'GET']);
+  assert.equal(result.provider, 'local-fallback');
+  assert.ok(!String(result.attempts[0].message).includes('{'));
+  assert.match(result.attempts[0].message, /modelo indisponível/);
+});
+
+test('GET é o último recurso quando o POST esgota em 400', async () => {
+  const router = loadRouter({}, async (url, opts) => {
+    if (!opts || !opts.method || opts.method === 'GET') return res(200, 'resposta via GET');
+    return res(400, INVALID);
+  });
+  const result = await router.chat([{ role: 'user', content: 'oi' }]);
+  assert.equal(result.provider, 'pollinations');
+  assert.equal(result.text, 'resposta via GET');
+});
+
 test('App.js não despeja JSON cru do provedor na tela', () => {
   const app = fs.readFileSync(path.join(__dirname, '..', 'App.js'), 'utf8');
   assert.match(app, /indexOf\("\{"\) === -1/);

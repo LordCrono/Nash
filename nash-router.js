@@ -932,18 +932,23 @@
   }
 
   // Resolve { text, model } com o modelo que de fato respondeu.
-  // Em 400 de modelo inválido, tenta o próximo candidato; qualquer
-  // outro erro (limite, lotação) para na hora — não queima o limite.
   // Rota: POST /openai (OpenAI-compatível). Provado ao vivo em
   // 2026-12-14: POST na raiz "/" ignora o model e responde 400
   // (padrão quebrado do servidor); POST /openai com model
   // "openai-fast" responde 200 sem chave, tier anonymous.
+  // O provedor estava inconsistente entre backends nessa noite
+  // (mesma chamada válida alternando 200/400/402/503), então em
+  // 400 de modelo inválido tentamos os candidatos em 2 rodadas e,
+  // por último, a rota GET. Limite (402/429) para na hora e vira
+  // mensagem humana — não insistimos contra o limite.
   function callPollinations(cfg, messages) {
-    var url = String(cfg.baseUrl || 'https://text.pollinations.ai').replace(/\/$/, '') + '/openai';
+    var base = String(cfg.baseUrl || 'https://text.pollinations.ai').replace(/\/$/, '');
     var candidates = pollinationsCandidates(cfg);
+    var plan = candidates.concat(candidates); // 2 rodadas
+    function delay(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
     function attempt(i) {
-      var model = candidates[i];
-      return fetchWithTimeout(url, {
+      var model = plan[i];
+      return fetchWithTimeout(base + '/openai', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ model: model, messages: toOpenAI(messages) })
@@ -952,7 +957,10 @@
           if (!res.ok) {
             var err = pollinationsError(res.status, body);
             try { err.retryAfter = res.headers.get('Retry-After'); } catch (e) {}
-            if (err.invalidModel && i + 1 < candidates.length) return attempt(i + 1);
+            if (err.invalidModel) {
+              if (i + 1 < plan.length) return delay(700).then(function () { return attempt(i + 1); });
+              return getFallback(err);
+            }
             throw err;
           }
           var text = '';
@@ -963,6 +971,26 @@
           } catch (e) { text = String(body || '').trim(); }
           if (!text) throw new Error('resposta vazia do provedor');
           return { text: text, model: model };
+        });
+      });
+    }
+    // Último recurso: GET /{prompt}?model=... com o contexto achatado
+    // e truncado (URL tem limite). Só roda se o POST esgotou em 400.
+    function getFallback(lastErr) {
+      var flat = toOpenAI(messages).map(function (m) {
+        return (m.role === 'user' ? 'Usuário: ' : m.role === 'assistant' ? 'NASH: ' : '') + m.content;
+      }).join('\n').slice(-1500);
+      var url = base + '/' + encodeURIComponent(flat) + '?model=' + encodeURIComponent(candidates[0]);
+      return fetchWithTimeout(url, { method: 'GET' }, cfg.timeoutMs || 60000).then(function (res) {
+        return res.text().then(function (body) {
+          if (!res.ok) {
+            var err = pollinationsError(res.status, body);
+            try { err.retryAfter = res.headers.get('Retry-After'); } catch (e) {}
+            throw err.status === 400 ? lastErr : err;
+          }
+          var text = String(body || '').trim();
+          if (!text || text.charAt(0) === '{') throw lastErr;
+          return { text: text, model: candidates[0] };
         });
       });
     }
