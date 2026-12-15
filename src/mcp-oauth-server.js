@@ -1,6 +1,6 @@
 /* MISSÃO Ω-02 — servidor de autorização OAuth próprio do Nash para o
  * conector MCP do ChatGPT. Mínimo e fechado:
- * - Registro dinâmico (DCR) só aceita o redirect oficial do ChatGPT.
+ * - Registro dinâmico (DCR) só aceita redirects oficiais do ChatGPT (estável ou com callback_id).
  * - Authorize exige a senha do dono (verificação na borda, index.js).
  * - PKCE S256 obrigatório; cliente público, sem secret de cliente.
  * - Tokens opacos: só o hash SHA-256 fica gravado no Durable Object.
@@ -12,6 +12,19 @@
 export const MCP_OAUTH_KEY = "nash:mcp-oauth:v1";
 export const GPT_SCOPE = "nash:gpt";
 export const CHATGPT_REDIRECT = "https://chatgpt.com/connector_platform_oauth_redirect";
+/* Sem issuer identification (RFC 9207) no metadata, o ChatGPT usa o
+ * redirect com callback_id: https://chatgpt.com/connector/oauth/{id}.
+ * Aceitamos as duas formas oficiais — só host chatgpt.com, sem query
+ * nem fragmento — e o authorize/token exigem o redirect registrado. */
+export function isChatGptRedirect(uri) {
+  if (uri === CHATGPT_REDIRECT) return true;
+  try {
+    const url = new URL(uri);
+    return url.protocol === "https:" && url.hostname === "chatgpt.com" &&
+      !url.search && !url.hash && !url.username && !url.password &&
+      /^\/connector\/oauth\/[A-Za-z0-9_-]{1,128}$/.test(url.pathname);
+  } catch { return false; }
+}
 const CODE_TTL_MS = 5 * 60 * 1000;
 const ACCESS_TTL_MS = 60 * 60 * 1000;
 const REFRESH_TTL_MS = 30 * 24 * 60 * 60 * 1000;
@@ -58,7 +71,7 @@ export async function applyOAuthAction(state, action, input, now = Date.now()) {
   switch (action) {
     case "register-client": {
       const redirects = Array.isArray(input?.redirect_uris) ? input.redirect_uris : [];
-      if (redirects.length !== 1 || redirects[0] !== CHATGPT_REDIRECT) {
+      if (redirects.length !== 1 || !isChatGptRedirect(redirects[0])) {
         return fail(400, "invalid_redirect_uri", "Só o redirect oficial do ChatGPT é aceito.");
       }
       if (state.clients.length >= MAX_CLIENTS) return fail(429, "temporarily_unavailable", "Limite de clientes registrados.");
@@ -85,7 +98,7 @@ export async function applyOAuthAction(state, action, input, now = Date.now()) {
     case "issue-code": {
       const client = state.clients.find(c => c.client_id === input?.client_id);
       if (!client) return fail(400, "invalid_client", "Cliente não registrado.");
-      if (input.redirect_uri !== CHATGPT_REDIRECT) return fail(400, "invalid_redirect_uri");
+      if (!client.redirect_uris.includes(input.redirect_uri)) return fail(400, "invalid_redirect_uri");
       if (typeof input.code_challenge !== "string" || input.code_challenge.length < 43) {
         return fail(400, "invalid_request", "PKCE S256 é obrigatório.");
       }

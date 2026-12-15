@@ -262,8 +262,10 @@ export async function handleMcp(request, env, fetcher = fetch, deps = {}) {
     const resourceMetadata = env.NASH_MCP_PUBLIC_URL
       ? env.NASH_MCP_PUBLIC_URL.replace(/\/$/, "") + "/.well-known/oauth-protected-resource"
       : new URL("/.well-known/oauth-protected-resource", request.url).toString();
+    const challengeScope = typeof deps.verifyGpt === "function" ? "nash:gpt" : requiredScope;
     const challenge = 'Bearer resource_metadata="' + resourceMetadata +
-      '", scope="' + requiredScope + '", error="insufficient_scope", error_description="Authentication required"';
+      '", scope="' + challengeScope + '"' +
+      (bearer ? ', error="insufficient_scope", error_description="Authentication required"' : "");
     if (message.method === "tools/call" && id !== undefined) {
       return rpc(id, {
         content: [{ type: "text", text: "Autenticação ou permissão necessária para usar esta ferramenta." }],

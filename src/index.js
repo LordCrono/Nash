@@ -19,7 +19,7 @@ import { NashMemory } from "./memory.js";
 import { normalizeBackgroundPermissions } from "./background-permissions.js";
 import { handleMcp } from "./mcp.js";
 import { mcpResourceMetadata } from "./mcp-auth.js";
-import { GPT_SCOPE, CHATGPT_REDIRECT } from "./mcp-oauth-server.js";
+import { GPT_SCOPE, isChatGptRedirect } from "./mcp-oauth-server.js";
 import { probeComputePlan } from "./compute.js";
 import { getGameverseStatus, proxyGameverseSignal, endGameverseSession } from "./gameverse-signal.js";
 import { handleAppBuilderRequest } from "./app-builder/serve.js";
@@ -1194,12 +1194,14 @@ export { NashMemory };
 
 async function handleFetch(request, env) {
     const url = new URL(request.url);
-    if (url.pathname === "/.well-known/oauth-protected-resource" && request.method === "GET") {
+    if ((url.pathname === "/.well-known/oauth-protected-resource" ||
+        url.pathname === "/.well-known/oauth-protected-resource/mcp") && request.method === "GET") {
       const metadata = mcpResourceMetadata(env);
       return json(metadata || {
         resource: url.origin + "/mcp",
         authorization_servers: [url.origin],
         scopes_supported: [GPT_SCOPE],
+        bearer_methods_supported: ["header"],
       });
     }
     if (url.pathname === "/.well-known/oauth-authorization-server" && request.method === "GET") {
@@ -1213,6 +1215,7 @@ async function handleFetch(request, env) {
         code_challenge_methods_supported: ["S256"],
         token_endpoint_auth_methods_supported: ["none"],
         scopes_supported: [GPT_SCOPE],
+        authorization_response_iss_parameter_supported: true,
       });
     }
     if (url.pathname === "/oauth/register" && request.method === "POST") {
@@ -1224,7 +1227,7 @@ async function handleFetch(request, env) {
     }
     if (url.pathname === "/oauth/authorize" && request.method === "GET") {
       const params = url.searchParams;
-      if (params.get("response_type") !== "code" || params.get("redirect_uri") !== CHATGPT_REDIRECT ||
+      if (params.get("response_type") !== "code" || !isChatGptRedirect(params.get("redirect_uri")) ||
           params.get("code_challenge_method") !== "S256" || !params.get("client_id") ||
           !params.get("code_challenge")) {
         return json({ error: "invalid_request", error_description: "Pedido de autorização inválido." }, 400);
@@ -1239,7 +1242,7 @@ async function handleFetch(request, env) {
       for (const name of ["client_id", "redirect_uri", "state", "code_challenge", "scope"]) {
         params.set(name, String(form.get(name) || ""));
       }
-      if (params.get("redirect_uri") !== CHATGPT_REDIRECT) return json({ error: "invalid_redirect_uri" }, 400);
+      if (!isChatGptRedirect(params.get("redirect_uri"))) return json({ error: "invalid_redirect_uri" }, 400);
       let accepted = false;
       try { accepted = await verifyOwnerPassword(env, String(form.get("password") || "")); } catch { accepted = false; }
       if (!accepted) return oauthAuthorizePage(params, "Senha incorreta. Tente novamente.");
@@ -1248,10 +1251,14 @@ async function handleFetch(request, env) {
         redirect_uri: params.get("redirect_uri"),
         code_challenge: params.get("code_challenge"),
       });
-      if (result.status >= 400) return json(result.body, result.status);
-      const redirect = new URL(CHATGPT_REDIRECT);
-      redirect.searchParams.set("code", result.body.code);
+      const redirect = new URL(params.get("redirect_uri"));
+      redirect.searchParams.set("iss", url.origin);
       if (params.get("state")) redirect.searchParams.set("state", params.get("state"));
+      if (result.status >= 400) {
+        redirect.searchParams.set("error", result.body.error || "server_error");
+        return new Response(null, { status: 302, headers: { location: redirect.toString(), "cache-control": "no-store" } });
+      }
+      redirect.searchParams.set("code", result.body.code);
       return new Response(null, { status: 302, headers: { location: redirect.toString(), "cache-control": "no-store" } });
     }
     if (url.pathname === "/oauth/token" && request.method === "POST") {

@@ -240,3 +240,78 @@ test("Ω-02: refresh rotaciona e o antigo morre", async () => {
   }), env);
   assert.equal(reuse.status, 400);
 });
+
+test("Ω-02 fix: DCR aceita redirect com callback_id e recusa variantes estranhas", async () => {
+  const env = makeEnv();
+  const callbackRedirect = "https://chatgpt.com/connector/oauth/abc123XYZ_-";
+  const ok = await worker.fetch(req("/oauth/register", {
+    method: "POST", headers: jsonHeaders(),
+    body: JSON.stringify({ redirect_uris: [callbackRedirect], client_name: "ChatGPT" }),
+  }), env);
+  assert.equal(ok.status, 201);
+  for (const uri of [
+    "https://chatgpt.com/connector/oauth/",
+    "https://chatgpt.com/connector/oauth/a/b",
+    "https://chatgpt.com/connector/oauth/abc?x=1",
+    "https://evil.example/connector/oauth/abc",
+    "http://chatgpt.com/connector/oauth/abc",
+  ]) {
+    const bad = await worker.fetch(req("/oauth/register", {
+      method: "POST", headers: jsonHeaders(),
+      body: JSON.stringify({ redirect_uris: [uri] }),
+    }), env);
+    assert.equal(bad.status, 400, uri);
+  }
+});
+
+test("Ω-02 fix: metadata anuncia iss (RFC 9207) e authorize devolve iss + state", async () => {
+  const env = makeEnv();
+  const server = await (await worker.fetch(req("/.well-known/oauth-authorization-server"), env)).json();
+  assert.equal(server.authorization_response_iss_parameter_supported, true);
+  const resourcePath = await worker.fetch(req("/.well-known/oauth-protected-resource/mcp"), env);
+  assert.equal(resourcePath.status, 200);
+  const resource = await resourcePath.json();
+  assert.deepEqual(resource.bearer_methods_supported, ["header"]);
+
+  const callbackRedirect = "https://chatgpt.com/connector/oauth/callback42";
+  const { client_id } = await (await worker.fetch(req("/oauth/register", {
+    method: "POST", headers: jsonHeaders(),
+    body: JSON.stringify({ redirect_uris: [callbackRedirect] }),
+  }), env)).json();
+  const { verifier, challenge } = await pkce();
+  const authorize = await worker.fetch(req("/oauth/authorize", {
+    method: "POST",
+    headers: { "content-type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({
+      client_id, redirect_uri: callbackRedirect, state: "estado-2",
+      code_challenge: challenge, scope: "nash:gpt", password,
+    }),
+    redirect: "manual",
+  }), env);
+  assert.equal(authorize.status, 302);
+  const location = new URL(authorize.headers.get("location"));
+  assert.equal(location.origin + location.pathname, callbackRedirect);
+  assert.equal(location.searchParams.get("iss"), "https://nash.example");
+  assert.equal(location.searchParams.get("state"), "estado-2");
+  assert.ok(location.searchParams.get("code"));
+  const tokenResponse = await worker.fetch(req("/oauth/token", {
+    method: "POST",
+    headers: { "content-type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({
+      grant_type: "authorization_code",
+      code: location.searchParams.get("code"),
+      client_id, redirect_uri: callbackRedirect, code_verifier: verifier,
+    }),
+  }), env);
+  assert.equal(tokenResponse.status, 200);
+});
+
+test("Ω-02 fix: challenge 401 anuncia o escopo que o GPT pode obter", async () => {
+  const env = makeEnv();
+  const response = await mcp(env, null, "initialize", {});
+  assert.equal(response.status, 401);
+  const challenge = response.headers.get("www-authenticate");
+  assert.match(challenge, /resource_metadata="https:\/\/nash\.example\/\.well-known\/oauth-protected-resource"/);
+  assert.match(challenge, /scope="nash:gpt"/);
+  assert.doesNotMatch(challenge, /insufficient_scope/);
+});
