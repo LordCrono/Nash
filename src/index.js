@@ -199,6 +199,45 @@ function safeEqual(a, b) {
   return diff === 0;
 }
 function sameOrigin(request, url) { return request.headers.get("Origin") === url.origin; }
+
+/* OPERAÇÃO ONE fatia 1A — o PWA publicado (GitHub Pages) chama este Worker
+ * cross-origin com Bearer, porque o cookie SameSite=Strict não atravessa
+ * origem. Só UMA origem é aceita (configurável via NASH_PWA_ORIGIN, formato
+ * de origem https exata; valor inválido fecha a porta, sem fallback), e só
+ * nas rotas/métodos da fatia. chats/memory cross-origin são só leitura
+ * (GET): mutações continuam same-origin estritas, como todas as demais
+ * rotas /api/*. Sem Access-Control-Allow-Credentials: a autenticação
+ * cross-origin é o Bearer explícito, nunca o cookie. */
+const DEFAULT_PWA_ORIGIN = "https://lordcrono.github.io";
+function pwaOrigin(env) {
+  const configured = env?.NASH_PWA_ORIGIN;
+  if (typeof configured !== "string" || !configured.trim()) return DEFAULT_PWA_ORIGIN;
+  try {
+    const parsed = new URL(configured.trim());
+    return parsed.protocol === "https:" && parsed.origin === configured.trim() ? parsed.origin : null;
+  } catch { return null; }
+}
+function isPwaOrigin(request, env) {
+  const allowed = pwaOrigin(env);
+  return allowed !== null && request.headers.get("Origin") === allowed;
+}
+function sameOrPwaOrigin(request, url, env) { return sameOrigin(request, url) || isPwaOrigin(request, env); }
+const PWA_SLICE_METHODS = {
+  health: ["GET"], session: ["GET"], memory: ["GET"],
+  login: ["POST"], logout: ["POST"], chat: ["POST"],
+};
+function pwaSliceMethods(pathname) {
+  if (pathname === "/api/chats" || pathname.startsWith("/api/chats/")) return ["GET"];
+  const route = pathname.startsWith("/api/") ? pathname.slice("/api/".length) : "";
+  return Object.hasOwn(PWA_SLICE_METHODS, route) ? PWA_SLICE_METHODS[route] : null;
+}
+function withPwaCors(response, origin) {
+  const headers = new Headers(response.headers);
+  headers.set("access-control-allow-origin", origin);
+  const vary = headers.get("vary");
+  headers.set("vary", vary ? vary + ", Origin" : "Origin");
+  return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
+}
 async function readBody(request, limit) {
   const length = request.headers.get("content-length");
   if (length !== null) {
@@ -259,17 +298,8 @@ async function createSession(secret) {
   const payload = expiry + "." + nonce;
   return { token: payload + "." + await sign(payload, secret) };
 }
-async function validSession(request, secret, env) {
-  // Preview pública (flag NASH_PUBLIC_PREVIEW=true, só ligada no deploy
-  // isolado nash-preview-mcp): dispensa login. Desligada por padrão.
-  if (env?.NASH_PUBLIC_PREVIEW === "true") return true;
-  const authorization = request.headers.get("Authorization") || "";
-  const bearer = /^Bearer\s+(.+)$/i.exec(authorization);
-  if (bearer && await verifyNeonAccessToken(bearer[1])) return true;
-  if (typeof secret !== "string" || secret.length < 32) return false;
-  const part = (request.headers.get("Cookie") || "").split(";").map(x => x.trim()).find(x => x.startsWith(SESSION_COOKIE + "="));
-  if (!part) return false;
-  const token = part.slice(SESSION_COOKIE.length + 1);
+async function verifySessionToken(token, secret) {
+  if (typeof token !== "string" || typeof secret !== "string" || secret.length < 32) return false;
   const segments = token.split(".");
   if (segments.length !== 3) return false;
   const [expText, nonce, signature] = segments;
@@ -277,6 +307,21 @@ async function validSession(request, secret, env) {
   const exp = Number(expText), now = Math.floor(Date.now() / 1000);
   if (!Number.isSafeInteger(exp) || exp <= now || exp > now + SESSION_TTL_SECONDS) return false;
   return safeEqual(signature, await sign(expText + "." + nonce, secret));
+}
+async function validSession(request, secret, env) {
+  // Preview pública (flag NASH_PUBLIC_PREVIEW=true, só ligada no deploy
+  // isolado nash-preview-mcp): dispensa login. Desligada por padrão.
+  if (env?.NASH_PUBLIC_PREVIEW === "true") return true;
+  const authorization = request.headers.get("Authorization") || "";
+  const bearer = /^Bearer\s+(.+)$/i.exec(authorization);
+  // OPERAÇÃO ONE 1A: o mesmo token HMAC/TTL da sessão por cookie também é
+  // aceito como Bearer (é o que o PWA cross-origin apresenta). O token
+  // Neon continua aceito; Bearer inválido não bloqueia o cookie válido.
+  if (bearer && await verifySessionToken(bearer[1].trim(), secret)) return true;
+  if (bearer && await verifyNeonAccessToken(bearer[1])) return true;
+  const part = (request.headers.get("Cookie") || "").split(";").map(x => x.trim()).find(x => x.startsWith(SESSION_COOKIE + "="));
+  if (!part) return false;
+  return verifySessionToken(part.slice(SESSION_COOKIE.length + 1), secret);
 }
 async function getMemoryStub(env) {
   if (!env.NASH_MEMORY) return null;
@@ -948,8 +993,7 @@ const expiredCookie = () => SESSION_COOKIE + "=; Path=/; HttpOnly; Secure; SameS
 
 export { NashMemory };
 
-export default {
-  async fetch(request, env) {
+async function handleFetch(request, env) {
     const url = new URL(request.url);
     if (url.pathname === "/.well-known/oauth-protected-resource" && request.method === "GET") {
       const metadata = mcpResourceMetadata(env);
@@ -963,7 +1007,13 @@ export default {
       for (const [name, value] of Object.entries(SECURITY_HEADERS)) headers.set(name, value);
       return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
     }
-    if (request.headers.has("Origin") && request.headers.get("Origin") !== url.origin) return json({ error: "Origem não autorizada." }, 403);
+    if (request.headers.has("Origin") && request.headers.get("Origin") !== url.origin) {
+      // OPERAÇÃO ONE 1A: cross-origin só da origem do PWA e só nas
+      // rotas/métodos da fatia; todo o resto segue 403 como antes. A
+      // autenticação (Bearer) é exigida pela própria rota, como hoje.
+      const sliceMethods = pwaSliceMethods(url.pathname);
+      if (!isPwaOrigin(request, env) || !sliceMethods?.includes(request.method)) return json({ error: "Origem não autorizada." }, 403);
+    }
 
     if (url.pathname.startsWith("/api/auth/")) return proxyNeonAuth(request, url, env);
 
@@ -2211,7 +2261,7 @@ export default {
 
     if (url.pathname === "/api/login") {
       if (request.method !== "POST") return json({ error: "Método não permitido." }, 405);
-      if (!sameOrigin(request, url)) return json({ error: "Origem não autorizada." }, 403);
+      if (!sameOrPwaOrigin(request, url, env)) return json({ error: "Origem não autorizada." }, 403);
       if (!legacyConfigured(env) || typeof env.LOGIN_RATE_LIMITER?.limit !== "function") return json({ error: "O login por senha foi substituído pelo código de acesso por e-mail." }, 503);
       const clientIp = request.headers.get("CF-Connecting-IP") || "unknown";
       const limit = await env.LOGIN_RATE_LIMITER.limit({ key: "nash-login:" + clientIp });
@@ -2227,7 +2277,16 @@ export default {
       } catch { return json({ error: "Não foi possível verificar a senha no armazenamento seguro." }, 503); }
       if (!accepted) return json({ error: "Credenciais inválidas." }, 401);
       const session = await createSession(env.NASH_SESSION_SECRET);
-      return json({ authenticated: true }, 200, { "set-cookie": cookie(session.token) });
+      // OPERAÇÃO ONE 1A: o PWA cross-origin recebe o mesmo token da sessão
+      // (mesmo HMAC/TTL do cookie) para apresentar como Bearer, já que o
+      // cookie SameSite=Strict não atravessa origem. Same-origin o token
+      // NÃO vai no corpo: o fluxo cookie HttpOnly fica exatamente como era
+      // e o JS da própria origem não ganha acesso ao token.
+      const crossOriginPwa = !sameOrigin(request, url) && isPwaOrigin(request, env);
+      return json({
+        authenticated: true,
+        ...(crossOriginPwa ? { token: session.token, tokenType: "Bearer", expiresIn: SESSION_TTL_SECONDS } : {}),
+      }, 200, { "set-cookie": cookie(session.token) });
     }
 
     if (url.pathname === "/api/session") {
@@ -2239,7 +2298,10 @@ export default {
 
     if (url.pathname === "/api/logout") {
       if (request.method !== "POST") return json({ error: "Método não permitido." }, 405);
-      if (!sameOrigin(request, url)) return json({ error: "Origem não autorizada." }, 403);
+      if (!sameOrPwaOrigin(request, url, env)) return json({ error: "Origem não autorizada." }, 403);
+      // Cross-origin (PWA) exige Bearer válido: anônimo continua rejeitado.
+      // Same-origin mantém o comportamento atual (só limpa o cookie).
+      if (!sameOrigin(request, url) && !(await validSession(request, env.NASH_SESSION_SECRET, env))) return json({ error: "Sessão expirada. Entre novamente." }, 401);
       return json({ authenticated: false }, 200, { "set-cookie": expiredCookie() });
     }
 
@@ -3026,7 +3088,12 @@ export default {
     const commandMode = url.pathname === "/api/command";
     if (!corePlanMode && !commandMode && url.pathname !== "/api/chat") return json({ error: "Rota não encontrada." }, 404);
     if (request.method !== "POST") return json({ error: "Método não permitido." }, 405);
-    if (!sameOrigin(request, url)) return json({ error: "Origem não autorizada." }, 403);
+    // OPERAÇÃO ONE 1A: só a rota de chat aceita a origem do PWA (com
+    // Bearer, exigido logo abaixo); /api/command e /api/core/plan seguem
+    // same-origin estritos mesmo com Bearer válido. Neste ponto o
+    // pathname só pode ser uma das três rotas, então não-core e
+    // não-command é exatamente o chat.
+    if (!sameOrigin(request, url) && (corePlanMode || commandMode || !isPwaOrigin(request, env))) return json({ error: "Origem não autorizada." }, 403);
     if (!configured(env)) return json({ error: "Autenticação ainda não configurada no servidor." }, 503);
     if (!(await validSession(request, env.NASH_SESSION_SECRET, env))) return json({ error: "Sessão expirada. Entre novamente." }, 401);
     if (typeof env.LOGIN_RATE_LIMITER?.limit !== "function") return json({ error: "O controle de frequência não está configurado." }, 503);
@@ -3349,5 +3416,44 @@ export default {
           : "Não foi possível obter uma resposta da IA agora. Verifique a configuração e tente novamente.",
       }, 502);
     }
+}
+
+/* OPERAÇÃO ONE fatia 1A — borda CORS do PWA. Preflight só é respondido
+ * para a origem do PWA, rota/método da fatia e headers authorization/
+ * content-type; qualquer outro preflight cross-origin cai no gate global
+ * (403, sem headers CORS). Respostas reais da fatia para a origem do PWA
+ * ganham Access-Control-Allow-Origin exato (nunca "*") + Vary: Origin,
+ * inclusive os erros 401/403 da rota, para o navegador conseguir lê-los. */
+export default {
+  async fetch(request, env) {
+    const url = new URL(request.url);
+    const origin = request.headers.get("Origin");
+    const allowedPwaOrigin = pwaOrigin(env);
+    const crossOriginPwa = url.pathname.startsWith("/api/") && origin !== null &&
+      origin !== url.origin && allowedPwaOrigin !== null && origin === allowedPwaOrigin;
+    if (crossOriginPwa && request.method === "OPTIONS") {
+      const methods = pwaSliceMethods(url.pathname);
+      const requestedMethod = request.headers.get("Access-Control-Request-Method");
+      const requestedHeaders = (request.headers.get("Access-Control-Request-Headers") || "")
+        .split(",").map(header => header.trim().toLowerCase()).filter(Boolean);
+      if (!methods || !requestedMethod || !methods.includes(requestedMethod.toUpperCase()) ||
+          requestedHeaders.some(header => header !== "authorization" && header !== "content-type")) {
+        return json({ error: "Origem não autorizada." }, 403);
+      }
+      return new Response(null, {
+        status: 204,
+        headers: {
+          ...SECURITY_HEADERS,
+          "access-control-allow-origin": origin,
+          "access-control-allow-methods": methods.join(", "),
+          "access-control-allow-headers": "Authorization, Content-Type",
+          "access-control-max-age": "600",
+          "vary": "Origin, Access-Control-Request-Method, Access-Control-Request-Headers",
+        },
+      });
+    }
+    const response = await handleFetch(request, env);
+    const methods = pwaSliceMethods(url.pathname);
+    return crossOriginPwa && methods?.includes(request.method) ? withPwaCors(response, origin) : response;
   },
 };
