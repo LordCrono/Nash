@@ -13,6 +13,16 @@ struct KeyboardView: View {
     private let blue = Color(red: 0.30, green: 0.55, blue: 1.0)
 
     var body: some View {
+        Group {
+            if #available(iOS 18.0, *) {
+                keyboardContent.modifier(SystemTranslation(model: model))
+            } else {
+                keyboardContent
+            }
+        }
+    }
+
+    private var keyboardContent: some View {
         VStack(spacing: 6) {
             translationBar
             if let sel = model.selectedWord {
@@ -24,7 +34,6 @@ struct KeyboardView: View {
         .padding(.horizontal, 4)
         .padding(.vertical, 6)
         .background(bg)
-        .modifier(SystemTranslation(model: model))
     }
 
     // MARK: Barra de tradução ao vivo
@@ -223,16 +232,15 @@ struct KeyboardView: View {
     }
 }
 
-/// Apple Translation on-device (iOS 17.4+). Se o pacote PT↔EN não
-/// estiver baixado, o sistema pode pedir download no app hospedeiro;
-/// enquanto isso a barra usa o dicionário local (marcado "local").
+/// Apple Translation dentro de uma extensão de teclado exige iOS 18+.
+/// No iOS 17.4–17.x, o teclado permanece funcional com o dicionário local.
+@available(iOS 18.0, *)
 private struct SystemTranslation: ViewModifier {
     @ObservedObject var model: KeyboardModel
 
     func body(content: Content) -> some View {
         #if canImport(Translation)
-        if #available(iOS 17.4, *) {
-            content.translationTask(
+        content.translationTask(
                 source: Locale.Language(identifier: "pt-BR"),
                 target: Locale.Language(identifier: "en-US")
             ) { session in
@@ -255,9 +263,6 @@ private struct SystemTranslation: ViewModifier {
                     try? await Task.sleep(nanoseconds: 350_000_000)
                 }
             }
-        } else {
-            content
-        }
         #else
         content
         #endif
