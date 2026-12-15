@@ -4,6 +4,7 @@ import {
   applyOAuthAction, emptyOAuthState, isClaudeRedirect, identityForRedirect, CLAUDE_REDIRECT,
 } from "../src/mcp-oauth-server.js";
 import { applyInboxAction, emptyInbox } from "../src/inbox.js";
+import { NashMemory } from "../src/memory.js";
 
 /* Claude de verdade (Anthropic) na porta MCP: redirect oficial exato,
  * identidade/escopo próprios, mesmas recusas do GPT na inbox. */
@@ -59,4 +60,42 @@ test("claude cria missão com origem própria; claim/result/transition recusados
       { id: created.body.mission.id, estado: "COMPLETED", resultado: "x" });
     assert.equal(refused.status, 403, action);
   }
+});
+
+/* Regressão primeiro contato: a allowlist de atores na borda do DO
+ * (memory.js /inbox) não tinha "claude" — nash_missao_enviar voltava
+ * "Ação da inbox inválida." mesmo com OAuth/ferramentas ok. O teste
+ * passa pela camada do DO, não só por applyInboxAction. */
+test("missão via identidade claude ponta a ponta pela borda do DO", async () => {
+  const data = new Map();
+  const instance = new NashMemory({
+    storage: {
+      async get(key) { return data.get(key); },
+      async put(key, value) { data.set(key, structuredClone(value)); },
+      async transaction(callback) {
+        return callback({
+          get: async key => data.get(key),
+          put: async (key, value) => data.set(key, structuredClone(value)),
+        });
+      },
+    },
+  }, {});
+  const call = body => instance.fetch(new Request("https://nash.example/inbox", {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify(body),
+  }));
+  const created = await call({ actor: "claude", action: "create-mission",
+    input: { titulo: "Primeiro contato Claude-Nash", descricao: "Teste", idempotencyKey: "fc1" } });
+  assert.equal(created.status, 201);
+  const createdBody = await created.json();
+  assert.equal(createdBody.mission.origem, "claude");
+  assert.equal(createdBody.mission.estado, "QUEUED");
+  const listed = await call({ actor: "claude", action: "list-missions", input: {} });
+  assert.equal(listed.status, 200);
+  assert.equal((await listed.json()).missions.length, 1);
+  const refused = await call({ actor: "claude", action: "claim-mission",
+    input: { id: createdBody.mission.id } });
+  assert.equal(refused.status, 403);
+  const unknown = await call({ actor: "estranho", action: "list-missions", input: {} });
+  assert.equal(unknown.status, 400);
 });
