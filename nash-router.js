@@ -186,9 +186,15 @@
     pollinations: {
       enabled: true,
       // Classic API: gratuita, sem cadastro e sem chave. Limite severo
-      // por IP (1 resposta por vez, intervalo de 45s, até 100/dia).
+      // por IP (1 resposta por vez, intervalo de 45s).
+      // Modelo EXPLÍCITO obrigatório (2026-12-14): sem o campo model o
+      // servidor resolve para um padrão quebrado e responde HTTP 400
+      // "Invalid model or alias: openai/gpt-6-luna:classic" — foi o que
+      // quebrou o chat no iPhone. Catálogo anônimo provado ao vivo em
+      // 2026-12-14 (GET /models): só "openai-fast" (tier anonymous),
+      // aliases "openai" e "gpt-oss". Ver POLLINATIONS_MODELS abaixo.
       baseUrl: 'https://text.pollinations.ai',
-      model: 'pollinations-classic',
+      model: 'openai-fast',
       timeoutMs: 60000
     },
     colab: {
@@ -895,25 +901,100 @@
     });
   }
 
+  // Modelos de texto válidos SEM chave na Classic API, provados ao vivo
+  // em 2026-12-14 contra https://text.pollinations.ai/models (catálogo
+  // anônimo) + chamada real. Se o provedor renomear de novo, o fallback
+  // abaixo tenta o próximo em vez de mostrar erro cru ao usuário.
+  var POLLINATIONS_MODELS = ['openai-fast', 'openai', 'gpt-oss'];
+  // Valores que já foram padrão/config salva e hoje são inválidos:
+  // nunca enviar (config antiga no aparelho pode trazê-los de volta).
+  var POLLINATIONS_INVALID_MODELS = ['pollinations-classic', 'openai/gpt-6-luna:classic', ''];
+
+  function pollinationsCandidates(cfg) {
+    var configured = cfg && typeof cfg.model === 'string' ? cfg.model.trim() : '';
+    var list = [];
+    if (configured && POLLINATIONS_INVALID_MODELS.indexOf(configured) === -1) list.push(configured);
+    POLLINATIONS_MODELS.forEach(function (m) { if (list.indexOf(m) === -1) list.push(m); });
+    return list;
+  }
+
+  // Erro curto e humano: nada de JSON cru na tela do usuário.
+  function pollinationsError(status, body) {
+    var msg;
+    if (status === 402 || status === 429) msg = 'limite gratuito atingido, aguarde alguns segundos e envie de novo';
+    else if (status === 503) msg = 'provedor gratuito lotado agora, tente de novo em instantes';
+    else if (status === 400) msg = 'o provedor recusou o pedido (modelo indisponível)';
+    else msg = 'provedor respondeu HTTP ' + status;
+    var err = new Error(msg);
+    err.status = status;
+    err.invalidModel = status === 400 && /invalid model/i.test(String(body || ''));
+    return err;
+  }
+
+  // Resolve { text, model } com o modelo que de fato respondeu.
+  // Rota: POST /openai (OpenAI-compatível). Provado ao vivo em
+  // 2026-12-14: POST na raiz "/" ignora o model e responde 400
+  // (padrão quebrado do servidor); POST /openai com model
+  // "openai-fast" responde 200 sem chave, tier anonymous.
+  // O provedor estava inconsistente entre backends nessa noite
+  // (mesma chamada válida alternando 200/400/402/503), então em
+  // 400 de modelo inválido tentamos os candidatos em 2 rodadas e,
+  // por último, a rota GET. Limite (402/429) para na hora e vira
+  // mensagem humana — não insistimos contra o limite.
   function callPollinations(cfg, messages) {
-    var url = String(cfg.baseUrl || 'https://text.pollinations.ai').replace(/\/$/, '') + '/';
-    return fetchWithTimeout(url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ messages: toOpenAI(messages) })
-    }, cfg.timeoutMs || 60000).then(function (res) {
-      return res.text().then(function (body) {
-        if (!res.ok) {
-          var err = new Error(body && body.trim() ? body.trim().slice(0, 240) : 'HTTP ' + res.status);
-          err.status = res.status;
-          try { err.retryAfter = res.headers.get('Retry-After'); } catch (e) {}
-          throw err;
-        }
-        var text = String(body || '').trim();
-        if (!text) throw new Error('Resposta vazia da Pollinations.');
-        return text;
+    var base = String(cfg.baseUrl || 'https://text.pollinations.ai').replace(/\/$/, '');
+    var candidates = pollinationsCandidates(cfg);
+    var plan = candidates.concat(candidates); // 2 rodadas
+    function delay(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+    function attempt(i) {
+      var model = plan[i];
+      return fetchWithTimeout(base + '/openai', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ model: model, messages: toOpenAI(messages) })
+      }, cfg.timeoutMs || 60000).then(function (res) {
+        return res.text().then(function (body) {
+          if (!res.ok) {
+            var err = pollinationsError(res.status, body);
+            try { err.retryAfter = res.headers.get('Retry-After'); } catch (e) {}
+            if (err.invalidModel) {
+              if (i + 1 < plan.length) return delay(700).then(function () { return attempt(i + 1); });
+              return getFallback(err);
+            }
+            throw err;
+          }
+          var text = '';
+          try {
+            var json = JSON.parse(body);
+            text = json && json.choices && json.choices[0] && json.choices[0].message
+              ? String(json.choices[0].message.content || '').trim() : '';
+          } catch (e) { text = String(body || '').trim(); }
+          if (!text) throw new Error('resposta vazia do provedor');
+          return { text: text, model: model };
+        });
       });
-    });
+    }
+    // Último recurso: GET /{prompt}?model=... com o contexto achatado
+    // e truncado (URL tem limite). Só roda se o POST esgotou em 400.
+    function getFallback(lastErr) {
+      var flat = toOpenAI(messages).map(function (m) {
+        return (m.role === 'user' ? 'Usuário: ' : m.role === 'assistant' ? 'NASH: ' : '') + m.content;
+      }).join('\n').slice(-1500);
+      var url = base + '/' + encodeURIComponent(flat) + '?model=' + encodeURIComponent(candidates[0]);
+      return fetchWithTimeout(url, { method: 'GET' }, cfg.timeoutMs || 60000).then(function (res) {
+        return res.text().then(function (body) {
+          if (!res.ok) {
+            var err = pollinationsError(res.status, body);
+            try { err.retryAfter = res.headers.get('Retry-After'); } catch (e) {}
+            throw err.status === 400 ? lastErr : err;
+          }
+          var text = String(body || '').trim();
+          if (!text || text.charAt(0) === '{') throw lastErr;
+          return { text: text, model: candidates[0] };
+        });
+      });
+    }
+    return attempt(0);
   }
 
   // callProvider resolve { text, model }: o modelo de VERDADE que
@@ -940,7 +1021,7 @@
     if (name === 'nvidia') return wrap(callOpenAICompatible(cfg, getKey('nvidia'), messages), function () { return (cfg && cfg.model) || null; });
     if (name === 'cohere') return wrap(callOpenAICompatible(cfg, getKey('cohere'), messages), function () { return (cfg && cfg.model) || null; });
     if (name === 'sambanova') return wrap(callOpenAICompatible(cfg, getKey('sambanova'), messages), function () { return (cfg && cfg.model) || null; });
-    if (name === 'pollinations') return wrap(callPollinations(cfg, messages), function () { return (cfg && cfg.model) || 'pollinations-classic'; });
+    if (name === 'pollinations') return callPollinations(cfg, messages); // já resolve { text, model } real
     if (name === 'colab') return wrap(callOnDemand(cfg, messages, 'Colab'), function () { return (cfg && cfg.model) || null; });
     if (name === 'kaggle') return wrap(callOnDemand(cfg, messages, 'Kaggle'), function () { return (cfg && cfg.model) || null; });
     return Promise.reject(new Error('Provedor desconhecido: ' + name));
@@ -1195,7 +1276,8 @@
     DEFAULT_CONFIG: clone(DEFAULT_CONFIG),
     KEYED_PROVIDERS: KEYED_PROVIDERS.slice(),
     LOCAL_FALLBACK_TEXT: LOCAL_FALLBACK_TEXT,
-    COOLDOWN_MS: COOLDOWN_MS
+    COOLDOWN_MS: COOLDOWN_MS,
+    POLLINATIONS_MODELS: POLLINATIONS_MODELS.slice()
   };
 
   if (typeof module !== 'undefined' && module.exports) {
