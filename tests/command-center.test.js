@@ -160,20 +160,20 @@ test('Mission Control e Memória com ações reais', () => {
 });
 
 test('logo rede neural NASH IA em código: HTML, SVG e gerador', () => {
-  // escolha G do dono (2026-12-14): N ácido em anel verde/ciano + 6 nós
+  // escolha G do dono (2026-12-14), cores UI Ω 2.4: N roxo claro em anel roxo/azul + 6 nós
   assert.match(html, /<symbol id="nash-logo"/);
   assert.match(html, /M43\.7 61\.5 L43\.7 38\.6 L56\.4 61\.5 L56\.4 38\.6/);
-  assert.match(html, /stroke="#8cff5a"/);
-  assert.match(html, /stroke="#28dcff"/);
+  assert.match(html, /stroke="#c084fc"/);
+  assert.match(html, /stroke="#38bdf8"/);
   assert.equal((html.match(/<line /g) || []).length, 6, '6 conexões entre nós');
   assert.match(html, /presence-ring/);
   assert.match(html, /<h1>NASH <span>IA<\/span><\/h1>/);
   assert.doesNotMatch(html, /M50 5 L95 91/, 'triângulo antigo fora');
   const svg = fs.readFileSync(path.join(root, 'icon.svg'), 'utf8');
   assert.match(svg, /rede neural/);
-  assert.match(svg, /#22e584/);
-  assert.match(svg, /#8cff5a/);
-  assert.match(svg, /#28dcff/);
+  assert.match(svg, /#a855f7/);
+  assert.match(svg, /#c084fc/);
+  assert.match(svg, /#38bdf8/);
   assert.equal((svg.match(/<line /g) || []).length, 6, '6 conexões no SVG');
   assert.doesNotMatch(svg, /M50 5 L95 91/, 'triângulo antigo fora do SVG');
   const gen = fs.readFileSync(path.join(root, 'tools/gerar-icones.py'), 'utf8');

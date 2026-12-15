@@ -3,12 +3,12 @@
   <defs>
     <radialGradient id="glow" cx="0.5" cy="0.5" r="0.55">
       <stop offset="0" stop-color="#0a5a30" stop-opacity="0.55"/>
-      <stop offset="1" stop-color="#020a06" stop-opacity="0"/>
+      <stop offset="1" stop-color="#0d0620" stop-opacity="0"/>
     </radialGradient>
   </defs>
-  <rect width="512" height="512" rx="104" fill="#020a06"/>
+  <rect width="512" height="512" rx="104" fill="#0d0620"/>
   <rect width="512" height="512" rx="104" fill="url(#glow)"/>
-  <g stroke="#28c8a0" stroke-opacity="0.45" stroke-width="4">
+  <g stroke="#7c6aa8" stroke-opacity="0.45" stroke-width="4">
     <line x1="256" y1="91" x2="374.4" y2="374.4"/>
     <line x1="256" y1="91" x2="91.6" y2="241.6"/>
     <line x1="391.9" y1="192.6" x2="181" y2="385.9"/>
@@ -16,16 +16,16 @@
     <line x1="374.4" y1="374.4" x2="91.6" y2="241.6"/>
     <line x1="181" y1="385.9" x2="205.6" y2="117.4"/>
   </g>
-  <circle cx="256" cy="256" r="107.5" fill="none" stroke="#22e584" stroke-width="12"/>
-  <path d="M155 219.2 A107.5 107.5 0 0 1 357 219.2" fill="none" stroke="#28dcff" stroke-width="12"/>
-  <path d="M223.9 315 L223.9 197.5 L288.6 315 L288.6 197.5" fill="none" stroke="#8cff5a" stroke-width="22.8" stroke-linejoin="miter"/>
+  <circle cx="256" cy="256" r="107.5" fill="none" stroke="#a855f7" stroke-width="12"/>
+  <path d="M155 219.2 A107.5 107.5 0 0 1 357 219.2" fill="none" stroke="#38bdf8" stroke-width="12"/>
+  <path d="M223.9 315 L223.9 197.5 L288.6 315 L288.6 197.5" fill="none" stroke="#c084fc" stroke-width="22.8" stroke-linejoin="miter"/>
   <g>
-    <circle cx="256" cy="91" r="18" fill="#020a06" stroke="#8cff5a" stroke-width="7"/><circle cx="256" cy="91" r="6" fill="#8cff5a"/>
-    <circle cx="391.9" cy="192.6" r="18" fill="#020a06" stroke="#28dcff" stroke-width="7"/><circle cx="391.9" cy="192.6" r="6" fill="#28dcff"/>
-    <circle cx="374.4" cy="374.4" r="18" fill="#020a06" stroke="#8cff5a" stroke-width="7"/><circle cx="374.4" cy="374.4" r="6" fill="#8cff5a"/>
-    <circle cx="181" cy="385.9" r="18" fill="#020a06" stroke="#28dcff" stroke-width="7"/><circle cx="181" cy="385.9" r="6" fill="#28dcff"/>
-    <circle cx="91.6" cy="241.6" r="18" fill="#020a06" stroke="#8cff5a" stroke-width="7"/><circle cx="91.6" cy="241.6" r="6" fill="#8cff5a"/>
-    <circle cx="205.6" cy="117.4" r="18" fill="#020a06" stroke="#28dcff" stroke-width="7"/><circle cx="205.6" cy="117.4" r="6" fill="#28dcff"/>
+    <circle cx="256" cy="91" r="18" fill="#0d0620" stroke="#c084fc" stroke-width="7"/><circle cx="256" cy="91" r="6" fill="#c084fc"/>
+    <circle cx="391.9" cy="192.6" r="18" fill="#0d0620" stroke="#38bdf8" stroke-width="7"/><circle cx="391.9" cy="192.6" r="6" fill="#38bdf8"/>
+    <circle cx="374.4" cy="374.4" r="18" fill="#0d0620" stroke="#c084fc" stroke-width="7"/><circle cx="374.4" cy="374.4" r="6" fill="#c084fc"/>
+    <circle cx="181" cy="385.9" r="18" fill="#0d0620" stroke="#38bdf8" stroke-width="7"/><circle cx="181" cy="385.9" r="6" fill="#38bdf8"/>
+    <circle cx="91.6" cy="241.6" r="18" fill="#0d0620" stroke="#c084fc" stroke-width="7"/><circle cx="91.6" cy="241.6" r="6" fill="#c084fc"/>
+    <circle cx="205.6" cy="117.4" r="18" fill="#0d0620" stroke="#38bdf8" stroke-width="7"/><circle cx="205.6" cy="117.4" r="6" fill="#38bdf8"/>
   </g>
-  <rect x="9" y="9" width="494" height="494" rx="100" fill="none" stroke="#22e584" stroke-width="5"/>
+  <rect x="9" y="9" width="494" height="494" rx="100" fill="none" stroke="#a855f7" stroke-width="5"/>
 </svg>
