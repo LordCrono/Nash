@@ -1045,7 +1045,7 @@ async function inboxGenerate(env, prompt) {
   const memoryContext = await buildSystemPrompt(env);
   const system = memoryContext.prompt + "\n\n" + buildNashCapabilityPrompt();
   let result = null;
-  for (let attempt = 1; attempt <= 3; attempt++) {
+  for (let attempt = 1; attempt <= 5; attempt++) {
     result = await runNashAgent(
       [{ role: "user", content: prompt.slice(0, 4000) }],
       env, system, "cloudflare", { persona: "nash" },
@@ -1053,10 +1053,10 @@ async function inboxGenerate(env, prompt) {
     const answer = typeof result?.answer === "string" ? result.answer.trim() : "";
     if (answer) return { answer, model: result.model || null };
     const diagnostic = result?.diagnostic || result?.error || "";
-    if (attempt >= 3 || !isTransientAiError(new Error(diagnostic))) {
+    if (attempt >= 5 || !isTransientAiError(new Error(diagnostic))) {
       return { answer: "", model: null, diagnostic: redactDiagnostic(new Error(diagnostic || "sem diagnóstico"), redactSecrets) };
     }
-    await new Promise(resolve => setTimeout(resolve, 800 * 2 ** (attempt - 1) + Math.floor(Math.random() * 400)));
+    await new Promise(resolve => setTimeout(resolve, 1200 * 2 ** (attempt - 1) + Math.floor(Math.random() * 600)));
   }
   return { answer: "", model: null, diagnostic: "tentativas esgotadas" };
 }
