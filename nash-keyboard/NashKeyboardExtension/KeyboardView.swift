@@ -15,7 +15,7 @@ struct KeyboardView: View {
     /// gesto, o onEnded removia o ID errado e a tecla morria
     /// até o teclado fechar.
     @State private var pressedKeys: Set<String> = []
-    /// Rótulo realmente inserido por slot (hitbox inteligente
+    /// Rótulo realmente inserido por slot
     /// pode inserir o vizinho; o popup mostra o que entrou).
     @State private var pressedLabels: [String: String] = [:]
     @State private var accentKey: String? = nil
@@ -439,9 +439,7 @@ struct KeyboardView: View {
                         HStack(spacing: 0) {
                             ForEach(Array(row.enumerated()), id: \.offset) { i, key in
                                 letterKey(key, width: unit,
-                                          slot: "r\(r)c\(i)",
-                                          left: i > 0 ? row[i - 1] : nil,
-                                          right: i < row.count - 1 ? row[i + 1] : nil)
+                                          slot: "r\(r)c\(i)")
                             }
                         }
                     }
@@ -470,9 +468,7 @@ struct KeyboardView: View {
                     shiftKey(width: unit * 1.5)
                 }
                 ForEach(Array(letters.enumerated()), id: \.offset) { i, key in
-                    letterKey(key, width: unit, slot: "r2c\(i)",
-                              left: i > 0 ? letters[i - 1] : nil,
-                              right: i < letters.count - 1 ? letters[i + 1] : nil)
+                    letterKey(key, width: unit, slot: "r2c\(i)")
                 }
                 backspaceKey(width: unit * 1.5)
             }
@@ -480,8 +476,8 @@ struct KeyboardView: View {
         .frame(height: keyHeight + vGap)
     }
 
-    private func letterKey(_ key: String, width: CGFloat, slot: String,
-                           left: String? = nil, right: String? = nil) -> some View {
+    private func letterKey(_ key: String, width: CGFloat,
+                           slot: String) -> some View {
         let label = (!model.numbersMode && (model.shifted || model.capsLock))
             ? key.uppercased() : key
         // Hitbox maior que o visual: cobre os gaps. Insere no
@@ -515,22 +511,14 @@ struct KeyboardView: View {
                 }
             }
             .simultaneousGesture(DragGesture(minimumDistance: 0)
-                .onChanged { value in
+                .onChanged { _ in
                     guard !pressedKeys.contains(slot) else { return }
                     accentKey = nil
-                    // Hitbox inteligente por vizinhança: toque na
-                    // borda (20% externos) vai pro vizinho SE ele
-                    // é letra provável da palavra e esta não é.
-                    var chosen = key
-                    if !model.numbersMode, !model.isLikelyNext(key) {
-                        let x = value.location.x
-                        if x < width * 0.20, let left, model.isLikelyNext(left) {
-                            chosen = left
-                        } else if x > width * 0.80, let right,
-                                  model.isLikelyNext(right) {
-                            chosen = right
-                        }
-                    }
+                    // Sem hitbox de vizinhança (decisão GPT,
+                    // 2026-12-16): a tecla tocada é a tecla
+                    // inserida, inclusive nas bordas. A área de
+                    // toque continua sendo o slot inteiro.
+                    let chosen = key
                     pressedKeys.insert(slot)
                     let out = (!model.numbersMode
                                && (model.shifted || model.capsLock))

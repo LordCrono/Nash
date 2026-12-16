@@ -159,7 +159,6 @@ final class KeyboardModel: ObservableObject {
         numbersMode = false
         symbolsMode = false
         manualShiftOffContext = nil
-        lastCorrection = nil
         dismissedWord = nil
         selectedWord = nil
         savedFlash = nil
@@ -187,19 +186,6 @@ final class KeyboardModel: ObservableObject {
     private lazy var learnedCorrections: [String: String] =
         VocabStore.loadCorrections()
 
-    /// Letra provável como próxima (hitbox inteligente da View).
-    private var likelyCache: (word: String, letters: Set<Character>)?
-    func isLikelyNext(_ key: String) -> Bool {
-        let word = currentWord
-        // Letras prováveis vêm sem acento (folded): sem dobrar a
-        // tecla, "ç" nunca era provável e a borda dele inseria "l".
-        guard !word.isEmpty, let ch = AutocorrectPT.folded(key).first
-        else { return false }
-        if likelyCache?.word != word {
-            likelyCache = (word, AutocorrectPT.likelyNextLetters(for: word))
-        }
-        return likelyCache?.letters.contains(ch) ?? false
-    }
 
     /// Última frase COM pontuação final. Após "?" a frase NÃO some:
     /// continua sendo a frase recém-fechada (tradução e pronúncia
@@ -367,7 +353,6 @@ final class KeyboardModel: ObservableObject {
         let needsSpace = word.isEmpty && !currentText.isEmpty
             && !currentText.hasSuffix(" ") && !currentText.hasSuffix("\n")
         proxy()?.insertText((needsSpace ? " " : "") + suggestion + " ")
-        lastCorrection = nil
         dismissedWord = nil
         refreshFromProxy()
     }
@@ -461,7 +446,6 @@ final class KeyboardModel: ObservableObject {
         // Qualquer inserção nova encerra a janela de desfazer a
         // correção anterior com apagar (antes só letra limpava e
         // um apagar tardio podia restaurar palavra velha).
-        lastCorrection = nil
         // Correção ao fechar a palavra com pontuação. Pontuação
         // mora na página 123: sem force, o guard de numbersMode
         // tornava esta correção código morto ("voce?" não
@@ -479,24 +463,15 @@ final class KeyboardModel: ObservableObject {
         refreshFromProxy()
     }
 
-    private var lastCorrection: (original: String, applied: String)?
+    /// Apagar apaga SEMPRE exatamente 1 caractere por toque
+    /// (e 1 por repetição ao segurar) — decisão GPT,
+    /// 2026-12-16. Sem recuperação pós-correção no backspace:
+    /// desfazer correção é tocar na palavra original na barra
+    /// de sugestões antes de fechar a palavra, ou apagar e
+    /// redigitar. `fromRepeat` mantido só p/ a chamada do
+    /// timer; o comportamento é idêntico.
     func backspace(fromRepeat: Bool = false) {
-        // Recuperação: apagar logo após correção restaura o
-        // original (só no toque inicial, nunca na repetição).
-        if !fromRepeat, let lc = lastCorrection,
-           currentText.hasSuffix(lc.applied + " ") {
-            for _ in (lc.applied + " ") { proxy()?.deleteBackward() }
-            proxy()?.insertText(lc.original + " ")
-            // Desfez a correção: aprende a não repetir.
-            VocabStore.keepWord(lc.original)
-            learnedWords.insert(lc.original.lowercased())
-            VocabStore.forgetCorrection(for: lc.original)
-            learnedCorrections.removeValue(forKey: lc.original.lowercased())
-            dismissedWord = lc.original
-            lastCorrection = nil
-            refreshFromProxy(); return
-        }
-        lastCorrection = nil
+        _ = fromRepeat
         proxy()?.deleteBackward()
         refreshFromProxy()
     }
@@ -511,7 +486,6 @@ final class KeyboardModel: ObservableObject {
             proxy()?.deleteBackward()
             proxy()?.insertText(". ")
             shifted = !capsLock
-            lastCorrection = nil
             numbersMode = false
             symbolsMode = false
             refreshFromProxy()
@@ -562,7 +536,7 @@ final class KeyboardModel: ObservableObject {
         else { return false }
         let token = currentToken
         // 1ª palavra da frase vem maiúscula do auto-shift, não é
-        // nome próprio: correção forte vale igual ao meio da frase.
+        // nome próprio: correção vale igual ao meio da frase.
         let beforeToken = currentText.dropLast(token.count)
             .trimmingCharacters(in: .whitespacesAndNewlines)
         let sentenceStart = beforeToken.isEmpty
@@ -591,7 +565,6 @@ final class KeyboardModel: ObservableObject {
         guard applied != token else { return false }
         for _ in token { proxy()?.deleteBackward() }
         proxy()?.insertText(applied)
-        lastCorrection = (token, applied)
         return true
     }
 
@@ -622,7 +595,6 @@ final class KeyboardModel: ObservableObject {
         // Preserva o espaço que já separava a próxima palavra:
         // sem ele, digitar em seguida colava na tradução.
         proxy()?.insertText(translation + (trailingSpaces > 0 ? " " : ""))
-        lastCorrection = nil
         selectedWord = nil
         savedFlash = nil
         refreshFromProxy()
