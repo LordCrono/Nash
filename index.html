@@ -136,7 +136,7 @@
 
       <div id="messages" class="messages">
         <div class="message nash-message">
-          Olá! Sou o NASH. Posso conversar agora pela rota gratuita sem chave. O que vamos construir hoje?
+          Olá! Sou o NASH. Minha base é o Gemini (chave gratuita em Configurar); sem chave, Pollinations de reserva. O que vamos construir hoje?
         </div>
       </div>
 
@@ -151,7 +151,7 @@
         >
         <button type="submit" aria-label="Enviar">↑</button>
       </form>
-      <p class="notice">Logado no CORE, o chat usa seu backend · sem login, rota gratuita via Pollinations (limite por IP) · histórico salvo neste aparelho</p>
+      <p class="notice">Logado no CORE, o chat usa seu backend · sem login, Gemini é a base (chave gratuita em Configurar) e a Pollinations é reserva (limite por IP) · histórico salvo neste aparelho</p>
     </section>
 
     <section class="view team" id="equipe" data-view="equipe" aria-label="Team Chat">
@@ -534,7 +534,7 @@
         <button type="button" id="settings-close" class="settings-close" aria-label="Fechar configurações">✕</button>
       </div>
       <p class="settings-intro">
-        O chat já funciona sem chave pela Pollinations, com limite por IP. Chaves gratuitas opcionais ficam só neste navegador (localStorage), nunca no repositório, e têm prioridade quando salvas.
+        Base das respostas: <strong>Gemini</strong>. Crie a chave gratuita em <strong>aistudio.google.com/apikey</strong> (conta Google, sem cartão) e cole no campo Gemini abaixo — fica só neste navegador (localStorage), nunca no repositório. Sem a chave, o chat cai para a Pollinations de reserva, com limite por IP.
       </p>
 
       <form id="settings-form" class="settings-form" autocomplete="off">
@@ -562,7 +562,7 @@
           <label class="field">
             <span>Gemini <em class="key-status" data-key-status="gemini"></em></span>
             <input type="password" id="key-gemini" inputmode="text" placeholder="Cole a chave do Google AI Studio" autocomplete="off" autocapitalize="off" spellcheck="false">
-            <small>Google AI Studio — aistudio.google.com</small>
+            <small>BASE do chat — chave gratuita em aistudio.google.com/apikey, sem cartão</small>
           </label>
 
           <label class="field">
