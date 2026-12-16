@@ -224,20 +224,41 @@ struct KeyboardView: View {
     }
 
     // MARK: Sugestões PT (igual iOS: "original" | correção | alternativa)
+    // Após troca automática (E11-09/E12-11), a mesma barra vira
+    // recuperação: "original" desfaz com 1 toque, aplicada ✓
+    // confirma, alternativa substitui — até digitar a próxima palavra.
     private var suggestionBar: some View {
         HStack(spacing: 0) {
-            suggestionSlot("\"\(model.currentWord)\"", bold: false) {
-                model.keepCurrentWord()
-            }
-            divider
-            suggestionSlot(model.suggestions.first ?? "", bold: true) {
-                if let s = model.suggestions.first { model.applySuggestion(s) }
-            }
-            divider
-            suggestionSlot(model.suggestions.dropFirst().first ?? "",
-                           bold: false) {
-                if let s = model.suggestions.dropFirst().first {
-                    model.applySuggestion(s)
+            if let lc = model.lastCorrection, model.currentWord.isEmpty {
+                suggestionSlot("\"\(lc.original)\"", bold: false) {
+                    model.restoreOriginal()
+                }
+                divider
+                suggestionSlot("\(lc.applied) ✓", bold: true) {
+                    model.confirmCorrection()
+                }
+                divider
+                suggestionSlot(lc.alternatives.first ?? "", bold: false) {
+                    if let alt = lc.alternatives.first {
+                        model.applyAlternative(alt)
+                    }
+                }
+            } else {
+                suggestionSlot("\"\(model.currentWord)\"", bold: false) {
+                    model.keepCurrentWord()
+                }
+                divider
+                suggestionSlot(model.suggestions.first ?? "", bold: true) {
+                    if let s = model.suggestions.first {
+                        model.applySuggestion(s)
+                    }
+                }
+                divider
+                suggestionSlot(model.suggestions.dropFirst().first ?? "",
+                               bold: false) {
+                    if let s = model.suggestions.dropFirst().first {
+                        model.applySuggestion(s)
+                    }
                 }
             }
         }
