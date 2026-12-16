@@ -9,6 +9,7 @@ import AudioToolbox
 final class KeyboardViewController: UIInputViewController {
     private let model = KeyboardModel()
     private var hosting: UIHostingController<KeyboardView>?
+    private var heightConstraint: NSLayoutConstraint?
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -21,6 +22,7 @@ final class KeyboardViewController: UIInputViewController {
             equalToConstant: KeyboardView.totalHeight)
         height.priority = UILayoutPriority(999)
         height.isActive = true
+        heightConstraint = height
         host.view.backgroundColor = .clear
         host.view.translatesAutoresizingMaskIntoConstraints = false
         addChild(host)
@@ -40,6 +42,18 @@ final class KeyboardViewController: UIInputViewController {
             _ = AutocorrectPT.foldedVocabulary.count
             _ = AutocorrectPT.foldedBase.count
         }
+    }
+
+    override func viewWillLayoutSubviews() {
+        super.viewWillLayoutSubviews()
+        // Paisagem (largura > 500): 370pt cobria quase a tela
+        // do 13 Mini. Compacto = 300pt, teclas mais baixas.
+        let compact = view.bounds.width > 500
+        let target: CGFloat = compact ? 300 : KeyboardView.totalHeight
+        if heightConstraint?.constant != target {
+            heightConstraint?.constant = target
+        }
+        if model.compact != compact { model.compact = compact }
     }
 
     override func textDidChange(_ textInput: UITextInput?) {
@@ -72,6 +86,8 @@ final class KeyboardModel: ObservableObject {
     var proxy: () -> UITextDocumentProxy? = { nil }
     var onNextKeyboard: () -> Void = {}
     @Published var needsGlobe = false
+    /// Paisagem: altura compacta (controller ajusta a constraint).
+    @Published var compact = false
     /// Haptic/som em extensão exigem Acesso Total; sem ele,
     /// nem tentar (iOS ignora e é caminho suspeito de crash).
     var hasFullAccess = false

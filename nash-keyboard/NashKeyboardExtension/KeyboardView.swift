@@ -35,7 +35,7 @@ struct KeyboardView: View {
     // Medidas do teclado nativo (pontos, retrato).
     // Teclas mais altas/largas (padrão iOS ampliado): visual
     // 52pt de altura, gap menor = alvo maior, menos erro.
-    private let keyHeight: CGFloat = 50
+    private var keyHeight: CGFloat { model.compact ? 38 : 50 }
     private let hGap: CGFloat = 5
     private let vGap: CGFloat = 8
     private let sideMargin: CGFloat = 3
@@ -47,7 +47,7 @@ struct KeyboardView: View {
     /// (Antes o VStack usava spacing 6: somava 366 num frame de
     /// 360 e o conteúdo vazava 3pt p/ cima e p/ baixo.)
     static let totalHeight: CGFloat = 370
-    private let barHeight: CGFloat = 76
+    private var barHeight: CGFloat { model.compact ? 52 : 76 }
 
     /// Fonte da tradução encolhe conforme a frase cresce, pra
     /// caber inteira na barra fixa sem cortar. Área de texto da
@@ -70,7 +70,7 @@ struct KeyboardView: View {
             keys
             bottomRow
         }
-        .frame(height: Self.totalHeight - 10) // + paddings = totalHeight
+        .frame(height: (model.compact ? 300 : Self.totalHeight) - 10)
         .padding(.horizontal, sideMargin)
         .padding(.top, 4)
         .padding(.bottom, 6)
@@ -124,7 +124,7 @@ struct KeyboardView: View {
                 let xCenter = sideMargin + pos.centerUnits * unit
                 let x = min(max(xCenter - popupWidth / 2, sideMargin),
                             geo.size.width - sideMargin - popupWidth)
-                let y = 123 + CGFloat(pos.row) * (keyHeight + vGap) - 62
+                let y = (4 + barHeight + 4.5 + 34 + 4.5) + CGFloat(pos.row) * (keyHeight + vGap) - 62
                 HStack(spacing: 2) {
                     ForEach(list, id: \.self) { accented in
                         Text(accented)
