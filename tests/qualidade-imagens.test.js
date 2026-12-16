@@ -91,7 +91,7 @@ test('UI 2.5.0: seletores nos dois painéis, galeria com metadados e estrela', (
   for (const id of ['mission-style', 'mission-format', 'batch-style', 'batch-format']) {
     assert.ok(html.includes('id="' + id + '"'), id);
   }
-  assert.match(html, /2\.8\.0/);
+  assert.match(html, /2\.9\.0/);
   assert.match(app, /toggleFavorite/);
   assert.match(app, /modelUsed/);
   assert.match(app, /nash:image-quality:v1/);
