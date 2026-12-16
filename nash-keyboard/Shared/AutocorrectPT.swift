@@ -7,59 +7,67 @@ import Foundation
 public enum AutocorrectPT {
 
     /// Erros/abreviações frequentes → forma correta.
-    static let corrections: [String: String] = [
-        "nao": "não", "voce": "você", "voces": "vocês", 
-        "tambem": "também", 
-        
-         "ja": "já", "so": "só", 
-        "la": "lá", "ca": "cá", "ate": "até", "apos": "após",
-        "alem": "além", "entao": "então", "assim": "assim", "mais": "mais",
-        "muito": "muito", "concerteza": "com certeza",
-        "derepente": "de repente", "porisso": "por isso", "seje": "seja",
-        "esteje": "esteja", "menas": "menos", "atravez": "através",
-        "excessao": "exceção", "nescessario": "necessário",
-        "necessario": "necessário", "importante": "importante",
-        "amanha": "amanhã", "manha": "manhã", "coracao": "coração",
-        "musica": "música", "historia": "história", "familia": "família",
-        "dinhero": "dinheiro", "trabaho": "trabalho", "celula": "celular",
-        "mensagen": "mensagem", "imagem": "imagem", "viagem": "viagem",
-        "comeco": "começo", "cabeca": "cabeça", "forca": "força",
-        "graca": "graça", "praca": "praça", "crianca": "criança",
-        "esperanca": "esperança", "mudanca": "mudança", "danca": "dança",
-        "ingles": "inglês", "portugues": "português", "frances": "francês",
-        "tres": "três", "mes": "mês", "raiz": "raiz",
-        "feliz": "feliz", "vez": "vez", "talvez": "talvez",
-        "estou": "estou", "estao": "estão", "sao": "são", "vao": "vão",
-        "dao": "dão", "fao": "falam", "quer": "quer", "quero": "quero",
-        "posso": "posso", "consigo": "consigo", "preciso": "preciso",
-        "acho": "acho", "penso": "penso", "sinto": "sinto",
-        "obrigado": "obrigado", "desculpa": "desculpa",
-        "perdao": "perdão", "licenca": "licença", "atencao": "atenção",
-        "informacao": "informação", "situacao": "situação",
-        "problema": "problema", "sistema": "sistema", "programa": "programa",
-        "teclado": "teclado", "traducao": "tradução", "frase": "frase",
-        "palavra": "palavra", "texto": "texto", "letra": "letra",
-        "iphone": "iPhone", "whatsapp": "WhatsApp", "instagram": "Instagram",
-        // Amostra real do dono (2026-12-16, digitação rápida):
-        "correcao": "correção", "automatixa": "automática", "automatica": "automática",
-        "esat": "está", "xom": "com", "mnade": "mande", "amndw": "mande",
-        "vxoe": "você", "gwmini": "Gemini", "gemini": "Gemini", "nash": "Nash",
-        "twstw": "teste", "localizd": "localize", "qeu": "que",
-        "fosss": "fosse", "escrevenod": "escrevendo", "favlr": "favor",
-        "imgens": "imagens", "adiocione": "adicione", "prs": "para",
-        "teclao": "teclado", "rolagen": "rolagem", "traducoes": "traduções",
-        "impressao": "impressão", "dificil": "difícil", "facil": "fácil",
-        "rapido": "rápido", "tambem": "também", "problema": "problema",
-    ]
+    /// ATENÇÃO: construído com uniquingKeysWith — chave duplicada
+    /// num literal [String:String] é crash fatal em Swift
+    /// ("Dictionary literal contains duplicate keys") e derruba
+    /// a extensão do teclado. Assim, amostra nova repetida
+    /// nunca mais fecha o teclado; vale a primeira forma.
+    static let corrections: [String: String] = Dictionary(
+        [
+        ("nao", "não"), ("voce", "você"), ("voces", "vocês"),
+        ("tambem", "também"), ("ja", "já"), ("so", "só"),
+        ("la", "lá"), ("ca", "cá"), ("ate", "até"),
+        ("apos", "após"), ("alem", "além"), ("entao", "então"),
+        ("assim", "assim"), ("mais", "mais"), ("muito", "muito"),
+        ("concerteza", "com certeza"), ("derepente", "de repente"), ("porisso", "por isso"),
+        ("seje", "seja"), ("esteje", "esteja"), ("menas", "menos"),
+        ("atravez", "através"), ("excessao", "exceção"), ("nescessario", "necessário"),
+        ("necessario", "necessário"), ("importante", "importante"), ("amanha", "amanhã"),
+        ("manha", "manhã"), ("coracao", "coração"), ("musica", "música"),
+        ("historia", "história"), ("familia", "família"), ("dinhero", "dinheiro"),
+        ("trabaho", "trabalho"), ("celula", "celular"), ("mensagen", "mensagem"),
+        ("imagem", "imagem"), ("viagem", "viagem"), ("comeco", "começo"),
+        ("cabeca", "cabeça"), ("forca", "força"), ("graca", "graça"),
+        ("praca", "praça"), ("crianca", "criança"), ("esperanca", "esperança"),
+        ("mudanca", "mudança"), ("danca", "dança"), ("ingles", "inglês"),
+        ("portugues", "português"), ("frances", "francês"), ("tres", "três"),
+        ("mes", "mês"), ("raiz", "raiz"), ("feliz", "feliz"),
+        ("vez", "vez"), ("talvez", "talvez"), ("estou", "estou"),
+        ("estao", "estão"), ("sao", "são"), ("vao", "vão"),
+        ("dao", "dão"), ("fao", "falam"), ("quer", "quer"),
+        ("quero", "quero"), ("posso", "posso"), ("consigo", "consigo"),
+        ("preciso", "preciso"), ("acho", "acho"), ("penso", "penso"),
+        ("sinto", "sinto"), ("obrigado", "obrigado"), ("desculpa", "desculpa"),
+        ("perdao", "perdão"), ("licenca", "licença"), ("atencao", "atenção"),
+        ("informacao", "informação"), ("situacao", "situação"), ("problema", "problema"),
+        ("sistema", "sistema"), ("programa", "programa"), ("teclado", "teclado"),
+        ("traducao", "tradução"), ("frase", "frase"), ("palavra", "palavra"),
+        ("texto", "texto"), ("letra", "letra"), ("iphone", "iPhone"),
+        ("whatsapp", "WhatsApp"), ("instagram", "Instagram"), ("correcao", "correção"),
+        ("automatixa", "automática"), ("automatica", "automática"), ("esat", "está"),
+        ("xom", "com"), ("mnade", "mande"), ("amndw", "mande"),
+        ("vxoe", "você"), ("gwmini", "Gemini"), ("gemini", "Gemini"),
+        ("nash", "Nash"), ("twstw", "teste"), ("localizd", "localize"),
+        ("qeu", "que"), ("fosss", "fosse"), ("escrevenod", "escrevendo"),
+        ("favlr", "favor"), ("imgens", "imagens"), ("adiocione", "adicione"),
+        ("prs", "para"), ("teclao", "teclado"), ("rolagen", "rolagem"),
+        ("traducoes", "traduções"), ("impressao", "impressão"), ("dificil", "difícil"),
+        ("facil", "fácil"), ("rapido", "rápido"),
+        ],
+        uniquingKeysWith: { first, _ in first })
 
     /// Abreviações: aparecem como sugestão, nunca trocam sozinhas.
-    static let expansions: [String: String] = [
-        "tbm": "também", "pq": "porque", "hj": "hoje", "obg": "obrigado",
-        "vlw": "valeu", "ta": "tá", "to": "tô", "pra": "para",
-        "pro": "para o", "q": "que", "eh": "é", "ai": "aí", "ne": "né",
-        "vc": "você", "vcs": "vocês", "msg": "mensagem",
-        "blz": "beleza", "flw": "falou", "tmj": "tamo junto",
-    ]
+    static let expansions: [String: String] = Dictionary(
+        [
+        ("tbm", "também"), ("pq", "porque"), ("hj", "hoje"),
+        ("obg", "obrigado"), ("vlw", "valeu"), ("ta", "tá"),
+        ("to", "tô"), ("pra", "para"), ("pro", "para o"),
+        ("q", "que"), ("eh", "é"), ("ai", "aí"),
+        ("ne", "né"), ("vc", "você"), ("vcs", "vocês"),
+        ("msg", "mensagem"), ("blz", "beleza"), ("flw", "falou"),
+        ("tmj", "tamo junto"),
+        ],
+        uniquingKeysWith: { first, _ in first })
 
     /// Palavras comuns PT (formas frequentes) além do dicionário.
     static let common: [String] = [
