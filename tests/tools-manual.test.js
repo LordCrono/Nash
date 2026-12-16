@@ -21,6 +21,7 @@ const EXPECTED = {
   viralux: 'https://apps.apple.com/app/id6759961492',
   wispr: 'https://wisprflow.ai/',
   'nano-banana': 'https://gemini.google.com/',
+  syntx: 'https://syntx.ai/pt-BR/tools',
   midjourney: 'https://www.midjourney.com/'
 };
 
@@ -33,13 +34,13 @@ test('Ferramentas: aba ativa com painel honesto no Studios', () => {
   assert.match(html, /tools\.hidden = tab !== "ferramentas"/);
   for (const name of ['SnapGen', 'Wan AI', 'Meta AI', 'Music FX',
     'Vibes', 'Speechma', 'Edits', 'MS Designer', 'Viralux', 'Wispr Flow',
-    'Nano Banana', 'Midjourney']) {
+    'Nano Banana', 'Syntx AI', 'Midjourney']) {
     assert.match(html, new RegExp(name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')), name);
   }
 });
 
-test('Ferramentas: 12 ferramentas com link oficial https e aviso honesto', () => {
-  assert.equal(tools.TOOLS.length, 12);
+test('Ferramentas: 13 ferramentas com link oficial https e aviso honesto', () => {
+  assert.equal(tools.TOOLS.length, 13);
   for (const tool of tools.TOOLS) {
     assert.equal(tool.url, EXPECTED[tool.id], tool.id);
     assert.match(tool.url, /^https:\/\//, tool.id);
@@ -47,7 +48,7 @@ test('Ferramentas: 12 ferramentas com link oficial https e aviso honesto', () =>
     assert.ok(tool.kinds.length >= 1, tool.id);
   }
   // pagas avisam R$0; Edits protege a sessão da conta invadida
-  for (const id of ['snapgen', 'viralux', 'midjourney', 'nano-banana']) {
+  for (const id of ['snapgen', 'viralux', 'midjourney', 'nano-banana', 'syntx']) {
     assert.match(tools.toolById(id).note, /R\$0|paga|paywall/, id);
   }
   assert.match(tools.toolById('edits').note, /riot_havoc_smoky/);

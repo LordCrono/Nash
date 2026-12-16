@@ -95,5 +95,5 @@ test('UI 2.5.0: seletores nos dois painéis, galeria com metadados e estrela', (
   assert.match(app, /toggleFavorite/);
   assert.match(app, /modelUsed/);
   assert.match(app, /nash:image-quality:v1/);
-  assert.equal(fs.readFileSync(path.join(root, 'VERSION'), 'utf8').trim(), '2.8.0');
+  assert.equal(fs.readFileSync(path.join(root, 'VERSION'), 'utf8').trim(), '2.9.0');
 });
