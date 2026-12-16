@@ -22,18 +22,23 @@ struct KeyboardView: View {
     private let vGap: CGFloat = 11
     private let sideMargin: CGFloat = 3
 
+    /// Altura total FIXA: barra e sugestões têm espaço reservado
+    /// sempre, então as teclas nunca mudam de posição ao digitar.
+    static let totalHeight: CGFloat = 340
+    private let barHeight: CGFloat = 64
+
     var body: some View {
         VStack(spacing: 8) {
             translationBar
-            if !model.suggestions.isEmpty {
-                suggestionBar
-            }
-            if let sel = model.selectedWord {
-                wordChip(sel)
-            }
+                .frame(height: barHeight)
+                .overlay(alignment: .bottom) {
+                    if let sel = model.selectedWord { wordChip(sel) }
+                }
+            suggestionBar
             keys
             bottomRow
         }
+        .frame(height: Self.totalHeight - 10) // + paddings = totalHeight
         .padding(.horizontal, sideMargin)
         .padding(.top, 6)
         .padding(.bottom, 4)
@@ -41,7 +46,7 @@ struct KeyboardView: View {
         .modifier(SystemTranslation(model: model))
     }
 
-    // MARK: Barra de tradução ao vivo (frase inteira, altura dinâmica)
+    // MARK: Barra de tradução ao vivo (altura fixa, frase rolável)
     private var translationBar: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 8) {
@@ -71,7 +76,10 @@ struct KeyboardView: View {
                     .foregroundColor(.white.opacity(0.45))
                     .frame(maxWidth: .infinity, alignment: .leading)
             } else {
-                // Tradução completa: quebra em quantas linhas precisar.
+                // Frase inteira dentro de área rolável de altura fixa:
+                // nada empurra as teclas, nada fica cortado.
+                ScrollView(.vertical, showsIndicators: false) {
+                VStack(alignment: .leading, spacing: 6) {
                 Text(model.translation)
                     .font(.subheadline.bold())
                     .foregroundColor(.white)
@@ -96,6 +104,8 @@ struct KeyboardView: View {
                             .cornerRadius(6)
                             .onTapGesture { model.tapWord(word) }
                     }
+                }
+                }
                 }
             }
         }
@@ -306,20 +316,17 @@ struct KeyboardView: View {
             .cornerRadius(5)
             .shadow(color: .black.opacity(0.45), radius: 0, x: 0, y: 1)
             .contentShape(Rectangle())
-            .onTapGesture { model.backspace() }
-            .onLongPressGesture(minimumDuration: 0.4, pressing: { pressing in
-                if pressing {
-                    model.startBackspaceRepeat()
-                } else {
-                    model.stopBackspaceRepeat()
-                }
-            }, perform: {})
+            // Um gesto só: toque apaga 1; segurar repete após 0,5s.
+            // (onTap+onLongPress juntos apagavam várias por toque.)
+            .gesture(DragGesture(minimumDistance: 0)
+                .onChanged { _ in model.backspacePressBegan() }
+                .onEnded { _ in model.backspacePressEnded() })
     }
 
     /// Fileira inferior nativa: 123/ABC, globo, espaço, retorno.
     private var bottomRow: some View {
         GeometryReader { geo in
-            let unit = (geo.size.width - hGap * 9) / 10
+            let unit = geo.size.width / 10
             HStack(spacing: hGap) {
                 specialKey(model.numbersMode ? "ABC" : "123",
                            width: unit * 1.25) {

@@ -12,12 +12,14 @@ final class KeyboardViewController: UIInputViewController {
     override func viewDidLoad() {
         super.viewDidLoad()
         model.proxy = { [weak self] in self?.textDocumentProxy }
-        model.needsGlobe = needsInputModeSwitchKey
         model.onNextKeyboard = { [weak self] in self?.advanceToNextInputMode() }
 
         let host = UIHostingController(rootView: KeyboardView(model: model))
-        // Altura dinâmica: a barra de tradução cresce com a frase.
-        if #available(iOS 16.0, *) { host.sizingOptions = [.intrinsicContentSize] }
+        // Altura FIXA: teclas nunca se mexem ao digitar.
+        let height = view.heightAnchor.constraint(
+            equalToConstant: KeyboardView.totalHeight)
+        height.priority = UILayoutPriority(999)
+        height.isActive = true
         host.view.backgroundColor = .clear
         host.view.translatesAutoresizingMaskIntoConstraints = false
         addChild(host)
@@ -39,6 +41,7 @@ final class KeyboardViewController: UIInputViewController {
 
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
+        model.needsGlobe = needsInputModeSwitchKey
         model.refreshFromProxy()
     }
 }
@@ -65,6 +68,8 @@ final class KeyboardModel: ObservableObject {
     private let speech = AVSpeechSynthesizer()
     private var lastShiftTap: Date?
     private var backspaceTimer: Timer?
+    private var backspaceDelay: DispatchWorkItem?
+    private var backspacePressing = false
     private var dismissedWord: String?
     /// Vocabulário salvo pelo dono: nunca corrigir essas palavras.
     private lazy var learnedWords: Set<String> =
@@ -139,18 +144,26 @@ final class KeyboardModel: ObservableObject {
         lastShiftTap = now
     }
 
-    func startBackspaceRepeat() {
+    /// Toque: apaga exatamente 1. Segurar: repete só após 0,5s.
+    func backspacePressBegan() {
+        guard !backspacePressing else { return }
+        backspacePressing = true
         backspace()
-        backspaceTimer?.invalidate()
-        backspaceTimer = Timer.scheduledTimer(withTimeInterval: 0.09,
-                                              repeats: true) { [weak self] _ in
-            self?.backspace()
+        let work = DispatchWorkItem { [weak self] in
+            guard let self, self.backspacePressing else { return }
+            self.backspaceTimer = Timer.scheduledTimer(
+                withTimeInterval: 0.09, repeats: true) { [weak self] _ in
+                self?.backspace()
+            }
         }
+        backspaceDelay = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5, execute: work)
     }
 
-    func stopBackspaceRepeat() {
-        backspaceTimer?.invalidate()
-        backspaceTimer = nil
+    func backspacePressEnded() {
+        backspacePressing = false
+        backspaceDelay?.cancel(); backspaceDelay = nil
+        backspaceTimer?.invalidate(); backspaceTimer = nil
     }
 
     func updateLocalTranslation() {
@@ -167,6 +180,11 @@ final class KeyboardModel: ObservableObject {
     }
 
     func insert(_ s: String) {
+        // Correção automática SÓ ao fechar a palavra (pontuação);
+        // nunca durante a digitação da palavra.
+        if [".", ",", "?", "!", ";", ":"].contains(s) {
+            applyConfidentCorrection()
+        }
         proxy()?.insertText(s)
         if shifted && !capsLock { shifted = false }
         refreshFromProxy()
@@ -189,30 +207,42 @@ final class KeyboardModel: ObservableObject {
             refreshFromProxy()
             return
         }
-        let word = currentWord
-        if !numbersMode, dismissedWord != word,
-           let fix = AutocorrectPT.confidentCorrection(for: word,
-                                                       learned: learnedWords) {
-            for _ in word { proxy()?.deleteBackward() }
-            proxy()?.insertText(cased(fix, like: word) + " ")
+        if applyConfidentCorrection() {
+            proxy()?.insertText(" ")
             refreshFromProxy()
             return
         }
         insert(" ")
     }
-    func newline() { insert("\n") }
+    /// Aplica correção confiante na palavra atual. True se trocou.
+    @discardableResult
+    private func applyConfidentCorrection() -> Bool {
+        let word = currentWord
+        guard !numbersMode, !word.isEmpty, dismissedWord != word,
+              let fix = AutocorrectPT.confidentCorrection(
+                for: word, learned: learnedWords) else { return false }
+        for _ in word { proxy()?.deleteBackward() }
+        proxy()?.insertText(cased(fix, like: word))
+        return true
+    }
+
+    func newline() {
+        applyConfidentCorrection()
+        insert("\n")
+    }
 
     /// Toque na barra: apaga a frase PT e escreve a tradução EN.
     func replaceWithTranslation() {
         let sentence = currentSentence
         guard !sentence.isEmpty, !translation.isEmpty,
               sentence.lowercased() != translation.lowercased() else { return }
-        // Apaga só a frase atual, preservando o que veio antes.
-        let trailing = currentText.count - currentText
-            .trimmingCharacters(in: .whitespaces).count
-        for _ in 0..<(sentence.count + max(0, trailing)) {
-            proxy()?.deleteBackward()
+        // Apaga só o trecho da frase atual (sem comer o "." anterior).
+        let separators: Set<Character> = [".", "!", "?", "\n"]
+        var segment = currentText
+        if let idx = currentText.lastIndex(where: { separators.contains($0) }) {
+            segment = String(currentText[currentText.index(after: idx)...])
         }
+        for _ in segment { proxy()?.deleteBackward() }
         proxy()?.insertText(translation)
         refreshFromProxy()
     }
@@ -236,6 +266,7 @@ final class KeyboardModel: ObservableObject {
         let utterance = AVSpeechUtterance(string: translation)
         utterance.voice = AVSpeechSynthesisVoice(language: "en-US")
         utterance.rate = AVSpeechUtteranceDefaultSpeechRate * 0.92
+        speech.stopSpeaking(at: .immediate)
         speech.speak(utterance)
     }
 
