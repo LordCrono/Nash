@@ -1622,8 +1622,9 @@ function initNash() {
       var greeting = document.createElement("div");
       greeting.className = "message nash-message";
       greeting.textContent =
-        "Olá! Sou o NASH. Posso conversar agora pela rota gratuita sem chave; " +
-        "se você salvar uma chave em Configurar, uso ela primeiro. O que vamos construir hoje?";
+        "Olá! Sou o NASH. Minha base de respostas é o Gemini: salve a chave " +
+        "gratuita do Google AI Studio em Configurar e respondo por ele. Sem " +
+        "chave, uso a Pollinations de reserva (limite por IP). O que vamos construir hoje?";
       messageList.appendChild(greeting);
       return;
     }
@@ -1724,7 +1725,7 @@ function initNash() {
     addMessage(
       "Não consegui falar com nenhum provedor de IA agora." +
         (detail ? " Motivo: " + detail + "." : "") +
-        " Sua mensagem ficou salva; verifique a conexão e envie de novo, ou configure uma chave gratuita em Configurar.",
+        " Sua mensagem ficou salva; verifique a conexão e envie de novo. Para o Gemini virar a base, crie a chave gratuita em aistudio.google.com/apikey e cole em Configurar > Gemini.",
       "assistant",
       true
     );

@@ -418,14 +418,18 @@
     var colabOn = !!(config.colab && config.colab.enabled && config.colab.baseUrl);
     var kaggleOn = !!(config.kaggle && config.kaggle.enabled && config.kaggle.baseUrl);
     var localFirst = config.localFirst === true;
+    // Decisão do dono (2026-12-16): Gemini é a BASE das respostas do
+    // chat em qualquer tipo de pedido. Sem chave do Gemini salva (ou
+    // com ele em cooldown/falha), os demais com chave vêm depois e a
+    // Pollinations sem chave é só RESERVA (ver noKey abaixo).
     var cloudOrders = {
-      simple: ['cloudflare', 'groq', 'mistral', 'openrouter', 'gemini', 'nvidia', 'cohere', 'sambanova'],
-      code: ['mistral', 'groq', 'nvidia', 'openrouter', 'gemini', 'cohere', 'cloudflare', 'sambanova'],
-      fast: ['cloudflare', 'groq', 'mistral', 'openrouter', 'gemini', 'nvidia', 'cohere', 'sambanova'],
+      simple: ['gemini', 'cloudflare', 'groq', 'mistral', 'openrouter', 'nvidia', 'cohere', 'sambanova'],
+      code: ['gemini', 'mistral', 'groq', 'nvidia', 'openrouter', 'cohere', 'cloudflare', 'sambanova'],
+      fast: ['gemini', 'cloudflare', 'groq', 'mistral', 'openrouter', 'nvidia', 'cohere', 'sambanova'],
       long: ['gemini', 'nvidia', 'openrouter', 'groq', 'mistral', 'cohere', 'cloudflare', 'sambanova'],
-      rag: ['cohere', 'gemini', 'nvidia', 'openrouter', 'groq', 'mistral', 'cloudflare', 'sambanova'],
-      large: (colabOn ? ['colab'] : []).concat(kaggleOn ? ['kaggle'] : []).concat(['nvidia', 'gemini', 'groq', 'mistral', 'openrouter', 'cohere', 'cloudflare', 'sambanova']),
-      heavy: (colabOn ? ['colab'] : []).concat(kaggleOn ? ['kaggle'] : []).concat(['gemini', 'nvidia', 'groq', 'mistral', 'openrouter', 'cohere', 'cloudflare', 'sambanova'])
+      rag: ['gemini', 'cohere', 'nvidia', 'openrouter', 'groq', 'mistral', 'cloudflare', 'sambanova'],
+      large: ['gemini'].concat(colabOn ? ['colab'] : []).concat(kaggleOn ? ['kaggle'] : []).concat(['nvidia', 'groq', 'mistral', 'openrouter', 'cohere', 'cloudflare', 'sambanova']),
+      heavy: ['gemini'].concat(colabOn ? ['colab'] : []).concat(kaggleOn ? ['kaggle'] : []).concat(['nvidia', 'groq', 'mistral', 'openrouter', 'cohere', 'cloudflare', 'sambanova'])
     };
     var cloud = (cloudOrders[kind] || cloudOrders.simple).slice();
     if (isMistralNoCredits()) {
@@ -467,7 +471,7 @@
     var usableCloud = cloud.filter(providerUsable);
     var usableLocal = LOCAL_ORDER.filter(providerUsable);
     var noKey = providerUsable('pollinations') ? ['pollinations'] : [];
-    // Chave configurada pelo dono vem antes da rota anônima limitada.
+    // Gemini (base) e demais chaves vêm antes da Pollinations (reserva).
     // Local só vem primeiro se ele pediu E o provedor local é alcançável.
     return localFirst
       ? usableLocal.concat(usableCloud, noKey)
