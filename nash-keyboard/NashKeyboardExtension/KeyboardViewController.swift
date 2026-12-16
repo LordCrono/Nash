@@ -147,6 +147,15 @@ final class KeyboardModel: ObservableObject {
         return word
     }
 
+    /// Palavras anteriores à atual (contexto p/ bigramas/ranking).
+    var previousWords: [String] {
+        let before = currentWord.isEmpty
+            ? currentText : String(currentText.dropLast(currentWord.count))
+        return before.lowercased()
+            .split(whereSeparator: { !$0.isLetter })
+            .map(String.init).suffix(3).map { $0 }
+    }
+
     func updateSuggestions() {
         let word = currentWord
         guard !numbersMode, dismissedWord != word else {
@@ -154,9 +163,10 @@ final class KeyboardModel: ObservableObject {
             return
         }
         if word.isEmpty {
-            // Após espaço/pontuação: previsão de próxima palavra (sempre 3).
+            // Após espaço/pontuação: previsão pelo contexto (bigramas).
             suggestions = currentText.hasSuffix("?")
-                ? ["sim", "não", "obrigado"] : ["eu", "você", "não"]
+                ? ["sim", "não", "obrigado"]
+                : AutocorrectPT.nextWords(after: previousWords)
             return
         }
         guard word.count >= 2 else {
@@ -165,7 +175,8 @@ final class KeyboardModel: ObservableObject {
         }
         suggestions = AutocorrectPT.suggestions(
             for: word, learned: learnedWords,
-            learnedCorrections: learnedCorrections)
+            learnedCorrections: learnedCorrections,
+            previous: previousWords)
             .map { cased($0, like: word) }
     }
 
