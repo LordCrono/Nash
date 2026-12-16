@@ -120,6 +120,14 @@ final class KeyboardModel: ObservableObject {
 
     func refreshFromProxy() {
         currentText = proxy()?.documentContextBeforeInput ?? ""
+        // Janela de recuperação (E11-09/E12-11): válida só enquanto
+        // o texto termina na palavra trocada (+ delimitador). Digitar
+        // a próxima palavra ou mover o cursor encerra a janela.
+        if let lc = lastCorrection,
+           !currentText.hasSuffix(lc.applied + lc.delimiter),
+           !currentText.hasSuffix(lc.applied) {
+            lastCorrection = nil
+        }
         updateLocalTranslation()
         updateSuggestions()
     }
@@ -165,6 +173,7 @@ final class KeyboardModel: ObservableObject {
         for _ in word { proxy()?.deleteBackward() }
         proxy()?.insertText(suggestion + " ")
         dismissedWord = nil
+        lastCorrection = nil
         refreshFromProxy()
     }
 
@@ -233,7 +242,9 @@ final class KeyboardModel: ObservableObject {
         // Correção automática SÓ ao fechar a palavra (pontuação);
         // nunca durante a digitação da palavra.
         if [".", ",", "?", "!", ";", ":"].contains(s) {
-            applyConfidentCorrection()
+            applyConfidentCorrection(delimiter: s)
+        } else if s.count == 1, s.first?.isLetter == true {
+            lastCorrection = nil // próxima palavra: janela encerrada
         }
         proxy()?.insertText(s)
         keyFeedback()
@@ -241,18 +252,63 @@ final class KeyboardModel: ObservableObject {
         refreshFromProxy()
     }
 
-    private var lastCorrection: (original: String, applied: String)?
+    /// Troca automática recém-aplicada (E11-09/E12-11): original
+    /// exato + alternativas ficam na barra para desfazer com 1 toque.
+    /// Estado mínimo em memória: sem rede, sem persistência.
+    struct LastCorrection {
+        let original: String
+        var applied: String
+        let alternatives: [String]
+        let delimiter: String
+    }
+    @Published var lastCorrection: LastCorrection?
+
     func backspace() {
-        // Recuperação: apagar logo após correção restaura o original.
-        if let lc = lastCorrection, currentText.hasSuffix(lc.applied + " ") {
-            for _ in (lc.applied + " ") { proxy()?.deleteBackward() }
-            proxy()?.insertText(lc.original + " ")
+        // Recuperação: apagar logo após a troca restaura o original
+        // exato, preservando o delimitador (espaço/pontuação/Enter).
+        if let lc = lastCorrection,
+           currentText.hasSuffix(lc.applied + lc.delimiter) {
+            for _ in (lc.applied + lc.delimiter) { proxy()?.deleteBackward() }
+            proxy()?.insertText(lc.original + lc.delimiter)
             dismissedWord = lc.original
             lastCorrection = nil
             refreshFromProxy(); return
         }
         lastCorrection = nil
         proxy()?.deleteBackward()
+        refreshFromProxy()
+    }
+
+    /// Toque no original da barra: desfaz a troca, preservando o
+    /// texto exato digitado e o delimitador. Não troca de novo.
+    func restoreOriginal() {
+        guard let lc = lastCorrection,
+              currentText.hasSuffix(lc.applied + lc.delimiter) else { return }
+        keyFeedback()
+        for _ in (lc.applied + lc.delimiter) { proxy()?.deleteBackward() }
+        proxy()?.insertText(lc.original + lc.delimiter)
+        dismissedWord = lc.original
+        lastCorrection = nil
+        refreshFromProxy()
+    }
+
+    /// Toque numa alternativa da barra: substitui a aplicada,
+    /// mantendo delimitador e o original disponível p/ desfazer.
+    func applyAlternative(_ alternative: String) {
+        guard var lc = lastCorrection,
+              currentText.hasSuffix(lc.applied + lc.delimiter) else { return }
+        keyFeedback()
+        for _ in (lc.applied + lc.delimiter) { proxy()?.deleteBackward() }
+        proxy()?.insertText(alternative + lc.delimiter)
+        lc.applied = alternative
+        lastCorrection = lc
+        refreshFromProxy()
+    }
+
+    /// Toque na aplicada (✓): confirma a troca e fecha a janela.
+    func confirmCorrection() {
+        keyFeedback()
+        lastCorrection = nil
         refreshFromProxy()
     }
 
@@ -269,7 +325,7 @@ final class KeyboardModel: ObservableObject {
             refreshFromProxy()
             return
         }
-        if applyConfidentCorrection() {
+        if applyConfidentCorrection(delimiter: " ") {
             keyFeedback()
             proxy()?.insertText(" ")
             refreshFromProxy()
@@ -278,8 +334,10 @@ final class KeyboardModel: ObservableObject {
         insert(" ")
     }
     /// Aplica correção confiante na palavra atual. True se trocou.
+    /// Registra original exato + alternativas p/ a barra de
+    /// recuperação (desfazer com 1 toque, E11-09/E12-11).
     @discardableResult
-    private func applyConfidentCorrection() -> Bool {
+    private func applyConfidentCorrection(delimiter: String) -> Bool {
         let word = currentWord
         guard !numbersMode, !word.isEmpty, dismissedWord != word,
               let fix = AutocorrectPT.confidentCorrection(
@@ -287,12 +345,19 @@ final class KeyboardModel: ObservableObject {
         for _ in word { proxy()?.deleteBackward() }
         let applied = cased(fix, like: word)
         proxy()?.insertText(applied)
-        lastCorrection = (word, applied)
+        let alternatives = AutocorrectPT
+            .suggestions(for: word, learned: learnedWords, limit: 3)
+            .map { cased($0, like: word) }
+            .filter { $0 != applied && $0 != word }
+        lastCorrection = LastCorrection(
+            original: word, applied: applied,
+            alternatives: Array(alternatives.prefix(2)),
+            delimiter: delimiter)
         return true
     }
 
     func newline() {
-        applyConfidentCorrection()
+        applyConfidentCorrection(delimiter: "\n")
         insert("\n")
     }
 
