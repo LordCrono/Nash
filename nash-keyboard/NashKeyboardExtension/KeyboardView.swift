@@ -22,17 +22,19 @@ struct KeyboardView: View {
     private let blue = Color(red: 0.30, green: 0.55, blue: 1.0)
 
     // Medidas do teclado nativo (pontos, retrato).
-    private let keyHeight: CGFloat = 46
-    private let hGap: CGFloat = 6
-    private let vGap: CGFloat = 11
+    // Teclas mais altas/largas (padrão iOS ampliado): visual
+    // 52pt de altura, gap menor = alvo maior, menos erro.
+    private let keyHeight: CGFloat = 52
+    private let hGap: CGFloat = 5
+    private let vGap: CGFloat = 8
     private let sideMargin: CGFloat = 3
 
     /// Altura total FIXA: barra e sugestões têm espaço reservado
     /// sempre, então as teclas nunca mudam de posição ao digitar.
-    /// Conta: barra 96 + sugestões 36 + 4 fileiras de 57
+    /// Conta: barra 84 + sugestões 36 + 4 fileiras de 60
     /// + espaçamentos 18 = 378 (+10 de padding = 388).
     static let totalHeight: CGFloat = 388
-    private let barHeight: CGFloat = 96
+    private let barHeight: CGFloat = 84
 
     /// Fonte da tradução encolhe conforme a frase cresce, pra
     /// caber inteira na barra fixa sem cortar.
@@ -314,8 +316,10 @@ struct KeyboardView: View {
                 VStack(spacing: 0) {
                     ForEach(Array(topRows.enumerated()), id: \.offset) { _, row in
                         HStack(spacing: 0) {
-                            ForEach(row, id: \.self) { key in
-                                letterKey(key, width: unit)
+                            ForEach(Array(row.enumerated()), id: \.offset) { i, key in
+                                letterKey(key, width: unit,
+                                          left: i > 0 ? row[i - 1] : nil,
+                                          right: i < row.count - 1 ? row[i + 1] : nil)
                             }
                         }
                     }
@@ -343,8 +347,10 @@ struct KeyboardView: View {
                 } else {
                     shiftKey(width: unit * 1.5)
                 }
-                ForEach(letters, id: \.self) { key in
-                    letterKey(key, width: unit)
+                ForEach(Array(letters.enumerated()), id: \.offset) { i, key in
+                    letterKey(key, width: unit,
+                              left: i > 0 ? letters[i - 1] : nil,
+                              right: i < letters.count - 1 ? letters[i + 1] : nil)
                 }
                 backspaceKey(width: unit * 1.5)
             }
@@ -352,14 +358,15 @@ struct KeyboardView: View {
         .frame(height: keyHeight + vGap)
     }
 
-    private func letterKey(_ key: String, width: CGFloat) -> some View {
+    private func letterKey(_ key: String, width: CGFloat,
+                           left: String? = nil, right: String? = nil) -> some View {
         let label = (!model.numbersMode && (model.shifted || model.capsLock))
             ? key.uppercased() : key
         // Hitbox maior que o visual: cobre os gaps (3pt lados,
         // 5,5pt cima/baixo). Insere no toque (down), como o iOS,
         // não ao soltar — digitação rápida não perde letra.
         return Text(label)
-            .font(.system(size: model.numbersMode ? 20 : 24))
+            .font(.system(size: model.numbersMode ? 21 : 25))
             .foregroundColor(.white)
             .frame(width: width - hGap, height: keyHeight)
             .background(keyBg)
@@ -381,11 +388,27 @@ struct KeyboardView: View {
                 }
             }
             .gesture(DragGesture(minimumDistance: 0)
-                .onChanged { _ in
-                    if pressedKey != key {
-                        pressedKey = key
-                        model.insert(label)
+                .onChanged { value in
+                    guard pressedKey == nil else { return }
+                    // Hitbox inteligente por vizinhança: toque na
+                    // borda (20% externos) vai pro vizinho SE ele
+                    // é letra provável da palavra e esta não é —
+                    // igual ao iOS, que alarga a tecla esperada.
+                    var chosen = key
+                    if !model.numbersMode, !model.isLikelyNext(key) {
+                        let x = value.location.x
+                        if x < width * 0.20, let left, model.isLikelyNext(left) {
+                            chosen = left
+                        } else if x > width * 0.80, let right,
+                                  model.isLikelyNext(right) {
+                            chosen = right
+                        }
                     }
+                    pressedKey = chosen
+                    let out = (!model.numbersMode
+                               && (model.shifted || model.capsLock))
+                        ? chosen.uppercased() : chosen
+                    model.insert(out)
                 }
                 .onEnded { _ in pressedKey = nil })
             .contextMenu {

@@ -95,6 +95,20 @@ final class KeyboardModel: ObservableObject {
     /// Vocabulário salvo pelo dono: nunca corrigir essas palavras.
     private lazy var learnedWords: Set<String> =
         Set(VocabStore.load().map { $0.wordPT.lowercased() })
+            .union(VocabStore.loadKeptWords())
+    private lazy var learnedCorrections: [String: String] =
+        VocabStore.loadCorrections()
+
+    /// Letra provável como próxima (hitbox inteligente da View).
+    private var likelyCache: (word: String, letters: Set<Character>)?
+    func isLikelyNext(_ key: String) -> Bool {
+        let word = currentWord
+        guard !word.isEmpty, let ch = key.lowercased().first else { return false }
+        if likelyCache?.word != word {
+            likelyCache = (word, AutocorrectPT.likelyNextLetters(for: word))
+        }
+        return likelyCache?.letters.contains(ch) ?? false
+    }
 
     /// Última frase COM pontuação final. Após "?" a frase NÃO some:
     /// continua sendo a frase recém-fechada (tradução e pronúncia
@@ -149,7 +163,9 @@ final class KeyboardModel: ObservableObject {
             suggestions = ["eu", "você", "não"].filter { $0 != word }
             return
         }
-        suggestions = AutocorrectPT.suggestions(for: word, learned: learnedWords)
+        suggestions = AutocorrectPT.suggestions(
+            for: word, learned: learnedWords,
+            learnedCorrections: learnedCorrections)
             .map { cased($0, like: word) }
     }
 
@@ -161,6 +177,11 @@ final class KeyboardModel: ObservableObject {
     /// Toque numa sugestão: troca a palavra atual por ela + espaço.
     func applySuggestion(_ suggestion: String) {
         let word = currentWord
+        // Aprende: esse erro passa a corrigir sozinho.
+        if !word.isEmpty, word.lowercased() != suggestion.lowercased() {
+            VocabStore.learnCorrection(from: word, to: suggestion)
+            learnedCorrections[word.lowercased()] = suggestion.lowercased()
+        }
         keyFeedback()
         for _ in word { proxy()?.deleteBackward() }
         proxy()?.insertText(suggestion + " ")
@@ -171,6 +192,13 @@ final class KeyboardModel: ObservableObject {
     /// Toque na palavra original (aspas): mantém como está.
     func keepCurrentWord() {
         keyFeedback()
+        // Aprende: palavra mantida nunca mais é corrigida.
+        if !currentWord.isEmpty {
+            VocabStore.keepWord(currentWord)
+            learnedWords.insert(currentWord.lowercased())
+            VocabStore.forgetCorrection(for: currentWord)
+            learnedCorrections.removeValue(forKey: currentWord.lowercased())
+        }
         dismissedWord = currentWord
         suggestions = []
     }
@@ -247,6 +275,11 @@ final class KeyboardModel: ObservableObject {
         if let lc = lastCorrection, currentText.hasSuffix(lc.applied + " ") {
             for _ in (lc.applied + " ") { proxy()?.deleteBackward() }
             proxy()?.insertText(lc.original + " ")
+            // Desfez a correção: aprende a não repetir.
+            VocabStore.keepWord(lc.original)
+            learnedWords.insert(lc.original.lowercased())
+            VocabStore.forgetCorrection(for: lc.original)
+            learnedCorrections.removeValue(forKey: lc.original.lowercased())
             dismissedWord = lc.original
             lastCorrection = nil
             refreshFromProxy(); return
@@ -277,17 +310,53 @@ final class KeyboardModel: ObservableObject {
         }
         insert(" ")
     }
+    /// Token atual com hífen/apóstrofo interno (ex.: correcao-automatica,
+    /// d'água). Sem separador interno, é a palavra atual.
+    var currentToken: String {
+        var token = ""
+        for ch in currentText.reversed() {
+            if ch.isLetter || ch == "-" || ch == "'" {
+                token.insert(ch, at: token.startIndex)
+            } else { break }
+        }
+        // Separador nas pontas não faz parte do token.
+        while let f = token.first, !f.isLetter { token.removeFirst() }
+        while let l = token.last, !l.isLetter { token.removeLast() }
+        return token
+    }
+
     /// Aplica correção confiante na palavra atual. True se trocou.
+    /// Com hífen/apóstrofo, corrige cada parte (correcao-automatica →
+    /// correção-automática); parte correta/curta fica intacta.
     @discardableResult
     private func applyConfidentCorrection() -> Bool {
         let word = currentWord
-        guard !numbersMode, !word.isEmpty, dismissedWord != word,
-              let fix = AutocorrectPT.confidentCorrection(
-                for: word, learned: learnedWords) else { return false }
-        for _ in word { proxy()?.deleteBackward() }
-        let applied = cased(fix, like: word)
+        guard !numbersMode, !word.isEmpty, dismissedWord != word
+        else { return false }
+        let token = currentToken
+        // Partes e separadores: última parte usa correção confiante;
+        // partes antes de hífen/apóstrofo só correção óbvia, pra não
+        // quebrar composto válido fora do vocabulário (guarda-chuva).
+        var parts: [String] = [""]
+        var separators: [Character] = []
+        for ch in token {
+            if ch.isLetter { parts[parts.count - 1].append(ch) }
+            else { separators.append(ch); parts.append("") }
+        }
+        var applied = ""
+        for (i, part) in parts.enumerated() {
+            let fix = i == parts.count - 1
+                ? AutocorrectPT.confidentCorrection(
+                    for: part, learned: learnedWords,
+                    learnedCorrections: learnedCorrections)
+                : AutocorrectPT.obviousCorrection(for: part)
+            applied += fix.map { cased($0, like: part) } ?? part
+            if i < separators.count { applied.append(separators[i]) }
+        }
+        guard applied != token else { return false }
+        for _ in token { proxy()?.deleteBackward() }
         proxy()?.insertText(applied)
-        lastCorrection = (word, applied)
+        lastCorrection = (token, applied)
         return true
     }
 
