@@ -9,10 +9,14 @@ settings:
     TARGETED_DEVICE_FAMILY: "1"
     CODE_SIGNING_ALLOWED: "NO"
     CODE_SIGNING_REQUIRED: "NO"
+
 targets:
   NashKeyboard:
     type: application
     platform: iOS
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.lordcrono.NashKeyboard
     sources:
       - NashKeyboard
       - Shared
@@ -31,9 +35,13 @@ targets:
     dependencies:
       - target: NashKeyboardExtension
         embed: true
+
   NashKeyboardExtension:
     type: app-extension
     platform: iOS
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.lordcrono.NashKeyboard.Extension
     sources:
       - NashKeyboardExtension
       - Shared
