@@ -60,6 +60,17 @@ public enum AutocorrectPT {
         ("simbolo", "símbolo"), ("poucas", "poucas"), ("quase", "quase"),
         ("nunca", "nunca"), ("inserimos", "inserimos"), ("ouvir", "ouvir"), ("od", "do"), ("ds", "das"),
         ("plwo", "pelo"), ("sme", "sem"),
+        // Sem acento inequívocos (não são outra palavra): o dono
+        // digitou "porem" e ficou — mapa explícito corrige,
+        // sem afrouxar a conservadora p/ ambíguas (esta/forca).
+        ("porem", "porém"), ("ninguem", "ninguém"), ("alguem", "alguém"),
+        ("atraves", "através"), ("mao", "mão"), ("pao", "pão"),
+        ("chao", "chão"), ("irmao", "irmão"), ("irma", "irmã"),
+        ("mae", "mãe"), ("otimo", "ótimo"), ("ultimo", "último"),
+        ("proximo", "próximo"), ("possivel", "possível"),
+        ("aniversario", "aniversário"), ("video", "vídeo"),
+        ("audio", "áudio"), ("numero", "número"), ("pagina", "página"),
+        ("codigo", "código"), ("tambem", "também"),
         ],
         uniquingKeysWith: { first, _ in first })
 
@@ -393,7 +404,7 @@ public enum AutocorrectPT {
         ("quero", ["fazer","ver","saber","ir","trabalhar","gravar","mandar"]),
         ("preciso", ["de","fazer","ir","trabalhar","ajuda","dinheiro"]),
         ("estou", ["bem","cansado","trabalhando","indo","aqui","pronto"]),
-        ("está", ["bem","pronto","pronta","aqui","difícil","fácil"]),
+        ("está", ["melhorando","bem","cheio","pronto","pronta","aqui","difícil","fácil"]),
         ("tá", ["bem","pronto","difícil","fácil","bom","ruim"]),
         ("foi", ["bom","ruim","difícil","fácil","embora","isso"]),
         ("é", ["isso","verdade","bom","ruim","difícil","fácil","muito","só"]),
@@ -444,7 +455,7 @@ public enum AutocorrectPT {
         ("posso", ["fazer","ir","ver","mandar","ajudar"]),
         ("quer", ["fazer","ir","ver","mandar","saber"]),
         ("pode", ["fazer","ir","ver","mandar","ser"]),
-        ("precisa", ["de","fazer","ir","ajuda","melhorar"]),
+        ("precisa", ["melhorar","de","fazer","ir","ajuda"]),
         ("melhorar", ["muito","mais","isso","agora","sempre"]),
         ("continuar", ["trabalhando","tentando","sem","assim","aqui"]),
         ("sem", ["parar","medo","pressa","problema","dinheiro"]),
@@ -452,6 +463,9 @@ public enum AutocorrectPT {
         ("nada", ["disso","mais","bem","errado","aqui"]),
         ("alguém", ["aqui","sabe","pode","quer","viu"]),
         ("ninguém", ["sabe","pode","quer","viu","aqui"]),
+        ("melhorando", ["muito","mas","bastante","agora"]),
+        ("cheio", ["de","disso"]),
+        ("falta", ["melhorar","muito","pouco"]),
         ],
         uniquingKeysWith: { first, _ in first })
 
@@ -548,6 +562,15 @@ public enum AutocorrectPT {
         // grande não paga applyingTransform por palavra/tecla.
         for v in learned where v != w && v.count == w.count
             && folded(v) == fw { score(v, 900) }
+        // Palavra aprendida completa por prefixo (vocabulário do
+        // dono sugere antes do genérico).
+        for v in learned where v != w && folded(v).hasPrefix(fw) {
+            score(v, 700 - Double(v.count - w.count) * 20)
+        }
+        // Candidata do contexto que casa o prefixo digitado sobe.
+        for (cand, boost) in boosts where folded(cand).hasPrefix(fw) {
+            score(cand, 640 + boost)
+        }
         var ranked = scores.sorted { $0.value > $1.value }.map { $0.key }
         // 5) Completar até 3 SEM absurdo: previsão pelo contexto
         //    (bigramas) e depois prefixo frequente. Nunca palavra
@@ -691,7 +714,16 @@ public enum AutocorrectPT {
 
     /// Levenshtein com transposição simples (Damerau leve).
     static func distance(_ a: String, _ b: String) -> Int {
-        let x = Array(a), y = Array(b)
+        var x = Array(a), y = Array(b)
+        // Corta prefixo/sufixo comuns: DP roda só no miolo que
+        // difere (palavra longa parecida não paga matriz cheia
+        // a cada tecla na varredura de sugestões).
+        while let xf = x.first, let yf = y.first, xf == yf {
+            x.removeFirst(); y.removeFirst()
+        }
+        while let xl = x.last, let yl = y.last, xl == yl {
+            x.removeLast(); y.removeLast()
+        }
         if x.isEmpty { return y.count }
         if y.isEmpty { return x.count }
         var prevPrev = [Int](repeating: 0, count: y.count + 1)

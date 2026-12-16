@@ -84,6 +84,16 @@ public enum LocalDictionary {
         ("corpo", "body"), ("olho", "eye"), ("mão", "hand"),
         ("cabeça", "head"), ("boca", "mouth"), ("pé", "foot"),
         ("sangue", "blood"), ("pele", "skin"),
+        ("estou", "am"), ("está", "is"), ("são", "are"), ("sou", "am"),
+        ("é", "is"), ("tem", "has"), ("têm", "have"), ("quero", "want"),
+        ("preciso", "need"), ("posso", "can"), ("sei", "know"),
+        ("vou", "go"), ("vem", "come"), ("vai", "go"), ("foi", "was"),
+        ("era", "was"), ("dá", "gives"), ("faz", "does"), ("diz", "says"),
+        ("também", "also"), ("porém", "however"), ("então", "so"),
+        ("já", "already"), ("ainda", "still"), ("só", "only"),
+        ("até", "until"), ("sobre", "about"), ("entre", "between"),
+        ("testando", "testing"), ("melhorando", "improving"),
+        ("cheio", "full"), ("falta", "needs"),
         ],
         uniquingKeysWith: { first, _ in first })
 
