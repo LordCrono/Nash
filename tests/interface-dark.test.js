@@ -48,7 +48,11 @@ test('safe-area e barra do lote acima da navegação', () => {
 test('ícone novo em todos os tamanhos do manifest + apple-touch', () => {
   const svg = fs.readFileSync(path.join(root, 'icon.svg'), 'utf8');
   assert.match(svg, /#a855f7/);
-  assert.doesNotMatch(svg, /#7256b5|#a78bfa/);
+  assert.match(svg, /#38bdf8/);
+  assert.match(svg, /#f472b6/);
+  assert.doesNotMatch(svg, /#7256b5|#a78bfa|#22e584|#8cff5a|#0a5a30/);
+  const gen = fs.readFileSync(path.join(root, 'tools/gerar-icones.py'), 'utf8');
+  assert.doesNotMatch(gen, /#22e584|#8cff5a|#0a5a30/);
   const dims = { 'icon-192.png': 192, 'icon-512.png': 512, 'apple-touch-icon.png': 180 };
   for (const [f, size] of Object.entries(dims)) {
     const buf = fs.readFileSync(path.join(root, f));
