@@ -25,12 +25,19 @@ struct KeyboardView: View {
     var body: some View {
         VStack(spacing: 8) {
             translationBar
-            if !model.suggestions.isEmpty {
-                suggestionBar
+                .frame(height: 76)
+                .clipped()
+            // Reserva o espaço mesmo sem sugestões: as fileiras não saltam.
+            suggestionBar
+            Group {
+                if let sel = model.selectedWord {
+                    wordChip(sel)
+                } else {
+                    Color.clear
+                }
             }
-            if let sel = model.selectedWord {
-                wordChip(sel)
-            }
+            .frame(height: 32)
+            .clipped()
             keys
             bottomRow
         }
@@ -76,7 +83,7 @@ struct KeyboardView: View {
                     .font(.subheadline.bold())
                     .foregroundColor(.white)
                     .multilineTextAlignment(.leading)
-                    .fixedSize(horizontal: false, vertical: true)
+                    .lineLimit(2)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .contentShape(Rectangle())
                     .onTapGesture { model.replaceWithTranslation() }
@@ -298,22 +305,18 @@ struct KeyboardView: View {
     }
 
     private func backspaceKey(width: CGFloat) -> some View {
-        Image(systemName: "delete.left")
-            .font(.system(size: 20))
-            .foregroundColor(.white)
-            .frame(width: width, height: keyHeight)
-            .background(specialBg)
-            .cornerRadius(5)
-            .shadow(color: .black.opacity(0.45), radius: 0, x: 0, y: 1)
-            .contentShape(Rectangle())
-            .onTapGesture { model.backspace() }
-            .onLongPressGesture(minimumDuration: 0.4, pressing: { pressing in
-                if pressing {
-                    model.startBackspaceRepeat()
-                } else {
-                    model.stopBackspaceRepeat()
-                }
-            }, perform: {})
+        Button(action: model.backspace) {
+            Image(systemName: "delete.left")
+                .font(.system(size: 20))
+                .foregroundColor(.white)
+                .frame(width: width, height: keyHeight)
+                .background(specialBg)
+                .cornerRadius(5)
+                .shadow(color: .black.opacity(0.45), radius: 0, x: 0, y: 1)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        // Repetição por pressão longa removida: um toque = um delete.
     }
 
     /// Fileira inferior nativa: 123/ABC, globo, espaço, retorno.
