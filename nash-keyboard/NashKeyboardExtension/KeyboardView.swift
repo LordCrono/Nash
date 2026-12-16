@@ -29,10 +29,9 @@ struct KeyboardView: View {
 
     /// Altura total FIXA: barra e sugestões têm espaço reservado
     /// sempre, então as teclas nunca mudam de posição ao digitar.
-    /// Conta: barra 96 + sugestões 36 + fileiras 114+57+46
-    /// + espaçamentos 18 = 367 (+10 de padding = 377; 382 dá
-    /// folga pro hitbox da fileira inferior, sem clipar).
-    static let totalHeight: CGFloat = 382
+    /// Conta: barra 96 + sugestões 36 + 4 fileiras de 57
+    /// + espaçamentos 18 = 378 (+10 de padding = 388).
+    static let totalHeight: CGFloat = 388
     private let barHeight: CGFloat = 96
 
     /// Fonte da tradução encolhe conforme a frase cresce, pra
@@ -307,13 +306,22 @@ struct KeyboardView: View {
 
     private var keys: some View {
         VStack(spacing: 0) {
-            ForEach(Array(topRows.enumerated()), id: \.offset) { _, row in
-                HStack(spacing: 0) {
-                    ForEach(row, id: \.self) { key in
-                        letterKey(key)
+            // Larguras por fração da tela (13 Mini = 375pt): cada
+            // tecla ocupa exatamente 1/10 da largura disponível,
+            // gap incluído no slot — nada estoura pra direita.
+            GeometryReader { geo in
+                let unit = geo.size.width / 10
+                VStack(spacing: 0) {
+                    ForEach(Array(topRows.enumerated()), id: \.offset) { _, row in
+                        HStack(spacing: 0) {
+                            ForEach(row, id: \.self) { key in
+                                letterKey(key, width: unit)
+                            }
+                        }
                     }
                 }
             }
+            .frame(height: (keyHeight + vGap) * 2)
             thirdRow
         }
     }
@@ -344,7 +352,7 @@ struct KeyboardView: View {
         .frame(height: keyHeight + vGap)
     }
 
-    private func letterKey(_ key: String, width: CGFloat? = nil) -> some View {
+    private func letterKey(_ key: String, width: CGFloat) -> some View {
         let label = (!model.numbersMode && (model.shifted || model.capsLock))
             ? key.uppercased() : key
         // Hitbox maior que o visual: cobre os gaps (3pt lados,
@@ -353,13 +361,11 @@ struct KeyboardView: View {
         return Text(label)
             .font(.system(size: model.numbersMode ? 20 : 24))
             .foregroundColor(.white)
-            .frame(width: width, height: keyHeight)
-            .frame(maxWidth: width == nil ? .infinity : nil)
+            .frame(width: width - hGap, height: keyHeight)
             .background(keyBg)
             .cornerRadius(5)
             .shadow(color: .black.opacity(0.45), radius: 0, x: 0, y: 1)
-            .padding(.horizontal, hGap / 2)
-            .padding(.vertical, vGap / 2)
+            .frame(width: width, height: keyHeight + vGap)
             .contentShape(Rectangle())
             .overlay(alignment: .top) {
                 if pressedKey == key && !model.numbersMode {
@@ -411,11 +417,11 @@ struct KeyboardView: View {
             Text(label)
                 .font(.system(size: 16))
                 .foregroundColor(.white)
-                .frame(width: width, height: keyHeight)
+                .frame(width: width - hGap, height: keyHeight)
                 .background(specialBg)
-                .padding(.horizontal, hGap / 2).padding(.vertical, vGap / 2)
-                .contentShape(Rectangle())
                 .cornerRadius(5)
+                .frame(width: width, height: keyHeight + vGap)
+                .contentShape(Rectangle())
                 .shadow(color: .black.opacity(0.45), radius: 0, x: 0, y: 1)
         }
         .buttonStyle(.plain)
@@ -427,9 +433,11 @@ struct KeyboardView: View {
             Image(systemName: model.capsLock ? "capslock.fill" : "shift.fill")
                 .font(.system(size: 18))
                 .foregroundColor(active ? .black : .white)
-                .frame(width: width, height: keyHeight)
+                .frame(width: width - hGap, height: keyHeight)
                 .background(active ? Color.white : specialBg)
                 .cornerRadius(5)
+                .frame(width: width, height: keyHeight + vGap)
+                .contentShape(Rectangle())
                 .shadow(color: .black.opacity(0.45), radius: 0, x: 0, y: 1)
         }
         .buttonStyle(.plain)
@@ -439,10 +447,11 @@ struct KeyboardView: View {
         Image(systemName: "delete.left")
             .font(.system(size: 20))
             .foregroundColor(.white)
-            .frame(width: width, height: keyHeight)
+            .frame(width: width - hGap, height: keyHeight)
             .background(specialBg)
             .cornerRadius(5)
             .shadow(color: .black.opacity(0.45), radius: 0, x: 0, y: 1)
+            .frame(width: width, height: keyHeight + vGap)
             .contentShape(Rectangle())
             // Um gesto só: toque apaga 1; segurar repete após 0,5s.
             // (onTap+onLongPress juntos apagavam várias por toque.)
@@ -451,55 +460,61 @@ struct KeyboardView: View {
                 .onEnded { _ in model.backspacePressEnded() })
     }
 
-    /// Fileira inferior nativa: 123/ABC, globo, espaço, retorno.
+    /// Fileira inferior: frações somando 100% da largura —
+    /// 123 12,5% · globo 10% · espaço 55% · retorno 22,5%.
+    /// Globo sempre visível (troca de teclado).
     private var bottomRow: some View {
         GeometryReader { geo in
-            let unit = geo.size.width / 10
-            HStack(spacing: hGap) {
+            let w = geo.size.width
+            HStack(spacing: 0) {
                 specialKey(model.numbersMode ? "ABC" : "123",
-                           width: unit * 1.25) {
+                           width: w * 0.125) {
                     model.numbersMode.toggle()
                     if !model.numbersMode { model.symbolsMode = false }
                     model.updateSuggestions()
                 }
-                if model.needsGlobe {
-                    Button { model.keyFeedback(); model.onNextKeyboard() } label: {
-                        Image(systemName: "globe")
-                            .font(.system(size: 20))
-                            .foregroundColor(.white)
-                            .frame(width: unit, height: keyHeight)
-                            .background(specialBg)
-                            .cornerRadius(5)
-                            .shadow(color: .black.opacity(0.45),
-                                    radius: 0, x: 0, y: 1)
-                    }
-                    .buttonStyle(.plain)
+                Button { model.keyFeedback(); model.onNextKeyboard() } label: {
+                    Image(systemName: "globe")
+                        .font(.system(size: 20))
+                        .foregroundColor(.white)
+                        .frame(width: w * 0.10 - hGap, height: keyHeight)
+                        .background(specialBg)
+                        .cornerRadius(5)
+                        .shadow(color: .black.opacity(0.45),
+                                radius: 0, x: 0, y: 1)
+                        .frame(width: w * 0.10, height: keyHeight + vGap)
+                        .contentShape(Rectangle())
                 }
+                .buttonStyle(.plain)
                 Button { model.space() } label: {
                     Text("espaço")
                         .font(.system(size: 15))
                         .foregroundColor(.white.opacity(0.6))
-                        .frame(maxWidth: .infinity, minHeight: keyHeight)
+                        .frame(width: w * 0.55 - hGap, height: keyHeight)
                         .background(keyBg)
                         .cornerRadius(5)
                         .shadow(color: .black.opacity(0.45),
                                 radius: 0, x: 0, y: 1)
+                        .frame(width: w * 0.55, height: keyHeight + vGap)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 Button { model.newline() } label: {
                     Text("retorno")
                         .font(.system(size: 16))
                         .foregroundColor(.white)
-                        .frame(width: unit * 2.25, height: keyHeight)
+                        .frame(width: w * 0.225 - hGap, height: keyHeight)
                         .background(accent.opacity(0.85))
                         .cornerRadius(5)
                         .shadow(color: .black.opacity(0.45),
                                 radius: 0, x: 0, y: 1)
+                        .frame(width: w * 0.225, height: keyHeight + vGap)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
             }
         }
-        .frame(height: keyHeight)
+        .frame(height: keyHeight + vGap)
     }
 }
 
