@@ -5,7 +5,7 @@ name: NASH Keyboard Ω (IPA não assinado)
 on:
   workflow_dispatch:
   push:
-    branches: [feat/nash-keyboard]
+    branches: [feat/nash-keyboard, fix/keyboard-stability-audit]
     paths:
       - "nash-keyboard/**"
       - ".github/workflows/nash-keyboard.yml"
