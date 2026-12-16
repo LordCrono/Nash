@@ -48,13 +48,13 @@ function loadSW(existingCaches) {
   return { fire, deleted, navigated, stats: () => ({ skipWaitingCalls, claimCalls }) };
 }
 
-test('transição 2.3.0 -> 2.4.0: install ativa sozinho (skipWaiting), sem clique', async () => {
+test('transição 2.3.0 -> 2.5.0: install ativa sozinho (skipWaiting), sem clique', async () => {
   const sw = loadSW(['nash-2.3.0-shell']);
   await sw.fire('install');
   assert.equal(sw.stats().skipWaitingCalls, 1);
 });
 
-test('transição 2.3.0 -> 2.4.0: activate apaga cache antigo, assume e navega cliente aberto', async () => {
+test('transição 2.3.0 -> 2.5.0: activate apaga cache antigo, assume e navega cliente aberto', async () => {
   const sw = loadSW(['nash-2.3.0-shell', 'outro-projeto-cache']);
   await sw.fire('install');
   await sw.fire('activate');
@@ -71,18 +71,18 @@ test('primeira instalação: não navega cliente (sem cache antigo)', async () =
   assert.deepEqual(sw.navigated, []);
 });
 
-test('versão coerente 2.4.0 em todos os lugares', () => {
-  assert.equal(fs.readFileSync(path.join(root, 'VERSION'), 'utf8').trim(), '2.4.0');
+test('versão coerente 2.5.0 em todos os lugares', () => {
+  assert.equal(fs.readFileSync(path.join(root, 'VERSION'), 'utf8').trim(), '2.5.0');
   for (const f of ['sw.js', 'nash-updates.js']) {
     const s = fs.readFileSync(path.join(root, f), 'utf8');
-    assert.match(s, /var APP_VERSION = "2\.4\.0";/, f);
+    assert.match(s, /var APP_VERSION = "2\.5\.0";/, f);
   }
   const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
-  assert.match(html, /v2\.4\.0/);
+  assert.match(html, /v2\.5\.0/);
   assert.doesNotMatch(html, /v2\.2\.1|VERSÃO 2\.2\.1/);
   const updates = JSON.parse(fs.readFileSync(path.join(root, 'updates.json'), 'utf8'));
-  assert.equal(updates.channels.stable.latest, '2.4.0');
-  assert.equal(updates.versions[0].version, '2.4.0');
+  assert.equal(updates.channels.stable.latest, '2.5.0');
+  assert.equal(updates.versions[0].version, '2.5.0');
 });
 
 test('atualização não depende de clique: auto-apply + waiting liberado + reload no controllerchange', () => {

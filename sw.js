@@ -32,7 +32,7 @@
  * atual; sem rede e sem cache, responde 503.
  */
 
-var APP_VERSION = "2.4.0";
+var APP_VERSION = "2.5.0";
 var CACHE_NAME = "nash-" + APP_VERSION + "-shell";
 var APP_SHELL = [
   "./",
@@ -45,6 +45,7 @@ var APP_SHELL = [
   "./nash-mission.js",
   "./nash-batch.js",
   "./nash-core.js",
+  "./nash-team.js",
   "./nash-config.example.js",
   "./manifest.json",
   "./icon-192.png",
@@ -77,6 +78,7 @@ var CRITICAL_SHELL = [
   "./nash-mission.js",
   "./nash-batch.js",
   "./nash-core.js",
+  "./nash-team.js",
   "./manifest.json"
 ];
 
