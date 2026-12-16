@@ -961,6 +961,15 @@
               if (i + 1 < plan.length) return delay(700).then(function () { return attempt(i + 1); });
               return getFallback(err);
             }
+            // 402/429 com Retry-After curto (ex.: 42s no print do dono):
+            // espera o prazo inteiro que o provedor pediu e tenta 1x,
+            // em vez de despejar o erro na tela. Sem furar limite.
+            var waitS = parseInt(err.retryAfter, 10);
+            if ((res.status === 402 || res.status === 429) && !attempt.retriedLimit &&
+                !isNaN(waitS) && waitS >= 1 && waitS <= 65) {
+              attempt.retriedLimit = true;
+              return delay((waitS + 1) * 1000).then(function () { return attempt(i); });
+            }
             throw err;
           }
           var text = '';
