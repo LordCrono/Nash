@@ -68,10 +68,29 @@ function initNash() {
   // acompanha updatefound e só ativa o SW novo com consentimento do
   // usuário (mensagem SKIP_WAITING após o toque em ATUALIZAR NASH).
   if ("serviceWorker" in navigator) {
+    // SW novo assumiu (skipWaiting+claim no sw.js): recarrega 1x pra
+    // página entrar no shell novo sem fechar/reabrir. Guarda evita loop.
+    var swReloaded = false;
+    navigator.serviceWorker.addEventListener("controllerchange", () => {
+      if (swReloaded) return;
+      swReloaded = true;
+      window.location.reload();
+    });
     window.addEventListener("load", () => {
       navigator.serviceWorker
-        .register("sw.js")
+        // updateViaCache:'none' — o GitHub Pages serve sw.js com
+        // max-age=600 e o Safari iOS reusava o sw.js velho do cache
+        // HTTP, nunca enxergando a versão nova (PWA preso na antiga).
+        .register("sw.js", { updateViaCache: "none" })
         .then((registration) => {
+          // Checa atualização já, ao voltar pro app e a cada 5 min
+          // com o app aberto — sem depender de fechar/reabrir.
+          var checkUpdate = () => registration.update().catch(() => {});
+          checkUpdate();
+          document.addEventListener("visibilitychange", () => {
+            if (document.visibilityState === "visible") checkUpdate();
+          });
+          setInterval(checkUpdate, 5 * 60 * 1000);
           if (window.NashUpdates && typeof window.NashUpdates.init === "function") {
             window.NashUpdates.init(registration);
           }
