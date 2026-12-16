@@ -3,46 +3,67 @@ import SwiftUI
 import Translation
 #endif
 
-/// Visual Nash Ω: roxo/azul/rosa no escuro, teclas grandes (iPhone).
+/// Teclado Nash Ω com layout do iPhone (PT-BR): mesmas fileiras,
+/// proporções e espaçamentos do teclado nativo, identidade roxa.
+/// Barra de tradução cresce com a frase (nunca corta) e a faixa de
+/// sugestões PT fica logo abaixo dela, como no iOS.
 struct KeyboardView: View {
     @ObservedObject var model: KeyboardModel
 
-    private let bg = Color(red: 0.05, green: 0.03, blue: 0.10)
-    private let keyBg = Color(red: 0.16, green: 0.12, blue: 0.28)
+    private let bg = Color(red: 0.07, green: 0.05, blue: 0.13)
+    private let keyBg = Color(red: 0.23, green: 0.19, blue: 0.38)
+    private let specialBg = Color(red: 0.13, green: 0.10, blue: 0.24)
     private let accent = Color(red: 0.85, green: 0.30, blue: 0.75)
     private let blue = Color(red: 0.30, green: 0.55, blue: 1.0)
 
-    var body: some View {
-        Group {
-            if #available(iOS 18.0, *) {
-                keyboardContent.modifier(SystemTranslation(model: model))
-            } else {
-                keyboardContent
-            }
-        }
-    }
+    // Medidas do teclado nativo (pontos, retrato).
+    private let keyHeight: CGFloat = 46
+    private let hGap: CGFloat = 6
+    private let vGap: CGFloat = 11
+    private let sideMargin: CGFloat = 3
 
-    private var keyboardContent: some View {
-        VStack(spacing: 6) {
+    var body: some View {
+        VStack(spacing: 8) {
             translationBar
+            if !model.suggestions.isEmpty {
+                suggestionBar
+            }
             if let sel = model.selectedWord {
                 wordChip(sel)
             }
             keys
             bottomRow
         }
-        .padding(.horizontal, 4)
-        .padding(.vertical, 6)
+        .padding(.horizontal, sideMargin)
+        .padding(.top, 6)
+        .padding(.bottom, 4)
         .background(bg)
+        .modifier(SystemTranslation(model: model))
     }
 
-    // MARK: Barra de tradução ao vivo
+    // MARK: Barra de tradução ao vivo (frase inteira, altura dinâmica)
     private var translationBar: some View {
-        HStack(spacing: 8) {
-            Text(model.slangMode ? "♪" : "EN")
-                .font(.caption.bold())
-                .foregroundColor(accent)
-                .onTapGesture { model.slangMode.toggle(); model.updateLocalTranslation() }
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 8) {
+                Text(model.slangMode ? "♪" : "EN")
+                    .font(.caption.bold())
+                    .foregroundColor(accent)
+                    .onTapGesture {
+                        model.slangMode.toggle()
+                        model.updateLocalTranslation()
+                    }
+                Spacer()
+                if model.translationIsLocal && !model.translation.isEmpty {
+                    Text("local")
+                        .font(.caption2)
+                        .foregroundColor(.white.opacity(0.4))
+                }
+                Button(action: model.speakTranslation) {
+                    Image(systemName: "speaker.wave.2.fill")
+                        .foregroundColor(blue)
+                }
+                .disabled(model.translation.isEmpty)
+            }
 
             if model.translation.isEmpty {
                 Text("Digite em português…")
@@ -50,44 +71,32 @@ struct KeyboardView: View {
                     .foregroundColor(.white.opacity(0.45))
                     .frame(maxWidth: .infinity, alignment: .leading)
             } else {
-                // Palavras tocáveis da frase PT (salva vocabulário)
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 4) {
-                        ForEach(Array(model.currentSentence
-                            .split(separator: " ").map(String.init).enumerated()),
-                                id: \.offset) { _, word in
-                            Text(word)
-                                .font(.caption)
-                                .foregroundColor(model.savedFlash == word.lowercased()
-                                    ? .green : .white.opacity(0.65))
-                                .padding(.horizontal, 5).padding(.vertical, 2)
-                                .background(Color.white.opacity(0.08))
-                                .cornerRadius(6)
-                                .onTapGesture { model.tapWord(word) }
-                        }
-                    }
-                }
-                .frame(maxWidth: 120)
-
+                // Tradução completa: quebra em quantas linhas precisar.
                 Text(model.translation)
                     .font(.subheadline.bold())
                     .foregroundColor(.white)
-                    .lineLimit(2)
+                    .multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .contentShape(Rectangle())
                     .onTapGesture { model.replaceWithTranslation() }
-            }
 
-            Button(action: model.speakTranslation) {
-                Image(systemName: "speaker.wave.2.fill")
-                    .foregroundColor(blue)
-            }
-            .disabled(model.translation.isEmpty)
-
-            if model.translationIsLocal && !model.translation.isEmpty {
-                Text("local")
-                    .font(.caption2)
-                    .foregroundColor(.white.opacity(0.4))
+                // Palavras PT tocáveis (salva vocabulário), com quebra
+                // de linha — nenhuma palavra fica escondida.
+                FlowLayout(spacing: 4) {
+                    ForEach(Array(model.currentSentence
+                        .split(separator: " ").map(String.init).enumerated()),
+                            id: \.offset) { _, word in
+                        Text(word)
+                            .font(.caption)
+                            .foregroundColor(model.savedFlash == word.lowercased()
+                                ? .green : .white.opacity(0.65))
+                            .padding(.horizontal, 5).padding(.vertical, 2)
+                            .background(Color.white.opacity(0.08))
+                            .cornerRadius(6)
+                            .onTapGesture { model.tapWord(word) }
+                    }
+                }
             }
         }
         .padding(.horizontal, 10)
@@ -98,6 +107,47 @@ struct KeyboardView: View {
                            startPoint: .leading, endPoint: .trailing)
         )
         .cornerRadius(12)
+    }
+
+    // MARK: Sugestões PT (igual iOS: "original" | correção | alternativa)
+    private var suggestionBar: some View {
+        HStack(spacing: 0) {
+            suggestionSlot("\"\(model.currentWord)\"", bold: false) {
+                model.keepCurrentWord()
+            }
+            divider
+            suggestionSlot(model.suggestions.first ?? "", bold: true) {
+                if let s = model.suggestions.first { model.applySuggestion(s) }
+            }
+            divider
+            suggestionSlot(model.suggestions.dropFirst().first ?? "",
+                           bold: false) {
+                if let s = model.suggestions.dropFirst().first {
+                    model.applySuggestion(s)
+                }
+            }
+        }
+        .frame(height: 36)
+        .background(Color.white.opacity(0.06))
+        .cornerRadius(10)
+    }
+
+    private var divider: some View {
+        Rectangle().fill(Color.white.opacity(0.15)).frame(width: 1, height: 20)
+    }
+
+    private func suggestionSlot(_ label: String, bold: Bool,
+                                action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(label)
+                .font(bold ? .subheadline.bold() : .subheadline)
+                .foregroundColor(bold ? .white : .white.opacity(0.75))
+                .lineLimit(1)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(label.isEmpty)
     }
 
     private func wordChip(_ sel: (pt: String, en: String)) -> some View {
@@ -121,55 +171,82 @@ struct KeyboardView: View {
         .cornerRadius(10)
     }
 
-    // MARK: Teclas
-    private var rows: [[String]] {
+    // MARK: Fileiras (idênticas ao iPhone PT-BR)
+    private var topRows: [[String]] {
+        if model.numbersMode && model.symbolsMode {
+            return [["[","]","{","}","#","%","^","*","+","="],
+                    ["_","\\","|","~","<",">","€","£","¥","•"]]
+        }
         if model.numbersMode {
             return [["1","2","3","4","5","6","7","8","9","0"],
-                    ["-","/",":",";","(",")","$","&","@","\""],
-                    [".",",","?","!","'","#","%","*","+","="]]
+                    ["-","/",":",";","(",")","$","&","@","\""]]
         }
         return [["q","w","e","r","t","y","u","i","o","p"],
-                ["a","s","d","f","g","h","j","k","l","ç"],
-                ["z","x","c","v","b","n","m"]]
+                ["a","s","d","f","g","h","j","k","l","ç"]]
+    }
+
+    private var thirdRowLetters: [String] {
+        model.numbersMode ? [".", ",", "?", "!", "'"]
+                          : ["z","x","c","v","b","n","m"]
     }
 
     private var keys: some View {
-        VStack(spacing: 6) {
-            ForEach(Array(rows.enumerated()), id: \.offset) { index, row in
-                HStack(spacing: 5) {
-                    if index == 2 && !model.numbersMode {
-                        specialKey(model.capsLock ? "⇪" : "⇧", width: 44) {
-                            if model.shifted { model.capsLock = true }
-                            model.shifted.toggle()
-                            if !model.shifted { model.capsLock = false }
-                        }
-                    }
+        VStack(spacing: vGap) {
+            ForEach(Array(topRows.enumerated()), id: \.offset) { _, row in
+                HStack(spacing: hGap) {
                     ForEach(row, id: \.self) { key in
                         letterKey(key)
                     }
-                    if index == 2 {
-                        specialKey("⌫", width: 44) { model.backspace() }
-                    }
                 }
             }
+            thirdRow
         }
     }
 
-    private func letterKey(_ key: String) -> some View {
-        let label = (model.shifted || model.capsLock) ? key.uppercased() : key
+    /// Fileira 3: shift/#+= e apagar com 1,5x a largura da letra,
+    /// como no nativo.
+    private var thirdRow: some View {
+        GeometryReader { geo in
+            let letters = thirdRowLetters
+            // unidades: especial 1.5 + letras + especial 1.5
+            let units = CGFloat(letters.count) + 3
+            let gaps = hGap * CGFloat(letters.count + 1)
+            let unit = (geo.size.width - gaps) / units
+            HStack(spacing: hGap) {
+                if model.numbersMode {
+                    specialKey(model.symbolsMode ? "123" : "#+=",
+                               width: unit * 1.5) {
+                        model.symbolsMode.toggle()
+                    }
+                } else {
+                    shiftKey(width: unit * 1.5)
+                }
+                ForEach(letters, id: \.self) { key in
+                    letterKey(key, width: unit)
+                }
+                backspaceKey(width: unit * 1.5)
+            }
+        }
+        .frame(height: keyHeight)
+    }
+
+    private func letterKey(_ key: String, width: CGFloat? = nil) -> some View {
+        let label = (!model.numbersMode && (model.shifted || model.capsLock))
+            ? key.uppercased() : key
         return Button {
             model.insert(label)
         } label: {
             Text(label)
-                .font(.system(size: 20))
+                .font(.system(size: model.numbersMode ? 20 : 24))
                 .foregroundColor(.white)
-                .frame(maxWidth: .infinity, minHeight: 44)
+                .frame(width: width, height: keyHeight)
+                .frame(maxWidth: width == nil ? .infinity : nil)
                 .background(keyBg)
-                .cornerRadius(8)
+                .cornerRadius(5)
+                .shadow(color: .black.opacity(0.45), radius: 0, x: 0, y: 1)
         }
         .buttonStyle(.plain)
         .contextMenu {
-            // Acentos segurando a tecla
             ForEach(accents(for: key), id: \.self) { accented in
                 Button(accented) { model.insert(accented) }
             }
@@ -177,70 +254,167 @@ struct KeyboardView: View {
     }
 
     private func accents(for key: String) -> [String] {
+        let upper = model.shifted || model.capsLock
+        let list: [String]
         switch key {
-        case "a": return ["á","à","â","ã"]
-        case "e": return ["é","ê"]
-        case "i": return ["í"]
-        case "o": return ["ó","ô","õ"]
-        case "u": return ["ú"]
-        case "c": return ["ç"]
-        default: return []
+        case "a": list = ["á","à","â","ã","ä"]
+        case "e": list = ["é","ê","è","ë"]
+        case "i": list = ["í","î","ì","ï"]
+        case "o": list = ["ó","ô","õ","ò","ö"]
+        case "u": list = ["ú","û","ù","ü"]
+        case "c": list = ["ç"]
+        case "n": list = ["ñ"]
+        default: list = []
         }
+        return upper ? list.map { $0.uppercased() } : list
     }
 
     private func specialKey(_ label: String, width: CGFloat,
                             action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Text(label)
-                .font(.system(size: 17))
+                .font(.system(size: 16))
                 .foregroundColor(.white)
-                .frame(width: width, height: 44)
-                .background(Color.white.opacity(0.14))
-                .cornerRadius(8)
+                .frame(width: width, height: keyHeight)
+                .background(specialBg)
+                .cornerRadius(5)
+                .shadow(color: .black.opacity(0.45), radius: 0, x: 0, y: 1)
         }
         .buttonStyle(.plain)
     }
 
+    private func shiftKey(width: CGFloat) -> some View {
+        let active = model.shifted || model.capsLock
+        return Button { model.toggleShift() } label: {
+            Image(systemName: model.capsLock ? "capslock.fill" : "shift.fill")
+                .font(.system(size: 18))
+                .foregroundColor(active ? .black : .white)
+                .frame(width: width, height: keyHeight)
+                .background(active ? Color.white : specialBg)
+                .cornerRadius(5)
+                .shadow(color: .black.opacity(0.45), radius: 0, x: 0, y: 1)
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func backspaceKey(width: CGFloat) -> some View {
+        Image(systemName: "delete.left")
+            .font(.system(size: 20))
+            .foregroundColor(.white)
+            .frame(width: width, height: keyHeight)
+            .background(specialBg)
+            .cornerRadius(5)
+            .shadow(color: .black.opacity(0.45), radius: 0, x: 0, y: 1)
+            .contentShape(Rectangle())
+            .onTapGesture { model.backspace() }
+            .onLongPressGesture(minimumDuration: 0.4, pressing: { pressing in
+                if pressing {
+                    model.startBackspaceRepeat()
+                } else {
+                    model.stopBackspaceRepeat()
+                }
+            }, perform: {})
+    }
+
+    /// Fileira inferior nativa: 123/ABC, globo, espaço, retorno.
     private var bottomRow: some View {
-        HStack(spacing: 5) {
-            specialKey(model.numbersMode ? "ABC" : "123", width: 52) {
-                model.numbersMode.toggle()
+        GeometryReader { geo in
+            let unit = (geo.size.width - hGap * 9) / 10
+            HStack(spacing: hGap) {
+                specialKey(model.numbersMode ? "ABC" : "123",
+                           width: unit * 1.25) {
+                    model.numbersMode.toggle()
+                    if !model.numbersMode { model.symbolsMode = false }
+                    model.updateSuggestions()
+                }
+                if model.needsGlobe {
+                    Button { model.onNextKeyboard() } label: {
+                        Image(systemName: "globe")
+                            .font(.system(size: 20))
+                            .foregroundColor(.white)
+                            .frame(width: unit, height: keyHeight)
+                            .background(specialBg)
+                            .cornerRadius(5)
+                            .shadow(color: .black.opacity(0.45),
+                                    radius: 0, x: 0, y: 1)
+                    }
+                    .buttonStyle(.plain)
+                }
+                Button { model.space() } label: {
+                    Text("espaço")
+                        .font(.system(size: 15))
+                        .foregroundColor(.white.opacity(0.6))
+                        .frame(maxWidth: .infinity, minHeight: keyHeight)
+                        .background(keyBg)
+                        .cornerRadius(5)
+                        .shadow(color: .black.opacity(0.45),
+                                radius: 0, x: 0, y: 1)
+                }
+                .buttonStyle(.plain)
+                Button { model.newline() } label: {
+                    Text("retorno")
+                        .font(.system(size: 16))
+                        .foregroundColor(.white)
+                        .frame(width: unit * 2.25, height: keyHeight)
+                        .background(accent.opacity(0.85))
+                        .cornerRadius(5)
+                        .shadow(color: .black.opacity(0.45),
+                                radius: 0, x: 0, y: 1)
+                }
+                .buttonStyle(.plain)
             }
-            if model.needsGlobe {
-                specialKey("🌐", width: 44) { model.onNextKeyboard() }
+        }
+        .frame(height: keyHeight)
+    }
+}
+
+/// Layout que quebra em linhas (palavras PT da barra de tradução).
+struct FlowLayout: Layout {
+    var spacing: CGFloat = 4
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews,
+                      cache: inout ()) -> CGSize {
+        let maxWidth = proposal.width ?? .infinity
+        var x: CGFloat = 0, y: CGFloat = 0, rowHeight: CGFloat = 0
+        for sub in subviews {
+            let size = sub.sizeThatFits(.unspecified)
+            if x + size.width > maxWidth, x > 0 {
+                x = 0; y += rowHeight + spacing; rowHeight = 0
             }
-            Button { model.space() } label: {
-                Text("espaço")
-                    .font(.subheadline)
-                    .foregroundColor(.white.opacity(0.8))
-                    .frame(maxWidth: .infinity, minHeight: 44)
-                    .background(keyBg)
-                    .cornerRadius(8)
+            x += size.width + spacing
+            rowHeight = max(rowHeight, size.height)
+        }
+        return CGSize(width: maxWidth == .infinity ? x : maxWidth,
+                      height: y + rowHeight)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize,
+                       subviews: Subviews, cache: inout ()) {
+        var x = bounds.minX, y = bounds.minY, rowHeight: CGFloat = 0
+        for sub in subviews {
+            let size = sub.sizeThatFits(.unspecified)
+            if x + size.width > bounds.maxX, x > bounds.minX {
+                x = bounds.minX; y += rowHeight + spacing; rowHeight = 0
             }
-            .buttonStyle(.plain)
-            specialKey(".", width: 40) { model.insert(". ") }
-            Button { model.newline() } label: {
-                Text("retorno")
-                    .font(.subheadline.bold())
-                    .foregroundColor(.white)
-                    .frame(width: 76, height: 44)
-                    .background(accent.opacity(0.85))
-                    .cornerRadius(8)
-            }
-            .buttonStyle(.plain)
+            sub.place(at: CGPoint(x: x, y: y), proposal: ProposedViewSize(size))
+            x += size.width + spacing
+            rowHeight = max(rowHeight, size.height)
         }
     }
 }
 
-/// Apple Translation dentro de uma extensão de teclado exige iOS 18+.
-/// No iOS 17.4–17.x, o teclado permanece funcional com o dicionário local.
-@available(iOS 18.0, *)
+/// Apple Translation on-device. `translationTask` em extensão de
+/// teclado só existe no iOS 18+ (deployment target segue 17.4).
+/// Em iOS < 18 — ou se o pacote PT↔EN não estiver baixado — a barra
+/// usa o dicionário local (marcado "local"), que o model já atualiza
+/// a cada tecla; a tradução do sistema só sobrescreve quando chega.
 private struct SystemTranslation: ViewModifier {
     @ObservedObject var model: KeyboardModel
 
     func body(content: Content) -> some View {
         #if canImport(Translation)
-        content.translationTask(
+        if #available(iOS 18.0, *) {
+            content.translationTask(
                 source: Locale.Language(identifier: "pt-BR"),
                 target: Locale.Language(identifier: "en-US")
             ) { session in
@@ -263,6 +437,9 @@ private struct SystemTranslation: ViewModifier {
                     try? await Task.sleep(nanoseconds: 350_000_000)
                 }
             }
+        } else {
+            content
+        }
         #else
         content
         #endif

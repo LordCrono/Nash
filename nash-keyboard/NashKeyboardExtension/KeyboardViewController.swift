@@ -16,6 +16,8 @@ final class KeyboardViewController: UIInputViewController {
         model.onNextKeyboard = { [weak self] in self?.advanceToNextInputMode() }
 
         let host = UIHostingController(rootView: KeyboardView(model: model))
+        // Altura dinâmica: a barra de tradução cresce com a frase.
+        if #available(iOS 16.0, *) { host.sizingOptions = [.intrinsicContentSize] }
         host.view.backgroundColor = .clear
         host.view.translatesAutoresizingMaskIntoConstraints = false
         addChild(host)
@@ -54,11 +56,19 @@ final class KeyboardModel: ObservableObject {
     @Published var shifted = false
     @Published var capsLock = false
     @Published var numbersMode = false
+    @Published var symbolsMode = false   // segunda página 123 (#+=)
+    @Published var suggestions: [String] = []  // correção PT (barra)
     @Published var slangMode = true          // modo música/gíria ligado
     @Published var savedFlash: String?       // feedback "salvo: palavra"
     @Published var selectedWord: (pt: String, en: String)?
 
     private let speech = AVSpeechSynthesizer()
+    private var lastShiftTap: Date?
+    private var backspaceTimer: Timer?
+    private var dismissedWord: String?
+    /// Vocabulário salvo pelo dono: nunca corrigir essas palavras.
+    private lazy var learnedWords: Set<String> =
+        Set(VocabStore.load().map { $0.wordPT.lowercased() })
 
     /// Última frase (desde o último . ! ? ou quebra de linha).
     var currentSentence: String {
@@ -73,6 +83,74 @@ final class KeyboardModel: ObservableObject {
     func refreshFromProxy() {
         currentText = proxy()?.documentContextBeforeInput ?? ""
         updateLocalTranslation()
+        updateSuggestions()
+    }
+
+    /// Palavra sendo digitada (letras no fim do texto antes do cursor).
+    var currentWord: String {
+        var word = ""
+        for ch in currentText.reversed() {
+            if ch.isLetter { word.insert(ch, at: word.startIndex) } else { break }
+        }
+        return word
+    }
+
+    func updateSuggestions() {
+        let word = currentWord
+        guard !numbersMode, word.count >= 2, dismissedWord != word else {
+            suggestions = []
+            return
+        }
+        suggestions = AutocorrectPT.suggestions(for: word, learned: learnedWords)
+            .map { cased($0, like: word) }
+    }
+
+    private func cased(_ s: String, like word: String) -> String {
+        guard word.first?.isUppercase == true, let f = s.first else { return s }
+        return f.uppercased() + s.dropFirst()
+    }
+
+    /// Toque numa sugestão: troca a palavra atual por ela + espaço.
+    func applySuggestion(_ suggestion: String) {
+        let word = currentWord
+        guard !word.isEmpty else { return }
+        for _ in word { proxy()?.deleteBackward() }
+        proxy()?.insertText(suggestion + " ")
+        dismissedWord = nil
+        refreshFromProxy()
+    }
+
+    /// Toque na palavra original (aspas): mantém como está.
+    func keepCurrentWord() {
+        dismissedWord = currentWord
+        suggestions = []
+    }
+
+    /// Shift estilo iPhone: toque = maiúscula 1x, toque duplo = caps.
+    func toggleShift() {
+        let now = Date()
+        if capsLock {
+            capsLock = false; shifted = false
+        } else if let last = lastShiftTap, now.timeIntervalSince(last) < 0.35 {
+            capsLock = true; shifted = true
+        } else {
+            shifted.toggle()
+        }
+        lastShiftTap = now
+    }
+
+    func startBackspaceRepeat() {
+        backspace()
+        backspaceTimer?.invalidate()
+        backspaceTimer = Timer.scheduledTimer(withTimeInterval: 0.09,
+                                              repeats: true) { [weak self] _ in
+            self?.backspace()
+        }
+    }
+
+    func stopBackspaceRepeat() {
+        backspaceTimer?.invalidate()
+        backspaceTimer = nil
     }
 
     func updateLocalTranslation() {
@@ -99,7 +177,29 @@ final class KeyboardModel: ObservableObject {
         refreshFromProxy()
     }
 
-    func space() { insert(" ") }
+    /// Espaço: aplica correção PT confiante; espaço duplo vira ". "
+    /// (igual ao teclado do iPhone).
+    func space() {
+        if currentText.hasSuffix(" "),
+           !currentText.hasSuffix(". "),
+           let before = currentText.dropLast().last, before.isLetter {
+            proxy()?.deleteBackward()
+            proxy()?.insertText(". ")
+            shifted = !capsLock
+            refreshFromProxy()
+            return
+        }
+        let word = currentWord
+        if !numbersMode, dismissedWord != word,
+           let fix = AutocorrectPT.confidentCorrection(for: word,
+                                                       learned: learnedWords) {
+            for _ in word { proxy()?.deleteBackward() }
+            proxy()?.insertText(cased(fix, like: word) + " ")
+            refreshFromProxy()
+            return
+        }
+        insert(" ")
+    }
     func newline() { insert("\n") }
 
     /// Toque na barra: apaga a frase PT e escreve a tradução EN.
