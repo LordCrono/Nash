@@ -114,17 +114,17 @@ struct KeyboardView: View {
     private var accentPopup: some View {
         if let key = accentKey, !accents(for: key).isEmpty {
             GeometryReader { geo in
-                let list = accents(for: key)
-                let popupWidth = CGFloat(list.count) * 40
+                let list: [String] = accents(for: key)
+                let popupWidth: CGFloat = CGFloat(list.count) * 40
                     + CGFloat(list.count - 1) * 2 + 8
-                let unit = (geo.size.width - sideMargin * 2) / 10
-                let pos = accentPosition(for: key)
+                let unit: CGFloat = (geo.size.width - sideMargin * 2) / 10
+                let pos: (row: Int, centerUnits: CGFloat) = accentPosition(for: key)
                 // Topo das fileiras: padding 4 + barra 76 + 4,5
                 // + sugestões 34 + 4,5 = 123; slot de fileira 58.
-                let xCenter = sideMargin + pos.centerUnits * unit
-                let x = min(max(xCenter - popupWidth / 2, sideMargin),
+                let xCenter: CGFloat = sideMargin + pos.centerUnits * unit
+                let x: CGFloat = min(max(xCenter - popupWidth / 2, sideMargin),
                             geo.size.width - sideMargin - popupWidth)
-                let y = (4 + barHeight + 4.5 + 34 + 4.5) + CGFloat(pos.row) * (keyHeight + vGap) - 62
+                let y: CGFloat = (4 + barHeight + 4.5 + 34 + 4.5) + CGFloat(pos.row) * (keyHeight + vGap) - 62
                 HStack(spacing: 2) {
                     ForEach(list, id: \.self) { accented in
                         Text(accented)
