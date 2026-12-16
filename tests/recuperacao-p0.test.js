@@ -75,10 +75,10 @@ test('versão coerente 2.5.0 em todos os lugares', () => {
   assert.equal(fs.readFileSync(path.join(root, 'VERSION'), 'utf8').trim(), '2.5.0');
   for (const f of ['sw.js', 'nash-updates.js']) {
     const s = fs.readFileSync(path.join(root, f), 'utf8');
-    assert.match(s, /var APP_VERSION = "2\.4\.0";/, f);
+    assert.match(s, /var APP_VERSION = "2\.5\.0";/, f);
   }
   const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
-  assert.match(html, /v2\.4\.0/);
+  assert.match(html, /v2\.5\.0/);
   assert.doesNotMatch(html, /v2\.2\.1|VERSÃO 2\.2\.1/);
   const updates = JSON.parse(fs.readFileSync(path.join(root, 'updates.json'), 'utf8'));
   assert.equal(updates.channels.stable.latest, '2.5.0');
