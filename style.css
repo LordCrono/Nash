@@ -1,22 +1,43 @@
-/* =================================
-   NASH UI Ω — EXPERIÊNCIA iOS 2.4 (missão do dono via GPT, 2026-12-15)
-   Fundo escuro roxo profundo, roxo acento principal, azul secundário,
-   rosa só em destaque pontual. Mobile-first iPhone, safe area, toque grande.
-   Multiplataforma: PC, iPhone, Android, tablet
+/* ==========================   NASH UI Ω — EXPERIÊNCIA iOS (missão do dono via GPT, 2026-12-15)
+   Tokens de alto contraste (missão Gemini, 2026-12-16, branch isolada):
+   fundo escuro profundo, roxo = destaque principal/foco/ação primária,
+   azul = ações/estados secundários, rosa = só micro-destaque/alerta pontual.
+   Mobile-first iPhone, safe area, toque grande. PC, iPhone, Android, tablet.
+   Contrastes WCAG medidos sobre --nash-bg: texto 18,15:1, secundário
+   9,04:1, primário 5,14:1, azul 9,49:1, rosa 7,67:1.
    ================================= */
 
 :root {
-  --background: #07040f;
-  --surface: #120b21;
-  --surface-light: #1d1236;
-  --text: #f4f0ff;
-  --muted: #b3a6d6;
-  --accent: #a855f7;
-  --accent-light: #c084fc;
-  --accent-2: #38bdf8;
-  --accent-3: #f472b6;
-  --border: #2e1f52;
-  --danger: #f87171;
+  color-scheme: dark;
+  /* Tokens semânticos (fonte única da hierarquia cromática). */
+  --nash-bg: #07040f;
+  --nash-surface-1: #120b21;
+  --nash-surface-2: #1d1236;
+  --nash-surface-3: #271847;
+  --nash-text: #f4f0ff;
+  --nash-text-muted: #b3a6d6;
+  --nash-primary: #a855f7;
+  /* Roxo claro p/ texto sobre surface-2, onde o primário cai p/ 4,45:1. */
+  --nash-primary-text: #c084fc;
+  /* Texto sobre fundo primário: 4,77:1 (branco daria só 3,96:1). */
+  --nash-on-primary: #1a0533;
+  --nash-secondary: #38bdf8;
+  --nash-micro: #f472b6;
+  --nash-border: #3b2a66;
+  --nash-danger: #f87171;
+  --nash-focus: var(--nash-primary);
+  /* Aliases legados: componentes existentes herdam os tokens novos. */
+  --background: var(--nash-bg);
+  --surface: var(--nash-surface-1);
+  --surface-light: var(--nash-surface-2);
+  --text: var(--nash-text);
+  --muted: var(--nash-text-muted);
+  --accent: var(--nash-primary);
+  --accent-light: var(--nash-primary-text);
+  --accent-2: var(--nash-secondary);
+  --accent-3: var(--nash-micro);
+  --border: var(--nash-border);
+  --danger: var(--nash-danger);
   /* Safe-area (notch / barra de gestos do iPhone e do Android). */
   --sat: env(safe-area-inset-top, 0px);
   --sab: env(safe-area-inset-bottom, 0px);
@@ -176,7 +197,7 @@ input {
   font-weight: 800;
   color: white;
   background:
-    radial-gradient(circle at 32% 28%, #e9d5ff 0%, #a855f7 28%, #0a7a45 55%, #03240f 82%, #010a05 100%);
+    radial-gradient(circle at 32% 28%, #e9d5ff 0%, var(--nash-primary) 28%, #4c1d95 55%, #1e0a45 82%, var(--nash-bg) 100%);
   border: 1px solid #a855f766;
   box-shadow: 0 0 45px #a855f740, inset -14px -18px 34px #00000090, inset 10px 12px 24px #ffffff2e;
   color: #f5efff;
@@ -274,7 +295,7 @@ input {
   display: flex;
   gap: 10px;
   padding: 8px;
-  background: #04120a;
+  background: var(--nash-surface-1);
   border: 1px solid #a855f744;
   border-radius: 999px;
 }
@@ -317,7 +338,7 @@ input {
 footer {
   text-align: center;
   padding: 25px 0 8px;
-  color: #7c6aa8;
+  color: var(--nash-text-muted);
   font-size: 9px;
   letter-spacing: 2px;
 }
@@ -1360,7 +1381,7 @@ html.js-views .view.chat.view-active {
 
 .brand { display: flex; align-items: center; gap: 9px; }
 .brand-logo { width: 34px; height: 34px; flex-shrink: 0; filter: drop-shadow(0 0 8px #a855f766); }
-.brand span { color: #38bdf8; }
+.brand span { color: var(--nash-primary-text); }
 
 .welcome { padding: 30px 0 10px; position: relative; overflow: hidden; }
 /* Logo rede neural já traz anel + nós: container só centraliza e dá glow */
@@ -1371,7 +1392,7 @@ html.js-views .view.chat.view-active {
   box-shadow: 0 0 55px #a855f738;
 }
 .presence-logo { width: 156px; height: 156px; filter: drop-shadow(0 0 14px #a855f788); }
-.welcome h1 span { color: #38bdf8; }
+.welcome h1 span { color: var(--nash-primary-text); }
 .welcome h1 { font-size: clamp(38px, 11vw, 58px); }
 .core-pill {
   display: inline-flex; align-items: center; gap: 8px;
@@ -1461,7 +1482,7 @@ html.js-views .view.chat.view-active {
   background: var(--accent); color: #1a0533; border-color: var(--accent);
   box-shadow: 0 0 20px #a855f755;
 }
-.studio-tab:disabled { opacity: 0.5; cursor: not-allowed; }
+.studio-tab:disabled { opacity: 0.72; cursor: not-allowed; }
 .music-wave {
   display: flex; align-items: center; gap: 5px; height: 64px;
   margin: 16px 0; padding: 0 6px; opacity: 0.55;
@@ -1539,7 +1560,7 @@ body {
 .status-dot { background: var(--accent-2); box-shadow: 0 0 10px var(--accent-2); }
 .chip-primary {
   background: linear-gradient(135deg, var(--accent), #7c3aed);
-  color: #fff; border-color: transparent;
+  color: var(--nash-on-primary); border-color: transparent;
   box-shadow: 0 6px 18px #a855f755;
 }
 button { transition: transform .12s ease, background .15s ease, border-color .15s ease; }
@@ -1604,4 +1625,48 @@ button:active:not(:disabled) { transform: scale(.97); }
 }
 @media (prefers-reduced-motion: reduce){
   .bottom-nav-item,.room-tab{transition:none !important;animation:none !important}
+=======
+/* =================================
+   Tokens de alto contraste — camada final (missão Gemini 2026-12-16)
+   Hierarquia estrita: roxo principal/foco, azul secundário, rosa micro.
+   Só apresentação: rotas, dados e estados disabled/em breve intactos.
+   ================================= */
+body {
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+/* Foco visível sempre no primário, também sobre superfícies claras. */
+:focus-visible {
+  outline: 2px solid var(--nash-focus);
+  outline-offset: 2px;
+}
+/* Azul: apenas ações/estados secundários (status, selo CORE via CORE). */
+.status-dot { background: var(--nash-secondary); box-shadow: 0 0 10px var(--nash-secondary); }
+/* Rosa: micro-destaque pontual — melhor do lote e selo, nunca ação. */
+.batch-item-best { border-color: var(--accent-3) !important; box-shadow: 0 0 16px #f472b644; }
+.core-badge { color: var(--accent-3); }
+/* Superfícies em camadas com borda sutil legível sobre o fundo. */
+.stat-card, .activity-card, .memory-row, .mission-queue-card {
+  border-color: var(--nash-border);
+}
+/* Quem pede mais contraste no sistema recebe borda/texto reforçados. */
+@media (prefers-contrast: more) {
+  :root {
+    --nash-text-muted: #d6c9f5;
+    --nash-border: #6d54b8;
+  }
+  :focus-visible { outline-width: 3px; }
+}
+/* Modo de cores forçadas (Windows): foco e bordas seguem o sistema. */
+@media (forced-colors: active) {
+  :focus-visible { outline-color: Highlight; }
+  .bottom-nav, .chat, .mission-card { border: 1px solid CanvasText; }
+}
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  *, *::before, *::after {
+    animation-duration: .01ms !important;
+    transition-duration: .01ms !important;
+  }
 }
