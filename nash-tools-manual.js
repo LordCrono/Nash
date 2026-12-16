@@ -52,6 +52,17 @@
         "detalhe alto, composição de capa de single"
     },
     {
+      id: "vibes",
+      name: "Vibes (Meta AI)",
+      category: "Vídeo curto",
+      url: "https://www.meta.ai/vibes",
+      kinds: ["video"],
+      note: "Feed oficial de vídeos curtos de IA da Meta, dentro do Meta AI: grátis com limite diário no site/app oficial, sem API/MCP pro Nash. Gere ou remixe lá, baixe e importe aqui. Postar no feed é público — confira antes de publicar.",
+      preset: "Vertical 9:16 short AI video, underground trap artist " +
+        "performing on a neon rooftop at night, purple and blue lights, " +
+        "pink accents, camera slowly pushing in, smoke, energetic vibe"
+    },
+    {
       id: "music-fx",
       name: "Music FX",
       category: "Música",

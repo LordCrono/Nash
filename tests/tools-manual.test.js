@@ -13,6 +13,7 @@ const EXPECTED = {
   snapgen: 'https://snapgen.ai/',
   wan: 'https://wan.video/',
   'meta-ai': 'https://www.meta.ai/',
+  vibes: 'https://www.meta.ai/vibes',
   'music-fx': 'https://aitestkitchen.withgoogle.com/tools/music-fx',
   speechma: 'https://speechma.com/',
   edits: 'https://edits.instagram.com/',
@@ -31,14 +32,14 @@ test('Ferramentas: aba ativa com painel honesto no Studios', () => {
   assert.match(html, /R\$0/);
   assert.match(html, /tools\.hidden = tab !== "ferramentas"/);
   for (const name of ['SnapGen', 'Wan AI', 'Meta AI', 'Music FX',
-    'Speechma', 'Edits', 'MS Designer', 'Viralux', 'Wispr Flow',
+    'Vibes', 'Speechma', 'Edits', 'MS Designer', 'Viralux', 'Wispr Flow',
     'Nano Banana', 'Midjourney']) {
     assert.match(html, new RegExp(name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')), name);
   }
 });
 
-test('Ferramentas: 11 ferramentas com link oficial https e aviso honesto', () => {
-  assert.equal(tools.TOOLS.length, 11);
+test('Ferramentas: 12 ferramentas com link oficial https e aviso honesto', () => {
+  assert.equal(tools.TOOLS.length, 12);
   for (const tool of tools.TOOLS) {
     assert.equal(tool.url, EXPECTED[tool.id], tool.id);
     assert.match(tool.url, /^https:\/\//, tool.id);
