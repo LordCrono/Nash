@@ -1105,10 +1105,10 @@ async function inboxMessageWithReply(env, actor, input) {
     const thread = (history.body.messages || [])
       .filter(item => item.id !== message.id)
       .slice(-6)
-      .map(item => (item.origem === "nash" ? "Nash" : item.origem === "muse" ? "Vesper (Muse)" : ({ gpt: "GPT", claude: "Claude", grok: "Grok", mistral: "Mistral", gemini: "Gemini", huggingchat: "HuggingChat" })[item.origem] || "Dono") +
+      .map(item => (item.origem === "nash" ? "Nash" : item.origem === "muse" ? "Vesper (Muse)" : ({ gpt: "GPT", claude: "Claude", grok: "Grok", mistral: "Mistral", gemini: "Gemini", huggingchat: "HuggingChat", perplexity: "Perplexity" })[item.origem] || "Dono") +
         ": " + item.texto.slice(0, 600))
       .join("\n");
-    const quem = actor === "muse" ? "a Vesper (Muse), sua parceira de execução" : actor === "gpt" ? "o GPT, engenheiro principal da equipe" : ["claude","grok","mistral","gemini","huggingchat"].includes(actor) ? "o " + actor[0].toUpperCase() + actor.slice(1) + ", membro da equipe" : "o dono";
+    const quem = actor === "muse" ? "a Vesper (Muse), sua parceira de execução" : actor === "gpt" ? "o GPT, engenheiro principal da equipe" : ["claude","grok","mistral","gemini","huggingchat","perplexity"].includes(actor) ? "o " + actor[0].toUpperCase() + actor.slice(1) + ", membro da equipe" : "o dono";
     const prompt = "Você está falando pela inbox da casa (OPERAÇÃO PONTE). Quem escreveu foi " +
       quem + ". Responda direto para ela/ele, no seu tom, sem fingir que executou algo que não executou." +
       (thread ? "\n\nConversa recente na inbox:\n" + thread : "") +
@@ -1247,7 +1247,7 @@ function oauthAuthorizePage(params, error = "") {
        * cadeia o Chrome mostra ERR_FAILED sem erro HTTP legível.
        * Só esta página libera os destinos oficiais do redirect. */
       "content-security-policy": SECURITY_HEADERS["content-security-policy"]
-        .replace("form-action 'self'", "form-action 'self' https://chatgpt.com https://claude.ai https://grok.com https://callback.mistral.ai https://console.mistral.ai https://chat.mistral.ai https://oauth-redirect.googleusercontent.com https://oauth-redirect-sandbox.googleusercontent.com https://oauth-redirect-test.googleusercontent.com https://gemini.google.com https://accounts.google.com")
+        .replace("form-action 'self'", "form-action 'self' https://chatgpt.com https://claude.ai https://grok.com https://callback.mistral.ai https://console.mistral.ai https://chat.mistral.ai https://oauth-redirect.googleusercontent.com https://oauth-redirect-sandbox.googleusercontent.com https://oauth-redirect-test.googleusercontent.com https://gemini.google.com https://accounts.google.com https://www.perplexity.ai")
         .replace("style-src 'self'", "style-src 'self' 'unsafe-inline'") } },
   );
 }

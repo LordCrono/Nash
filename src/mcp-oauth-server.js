@@ -17,11 +17,12 @@ export const GROK_SCOPE = "nash:grok";
 export const MISTRAL_SCOPE = "nash:mistral";
 export const GEMINI_SCOPE = "nash:gemini";
 export const HUGGINGCHAT_SCOPE = "nash:huggingchat";
+export const PERPLEXITY_SCOPE = "nash:perplexity";
 /* IAs convidadas da casa: planejam/consultam pela inbox, nunca
  * executam, concluem ou aprovam. Uma identidade por cliente. */
-export const GUEST_IDENTITIES = ["gpt", "claude", "grok", "mistral", "gemini", "huggingchat"];
-export const MCP_SCOPES = [GPT_SCOPE, CLAUDE_SCOPE, GROK_SCOPE, MISTRAL_SCOPE, GEMINI_SCOPE, HUGGINGCHAT_SCOPE];
-const IDENTITY_NAMES = { gpt: "ChatGPT", claude: "Claude", grok: "Grok", mistral: "Mistral", gemini: "Gemini", huggingchat: "HuggingChat" };
+export const GUEST_IDENTITIES = ["gpt", "claude", "grok", "mistral", "gemini", "huggingchat", "perplexity"];
+export const MCP_SCOPES = [GPT_SCOPE, CLAUDE_SCOPE, GROK_SCOPE, MISTRAL_SCOPE, GEMINI_SCOPE, HUGGINGCHAT_SCOPE, PERPLEXITY_SCOPE];
+const IDENTITY_NAMES = { gpt: "ChatGPT", claude: "Claude", grok: "Grok", mistral: "Mistral", gemini: "Gemini", huggingchat: "HuggingChat", perplexity: "Perplexity" };
 export const CLAUDE_REDIRECT = "https://claude.ai/api/mcp/auth_callback";
 /* Callback oficial dos apps hospedados do Claude (claude.ai/Desktop/
  * mobile): valor fixo publicado pela Anthropic. Só esse caminho exato,
@@ -70,12 +71,24 @@ export function isGeminiRedirect(uri) {
  * oficial comprovado, nenhum redirect huggingface.co é aceito —
  * inventar caminho abriria a porta. Conectar exige prova na tela
  * do dono (campo header/OAuth) ou doc oficial nova. */
+/* Perplexity: custom remote MCP connector oficial (Plugins > Add
+ * custom > Add MCP connector > Remote), OAuth com DCR/discovery e
+ * callback oficial exato abaixo (Help Center, atualizado
+ * 2026-12-12). PORÉM custom MCP é limitado a Pro/Max/Enterprise
+ * (Troubleshooting connectors oficial) — fora do R$0. Identidade
+ * preparada, conexão NÃO provada e NÃO autorizada sem plano que o
+ * dono já tenha; nunca assinar/pagar por isto. */
+export const PERPLEXITY_REDIRECT = "https://www.perplexity.ai/rest/connections/oauth_callback";
+export function isPerplexityRedirect(uri) {
+  return uri === PERPLEXITY_REDIRECT;
+}
 export function identityForRedirect(uri) {
   if (isChatGptRedirect(uri)) return "gpt";
   if (isClaudeRedirect(uri)) return "claude";
   if (isGrokRedirect(uri)) return "grok";
   if (isMistralRedirect(uri)) return "mistral";
   if (isGeminiRedirect(uri)) return "gemini";
+  if (isPerplexityRedirect(uri)) return "perplexity";
   return null;
 }
 export function scopeForIdentity(identity) {
