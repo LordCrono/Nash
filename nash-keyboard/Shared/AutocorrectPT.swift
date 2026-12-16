@@ -53,6 +53,12 @@ public enum AutocorrectPT {
         ("prs", "para"), ("teclao", "teclado"), ("rolagen", "rolagem"),
         ("traducoes", "traduções"), ("impressao", "impressão"), ("dificil", "difícil"),
         ("facil", "fácil"), ("rapido", "rápido"),
+        ("wncontrei", "encontrei"), ("sujestoes", "sugestões"), ("sujestao", "sugestão"),
+        ("correcwos", "correções"), ("correcwo", "correção"), ("acontceem", "acontecem"),
+        ("acontecem", "acontecem"), ("imposisvel", "impossível"), ("impossivel", "impossível"),
+        ("peonucnia", "pronúncia"), ("pronuncia", "pronúncia"), ("simbolos", "símbolos"),
+        ("simbolo", "símbolo"), ("poucas", "poucas"), ("quase", "quase"),
+        ("nunca", "nunca"), ("inserimos", "inserimos"), ("ouvir", "ouvir"),
         ],
         uniquingKeysWith: { first, _ in first })
 
@@ -172,8 +178,83 @@ public enum AutocorrectPT {
         "história","começo","fim","final","meio","centro","ponto","linha",
     ]
 
+    /// Vocabulário extra frequente (rua, música, dia a dia, verbos).
+    static let extraCommon: [String] = [
+        "sugestão","sugestões","correção","correções","pronúncia","símbolo","símbolos",
+        "encontrei","acontecem","impossível","possível","necessário","importante",
+        "diferente","igual","mesmo","mesma","outro","outra","outros","outras","todo",
+        "toda","todos","todas","cada","algum","alguma","nenhum","nenhuma","qualquer",
+        "muita","muitas","muitos","pouca","poucas","poucos","tanta","tanto","tantos",
+        "primeiro","primeira","segundo","segunda","terceiro","último","última","próximo",
+        "próxima","anterior","seguinte","principal","geral","especial","normal","comum",
+        "fácil","difícil","simples","complicado","rápido","rápida","lento","lenta",
+        "forte","fraco","fraca","alto","alta","baixo","baixa","longo","longa","curto",
+        "curta","largo","estreito","pesado","leve","duro","mole","limpo","sujo",
+        "bonito","bonita","feio","feia","jovem","idoso","rico","rica","pobre",
+        "sozinho","acompanhado","ocupado","ocupada","cansado","descansado","doente",
+        "saudável","triste","contente","bravo","calmo","calma","nervoso","ansioso",
+        "seguro","segura","perigoso","perigosa","caro","cara","barato","barata",
+        "grátis","pago","aberto","fechado","ligado","desligado","aceso","apagado",
+        "quero","queria","querendo","precisando","podendo","fazendo","falando","dizendo",
+        "indo","vindo","vendo","ouvindo","escrevendo","lendo","cantando","tocando",
+        "trabalhando","estudando","aprendendo","ensinando","ajudando","esperando",
+        "procurando","achando","pensando","sentindo","vivendo","morando","chegando",
+        "saindo","entrando","comprando","vendendo","pagando","ganhando","perdendo",
+        "olhando","correndo","andando","ficando","deixando","levando","trazendo",
+        "começando","terminando","gravando","produzindo","mixando","masterizando",
+        "gravado","gravada","produzido","mixado","masterizado","lançado","lançamento",
+        "beat","beats","base","bases","pista","palco","show","shows","fã","fãs",
+        "fama","sucesso","fracasso","luta","vitória","derrota","inimigo","aliado",
+        "parceiro","parceira","mano","mina","cara","malandro","esperto","brabo",
+        "maneiro","legal","chato","quebrada","favela","periferia","esquina","beco",
+        "corrente","anel","relógio","tênis","roupa","estilo","moda","marca",
+        "grau","skate","rima","rimas","verso","versos","refrão","ponte","flow",
+        "métrica","punchline","freestyle","batalha","microfone","fone","caixa",
+        "grave","agudo","mixagem","masterização","gravação","estúdio","produtor",
+        "artista","cantor","cantora","rapper","compositor","público","clipe",
+        "câmera","luz","brilho","sombra","escuridão","madrugada","amanhecer",
+        "sobreviver","vencer","cair","levantar","voar","brilhar","queimar",
+        "acordar","dormir","sonhar","comer","beber","cozinhar","limpar","arrumar",
+        "abrir","fechar","ligar","desligar","acender","apagar","quebrar","consertar",
+        "montar","desmontar","criar","apagar","salvar","enviar","receber","baixar",
+        "subir","descer","parar","continuar","voltar","seguir","passar","ficar",
+        "entrar","sair","chegar","partir","viajar","dirigir","pilotar","entregar",
+        "receber","cobrar","vender","comprar","alugar","emprestar","devolver",
+        "perguntar","responder","explicar","contar","mostrar","esconder","procurar",
+        "encontrar","perder","ganhar","tentar","conseguir","precisar","dever",
+        "poder","querer","saber","conhecer","lembrar","esquecer","entender",
+        "acreditar","duvidar","imaginar","sonhar","planejar","decidir","escolher",
+        "mudar","melhorar","piorar","crescer","diminuir","aumentar","reduzir",
+        "começar","terminar","acabar","iniciar","finalizar","preparar","organizar",
+        "segunda","terça","quarta","quinta","sexta","sábado","domingo","feriado",
+        "janeiro","fevereiro","março","abril","maio","junho","julho","agosto",
+        "setembro","outubro","novembro","dezembro","primavera","verão","outono",
+        "inverno","chuva","vento","calor","frio","neve","tempestade","relâmpago",
+        "bairro","avenida","rodovia","ponte","praça","parque","shopping","restaurante",
+        "barbearia","salão","academia","farmácia","hospital","posto","oficina",
+        "entrega","entregador","motoqueiro","motorista","passageiro","corrida",
+        "aplicativo","celular","internet","senha","conta","cartão","pix","boleto",
+        "salário","emprego","vaga","currículo","entrevista","contrato","documento",
+        "identidade","carteira","habilitação","certidão","declaração","assinatura",
+        "família","parentes","vizinho","vizinha","colega","colegas","equipe","time",
+        "grupo","comunidade","igreja","escola","faculdade","curso","aula","prova",
+        "nota","diploma","certificado","aprendizado","conhecimento","experiência",
+        "atenção","cuidado","respeito","educação","paciência","coragem","medo",
+        "vergonha","orgulho","raiva","alegria","tristeza","saudade","esperança",
+        "confiança","verdade","mentira","segredo","promessa","acordo","decisão",
+        "opção","escolha","chance","oportunidade","risco","perigo","proteção",
+        "segurança","liberdade","justiça","direito","dever","responsabilidade",
+    ]
+
     static let vocabulary: Set<String> = {
-        var v = Set(common)
+        var v = Set(common + extraCommon)
+        // Formas derivadas regulares: plural e feminino.
+        for w in Array(v) {
+            if w.hasSuffix("o") { v.insert(String(w.dropLast()) + "a") }
+            if w.hasSuffix("ão") { v.insert(String(w.dropLast(2)) + "ões") }
+            else if w.hasSuffix("r") || w.hasSuffix("l") { v.insert(w + "es") }
+            else if !w.hasSuffix("s") { v.insert(w + "s") }
+        }
         v.formUnion(LocalDictionary.words.keys)
         v.formUnion(LocalDictionary.slang.keys)
         for phrase in LocalDictionary.phrases.keys {
@@ -181,6 +262,13 @@ public enum AutocorrectPT {
         }
         return v
     }()
+
+    static let rank: [String: Int] = {
+        var r: [String: Int] = [:]
+        for (i, w) in (common + extraCommon).enumerated() where r[w] == nil { r[w] = i }
+        return r
+    }()
+    static func freq(_ w: String) -> Int { rank[w] ?? 9999 }
 
     static func folded(_ s: String) -> String {
         s.lowercased()
@@ -221,13 +309,22 @@ public enum AutocorrectPT {
                 let d = distance(fw, folded(v))
                 if d > 0 && d <= maxDist { scored.append((v, d)) }
             }
-            scored.sort { $0.1 < $1.1 || ($0.1 == $1.1 && $0.0.count < $1.0.count) }
+            scored.sort { ($0.1, freq($0.0)) < ($1.1, freq($1.0)) }
             for (v, _) in scored { add(v) }
         }
-        // Completar prefixo (digitando): traba→trabalho.
-        if w.count >= 3 {
-            for v in vocab.sorted(by: { ($0.count, $0) < ($1.count, $1) })
-            where v.hasPrefix(w) && v != w { add(v) }
+        // Completar prefixo desde 2 letras: tr→trabalho/triste/trás.
+        if w.count >= 2 {
+            for v in vocab.sorted(by: { (freq($0), $0.count) < (freq($1), $1.count) })
+            where folded(v).hasPrefix(folded(w)) && v != w { add(v) }
+        }
+        // Sempre 3: completa com distância 2 e palavras da mesma inicial.
+        if out.count < limit {
+            let fw = folded(w)
+            for v in vocab.sorted(by: { freq($0) < freq($1) })
+            where v != w && distance(fw, folded(v)) <= 2 { add(v); if out.count >= limit { break } }
+        }
+        if out.count < limit, let first = w.first {
+            for v in (common + extraCommon) where v.first == first { add(v); if out.count >= limit { break } }
         }
         return Array(out.prefix(limit))
     }
@@ -272,13 +369,27 @@ public enum AutocorrectPT {
             }
         }
         if neighborHits.count == 1 { return neighborHits.first }
-        guard w.count >= 4, !vocab.contains(where: { $0.hasPrefix(w) })
-        else { return nil }
-        var near: [String] = []
-        for v in vocab where abs(v.count - w.count) <= 1 {
-            if distance(fw, folded(v)) == 1 { near.append(v) }
+        if neighborHits.count > 1 {
+            // Agressivo confiante: vizinho mais frequente vence.
+            return neighborHits.min(by: { freq($0) < freq($1) })
         }
-        return near.count == 1 ? near.first : nil
+        // Distância 1 desde 3 letras; distância 2 em palavra longa
+        // quando o melhor candidato é único e bem mais frequente.
+        guard w.count >= 3 else { return nil }
+        if w.count < 5, vocab.contains(where: { $0.hasPrefix(w) && $0 != w }) {
+            return nil // incompleta curta: só sugere
+        }
+        var scored: [(String, Int)] = []
+        for v in vocab where abs(v.count - w.count) <= 2 {
+            let d = distance(fw, folded(v))
+            if d >= 1 && d <= 2 { scored.append((v, d)) }
+        }
+        scored.sort { ($0.1, freq($0.0)) < ($1.1, freq($1.0)) }
+        guard let best = scored.first else { return nil }
+        if best.1 == 1 { return best.0 }
+        if w.count >= 6, scored.count == 1 || scored[1].1 > 2
+            || freq(best.0) + 300 < freq(scored[1].0) { return best.0 }
+        return nil
     }
 
     /// Levenshtein com transposição simples (Damerau leve).
