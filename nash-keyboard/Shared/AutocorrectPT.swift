@@ -63,6 +63,18 @@ public enum AutocorrectPT {
         ],
         uniquingKeysWith: { first, _ in first })
 
+    /// Formas sem acento que TAMBÉM são palavra válida (forca =
+    /// forca de enforcar, pais = pais, duvida = ele duvida...).
+    /// Correção conservadora (decisão GPT, 2026-12-16): nunca
+    /// trocam sozinhas — a forma acentuada aparece só como
+    /// sugestão tocável.
+    static let ambiguousAccentForms: Set<String> = [
+        "forca", "pais", "sabia", "publica", "publico",
+        "pratica", "pratico", "fabrica", "duvida", "critica",
+        "analise", "inicio", "termino", "calculo", "anuncio",
+        "medico", "musico", "tecnico",
+    ]
+
     /// Abreviações: aparecem como sugestão, nunca trocam sozinhas.
     static let expansions: [String: String] = Dictionary(
         [
@@ -463,25 +475,6 @@ public enum AutocorrectPT {
     }
 
     /// Sugestões ordenadas: correção direta, acento, prefixo, distância.
-    /// Letras prováveis como próxima da palavra atual (prefixo
-    /// das palavras frequentes) — alimenta a hitbox inteligente.
-    public static func likelyNextLetters(for prefix: String) -> Set<Character> {
-        let p = folded(prefix)
-        guard !p.isEmpty else { return [] }
-        var out = Set<Character>()
-        // Cache já vem por frequência: para nos 200 matches mais
-        // frequentes sem coletar/ordenar tudo a cada tecla.
-        var matches = 0
-        for (_, fv) in foldedVocabulary
-        where fv.hasPrefix(p) && fv.count > p.count {
-            let chars = Array(fv)
-            out.insert(chars[p.count])
-            matches += 1
-            if matches >= 200 { break }
-        }
-        return out
-    }
-
     public static func suggestions(for raw: String,
                                    learned: Set<String> = [],
                                    learnedCorrections: [String: String] = [:],
@@ -577,17 +570,17 @@ public enum AutocorrectPT {
         return Array(ranked.prefix(limit))
     }
 
-    /// Correção óbvia apenas: mapa explícito ou acento único.
+    /// Correção óbvia apenas: mapa explícito (sem ambíguas).
     /// Para a parte antes do hífen/apóstrofo, onde a correção
     /// agressiva poderia quebrar composto válido (guarda-chuva).
     public static func obviousCorrection(for raw: String) -> String? {
         let w = raw.lowercased()
-        guard w.count >= 2, w.allSatisfy({ $0.isLetter }) else { return nil }
+        guard w.count >= 2, w.allSatisfy({ $0.isLetter }),
+              !ambiguousAccentForms.contains(w) else { return nil }
+        // Conservadora: só o mapa explícito troca sozinho.
+        // Acento único sem mapa (celula->célula) vira sugestão.
         if let c = corrections[w] { return c == w ? nil : c }
-        if vocabulary.contains(w) { return nil }
-        let fw = folded(w)
-        let accentMatches = foldedBase.filter { $0.1 == fw }.map { $0.0 }
-        return accentMatches.count == 1 ? accentMatches.first : nil
+        return nil
     }
 
     /// Correção segura para aplicar sozinha ao apertar espaço.
@@ -604,10 +597,12 @@ public enum AutocorrectPT {
         // sozinho. No início da frase a maiúscula é do auto-shift:
         // sem esta distinção, "Sujestoes " nunca corrigia e
         // "sujestoes " corrigia — a 1ª palavra ficava de fora.
+        if ambiguousAccentForms.contains(w) { return nil }
         if !sentenceStart, raw.first?.isUppercase == true,
            !raw.dropFirst().allSatisfy({ $0.isUppercase }) {
-            guard let c = corrections[w], c != w else { return nil }
-            return c
+            // Nome próprio no meio da frase: nunca troca
+            // sozinho, nem pelo mapa (conservadora).
+            return nil
         }
         // Aprendizado do dono: palavra que ele manteve (learned)
         // nunca é trocada. Correção aprendida NÃO troca palavra
@@ -625,12 +620,12 @@ public enum AutocorrectPT {
         if folded(w) != w { return nil }
         if vocabulary.contains(w) { return nil }
         let fw = folded(w)
-        // Pontuação unificada (simulação escrita real do dono,
-        // 2026-12-16: 4.175 erros gerados + 34 reais; margem 2
-        // deu 91% gerado / 94% real, palavra certa intacta).
-        // Antes, regras em cascata: prefixo incompleto nunca
-        // corrigia (teclad->teclado 0%) e vizinho frequente
-        // vencia transposição certa (sme->se, não sem).
+        // Pontuação unificada, perfil CONSERVADOR (decisão
+        // GPT, 2026-12-16, substitui a correção forte): troca
+        // sozinha só erro de 1 edição inequívoco — transposição,
+        // vizinha QWERTY ou letra faltando/sobrando no meio —
+        // com margem larga. O resto (acento, distância 2+,
+        // inicial trocada, incompleta, ambígua) é sugestão.
         let neighbors: [Character: String] = [
             "q":"wa","w":"qeas","e":"wrsd","r":"etdf","t":"ryfg","y":"tugh",
             "u":"yijh","i":"uojk","o":"ipkl","p":"ol","a":"qwsz","s":"awedxz",
@@ -638,18 +633,11 @@ public enum AutocorrectPT {
             "k":"jiolm","l":"kopç","z":"asx","x":"zsdc","c":"xdfv","v":"cfgb",
             "b":"vghn","n":"bhjm","m":"njk","ç":"lp",
         ]
-        // Curta (<=3): só transposição exata única corrige
-        // sozinha; o resto é chute (gíria "ae" não vira "se").
-        if w.count <= 3 {
-            var hits = Set<String>()
-            let chars = Array(fw)
-            for i in 0..<(chars.count - 1) {
-                var sw = chars; sw.swapAt(i, i + 1)
-                let cand = String(sw)
-                for (v, fv) in foldedBase where fv == cand { hits.insert(v) }
-            }
-            return hits.count == 1 ? hits.first : nil
-        }
+        // Curta (<=3): conservadora — só mapa explícito e
+        // aprendizado (acima) trocam sozinhos; transposição
+        // genérica vira sugestão (gíria "ae" não vira "se",
+        // "nad" não vira "and"/"dna" por chute).
+        if w.count <= 3 { return nil }
         var scores: [String: Double] = [:]
         func add(_ v: String, _ base: Double) {
             // Frequência em escala log: penalidade linear
@@ -661,60 +649,43 @@ public enum AutocorrectPT {
             if score > (scores[v] ?? -1e9) { scores[v] = score }
         }
         for (v, fv) in foldedBase {
-            if fv == fw { add(v, 105); continue }
-            guard abs(fv.count - fw.count) <= 2,
-                  let vf = fv.first, let wf = fw.first,
-                  vf == wf || (neighbors[wf]?.contains(vf) ?? false)
+            // Acento sozinho NÃO troca automático (conservadora):
+            // celula->célula e forca->força são sugestão tocável.
+            // Acento só troca pelo mapa explícito (voce, correcao)
+            // ou aprendizado do dono, tratados acima.
+            if fv == fw { continue }
+            // Primeira letra tem que bater: erro na inicial
+            // (wncontrei) só corrige pelo mapa/aprendizado.
+            guard abs(fv.count - fw.count) <= 1,
+                  fv.first == fw.first
             else { continue }
+            // Palavra incompleta não se completa sozinha:
+            // teclad não vira teclado sem o dono tocar.
+            if fv.count > fw.count, fv.hasPrefix(fw) { continue }
             let d = distance(fw, fv)
-            if d == 1 {
-                if fv.count == fw.count {
-                    let a = Array(fw), b = Array(fv)
-                    let diffs = a.indices.filter { a[$0] != b[$0] }
-                    if diffs.count == 2 { add(v, 102) }        // transposição
-                    else if diffs.count == 1,
-                            neighbors[a[diffs[0]]]?.contains(b[diffs[0]]) ?? false {
-                        add(v, 100)                             // vizinha QWERTY
-                    } else { add(v, 88) }                       // substituição
-                } else { add(v, 94) }                           // letra falta/sobra
-            } else if d == 2, w.count >= 5,
-                      fv.prefix(3) == fw.prefix(3) {
-                // Prefixo comum >=3: suges nunca vira suas.
-                // Prefixo longo + terminação verbal = erro de
-                // digitação rápida, não outra palavra:
-                // executanld/melhornafo -> executando/melhorando.
-                var base = 72.0
-                let common = zip(fw, fv).prefix(while: { $0 == $1 }).count
-                if common >= 6 { base += 18 }
-                if fv.hasSuffix("ando") || fv.hasSuffix("endo")
-                    || fv.hasSuffix("indo") { base += 10 }
-                add(v, base)
-            } else if d == 3, w.count >= 9,
-                      zip(fw, fv).prefix(while: { $0 == $1 }).count >= 7,
-                      fv.hasSuffix("ando") || fv.hasSuffix("endo")
-                        || fv.hasSuffix("indo") {
-                add(v, 78)
-            }
+            guard d == 1 else { continue }
+            if fv.count == fw.count {
+                let a = Array(fw), b = Array(fv)
+                let diffs = a.indices.filter { a[$0] != b[$0] }
+                if diffs.count == 2 { add(v, 102) }        // transposição
+                else if diffs.count == 1,
+                        neighbors[a[diffs[0]]]?.contains(b[diffs[0]]) ?? false {
+                    add(v, 100)                             // vizinha QWERTY
+                }
+                // Substituição por letra distante: só sugestão.
+            } else { add(v, 94) }                           // letra falta/sobra
         }
         for v in learned where v.count == w.count && folded(v) == fw {
             add(v, 105)
         }
-        // Mapa explícito via vizinha (gwmini->gemini->Gemini).
-        let chars = Array(fw)
-        for i in chars.indices {
-            for n in neighbors[chars[i]] ?? "" {
-                var c = chars; c[i] = n
-                if let fix = corrections[String(c)], fix != String(c) {
-                    add(fix, 100)
-                }
-            }
-        }
         let ranked = scores.sorted { $0.value > $1.value }
         guard let best = ranked.first else { return nil }
         let second = ranked.count > 1 ? ranked[1].value : -1e9
-        // Margem 2: abaixo disso é ambíguo de verdade
-        // (miha->minha/mina) e só a sugestão decide.
-        guard best.value >= 55, best.value - second >= 2 else { return nil }
+        // Margem 6 (conservadora): abaixo disso é ambíguo e
+        // só a sugestão decide. Distância 2/3, acento sozinho,
+        // inicial trocada e palavra incompleta nunca chegam
+        // aqui — são sugestão, não troca automática.
+        guard best.value >= 55, best.value - second >= 6 else { return nil }
         return best.key
     }
 
