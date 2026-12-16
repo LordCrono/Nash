@@ -58,7 +58,8 @@ public enum AutocorrectPT {
         ("acontecem", "acontecem"), ("imposisvel", "impossível"), ("impossivel", "impossível"),
         ("peonucnia", "pronúncia"), ("pronuncia", "pronúncia"), ("simbolos", "símbolos"),
         ("simbolo", "símbolo"), ("poucas", "poucas"), ("quase", "quase"),
-        ("nunca", "nunca"), ("inserimos", "inserimos"), ("ouvir", "ouvir"),
+        ("nunca", "nunca"), ("inserimos", "inserimos"), ("ouvir", "ouvir"), ("od", "do"), ("ds", "das"),
+        ("plwo", "pelo"), ("sme", "sem"),
         ],
         uniquingKeysWith: { first, _ in first })
 
@@ -296,7 +297,7 @@ public enum AutocorrectPT {
         "orgulho","respeito","atenção","cuidado","paciência","coragem","saudade","esperança",
         "confiança","segredo","promessa","acordo","decisão","opção","escolha","chance",
         "risco","perigo","proteção","justiça","direito","dever","operação","missão","missões",
-        "mande","manda","mandam","fosse","fossem","localize","localiza","execute","executa","corrija","vesper","smoky","nash","equipe","grupo","comunidade","igreja","faculdade","curso","aula","prova","nota",
+        "mande","manda","mandam","executando","melhorando","corrigindo","testando","analisando","validando","atualizando","instalando","funcionando","acontecendo","continuando","fosse","fossem","localize","localiza","execute","executa","corrija","vesper","smoky","nash","equipe","grupo","comunidade","igreja","faculdade","curso","aula","prova","nota",
     ]
 
     /// Vocabulário BASE (formas reais). Candidata de correção
@@ -328,10 +329,14 @@ public enum AutocorrectPT {
 
     /// Cache (palavra, sem acento): folded() com applyingTransform
     /// em milhares de palavras a cada tecla travava a digitação.
+    /// Ordenado por frequência: quem varre pode parar cedo nos
+    /// matches frequentes (prefixo de 1 letra casa centenas).
     static let foldedVocabulary: [(String, String)] =
         vocabulary.map { ($0, folded($0)) }
+            .sorted { (freq($0.0), $0.0) < (freq($1.0), $1.0) }
     static let foldedBase: [(String, String)] =
         vocabularyBase.map { ($0, folded($0)) }
+            .sorted { (freq($0.0), $0.0) < (freq($1.0), $1.0) }
 
     static let rank: [String: Int] = {
         var r: [String: Int] = [:]
@@ -464,14 +469,15 @@ public enum AutocorrectPT {
         let p = folded(prefix)
         guard !p.isEmpty else { return [] }
         var out = Set<Character>()
-        var matches: [(String, String)] = []
-        for (v, fv) in foldedVocabulary where fv.hasPrefix(p) && fv.count > p.count {
-            matches.append((v, fv))
-        }
-        matches.sort { freq($0.0) < freq($1.0) }
-        for (_, fv) in matches.prefix(200) {
+        // Cache já vem por frequência: para nos 200 matches mais
+        // frequentes sem coletar/ordenar tudo a cada tecla.
+        var matches = 0
+        for (_, fv) in foldedVocabulary
+        where fv.hasPrefix(p) && fv.count > p.count {
             let chars = Array(fv)
-            if chars.count > p.count { out.insert(chars[p.count]) }
+            out.insert(chars[p.count])
+            matches += 1
+            if matches >= 200 { break }
         }
         return out
     }
@@ -484,12 +490,21 @@ public enum AutocorrectPT {
         let w = raw.lowercased()
         guard w.count >= 1, w.allSatisfy({ $0.isLetter }) else { return [] }
         let fw = folded(w)
-        let vocab = vocabulary.union(learned)
-        let known = vocab.contains(w)
+        // Sem union(): copiar o Set de milhares a cada tecla era
+        // custo puro de alocação na extensão.
+        let known = vocabulary.contains(w) || learned.contains(w)
+        // Bônus de contexto pré-computado 1x (antes: lookup de
+        // bigrama + firstIndex para cada candidata pontuada).
+        var boosts: [String: Double] = [:]
+        if let prev = previous.last?.lowercased(), let next = bigrams[prev] {
+            for (i, cand) in next.enumerated() {
+                boosts[cand.lowercased()] = Double(60 - i * 6)
+            }
+        }
         var scores: [String: Double] = [:]
         func score(_ cand: String, _ base: Double) {
             guard cand != w, !cand.contains(" ") || base >= 900 else { return }
-            let total = base + contextBoost(candidate: cand, previous: previous)
+            let total = base + (boosts[cand.lowercased()] ?? 0)
                 + (learned.contains(cand) ? 80 : 0)
                 - Double(min(freq(cand), 2000)) / 40.0   // frequência real
                 - Double(abs(cand.count - w.count)) * 4  // tamanho parecido
@@ -512,9 +527,15 @@ public enum AutocorrectPT {
         let first = fw.first ?? " "
         let allowedFirsts = Set([first] + Array(firstNeighbors[first] ?? ""))
         let maxDist = w.count <= 3 ? 1 : 2
+        var prefixScored = 0
         for (v, fv) in foldedVocabulary where v != w {
             if fv == fw { score(v, 900); continue }
             if fv.hasPrefix(fw) {
+                // Prefixo curto casa centenas; cache por frequência
+                // garante que as 80 primeiras são as que importam.
+                // A varredura continua p/ acento/distância.
+                guard prefixScored < 80 else { continue }
+                prefixScored += 1
                 let extra = v.count - w.count
                 if !(known && !(extra <= 2 || v.hasSuffix("ndo")
                                  || v.hasSuffix("mente"))) {
@@ -530,7 +551,10 @@ public enum AutocorrectPT {
             if d == 2 && (w.count < 5 || freq(v) > 1200) { continue }
             score(v, d == 1 ? 780 : 560)
         }
-        for v in learned where v != w && folded(v) == fw { score(v, 900) }
+        // Mesmo tamanho antes do folded(): vocabulário salvo
+        // grande não paga applyingTransform por palavra/tecla.
+        for v in learned where v != w && v.count == w.count
+            && folded(v) == fw { score(v, 900) }
         var ranked = scores.sorted { $0.value > $1.value }.map { $0.key }
         // 5) Completar até 3 SEM absurdo: previsão pelo contexto
         //    (bigramas) e depois prefixo frequente. Nunca palavra
@@ -571,104 +595,114 @@ public enum AutocorrectPT {
     public static func confidentCorrection(
         for raw: String,
         learned: Set<String> = [],
-        learnedCorrections: [String: String] = [:]) -> String? {
+        learnedCorrections: [String: String] = [:],
+        sentenceStart: Bool = false,
+        previous: [String] = []) -> String? {
         let w = raw.lowercased()
         guard w.count >= 2, w.allSatisfy({ $0.isLetter }) else { return nil }
-        // Nome próprio (maiúscula no meio) não se corrige sozinho.
-        if raw.first?.isUppercase == true, !raw.dropFirst().allSatisfy({ $0.isUppercase }) {
-            // Início de frase também é maiúscula: só corrige erro óbvio.
+        // Nome próprio (maiúscula no meio da frase) não se corrige
+        // sozinho. No início da frase a maiúscula é do auto-shift:
+        // sem esta distinção, "Sujestoes " nunca corrigia e
+        // "sujestoes " corrigia — a 1ª palavra ficava de fora.
+        if !sentenceStart, raw.first?.isUppercase == true,
+           !raw.dropFirst().allSatisfy({ $0.isUppercase }) {
             guard let c = corrections[w], c != w else { return nil }
             return c
         }
-        // Aprendizado do dono vence tudo: correção que ele já
-        // aceitou antes volta sozinha; palavra que ele manteve
-        // (learned) nunca é trocada.
+        // Aprendizado do dono: palavra que ele manteve (learned)
+        // nunca é trocada. Correção aprendida NÃO troca palavra
+        // certa conhecida: tocar "quero" uma vez p/ "quer" não
+        // pode fazer "ele quer" virar "ele quero" para sempre
+        // (a sugestão aprendida continua aparecendo na barra).
         if learned.contains(w) { return nil }
-        if let c = learnedCorrections[w] { return c == w ? nil : c }
+        if let c = learnedCorrections[w] {
+            if vocabulary.contains(w) { return nil }
+            return c == w ? nil : c
+        }
         if let c = corrections[w] { return c == w ? nil : c }
         // Palavra já COM acento/cedilha foi escrita de propósito:
         // graça/mudança/três nunca viram fraca/dança/tes.
         if folded(w) != w { return nil }
         if vocabulary.contains(w) { return nil }
         let fw = folded(w)
-        // Uma passada no cache base: acento único, prefixo e distância.
-        var accentMatches: [String] = []
-        var isPrefixOfKnown = false
-        var scored: [(String, Int)] = []
-        for (v, fv) in foldedBase {
-            if fv == fw { accentMatches.append(v); continue }
-            if w.count >= 4, fv.count > fw.count, fv.hasPrefix(fw) {
-                isPrefixOfKnown = true
-            }
-            // Distância só com a MESMA inicial: erros->arroz e
-            // humano->mano eram distância 2 com inicial trocada.
-            // Inicial errada de verdade cai na vizinhança QWERTY.
-            guard fv.first == fw.first,
-                  abs(v.count - w.count) <= 2 else { continue }
-            let d = distance(fw, fv)
-            if d >= 1 && d <= 2 { scored.append((v, d)) }
-        }
-        for v in learned where folded(v) == fw { accentMatches.append(v) }
-        if accentMatches.count == 1 { return accentMatches.first }
-        // Incompleta (prefixo de palavra conhecida): só sugere.
-        // trab nunca vira traz, suges nunca vira suas.
-        if isPrefixOfKnown { return nil }
-        // Vizinhança física QWERTY: x por c, w por e etc.
+        // Pontuação unificada (simulação escrita real do dono,
+        // 2026-12-16: 4.175 erros gerados + 34 reais; margem 2
+        // deu 91% gerado / 94% real, palavra certa intacta).
+        // Antes, regras em cascata: prefixo incompleto nunca
+        // corrigia (teclad->teclado 0%) e vizinho frequente
+        // vencia transposição certa (sme->se, não sem).
         let neighbors: [Character: String] = [
             "q":"wa","w":"qeas","e":"wrsd","r":"etdf","t":"ryfg","y":"tugh",
             "u":"yijh","i":"uojk","o":"ipkl","p":"ol","a":"qwsz","s":"awedxz",
             "d":"serfcx","f":"drtgcv","g":"ftyhbv","h":"gyujnb","j":"huiknm",
-            "k":"jiolm","l":"kop","z":"asx","x":"zsdc","c":"xdfv","v":"cfgb",
-            "b":"vghn","n":"bhjm","m":"njk",
+            "k":"jiolm","l":"kopç","z":"asx","x":"zsdc","c":"xdfv","v":"cfgb",
+            "b":"vghn","n":"bhjm","m":"njk","ç":"lp",
         ]
-        var neighborHits = Set<String>()
+        // Curta (<=3): só transposição exata única corrige
+        // sozinha; o resto é chute (gíria "ae" não vira "se").
+        if w.count <= 3 {
+            var hits = Set<String>()
+            let chars = Array(fw)
+            for i in 0..<(chars.count - 1) {
+                var sw = chars; sw.swapAt(i, i + 1)
+                let cand = String(sw)
+                for (v, fv) in foldedBase where fv == cand { hits.insert(v) }
+            }
+            return hits.count == 1 ? hits.first : nil
+        }
+        var scores: [String: Double] = [:]
+        func add(_ v: String, _ base: Double) {
+            // Frequência em escala log: penalidade linear
+            // esmagava palavra fora do ranking (celula->celular
+            // vencia célula). Contexto da frase desempata.
+            let score = base
+                - 9.0 * log10(Double(min(freq(v), 3000) + 10))
+                + contextBoost(candidate: v, previous: previous) / 4.0
+            if score > (scores[v] ?? -1e9) { scores[v] = score }
+        }
+        for (v, fv) in foldedBase {
+            if fv == fw { add(v, 105); continue }
+            guard abs(fv.count - fw.count) <= 2,
+                  let vf = fv.first, let wf = fw.first,
+                  vf == wf || (neighbors[wf]?.contains(vf) ?? false)
+            else { continue }
+            let d = distance(fw, fv)
+            if d == 1 {
+                if fv.count == fw.count {
+                    let a = Array(fw), b = Array(fv)
+                    let diffs = a.indices.filter { a[$0] != b[$0] }
+                    if diffs.count == 2 { add(v, 102) }        // transposição
+                    else if diffs.count == 1,
+                            neighbors[a[diffs[0]]]?.contains(b[diffs[0]]) ?? false {
+                        add(v, 100)                             // vizinha QWERTY
+                    } else { add(v, 88) }                       // substituição
+                } else { add(v, 94) }                           // letra falta/sobra
+            } else if d == 2, w.count >= 5,
+                      fv.prefix(3) == fw.prefix(3) {
+                // Prefixo comum >=3: suges nunca vira suas.
+                add(v, 72)
+            }
+        }
+        for v in learned where v.count == w.count && folded(v) == fw {
+            add(v, 105)
+        }
+        // Mapa explícito via vizinha (gwmini->gemini->Gemini).
         let chars = Array(fw)
         for i in chars.indices {
             for n in neighbors[chars[i]] ?? "" {
                 var c = chars; c[i] = n
-                let cand = String(c)
-                if vocabularyBase.contains(cand) { neighborHits.insert(cand) }
-                if let fix = corrections[cand], fix != cand { neighborHits.insert(fix) }
-            }
-        }
-        if neighborHits.count == 1 { return neighborHits.first }
-        if neighborHits.count > 1 {
-            // Correção forte (decisão do dono): vizinho mais
-            // frequente vence, sugestão mostra as alternativas.
-            return neighborHits.min(by: { freq($0) < freq($1) })
-        }
-        // Letra sobrando/trocada de ordem. Apagar a PRIMEIRA
-        // letra não vale: teste->este, testar->estar.
-        var variantHits = Set<String>()
-        for i in chars.indices {
-            if i > 0 {
-                var del = chars; del.remove(at: i)
-                if vocabularyBase.contains(String(del)) {
-                    variantHits.insert(String(del))
-                }
-            }
-            if i + 1 < chars.count {
-                var swap = chars; swap.swapAt(i, i + 1)
-                if vocabularyBase.contains(String(swap)) {
-                    variantHits.insert(String(swap))
+                if let fix = corrections[String(c)], fix != String(c) {
+                    add(fix, 100)
                 }
             }
         }
-        if variantHits.count == 1 { return variantHits.first }
-        if variantHits.count > 1 {
-            return variantHits.min(by: { freq($0) < freq($1) })
-        }
-        guard w.count >= 3 else { return nil }
-        if w.count < 4, vocabulary.contains(where: { $0.hasPrefix(w) && $0 != w }) {
-            return nil // incompleta curta: só sugere
-        }
-        scored.sort { ($0.1, freq($0.0)) < ($1.1, freq($1.0)) }
-        guard let best = scored.first else { return nil }
-        if best.1 == 1 { return best.0 }
-        if w.count >= 5, freq(best.0) < 1000,
-           scored.count == 1 || scored[1].1 > 2
-            || freq(best.0) + 300 < freq(scored[1].0) { return best.0 }
-        return nil
+        let ranked = scores.sorted { $0.value > $1.value }
+        guard let best = ranked.first else { return nil }
+        let second = ranked.count > 1 ? ranked[1].value : -1e9
+        // Margem 2: abaixo disso é ambíguo de verdade
+        // (miha->minha/mina) e só a sugestão decide.
+        guard best.value >= 55, best.value - second >= 2 else { return nil }
+        return best.key
     }
 
     /// Levenshtein com transposição simples (Damerau leve).

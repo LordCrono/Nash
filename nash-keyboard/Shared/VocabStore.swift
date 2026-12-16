@@ -29,16 +29,17 @@ public struct VocabEntry: Codable, Identifiable, Equatable {
 }
 
 /// Persistência compartilhada app ↔ extensão via App Group.
-/// Sem Full Access o container do grupo não é acessível na extensão;
-/// nesse caso cai para UserDefaults local da extensão (honesto: o app
-/// hospedeiro não enxerga até o usuário ligar Full Access).
+/// Honesto: suiteName quase nunca devolve nil, então o fallback
+/// .standard abaixo raramente acontece; sem Full Access o grupo
+/// pode simplesmente não persistir/compartilhar na extensão.
 public enum VocabStore {
     public static let appGroup = "group.com.lordcrono.nashkeyboard"
     private static let key = "nash.vocab.v1"
 
-    private static var defaults: UserDefaults {
+    /// Cacheado: recriar UserDefaults a cada load/save/aprendizado
+    /// era alocação repetida no caminho da tecla.
+    private static let defaults: UserDefaults =
         UserDefaults(suiteName: appGroup) ?? .standard
-    }
 
     public static func load() -> [VocabEntry] {
         guard let data = defaults.data(forKey: key),
@@ -119,6 +120,13 @@ public enum VocabStore {
     public static var keyHapticEnabled: Bool {
         get { defaults.object(forKey: hapticKey) as? Bool ?? true }
         set { defaults.set(newValue, forKey: hapticKey) }
+    }
+
+    // MARK: Modo música/gíria (persistente; padrão ligado)
+    private static let slangKey = "nash.slangMode.v1"
+    public static var slangModeEnabled: Bool {
+        get { defaults.object(forKey: slangKey) as? Bool ?? true }
+        set { defaults.set(newValue, forKey: slangKey) }
     }
 
     public static func due(now: Date = Date()) -> [VocabEntry] {
