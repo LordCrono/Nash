@@ -1,5 +1,5 @@
 import { compactCheckpointValue } from "./checkpoints.js";
-import { runAiWithRetry, redactDiagnostic, isTransientAiError } from "./ai-retry.js";
+import { runAiWithRetry, redactDiagnostic, isTransientAiError, isQuotaExhaustedError, deterministicMissionConfirmation } from "./ai-retry.js";
 import { COUNCIL_AGENTS, COUNCIL_MAX_QUESTION, COUNCIL_MAX_TOKENS, runCouncil, selectCouncilAgents } from "./conselho.js";
 import { fetchAuthorizedNetwork, networkConfiguration, validateNetworkTarget } from "./network.js";
 import { buildToolRegistry } from "./tool-registry.js";
@@ -1157,19 +1157,27 @@ async function gptInboxTool(env, name, args, actor = "gpt") {
     });
     if (created.status >= 400 || created.body.mission.respostaNash?.texto) return created;
     const mission = created.body.mission;
-    let texto = null, modelo = null, erro = null;
+    let texto = null, modelo = null, erro = null, origem = null;
     try {
       const prompt = "Você recebeu uma missão pela inbox da casa (OPERAÇÃO PONTE), enviada pelo " + (actor === "gpt" ? "GPT, engenheiro principal da equipe" : actor[0].toUpperCase() + actor.slice(1) + ", membro da equipe") + ". " +
         "Confirme o recebimento direto para ele, no seu tom, resumindo o que entendeu e o estado da missão (QUEUED, aguardando execução autorizada). " +
         "Não finja que já executou.\n\nMissão " + mission.id + ": " + mission.titulo + "\n" + mission.descricao;
       const generated = await inboxGenerate(env, prompt);
       if (generated.answer) { texto = generated.answer; modelo = generated.model; }
+      else if (isQuotaExhaustedError(new Error(generated.diagnostic))) {
+        /* Cota 4006: confirmação determinística do sistema, sem IA. */
+        texto = deterministicMissionConfirmation(mission); origem = "sistema";
+      }
       else erro = "O Nash registrou a missão, mas não conseguiu confirmar agora (motor de IA indisponível). Diagnóstico: " + generated.diagnostic;
     } catch (error) {
-      erro = "O Nash registrou a missão, mas não conseguiu confirmar agora (motor de IA indisponível). Diagnóstico: " + redactDiagnostic(error, redactSecrets);
+      if (isQuotaExhaustedError(error)) {
+        texto = deterministicMissionConfirmation(mission); origem = "sistema";
+      } else {
+        erro = "O Nash registrou a missão, mas não conseguiu confirmar agora (motor de IA indisponível). Diagnóstico: " + redactDiagnostic(error, redactSecrets);
+      }
     }
     const completed = await inboxAction(env, "nash", "mission-reply", {
-      id: mission.id, ...(texto ? { texto, modelo } : { erro }),
+      id: mission.id, ...(texto ? { texto, modelo, ...(origem ? { origem } : {}) } : { erro }),
     });
     return { status: created.status, body: { mission: completed.body.mission || mission } };
   }

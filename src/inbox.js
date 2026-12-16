@@ -308,10 +308,14 @@ export function applyInboxAction(state, actor, action, input, now = Date.now()) 
       if (!mission) return fail(404, "Missão não encontrada.");
       if (mission.respostaNash?.texto) return { status: 200, body: { mission, duplicated: true }, changed: false };
       const texto = cleanText(input.texto, MAX_TEXT);
+      /* origem "sistema": confirmação determinística sem IA (cota
+       * 4006). Só a ação interna (actor nash) grava; nunca se passa
+       * por resposta do Nash. */
+      const origem = input.origem === "sistema" ? "sistema" : "nash";
       mission.respostaNash = texto
-        ? { texto, modelo: typeof input.modelo === "string" ? input.modelo.slice(0, 120) : null, em: new Date(now).toISOString() }
-        : { texto: null, erro: cleanText(input.erro, MAX_EVIDENCE_TEXT) || "O Nash não conseguiu confirmar agora.", em: new Date(now).toISOString() };
-      mission.eventos.push(event("nash", texto ? "confirmacao" : "confirmacao_falhou", texto ? "recebimento confirmado" : mission.respostaNash.erro, now));
+        ? { texto, origem, modelo: origem === "sistema" ? null : typeof input.modelo === "string" ? input.modelo.slice(0, 120) : null, em: new Date(now).toISOString() }
+        : { texto: null, origem, erro: cleanText(input.erro, MAX_EVIDENCE_TEXT) || "O Nash não conseguiu confirmar agora.", em: new Date(now).toISOString() };
+      mission.eventos.push(event(origem, texto ? (origem === "sistema" ? "confirmacao_sistema" : "confirmacao") : "confirmacao_falhou", texto ? "recebimento confirmado" : mission.respostaNash.erro, now));
       mission.atualizadaEm = new Date(now).toISOString();
       return { status: 200, body: { mission }, changed: true };
     }

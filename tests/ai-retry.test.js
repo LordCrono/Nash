@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { runAiWithRetry, isTransientAiError, redactDiagnostic } from "../src/ai-retry.js";
+import { runAiWithRetry, isTransientAiError, redactDiagnostic, isQuotaExhaustedError, deterministicMissionConfirmation } from "../src/ai-retry.js";
 import { applyInboxAction } from "../src/inbox.js";
 
 const noSleep = async () => {};
@@ -82,4 +82,27 @@ test("confirmação de missão que falhou pode ser refeita; com texto, não dupl
   const again = applyInboxAction(state, "nash", "mission-reply", { id, texto: "outro" });
   assert.equal(again.body.duplicated, true);
   assert.equal(state.missions[0].respostaNash.texto, "confirmado");
+});
+
+test("4006: confirmação determinística do sistema, sem fingir resposta do Nash", () => {
+  assert.equal(isQuotaExhaustedError(new Error("4006: you have used up your daily free allocation of 10,000 neurons")), true);
+  assert.equal(isQuotaExhaustedError(Object.assign(new Error("x"), { code: 4006 })), true);
+  assert.equal(isQuotaExhaustedError(new Error("Model is busy")), false);
+  const state = { missions: [], messages: [] };
+  const created = applyInboxAction(state, "gpt", "create-mission", { titulo: "t", descricao: "d", idempotencyKey: "q1" });
+  const mission = created.body.mission;
+  const texto = deterministicMissionConfirmation(mission);
+  assert.match(texto, /Missão recebida/);
+  assert.ok(texto.includes(mission.id));
+  assert.ok(texto.includes("QUEUED"));
+  assert.match(texto, /Confirmação automática do sistema/);
+  const done = applyInboxAction(state, "nash", "mission-reply", { id: mission.id, texto, origem: "sistema", modelo: "ignorado" });
+  assert.equal(done.body.mission.respostaNash.origem, "sistema");
+  assert.equal(done.body.mission.respostaNash.modelo, null);
+  assert.equal(done.body.mission.estado, "QUEUED");
+  const ev = done.body.mission.eventos.at(-1);
+  assert.equal(ev.ator, "sistema");
+  assert.equal(ev.tipo, "confirmacao_sistema");
+  const again = applyInboxAction(state, "nash", "mission-reply", { id: mission.id, texto: "outro", origem: "sistema" });
+  assert.equal(again.body.duplicated, true);
 });
