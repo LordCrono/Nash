@@ -1,0 +1,155 @@
+/* NASH Ω — camada visual v1
+   Reorganização visual sem alterar rotas, estado, dados ou integrações.
+   Mobile-first; foco em legibilidade e navegação no iPhone. */
+:root {
+  --nash-ink: #08090b;
+  --nash-panel: #111318;
+  --nash-panel-2: #171a21;
+  --nash-line: rgba(255,255,255,.09);
+  --nash-acid: #b9ff39;
+  --nash-acid-soft: rgba(185,255,57,.12);
+  --nash-violet: #8b5cf6;
+  --nash-copy: #f4f4f5;
+  --nash-muted: #a1a1aa;
+}
+html, body { background: var(--nash-ink); color: var(--nash-copy); }
+body {
+  background-image:
+    radial-gradient(ellipse at 50% -15%, rgba(139,92,246,.16), transparent 48%),
+    linear-gradient(180deg, #08090b 0%, #0b0c10 58%, #08090b 100%);
+}
+.app { max-width: 900px; }
+.topbar {
+  min-height: 62px;
+  padding: max(10px, env(safe-area-inset-top)) 18px 10px;
+  background: rgba(8,9,11,.82);
+  border-bottom: 1px solid var(--nash-line);
+  backdrop-filter: blur(18px);
+}
+.brand { letter-spacing: .16em; font-weight: 900; }
+.brand span { color: var(--nash-acid); }
+.brand-logo { filter: grayscale(.25); }
+.topbar .status { color: var(--nash-muted); font-size: 11px; }
+.settings-button, .update-banner-action {
+  border: 1px solid var(--nash-line);
+  background: var(--nash-panel);
+  color: var(--nash-copy);
+  border-radius: 999px;
+  min-height: 38px;
+  padding: 0 13px;
+}
+.view { padding: 24px 18px calc(112px + env(safe-area-inset-bottom)); }
+.welcome { text-align: left; }
+.welcome .presence-ring {
+  width: 88px; height: 88px; margin: 8px 0 18px;
+  border: 1px solid rgba(185,255,57,.35);
+  background: radial-gradient(circle, rgba(139,92,246,.24), rgba(17,19,24,.96) 68%);
+  box-shadow: 0 0 42px rgba(139,92,246,.15), inset 0 0 24px rgba(185,255,57,.05);
+}
+.welcome .eyebrow {
+  color: var(--nash-acid);
+  font-size: 10px; letter-spacing: .2em; font-weight: 800;
+}
+.welcome h1 {
+  font-size: clamp(42px, 13vw, 66px);
+  line-height: .98; letter-spacing: -.065em; margin: 8px 0;
+}
+.welcome h1 span { color: var(--nash-acid); }
+.welcome .description { color: #c4c4cc; font-size: 15px; max-width: 30ch; }
+.core-pill {
+  display: inline-flex; align-items: center; gap: 9px;
+  max-width: 100%; margin: 16px 0 22px;
+  padding: 9px 13px; border-radius: 999px;
+  background: var(--nash-panel); border: 1px solid var(--nash-line);
+  color: var(--nash-muted); font-size: 11px;
+}
+.quick-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 8px 0 22px; }
+.quick-actions .chip {
+  min-height: 54px; border-radius: 15px; justify-content: space-between;
+  padding: 0 15px; font-weight: 750; letter-spacing: -.01em;
+  border: 1px solid var(--nash-line); background: var(--nash-panel);
+  color: var(--nash-copy); box-shadow: none;
+}
+.quick-actions .chip-primary {
+  background: var(--nash-acid); color: #11140b;
+  border-color: var(--nash-acid);
+}
+.stat-grid { gap: 9px; margin-top: 14px; }
+.stat-card {
+  background: linear-gradient(145deg, rgba(23,26,33,.96), rgba(15,17,22,.96));
+  border: 1px solid var(--nash-line); border-radius: 15px;
+  padding: 13px; min-height: 88px;
+}
+.stat-label, .stat-card small { color: var(--nash-muted); }
+.stat-num { color: var(--nash-copy); }
+.stat-note { color: var(--nash-muted); font-size: 10px; }
+.activity-card, .mission-queue-card, .reality-check, .mission-panel,
+.memory-row, .settings-panel, .activity-list {
+  background: var(--nash-panel); border: 1px solid var(--nash-line);
+  border-radius: 18px; box-shadow: none;
+}
+.activity-head h2, .view-heading, .missions-heading { letter-spacing: .08em; }
+.bottom-nav {
+  left: 12px; right: 12px; bottom: max(10px, env(safe-area-inset-bottom));
+  width: auto; max-width: 640px; margin: 0 auto;
+  padding: 8px; border-radius: 20px;
+  background: rgba(17,19,24,.94);
+  border: 1px solid rgba(255,255,255,.12);
+  box-shadow: 0 12px 40px rgba(0,0,0,.45);
+  backdrop-filter: blur(22px);
+}
+.bottom-nav-item {
+  min-height: 54px; border-radius: 14px; gap: 4px;
+  color: #92939c; font-size: 10px; font-weight: 700;
+}
+.bottom-nav-item .nav-icon { width: 19px; height: 19px; }
+.bottom-nav-item.bottom-nav-active {
+  color: var(--nash-acid); background: var(--nash-acid-soft);
+}
+.room-tabs {
+  margin: 0 16px; padding: 6px; border-radius: 14px;
+  background: var(--nash-panel); border: 1px solid var(--nash-line);
+}
+.room-tab { border-radius: 10px; }
+button, a, input, textarea, select { -webkit-tap-highlight-color: transparent; }
+button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visible {
+  outline: 2px solid var(--nash-acid); outline-offset: 3px;
+}
+.chat, .team, .missions, .studios, .memory { max-width: 760px; margin-inline: auto; }
+.chat-heading, .missions-heading, .view-heading {
+  padding-bottom: 14px; border-bottom: 1px solid var(--nash-line);
+}
+.input-area {
+  background: var(--nash-panel); border: 1px solid var(--nash-line);
+  border-radius: 18px; padding: 7px;
+}
+.input-area input { min-height: 46px; color: var(--nash-copy); }
+.input-area button[type="submit"] {
+  width: 46px; height: 46px; border-radius: 14px;
+  background: var(--nash-acid); color: #11140b;
+}
+.notice, .missions-intro, .stat-note { color: var(--nash-muted); }
+.mission-card {
+  background: var(--nash-panel); border: 1px solid var(--nash-line);
+  border-radius: 17px; transition: transform .18s ease, border-color .18s ease;
+}
+.mission-card:not(:disabled):active { transform: scale(.985); border-color: var(--nash-acid); }
+.mission-card strong { color: var(--nash-copy); }
+.mission-card small { color: var(--nash-muted); }
+footer { color: #737580; letter-spacing: .14em; padding-bottom: 110px; }
+@media (max-width: 430px) {
+  .topbar { padding-inline: 14px; }
+  .topbar-actions { gap: 6px; }
+  .topbar .status-text { max-width: 82px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .view { padding-inline: 15px; }
+  .stat-grid { grid-template-columns: 1fr 1fr; }
+  .bottom-nav-item { font-size: 9px; }
+}
+@media (min-width: 700px) {
+  .welcome { padding-top: 42px; }
+  .welcome .presence-ring { width: 104px; height: 104px; }
+  .quick-actions { max-width: 520px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; }
+}
