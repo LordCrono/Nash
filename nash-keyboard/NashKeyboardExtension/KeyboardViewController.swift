@@ -33,6 +33,13 @@ final class KeyboardViewController: UIInputViewController {
         ])
         host.didMove(toParent: self)
         hosting = host
+        // Aquece os caches de correção fora da main: sem isso, a
+        // 1ª letra digitada paga a construção dos Sets/folded de
+        // milhares de palavras no caminho da tecla.
+        DispatchQueue.global(qos: .userInitiated).async {
+            _ = AutocorrectPT.foldedVocabulary.count
+            _ = AutocorrectPT.foldedBase.count
+        }
     }
 
     override func textDidChange(_ textInput: UITextInput?) {
@@ -45,7 +52,17 @@ final class KeyboardViewController: UIInputViewController {
         model.needsGlobe = needsInputModeSwitchKey
         model.hasFullAccess = hasFullAccess
         model.reloadSettings()
+        // Campo novo = estado novo: sem reset, o teclado reabria
+        // em 123/caps do campo anterior e com aprendizado velho.
+        model.resetForAppearance()
         model.refreshFromProxy()
+    }
+
+    override func viewWillDisappear(_ animated: Bool) {
+        super.viewWillDisappear(animated)
+        // Segurar apagar e trocar de teclado/app não pode deixar
+        // timer de repetição (nem pronúncia) rodando escondido.
+        model.stopTransient()
     }
 }
 
@@ -73,15 +90,28 @@ final class KeyboardModel: ObservableObject {
     @Published var numbersMode = false
     @Published var symbolsMode = false   // segunda página 123 (#+=)
     @Published var suggestions: [String] = []  // correção PT (barra)
-    @Published var slangMode = true          // modo música/gíria ligado
+    @Published var slangMode = VocabStore.slangModeEnabled
     @Published var savedFlash: String?       // feedback "salvo: palavra"
     @Published var selectedWord: (pt: String, en: String)?
+    @Published var returnLabel = "retorno"   // segue o campo (buscar/enviar…)
 
-    private let speech = AVSpeechSynthesizer()
-    /// Haptic leve de tecla (reutilizado: criar por toque atrasa).
-    /// Em extensão de teclado, vibração exige Acesso Total ligado
-    /// (já pedido pelo Nash); sem ele, o iOS ignora em silêncio.
-    private let keyHaptic = UIImpactFeedbackGenerator(style: .light)
+    /// Traits do campo hospedeiro: campo que pede sem correção
+    /// (e-mail, usuário, código) não pode ser "corrigido", e
+    /// campo sem maiúscula automática não ganha shift sozinho.
+    private var hostAutocorrect = true
+    private var hostAutoCap: UITextAutocapitalizationType = .sentences
+    private var lastRefreshedText: String?
+
+    /// Sob demanda: extensão tem teto de memória apertado; não
+    /// criar sintetizador/haptic se o dono nunca usar.
+    private var speech: AVSpeechSynthesizer?
+    private var keyHaptic: UIImpactFeedbackGenerator?
+    private func synthesizer() -> AVSpeechSynthesizer {
+        if let speech { return speech }
+        let s = AVSpeechSynthesizer()
+        speech = s
+        return s
+    }
 
     /// Feedback de tecla igual ao nativo: vibração leve + clique
     /// iOS (1104). O som do sistema respeita o modo silencioso e
@@ -89,13 +119,45 @@ final class KeyboardModel: ObservableObject {
     func keyFeedback() {
         guard hasFullAccess else { return }
         if hapticEnabled {
-            keyHaptic.impactOccurred(intensity: 0.6)
-            keyHaptic.prepare()
+            if keyHaptic == nil {
+                keyHaptic = UIImpactFeedbackGenerator(style: .light)
+            }
+            keyHaptic?.impactOccurred(intensity: 0.6)
+            keyHaptic?.prepare()
         }
         if soundEnabled { AudioServicesPlaySystemSound(1104) }
     }
 
-    init() { keyHaptic.prepare() }
+    func toggleSlang() {
+        slangMode.toggle()
+        VocabStore.slangModeEnabled = slangMode
+        updateLocalTranslation()
+    }
+
+    /// Estado limpo a cada campo/aparição + aprendizado relido
+    /// (vocabulário editado no app reflete sem matar a extensão).
+    func resetForAppearance() {
+        stopTransient()
+        shifted = false
+        capsLock = false
+        numbersMode = false
+        symbolsMode = false
+        manualShiftOffContext = nil
+        lastCorrection = nil
+        dismissedWord = nil
+        selectedWord = nil
+        savedFlash = nil
+        lastRefreshedText = nil
+        slangMode = VocabStore.slangModeEnabled
+        learnedWords = Set(VocabStore.load().map { $0.wordPT.lowercased() })
+            .union(VocabStore.loadKeptWords())
+        learnedCorrections = VocabStore.loadCorrections()
+    }
+
+    func stopTransient() {
+        backspacePressEnded()
+        speech?.stopSpeaking(at: .immediate)
+    }
     private var lastShiftTap: Date?
     private var backspaceTimer: Timer?
     private var backspaceDelay: DispatchWorkItem?
@@ -113,7 +175,10 @@ final class KeyboardModel: ObservableObject {
     private var likelyCache: (word: String, letters: Set<Character>)?
     func isLikelyNext(_ key: String) -> Bool {
         let word = currentWord
-        guard !word.isEmpty, let ch = key.lowercased().first else { return false }
+        // Letras prováveis vêm sem acento (folded): sem dobrar a
+        // tecla, "ç" nunca era provável e a borda dele inseria "l".
+        guard !word.isEmpty, let ch = AutocorrectPT.folded(key).first
+        else { return false }
         if likelyCache?.word != word {
             likelyCache = (word, AutocorrectPT.likelyNextLetters(for: word))
         }
@@ -145,19 +210,66 @@ final class KeyboardModel: ObservableObject {
     }
 
     func refreshFromProxy() {
-        currentText = proxy()?.documentContextBeforeInput ?? ""
+        let p = proxy()
+        let text = p?.documentContextBeforeInput ?? ""
+        let newAutocorrect = p?.autocorrectionType != .no
+        let newAutoCap = p?.autocapitalizationType ?? .sentences
+        let newReturn = Self.label(for: p?.returnKeyType ?? .default)
+        let traitsChanged = newAutocorrect != hostAutocorrect
+            || newAutoCap != hostAutoCap || newReturn != returnLabel
+        hostAutocorrect = newAutocorrect
+        hostAutoCap = newAutoCap
+        if returnLabel != newReturn { returnLabel = newReturn }
+        // insertText/deleteBackward disparam textDidChange além do
+        // refresh manual: sem dedupe, tradução+sugestões (varredura
+        // do vocabulário) rodavam 2x por tecla.
+        if text == lastRefreshedText, !traitsChanged { return }
+        lastRefreshedText = text
+        currentText = text
         if currentWord.isEmpty { dismissedWord = nil }
-        // Maiúscula automática no início da frase (igual iOS),
+        // Desligar manual vale só naquele contexto exato; depois
+        // que o texto muda, voltar ao mesmo ponto rearma o auto.
+        if let manual = manualShiftOffContext, manual != currentText {
+            manualShiftOffContext = nil
+        }
+        // Maiúscula automática conforme o campo (igual iOS),
         // respeitando desligar manual naquele contexto.
-        if !capsLock, manualShiftOffContext != currentText {
+        if hostAutoCap == .allCharacters {
+            capsLock = true
+            shifted = true
+        } else if !capsLock, manualShiftOffContext != currentText {
             let t = currentText
-            if t.isEmpty || t.hasSuffix(". ") || t.hasSuffix("! ")
-                || t.hasSuffix("? ") || t.hasSuffix("\n") {
-                shifted = true
+            switch hostAutoCap {
+            case .none:
+                break
+            case .words:
+                if t.isEmpty || t.hasSuffix(" ") || t.hasSuffix("\n") {
+                    shifted = true
+                }
+            default: // .sentences
+                if t.isEmpty || t.hasSuffix(". ") || t.hasSuffix("! ")
+                    || t.hasSuffix("? ") || t.hasSuffix("\n") {
+                    shifted = true
+                }
             }
         }
         updateLocalTranslation()
         updateSuggestions()
+    }
+
+    private static func label(for type: UIReturnKeyType) -> String {
+        switch type {
+        case .search: return "buscar"
+        case .send: return "enviar"
+        case .go: return "ir"
+        case .done: return "ok"
+        case .next: return "seguinte"
+        case .join: return "entrar"
+        case .route: return "rota"
+        case .emergencyCall: return "ligar"
+        case .continue: return "continuar"
+        default: return "retorno"
+        }
     }
 
     /// Palavra sendo digitada (letras no fim do texto antes do cursor).
@@ -170,17 +282,29 @@ final class KeyboardModel: ObservableObject {
     }
 
     /// Palavras anteriores à atual (contexto p/ bigramas/ranking).
+    /// Varre só o fim do texto: lowercased()+split() do documento
+    /// inteiro a cada tecla pesava em nota longa.
     var previousWords: [String] {
-        let before = currentWord.isEmpty
-            ? currentText : String(currentText.dropLast(currentWord.count))
-        return before.lowercased()
-            .split(whereSeparator: { !$0.isLetter })
-            .map(String.init).suffix(3).map { $0 }
+        var rest = currentWord.isEmpty
+            ? Substring(currentText)
+            : currentText.dropLast(currentWord.count)
+        var words: [String] = []
+        while words.count < 3, !rest.isEmpty {
+            while let last = rest.last, !last.isLetter { rest.removeLast() }
+            var word = ""
+            while let last = rest.last, last.isLetter {
+                word.insert(last, at: word.startIndex)
+                rest.removeLast()
+            }
+            if word.isEmpty { break }
+            words.insert(word.lowercased(), at: 0)
+        }
+        return words
     }
 
     func updateSuggestions() {
         let word = currentWord
-        guard !numbersMode, dismissedWord != word else {
+        guard hostAutocorrect, !numbersMode, dismissedWord != word else {
             suggestions = []
             return
         }
@@ -200,6 +324,10 @@ final class KeyboardModel: ObservableObject {
     }
 
     private func cased(_ s: String, like word: String) -> String {
+        // Caps lock: "VOCE" corrige p/ "VOCÊ", não "Você".
+        if word.count > 1, word.allSatisfy({ $0.isUppercase }) {
+            return s.uppercased()
+        }
         guard word.first?.isUppercase == true, let f = s.first else { return s }
         return f.uppercased() + s.dropFirst()
     }
@@ -207,8 +335,13 @@ final class KeyboardModel: ObservableObject {
     /// Toque numa sugestão: troca a palavra atual por ela + espaço.
     func applySuggestion(_ suggestion: String) {
         let word = currentWord
-        // Aprende: esse erro passa a corrigir sozinho.
-        if !word.isEmpty, word.lowercased() != suggestion.lowercased() {
+        // Aprende só erro de verdade: completar prefixo ("trab" ->
+        // "trabalho") ou trocar palavra certa ("quer" -> "quero",
+        // "pra" -> "para") não pode virar correção automática
+        // permanente daquela forma.
+        if !word.isEmpty, word.lowercased() != suggestion.lowercased(),
+           !suggestion.lowercased().hasPrefix(word.lowercased()),
+           !AutocorrectPT.isKnown(word, learned: learnedWords) {
             VocabStore.learnCorrection(from: word, to: suggestion)
             learnedCorrections[word.lowercased()] = suggestion.lowercased()
         }
@@ -243,6 +376,11 @@ final class KeyboardModel: ObservableObject {
         let now = Date()
         if capsLock {
             capsLock = false; shifted = false
+            manualShiftOffContext = currentText
+            // Sem zerar, o toque seguinte rápido reentrava em caps
+            // em vez de ligar shift de 1 letra.
+            lastShiftTap = nil
+            return
         } else if let last = lastShiftTap, now.timeIntervalSince(last) < 0.35 {
             capsLock = true; shifted = true
         } else {
@@ -304,15 +442,24 @@ final class KeyboardModel: ObservableObject {
     }
 
     func insert(_ s: String) {
-        if s.first?.isLetter == true { lastCorrection = nil }
-        // Correção automática SÓ ao fechar a palavra (pontuação);
-        // nunca durante a digitação da palavra.
-        if [".", ",", "?", "!", ";", ":"].contains(s) {
-            applyConfidentCorrection()
+        // Qualquer inserção nova encerra a janela de desfazer a
+        // correção anterior com apagar (antes só letra limpava e
+        // um apagar tardio podia restaurar palavra velha).
+        lastCorrection = nil
+        // Correção ao fechar a palavra com pontuação. Pontuação
+        // mora na página 123: sem force, o guard de numbersMode
+        // tornava esta correção código morto ("voce?" não
+        // corrigia). "." fica de fora p/ não quebrar URL/e-mail
+        // ("correcao.com" não pode virar "correção.com").
+        if [",", "?", "!", ";", ":"].contains(s) {
+            applyConfidentCorrection(force: true)
         }
         proxy()?.insertText(s)
         keyFeedback()
-        if shifted && !capsLock { shifted = false }
+        // Espaço/quebra não consomem o shift de 1 letra.
+        if shifted && !capsLock, s.first?.isWhitespace != true {
+            shifted = false
+        }
         refreshFromProxy()
     }
 
@@ -348,16 +495,30 @@ final class KeyboardModel: ObservableObject {
             proxy()?.deleteBackward()
             proxy()?.insertText(". ")
             shifted = !capsLock
+            lastCorrection = nil
+            numbersMode = false
+            symbolsMode = false
             refreshFromProxy()
             return
         }
-        if applyConfidentCorrection() {
+        // Pontuação de fim de frase + espaço volta p/ letras,
+        // igual ao nativo (antes ficava preso no 123 p/ a
+        // próxima palavra). Vírgula não volta: lista "1, 2, 3".
+        let returnToLetters = numbersMode
+            && (currentText.last.map { ".?!".contains($0) } ?? false)
+        // Espaço fecha palavra também vindo da página 123.
+        if applyConfidentCorrection(force: true) {
             keyFeedback()
             proxy()?.insertText(" ")
             refreshFromProxy()
             return
         }
         insert(" ")
+        if returnToLetters {
+            numbersMode = false
+            symbolsMode = false
+            updateSuggestions()
+        }
     }
     /// Token atual com hífen/apóstrofo interno (ex.: correcao-automatica,
     /// d'água). Sem separador interno, é a palavra atual.
@@ -378,11 +539,18 @@ final class KeyboardModel: ObservableObject {
     /// Com hífen/apóstrofo, corrige cada parte (correcao-automatica →
     /// correção-automática); parte correta/curta fica intacta.
     @discardableResult
-    private func applyConfidentCorrection() -> Bool {
+    private func applyConfidentCorrection(force: Bool = false) -> Bool {
         let word = currentWord
-        guard !numbersMode, !word.isEmpty, dismissedWord != word
+        guard hostAutocorrect, !numbersMode || force,
+              !word.isEmpty, dismissedWord != word
         else { return false }
         let token = currentToken
+        // 1ª palavra da frase vem maiúscula do auto-shift, não é
+        // nome próprio: correção forte vale igual ao meio da frase.
+        let beforeToken = currentText.dropLast(token.count)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        let sentenceStart = beforeToken.isEmpty
+            || (beforeToken.last.map { ".!?".contains($0) } ?? false)
         // Partes e separadores: última parte usa correção confiante;
         // partes antes de hífen/apóstrofo só correção óbvia, pra não
         // quebrar composto válido fora do vocabulário (guarda-chuva).
@@ -397,7 +565,9 @@ final class KeyboardModel: ObservableObject {
             let fix = i == parts.count - 1
                 ? AutocorrectPT.confidentCorrection(
                     for: part, learned: learnedWords,
-                    learnedCorrections: learnedCorrections)
+                    learnedCorrections: learnedCorrections,
+                    sentenceStart: sentenceStart && i == 0,
+                    previous: previousWords)
                 : AutocorrectPT.obviousCorrection(for: part)
             applied += fix.map { cased($0, like: part) } ?? part
             if i < separators.count { applied.append(separators[i]) }
@@ -410,7 +580,9 @@ final class KeyboardModel: ObservableObject {
     }
 
     func newline() {
-        applyConfidentCorrection()
+        applyConfidentCorrection(force: true)
+        numbersMode = false
+        symbolsMode = false
         insert("\n")
     }
 
@@ -422,27 +594,41 @@ final class KeyboardModel: ObservableObject {
         // Apaga exatamente a frase exibida + espaços finais,
         // nada além (sem comer o "." da frase anterior).
         var deleteCount = sentence.count
+        var trailingSpaces = 0
         var rest = currentText
-        while rest.hasSuffix(" ") { deleteCount += 1; rest.removeLast() }
+        while rest.hasSuffix(" ") {
+            deleteCount += 1
+            trailingSpaces += 1
+            rest.removeLast()
+        }
         guard rest.hasSuffix(sentence) else { return }
         for _ in 0..<deleteCount { proxy()?.deleteBackward() }
-        proxy()?.insertText(translation)
+        // Preserva o espaço que já separava a próxima palavra:
+        // sem ele, digitar em seguida colava na tradução.
+        proxy()?.insertText(translation + (trailingSpaces > 0 ? " " : ""))
+        lastCorrection = nil
+        selectedWord = nil
+        savedFlash = nil
         refreshFromProxy()
     }
 
     /// Toque numa palavra da frase: mostra significado e salva.
     func tapWord(_ pt: String) {
-        let en = LocalDictionary.translateWord(pt, slangMode: slangMode)
-            ?? LocalDictionary.translate(pt, slangMode: slangMode)
-        selectedWord = (pt, en)
-        learnedWords.insert(pt.lowercased()
-            .trimmingCharacters(in: .punctuationCharacters))
-        VocabStore.add(wordPT: pt.lowercased(), wordEN: en,
+        // Normaliza 1x: salvar "casa," e "casa" como entradas
+        // diferentes poluía o vocabulário e o aprendizado.
+        let clean = pt.lowercased()
+            .trimmingCharacters(in: .punctuationCharacters)
+        guard !clean.isEmpty else { return }
+        let en = LocalDictionary.translateWord(clean, slangMode: slangMode)
+            ?? LocalDictionary.translate(clean, slangMode: slangMode)
+        selectedWord = (clean, en)
+        learnedWords.insert(clean)
+        VocabStore.add(wordPT: clean, wordEN: en,
                        sentencePT: currentSentence,
                        sentenceEN: translation)
-        savedFlash = pt.lowercased()
+        savedFlash = clean
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.6) { [weak self] in
-            if self?.savedFlash == pt.lowercased() { self?.savedFlash = nil }
+            if self?.savedFlash == clean { self?.savedFlash = nil }
         }
     }
 
@@ -453,13 +639,15 @@ final class KeyboardModel: ObservableObject {
         let utterance = AVSpeechUtterance(string: translation)
         utterance.voice = AVSpeechSynthesisVoice(language: "en-US")
         utterance.rate = AVSpeechUtteranceDefaultSpeechRate * 0.92
-        speech.stopSpeaking(at: .immediate)
-        speech.speak(utterance)
+        synthesizer().stopSpeaking(at: .immediate)
+        synthesizer().speak(utterance)
     }
 
     func speakWord(_ en: String) {
         let utterance = AVSpeechUtterance(string: en)
         utterance.voice = AVSpeechSynthesisVoice(language: "en-US")
-        speech.speak(utterance)
+        // Sem parar antes, toques repetidos enfileiravam vozes.
+        synthesizer().stopSpeaking(at: .immediate)
+        synthesizer().speak(utterance)
     }
 }

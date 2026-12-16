@@ -10,9 +10,18 @@ import Translation
 /// sugestões PT fica logo abaixo dela, como no iOS.
 struct KeyboardView: View {
     @ObservedObject var model: KeyboardModel
+    /// IDs de POSIÇÃO (slot), não de rótulo: segurar uma tecla e
+    /// trocar p/ 123 com outro dedo mudava o rótulo no meio do
+    /// gesto, o onEnded removia o ID errado e a tecla morria
+    /// até o teclado fechar.
     @State private var pressedKeys: Set<String> = []
+    /// Rótulo realmente inserido por slot (hitbox inteligente
+    /// pode inserir o vizinho; o popup mostra o que entrou).
+    @State private var pressedLabels: [String: String] = [:]
     @State private var accentKey: String? = nil
-    @State private var accentTimer: DispatchWorkItem? = nil
+    /// Timer por tecla: um timer único fazia soltar um dedo
+    /// cancelar o toque longo do outro dedo ainda segurando.
+    @State private var accentTimers: [String: DispatchWorkItem] = [:]
     /// Barra expandida (overlay): mostra frase inteira + palavras PT
     /// sem mover as teclas — só cobre a área superior até fechar.
     @State private var barExpanded = false
@@ -33,26 +42,28 @@ struct KeyboardView: View {
 
     /// Altura total FIXA: barra e sugestões têm espaço reservado
     /// sempre, então as teclas nunca mudam de posição ao digitar.
-    /// Conta: barra 76 + sugestões 34 + 4 fileiras de 58
-    /// + espaçamentos 18 = 360 (+10 de padding = 370).
-    /// Antes 388 (~48% da tela do 13 mini).
+    /// Conta: barra 76 + sugestões 34 + 4 fileiras de 58 = 342
+    /// + 4 espaçamentos de 4,5 = 360 (+10 de padding = 370).
+    /// (Antes o VStack usava spacing 6: somava 366 num frame de
+    /// 360 e o conteúdo vazava 3pt p/ cima e p/ baixo.)
     static let totalHeight: CGFloat = 370
     private let barHeight: CGFloat = 76
 
     /// Fonte da tradução encolhe conforme a frase cresce, pra
-    /// caber inteira na barra fixa sem cortar.
+    /// caber inteira na barra fixa sem cortar. Área de texto da
+    /// barra ≈42pt: 2 linhas até ~90 chars, 3 até ~210.
     private var translationFontSize: CGFloat {
         switch model.translation.count {
-        case ..<45: return 16
-        case ..<90: return 13.5
-        case ..<140: return 12
-        case ..<210: return 10.5
-        default: return 9.5
+        case ..<45: return 15.5
+        case ..<90: return 12.5
+        case ..<140: return 11
+        case ..<210: return 9.5
+        default: return 9
         }
     }
 
     var body: some View {
-        VStack(spacing: 6) {
+        VStack(spacing: 4.5) {
             translationBar
                 .frame(height: barHeight)
             suggestionBar
@@ -61,31 +72,109 @@ struct KeyboardView: View {
         }
         .frame(height: Self.totalHeight - 10) // + paddings = totalHeight
         .padding(.horizontal, sideMargin)
-        .padding(.top, 6)
-        .padding(.bottom, 4)
+        .padding(.top, 4)
+        .padding(.bottom, 6)
         .background(bg)
+        // Sem isto, o SwiftUI desconta a safe area do home
+        // indicator (34pt) da altura e empurra/clipa as teclas;
+        // os 370 já são a altura total da extensão.
+        .ignoresSafeArea(.container, edges: .bottom)
         .overlay(alignment: .top) {
             if barExpanded { expandedBar }
         }
-        .onChange(of: model.translation) { _ in
+        // Popup de acentos na raiz: dentro da tecla ele ficava
+        // totalmente fora dos bounds dela (offset -62) e o toque
+        // podia cair na fileira/sugestão acima em vez do acento.
+        .overlay { accentPopup }
+        .onChange(of: model.translation) { _, _ in
             if model.translation.isEmpty { barExpanded = false }
+        }
+        // Popup aberto + espaço/apagar/sugestão/tradução: o texto
+        // mudou, o acento não pode trocar o caractere errado
+        // depois (ex.: apagar o espaço e somar "aá" de novo).
+        .onChange(of: model.currentText) { _, _ in accentKey = nil }
+        .onChange(of: model.numbersMode) { _, _ in accentKey = nil }
+        .onDisappear {
+            // Gesto cancelado pelo sistema pode não chamar
+            // onEnded: sem reset, tecla pressionada ficava morta
+            // na próxima abertura do teclado.
+            pressedKeys = []
+            pressedLabels = [:]
+            accentKey = nil
+            accentTimers.values.forEach { $0.cancel() }
+            accentTimers = [:]
+            barExpanded = false
         }
         .modifier(SystemTranslation(model: model))
     }
 
+    /// Posição do popup de acentos sobre a tecla segurada,
+    /// presa dentro da largura da tela (13 Mini = 375pt).
+    @ViewBuilder
+    private var accentPopup: some View {
+        if let key = accentKey, !accents(for: key).isEmpty {
+            GeometryReader { geo in
+                let list = accents(for: key)
+                let popupWidth = CGFloat(list.count) * 40
+                    + CGFloat(list.count - 1) * 2 + 8
+                let unit = (geo.size.width - sideMargin * 2) / 10
+                let pos = accentPosition(for: key)
+                // Topo das fileiras: padding 4 + barra 76 + 4,5
+                // + sugestões 34 + 4,5 = 123; slot de fileira 58.
+                let xCenter = sideMargin + pos.centerUnits * unit
+                let x = min(max(xCenter - popupWidth / 2, sideMargin),
+                            geo.size.width - sideMargin - popupWidth)
+                let y = 123 + CGFloat(pos.row) * (keyHeight + vGap) - 62
+                HStack(spacing: 2) {
+                    ForEach(list, id: \.self) { accented in
+                        Text(accented)
+                            .font(.system(size: 22))
+                            .foregroundColor(.white)
+                            .frame(width: 40, height: 48)
+                            .background(keyBg)
+                            .cornerRadius(8)
+                            .contentShape(Rectangle())
+                            .onTapGesture {
+                                accentKey = nil
+                                model.replaceLastInserted(with: accented)
+                            }
+                    }
+                }
+                .padding(4)
+                .background(specialBg)
+                .cornerRadius(10)
+                .shadow(color: .black.opacity(0.5), radius: 4, y: 2)
+                .offset(x: x, y: y)
+            }
+        }
+    }
+
+    /// Fileira e centro horizontal (em unidades de tecla) das
+    /// teclas com acento. Fileira 3 começa após shift de 1,5.
+    private func accentPosition(for key: String)
+        -> (row: Int, centerUnits: CGFloat) {
+        switch key {
+        case "e": return (0, 2.5)
+        case "i": return (0, 7.5)
+        case "o": return (0, 8.5)
+        case "u": return (0, 6.5)
+        case "a": return (1, 0.5)
+        case "c": return (2, 1.5 + 2.5)
+        case "n": return (2, 1.5 + 5.5)
+        default: return (0, 5)
+        }
+    }
+
     // MARK: Barra de tradução ao vivo (76pt fixos, frase inteira)
     private var translationBar: some View {
-        VStack(alignment: .leading, spacing: 4) {
+        VStack(alignment: .leading, spacing: 2) {
             HStack(spacing: 8) {
                 Text(model.slangMode ? "♪" : "EN")
                     .font(.caption.bold())
                     .foregroundColor(accent)
-                    .frame(minWidth: 36, minHeight: 28)
+                    .frame(minWidth: 44, minHeight: 24)
                     .contentShape(Rectangle())
-                    .onTapGesture {
-                        model.slangMode.toggle()
-                        model.updateLocalTranslation()
-                    }
+                    .onTapGesture { model.toggleSlang() }
                 if !model.translation.isEmpty {
                     Text("toque usa a tradução")
                         .font(.caption2)
@@ -100,18 +189,21 @@ struct KeyboardView: View {
                 }
                 // Expandir: frase muito longa + palavras PT tocáveis,
                 // em overlay — as teclas não se mexem.
-                Button { barExpanded = true } label: {
+                Button {
+                    accentKey = nil
+                    barExpanded = true
+                } label: {
                     Image(systemName: "arrow.up.left.and.arrow.down.right")
                         .font(.caption.bold())
                         .foregroundColor(.white.opacity(0.75))
-                        .frame(width: 36, height: 28)
+                        .frame(width: 40, height: 24)
                         .contentShape(Rectangle())
                 }
                 .disabled(model.translation.isEmpty)
                 Button(action: model.speakTranslation) {
                     Image(systemName: "speaker.wave.2.fill")
                         .foregroundColor(blue)
-                        .frame(width: 36, height: 28)
+                        .frame(width: 40, height: 24)
                         .contentShape(Rectangle())
                 }
                 .disabled(model.translation.isEmpty)
@@ -144,14 +236,14 @@ struct KeyboardView: View {
                             .onTapGesture { model.replaceWithTranslation() }
                             .id("translationText")
                     }
-                    .onChange(of: model.translation) { _ in
+                    .onChange(of: model.translation) { _, _ in
                         proxy.scrollTo("translationText", anchor: .bottom)
                     }
                 }
             }
         }
         .padding(.horizontal, 10)
-        .padding(.vertical, 7)
+        .padding(.vertical, 4)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .background(barGradient)
         .cornerRadius(12)
@@ -176,10 +268,14 @@ struct KeyboardView: View {
                 Button { model.speakTranslation() } label: {
                     Image(systemName: "speaker.wave.2.fill")
                         .foregroundColor(blue)
+                        .frame(width: 40, height: 32)
+                        .contentShape(Rectangle())
                 }
                 Button { barExpanded = false } label: {
                     Image(systemName: "xmark.circle.fill")
                         .foregroundColor(.white.opacity(0.6))
+                        .frame(width: 40, height: 32)
+                        .contentShape(Rectangle())
                 }
             }
             ScrollView(.vertical, showsIndicators: true) {
@@ -198,9 +294,12 @@ struct KeyboardView: View {
                                 id: \.offset) { _, word in
                             Text(word)
                                 .font(.caption)
-                                .foregroundColor(model.savedFlash == word.lowercased()
+                                .foregroundColor(model.savedFlash == word
+                                    .lowercased()
+                                    .trimmingCharacters(
+                                        in: .punctuationCharacters)
                                     ? .green : .white.opacity(0.75))
-                                .padding(.horizontal, 6).padding(.vertical, 3)
+                                .padding(.horizontal, 8).padding(.vertical, 6)
                                 .background(Color.white.opacity(0.10))
                                 .cornerRadius(6)
                                 .onTapGesture { model.tapWord(word) }
@@ -291,12 +390,16 @@ struct KeyboardView: View {
             Text(sel.en).foregroundColor(blue)
             Button { model.speakWord(sel.en) } label: {
                 Image(systemName: "speaker.wave.2").foregroundColor(blue)
+                    .frame(width: 36, height: 32)
+                    .contentShape(Rectangle())
             }
             Text("salvo ✓").font(.caption).foregroundColor(.green)
             Spacer()
             Button { model.selectedWord = nil } label: {
                 Image(systemName: "xmark.circle.fill")
                     .foregroundColor(.white.opacity(0.5))
+                    .frame(width: 36, height: 32)
+                    .contentShape(Rectangle())
             }
         }
         .font(.subheadline)
@@ -332,10 +435,11 @@ struct KeyboardView: View {
             GeometryReader { geo in
                 let unit = geo.size.width / 10
                 VStack(spacing: 0) {
-                    ForEach(Array(topRows.enumerated()), id: \.offset) { _, row in
+                    ForEach(Array(topRows.enumerated()), id: \.offset) { r, row in
                         HStack(spacing: 0) {
                             ForEach(Array(row.enumerated()), id: \.offset) { i, key in
                                 letterKey(key, width: unit,
+                                          slot: "r\(r)c\(i)",
                                           left: i > 0 ? row[i - 1] : nil,
                                           right: i < row.count - 1 ? row[i + 1] : nil)
                             }
@@ -359,14 +463,14 @@ struct KeyboardView: View {
             HStack(spacing: 0) {
                 if model.numbersMode {
                     specialKey(model.symbolsMode ? "123" : "#+=",
-                               width: unit * 1.5) {
+                               width: unit * 1.5, id: "symbols") {
                         model.symbolsMode.toggle()
                     }
                 } else {
                     shiftKey(width: unit * 1.5)
                 }
                 ForEach(Array(letters.enumerated()), id: \.offset) { i, key in
-                    letterKey(key, width: unit,
+                    letterKey(key, width: unit, slot: "r2c\(i)",
                               left: i > 0 ? letters[i - 1] : nil,
                               right: i < letters.count - 1 ? letters[i + 1] : nil)
                 }
@@ -376,7 +480,7 @@ struct KeyboardView: View {
         .frame(height: keyHeight + vGap)
     }
 
-    private func letterKey(_ key: String, width: CGFloat,
+    private func letterKey(_ key: String, width: CGFloat, slot: String,
                            left: String? = nil, right: String? = nil) -> some View {
         let label = (!model.numbersMode && (model.shifted || model.capsLock))
             ? key.uppercased() : key
@@ -388,41 +492,18 @@ struct KeyboardView: View {
             .font(.system(size: model.numbersMode ? 21 : 25))
             .foregroundColor(.white)
             .frame(width: width - hGap, height: keyHeight)
-            .background(pressedKeys.contains(key)
+            .background(pressedKeys.contains(slot)
                         ? Color.white.opacity(0.35) : keyBg)
             .cornerRadius(5)
             .shadow(color: .black.opacity(0.45), radius: 0, x: 0, y: 1)
             .frame(width: width, height: keyHeight + vGap)
             .contentShape(Rectangle())
             .overlay(alignment: .top) {
-                if accentKey == key, !accents(for: key).isEmpty {
-                    // Toque longo: acentos acima da tecla. Toque
-                    // num acento TROCA a letra (nunca soma "aá",
-                    // defeito do contextMenu antigo).
-                    HStack(spacing: 2) {
-                        ForEach(accents(for: key), id: \.self) { accented in
-                            Text(accented)
-                                .font(.system(size: 22))
-                                .foregroundColor(.white)
-                                .frame(width: 40, height: 48)
-                                .background(keyBg)
-                                .cornerRadius(8)
-                                .contentShape(Rectangle())
-                                .onTapGesture {
-                                    accentKey = nil
-                                    model.replaceLastInserted(with: accented)
-                                }
-                        }
-                    }
-                    .padding(4)
-                    .background(specialBg)
-                    .cornerRadius(10)
-                    .shadow(color: .black.opacity(0.5), radius: 4, y: 2)
-                    // Tecla da borda: popup desloca pra dentro
-                    // da tela, senão o acento vaza e não toca.
-                    .offset(x: accentOffset(for: key), y: -62)
-                } else if pressedKeys.contains(key) && !model.numbersMode {
-                    Text(label)
+                // Popup da letra pressionada (só visual; o popup
+                // de acentos tocável vive na raiz, ver accentPopup).
+                if pressedKeys.contains(slot), accentKey != key,
+                   !model.numbersMode {
+                    Text(pressedLabels[slot] ?? label)
                         .font(.system(size: 32))
                         .foregroundColor(.white)
                         .frame(width: 52, height: 58)
@@ -435,7 +516,7 @@ struct KeyboardView: View {
             }
             .simultaneousGesture(DragGesture(minimumDistance: 0)
                 .onChanged { value in
-                    guard !pressedKeys.contains(key) else { return }
+                    guard !pressedKeys.contains(slot) else { return }
                     accentKey = nil
                     // Hitbox inteligente por vizinhança: toque na
                     // borda (20% externos) vai pro vizinho SE ele
@@ -450,36 +531,31 @@ struct KeyboardView: View {
                             chosen = right
                         }
                     }
-                    pressedKeys.insert(key)
+                    pressedKeys.insert(slot)
                     let out = (!model.numbersMode
                                && (model.shifted || model.capsLock))
                         ? chosen.uppercased() : chosen
+                    pressedLabels[slot] = out
                     model.insert(out)
                     // Segurar 0,45s abre os acentos da tecla.
                     if !accents(for: key).isEmpty {
-                        accentTimer?.cancel()
+                        accentTimers[key]?.cancel()
                         let work = DispatchWorkItem {
-                            if pressedKeys.contains(key) { accentKey = key }
+                            if pressedKeys.contains(slot) {
+                                accentKey = key
+                            }
                         }
-                        accentTimer = work
+                        accentTimers[key] = work
                         DispatchQueue.main.asyncAfter(
                             deadline: .now() + 0.45, execute: work)
                     }
                 }
                 .onEnded { _ in
-                    pressedKeys.remove(key)
-                    accentTimer?.cancel(); accentTimer = nil
+                    pressedKeys.remove(slot)
+                    pressedLabels.removeValue(forKey: slot)
+                    accentTimers[key]?.cancel()
+                    accentTimers.removeValue(forKey: key)
                 })
-    }
-
-    private func accentOffset(for key: String) -> CGFloat {
-        switch key {
-        case "q", "a", "z": return 72
-        case "w", "s", "x": return 36
-        case "p", "ç", "m": return -72
-        case "o", "l", "n": return -36
-        default: return 0
-        }
     }
 
     private func accents(for key: String) -> [String] {
@@ -511,19 +587,19 @@ struct KeyboardView: View {
             .onEnded { _ in pressedKeys.remove(id) }
     }
 
-    private func specialKey(_ label: String, width: CGFloat,
+    private func specialKey(_ label: String, width: CGFloat, id: String,
                             action: @escaping () -> Void) -> some View {
         Text(label)
             .font(.system(size: 16))
             .foregroundColor(.white)
             .frame(width: width - hGap, height: keyHeight)
-            .background(pressedKeys.contains("special-" + label)
+            .background(pressedKeys.contains(id)
                         ? Color.white.opacity(0.35) : specialBg)
             .cornerRadius(5)
             .frame(width: width, height: keyHeight + vGap)
             .contentShape(Rectangle())
             .shadow(color: .black.opacity(0.45), radius: 0, x: 0, y: 1)
-            .simultaneousGesture(downGesture("special-" + label) {
+            .simultaneousGesture(downGesture(id) {
                 model.keyFeedback(); action()
             })
     }
@@ -574,7 +650,7 @@ struct KeyboardView: View {
             let w = geo.size.width
             HStack(spacing: 0) {
                 specialKey(model.numbersMode ? "ABC" : "123",
-                           width: w * 0.125) {
+                           width: w * 0.125, id: "mode") {
                     model.numbersMode.toggle()
                     if !model.numbersMode { model.symbolsMode = false }
                     model.updateSuggestions()
@@ -604,8 +680,10 @@ struct KeyboardView: View {
                     .frame(width: w * 0.55, height: keyHeight + vGap)
                     .contentShape(Rectangle())
                     .simultaneousGesture(downGesture("space") { model.space() })
-                Text("retorno")
+                Text(model.returnLabel)
                     .font(.system(size: 16))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
                     .foregroundColor(.white)
                     .frame(width: w * 0.225 - hGap, height: keyHeight)
                     .background(pressedKeys.contains("return")
@@ -673,9 +751,18 @@ private struct SystemTranslation: ViewModifier {
                 source: Locale.Language(identifier: "pt-BR"),
                 target: Locale.Language(identifier: "en-US")
             ) { session in
-                // Traduz a frase atual sempre que ela muda.
+                // Traduz a frase atual sempre que ela muda. Só
+                // recalcula a frase quando o texto muda: polling
+                // ocioso não varre o documento a cada 350ms.
                 var last = ""
+                var lastText: String? = nil
                 while !Task.isCancelled {
+                    let text = await MainActor.run { model.currentText }
+                    if text == lastText {
+                        try? await Task.sleep(nanoseconds: 350_000_000)
+                        continue
+                    }
+                    lastText = text
                     let sentence = await MainActor.run { model.currentSentence }
                     if sentence != last, !sentence.isEmpty {
                         // Debounce: só traduz quando a frase
