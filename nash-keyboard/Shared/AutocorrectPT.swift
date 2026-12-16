@@ -195,11 +195,16 @@ public enum AutocorrectPT {
             for v in vocab where folded(v) == fw { add(v) }
             // Distância de edição (troca de letras vizinhas etc.).
             let maxDist = w.count <= 4 ? 1 : 2
-        let candidates: [String] = vocab.filter { abs($0.count - w.count) <= maxDist }
-            let scored: [(String, Int)] = candidates.map { ($0, distance(fw, folded($0))) }
-            let near: [(String, Int)] = scored.filter { $0.1 > 0 && $0.1 <= maxDist }
-                .sorted { $0.1 < $1.1 || ($0.1 == $1.1 && $0.0.count < $1.0.count) }
-            for (v, _) in near { add(v) }
+            let candidates: [String] = vocab.filter {
+                abs($0.count - w.count) <= maxDist
+            }
+            var scored: [(String, Int)] = []
+            for v in candidates {
+                let d = distance(fw, folded(v))
+                if d > 0 && d <= maxDist { scored.append((v, d)) }
+            }
+            scored.sort { $0.1 < $1.1 || ($0.1 == $1.1 && $0.0.count < $1.0.count) }
+            for (v, _) in scored { add(v) }
         }
         // Completar prefixo (digitando): traba→trabalho.
         if w.count >= 3 {
@@ -227,13 +232,9 @@ public enum AutocorrectPT {
         let fw = folded(w)
         let accentMatches = vocab.filter { folded($0) == fw }
         if accentMatches.count == 1 { return accentMatches.first }
-        if w.count >= 4 {
-            let near = vocab
-                .filter { abs($0.count - w.count) <= 1 }
-                .map { ($0, distance(fw, folded($0))) }
-                .filter { $0.1 == 1 }
-            if near.count == 1 { return near[0].0 }
-        }
+        // Sem correção por distância sozinha: palavra incompleta
+        // (ex.: "trab") não pode virar outra palavra. Distância só
+        // aparece como sugestão tocável.
         return nil
     }
 
