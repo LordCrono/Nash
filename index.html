@@ -42,6 +42,7 @@
   <script>document.documentElement.classList.add("js-views");</script>
   <link rel="preload" href="style.css" as="style">
   <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="nash-visual-rework.css">
 </head>
 <body>
   <!-- Logo NASH IA rede neural desenhado em código (opção G do dono, 2026-12-14);
@@ -92,7 +93,7 @@
       </div>
     </header>
 
-    <section class="view welcome view-active" id="inicio" data-view="home" aria-label="Command Center">
+    <section class="view welcome view-active" id="inicio" data-view="home" aria-label="Painel inicial">
       <div class="presence-ring" aria-hidden="true">
         <svg class="presence-logo"><use href="#nash-logo"/></svg>
       </div>
@@ -101,11 +102,9 @@
       <p class="description">Seu parceiro na jornada criativa.</p>
       <p class="core-pill" id="home-core-pill"><span class="status-dot"></span><span id="home-core-text">Verificando estado real do aparelho…</span></p>
 
-      <div class="quick-actions quick-actions-big" aria-label="Ações rápidas">
-        <button type="button" class="chip chip-primary" data-quick="imagem">✦ Criar imagem</button>
-        <button type="button" class="chip" data-quick="chat">💬 Conversar</button>
-        <button type="button" class="chip" data-quick="missoes">◎ Nova missão</button>
-        <button type="button" class="chip" data-quick="configurar">⚙ Configurar</button>
+      <div class="quick-actions quick-actions-big" aria-label="Ações principais">
+        <button type="button" class="chip chip-primary" data-quick="chat">Abrir conversa <span aria-hidden="true">↗</span></button>
+        <button type="button" class="chip" data-quick="imagem">Criar imagem <span aria-hidden="true">✦</span></button>
       </div>
 
       <div class="stat-grid" aria-label="Estado real neste aparelho">
@@ -664,10 +663,10 @@
     <a href="#equipe" class="room-tab" data-room-tab="equipe" data-room-parent="booth">Equipe</a>
   </nav>
   <nav class="bottom-nav" aria-label="Navegação principal — salas">
-    <a href="#home" class="bottom-nav-item bottom-nav-active" data-nav="home" data-room="control" data-room-views="home missoes" aria-label="The Control Room" aria-current="page"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11 12 4l8 7v9h-6v-6H10v6H4z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>Control Room</a>
-    <a href="#chat" class="bottom-nav-item" data-nav="chat" data-room="booth" data-room-views="chat equipe" aria-label="The Booth"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>The Booth</a>
-    <a href="#studios" class="bottom-nav-item" data-nav="studios" data-room="visuals" data-room-views="studios" aria-label="The Visuals"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="14" rx="3" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="9" cy="10" r="1.6" fill="currentColor"/><path d="M5 17l5-4 4 3 3-2 2 2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>The Visuals</a>
-    <a href="#memoria" class="bottom-nav-item" data-nav="memoria" data-room="archive" data-room-views="memoria" aria-label="The Archive"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="6" rx="7" ry="3" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M5 6v12c0 1.7 3.1 3 7 3s7-1.3 7-3V6M5 12c0 1.7 3.1 3 7 3s7-1.3 7-3" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>The Archive</a>
+    <a href="#home" class="bottom-nav-item bottom-nav-active" data-nav="home" data-room="control" data-room-views="home missoes" aria-label="Início" aria-current="page"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11 12 4l8 7v9h-6v-6H10v6H4z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>Início</a>
+    <a href="#chat" class="bottom-nav-item" data-nav="chat" data-room="booth" data-room-views="chat equipe" aria-label="Chat e equipe"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>Chat</a>
+    <a href="#studios" class="bottom-nav-item" data-nav="studios" data-room="visuals" data-room-views="studios" aria-label="Estúdio criativo"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="14" rx="3" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="9" cy="10" r="1.6" fill="currentColor"/><path d="M5 17l5-4 4 3 3-2 2 2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>Studio</a>
+    <a href="#memoria" class="bottom-nav-item" data-nav="memoria" data-room="archive" data-room-views="memoria" aria-label="Memória"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="6" rx="7" ry="3" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M5 6v12c0 1.7 3.1 3 7 3s7-1.3 7-3V6M5 12c0 1.7 3.1 3 7 3s7-1.3 7-3" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>Memória</a>
   </nav>
 
   <div id="batch-sticky-status" class="batch-sticky-status" role="status" aria-live="polite" hidden></div>
