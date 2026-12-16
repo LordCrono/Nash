@@ -40,6 +40,16 @@ public enum AutocorrectPT {
         "teclado": "teclado", "traducao": "tradução", "frase": "frase",
         "palavra": "palavra", "texto": "texto", "letra": "letra",
         "iphone": "iPhone", "whatsapp": "WhatsApp", "instagram": "Instagram",
+        // Amostra real do dono (2026-12-16, digitação rápida):
+        "correcao": "correção", "automatixa": "automática", "automatica": "automática",
+        "esat": "está", "xom": "com", "mnade": "mande", "amndw": "mande",
+        "vxoe": "você", "gwmini": "Gemini", "gemini": "Gemini", "nash": "Nash",
+        "twstw": "teste", "localizd": "localize", "qeu": "que",
+        "fosss": "fosse", "escrevenod": "escrevendo", "favlr": "favor",
+        "imgens": "imagens", "adiocione": "adicione", "prs": "para",
+        "teclao": "teclado", "rolagen": "rolagem", "traducoes": "traduções",
+        "impressao": "impressão", "dificil": "difícil", "facil": "fácil",
+        "rapido": "rápido", "tambem": "também", "problema": "problema",
     ]
 
     /// Abreviações: aparecem como sugestão, nunca trocam sozinhas.
@@ -235,6 +245,25 @@ public enum AutocorrectPT {
         // Distância 1 confiante no espaço: candidato único,
         // palavra >=4 e NÃO é prefixo de palavra conhecida
         // (incompleta tipo "trab" nunca vira outra).
+        // Vizinhança física QWERTY: x por c, w por e etc. (digitação rápida).
+        let neighbors: [Character: String] = [
+            "q":"wa","w":"qeas","e":"wrsd","r":"etdf","t":"ryfg","y":"tugh",
+            "u":"yijh","i":"uojk","o":"ipkl","p":"ol","a":"qwsz","s":"awedxz",
+            "d":"serfcx","f":"drtgcv","g":"ftyhbv","h":"gyujnb","j":"huiknm",
+            "k":"jiolm","l":"kop","z":"asx","x":"zsdc","c":"xdfv","v":"cfgb",
+            "b":"vghn","n":"bhjm","m":"njk",
+        ]
+        var neighborHits = Set<String>()
+        let chars = Array(fw)
+        for i in chars.indices {
+            for n in neighbors[chars[i]] ?? "" {
+                var c = chars; c[i] = n
+                let cand = String(c)
+                if vocab.contains(cand) { neighborHits.insert(cand) }
+                if let fix = corrections[cand], fix != cand { neighborHits.insert(fix) }
+            }
+        }
+        if neighborHits.count == 1 { return neighborHits.first }
         guard w.count >= 4, !vocab.contains(where: { $0.hasPrefix(w) })
         else { return nil }
         var near: [String] = []
