@@ -24,7 +24,7 @@ test('navegação inferior: 5 telas reais com deep-link por hash', () => {
   assert.match(html, /class="bottom-nav"/);
   for (const tela of ['home', 'chat', 'missoes', 'studios', 'memoria']) {
     assert.match(html, new RegExp(`href="#${tela}"`), tela);
-    assert.match(html, new RegExp(`data-nav="${tela}"`), tela);
+    assert.match(html, new RegExp(`data-(nav|room-tab)="${tela}"`), tela);
     assert.match(html, new RegExp(`data-view="${tela}"`), tela);
   }
   // Configurar abre o painel real existente, não é botão decorativo

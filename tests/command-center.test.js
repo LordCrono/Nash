@@ -14,10 +14,10 @@ const app = fs.readFileSync(path.join(root, 'App.js'), 'utf8');
 test('5 telas (views) com bottom nav de 5 itens e estado ativo', () => {
   for (const tela of ['home', 'chat', 'missoes', 'studios', 'memoria']) {
     assert.match(html, new RegExp(`data-view="${tela}"`), tela);
-    assert.match(html, new RegExp(`data-nav="${tela}"`), tela);
+    assert.match(html, new RegExp(`data-(nav|room-tab)="${tela}"`), tela);
     assert.match(html, new RegExp(`href="#${tela}"`), tela);
   }
-  assert.match(css, /\.bottom-nav\{grid-template-columns:repeat\(6,minmax\(0,1fr\)\)/);
+  assert.match(css, /\.bottom-nav\{grid-template-columns:repeat\(4,minmax\(0,1fr\)\)/);
   assert.match(css, /\.bottom-nav-active \{/);
   assert.match(css, /html\.js-views \.view \{ display: none; \}/);
   assert.match(css, /html\.js-views \.view\.view-active \{ display: block;/);

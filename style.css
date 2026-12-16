@@ -1579,3 +1579,29 @@ button:active:not(:disabled) { transform: scale(.97); }
 .nav-icon{width:20px;height:20px;flex:0 0 auto}
 .app{padding-bottom:calc(104px + var(--sab))}
 #team-form{position:sticky;bottom:calc(82px + var(--sab));z-index:40;background:#0d0620e6;backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}
+
+/* UNDERGROUND CYBER — navegação 4 salas (branch isolada, sem merge).
+   Fundo #07040f, roxo #a855f7 ativo, azul #38bdf8 secundário,
+   rosa #f472b6 só micro-destaque. Safe area explícita no iPhone. */
+.bottom-nav{grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;padding:8px;left:12px;right:12px;bottom:calc(10px + env(safe-area-inset-bottom, 0px));background:#0d0620e6;border:1px solid #a855f740}
+.bottom-nav-item{min-width:0;min-height:56px;padding:6px 2px;font-size:10.5px;line-height:1.15;white-space:normal;overflow:visible;text-align:center}
+.bottom-nav-active{background:linear-gradient(150deg,#4c1d95,#1e3a8a);color:#fff;box-shadow:inset 0 0 0 1px #a855f7,0 0 18px #a855f733}
+.room-tabs{position:fixed;left:12px;right:12px;bottom:calc(86px + env(safe-area-inset-bottom, 0px));z-index:54;display:flex;gap:6px;justify-content:center;max-width:736px;margin:0 auto}
+.room-tabs[hidden]{display:none}
+.room-tab{min-height:40px;display:inline-flex;align-items:center;padding:0 18px;border-radius:999px;border:1px solid #38bdf866;background:#0d0620e6;color:#bae6fd;font-size:13px;font-weight:700;text-decoration:none;backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}
+.room-tab[hidden]{display:none}
+.room-tab-active{background:#a855f7;border-color:#a855f7;color:#fff;box-shadow:0 0 16px #a855f755}
+.room-tab:focus-visible{outline:2px solid #f472b6;outline-offset:2px}
+/* Conteúdo e campos de envio nunca sob a barra/sub-abas. */
+.app{padding-bottom:calc(152px + env(safe-area-inset-bottom, 0px))}
+#chat-form,#team-form{position:sticky;bottom:calc(138px + env(safe-area-inset-bottom, 0px));z-index:40;background:#0d0620e6;backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}
+@media (min-width:900px){
+  /* Desktop: topo enxuto contido, mesmos 4 destinos/estados. */
+  .bottom-nav{top:12px;bottom:auto;max-width:640px}
+  .room-tabs{top:88px;bottom:auto}
+  .app{padding-top:156px;padding-bottom:calc(48px + env(safe-area-inset-bottom, 0px))}
+  #chat-form,#team-form{bottom:calc(16px + env(safe-area-inset-bottom, 0px))}
+}
+@media (prefers-reduced-motion: reduce){
+  .bottom-nav-item,.room-tab{transition:none !important;animation:none !important}
+}
