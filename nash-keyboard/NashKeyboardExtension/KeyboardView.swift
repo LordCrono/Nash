@@ -237,45 +237,27 @@ struct KeyboardView: View {
         .frame(height: keyHeight)
     }
 
-    @State private var keyRepeatTask: Task<Void, Never>?
-
     private func letterKey(_ key: String, width: CGFloat? = nil) -> some View {
         let label = (!model.numbersMode && (model.shifted || model.capsLock))
             ? key.uppercased() : key
-        return Text(label)
-            .font(.system(size: model.numbersMode ? 20 : 24))
-            .foregroundColor(.white)
-            .frame(width: width, height: keyHeight)
-            .frame(maxWidth: width == nil ? .infinity : nil)
-            .background(keyBg)
-            .cornerRadius(5)
-            .shadow(color: .black.opacity(0.45), radius: 0, x: 0, y: 1)
-            .contentShape(Rectangle())
-            .onTapGesture {
-                model.insert(label)
+        return Button {
+            model.insert(label)
+        } label: {
+            Text(label)
+                .font(.system(size: model.numbersMode ? 20 : 24))
+                .foregroundColor(.white)
+                .frame(width: width, height: keyHeight)
+                .frame(maxWidth: width == nil ? .infinity : nil)
+                .background(keyBg)
+                .cornerRadius(5)
+                .shadow(color: .black.opacity(0.45), radius: 0, x: 0, y: 1)
+        }
+        .buttonStyle(.plain)
+        .contextMenu {
+            ForEach(accents(for: key), id: \.self) { accented in
+                Button(accented) { model.insert(accented) }
             }
-            .onLongPressGesture(minimumDuration: 0.35, pressing: { pressing in
-                if pressing {
-                    keyRepeatTask?.cancel()
-                    keyRepeatTask = Task { @MainActor in
-                        // O toque curto continua inserindo uma única letra.
-                        // A repetição só começa após manter pressionado.
-                        try? await Task.sleep(nanoseconds: 350_000_000)
-                        guard !Task.isCancelled else { return }
-                        while !Task.isCancelled {
-                            model.insert(label)
-                            try? await Task.sleep(nanoseconds: 90_000_000)
-                        }
-                    }
-                } else {
-                    keyRepeatTask?.cancel()
-                    keyRepeatTask = nil
-                }
-            }, perform: {})
-            .onDisappear {
-                keyRepeatTask?.cancel()
-                keyRepeatTask = nil
-            }
+        }
     }
 
     private func accents(for key: String) -> [String] {
@@ -322,8 +304,16 @@ struct KeyboardView: View {
         .buttonStyle(.plain)
     }
 
+    @State private var backspaceTask: Task<Void, Never>?
+    @State private var backspaceDidRepeat = false
+
     private func backspaceKey(width: CGFloat) -> some View {
-        Button(action: model.backspace) {
+        Button {
+            // Toque curto apaga uma vez. Se houve pressão longa, a repetição
+            // já apagou os caracteres e não adicionamos um delete extra.
+            if !backspaceDidRepeat { model.backspace() }
+            backspaceDidRepeat = false
+        } label: {
             Image(systemName: "delete.left")
                 .font(.system(size: 20))
                 .foregroundColor(.white)
@@ -334,7 +324,31 @@ struct KeyboardView: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        // Repetição por pressão longa removida: um toque = um delete.
+        .onLongPressGesture(minimumDuration: 0.35, pressing: { pressing in
+            if pressing {
+                backspaceTask?.cancel()
+                backspaceDidRepeat = false
+                backspaceTask = Task { @MainActor in
+                    // Dá tempo para um toque curto continuar sendo um único delete.
+                    try? await Task.sleep(nanoseconds: 350_000_000)
+                    guard !Task.isCancelled else { return }
+                    model.backspace()
+                    backspaceDidRepeat = true
+                    while !Task.isCancelled {
+                        try? await Task.sleep(nanoseconds: 90_000_000)
+                        guard !Task.isCancelled else { break }
+                        model.backspace()
+                    }
+                }
+            } else {
+                backspaceTask?.cancel()
+                backspaceTask = nil
+            }
+        }, perform: {})
+        .onDisappear {
+            backspaceTask?.cancel()
+            backspaceTask = nil
+        }
     }
 
     /// Fileira inferior nativa: 123/ABC, globo, espaço, retorno.
