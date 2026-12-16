@@ -44,6 +44,7 @@ final class KeyboardViewController: UIInputViewController {
         super.viewWillAppear(animated)
         model.needsGlobe = needsInputModeSwitchKey
         model.hasFullAccess = hasFullAccess
+        model.reloadSettings()
         model.refreshFromProxy()
     }
 }
@@ -57,6 +58,12 @@ final class KeyboardModel: ObservableObject {
     /// Haptic/som em extensão exigem Acesso Total; sem ele,
     /// nem tentar (iOS ignora e é caminho suspeito de crash).
     var hasFullAccess = false
+    var soundEnabled = true
+    var hapticEnabled = true
+    func reloadSettings() {
+        soundEnabled = VocabStore.keySoundEnabled
+        hapticEnabled = VocabStore.keyHapticEnabled
+    }
 
     @Published var currentText = ""          // texto antes do cursor
     @Published var translation = ""          // EN ao vivo
@@ -81,9 +88,11 @@ final class KeyboardModel: ObservableObject {
     /// o ajuste "Som do teclado" do iPhone.
     func keyFeedback() {
         guard hasFullAccess else { return }
-        keyHaptic.impactOccurred(intensity: 0.6)
-        keyHaptic.prepare()
-        AudioServicesPlaySystemSound(1104)
+        if hapticEnabled {
+            keyHaptic.impactOccurred(intensity: 0.6)
+            keyHaptic.prepare()
+        }
+        if soundEnabled { AudioServicesPlaySystemSound(1104) }
     }
 
     init() { keyHaptic.prepare() }
@@ -96,6 +105,7 @@ final class KeyboardModel: ObservableObject {
     private lazy var learnedWords: Set<String> =
         Set(VocabStore.load().map { $0.wordPT.lowercased() })
             .union(VocabStore.loadKeptWords())
+    private var manualShiftOffContext: String?
     private lazy var learnedCorrections: [String: String] =
         VocabStore.loadCorrections()
 
@@ -117,15 +127,17 @@ final class KeyboardModel: ObservableObject {
         let separators: Set<Character> = [".", "!", "?", "\n"]
         let trimmed = currentText.trimmingCharacters(in: .whitespaces)
         guard !trimmed.isEmpty else { return "" }
-        // Segmento após o último separador interno.
         var start = trimmed.startIndex
         var idx = trimmed.startIndex
         while idx < trimmed.endIndex {
-            if separators.contains(trimmed[idx]),
-               trimmed.index(after: idx) < trimmed.endIndex {
-                start = trimmed.index(after: idx)
+            let next = trimmed.index(after: idx)
+            // "3.5" e "sr. joão" não cortam a frase: separador
+            // só fecha frase se vier espaço/quebra depois dele.
+            if separators.contains(trimmed[idx]), next < trimmed.endIndex,
+               trimmed[next] == " " || trimmed[next] == "\n" {
+                start = next
             }
-            idx = trimmed.index(after: idx)
+            idx = next
         }
         let segment = String(trimmed[start...])
             .trimmingCharacters(in: .whitespaces)
@@ -134,6 +146,16 @@ final class KeyboardModel: ObservableObject {
 
     func refreshFromProxy() {
         currentText = proxy()?.documentContextBeforeInput ?? ""
+        if currentWord.isEmpty { dismissedWord = nil }
+        // Maiúscula automática no início da frase (igual iOS),
+        // respeitando desligar manual naquele contexto.
+        if !capsLock, manualShiftOffContext != currentText {
+            let t = currentText
+            if t.isEmpty || t.hasSuffix(". ") || t.hasSuffix("! ")
+                || t.hasSuffix("? ") || t.hasSuffix("\n") {
+                shifted = true
+            }
+        }
         updateLocalTranslation()
         updateSuggestions()
     }
@@ -169,10 +191,7 @@ final class KeyboardModel: ObservableObject {
                 : AutocorrectPT.nextWords(after: previousWords)
             return
         }
-        guard word.count >= 2 else {
-            suggestions = ["eu", "você", "não"].filter { $0 != word }
-            return
-        }
+        // 1 letra também sugere de verdade (prefixo), não lista fixa.
         suggestions = AutocorrectPT.suggestions(
             for: word, learned: learnedWords,
             learnedCorrections: learnedCorrections,
@@ -195,7 +214,11 @@ final class KeyboardModel: ObservableObject {
         }
         keyFeedback()
         for _ in word { proxy()?.deleteBackward() }
-        proxy()?.insertText(suggestion + " ")
+        // Previsão após "?" não cola na pontuação: "? sim ".
+        let needsSpace = word.isEmpty && !currentText.isEmpty
+            && !currentText.hasSuffix(" ") && !currentText.hasSuffix("\n")
+        proxy()?.insertText((needsSpace ? " " : "") + suggestion + " ")
+        lastCorrection = nil
         dismissedWord = nil
         refreshFromProxy()
     }
@@ -224,6 +247,7 @@ final class KeyboardModel: ObservableObject {
             capsLock = true; shifted = true
         } else {
             shifted.toggle()
+            manualShiftOffContext = shifted ? nil : currentText
         }
         lastShiftTap = now
     }
@@ -238,7 +262,8 @@ final class KeyboardModel: ObservableObject {
             guard let self, self.backspacePressing else { return }
             self.backspaceTimer = Timer.scheduledTimer(
                 withTimeInterval: 0.09, repeats: true) { [weak self] _ in
-                self?.backspace()
+                // Segurar apaga 1 por vez, sem desfazer correção.
+                self?.backspace(fromRepeat: true)
             }
         }
         backspaceDelay = work
@@ -268,7 +293,18 @@ final class KeyboardModel: ObservableObject {
         translationIsLocal = false
     }
 
+    /// Acento do toque longo: troca a letra já inserida,
+    /// nunca soma ("a" + "á" virava "aá").
+    func replaceLastInserted(with s: String) {
+        proxy()?.deleteBackward()
+        proxy()?.insertText(s)
+        keyFeedback()
+        if shifted && !capsLock { shifted = false }
+        refreshFromProxy()
+    }
+
     func insert(_ s: String) {
+        if s.first?.isLetter == true { lastCorrection = nil }
         // Correção automática SÓ ao fechar a palavra (pontuação);
         // nunca durante a digitação da palavra.
         if [".", ",", "?", "!", ";", ":"].contains(s) {
@@ -281,9 +317,11 @@ final class KeyboardModel: ObservableObject {
     }
 
     private var lastCorrection: (original: String, applied: String)?
-    func backspace() {
-        // Recuperação: apagar logo após correção restaura o original.
-        if let lc = lastCorrection, currentText.hasSuffix(lc.applied + " ") {
+    func backspace(fromRepeat: Bool = false) {
+        // Recuperação: apagar logo após correção restaura o
+        // original (só no toque inicial, nunca na repetição).
+        if !fromRepeat, let lc = lastCorrection,
+           currentText.hasSuffix(lc.applied + " ") {
             for _ in (lc.applied + " ") { proxy()?.deleteBackward() }
             proxy()?.insertText(lc.original + " ")
             // Desfez a correção: aprende a não repetir.
@@ -381,11 +419,13 @@ final class KeyboardModel: ObservableObject {
         let sentence = currentSentence
         guard !sentence.isEmpty, !translation.isEmpty,
               sentence.lowercased() != translation.lowercased() else { return }
-        // Apaga só o trecho da frase atual (sem comer o "." anterior).
-        // Apaga exatamente a frase exibida (com pontuação), nada além.
-        let segment = currentText.hasSuffix(sentence) ? sentence
-            : String(currentText.suffix(sentence.count))
-        for _ in segment { proxy()?.deleteBackward() }
+        // Apaga exatamente a frase exibida + espaços finais,
+        // nada além (sem comer o "." da frase anterior).
+        var deleteCount = sentence.count
+        var rest = currentText
+        while rest.hasSuffix(" ") { deleteCount += 1; rest.removeLast() }
+        guard rest.hasSuffix(sentence) else { return }
+        for _ in 0..<deleteCount { proxy()?.deleteBackward() }
         proxy()?.insertText(translation)
         refreshFromProxy()
     }
@@ -395,6 +435,8 @@ final class KeyboardModel: ObservableObject {
         let en = LocalDictionary.translateWord(pt, slangMode: slangMode)
             ?? LocalDictionary.translate(pt, slangMode: slangMode)
         selectedWord = (pt, en)
+        learnedWords.insert(pt.lowercased()
+            .trimmingCharacters(in: .punctuationCharacters))
         VocabStore.add(wordPT: pt.lowercased(), wordEN: en,
                        sentencePT: currentSentence,
                        sentenceEN: translation)

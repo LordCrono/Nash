@@ -5,12 +5,14 @@ import Translation
 
 /// Teclado Nash Ω com layout do iPhone (PT-BR): mesmas fileiras,
 /// proporções e espaçamentos do teclado nativo, identidade roxa.
-/// Barra de tradução fixa de 96pt mostra a frase inteira (fonte
+/// Barra de tradução fixa de 76pt mostra a frase inteira (fonte
 /// encolhe se longa; toque no ⤢ expande em overlay) e a faixa de
 /// sugestões PT fica logo abaixo dela, como no iOS.
 struct KeyboardView: View {
     @ObservedObject var model: KeyboardModel
-    @State private var pressedKey: String? = nil
+    @State private var pressedKeys: Set<String> = []
+    @State private var accentKey: String? = nil
+    @State private var accentTimer: DispatchWorkItem? = nil
     /// Barra expandida (overlay): mostra frase inteira + palavras PT
     /// sem mover as teclas — só cobre a área superior até fechar.
     @State private var barExpanded = false
@@ -24,17 +26,18 @@ struct KeyboardView: View {
     // Medidas do teclado nativo (pontos, retrato).
     // Teclas mais altas/largas (padrão iOS ampliado): visual
     // 52pt de altura, gap menor = alvo maior, menos erro.
-    private let keyHeight: CGFloat = 52
+    private let keyHeight: CGFloat = 50
     private let hGap: CGFloat = 5
     private let vGap: CGFloat = 8
     private let sideMargin: CGFloat = 3
 
     /// Altura total FIXA: barra e sugestões têm espaço reservado
     /// sempre, então as teclas nunca mudam de posição ao digitar.
-    /// Conta: barra 84 + sugestões 36 + 4 fileiras de 60
-    /// + espaçamentos 18 = 378 (+10 de padding = 388).
-    static let totalHeight: CGFloat = 388
-    private let barHeight: CGFloat = 84
+    /// Conta: barra 76 + sugestões 34 + 4 fileiras de 58
+    /// + espaçamentos 18 = 360 (+10 de padding = 370).
+    /// Antes 388 (~48% da tela do 13 mini).
+    static let totalHeight: CGFloat = 370
+    private let barHeight: CGFloat = 76
 
     /// Fonte da tradução encolhe conforme a frase cresce, pra
     /// caber inteira na barra fixa sem cortar.
@@ -70,13 +73,15 @@ struct KeyboardView: View {
         .modifier(SystemTranslation(model: model))
     }
 
-    // MARK: Barra de tradução ao vivo (96pt fixos, frase inteira)
+    // MARK: Barra de tradução ao vivo (76pt fixos, frase inteira)
     private var translationBar: some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 8) {
                 Text(model.slangMode ? "♪" : "EN")
                     .font(.caption.bold())
                     .foregroundColor(accent)
+                    .frame(minWidth: 36, minHeight: 28)
+                    .contentShape(Rectangle())
                     .onTapGesture {
                         model.slangMode.toggle()
                         model.updateLocalTranslation()
@@ -99,13 +104,15 @@ struct KeyboardView: View {
                     Image(systemName: "arrow.up.left.and.arrow.down.right")
                         .font(.caption.bold())
                         .foregroundColor(.white.opacity(0.75))
-                        .frame(width: 28, height: 22)
+                        .frame(width: 36, height: 28)
                         .contentShape(Rectangle())
                 }
                 .disabled(model.translation.isEmpty)
                 Button(action: model.speakTranslation) {
                     Image(systemName: "speaker.wave.2.fill")
                         .foregroundColor(blue)
+                        .frame(width: 36, height: 28)
+                        .contentShape(Rectangle())
                 }
                 .disabled(model.translation.isEmpty)
             }
@@ -119,7 +126,7 @@ struct KeyboardView: View {
             } else {
                 // Frase INTEIRA visível: fonte encolhe com o tamanho
                 // e o texto quebra em quantas linhas precisar dentro
-                // dos 96pt. Só frase extrema rola (com indicador e
+                // dos 76pt. Só frase extrema rola (com indicador e
                 // rolagem automática pro fim, onde está digitando).
                 ScrollViewReader { proxy in
                     ScrollView(.vertical,
@@ -227,23 +234,33 @@ struct KeyboardView: View {
 
     // MARK: Sugestões PT (igual iOS: "original" | correção | alternativa)
     private var suggestionBar: some View {
-        HStack(spacing: 0) {
-            suggestionSlot("\"\(model.currentWord)\"", bold: false) {
-                model.keepCurrentWord()
-            }
-            divider
-            suggestionSlot(model.suggestions.first ?? "", bold: true) {
-                if let s = model.suggestions.first { model.applySuggestion(s) }
-            }
-            divider
-            suggestionSlot(model.suggestions.dropFirst().first ?? "",
-                           bold: false) {
-                if let s = model.suggestions.dropFirst().first {
-                    model.applySuggestion(s)
+        GeometryReader { geo in
+            let w = geo.size.width
+            let hasWord = !model.currentWord.isEmpty
+            // Com palavra: original estreita + 3 sugestões (antes
+            // a 3ª nunca aparecia). Sem palavra: 3 previsões.
+            HStack(spacing: 0) {
+                if hasWord {
+                    suggestionSlot("\"\(model.currentWord)\"", bold: false) {
+                        model.keepCurrentWord()
+                    }
+                    .frame(width: (w - 3) * 0.25)
+                    divider
+                }
+                ForEach(0..<3, id: \.self) { i in
+                    if i > 0 { divider }
+                    suggestionSlot(
+                        i < model.suggestions.count ? model.suggestions[i] : "",
+                        bold: i == 0) {
+                        if i < model.suggestions.count {
+                            model.applySuggestion(model.suggestions[i])
+                        }
+                    }
+                    .frame(width: hasWord ? (w - 3) * 0.25 : (w - 2) / 3)
                 }
             }
         }
-        .frame(height: 36)
+        .frame(height: 34)
         .background(Color.white.opacity(0.06))
         .cornerRadius(10)
     }
@@ -259,6 +276,7 @@ struct KeyboardView: View {
                 .font(bold ? .subheadline.bold() : .subheadline)
                 .foregroundColor(bold ? .white : .white.opacity(0.75))
                 .lineLimit(1)
+                .minimumScaleFactor(0.7)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .contentShape(Rectangle())
         }
@@ -362,20 +380,48 @@ struct KeyboardView: View {
                            left: String? = nil, right: String? = nil) -> some View {
         let label = (!model.numbersMode && (model.shifted || model.capsLock))
             ? key.uppercased() : key
-        // Hitbox maior que o visual: cobre os gaps (3pt lados,
-        // 5,5pt cima/baixo). Insere no toque (down), como o iOS,
-        // não ao soltar — digitação rápida não perde letra.
+        // Hitbox maior que o visual: cobre os gaps. Insere no
+        // toque (down), como o iOS. Estado POR TECLA: toque
+        // sobreposto de dois dedos não perde letra (antes um
+        // pressedKey único ignorava a segunda tecla).
         return Text(label)
             .font(.system(size: model.numbersMode ? 21 : 25))
             .foregroundColor(.white)
             .frame(width: width - hGap, height: keyHeight)
-            .background(keyBg)
+            .background(pressedKeys.contains(key)
+                        ? Color.white.opacity(0.35) : keyBg)
             .cornerRadius(5)
             .shadow(color: .black.opacity(0.45), radius: 0, x: 0, y: 1)
             .frame(width: width, height: keyHeight + vGap)
             .contentShape(Rectangle())
             .overlay(alignment: .top) {
-                if pressedKey == key && !model.numbersMode {
+                if accentKey == key, !accents(for: key).isEmpty {
+                    // Toque longo: acentos acima da tecla. Toque
+                    // num acento TROCA a letra (nunca soma "aá",
+                    // defeito do contextMenu antigo).
+                    HStack(spacing: 2) {
+                        ForEach(accents(for: key), id: \.self) { accented in
+                            Text(accented)
+                                .font(.system(size: 22))
+                                .foregroundColor(.white)
+                                .frame(width: 40, height: 48)
+                                .background(keyBg)
+                                .cornerRadius(8)
+                                .contentShape(Rectangle())
+                                .onTapGesture {
+                                    accentKey = nil
+                                    model.replaceLastInserted(with: accented)
+                                }
+                        }
+                    }
+                    .padding(4)
+                    .background(specialBg)
+                    .cornerRadius(10)
+                    .shadow(color: .black.opacity(0.5), radius: 4, y: 2)
+                    // Tecla da borda: popup desloca pra dentro
+                    // da tela, senão o acento vaza e não toca.
+                    .offset(x: accentOffset(for: key), y: -62)
+                } else if pressedKeys.contains(key) && !model.numbersMode {
                     Text(label)
                         .font(.system(size: 32))
                         .foregroundColor(.white)
@@ -387,13 +433,13 @@ struct KeyboardView: View {
                         .allowsHitTesting(false)
                 }
             }
-            .gesture(DragGesture(minimumDistance: 0)
+            .simultaneousGesture(DragGesture(minimumDistance: 0)
                 .onChanged { value in
-                    guard pressedKey == nil else { return }
+                    guard !pressedKeys.contains(key) else { return }
+                    accentKey = nil
                     // Hitbox inteligente por vizinhança: toque na
                     // borda (20% externos) vai pro vizinho SE ele
-                    // é letra provável da palavra e esta não é —
-                    // igual ao iOS, que alarga a tecla esperada.
+                    // é letra provável da palavra e esta não é.
                     var chosen = key
                     if !model.numbersMode, !model.isLikelyNext(key) {
                         let x = value.location.x
@@ -404,18 +450,36 @@ struct KeyboardView: View {
                             chosen = right
                         }
                     }
-                    pressedKey = chosen
+                    pressedKeys.insert(key)
                     let out = (!model.numbersMode
                                && (model.shifted || model.capsLock))
                         ? chosen.uppercased() : chosen
                     model.insert(out)
+                    // Segurar 0,45s abre os acentos da tecla.
+                    if !accents(for: key).isEmpty {
+                        accentTimer?.cancel()
+                        let work = DispatchWorkItem {
+                            if pressedKeys.contains(key) { accentKey = key }
+                        }
+                        accentTimer = work
+                        DispatchQueue.main.asyncAfter(
+                            deadline: .now() + 0.45, execute: work)
+                    }
                 }
-                .onEnded { _ in pressedKey = nil })
-            .contextMenu {
-                ForEach(accents(for: key), id: \.self) { accented in
-                    Button(accented) { model.insert(accented) }
-                }
-            }
+                .onEnded { _ in
+                    pressedKeys.remove(key)
+                    accentTimer?.cancel(); accentTimer = nil
+                })
+    }
+
+    private func accentOffset(for key: String) -> CGFloat {
+        switch key {
+        case "q", "a", "z": return 72
+        case "w", "s", "x": return 36
+        case "p", "ç", "m": return -72
+        case "o", "l", "n": return -36
+        default: return 0
+        }
     }
 
     private func accents(for key: String) -> [String] {
@@ -434,36 +498,48 @@ struct KeyboardView: View {
         return upper ? list.map { $0.uppercased() } : list
     }
 
+    /// Toque-no-down pra teclas especiais/espaço/retorno:
+    /// Button dispara ao soltar e atrasa/perde na digitação rápida.
+    private func downGesture(_ id: String,
+                             action: @escaping () -> Void) -> some Gesture {
+        DragGesture(minimumDistance: 0)
+            .onChanged { _ in
+                guard !pressedKeys.contains(id) else { return }
+                pressedKeys.insert(id)
+                action()
+            }
+            .onEnded { _ in pressedKeys.remove(id) }
+    }
+
     private func specialKey(_ label: String, width: CGFloat,
                             action: @escaping () -> Void) -> some View {
-        Button { model.keyFeedback(); action() } label: {
-            Text(label)
-                .font(.system(size: 16))
-                .foregroundColor(.white)
-                .frame(width: width - hGap, height: keyHeight)
-                .background(specialBg)
-                .cornerRadius(5)
-                .frame(width: width, height: keyHeight + vGap)
-                .contentShape(Rectangle())
-                .shadow(color: .black.opacity(0.45), radius: 0, x: 0, y: 1)
-        }
-        .buttonStyle(.plain)
+        Text(label)
+            .font(.system(size: 16))
+            .foregroundColor(.white)
+            .frame(width: width - hGap, height: keyHeight)
+            .background(pressedKeys.contains("special-" + label)
+                        ? Color.white.opacity(0.35) : specialBg)
+            .cornerRadius(5)
+            .frame(width: width, height: keyHeight + vGap)
+            .contentShape(Rectangle())
+            .shadow(color: .black.opacity(0.45), radius: 0, x: 0, y: 1)
+            .simultaneousGesture(downGesture("special-" + label) {
+                model.keyFeedback(); action()
+            })
     }
 
     private func shiftKey(width: CGFloat) -> some View {
         let active = model.shifted || model.capsLock
-        return Button { model.toggleShift() } label: {
-            Image(systemName: model.capsLock ? "capslock.fill" : "shift.fill")
-                .font(.system(size: 18))
-                .foregroundColor(active ? .black : .white)
-                .frame(width: width - hGap, height: keyHeight)
-                .background(active ? Color.white : specialBg)
-                .cornerRadius(5)
-                .frame(width: width, height: keyHeight + vGap)
-                .contentShape(Rectangle())
-                .shadow(color: .black.opacity(0.45), radius: 0, x: 0, y: 1)
-        }
-        .buttonStyle(.plain)
+        return Image(systemName: model.capsLock ? "capslock.fill" : "shift.fill")
+            .font(.system(size: 18))
+            .foregroundColor(active ? .black : .white)
+            .frame(width: width - hGap, height: keyHeight)
+            .background(active ? Color.white : specialBg)
+            .cornerRadius(5)
+            .frame(width: width, height: keyHeight + vGap)
+            .contentShape(Rectangle())
+            .shadow(color: .black.opacity(0.45), radius: 0, x: 0, y: 1)
+            .simultaneousGesture(downGesture("shift") { model.toggleShift() })
     }
 
     private func backspaceKey(width: CGFloat) -> some View {
@@ -471,16 +547,23 @@ struct KeyboardView: View {
             .font(.system(size: 20))
             .foregroundColor(.white)
             .frame(width: width - hGap, height: keyHeight)
-            .background(specialBg)
+            .background(pressedKeys.contains("backspace")
+                        ? Color.white.opacity(0.35) : specialBg)
             .cornerRadius(5)
             .shadow(color: .black.opacity(0.45), radius: 0, x: 0, y: 1)
             .frame(width: width, height: keyHeight + vGap)
             .contentShape(Rectangle())
             // Um gesto só: toque apaga 1; segurar repete após 0,5s.
             // (onTap+onLongPress juntos apagavam várias por toque.)
-            .gesture(DragGesture(minimumDistance: 0)
-                .onChanged { _ in model.backspacePressBegan() }
-                .onEnded { _ in model.backspacePressEnded() })
+            .simultaneousGesture(DragGesture(minimumDistance: 0)
+                .onChanged { _ in
+                    pressedKeys.insert("backspace")
+                    model.backspacePressBegan()
+                }
+                .onEnded { _ in
+                    pressedKeys.remove("backspace")
+                    model.backspacePressEnded()
+                })
     }
 
     /// Fileira inferior: frações somando 100% da largura —
@@ -496,45 +579,44 @@ struct KeyboardView: View {
                     if !model.numbersMode { model.symbolsMode = false }
                     model.updateSuggestions()
                 }
-                Button { model.keyFeedback(); model.onNextKeyboard() } label: {
-                    Image(systemName: "globe")
-                        .font(.system(size: 20))
-                        .foregroundColor(.white)
-                        .frame(width: w * 0.10 - hGap, height: keyHeight)
-                        .background(specialBg)
-                        .cornerRadius(5)
-                        .shadow(color: .black.opacity(0.45),
-                                radius: 0, x: 0, y: 1)
-                        .frame(width: w * 0.10, height: keyHeight + vGap)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                Button { model.space() } label: {
-                    Text("espaço")
-                        .font(.system(size: 15))
-                        .foregroundColor(.white.opacity(0.6))
-                        .frame(width: w * 0.55 - hGap, height: keyHeight)
-                        .background(keyBg)
-                        .cornerRadius(5)
-                        .shadow(color: .black.opacity(0.45),
-                                radius: 0, x: 0, y: 1)
-                        .frame(width: w * 0.55, height: keyHeight + vGap)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                Button { model.newline() } label: {
-                    Text("retorno")
-                        .font(.system(size: 16))
-                        .foregroundColor(.white)
-                        .frame(width: w * 0.225 - hGap, height: keyHeight)
-                        .background(accent.opacity(0.85))
-                        .cornerRadius(5)
-                        .shadow(color: .black.opacity(0.45),
-                                radius: 0, x: 0, y: 1)
-                        .frame(width: w * 0.225, height: keyHeight + vGap)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
+                Image(systemName: "globe")
+                    .font(.system(size: 20))
+                    .foregroundColor(.white)
+                    .frame(width: w * 0.10 - hGap, height: keyHeight)
+                    .background(specialBg)
+                    .cornerRadius(5)
+                    .shadow(color: .black.opacity(0.45),
+                            radius: 0, x: 0, y: 1)
+                    .frame(width: w * 0.10, height: keyHeight + vGap)
+                    .contentShape(Rectangle())
+                    .simultaneousGesture(downGesture("globe") {
+                        model.keyFeedback(); model.onNextKeyboard()
+                    })
+                Text("espaço")
+                    .font(.system(size: 15))
+                    .foregroundColor(.white.opacity(0.6))
+                    .frame(width: w * 0.55 - hGap, height: keyHeight)
+                    .background(pressedKeys.contains("space")
+                                ? Color.white.opacity(0.35) : keyBg)
+                    .cornerRadius(5)
+                    .shadow(color: .black.opacity(0.45),
+                            radius: 0, x: 0, y: 1)
+                    .frame(width: w * 0.55, height: keyHeight + vGap)
+                    .contentShape(Rectangle())
+                    .simultaneousGesture(downGesture("space") { model.space() })
+                Text("retorno")
+                    .font(.system(size: 16))
+                    .foregroundColor(.white)
+                    .frame(width: w * 0.225 - hGap, height: keyHeight)
+                    .background(pressedKeys.contains("return")
+                                ? Color.white.opacity(0.5)
+                                : accent.opacity(0.85))
+                    .cornerRadius(5)
+                    .shadow(color: .black.opacity(0.45),
+                            radius: 0, x: 0, y: 1)
+                    .frame(width: w * 0.225, height: keyHeight + vGap)
+                    .contentShape(Rectangle())
+                    .simultaneousGesture(downGesture("return") { model.newline() })
             }
         }
         .frame(height: keyHeight + vGap)
@@ -596,6 +678,12 @@ private struct SystemTranslation: ViewModifier {
                 while !Task.isCancelled {
                     let sentence = await MainActor.run { model.currentSentence }
                     if sentence != last, !sentence.isEmpty {
+                        // Debounce: só traduz quando a frase
+                        // estabiliza (digitação rápida não enfileira
+                        // tradução de cada letra).
+                        try? await Task.sleep(nanoseconds: 300_000_000)
+                        let stable = await MainActor.run { model.currentSentence }
+                        guard stable == sentence else { continue }
                         last = sentence
                         if let response = try? await session.translate(sentence) {
                             let text = response.targetText
