@@ -65,8 +65,10 @@ test('safe area, movimento reduzido e mais contraste do sistema', () => {
   assert.match(css, /prefers-contrast: more/);
 });
 
-test('estados honestos preservados: vídeo/export/cards disabled', () => {
-  assert.match(html, /data-studio-tab="video"[^>]*disabled/);
+test('estados honestos preservados: vídeo manual/export/cards disabled', () => {
+  // vídeo virou manual assistido (LoreMotion): aba ativa sem fingir API
+  assert.doesNotMatch(html, /data-studio-tab="video"[^>]*disabled/);
+  assert.match(html, /manual assistido/);
   assert.equal((html.match(/Exportar (WAV|MP3|FLAC) · em breve/g) || []).length, 3);
-  assert.equal((html.match(/class="mission-card mission-locked"[^>]*disabled/g) || []).length, 5);
+  assert.equal((html.match(/class="mission-card mission-locked"[^>]*disabled/g) || []).length, 4);
 });

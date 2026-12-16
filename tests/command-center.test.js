@@ -138,8 +138,11 @@ test('Studios na frente: seletores visíveis, painel aberto, abas reais', () => 
   for (const tab of ['imagem', 'personagem', 'musica', 'video']) {
     assert.match(html, new RegExp(`data-studio-tab="${tab}"`), tab);
   }
-  // vídeo e exportação de música: desabilitados com o motivo, sem fingir
-  assert.match(html, /data-studio-tab="video"[^>]*disabled/);
+  // vídeo: aba ativa, mas manual assistido honesto (sem API fingida);
+  // exportação de música segue desabilitada com o motivo
+  assert.doesNotMatch(html, /data-studio-tab="video"[^>]*disabled/);
+  assert.match(html, /id="video-studio"/);
+  assert.match(html, /não tem API nem MCP lançados/);
   assert.match(html, /ainda <strong>não roda dentro deste app<\/strong>/);
   assert.match(html, /Exportar WAV · em breve/);
 });

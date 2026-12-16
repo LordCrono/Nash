@@ -201,10 +201,10 @@
           <strong>Nash — retrato com mapa de identidade</strong>
           <small>Prompt com o mapa exato (NASH ID). Não garante o mesmo rosto; confira visualmente.</small>
         </button>
-        <button type="button" class="mission-card mission-locked" data-mission="criar-video" disabled>
+        <button type="button" class="mission-card" data-mission="criar-video">
           <span class="mission-emoji" aria-hidden="true">🎬</span>
           <strong>Criar vídeo</strong>
-          <small>Em breve — precisa de GPU (PC gratuito, Fase 1).</small>
+          <small>Manual assistido via LoreMotion gratuita: prompt pronto, gerar lá, importar aqui.</small>
         </button>
         <button type="button" class="mission-card mission-locked" data-mission="produzir-musica" disabled>
           <span class="mission-emoji" aria-hidden="true">🎵</span>
@@ -251,7 +251,7 @@
         <button type="button" class="studio-tab studio-tab-active" data-studio-tab="imagem" role="tab" aria-selected="true">Imagem</button>
         <button type="button" class="studio-tab" data-studio-tab="personagem" role="tab" aria-selected="false">Personagem</button>
         <button type="button" class="studio-tab" data-studio-tab="musica" role="tab" aria-selected="false">Música</button>
-        <button type="button" class="studio-tab" data-studio-tab="video" role="tab" aria-selected="false" disabled title="Vídeo ainda não roda neste app — precisa de GPU">Vídeo · em breve</button>
+        <button type="button" class="studio-tab" data-studio-tab="video" role="tab" aria-selected="false">Vídeo</button>
       </div>
       <div id="creative-studio">
       <div class="mission-panel" id="mission-panel">
@@ -367,6 +367,64 @@
           <button type="button" class="settings-clear" disabled title="Exportação só quando o motor de música rodar no app">Exportar FLAC · em breve</button>
         </div>
         <p class="mission-panel-note">Quando o Music Studio entrar no app, ele aparece aqui de verdade — com os projetos reais, não com tela de enfeite.</p>
+      </div>
+
+      <div class="mission-panel video-studio" id="video-studio" hidden>
+        <h3>Vídeo — LoreMotion (manual assistido)</h3>
+        <p class="mission-panel-note">Estado real: a LoreMotion <strong>não tem API nem MCP lançados</strong> (a API gratuita está só no roadmap dela), então o Nash não gera o vídeo sozinho nem automatiza sua conta. O fluxo honesto é: prompt pronto aqui → gerar no site dela no <strong>modelo gratuito</strong> → baixar o MP4 → importar aqui. Modelos premium dela são pagos (créditos) — fora da regra R$0, não use. A biblioteca dela expira em ~48h: baixe na hora. Qualidade/termos ainda não validados por nós — confira os termos antes de trabalho pra cliente.</p>
+        <div class="lore-presets" role="group" aria-label="Prompts prontos">
+          <button type="button" class="settings-clear" data-lore-preset="clipe">Clipe / trap</button>
+          <button type="button" class="settings-clear" data-lore-preset="produto">Produto / loja</button>
+          <button type="button" class="settings-clear" data-lore-preset="local">Barbearia / local</button>
+          <button type="button" class="settings-clear" data-lore-preset="personagem">Personagem</button>
+        </div>
+        <label class="field">
+          <span>Sua ideia (em inglês rende melhor; ou toque num prompt pronto)</span>
+          <textarea id="lore-idea" rows="3" maxlength="500" placeholder="Ex.: trap artist performing on a neon rooftop at night"></textarea>
+        </label>
+        <label class="field">
+          <span>Tipo de vídeo</span>
+          <select id="lore-type">
+            <option value="clipe" selected>Clipe / música</option>
+            <option value="produto">Produto / loja</option>
+            <option value="local">Local / serviço</option>
+            <option value="personagem">Personagem</option>
+          </select>
+        </label>
+        <label class="field">
+          <span>Formato</span>
+          <select id="lore-format">
+            <option value="vertical" selected>Vertical 9:16 (Reels/TikTok)</option>
+            <option value="quadrado">Quadrado 1:1</option>
+            <option value="paisagem">Paisagem 16:9</option>
+          </select>
+        </label>
+        <label class="field">
+          <span>Prompt pronto pra colar</span>
+          <textarea id="lore-prompt-out" rows="3" readonly placeholder="O prompt montado aparece aqui"></textarea>
+        </label>
+        <div class="batch-actions">
+          <button type="button" id="lore-copy" class="settings-test">Copiar prompt</button>
+          <a id="lore-open" class="settings-test lore-open" href="https://www.loremotion.com/" target="_blank" rel="noopener noreferrer">Abrir LoreMotion ↗</a>
+        </div>
+        <ol class="lore-steps">
+          <li>Copie o prompt acima.</li>
+          <li>Abra a LoreMotion, cole e gere no <strong>modelo gratuito</strong> (anúncio curto antes; nada de créditos pagos).</li>
+          <li>Baixe o MP4 na hora (biblioteca expira em ~48h).</li>
+          <li>Volte aqui e importe o arquivo pra conferir e registrar.</li>
+        </ol>
+        <label class="field">
+          <span>Importar o MP4 baixado</span>
+          <input type="file" id="lore-file" accept="video/*,.mp4,.mov,.webm,.m4v">
+          <small>O arquivo continua onde você baixou (Downloads/Fotos); o Nash guarda só o registro (nome, tamanho, data, prompt) neste aparelho.</small>
+        </label>
+        <div id="lore-preview-wrap" hidden>
+          <video id="lore-preview" class="lore-preview" controls playsinline></video>
+        </div>
+        <div class="mission-steps" id="lore-status" role="status" aria-live="polite"></div>
+        <h4 class="lore-imports-title">Vídeos importados neste aparelho</h4>
+        <div id="lore-imports"></div>
+        <button type="button" id="lore-clear-imports" class="settings-clear">Apagar registro</button>
       </div>
     </section>
 
@@ -589,6 +647,7 @@
   <script src="nash-core.js"></script>
   <script src="App.js"></script>
   <script src="nash-team.js"></script>
+  <script src="nash-loremotion.js"></script>
   <script>
     // COMMAND CENTER 2.2: navegação por telas de verdade (views),
     // deep-link por hash e cards só com dado real deste aparelho.
@@ -803,8 +862,10 @@
         });
         var creative = document.getElementById("creative-studio");
         var music = document.getElementById("music-studio");
-        if (creative) creative.hidden = tab === "musica";
+        var video = document.getElementById("video-studio");
+        if (creative) creative.hidden = tab === "musica" || tab === "video";
         if (music) music.hidden = tab !== "musica";
+        if (video) video.hidden = tab !== "video";
       }
 
       document.addEventListener("click", function (e) {

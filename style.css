@@ -1670,3 +1670,28 @@ body {
     transition-duration: .01ms !important;
   }
 }
+
+/* LoreMotion manual assistido (aba Vídeo do Studios) */
+.mission-panel .field textarea {
+  background: var(--background);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 12px;
+  color: var(--text);
+  width: 100%;
+  font: inherit;
+  resize: vertical;
+}
+.lore-presets { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.lore-presets .settings-clear { min-height: 44px; }
+.lore-open {
+  display: inline-flex; align-items: center; justify-content: center;
+  text-decoration: none; margin-top: 12px;
+}
+.lore-steps { margin: 14px 0 0 18px; font-size: 14px; line-height: 1.7; color: var(--text); }
+.lore-preview {
+  width: 100%; max-height: 60vh; margin-top: 14px;
+  border-radius: 14px; background: #000;
+}
+.lore-imports-title { margin-top: 18px; font-size: 15px; }
+.lore-import-row { margin-top: 6px; overflow-wrap: anywhere; }
