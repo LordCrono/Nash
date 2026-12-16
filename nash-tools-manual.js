@@ -154,7 +154,26 @@
       note: "Sem API oficial e sem plano grátis: assinatura paga — fora do R$0. Só faz sentido se você já tiver assinatura; não assine por isto.",
       preset: "underground trap artist portrait, neon purple and blue street " +
         "light, pink accents, cinematic, shallow depth of field --ar 4:5"
+    },
+    {
+      id: "comfyart",
+      name: "ComfyArt (ComfyUI)",
+      category: "Canvas imagem / vídeo / 3D",
+      url: "https://github.com/jtydhr88/ComfyArt",
+      kinds: ["image", "video"],
+      note: "Open source grátis, mas roda no seu ComfyUI local (PC com GPU) ou nuvem paga — no iPhone sozinho não gera. Caminho R$0 futuro: ComfyUI no Kaggle/Colab grátis. Não pague nuvem por isto.",
+      preset: "Design canvas 9:16: underground trap artist portrait, neon purple and blue street, pink accents, cinematic light, space at top for title text"
+    },
+    {
+      id: "creativefield",
+      name: "CreativeField (ComfyUI)",
+      category: "Estúdio vídeo / imagem / 3D",
+      url: "https://creativefield.app/",
+      kinds: ["video", "image"],
+      note: "Open source grátis estilo Higgsfield, mas render local exige PC com GPU NVIDIA e modelos grandes; online usa créditos Comfy pagos — fora do R$0. No iPhone é só conhecer/preparar prompt.",
+      preset: "Vertical 9:16 cinematic shot: trap artist performing on neon rooftop at night, purple blue pink lights, slow dolly-in, smoke, character consistent across frames"
     }
+
   ];
 
   var KIND_DIRECTION = {
