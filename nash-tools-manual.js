@@ -1,0 +1,490 @@
+/*
+ * NASH Studios — ferramentas MANUAIS assistidas (R$0).
+ *
+ * Estado real (2026-12-16): nenhuma destas ferramentas entra como
+ * agente na inbox do Nash nem é automatizada aqui. Sem API/MCP
+ * gratuito utilizável no iPhone, sem scraping e sem automatizar
+ * conta de ninguém. O fluxo honesto é: prompt pronto aqui →
+ * gerar/editar no site ou app oficial → baixar/exportar →
+ * importar aqui pra conferir e registrar (só metadados).
+ * Onde o uso real é pago (créditos/assinatura), a tela avisa e o
+ * caminho indicado é só a parte gratuita, se existir — regra R$0.
+ */
+(function (global) {
+  "use strict";
+
+  var STORAGE_KEY = "nash:tools-manual-imports:v1";
+  var MAX_RECORDS = 30;
+
+  // kinds: o que dá pra importar de volta pra conferir/registrar.
+  var TOOLS = [
+    {
+      id: "snapgen",
+      name: "SnapGen",
+      category: "Vídeo / imagem",
+      url: "https://snapgen.ai/",
+      kinds: ["video", "image"],
+      note: "Manual grátis no navegador com limites; API/MCP é paga (créditos) — fora do R$0, não use.",
+      preset: "Vertical 9:16 cinematic video, underground trap artist performing " +
+        "on a neon rooftop at night, purple and blue lights, pink accents, " +
+        "slow dolly-in, smoke, shallow depth of field"
+    },
+    {
+      id: "wan",
+      name: "Wan AI",
+      category: "Vídeo / imagem",
+      url: "https://wan.video/",
+      kinds: ["video", "image"],
+      note: "Site oficial da Alibaba (wan.video — cuidado com sites parecidos). Plano grátis com créditos limitados; API é paga à parte.",
+      preset: "Vertical 9:16 video, gothic girl with long purple hair walking " +
+        "through a rainy cyberpunk street, neon reflections, cinematic " +
+        "following camera, moody atmosphere"
+    },
+    {
+      id: "meta-ai",
+      name: "Meta AI",
+      category: "Imagem / texto",
+      url: "https://www.meta.ai/",
+      kinds: ["image"],
+      note: "Grátis com limites no site/app oficial. Gere lá, baixe a imagem e importe aqui.",
+      preset: "Retrato fotográfico vertical de um artista de trap underground, " +
+        "luz neon roxa e azul, fundo de rua escura à noite, olhar confiante, " +
+        "detalhe alto, composição de capa de single"
+    },
+    {
+      id: "music-fx",
+      name: "Music FX",
+      category: "Música",
+      url: "https://aitestkitchen.withgoogle.com/tools/music-fx",
+      kinds: ["audio"],
+      note: "Experimento gratuito do Google Labs (pode redirecionar pro Flow Music e variar por região). Confira os termos antes de uso comercial.",
+      preset: "Dark underground trap beat loop, heavy 808 bass, crisp hi-hats, " +
+        "minor key piano melody, boom bap drums, moody and cinematic, instrumental"
+    },
+    {
+      id: "speechma",
+      name: "Speechma",
+      category: "Voz (texto → fala)",
+      url: "https://speechma.com/",
+      kinds: ["audio"],
+      note: "Grátis sem cadastro no site oficial; pede um código de 5 dígitos por geração. Uso comercial declarado por eles — confira os termos. Só clone voz sua ou com permissão.",
+      preset: "Fala aí, família. Hoje o Nash tá na pista: beat pesado, " +
+        "visão de futuro e zero desculpa. Bora construir."
+    },
+    {
+      id: "edits",
+      name: "Edits (Instagram)",
+      category: "Edição de vídeo",
+      url: "https://edits.instagram.com/",
+      kinds: ["video"],
+      note: "App gratuito de edição do Instagram, entra com conta do Instagram. Não mexa na sessão da conta invadida (@riot_havoc_smoky) — use outra conta sua.",
+      preset: "Roteiro de edição 9:16: corte no beat a cada 1s, legenda grande " +
+        "centralizada, zoom leve no refrão, capa com título curto em caixa alta"
+    },
+    {
+      id: "ms-designer",
+      name: "MS Designer",
+      category: "Banner / imagem",
+      url: "https://designer.microsoft.com/",
+      kinds: ["image"],
+      note: "Grátis com limites/créditos no site oficial da Microsoft. Gere o banner lá, baixe e importe aqui.",
+      preset: "Banner vertical para barbearia premium, fundo escuro, luz roxa e " +
+        "azul, espaço livre no topo para o nome da loja, foto de corte " +
+        "masculino bem iluminada, visual moderno"
+    },
+    {
+      id: "viralux",
+      name: "Viralux",
+      category: "Vídeo (app iOS)",
+      url: "https://apps.apple.com/app/id6759961492",
+      kinds: ["video"],
+      note: "App de vídeo com paywall: assinatura/créditos são pagos — fora do R$0, não assine. Só use se houver parte gratuita de verdade.",
+      preset: "Vertical 9:16 viral short, trap artist in a neon street at night, " +
+        "fast cuts on the beat, bold captions, high energy, cinematic light"
+    },
+    {
+      id: "wispr",
+      name: "Wispr Flow",
+      category: "Ditado por voz",
+      url: "https://wisprflow.ai/",
+      kinds: ["text"],
+      note: "Ditado manual no iPhone, plano grátis com limite semanal de palavras. Não é agente do Nash; o MCP dele é desktop e lê reuniões, não entra na inbox.",
+      preset: "Dite a ideia da letra sem parar por 1 minuto: tema, refrão e " +
+        "três rimas. Depois importe o texto aqui pra registrar."
+    },
+    {
+      id: "nano-banana",
+      name: "Nano Banana (Gemini)",
+      category: "Imagem",
+      url: "https://gemini.google.com/",
+      kinds: ["image"],
+      note: "É o modelo de imagem do Gemini: manual grátis no app/site com limites; a API de imagem é paga — fora do R$0. O Gemini agente já está na equipe, mas imagem é manual.",
+      preset: "Crie uma imagem vertical 4:5: artista de trap underground em rua " +
+        "neon roxa e azul à noite, fumaça leve, luz cinematográfica, " +
+        "composição de capa de single, sem texto"
+    },
+    {
+      id: "midjourney",
+      name: "Midjourney",
+      category: "Imagem (manual)",
+      url: "https://www.midjourney.com/",
+      kinds: ["image"],
+      note: "Sem API oficial e sem plano grátis: assinatura paga — fora do R$0. Só faz sentido se você já tiver assinatura; não assine por isto.",
+      preset: "underground trap artist portrait, neon purple and blue street " +
+        "light, pink accents, cinematic, shallow depth of field --ar 4:5"
+    }
+  ];
+
+  var KIND_DIRECTION = {
+    video: "cinematic lighting, smooth camera movement, vertical 9:16",
+    image: "high detail, cinematic lighting, vertical composition",
+    audio: "clean mix, strong low end, loopable",
+    text: ""
+  };
+
+  function toolById(id) {
+    return TOOLS.filter(function (t) { return t.id === id; })[0] || null;
+  }
+
+  // Monta o prompt: ideia como o dono escreveu (sem tradução
+  // fingida) + direção do tipo principal da ferramenta.
+  function buildPrompt(toolId, idea) {
+    var tool = toolById(toolId);
+    var text = String(idea || "").trim().replace(/\s+/g, " ");
+    if (!tool || !text) return "";
+    var direction = KIND_DIRECTION[tool.kinds[0]] || "";
+    if (!direction) return text;
+    if (text.toLowerCase().indexOf(direction.split(",")[0]) >= 0) return text;
+    return text.replace(/[.\s]+$/, "") + ", " + direction;
+  }
+
+  var KIND_RULES = {
+    video: { mime: "video/", ext: /\.(mp4|mov|webm|m4v)$/i, label: "vídeo (MP4/MOV/WebM)" },
+    image: { mime: "image/", ext: /\.(png|jpe?g|webp|gif|heic|heif)$/i, label: "imagem (PNG/JPG/WebP)" },
+    audio: { mime: "audio/", ext: /\.(mp3|wav|m4a|ogg|flac|aac)$/i, label: "áudio (MP3/WAV/M4A)" },
+    text: { mime: "text/", ext: /\.(txt|md)$/i, label: "texto (.txt/.md)" }
+  };
+
+  function acceptFor(tool) {
+    if (!tool) return "";
+    var parts = [];
+    tool.kinds.forEach(function (kind) {
+      var rule = KIND_RULES[kind];
+      if (rule) parts.push(rule.mime + "*");
+    });
+    return parts.join(",");
+  }
+
+  // Só aceita arquivo do tipo que a ferramenta entrega; errado ou
+  // vazio é recusado com motivo, nunca importado em silêncio.
+  function validateImport(tool, file) {
+    if (!tool) return { ok: false, reason: "Escolha uma ferramenta antes." };
+    if (!file) return { ok: false, reason: "Nenhum arquivo escolhido." };
+    if (!file.size) return { ok: false, reason: "Arquivo vazio (0 bytes)." };
+    var type = String(file.type || "");
+    var name = String(file.name || "");
+    var kind = tool.kinds.filter(function (k) {
+      var rule = KIND_RULES[k];
+      return rule && (type.indexOf(rule.mime) === 0 || rule.ext.test(name));
+    })[0];
+    if (!kind) {
+      var labels = tool.kinds.map(function (k) { return KIND_RULES[k].label; });
+      return {
+        ok: false,
+        reason: "Isso não parece " + labels.join(" nem ") + "."
+      };
+    }
+    return { ok: true, kind: kind };
+  }
+
+  function formatBytes(bytes) {
+    var n = Number(bytes) || 0;
+    if (n < 1024) return n + " B";
+    if (n < 1024 * 1024) return (n / 1024).toFixed(1).replace(".", ",") + " KB";
+    return (n / (1024 * 1024)).toFixed(1).replace(".", ",") + " MB";
+  }
+
+  // Registro local: só metadados. O arquivo fica onde o dono
+  // baixou/exportou — o Nash não finge guardar o arquivo.
+  function recordImport(list, meta) {
+    var out = Array.isArray(list) ? list.slice() : [];
+    out.unshift({
+      tool: String((meta && meta.tool) || ""),
+      kind: String((meta && meta.kind) || ""),
+      name: String((meta && meta.name) || "arquivo"),
+      size: Number((meta && meta.size) || 0),
+      prompt: String((meta && meta.prompt) || "").slice(0, 500),
+      at: (meta && meta.at) || new Date().toISOString()
+    });
+    return out.slice(0, MAX_RECORDS);
+  }
+
+  var api = {
+    TOOLS: TOOLS,
+    STORAGE_KEY: STORAGE_KEY,
+    toolById: toolById,
+    buildPrompt: buildPrompt,
+    acceptFor: acceptFor,
+    validateImport: validateImport,
+    formatBytes: formatBytes,
+    recordImport: recordImport
+  };
+
+  if (typeof module !== "undefined" && module.exports) {
+    module.exports = api;
+  }
+  global.NashToolsManual = api;
+
+  // ---------- navegador: liga o painel ----------
+  if (typeof document === "undefined") return;
+
+  function el(id) { return document.getElementById(id); }
+  var selectedId = TOOLS[0].id;
+
+  function loadRecords() {
+    try {
+      var parsed = JSON.parse(global.localStorage.getItem(STORAGE_KEY) || "[]");
+      return Array.isArray(parsed) ? parsed : [];
+    } catch (e) { return []; }
+  }
+
+  function saveRecords(list) {
+    try { global.localStorage.setItem(STORAGE_KEY, JSON.stringify(list)); }
+    catch (e) { /* sem storage: registro só não persiste */ }
+  }
+
+  function setStatus(text) {
+    var s = el("tools-status");
+    if (s) s.textContent = text;
+  }
+
+  function currentPrompt() {
+    var out = el("tools-prompt-out");
+    return out ? out.value.trim() : "";
+  }
+
+  function refreshPrompt() {
+    var idea = el("tools-idea");
+    var out = el("tools-prompt-out");
+    if (!idea || !out) return;
+    out.value = buildPrompt(selectedId, idea.value);
+  }
+
+  function renderCards() {
+    var box = el("tools-cards");
+    if (!box) return;
+    box.innerHTML = "";
+    TOOLS.forEach(function (tool) {
+      var card = document.createElement("div");
+      card.className = "tools-card" +
+        (tool.id === selectedId ? " tools-card-active" : "");
+
+      var title = document.createElement("strong");
+      title.textContent = tool.name;
+      card.appendChild(title);
+
+      var cat = document.createElement("small");
+      cat.className = "tools-card-cat";
+      cat.textContent = tool.category + " · manual assistido";
+      card.appendChild(cat);
+
+      var note = document.createElement("p");
+      note.className = "mission-panel-note";
+      note.textContent = tool.note;
+      card.appendChild(note);
+
+      var actions = document.createElement("div");
+      actions.className = "batch-actions";
+
+      var use = document.createElement("button");
+      use.type = "button";
+      use.className = "settings-test";
+      use.textContent = tool.id === selectedId ? "Selecionada" : "Usar esta";
+      use.setAttribute("data-tool-use", tool.id);
+      actions.appendChild(use);
+
+      var open = document.createElement("a");
+      open.className = "settings-clear tools-open";
+      open.href = tool.url;
+      open.target = "_blank";
+      open.rel = "noopener noreferrer";
+      open.textContent = "Abrir oficial ↗";
+      actions.appendChild(open);
+
+      card.appendChild(actions);
+      box.appendChild(card);
+    });
+  }
+
+  function renderRecords() {
+    var box = el("tools-imports");
+    if (!box) return;
+    var list = loadRecords();
+    box.innerHTML = "";
+    if (!list.length) {
+      var empty = document.createElement("p");
+      empty.className = "mission-panel-note";
+      empty.textContent = "Nenhum resultado importado ainda neste aparelho.";
+      box.appendChild(empty);
+      return;
+    }
+    list.forEach(function (r) {
+      var tool = toolById(r.tool);
+      var row = document.createElement("p");
+      row.className = "mission-panel-note lore-import-row";
+      var when = "";
+      try { when = new Date(r.at).toLocaleString("pt-BR"); } catch (e) {}
+      row.textContent = (tool ? tool.name : r.tool) + " · " + r.name +
+        " · " + formatBytes(r.size) + (when ? " · " + when : "");
+      box.appendChild(row);
+    });
+  }
+
+  function selectTool(id, fillPreset) {
+    var tool = toolById(id);
+    if (!tool) return;
+    selectedId = id;
+    renderCards();
+    var open = el("tools-open");
+    if (open) {
+      open.href = tool.url;
+      open.textContent = "Abrir " + tool.name + " ↗";
+    }
+    var file = el("tools-file");
+    if (file) file.accept = acceptFor(tool);
+    var fileLabel = el("tools-file-label");
+    if (fileLabel) {
+      fileLabel.textContent = "Importar resultado do " + tool.name +
+        " (" + tool.kinds.map(function (k) {
+          return KIND_RULES[k].label;
+        }).join(" ou ") + ")";
+    }
+    if (fillPreset) {
+      var idea = el("tools-idea");
+      if (idea) idea.value = tool.preset;
+    }
+    refreshPrompt();
+  }
+
+  function showPreview(kind, file) {
+    var wrap = el("tools-preview-wrap");
+    if (!wrap || !global.URL || !URL.createObjectURL) return;
+    wrap.innerHTML = "";
+    var url = URL.createObjectURL(file);
+    var node = null;
+    if (kind === "video") {
+      node = document.createElement("video");
+      node.controls = true;
+      node.playsInline = true;
+      node.className = "lore-preview";
+    } else if (kind === "image") {
+      node = document.createElement("img");
+      node.alt = "Resultado importado";
+      node.className = "tools-preview-img";
+    } else if (kind === "audio") {
+      node = document.createElement("audio");
+      node.controls = true;
+      node.className = "tools-preview-audio";
+    }
+    if (!node) { wrap.hidden = true; return; }
+    node.src = url;
+    wrap.appendChild(node);
+    wrap.hidden = false;
+  }
+
+  function init() {
+    var panel = el("tools-studio");
+    if (!panel) return;
+
+    panel.addEventListener("click", function (e) {
+      var use = e.target.closest("[data-tool-use]");
+      if (use) {
+        var tool = toolById(use.getAttribute("data-tool-use"));
+        selectTool(use.getAttribute("data-tool-use"), true);
+        if (tool) {
+          setStatus(tool.name + " selecionada — prompt pronto abaixo. " +
+            "Copie, abra o oficial, gere lá e importe o resultado.");
+        }
+        return;
+      }
+      if (e.target.closest("#tools-preset")) {
+        var current = toolById(selectedId);
+        if (current) {
+          var idea = el("tools-idea");
+          if (idea) idea.value = current.preset;
+          refreshPrompt();
+          setStatus("Prompt pronto do " + current.name + " — copie e cole lá.");
+        }
+        return;
+      }
+      if (e.target.closest("#tools-copy")) {
+        var text = currentPrompt();
+        if (!text) {
+          setStatus("Escreva a ideia ou toque no prompt pronto antes de copiar.");
+          return;
+        }
+        var done = function () {
+          var current2 = toolById(selectedId);
+          setStatus("Prompt copiado. Abra o " +
+            (current2 ? current2.name : "site oficial") +
+            ", cole lá e use só a parte gratuita.");
+        };
+        if (global.navigator && navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(text).then(done, function () {
+            var out = el("tools-prompt-out");
+            if (out) { out.focus(); out.select(); }
+            setStatus("Não consegui copiar sozinho — prompt selecionado, copie manualmente.");
+          });
+        } else {
+          var out2 = el("tools-prompt-out");
+          if (out2) { out2.focus(); out2.select(); }
+          setStatus("Prompt selecionado — copie manualmente.");
+        }
+      }
+    });
+
+    var idea = el("tools-idea");
+    if (idea) idea.addEventListener("input", refreshPrompt);
+
+    var fileInput = el("tools-file");
+    if (fileInput) {
+      fileInput.addEventListener("change", function () {
+        var tool = toolById(selectedId);
+        var file = fileInput.files && fileInput.files[0];
+        var check = validateImport(tool, file);
+        if (!check.ok) {
+          setStatus(check.reason);
+          return;
+        }
+        showPreview(check.kind, file);
+        saveRecords(recordImport(loadRecords(), {
+          tool: tool.id, kind: check.kind, name: file.name,
+          size: file.size, prompt: currentPrompt()
+        }));
+        renderRecords();
+        setStatus("Importado do " + tool.name + ": " + file.name +
+          " (" + formatBytes(file.size) + "). O arquivo continua onde " +
+          "você baixou; aqui fica o registro.");
+        fileInput.value = "";
+      });
+    }
+
+    var clear = el("tools-clear-imports");
+    if (clear) {
+      clear.addEventListener("click", function () {
+        saveRecords([]);
+        renderRecords();
+        setStatus("Registro de importações apagado deste aparelho.");
+      });
+    }
+
+    selectTool(selectedId, true);
+    renderRecords();
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", init);
+  } else {
+    init();
+  }
+})(typeof window !== "undefined" ? window : globalThis);
