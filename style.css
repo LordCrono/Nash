@@ -1695,3 +1695,29 @@ body {
 }
 .lore-imports-title { margin-top: 18px; font-size: 15px; }
 .lore-import-row { margin-top: 6px; overflow-wrap: anywhere; }
+
+/* Ferramentas manuais assistidas (aba Ferramentas do Studios) */
+.tools-cards {
+  display: grid; grid-template-columns: 1fr; gap: 12px; margin-top: 14px;
+}
+@media (min-width: 640px) {
+  .tools-cards { grid-template-columns: 1fr 1fr; }
+}
+.tools-card {
+  border: 1px solid var(--border); border-radius: 14px; padding: 14px;
+  background: var(--background);
+}
+.tools-card-active { border-color: var(--accent); box-shadow: 0 0 16px #a855f733; }
+.tools-card strong { font-size: 16px; }
+.tools-card-cat { display: block; margin-top: 2px; color: var(--muted); font-size: 12px; }
+.tools-card .batch-actions { margin-top: 10px; }
+.tools-card .settings-test, .tools-card .settings-clear { min-height: 44px; }
+.tools-open {
+  display: inline-flex; align-items: center; justify-content: center;
+  text-decoration: none;
+}
+.tools-preview-img {
+  width: 100%; max-height: 60vh; object-fit: contain; margin-top: 14px;
+  border-radius: 14px; background: #000;
+}
+.tools-preview-audio { width: 100%; margin-top: 14px; }

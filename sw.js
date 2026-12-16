@@ -47,6 +47,7 @@ var APP_SHELL = [
   "./nash-core.js",
   "./nash-team.js",
   "./nash-loremotion.js",
+  "./nash-tools-manual.js",
   "./nash-config.example.js",
   "./manifest.json",
   "./icon-192.png",
@@ -81,6 +82,7 @@ var CRITICAL_SHELL = [
   "./nash-core.js",
   "./nash-team.js",
   "./nash-loremotion.js",
+  "./nash-tools-manual.js",
   "./manifest.json"
 ];
 
