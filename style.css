@@ -1721,3 +1721,19 @@ body {
   border-radius: 14px; background: #000;
 }
 .tools-preview-audio { width: 100%; margin-top: 14px; }
+
+/* Fix layout 2026-12-16 (prints do dono no iPhone/Safari):
+   sub-abas Chat/Equipe ficavam sobre o campo de mensagem e a nav
+   cobria o botão Gerar imagem. Sub-abas sobem pro topo (nunca sobre
+   input/nav); conteúdo ganha respiro real acima da nav fixa. */
+.room-tabs{top:calc(10px + env(safe-area-inset-top, 0px));bottom:auto;z-index:54}
+body:has(.room-tabs:not([hidden])) .app{padding-top:calc(62px + env(safe-area-inset-top, 0px))}
+.app{padding-bottom:calc(118px + env(safe-area-inset-bottom, 0px))}
+html{scroll-padding-bottom:calc(118px + env(safe-area-inset-bottom, 0px))}
+#chat-form,#team-form{bottom:calc(98px + env(safe-area-inset-bottom, 0px))}
+@media (min-width:900px){
+  .room-tabs{top:88px}
+  body:has(.room-tabs:not([hidden])) .app{padding-top:156px}
+  .app{padding-bottom:calc(48px + env(safe-area-inset-bottom, 0px))}
+  #chat-form,#team-form{bottom:calc(16px + env(safe-area-inset-bottom, 0px))}
+}
