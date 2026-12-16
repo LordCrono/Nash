@@ -124,6 +124,17 @@
         "composição de capa de single, sem texto"
     },
     {
+      id: "syntx",
+      name: "Syntx AI",
+      category: "Imagem / vídeo / música",
+      url: "https://syntx.ai/pt-BR/tools",
+      kinds: ["video", "image", "audio"],
+      note: "Agregador de 100+ modelos (Nano Banana, Kling, Veo, Suno). Grátis só teste: 5 tokens + 5 pedidos de chat ao cadastrar, sem cartão; depois é assinatura paga — fora do R$0, não assine. Sem API/MCP oficial pra automatizar.",
+      preset: "Vertical 9:16 cinematic video, underground trap artist in a " +
+        "neon purple and blue street at night, pink accents, smoke, " +
+        "slow dolly-in, shallow depth of field"
+    },
+    {
       id: "midjourney",
       name: "Midjourney",
       category: "Imagem (manual)",
