@@ -680,7 +680,20 @@ public enum AutocorrectPT {
             } else if d == 2, w.count >= 5,
                       fv.prefix(3) == fw.prefix(3) {
                 // Prefixo comum >=3: suges nunca vira suas.
-                add(v, 72)
+                // Prefixo longo + terminação verbal = erro de
+                // digitação rápida, não outra palavra:
+                // executanld/melhornafo -> executando/melhorando.
+                var base = 72.0
+                let common = zip(fw, fv).prefix(while: { $0 == $1 }).count
+                if common >= 6 { base += 18 }
+                if fv.hasSuffix("ando") || fv.hasSuffix("endo")
+                    || fv.hasSuffix("indo") { base += 10 }
+                add(v, base)
+            } else if d == 3, w.count >= 9,
+                      zip(fw, fv).prefix(while: { $0 == $1 }).count >= 7,
+                      fv.hasSuffix("ando") || fv.hasSuffix("endo")
+                        || fv.hasSuffix("indo") {
+                add(v, 78)
             }
         }
         for v in learned where v.count == w.count && folded(v) == fw {

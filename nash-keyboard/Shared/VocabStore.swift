@@ -66,6 +66,11 @@ public enum VocabStore {
         let entry = VocabEntry(wordPT: wordPT, wordEN: wordEN,
                                sentencePT: sentencePT, sentenceEN: sentenceEN)
         list.append(entry)
+        // Teto: vocabulário sem limite inchava o App Group e
+        // a carga da extensão. Mantém os 1000 mais recentes.
+        if list.count > 1000 {
+            list = Array(list.sorted { $0.savedAt > $1.savedAt }.prefix(1000))
+        }
         save(list)
         return entry
     }
@@ -92,6 +97,9 @@ public enum VocabStore {
     }
     public static func learnCorrection(from wrong: String, to right: String) {
         var map = loadCorrections()
+        // Teto do aprendizado: além de 1000, não cresce mais
+        // (atualizar chave existente continua permitido).
+        if map.count >= 1000, map[wrong.lowercased()] == nil { return }
         map[wrong.lowercased()] = right.lowercased()
         defaults.set(map, forKey: correctionsKey)
     }
@@ -106,6 +114,7 @@ public enum VocabStore {
     }
     public static func keepWord(_ word: String) {
         var kept = loadKeptWords()
+        if kept.count >= 1000, !kept.contains(word.lowercased()) { return }
         kept.insert(word.lowercased())
         defaults.set(Array(kept), forKey: keptKey)
     }
