@@ -180,6 +180,7 @@ public enum AutocorrectPT {
 
     /// Vocabulário extra frequente (rua, música, dia a dia, verbos).
     static let extraCommon: [String] = [
+        "você","tá","tô","né","aí","pra","pro","tudo","nada","gente",
         "sugestão","sugestões","correção","correções","pronúncia","símbolo","símbolos",
         "encontrei","acontecem","impossível","possível","necessário","importante",
         "diferente","igual","mesmo","mesma","outro","outra","outros","outras","todo",
@@ -281,58 +282,230 @@ public enum AutocorrectPT {
             || corrections[w] == w
     }
 
+
+    /// Bigramas PT frequentes (palavra anterior -> seguintes prováveis,
+    /// em ordem). Contexto da frase manda no ranking: depois de
+    /// "eu" vem verbo, depois de "muito" vem "obrigado/bem", etc.
+    static let bigrams: [String: [String]] = Dictionary(
+        [
+        ("eu", ["quero","preciso","vou","estou","acho","sei","gosto","amo","faço","posso"]),
+        ("você", ["quer","pode","vem","vai","está","sabe","precisa","consegue","acha"]),
+        ("não", ["sei","quero","consigo","preciso","posso","vou","é","foi","tem","dá"]),
+        ("muito", ["obrigado","bem","bom","boa","feliz","cansado","importante","difícil"]),
+        ("obrigado", ["por","pela","pelo","deus","senhor"]),
+        ("bom", ["dia","trabalho","demais","mesmo"]),
+        ("boa", ["noite","tarde","sorte","semana"]),
+        ("por", ["favor","isso","aqui","ali","onde","que"]),
+        ("com", ["certeza","você","isso","muito","calma","cuidado"]),
+        ("de", ["repente","novo","volta","casa","graça","verdade"]),
+        ("a", ["gente","noite","tarde","música","vida","casa"]),
+        ("o", ["que","meu","seu","trabalho","dia","problema"]),
+        ("que", ["eu","você","ele","ela","a","o","foi","é"]),
+        ("para", ["você","mim","casa","trabalhar","fazer","onde"]),
+        ("pra", ["você","mim","casa","trabalhar","fazer"]),
+        ("vou", ["fazer","trabalhar","casa","embora","tentar","ver","mandar"]),
+        ("quero", ["fazer","ver","saber","ir","trabalhar","gravar","mandar"]),
+        ("preciso", ["de","fazer","ir","trabalhar","ajuda","dinheiro"]),
+        ("estou", ["bem","cansado","trabalhando","indo","aqui","pronto"]),
+        ("está", ["bem","pronto","pronta","aqui","difícil","fácil"]),
+        ("tá", ["bem","pronto","difícil","fácil","bom","ruim"]),
+        ("foi", ["bom","ruim","difícil","fácil","embora","isso"]),
+        ("é", ["isso","verdade","bom","ruim","difícil","fácil","muito","só"]),
+        ("mais", ["um","uma","tarde","cedo","rápido","devagar"]),
+        ("já", ["foi","estou","vou","cheguei","fiz","sei"]),
+        ("ainda", ["não","estou","vou","bem","aqui"]),
+        ("só", ["quero","preciso","um","uma","isso","agora"]),
+        ("também", ["quero","vou","acho","estou","preciso"]),
+        ("mas", ["eu","não","você","isso","agora","ainda"]),
+        ("então", ["vamos","tá","beleza","eu","você"]),
+        ("hoje", ["vou","estou","não","tem","foi","quero"]),
+        ("amanhã", ["vou","tem","eu","a gente","cedo"]),
+        ("agora", ["vou","não","estou","é","sim","eu"]),
+        ("minha", ["casa","vida","família","música","mãe","letra"]),
+        ("meu", ["trabalho","nome","sonho","irmão","pai","celular"]),
+        ("sua", ["casa","vida","música","família","ajuda"]),
+        ("seu", ["nome","trabalho","sonho","celular","número"]),
+        ("essa", ["música","letra","frase","história","semana"]),
+        ("esse", ["beat","som","trabalho","problema","celular"]),
+        ("fazer", ["isso","um","uma","música","beat","dinheiro"]),
+        ("gravar", ["música","vídeo","áudio","voz","beat"]),
+        ("mandar", ["mensagem","foto","vídeo","áudio","isso"]),
+        ("teste", ["do","de","agora","rápido","novo"]),
+        ("teclado", ["novo","está","não","do","da"]),
+        ("correção", ["automática","do","está","nova"]),
+        ("sugestões", ["de","do","novas","boas"]),
+        ("frase", ["inteira","nova","toda","completa"]),
+        ("palavra", ["certa","errada","nova","inteira"]),
+        ("tradução", ["automática","da","do","nova","inteira"]),
+        ("primeira", ["vez","letra","música","receita","parte"]),
+        ("primeiro", ["dia","lugar","trabalho","passo","teste"]),
+        ("deus", ["abençoe","é","obrigado","te"]),
+        ("graças", ["a","deus"]),
+        ("tamo", ["junto","aí","bem"]),
+        ("fica", ["bem","aqui","tranquilo","suave","difícil"]),
+        ("vem", ["aqui","comigo","cá","logo","amanhã"]),
+        ("vai", ["dar","ficar","ser","embora","bem","trabalhar"]),
+        ("dá", ["pra","para","certo","errado","muito"]),
+        ("tem", ["que","muito","pouco","tempo","dinheiro","como"]),
+        ("tenho", ["que","muito","pouco","tempo","medo","fé"]),
+        ("gosto", ["de","muito","disso","dessa","desse"]),
+        ("amo", ["você","música","minha","essa","esse"]),
+        ("sinto", ["muito","saudade","falta","bem","mal"]),
+        ("acho", ["que","bom","ruim","difícil","fácil"]),
+        ("penso", ["em","que","muito","nisso","em você"]),
+        ("sei", ["que","não","disso","bem","lá"]),
+        ("consigo", ["fazer","ir","ver","trabalhar","gravar"]),
+        ("posso", ["fazer","ir","ver","mandar","ajudar"]),
+        ("quer", ["fazer","ir","ver","mandar","saber"]),
+        ("pode", ["fazer","ir","ver","mandar","ser"]),
+        ("precisa", ["de","fazer","ir","ajuda","melhorar"]),
+        ("melhorar", ["muito","mais","isso","agora","sempre"]),
+        ("continuar", ["trabalhando","tentando","sem","assim","aqui"]),
+        ("sem", ["parar","medo","pressa","problema","dinheiro"]),
+        ("tudo", ["bem","certo","errado","isso","junto"]),
+        ("nada", ["disso","mais","bem","errado","aqui"]),
+        ("alguém", ["aqui","sabe","pode","quer","viu"]),
+        ("ninguém", ["sabe","pode","quer","viu","aqui"]),
+        ],
+        uniquingKeysWith: { first, _ in first })
+
+    /// Previsão de próxima palavra pelo contexto (bigramas).
+    /// Sem contexto conhecido: inícios de frase mais prováveis.
+    public static func nextWords(after previous: [String],
+                                 limit: Int = 3) -> [String] {
+        let prev = previous.last?.lowercased() ?? ""
+        if let next = bigrams[prev] { return Array(next.prefix(limit)) }
+        if previous.isEmpty { return Array(["eu","você","não"].prefix(limit)) }
+        return Array(["eu","você","não"].filter { $0 != prev }.prefix(limit))
+    }
+
+    /// Bônus de contexto: 0 = sem relação, maior = colocação provável.
+    static func contextBoost(candidate: String, previous: [String]) -> Double {
+        guard let prev = previous.last?.lowercased(),
+              let next = bigrams[prev],
+              let i = next.firstIndex(of: candidate.lowercased())
+        else { return 0 }
+        return Double(60 - i * 6)   // 60, 54, 48...
+    }
+
     /// Sugestões ordenadas: correção direta, acento, prefixo, distância.
+    /// Letras prováveis como próxima da palavra atual (prefixo
+    /// das palavras frequentes) — alimenta a hitbox inteligente.
+    public static func likelyNextLetters(for prefix: String) -> Set<Character> {
+        let p = folded(prefix)
+        guard !p.isEmpty else { return [] }
+        var out = Set<Character>()
+        let matches = vocabulary
+            .filter { folded($0).hasPrefix(p) && $0.count > p.count }
+            .sorted { freq($0) < freq($1) }
+            .prefix(200)
+        for v in matches {
+            let fv = Array(folded(v))
+            if fv.count > p.count { out.insert(fv[p.count]) }
+        }
+        return out
+    }
+
     public static func suggestions(for raw: String,
                                    learned: Set<String> = [],
+                                   learnedCorrections: [String: String] = [:],
+                                   previous: [String] = [],
                                    limit: Int = 3) -> [String] {
         let w = raw.lowercased()
         guard w.count >= 2, w.allSatisfy({ $0.isLetter }) else { return [] }
-        var out: [String] = []
-        func add(_ s: String?) {
-            guard let s, s != w, !out.contains(s) else { return }
-            out.append(s)
-        }
-        if let c = corrections[w], c != w { add(c) }
-        add(expansions[w])
+        let fw = folded(w)
         let vocab = vocabulary.union(learned)
-        if !vocab.contains(w) {
-            // Mesma palavra sem acento/cedilha: nao→não, coracao→coração.
-            let fw = folded(w)
-            for v in vocab where folded(v) == fw { add(v) }
-            // Distância de edição (troca de letras vizinhas etc.).
-            let maxDist = w.count <= 4 ? 1 : 2
-            let candidates: [String] = vocab.filter {
-                abs($0.count - w.count) <= maxDist
+        let known = vocab.contains(w)
+        var scores: [String: Double] = [:]
+        func score(_ cand: String, _ base: Double) {
+            guard cand != w, !cand.contains(" ") || base >= 900 else { return }
+            let total = base + contextBoost(candidate: cand, previous: previous)
+                + (learned.contains(cand) ? 80 : 0)
+                - Double(min(freq(cand), 2000)) / 40.0   // frequência real
+                - Double(abs(cand.count - w.count)) * 4  // tamanho parecido
+            if total > (scores[cand] ?? -1e9) { scores[cand] = total }
+        }
+        // 1) Aprendizado e mapa explícito vencem tudo.
+        if let c = learnedCorrections[w] { score(c, 1000) }
+        if let c = corrections[w], c != w { score(c, 950) }
+        if let e = expansions[w] { score(e, 700) }
+        // 2) Mesma palavra com acento/cedilha.
+        for v in vocab where folded(v) == fw && v != w { score(v, 900) }
+        // 3) Completar prefixo (ignora acento): quanto mais perto
+        //    do tamanho digitado e mais frequente, melhor.
+        //    Palavra já conhecida só completa forma plausível
+        //    (plural/feminino/gerúndio), nunca derivada absurda.
+        for v in vocab where folded(v).hasPrefix(fw) && v != w {
+            let extra = v.count - w.count
+            if known && !(extra <= 2 || v.hasSuffix("ndo") || v.hasSuffix("mente")) { continue }
+            score(v, 620 - Double(extra) * 22)
+        }
+        // 4) Correção por edição — só candidata PARECIDA de verdade:
+        //    mesma inicial (ou vizinha QWERTY), distância curta
+        //    proporcional ao tamanho. Nada de absurdo por inicial.
+        if !known {
+            let maxDist = w.count <= 3 ? 1 : 2
+            let firstNeighbors: [Character: String] = [
+                "q":"wa","w":"qeas","e":"wrsd","r":"etdf","t":"ryfg","y":"tugh",
+                "u":"yijh","i":"uojk","o":"ipkl","p":"ol","a":"qwsz","s":"awedxz",
+                "d":"serfcx","f":"drtgcv","g":"ftyhbv","h":"gyujnb","j":"huiknm",
+                "k":"jiolm","l":"kopç","z":"asx","x":"zsdc","c":"xdfv","v":"cfgb",
+                "b":"vghn","n":"bhjm","m":"njk","ç":"lp",
+            ]
+            let first = fw.first ?? " "
+            let allowedFirsts = Set([first] + Array(firstNeighbors[first] ?? ""))
+            for v in vocab {
+                let fv = folded(v)
+                guard let vf = fv.first, allowedFirsts.contains(vf),
+                      abs(v.count - w.count) <= maxDist else { continue }
+                let d = distance(fw, fv)
+                guard d >= 1, d <= maxDist else { continue }
+                // Distância 2 só em palavra longa e candidata frequente.
+                if d == 2 && (w.count < 5 || freq(v) > 1200) { continue }
+                score(v, d == 1 ? 780 : 560)
             }
-            var scored: [(String, Int)] = []
-            for v in candidates {
-                let d = distance(fw, folded(v))
-                if d > 0 && d <= maxDist { scored.append((v, d)) }
+        }
+        var ranked = scores.sorted { $0.value > $1.value }.map { $0.key }
+        // 5) Completar até 3 SEM absurdo: previsão pelo contexto
+        //    (bigramas) e depois prefixo frequente. Nunca palavra
+        //    aleatória da mesma inicial.
+        if ranked.count < limit {
+            for n in nextWords(after: previous + [w], limit: 6)
+            where !ranked.contains(n) && n != w {
+                ranked.append(n)
+                if ranked.count >= limit { break }
             }
-            scored.sort { ($0.1, freq($0.0)) < ($1.1, freq($1.0)) }
-            for (v, _) in scored { add(v) }
         }
-        // Completar prefixo desde 2 letras: tr→trabalho/triste/trás.
-        if w.count >= 2 {
-            for v in vocab.sorted(by: { (freq($0), $0.count) < (freq($1), $1.count) })
-            where folded(v).hasPrefix(folded(w)) && v != w { add(v) }
+        if ranked.count < limit {
+            for v in (common + extraCommon)
+            where folded(v).hasPrefix(String(fw.prefix(1))) && v != w
+                && !ranked.contains(v) && freq(v) < 300 {
+                ranked.append(v)
+                if ranked.count >= limit { break }
+            }
         }
-        // Sempre 3: completa com distância 2 e palavras da mesma inicial.
-        if out.count < limit {
-            let fw = folded(w)
-            for v in vocab.sorted(by: { freq($0) < freq($1) })
-            where v != w && distance(fw, folded(v)) <= 2 { add(v); if out.count >= limit { break } }
-        }
-        if out.count < limit, let first = w.first {
-            for v in (common + extraCommon) where v.first == first { add(v); if out.count >= limit { break } }
-        }
-        return Array(out.prefix(limit))
+        return Array(ranked.prefix(limit))
+    }
+
+    /// Correção óbvia apenas: mapa explícito ou acento único.
+    /// Para a parte antes do hífen/apóstrofo, onde a correção
+    /// agressiva poderia quebrar composto válido (guarda-chuva).
+    public static func obviousCorrection(for raw: String) -> String? {
+        let w = raw.lowercased()
+        guard w.count >= 2, w.allSatisfy({ $0.isLetter }) else { return nil }
+        if let c = corrections[w] { return c == w ? nil : c }
+        if vocabulary.contains(w) { return nil }
+        let fw = folded(w)
+        let accentMatches = vocabulary.filter { folded($0) == fw }
+        return accentMatches.count == 1 ? accentMatches.first : nil
     }
 
     /// Correção segura para aplicar sozinha ao apertar espaço.
     /// Nil = não mexe (palavra conhecida, nome próprio, dúvida).
-    public static func confidentCorrection(for raw: String,
-                                           learned: Set<String> = []) -> String? {
+    public static func confidentCorrection(
+        for raw: String,
+        learned: Set<String> = [],
+        learnedCorrections: [String: String] = [:]) -> String? {
         let w = raw.lowercased()
         guard w.count >= 2, w.allSatisfy({ $0.isLetter }) else { return nil }
         // Nome próprio (maiúscula no meio) não se corrige sozinho.
@@ -341,6 +514,11 @@ public enum AutocorrectPT {
             guard let c = corrections[w], c != w else { return nil }
             return c
         }
+        // Aprendizado do dono vence tudo: correção que ele já
+        // aceitou antes volta sozinha; palavra que ele manteve
+        // (learned) nunca é trocada.
+        if learned.contains(w) { return nil }
+        if let c = learnedCorrections[w] { return c == w ? nil : c }
         if let c = corrections[w] { return c == w ? nil : c }
         let vocab = vocabulary.union(learned)
         if vocab.contains(w) { return nil }
@@ -373,10 +551,25 @@ public enum AutocorrectPT {
             // Agressivo confiante: vizinho mais frequente vence.
             return neighborHits.min(by: { freq($0) < freq($1) })
         }
+        // Letra sobrando/faltando/trocada de ordem: variantes de
+        // 1 edição que caem em palavra conhecida.
+        var variantHits = Set<String>()
+        for i in chars.indices {
+            var del = chars; del.remove(at: i)
+            if vocab.contains(String(del)) { variantHits.insert(String(del)) }
+            if i + 1 < chars.count {
+                var swap = chars; swap.swapAt(i, i + 1)
+                if vocab.contains(String(swap)) { variantHits.insert(String(swap)) }
+            }
+        }
+        if variantHits.count == 1 { return variantHits.first }
+        if variantHits.count > 1 {
+            return variantHits.min(by: { freq($0) < freq($1) })
+        }
         // Distância 1 desde 3 letras; distância 2 em palavra longa
         // quando o melhor candidato é único e bem mais frequente.
         guard w.count >= 3 else { return nil }
-        if w.count < 5, vocab.contains(where: { $0.hasPrefix(w) && $0 != w }) {
+        if w.count < 4, vocab.contains(where: { $0.hasPrefix(w) && $0 != w }) {
             return nil // incompleta curta: só sugere
         }
         var scored: [(String, Int)] = []
@@ -387,8 +580,8 @@ public enum AutocorrectPT {
         scored.sort { ($0.1, freq($0.0)) < ($1.1, freq($1.0)) }
         guard let best = scored.first else { return nil }
         if best.1 == 1 { return best.0 }
-        if w.count >= 6, scored.count == 1 || scored[1].1 > 2
-            || freq(best.0) + 300 < freq(scored[1].0) { return best.0 }
+        if w.count >= 5, scored.count == 1 || scored[1].1 > 2
+            || freq(best.0) + 200 < freq(scored[1].0) { return best.0 }
         return nil
     }
 

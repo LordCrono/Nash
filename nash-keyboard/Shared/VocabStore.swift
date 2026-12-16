@@ -81,6 +81,34 @@ public enum VocabStore {
         save(load().filter { $0.id != id })
     }
 
+    // MARK: Aprendizado da correção (persistente)
+    private static let correctionsKey = "nash.learnedCorrections.v1"
+    private static let keptKey = "nash.keptWords.v1"
+
+    /// Correções que o dono aceitou: erro -> forma certa.
+    public static func loadCorrections() -> [String: String] {
+        defaults.dictionary(forKey: correctionsKey) as? [String: String] ?? [:]
+    }
+    public static func learnCorrection(from wrong: String, to right: String) {
+        var map = loadCorrections()
+        map[wrong.lowercased()] = right.lowercased()
+        defaults.set(map, forKey: correctionsKey)
+    }
+    public static func forgetCorrection(for wrong: String) {
+        var map = loadCorrections()
+        map.removeValue(forKey: wrong.lowercased())
+        defaults.set(map, forKey: correctionsKey)
+    }
+    /// Palavras que o dono manteve: nunca corrigir.
+    public static func loadKeptWords() -> Set<String> {
+        Set(defaults.stringArray(forKey: keptKey) ?? [])
+    }
+    public static func keepWord(_ word: String) {
+        var kept = loadKeptWords()
+        kept.insert(word.lowercased())
+        defaults.set(Array(kept), forKey: keptKey)
+    }
+
     public static func due(now: Date = Date()) -> [VocabEntry] {
         load().filter { $0.dueAt <= now }
             .sorted { $0.dueAt < $1.dueAt }
