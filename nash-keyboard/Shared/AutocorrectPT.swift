@@ -27,7 +27,7 @@ public enum AutocorrectPT {
         "graca": "graça", "praca": "praça", "crianca": "criança",
         "esperanca": "esperança", "mudanca": "mudança", "danca": "dança",
         "ingles": "inglês", "portugues": "português", "frances": "francês",
-        "tres": "três", "mes": "mês", "pais": "país", "raiz": "raiz",
+        "tres": "três", "mes": "mês", "raiz": "raiz",
         "feliz": "feliz", "vez": "vez", "talvez": "talvez",
         "estou": "estou", "estao": "estão", "sao": "são", "vao": "vão",
         "dao": "dão", "fao": "falam", "quer": "quer", "quero": "quero",
@@ -47,7 +47,7 @@ public enum AutocorrectPT {
         "tbm": "também", "pq": "porque", "hj": "hoje", "obg": "obrigado",
         "vlw": "valeu", "ta": "tá", "to": "tô", "pra": "para",
         "pro": "para o", "q": "que", "eh": "é", "ai": "aí", "ne": "né",
-        "agente": "a gente", "vc": "você", "vcs": "vocês", "msg": "mensagem",
+        "vc": "você", "vcs": "vocês", "msg": "mensagem",
         "blz": "beleza", "flw": "falou", "tmj": "tamo junto",
     ]
 
@@ -232,10 +232,16 @@ public enum AutocorrectPT {
         let fw = folded(w)
         let accentMatches = vocab.filter { folded($0) == fw }
         if accentMatches.count == 1 { return accentMatches.first }
-        // Sem correção por distância sozinha: palavra incompleta
-        // (ex.: "trab") não pode virar outra palavra. Distância só
-        // aparece como sugestão tocável.
-        return nil
+        // Distância 1 confiante no espaço: candidato único,
+        // palavra >=4 e NÃO é prefixo de palavra conhecida
+        // (incompleta tipo "trab" nunca vira outra).
+        guard w.count >= 4, !vocab.contains(where: { $0.hasPrefix(w) })
+        else { return nil }
+        var near: [String] = []
+        for v in vocab where abs(v.count - w.count) <= 1 {
+            if distance(fw, folded(v)) == 1 { near.append(v) }
+        }
+        return near.count == 1 ? near.first : nil
     }
 
     /// Levenshtein com transposição simples (Damerau leve).
