@@ -260,13 +260,13 @@ async function createSession(secret) {
   const payload = expiry + "." + nonce;
   return { token: payload + "." + await sign(payload, secret) };
 }
-async function validSession(request, secret, env) {
+async function validSession(request, secret, env, { ownerCookieOnly = false } = {}) {
   // Preview pública (flag NASH_PUBLIC_PREVIEW=true, só ligada no deploy
   // isolado nash-preview-mcp): dispensa login. Desligada por padrão.
   if (env?.NASH_PUBLIC_PREVIEW === "true") return true;
   const authorization = request.headers.get("Authorization") || "";
   const bearer = /^Bearer\s+(.+)$/i.exec(authorization);
-  if (bearer && await verifyNeonAccessToken(bearer[1])) return true;
+  if (!ownerCookieOnly && bearer && await verifyNeonAccessToken(bearer[1])) return true;
   if (typeof secret !== "string" || secret.length < 32) return false;
   const part = (request.headers.get("Cookie") || "").split(";").map(x => x.trim()).find(x => x.startsWith(SESSION_COOKIE + "="));
   if (!part) return false;
@@ -971,7 +971,7 @@ export default {
     if (url.pathname === "/api/core/missions" || url.pathname.startsWith("/api/core/missions/")) {
       if (!["GET", "POST"].includes(request.method)) return json({ error: "Método não permitido." }, 405);
       if (!configured(env)) return json({ error: "Autenticação ainda não está configurada neste ambiente." }, 503);
-      if (!(await validSession(request, env.NASH_SESSION_SECRET, env))) return json({ error: "Sessão expirada. Entre novamente." }, 401);
+      if (!(await validSession(request, env.NASH_SESSION_SECRET, env, { ownerCookieOnly: true }))) return json({ error: "Sessão de proprietário necessária." }, 401);
       if (request.method === "POST") {
         if (!sameOrigin(request, url)) return json({ error: "Origem não autorizada." }, 403);
         if (typeof env.LOGIN_RATE_LIMITER?.limit !== "function") return json({ error: "O controle de frequência não está configurado." }, 503);
