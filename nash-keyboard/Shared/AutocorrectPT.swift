@@ -195,10 +195,9 @@ public enum AutocorrectPT {
             for v in vocab where folded(v) == fw { add(v) }
             // Distância de edição (troca de letras vizinhas etc.).
             let maxDist = w.count <= 4 ? 1 : 2
-            let near = vocab
-                .filter { abs($0.count - w.count) <= maxDist }
-                .map { ($0, distance(fw, folded($0))) }
-                .filter { $0.1 > 0 && $0.1 <= maxDist }
+        let candidates: [String] = vocab.filter { abs($0.count - w.count) <= maxDist }
+            let scored: [(String, Int)] = candidates.map { ($0, distance(fw, folded($0))) }
+            let near: [(String, Int)] = scored.filter { $0.1 > 0 && $0.1 <= maxDist }
                 .sorted { $0.1 < $1.1 || ($0.1 == $1.1 && $0.0.count < $1.0.count) }
             for (v, _) in near { add(v) }
         }
