@@ -20,16 +20,30 @@ async function readJson(request) {
   if (declared !== null && (!/^\d+$/.test(declared) || Number(declared) > MAX_BODY_BYTES)) {
     return { error: "Corpo inválido ou acima do limite.", status: 413 };
   }
-  const text = await request.text();
-  if (new TextEncoder().encode(text).byteLength > MAX_BODY_BYTES) {
-    return { error: "Corpo acima do limite permitido.", status: 413 };
-  }
+  if (!request.body) return { error: "JSON inválido.", status: 400 };
+  const reader = request.body.getReader();
+  const decoder = new TextDecoder("utf-8", { fatal: true });
+  let total = 0;
+  let text = "";
   try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > MAX_BODY_BYTES) {
+        await reader.cancel();
+        return { error: "Corpo acima do limite permitido.", status: 413 };
+      }
+      text += decoder.decode(value, { stream: true });
+    }
+    text += decoder.decode();
     const value = JSON.parse(text);
     if (!value || typeof value !== "object" || Array.isArray(value)) throw new TypeError("shape");
     return { value };
   } catch {
     return { error: "JSON inválido.", status: 400 };
+  } finally {
+    reader.releaseLock();
   }
 }
 
