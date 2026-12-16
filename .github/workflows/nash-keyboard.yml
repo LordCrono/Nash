@@ -1,0 +1,48 @@
+name: NASH Keyboard Ω (IPA não assinado)
+# Compila no runner macOS gratuito (repo público). O IPA sai SEM
+# assinatura: quem assina é o SideStore no iPhone, com o Apple ID
+# gratuito do dono. Nada pago, nenhum certificado no repo.
+on:
+  workflow_dispatch:
+  push:
+    branches: [feat/nash-keyboard]
+    paths:
+      - "nash-keyboard/**"
+      - ".github/workflows/nash-keyboard.yml"
+
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Instalar XcodeGen
+        run: brew install xcodegen
+      - name: Gerar projeto
+        working-directory: nash-keyboard
+        run: xcodegen generate
+      - name: Compilar (sem assinatura)
+        working-directory: nash-keyboard
+        run: |
+          xcodebuild -project NashKeyboard.xcodeproj \
+            -scheme NashKeyboard \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            build
+      - name: Empacotar IPA
+        working-directory: nash-keyboard
+        run: |
+          APP=$(find build -name "NashKeyboard.app" -path "*Release-iphoneos*" | head -1)
+          echo "APP=$APP"
+          mkdir -p Payload
+          cp -R "$APP" Payload/
+          zip -r NashKeyboard-unsigned.ipa Payload
+          ls -lh NashKeyboard-unsigned.ipa
+      - name: Publicar artefato
+        uses: actions/upload-artifact@v4
+        with:
+          name: NashKeyboard-unsigned-ipa
+          path: nash-keyboard/NashKeyboard-unsigned.ipa
+          retention-days: 30

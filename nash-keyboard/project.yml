@@ -1,0 +1,64 @@
+name: NashKeyboard
+options:
+  bundleIdPrefix: com.lordcrono
+  deploymentTarget:
+    iOS: "17.4"
+settings:
+  base:
+    SWIFT_VERSION: "5.9"
+    TARGETED_DEVICE_FAMILY: "1"
+    CODE_SIGNING_ALLOWED: "NO"
+    CODE_SIGNING_REQUIRED: "NO"
+
+targets:
+  NashKeyboard:
+    type: application
+    platform: iOS
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.lordcrono.NashKeyboard
+    sources:
+      - NashKeyboard
+      - Shared
+    entitlements:
+      path: NashKeyboard/NashKeyboard.entitlements
+      properties:
+        com.apple.security.application-groups:
+          - group.com.lordcrono.nashkeyboard
+    info:
+      path: NashKeyboard/Info.plist
+      properties:
+        CFBundleDisplayName: Nash Keyboard Ω
+        UILaunchStoryboardName: ""
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+    dependencies:
+      - target: NashKeyboardExtension
+        embed: true
+
+  NashKeyboardExtension:
+    type: app-extension
+    platform: iOS
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.lordcrono.NashKeyboard.Extension
+    sources:
+      - NashKeyboardExtension
+      - Shared
+    entitlements:
+      path: NashKeyboardExtension/NashKeyboardExtension.entitlements
+      properties:
+        com.apple.security.application-groups:
+          - group.com.lordcrono.nashkeyboard
+    info:
+      path: NashKeyboardExtension/Info.plist
+      properties:
+        CFBundleDisplayName: Nash Keyboard Ω
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.keyboard-service
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).KeyboardViewController
+          NSExtensionAttributes:
+            IsASCIICapable: false
+            PrefersRightToLeft: false
+            PrimaryLanguage: pt-BR
+            RequestsOpenAccess: true
