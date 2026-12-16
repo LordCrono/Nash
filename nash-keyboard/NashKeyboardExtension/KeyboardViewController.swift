@@ -1,6 +1,7 @@
 import UIKit
 import SwiftUI
 import AVFoundation
+import AudioToolbox
 
 /// Extensão de teclado Nash Ω — escrita do zero.
 /// Fluxo: digita PT → barra ao vivo mostra EN → toque na barra
@@ -66,6 +67,21 @@ final class KeyboardModel: ObservableObject {
     @Published var selectedWord: (pt: String, en: String)?
 
     private let speech = AVSpeechSynthesizer()
+    /// Haptic leve de tecla (reutilizado: criar por toque atrasa).
+    /// Em extensão de teclado, vibração exige Acesso Total ligado
+    /// (já pedido pelo Nash); sem ele, o iOS ignora em silêncio.
+    private let keyHaptic = UIImpactFeedbackGenerator(style: .light)
+
+    /// Feedback de tecla igual ao nativo: vibração leve + clique
+    /// iOS (1104). O som do sistema respeita o modo silencioso e
+    /// o ajuste "Som do teclado" do iPhone.
+    func keyFeedback() {
+        keyHaptic.impactOccurred(intensity: 0.6)
+        keyHaptic.prepare()
+        AudioServicesPlaySystemSound(1104)
+    }
+
+    init() { keyHaptic.prepare() }
     private var lastShiftTap: Date?
     private var backspaceTimer: Timer?
     private var backspaceDelay: DispatchWorkItem?
@@ -119,6 +135,7 @@ final class KeyboardModel: ObservableObject {
     func applySuggestion(_ suggestion: String) {
         let word = currentWord
         guard !word.isEmpty else { return }
+        keyFeedback()
         for _ in word { proxy()?.deleteBackward() }
         proxy()?.insertText(suggestion + " ")
         dismissedWord = nil
@@ -127,12 +144,14 @@ final class KeyboardModel: ObservableObject {
 
     /// Toque na palavra original (aspas): mantém como está.
     func keepCurrentWord() {
+        keyFeedback()
         dismissedWord = currentWord
         suggestions = []
     }
 
     /// Shift estilo iPhone: toque = maiúscula 1x, toque duplo = caps.
     func toggleShift() {
+        keyFeedback()
         let now = Date()
         if capsLock {
             capsLock = false; shifted = false
@@ -148,6 +167,7 @@ final class KeyboardModel: ObservableObject {
     func backspacePressBegan() {
         guard !backspacePressing else { return }
         backspacePressing = true
+        keyFeedback()
         backspace()
         let work = DispatchWorkItem { [weak self] in
             guard let self, self.backspacePressing else { return }
@@ -180,6 +200,7 @@ final class KeyboardModel: ObservableObject {
     }
 
     func insert(_ s: String) {
+        keyFeedback()
         // Correção automática SÓ ao fechar a palavra (pontuação);
         // nunca durante a digitação da palavra.
         if [".", ",", "?", "!", ";", ":"].contains(s) {
@@ -201,6 +222,7 @@ final class KeyboardModel: ObservableObject {
         if currentText.hasSuffix(" "),
            !currentText.hasSuffix(". "),
            let before = currentText.dropLast().last, before.isLetter {
+            keyFeedback()
             proxy()?.deleteBackward()
             proxy()?.insertText(". ")
             shifted = !capsLock
@@ -208,6 +230,7 @@ final class KeyboardModel: ObservableObject {
             return
         }
         if applyConfidentCorrection() {
+            keyFeedback()
             proxy()?.insertText(" ")
             refreshFromProxy()
             return

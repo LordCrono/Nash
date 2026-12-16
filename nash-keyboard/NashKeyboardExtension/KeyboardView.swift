@@ -5,11 +5,15 @@ import Translation
 
 /// Teclado Nash Ω com layout do iPhone (PT-BR): mesmas fileiras,
 /// proporções e espaçamentos do teclado nativo, identidade roxa.
-/// Barra de tradução cresce com a frase (nunca corta) e a faixa de
+/// Barra de tradução fixa de 96pt mostra a frase inteira (fonte
+/// encolhe se longa; toque no ⤢ expande em overlay) e a faixa de
 /// sugestões PT fica logo abaixo dela, como no iOS.
 struct KeyboardView: View {
     @ObservedObject var model: KeyboardModel
     @State private var pressedKey: String? = nil
+    /// Barra expandida (overlay): mostra frase inteira + palavras PT
+    /// sem mover as teclas — só cobre a área superior até fechar.
+    @State private var barExpanded = false
 
     private let bg = Color(red: 0.07, green: 0.05, blue: 0.13)
     private let keyBg = Color(red: 0.23, green: 0.19, blue: 0.38)
@@ -25,16 +29,28 @@ struct KeyboardView: View {
 
     /// Altura total FIXA: barra e sugestões têm espaço reservado
     /// sempre, então as teclas nunca mudam de posição ao digitar.
-    static let totalHeight: CGFloat = 340
-    private let barHeight: CGFloat = 64
+    /// Conta: barra 96 + sugestões 36 + fileiras 114+57+46
+    /// + espaçamentos 18 = 367 (+10 de padding = 377; 382 dá
+    /// folga pro hitbox da fileira inferior, sem clipar).
+    static let totalHeight: CGFloat = 382
+    private let barHeight: CGFloat = 96
+
+    /// Fonte da tradução encolhe conforme a frase cresce, pra
+    /// caber inteira na barra fixa sem cortar.
+    private var translationFontSize: CGFloat {
+        switch model.translation.count {
+        case ..<45: return 16
+        case ..<90: return 13.5
+        case ..<140: return 12
+        case ..<210: return 10.5
+        default: return 9.5
+        }
+    }
 
     var body: some View {
-        VStack(spacing: 8) {
+        VStack(spacing: 6) {
             translationBar
                 .frame(height: barHeight)
-                .overlay(alignment: .bottom) {
-                    if let sel = model.selectedWord { wordChip(sel) }
-                }
             suggestionBar
             keys
             bottomRow
@@ -44,12 +60,18 @@ struct KeyboardView: View {
         .padding(.top, 6)
         .padding(.bottom, 4)
         .background(bg)
+        .overlay(alignment: .top) {
+            if barExpanded { expandedBar }
+        }
+        .onChange(of: model.translation) { _ in
+            if model.translation.isEmpty { barExpanded = false }
+        }
         .modifier(SystemTranslation(model: model))
     }
 
-    // MARK: Barra de tradução ao vivo (altura fixa, frase rolável)
+    // MARK: Barra de tradução ao vivo (96pt fixos, frase inteira)
     private var translationBar: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 8) {
                 Text(model.slangMode ? "♪" : "EN")
                     .font(.caption.bold())
@@ -58,12 +80,28 @@ struct KeyboardView: View {
                         model.slangMode.toggle()
                         model.updateLocalTranslation()
                     }
+                if !model.translation.isEmpty {
+                    Text("toque usa a tradução")
+                        .font(.caption2)
+                        .foregroundColor(.white.opacity(0.4))
+                        .lineLimit(1)
+                }
                 Spacer()
                 if model.translationIsLocal && !model.translation.isEmpty {
                     Text("local")
                         .font(.caption2)
                         .foregroundColor(.white.opacity(0.4))
                 }
+                // Expandir: frase muito longa + palavras PT tocáveis,
+                // em overlay — as teclas não se mexem.
+                Button { barExpanded = true } label: {
+                    Image(systemName: "arrow.up.left.and.arrow.down.right")
+                        .font(.caption.bold())
+                        .foregroundColor(.white.opacity(0.75))
+                        .frame(width: 28, height: 22)
+                        .contentShape(Rectangle())
+                }
+                .disabled(model.translation.isEmpty)
                 Button(action: model.speakTranslation) {
                     Image(systemName: "speaker.wave.2.fill")
                         .foregroundColor(blue)
@@ -75,49 +113,115 @@ struct KeyboardView: View {
                 Text("Digite em português…")
                     .font(.subheadline)
                     .foregroundColor(.white.opacity(0.45))
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity,
+                           alignment: .topLeading)
             } else {
-                // Frase inteira dentro de área rolável de altura fixa:
-                // nada empurra as teclas, nada fica cortado.
-                ScrollView(.vertical, showsIndicators: false) {
-                VStack(alignment: .leading, spacing: 6) {
-                Text(model.translation)
-                    .font(.subheadline.bold())
-                    .foregroundColor(.white)
-                    .multilineTextAlignment(.leading)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .contentShape(Rectangle())
-                    .onTapGesture { model.replaceWithTranslation() }
-
-                // Palavras PT tocáveis (salva vocabulário), com quebra
-                // de linha — nenhuma palavra fica escondida.
-                FlowLayout(spacing: 4) {
-                    ForEach(Array(model.currentSentence
-                        .split(separator: " ").map(String.init).enumerated()),
-                            id: \.offset) { _, word in
-                        Text(word)
-                            .font(.caption)
-                            .foregroundColor(model.savedFlash == word.lowercased()
-                                ? .green : .white.opacity(0.65))
-                            .padding(.horizontal, 5).padding(.vertical, 2)
-                            .background(Color.white.opacity(0.08))
-                            .cornerRadius(6)
-                            .onTapGesture { model.tapWord(word) }
+                // Frase INTEIRA visível: fonte encolhe com o tamanho
+                // e o texto quebra em quantas linhas precisar dentro
+                // dos 96pt. Só frase extrema rola (com indicador e
+                // rolagem automática pro fim, onde está digitando).
+                ScrollViewReader { proxy in
+                    ScrollView(.vertical,
+                               showsIndicators: model.translation.count > 210) {
+                        Text(model.translation)
+                            .font(.system(size: translationFontSize,
+                                          weight: .semibold))
+                            .foregroundColor(.white)
+                            .multilineTextAlignment(.leading)
+                            .lineSpacing(1)
+                            .minimumScaleFactor(0.8)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .contentShape(Rectangle())
+                            .onTapGesture { model.replaceWithTranslation() }
+                            .id("translationText")
                     }
-                }
-                }
+                    .onChange(of: model.translation) { _ in
+                        proxy.scrollTo("translationText", anchor: .bottom)
+                    }
                 }
             }
         }
         .padding(.horizontal, 10)
-        .padding(.vertical, 8)
-        .background(
-            LinearGradient(colors: [Color(red: 0.25, green: 0.10, blue: 0.45),
-                                    Color(red: 0.10, green: 0.15, blue: 0.45)],
-                           startPoint: .leading, endPoint: .trailing)
-        )
+        .padding(.vertical, 7)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .background(barGradient)
         .cornerRadius(12)
+    }
+
+    private var barGradient: LinearGradient {
+        LinearGradient(colors: [Color(red: 0.25, green: 0.10, blue: 0.45),
+                                Color(red: 0.10, green: 0.15, blue: 0.45)],
+                       startPoint: .leading, endPoint: .trailing)
+    }
+
+    /// Barra expandida (toque no ⤢): frase completa em fonte maior,
+    /// palavras PT tocáveis (salva vocabulário) e botão de usar a
+    /// tradução. Overlay sobre a área superior — altura total e
+    /// posição das teclas não mudam; fechar volta ao normal.
+    private var expandedBar: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
+                Text(model.slangMode ? "♪" : "EN")
+                    .font(.caption.bold()).foregroundColor(accent)
+                Spacer()
+                Button { model.speakTranslation() } label: {
+                    Image(systemName: "speaker.wave.2.fill")
+                        .foregroundColor(blue)
+                }
+                Button { barExpanded = false } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .foregroundColor(.white.opacity(0.6))
+                }
+            }
+            ScrollView(.vertical, showsIndicators: true) {
+                VStack(alignment: .leading, spacing: 10) {
+                    Text(model.translation)
+                        .font(.system(size: max(translationFontSize, 15),
+                                      weight: .semibold))
+                        .foregroundColor(.white)
+                        .multilineTextAlignment(.leading)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    // Palavras PT tocáveis, com quebra de linha.
+                    FlowLayout(spacing: 4) {
+                        ForEach(Array(model.currentSentence
+                            .split(separator: " ").map(String.init).enumerated()),
+                                id: \.offset) { _, word in
+                            Text(word)
+                                .font(.caption)
+                                .foregroundColor(model.savedFlash == word.lowercased()
+                                    ? .green : .white.opacity(0.75))
+                                .padding(.horizontal, 6).padding(.vertical, 3)
+                                .background(Color.white.opacity(0.10))
+                                .cornerRadius(6)
+                                .onTapGesture { model.tapWord(word) }
+                        }
+                    }
+                    if let sel = model.selectedWord { wordChip(sel) }
+                }
+            }
+            Button {
+                barExpanded = false
+                model.replaceWithTranslation()
+            } label: {
+                Text("Usar tradução")
+                    .font(.subheadline.bold()).foregroundColor(.white)
+                    .frame(maxWidth: .infinity, minHeight: 38)
+                    .background(accent.opacity(0.85))
+                    .cornerRadius(10)
+            }
+            .buttonStyle(.plain)
+        }
+        .padding(12)
+        .frame(height: 264)
+        .background(barGradient)
+        .cornerRadius(14)
+        .overlay(RoundedRectangle(cornerRadius: 14)
+            .stroke(Color.white.opacity(0.18), lineWidth: 1))
+        .shadow(color: .black.opacity(0.55), radius: 10, y: 4)
+        .padding(.horizontal, sideMargin)
+        .padding(.top, 6)
     }
 
     // MARK: Sugestões PT (igual iOS: "original" | correção | alternativa)
@@ -303,7 +407,7 @@ struct KeyboardView: View {
 
     private func specialKey(_ label: String, width: CGFloat,
                             action: @escaping () -> Void) -> some View {
-        Button(action: action) {
+        Button { model.keyFeedback(); action() } label: {
             Text(label)
                 .font(.system(size: 16))
                 .foregroundColor(.white)
@@ -359,7 +463,7 @@ struct KeyboardView: View {
                     model.updateSuggestions()
                 }
                 if model.needsGlobe {
-                    Button { model.onNextKeyboard() } label: {
+                    Button { model.keyFeedback(); model.onNextKeyboard() } label: {
                         Image(systemName: "globe")
                             .font(.system(size: 20))
                             .foregroundColor(.white)
