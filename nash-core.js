@@ -266,6 +266,36 @@
     });
   }
 
+  /* Team Chat Etapa 4: inbox da casa com autoria/destinatário.
+   * Histórico é do servidor; sem login, erro humano honesto. */
+  function teamMessages(limit) {
+    if (!hasToken()) return Promise.reject(Object.assign(new Error("Entre no CORE para ver a equipe."), { code: "core-sem-login" }));
+    return request("/api/inbox/messages?limit=" + (limit || 100), { auth: true }).then(function (res) {
+      if (res.ok && res.data && Array.isArray(res.data.messages)) return res.data.messages;
+      if (res.status === 401) clearToken();
+      throw Object.assign(new Error(humanError(res.status, "team")), { status: res.status });
+    });
+  }
+  function teamSend(texto, destinatario) {
+    if (!hasToken()) return Promise.reject(Object.assign(new Error("Entre no CORE para falar com a equipe."), { code: "core-sem-login" }));
+    return request("/api/inbox/messages", {
+      method: "POST", auth: true, timeoutMs: 90000,
+      body: { texto: texto, destinatario: destinatario || "equipe",
+              idempotencyKey: "team-" + Date.now() + "-" + Math.random().toString(36).slice(2, 10) }
+    }).then(function (res) {
+      if (res.ok && res.data && res.data.message) return res.data;
+      if (res.status === 401) clearToken();
+      throw Object.assign(new Error(humanError(res.status, "team")), { status: res.status });
+    });
+  }
+  function teamIdentity() {
+    if (!hasToken()) return Promise.reject(Object.assign(new Error("Entre no CORE."), { code: "core-sem-login" }));
+    return request("/api/team-identity", { auth: true }).then(function (res) {
+      if (res.ok && res.data && res.data.identity) return res.data.identity;
+      throw Object.assign(new Error(humanError(res.status, "team")), { status: res.status });
+    });
+  }
+
   var api = {
     DEFAULT_URL: DEFAULT_URL,
     getUrl: getUrl,
@@ -276,7 +306,10 @@
     status: status,
     login: login,
     logout: logout,
-    chat: chat
+    chat: chat,
+    teamMessages: teamMessages,
+    teamSend: teamSend,
+    teamIdentity: teamIdentity
   };
 
   if (typeof module !== "undefined" && module.exports) {

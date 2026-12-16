@@ -1563,3 +1563,12 @@ button:active:not(:disabled) { transform: scale(.97); }
   .app { max-width: 860px; }
   .bottom-nav { max-width: 640px; }
 }
+
+/* Team Chat Etapa 4 */
+.team-agents{display:flex;gap:8px;overflow-x:auto;padding:8px 4px;-webkit-overflow-scrolling:touch}
+.team-chip{flex:0 0 auto;min-height:44px;padding:8px 16px;border-radius:999px;border:1px solid var(--border,rgba(255,255,255,.18));background:transparent;color:inherit;font:inherit}
+.team-chip-active{background:linear-gradient(135deg,#7c3aed,#2563eb);color:#fff;border-color:transparent}
+.team-messages{display:flex;flex-direction:column;gap:8px}
+.team-message{align-self:flex-start;max-width:88%}
+.team-own{align-self:flex-end}
+.team-author{display:block;opacity:.75;font-size:.78em;margin-bottom:4px}

@@ -45,6 +45,7 @@ var APP_SHELL = [
   "./nash-mission.js",
   "./nash-batch.js",
   "./nash-core.js",
+  "./nash-team.js",
   "./nash-config.example.js",
   "./manifest.json",
   "./icon-192.png",
@@ -77,6 +78,7 @@ var CRITICAL_SHELL = [
   "./nash-mission.js",
   "./nash-batch.js",
   "./nash-core.js",
+  "./nash-team.js",
   "./manifest.json"
 ];
 
