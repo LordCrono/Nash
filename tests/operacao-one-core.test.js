@@ -185,7 +185,7 @@ test('logout limpa a sessão mesmo se o servidor não responder', async () => {
   assert.equal(core.hasToken(), false);
 });
 
-test('UI 2.4.0: seção CORE, card na Home, selo e fallback no App', () => {
+test('UI 2.5.0: seção CORE, card na Home, selo e fallback no App', () => {
   const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
   const app = fs.readFileSync(path.join(root, 'App.js'), 'utf8');
   const sw = fs.readFileSync(path.join(root, 'sw.js'), 'utf8');
@@ -203,5 +203,5 @@ test('UI 2.4.0: seção CORE, card na Home, selo e fallback no App', () => {
   for (const id of ['chat-form', 'user-input', 'messages', 'settings-form']) {
     assert.equal(html.split('id="' + id + '"').length - 1, 1, id);
   }
-  assert.equal(fs.readFileSync(path.join(root, 'VERSION'), 'utf8').trim(), '2.4.0');
+  assert.equal(fs.readFileSync(path.join(root, 'VERSION'), 'utf8').trim(), '2.5.0');
 });

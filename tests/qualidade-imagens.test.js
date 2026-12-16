@@ -85,7 +85,7 @@ test('identidade não recebe sufixo de estilo', async () => {
   assert.equal(q.items()[0].finalPrompt, 'Nash smiling, black curly mullet');
 });
 
-test('UI 2.4.0: seletores nos dois painéis, galeria com metadados e estrela', () => {
+test('UI 2.5.0: seletores nos dois painéis, galeria com metadados e estrela', () => {
   const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
   const app = fs.readFileSync(path.join(root, 'App.js'), 'utf8');
   for (const id of ['mission-style', 'mission-format', 'batch-style', 'batch-format']) {
@@ -95,5 +95,5 @@ test('UI 2.4.0: seletores nos dois painéis, galeria com metadados e estrela', (
   assert.match(app, /toggleFavorite/);
   assert.match(app, /modelUsed/);
   assert.match(app, /nash:image-quality:v1/);
-  assert.equal(fs.readFileSync(path.join(root, 'VERSION'), 'utf8').trim(), '2.4.0');
+  assert.equal(fs.readFileSync(path.join(root, 'VERSION'), 'utf8').trim(), '2.5.0');
 });
