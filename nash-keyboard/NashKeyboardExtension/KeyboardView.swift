@@ -19,6 +19,10 @@ struct KeyboardView: View {
     /// pode inserir o vizinho; o popup mostra o que entrou).
     @State private var pressedLabels: [String: String] = [:]
     @State private var accentKey: String? = nil
+    /// Caixa da letra inserida ao abrir acentos: insert()
+    /// consome o shift, então sem guardar, "A" segurado
+    /// oferecia "á" minúsculo e trocava a caixa da letra.
+    @State private var accentUpper = false
     /// Timer por tecla: um timer único fazia soltar um dedo
     /// cancelar o toque longo do outro dedo ainda segurando.
     @State private var accentTimers: [String: DispatchWorkItem] = [:]
@@ -101,6 +105,7 @@ struct KeyboardView: View {
             pressedKeys = []
             pressedLabels = [:]
             accentKey = nil
+            accentUpper = false
             accentTimers.values.forEach { $0.cancel() }
             accentTimers = [:]
             barExpanded = false
@@ -114,17 +119,17 @@ struct KeyboardView: View {
     private var accentPopup: some View {
         if let key = accentKey, !accents(for: key).isEmpty {
             GeometryReader { geo in
-                let list: [String] = accents(for: key)
-                let popupWidth: CGFloat = CGFloat(list.count) * 40
+                let list = accents(for: key)
+                let popupWidth = CGFloat(list.count) * 40
                     + CGFloat(list.count - 1) * 2 + 8
-                let unit: CGFloat = (geo.size.width - sideMargin * 2) / 10
-                let pos: (row: Int, centerUnits: CGFloat) = accentPosition(for: key)
+                let unit = (geo.size.width - sideMargin * 2) / 10
+                let pos = accentPosition(for: key)
                 // Topo das fileiras: padding 4 + barra 76 + 4,5
                 // + sugestões 34 + 4,5 = 123; slot de fileira 58.
-                let xCenter: CGFloat = sideMargin + pos.centerUnits * unit
-                let x: CGFloat = min(max(xCenter - popupWidth / 2, sideMargin),
+                let xCenter = sideMargin + pos.centerUnits * unit
+                let x = min(max(xCenter - popupWidth / 2, sideMargin),
                             geo.size.width - sideMargin - popupWidth)
-                let y: CGFloat = (4 + barHeight + 4.5 + 34 + 4.5) + CGFloat(pos.row) * (keyHeight + vGap) - 62
+                let y = (4 + barHeight + 4.5 + 34 + 4.5) + CGFloat(pos.row) * (keyHeight + vGap) - 62
                 HStack(spacing: 2) {
                     ForEach(list, id: \.self) { accented in
                         Text(accented)
@@ -530,6 +535,8 @@ struct KeyboardView: View {
                         accentTimers[key]?.cancel()
                         let work = DispatchWorkItem {
                             if pressedKeys.contains(slot) {
+                                accentUpper = pressedLabels[slot]?
+                                    .first?.isUppercase ?? false
                                 accentKey = key
                             }
                         }
@@ -547,7 +554,7 @@ struct KeyboardView: View {
     }
 
     private func accents(for key: String) -> [String] {
-        let upper = model.shifted || model.capsLock
+        let upper = accentUpper || model.shifted || model.capsLock
         let list: [String]
         switch key {
         case "a": list = ["á","à","â","ã","ä"]

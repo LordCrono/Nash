@@ -122,6 +122,7 @@ final class KeyboardModel: ObservableObject {
     /// criar sintetizador/haptic se o dono nunca usar.
     private var speech: AVSpeechSynthesizer?
     private var keyHaptic: UIImpactFeedbackGenerator?
+    private var clickPlayer: AVAudioPlayer?
     private func synthesizer() -> AVSpeechSynthesizer {
         if let speech { return speech }
         let s = AVSpeechSynthesizer()
@@ -129,19 +130,45 @@ final class KeyboardModel: ObservableObject {
         return s
     }
 
-    /// Feedback de tecla igual ao nativo: vibração leve + clique
-    /// iOS (1104). O som do sistema respeita o modo silencioso e
-    /// o ajuste "Som do teclado" do iPhone.
+    /// Feedback de tecla: vibração leve + clique PRÓPRIO bem
+    /// baixinho (volume 0.08). O clique do sistema (1104) não
+    /// tem controle de volume e o dono achou alto demais.
     func keyFeedback() {
         guard hasFullAccess else { return }
         if hapticEnabled {
             if keyHaptic == nil {
                 keyHaptic = UIImpactFeedbackGenerator(style: .light)
             }
-            keyHaptic?.impactOccurred(intensity: 0.6)
+            keyHaptic?.impactOccurred(intensity: 0.5)
             keyHaptic?.prepare()
         }
-        if soundEnabled { AudioServicesPlaySystemSound(1104) }
+        if soundEnabled { playSoftClick() }
+    }
+
+    private func playSoftClick() {
+        if clickPlayer == nil {
+            // Clique curto sintetizado: seno 1800Hz, 25ms, decay.
+            let rate = 44100.0, frames = 1102
+            var data = Data()
+            // Cabeçalho WAV PCM16 mono.
+            func u32(_ v: UInt32) { var x = v.littleEndian; data.append(Data(bytes: &x, count: 4)) }
+            func u16(_ v: UInt16) { var x = v.littleEndian; data.append(Data(bytes: &x, count: 2)) }
+            data.append("RIFF".data(using: .ascii)!); u32(UInt32(36 + frames * 2))
+            data.append("WAVEfmt ".data(using: .ascii)!); u32(16); u16(1); u16(1)
+            u32(UInt32(rate)); u32(UInt32(rate) * 2); u16(2); u16(16)
+            data.append("data".data(using: .ascii)!); u32(UInt32(frames * 2))
+            for i in 0..<frames {
+                let t = Double(i) / rate
+                let env = exp(-t * 220)
+                let v = Int16(sin(2 * Double.pi * 1800 * t) * env * 9000)
+                var x = v.littleEndian; data.append(Data(bytes: &x, count: 2))
+            }
+            clickPlayer = try? AVAudioPlayer(data: data)
+            clickPlayer?.volume = 0.08
+            clickPlayer?.prepareToPlay()
+        }
+        clickPlayer?.currentTime = 0
+        clickPlayer?.play()
     }
 
     func toggleSlang() {
@@ -159,6 +186,7 @@ final class KeyboardModel: ObservableObject {
         numbersMode = false
         symbolsMode = false
         manualShiftOffContext = nil
+        autoShifted = false
         dismissedWord = nil
         selectedWord = nil
         savedFlash = nil
@@ -174,7 +202,6 @@ final class KeyboardModel: ObservableObject {
         speech?.stopSpeaking(at: .immediate)
     }
     private var lastShiftTap: Date?
-    private var backspaceTimer: Timer?
     private var backspaceDelay: DispatchWorkItem?
     private var backspacePressing = false
     private var dismissedWord: String?
@@ -183,6 +210,11 @@ final class KeyboardModel: ObservableObject {
         Set(VocabStore.load().map { $0.wordPT.lowercased() })
             .union(VocabStore.loadKeptWords())
     private var manualShiftOffContext: String?
+    /// Shift ligado pelo automático (não pelo dono): se o
+    /// contexto deixar de ser início (apagou o espaço após
+    /// '.'), desliga — antes ficava preso e capitalizava
+    /// o meio da frase.
+    private var autoShifted = false
     private lazy var learnedCorrections: [String: String] =
         VocabStore.loadCorrections()
 
@@ -202,7 +234,14 @@ final class KeyboardModel: ObservableObject {
             // só fecha frase se vier espaço/quebra depois dele.
             if separators.contains(trimmed[idx]), next < trimmed.endIndex,
                trimmed[next] == " " || trimmed[next] == "\n" {
-                start = next
+                // "sr. joão" / "etc. e tal" não cortam a frase.
+                let before = trimmed[..<idx].split(separator: " ")
+                    .last.map { $0.lowercased() } ?? ""
+                let abbrev: Set<String> = ["sr", "sra", "dr", "dra",
+                    "prof", "profa", "etc", "ex", "av", "pág"]
+                if trimmed[idx] != "." || !abbrev.contains(before) {
+                    start = next
+                }
             }
             idx = next
         }
@@ -241,18 +280,24 @@ final class KeyboardModel: ObservableObject {
             shifted = true
         } else if !capsLock, manualShiftOffContext != currentText {
             let t = currentText
+            let shouldShift: Bool
             switch hostAutoCap {
             case .none:
-                break
+                shouldShift = false
             case .words:
-                if t.isEmpty || t.hasSuffix(" ") || t.hasSuffix("\n") {
-                    shifted = true
-                }
+                shouldShift = t.isEmpty || t.hasSuffix(" ")
+                    || t.hasSuffix("\n")
             default: // .sentences
-                if t.isEmpty || t.hasSuffix(". ") || t.hasSuffix("! ")
-                    || t.hasSuffix("? ") || t.hasSuffix("\n") {
-                    shifted = true
-                }
+                shouldShift = t.isEmpty || t.hasSuffix(". ")
+                    || t.hasSuffix("! ") || t.hasSuffix("? ")
+                    || t.hasSuffix("\n")
+            }
+            if shouldShift {
+                shifted = true
+                autoShifted = true
+            } else if autoShifted {
+                shifted = false
+                autoShifted = false
             }
         }
         updateLocalTranslation()
@@ -352,7 +397,11 @@ final class KeyboardModel: ObservableObject {
         // Previsão após "?" não cola na pontuação: "? sim ".
         let needsSpace = word.isEmpty && !currentText.isEmpty
             && !currentText.hasSuffix(" ") && !currentText.hasSuffix("\n")
+            && (currentText.last.map { ",;:!?.)".contains($0) } ?? false)
         proxy()?.insertText((needsSpace ? " " : "") + suggestion + " ")
+        // Sugestão consome o shift de 1 letra (senão a próxima
+        // palavra nascia maiúscula no meio da frase).
+        if shifted && !capsLock { shifted = false; autoShifted = false }
         dismissedWord = nil
         refreshFromProxy()
     }
@@ -373,6 +422,7 @@ final class KeyboardModel: ObservableObject {
 
     /// Shift estilo iPhone: toque = maiúscula 1x, toque duplo = caps.
     func toggleShift() {
+        autoShifted = false
         keyFeedback()
         let now = Date()
         if capsLock {
@@ -397,13 +447,23 @@ final class KeyboardModel: ObservableObject {
         backspacePressing = true
         keyFeedback()
         backspace()
+        // Repete 1 por vez (decisão GPT), acelerando como o
+        // nativo: 90ms -> 40ms. Fixo em 90ms parecia travado
+        // apagando frase longa.
+        func scheduleRepeat(_ count: Int) {
+            let interval = max(0.04, 0.09 - Double(count) * 0.005)
+            let item = DispatchWorkItem { [weak self] in
+                guard let self, self.backspacePressing else { return }
+                self.backspace(fromRepeat: true)
+                scheduleRepeat(count + 1)
+            }
+            backspaceDelay = item
+            DispatchQueue.main.asyncAfter(
+                deadline: .now() + interval, execute: item)
+        }
         let work = DispatchWorkItem { [weak self] in
             guard let self, self.backspacePressing else { return }
-            self.backspaceTimer = Timer.scheduledTimer(
-                withTimeInterval: 0.09, repeats: true) { [weak self] _ in
-                // Segurar apaga 1 por vez, sem desfazer correção.
-                self?.backspace(fromRepeat: true)
-            }
+            scheduleRepeat(0)
         }
         backspaceDelay = work
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.5, execute: work)
@@ -412,7 +472,6 @@ final class KeyboardModel: ObservableObject {
     func backspacePressEnded() {
         backspacePressing = false
         backspaceDelay?.cancel(); backspaceDelay = nil
-        backspaceTimer?.invalidate(); backspaceTimer = nil
     }
 
     func updateLocalTranslation() {
@@ -438,7 +497,7 @@ final class KeyboardModel: ObservableObject {
         proxy()?.deleteBackward()
         proxy()?.insertText(s)
         keyFeedback()
-        if shifted && !capsLock { shifted = false }
+        if shifted && !capsLock { shifted = false; autoShifted = false }
         refreshFromProxy()
     }
 
@@ -459,6 +518,7 @@ final class KeyboardModel: ObservableObject {
         // Espaço/quebra não consomem o shift de 1 letra.
         if shifted && !capsLock, s.first?.isWhitespace != true {
             shifted = false
+            autoShifted = false
         }
         refreshFromProxy()
     }
@@ -486,6 +546,7 @@ final class KeyboardModel: ObservableObject {
             proxy()?.deleteBackward()
             proxy()?.insertText(". ")
             shifted = !capsLock
+            autoShifted = !capsLock
             numbersMode = false
             symbolsMode = false
             refreshFromProxy()
@@ -500,6 +561,10 @@ final class KeyboardModel: ObservableObject {
         if applyConfidentCorrection(force: true) {
             keyFeedback()
             proxy()?.insertText(" ")
+            if returnToLetters {
+                numbersMode = false
+                symbolsMode = false
+            }
             refreshFromProxy()
             return
         }
