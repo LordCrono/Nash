@@ -237,27 +237,45 @@ struct KeyboardView: View {
         .frame(height: keyHeight)
     }
 
+    @State private var keyRepeatTask: Task<Void, Never>?
+
     private func letterKey(_ key: String, width: CGFloat? = nil) -> some View {
         let label = (!model.numbersMode && (model.shifted || model.capsLock))
             ? key.uppercased() : key
-        return Button {
-            model.insert(label)
-        } label: {
-            Text(label)
-                .font(.system(size: model.numbersMode ? 20 : 24))
-                .foregroundColor(.white)
-                .frame(width: width, height: keyHeight)
-                .frame(maxWidth: width == nil ? .infinity : nil)
-                .background(keyBg)
-                .cornerRadius(5)
-                .shadow(color: .black.opacity(0.45), radius: 0, x: 0, y: 1)
-        }
-        .buttonStyle(.plain)
-        .contextMenu {
-            ForEach(accents(for: key), id: \.self) { accented in
-                Button(accented) { model.insert(accented) }
+        return Text(label)
+            .font(.system(size: model.numbersMode ? 20 : 24))
+            .foregroundColor(.white)
+            .frame(width: width, height: keyHeight)
+            .frame(maxWidth: width == nil ? .infinity : nil)
+            .background(keyBg)
+            .cornerRadius(5)
+            .shadow(color: .black.opacity(0.45), radius: 0, x: 0, y: 1)
+            .contentShape(Rectangle())
+            .onTapGesture {
+                model.insert(label)
             }
-        }
+            .onLongPressGesture(minimumDuration: 0.35, pressing: { pressing in
+                if pressing {
+                    keyRepeatTask?.cancel()
+                    keyRepeatTask = Task { @MainActor in
+                        // O toque curto continua inserindo uma única letra.
+                        // A repetição só começa após manter pressionado.
+                        try? await Task.sleep(nanoseconds: 350_000_000)
+                        guard !Task.isCancelled else { return }
+                        while !Task.isCancelled {
+                            model.insert(label)
+                            try? await Task.sleep(nanoseconds: 90_000_000)
+                        }
+                    }
+                } else {
+                    keyRepeatTask?.cancel()
+                    keyRepeatTask = nil
+                }
+            }, perform: {})
+            .onDisappear {
+                keyRepeatTask?.cancel()
+                keyRepeatTask = nil
+            }
     }
 
     private func accents(for key: String) -> [String] {
