@@ -211,7 +211,17 @@ final class KeyboardModel: ObservableObject {
         refreshFromProxy()
     }
 
+    private var lastCorrection: (original: String, applied: String)?
     func backspace() {
+        // Recuperação: apagar logo após correção restaura o original.
+        if let lc = lastCorrection, currentText.hasSuffix(lc.applied + " ") {
+            for _ in (lc.applied + " ") { proxy()?.deleteBackward() }
+            proxy()?.insertText(lc.original + " ")
+            dismissedWord = lc.original
+            lastCorrection = nil
+            refreshFromProxy(); return
+        }
+        lastCorrection = nil
         proxy()?.deleteBackward()
         refreshFromProxy()
     }
@@ -245,7 +255,9 @@ final class KeyboardModel: ObservableObject {
               let fix = AutocorrectPT.confidentCorrection(
                 for: word, learned: learnedWords) else { return false }
         for _ in word { proxy()?.deleteBackward() }
-        proxy()?.insertText(cased(fix, like: word))
+        let applied = cased(fix, like: word)
+        proxy()?.insertText(applied)
+        lastCorrection = (word, applied)
         return true
     }
 
