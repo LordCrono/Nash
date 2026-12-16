@@ -24,6 +24,7 @@ import { getGameverseStatus, proxyGameverseSignal, endGameverseSession } from ".
 import { handleAppBuilderRequest } from "./app-builder/serve.js";
 import { generatePattern, renderPatternWav } from "./beats/index.js";
 import { createCoreContainer } from "./core/index.js";
+import { handleCoreMissionApi } from "./core/http-api.js";
 import { classifyCommand, getCommandCapability } from "./command-router.js";
 import { submitCommand, getCommandStatus, cancelCommand, parseCommandId, truncateForAudit } from "./command-channel.js";
 import { buildNashPlan } from "./core.js";
@@ -966,6 +967,27 @@ export default {
     if (request.headers.has("Origin") && request.headers.get("Origin") !== url.origin) return json({ error: "Origem não autorizada." }, 403);
 
     if (url.pathname.startsWith("/api/auth/")) return proxyNeonAuth(request, url, env);
+
+    if (url.pathname === "/api/core/missions" || url.pathname.startsWith("/api/core/missions/")) {
+      if (!["GET", "POST"].includes(request.method)) return json({ error: "Método não permitido." }, 405);
+      if (!configured(env)) return json({ error: "Autenticação ainda não está configurada neste ambiente." }, 503);
+      if (!(await validSession(request, env.NASH_SESSION_SECRET, env))) return json({ error: "Sessão expirada. Entre novamente." }, 401);
+      if (request.method === "POST") {
+        if (!sameOrigin(request, url)) return json({ error: "Origem não autorizada." }, 403);
+        if (typeof env.LOGIN_RATE_LIMITER?.limit !== "function") return json({ error: "O controle de frequência não está configurado." }, 503);
+        try {
+          const clientIp = request.headers.get("CF-Connecting-IP") || "unknown";
+          const limit = await env.LOGIN_RATE_LIMITER.limit({ key: "nash-core-missions:" + clientIp });
+          if (limit?.success !== true) return json({ error: "Muitas operações de missão. Aguarde um minuto." }, 429);
+        } catch {
+          return json({ error: "O controle de frequência está indisponível." }, 503);
+        }
+      }
+      const core = getCoreContainer(env);
+      if (!core) return json({ error: "CORE não está disponível neste ambiente." }, 503);
+      return handleCoreMissionApi(request, url, core);
+    }
+
 
     if (url.pathname === "/api/health") {
       if (request.method !== "GET") return json({ error: "Método não permitido." }, 405);
