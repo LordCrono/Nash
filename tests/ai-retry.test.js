@@ -83,3 +83,18 @@ test("confirmação de missão que falhou pode ser refeita; com texto, não dupl
   assert.equal(again.body.duplicated, true);
   assert.equal(state.missions[0].respostaNash.texto, "confirmado");
 });
+
+test("Ω-06: 5xx transitório continua com retry; diagnostic 4006 para o wrapper da inbox", async () => {
+  let calls503 = 0;
+  const ok = await runAiWithRetry(async () => {
+    calls503++;
+    if (calls503 < 3) throw Object.assign(new Error("service unavailable"), { status: 503 });
+    return "ok";
+  }, { sleep: noSleep, random: () => 0 });
+  assert.equal(ok, "ok");
+  assert.equal(calls503, 3);
+  // inboxGenerate decide retry por isTransientAiError(new Error(diagnostic)):
+  // diagnostic de cota => false => 1 chamada, fallback não consome Workers AI de novo.
+  const diagnostic = "4006: you have used up your daily free allocation of 10,000 neurons, please upgrade to Cloudflare's Workers Paid plan";
+  assert.equal(isTransientAiError(new Error(diagnostic)), false);
+});
