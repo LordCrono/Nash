@@ -1151,7 +1151,7 @@ export class NashMemory {
         let body;
         try { body = JSON.parse(raw); } catch { return json({ error: "JSON inválido." }, 400); }
         if (!body || typeof body !== "object" || Array.isArray(body) ||
-            !["dono", "muse", "gpt", "claude", "grok", "mistral", "gemini", "nash"].includes(body.actor) ||
+            !["dono", "muse", "gpt", "claude", "grok", "mistral", "gemini", "huggingchat", "nash"].includes(body.actor) ||
             typeof body.action !== "string") {
           return json({ error: "Ação da inbox inválida." }, 400);
         }

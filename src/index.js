@@ -1105,10 +1105,10 @@ async function inboxMessageWithReply(env, actor, input) {
     const thread = (history.body.messages || [])
       .filter(item => item.id !== message.id)
       .slice(-6)
-      .map(item => (item.origem === "nash" ? "Nash" : item.origem === "muse" ? "Vesper (Muse)" : ({ gpt: "GPT", claude: "Claude", grok: "Grok", mistral: "Mistral", gemini: "Gemini" })[item.origem] || "Dono") +
+      .map(item => (item.origem === "nash" ? "Nash" : item.origem === "muse" ? "Vesper (Muse)" : ({ gpt: "GPT", claude: "Claude", grok: "Grok", mistral: "Mistral", gemini: "Gemini", huggingchat: "HuggingChat" })[item.origem] || "Dono") +
         ": " + item.texto.slice(0, 600))
       .join("\n");
-    const quem = actor === "muse" ? "a Vesper (Muse), sua parceira de execução" : actor === "gpt" ? "o GPT, engenheiro principal da equipe" : ["claude","grok","mistral","gemini"].includes(actor) ? "o " + actor[0].toUpperCase() + actor.slice(1) + ", membro da equipe" : "o dono";
+    const quem = actor === "muse" ? "a Vesper (Muse), sua parceira de execução" : actor === "gpt" ? "o GPT, engenheiro principal da equipe" : ["claude","grok","mistral","gemini","huggingchat"].includes(actor) ? "o " + actor[0].toUpperCase() + actor.slice(1) + ", membro da equipe" : "o dono";
     const prompt = "Você está falando pela inbox da casa (OPERAÇÃO PONTE). Quem escreveu foi " +
       quem + ". Responda direto para ela/ele, no seu tom, sem fingir que executou algo que não executou." +
       (thread ? "\n\nConversa recente na inbox:\n" + thread : "") +

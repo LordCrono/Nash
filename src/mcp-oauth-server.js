@@ -16,11 +16,12 @@ export const CLAUDE_SCOPE = "nash:claude";
 export const GROK_SCOPE = "nash:grok";
 export const MISTRAL_SCOPE = "nash:mistral";
 export const GEMINI_SCOPE = "nash:gemini";
+export const HUGGINGCHAT_SCOPE = "nash:huggingchat";
 /* IAs convidadas da casa: planejam/consultam pela inbox, nunca
  * executam, concluem ou aprovam. Uma identidade por cliente. */
-export const GUEST_IDENTITIES = ["gpt", "claude", "grok", "mistral", "gemini"];
-export const MCP_SCOPES = [GPT_SCOPE, CLAUDE_SCOPE, GROK_SCOPE, MISTRAL_SCOPE, GEMINI_SCOPE];
-const IDENTITY_NAMES = { gpt: "ChatGPT", claude: "Claude", grok: "Grok", mistral: "Mistral", gemini: "Gemini" };
+export const GUEST_IDENTITIES = ["gpt", "claude", "grok", "mistral", "gemini", "huggingchat"];
+export const MCP_SCOPES = [GPT_SCOPE, CLAUDE_SCOPE, GROK_SCOPE, MISTRAL_SCOPE, GEMINI_SCOPE, HUGGINGCHAT_SCOPE];
+const IDENTITY_NAMES = { gpt: "ChatGPT", claude: "Claude", grok: "Grok", mistral: "Mistral", gemini: "Gemini", huggingchat: "HuggingChat" };
 export const CLAUDE_REDIRECT = "https://claude.ai/api/mcp/auth_callback";
 /* Callback oficial dos apps hospedados do Claude (claude.ai/Desktop/
  * mobile): valor fixo publicado pela Anthropic. Só esse caminho exato,
@@ -62,6 +63,13 @@ export function isGeminiRedirect(uri) {
       /^\/(r|a)\/user_bound_custom-mcp-[A-Za-z0-9._-]{1,200}$/.test(url.pathname);
   } catch { return false; }
 }
+/* HuggingChat: identidade preparada, SEM redirect aceito. Docs
+ * oficiais do chat-ui (MCP Tools) descrevem servidor do usuário só
+ * com nome+URL (headers só em servidor base do admin) e não
+ * documentam OAuth/callback para servidor customizado. Sem callback
+ * oficial comprovado, nenhum redirect huggingface.co é aceito —
+ * inventar caminho abriria a porta. Conectar exige prova na tela
+ * do dono (campo header/OAuth) ou doc oficial nova. */
 export function identityForRedirect(uri) {
   if (isChatGptRedirect(uri)) return "gpt";
   if (isClaudeRedirect(uri)) return "claude";
