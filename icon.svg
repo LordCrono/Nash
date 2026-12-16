@@ -2,7 +2,7 @@
   <!-- NASH IA — rede neural (opção G do dono, 2026-12-14), gerado por tools/gerar-icones.py -->
   <defs>
     <radialGradient id="glow" cx="0.5" cy="0.5" r="0.55">
-      <stop offset="0" stop-color="#0a5a30" stop-opacity="0.55"/>
+      <stop offset="0" stop-color="#a855f7" stop-opacity="0.55"/>
       <stop offset="1" stop-color="#0d0620" stop-opacity="0"/>
     </radialGradient>
   </defs>
@@ -22,10 +22,10 @@
   <g>
     <circle cx="256" cy="91" r="18" fill="#0d0620" stroke="#c084fc" stroke-width="7"/><circle cx="256" cy="91" r="6" fill="#c084fc"/>
     <circle cx="391.9" cy="192.6" r="18" fill="#0d0620" stroke="#38bdf8" stroke-width="7"/><circle cx="391.9" cy="192.6" r="6" fill="#38bdf8"/>
-    <circle cx="374.4" cy="374.4" r="18" fill="#0d0620" stroke="#c084fc" stroke-width="7"/><circle cx="374.4" cy="374.4" r="6" fill="#c084fc"/>
-    <circle cx="181" cy="385.9" r="18" fill="#0d0620" stroke="#38bdf8" stroke-width="7"/><circle cx="181" cy="385.9" r="6" fill="#38bdf8"/>
-    <circle cx="91.6" cy="241.6" r="18" fill="#0d0620" stroke="#c084fc" stroke-width="7"/><circle cx="91.6" cy="241.6" r="6" fill="#c084fc"/>
-    <circle cx="205.6" cy="117.4" r="18" fill="#0d0620" stroke="#38bdf8" stroke-width="7"/><circle cx="205.6" cy="117.4" r="6" fill="#38bdf8"/>
+    <circle cx="374.4" cy="374.4" r="18" fill="#0d0620" stroke="#f472b6" stroke-width="7"/><circle cx="374.4" cy="374.4" r="6" fill="#f472b6"/>
+    <circle cx="181" cy="385.9" r="18" fill="#0d0620" stroke="#c084fc" stroke-width="7"/><circle cx="181" cy="385.9" r="6" fill="#c084fc"/>
+    <circle cx="91.6" cy="241.6" r="18" fill="#0d0620" stroke="#38bdf8" stroke-width="7"/><circle cx="91.6" cy="241.6" r="6" fill="#38bdf8"/>
+    <circle cx="205.6" cy="117.4" r="18" fill="#0d0620" stroke="#f472b6" stroke-width="7"/><circle cx="205.6" cy="117.4" r="6" fill="#f472b6"/>
   </g>
   <rect x="9" y="9" width="494" height="494" rx="100" fill="none" stroke="#a855f7" stroke-width="5"/>
 </svg>

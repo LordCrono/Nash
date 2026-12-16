@@ -1572,3 +1572,10 @@ button:active:not(:disabled) { transform: scale(.97); }
 .team-message{align-self:flex-start;max-width:88%}
 .team-own{align-self:flex-end}
 .team-author{display:block;opacity:.75;font-size:.78em;margin-bottom:4px}
+
+/* Fix 2.5.0: nav com 6 itens (Equipe) numa linha, sem cobrir o campo */
+.bottom-nav{grid-template-columns:repeat(6,minmax(0,1fr));gap:2px;padding:6px;left:8px;right:8px}
+.bottom-nav-item{min-width:0;min-height:52px;padding:5px 1px;font-size:9.5px;white-space:nowrap;overflow:hidden}
+.nav-icon{width:20px;height:20px;flex:0 0 auto}
+.app{padding-bottom:calc(104px + var(--sab))}
+#team-form{position:sticky;bottom:calc(82px + var(--sab));z-index:40;background:#0d0620e6;backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}
