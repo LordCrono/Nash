@@ -10,6 +10,7 @@ import { normalizeBackgroundPermissions } from "./background-permissions.js";
 import { normalizeComfyRunnerSession } from "./comfyui-runner-session.js";
 import { INBOX_KEY, emptyInbox, applyInboxAction } from "./inbox.js";
 import { MCP_OAUTH_KEY, emptyOAuthState, applyOAuthAction } from "./mcp-oauth-server.js";
+import { TEAM_IDENTITY_KEY, emptyTeamIdentity, applyTeamIdentityAction } from "./team-identity.js";
 const MEMORY_KEY = "nash:owner-memory:v1";
 const MEMORY_NOTES_KEY = "nash:memory-notes:v1";
 const CORE_MEMORY_KEY = "nash:core-memory:v1";
@@ -1132,7 +1133,8 @@ export class NashMemory {
     const isCoreObservability = url.pathname === "/core-observability";
     const isInbox = url.pathname === "/inbox";
     const isMcpOAuth = url.pathname === "/mcp-oauth";
-    if (url.pathname !== "/memory" && !isBackup && !isStudy && !isJobs && !isSchedules && !isNotifications && !isConversation && !isChats && !isGoogleToken && !isToolRuns && !isToolRunLease && !isAutonomy && !isPassword && !isRecoveryCode && !isComfyRunnerSession && !isKaggleToken && !isMemorySearch && !isMemoryNotes && !isNashverse && !isCoreMemory && !isCoreObservability && !isInbox && !isMcpOAuth) return json({ error: "Rota interna não encontrada." }, 404);
+    const isTeamIdentity = url.pathname === "/team-identity";
+    if (url.pathname !== "/memory" && !isBackup && !isStudy && !isJobs && !isSchedules && !isNotifications && !isConversation && !isChats && !isGoogleToken && !isToolRuns && !isToolRunLease && !isAutonomy && !isPassword && !isRecoveryCode && !isComfyRunnerSession && !isKaggleToken && !isMemorySearch && !isMemoryNotes && !isNashverse && !isCoreMemory && !isCoreObservability && !isInbox && !isMcpOAuth && !isTeamIdentity) return json({ error: "Rota interna não encontrada." }, 404);
     if (isInbox) {
       /* OPERAÇÃO TWO: cada ação da inbox roda numa transação do DO —
        * claim e idempotência atômicos, sem motor novo. A autenticação
@@ -1192,6 +1194,33 @@ export class NashMemory {
       } catch (error) {
         console.error("NASH MCP OAuth storage failed:", error);
         return json({ error: "Não foi possível acessar o estado OAuth." }, 500);
+      }
+    }
+    if (isTeamIdentity) {
+      /* Ω-04: identidade central versionada, transação no DO.
+       * Autenticação na borda (index.js); ator já resolvido. */
+      if (request.method !== "POST") return json({ error: "Método não permitido." }, 405);
+      try {
+        const raw = await request.text();
+        if (new TextEncoder().encode(raw).byteLength > 16384) {
+          return json({ error: "Ação de identidade acima do limite." }, 413);
+        }
+        let body;
+        try { body = JSON.parse(raw); } catch { return json({ error: "JSON inválido." }, 400); }
+        if (!body || typeof body !== "object" || Array.isArray(body) ||
+            typeof body.actor !== "string" || typeof body.action !== "string") {
+          return json({ error: "Ação de identidade inválida." }, 400);
+        }
+        const outcome = await this.ctx.storage.transaction(async transaction => {
+          const state = await transaction.get(TEAM_IDENTITY_KEY) || emptyTeamIdentity();
+          const result = applyTeamIdentityAction(state, body.actor, body.action, body.input || {});
+          if (result.changed) await transaction.put(TEAM_IDENTITY_KEY, state);
+          return result;
+        });
+        return json(outcome.body, outcome.status);
+      } catch (error) {
+        console.error("NASH team identity storage failed:", error);
+        return json({ error: "Não foi possível acessar a identidade da equipe." }, 500);
       }
     }
     if (isNashverse) {

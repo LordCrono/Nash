@@ -202,8 +202,18 @@ function transitionMission(state, actor, input, now) {
   return { status: 200, body: { mission }, changed: true };
 }
 
+export const MESSAGE_RECIPIENTS = ["equipe", "nash", "muse", "vesper", "gpt", "claude", "gemini", "mistral", "grok"];
+
 function createMessage(state, actor, input, now) {
   if (!isRecord(input)) return fail(400, "Mensagem inválida.");
+  /* Team Chat Etapa 4: destinatário explícito (roteamento
+   * determinístico). Default "equipe" preserva o comportamento
+   * anterior; só nash/equipe geram resposta automática do Nash —
+   * os demais ficam registrados aguardando o agente real. */
+  const destinatario = input.destinatario === undefined ? "equipe" : input.destinatario;
+  if (!MESSAGE_RECIPIENTS.includes(destinatario)) {
+    return fail(400, "Destinatário inválido.");
+  }
   const texto = cleanText(input.texto, MAX_TEXT);
   if (!texto) return fail(400, "Texto da mensagem é obrigatório (até 4.000 caracteres).");
   const key = input.idempotencyKey === undefined
@@ -213,7 +223,7 @@ function createMessage(state, actor, input, now) {
   if (key) {
     const existing = state.messages.find(m => m.origem === actor && m.idempotencyKey === key);
     if (existing) {
-      if (existing.texto !== texto) return fail(409, "idempotencyKey já usada com texto diferente.");
+      if (existing.texto !== texto || (existing.destinatario || "equipe") !== destinatario) return fail(409, "idempotencyKey já usada com conteúdo diferente.");
       return { status: 200, body: { message: existing, duplicated: true }, changed: false };
     }
   }
@@ -224,6 +234,7 @@ function createMessage(state, actor, input, now) {
     id: "msg_" + crypto.randomUUID(),
     idempotencyKey: key,
     origem: actor,
+    destinatario,
     texto,
     estado: "registrada",
     respostaId: null,
