@@ -119,17 +119,18 @@ struct KeyboardView: View {
     private var accentPopup: some View {
         if let key = accentKey, !accents(for: key).isEmpty {
             GeometryReader { geo in
-                let list = accents(for: key)
-                let popupWidth = CGFloat(list.count) * 40
-                    + CGFloat(list.count - 1) * 2 + 8
-                let unit = (geo.size.width - sideMargin * 2) / 10
+                let list: [String] = accents(for: key)
+                let countF: CGFloat = CGFloat(list.count)
+                let popupWidth: CGFloat = countF * 40 + (countF - 1) * 2 + 8
+                let unit: CGFloat = (geo.size.width - sideMargin * 2) / 10
                 let pos = accentPosition(for: key)
-                // Topo das fileiras: padding 4 + barra 76 + 4,5
-                // + sugestões 34 + 4,5 = 123; slot de fileira 58.
-                let xCenter = sideMargin + pos.centerUnits * unit
-                let x = min(max(xCenter - popupWidth / 2, sideMargin),
-                            geo.size.width - sideMargin - popupWidth)
-                let y = (4 + barHeight + 4.5 + 34 + 4.5) + CGFloat(pos.row) * (keyHeight + vGap) - 62
+                let xCenter: CGFloat = sideMargin + pos.centerUnits * unit
+                let minX: CGFloat = sideMargin
+                let maxX: CGFloat = geo.size.width - sideMargin - popupWidth
+                let x: CGFloat = min(max(xCenter - popupWidth / 2, minX), maxX)
+                let topRows: CGFloat = 4 + barHeight + 4.5 + 34 + 4.5
+                let rowOffset: CGFloat = CGFloat(pos.row) * (keyHeight + vGap)
+                let y: CGFloat = topRows + rowOffset - 62
                 HStack(spacing: 2) {
                     ForEach(list, id: \.self) { accented in
                         Text(accented)
@@ -188,9 +189,12 @@ struct KeyboardView: View {
                 }
                 Spacer()
                 if model.translationIsLocal && !model.translation.isEmpty {
-                    Text("local")
+                    Text(model.systemTranslationUnavailable
+                         ? "local · baixe PT+EN em Ajustes>Traduzir"
+                         : "local")
                         .font(.caption2)
                         .foregroundColor(.white.opacity(0.4))
+                        .lineLimit(1)
                 }
                 // Expandir: frase muito longa + palavras PT tocáveis,
                 // em overlay — as teclas não se mexem.
@@ -749,11 +753,20 @@ private struct SystemTranslation: ViewModifier {
                 // Traduz a frase atual sempre que ela muda. Só
                 // recalcula a frase quando o texto muda: polling
                 // ocioso não varre o documento a cada 350ms.
+                // Falha (pacote PT↔EN não baixado) NÃO marca a
+                // frase como traduzida: antes o try? engolia o
+                // erro, `last` já estava setado e o dedupe de
+                // texto impedia qualquer retry — a barra ficava
+                // no dicionário local pra sempre, sem aviso.
                 var last = ""
                 var lastText: String? = nil
+                var prepared = false
+                var retryAfter = Date.distantPast
                 while !Task.isCancelled {
                     let text = await MainActor.run { model.currentText }
-                    if text == lastText {
+                    let retryDue = Date() >= retryAfter
+                        && retryAfter != Date.distantPast
+                    if text == lastText, !retryDue {
                         try? await Task.sleep(nanoseconds: 350_000_000)
                         continue
                     }
@@ -766,14 +779,30 @@ private struct SystemTranslation: ViewModifier {
                         try? await Task.sleep(nanoseconds: 300_000_000)
                         let stable = await MainActor.run { model.currentSentence }
                         guard stable == sentence else { continue }
-                        last = sentence
-                        if let response = try? await session.translate(sentence) {
-                            let text = response.targetText
+                        if !prepared {
+                            prepared = true
+                            // Pede o download do pacote se faltar;
+                            // em extensão pode só falhar — aí o
+                            // aviso na barra orienta o dono.
+                            try? await session.prepareTranslation()
+                        }
+                        do {
+                            let response = try await session.translate(sentence)
+                            last = sentence
+                            retryAfter = Date.distantPast
+                            let translated = response.targetText
                             await MainActor.run {
                                 // Só aplica se a frase não mudou no caminho.
                                 if model.currentSentence == sentence {
-                                    model.applySystemTranslation(text)
+                                    model.applySystemTranslation(translated)
                                 }
+                            }
+                        } catch {
+                            // Tenta de novo em 10s (ou na próxima
+                            // mudança de frase), sem martelar.
+                            retryAfter = Date().addingTimeInterval(10)
+                            await MainActor.run {
+                                model.markSystemTranslationUnavailable()
                             }
                         }
                     }
