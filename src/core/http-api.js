@@ -17,7 +17,7 @@ async function readJson(request) {
   const type = (request.headers.get("content-type") || "").toLowerCase();
   if (!type.includes("application/json")) return { error: "Envie os dados no formato JSON.", status: 415 };
   const declared = request.headers.get("content-length");
-  if (declared !== null && (!/^\\d+$/.test(declared) || Number(declared) > MAX_BODY_BYTES)) {
+  if (declared !== null && (!/^\d+$/.test(declared) || Number(declared) > MAX_BODY_BYTES)) {
     return { error: "Corpo inválido ou acima do limite.", status: 413 };
   }
   const text = await request.text();
@@ -60,7 +60,7 @@ export async function handleCoreMissionApi(request, url, core) {
     }
   }
 
-  const match = new RegExp("^" + root.replace(/[.*+?^${}()|[\\]\\\\]/g, "\\$&") + "/([A-Za-z0-9._-]{1,128})(/run)?$").exec(url.pathname);
+  const match = /^\/api\/core\/missions\/([A-Za-z0-9._-]{1,128})(\/run)?$/.exec(url.pathname);
   if (!match) return json({ error: "Rota CORE Mission não encontrada." }, 404);
   const [, missionId, runSuffix] = match;
 
