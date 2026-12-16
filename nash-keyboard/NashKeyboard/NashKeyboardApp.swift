@@ -23,6 +23,9 @@ struct ContentView: View {
 }
 
 struct SetupView: View {
+    @State private var keySound = VocabStore.keySoundEnabled
+    @State private var keyHaptic = VocabStore.keyHapticEnabled
+
     var body: some View {
         NavigationStack {
             List {
@@ -34,6 +37,16 @@ struct SetupView: View {
                 Section("2 · Baixar o idioma (uma vez)") {
                     Text("Ajustes → Geral → Traduzir → Idiomas Baixados → Português e Inglês. Sem isso, o teclado usa o dicionário local embutido (marcado “local” na barra).")
                         .font(.footnote).foregroundStyle(.secondary)
+                }
+                Section("Teclas") {
+                    Toggle("Som do teclado", isOn: $keySound)
+                        .onChange(of: keySound) { _, v in
+                            VocabStore.keySoundEnabled = v
+                        }
+                    Toggle("Vibração das teclas", isOn: $keyHaptic)
+                        .onChange(of: keyHaptic) { _, v in
+                            VocabStore.keyHapticEnabled = v
+                        }
                 }
                 Section("Como usar") {
                     Label("Digite em português: a barra mostra o inglês ao vivo", systemImage: "text.bubble")
