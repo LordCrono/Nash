@@ -16,8 +16,10 @@ final class KeyboardViewController: UIInputViewController {
         model.onNextKeyboard = { [weak self] in self?.advanceToNextInputMode() }
 
         let host = UIHostingController(rootView: KeyboardView(model: model))
-        // Altura dinâmica: a barra de tradução cresce com a frase.
-        if #available(iOS 16.0, *) { host.sizingOptions = [.intrinsicContentSize] }
+        // Altura fixa: conteúdo auxiliar não pode redimensionar o teclado a cada tecla.
+        let keyboardHeight = view.heightAnchor.constraint(equalToConstant: 350)
+        keyboardHeight.priority = .required
+        keyboardHeight.isActive = true
         host.view.backgroundColor = .clear
         host.view.translatesAutoresizingMaskIntoConstraints = false
         addChild(host)
@@ -177,27 +179,9 @@ final class KeyboardModel: ObservableObject {
         refreshFromProxy()
     }
 
-    /// Espaço: aplica correção PT confiante; espaço duplo vira ". "
-    /// (igual ao teclado do iPhone).
+    /// Espaço é literal: nunca substitui uma palavra automaticamente.
+    /// Correções ficam disponíveis apenas como sugestões tocáveis.
     func space() {
-        if currentText.hasSuffix(" "),
-           !currentText.hasSuffix(". "),
-           let before = currentText.dropLast().last, before.isLetter {
-            proxy()?.deleteBackward()
-            proxy()?.insertText(". ")
-            shifted = !capsLock
-            refreshFromProxy()
-            return
-        }
-        let word = currentWord
-        if !numbersMode, dismissedWord != word,
-           let fix = AutocorrectPT.confidentCorrection(for: word,
-                                                       learned: learnedWords) {
-            for _ in word { proxy()?.deleteBackward() }
-            proxy()?.insertText(cased(fix, like: word) + " ")
-            refreshFromProxy()
-            return
-        }
         insert(" ")
     }
     func newline() { insert("\n") }
