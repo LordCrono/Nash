@@ -93,3 +93,25 @@ test("unsupported methods and malformed paths fail closed", async () => {
   assert.equal(method.status, 405);
   assert.equal(path.status, 404);
 });
+
+
+test("GET mission accepts CORE IDs containing a colon", async () => {
+  const { core } = coreFixture();
+  await core.missions.create({ missionId: "task:1", objective: "Teste" }, { schedule: false });
+  const url = new URL("https://nash.test/api/core/missions/task:1");
+  const response = await handleCoreMissionApi(request("/api/core/missions/task:1"), url, core);
+  assert.equal(response.status, 200);
+  assert.equal((await response.json()).mission.missionId, "task:1");
+});
+
+test("POST rejects bodies above the streaming byte limit", async () => {
+  const { core, calls } = coreFixture();
+  const path = "/api/core/missions";
+  const response = await handleCoreMissionApi(new Request("https://nash.test" + path, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ objective: "x".repeat(25_000) }),
+  }), new URL("https://nash.test" + path), core);
+  assert.equal(response.status, 413);
+  assert.equal(calls.length, 0);
+});
