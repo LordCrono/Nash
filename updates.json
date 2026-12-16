@@ -5,15 +5,15 @@
       "latest": null
     },
     "stable": {
-      "latest": "2.9.1"
+      "latest": "2.10.0"
     }
   },
-  "updated_at": "2026-12-16T20:49:00-03:00",
+  "updated_at": "2026-12-16T20:56:00-03:00",
   "versions": [
     {
       "artifact_url": null,
       "changelog": [
-        "Correção de layout: sub-abas Chat/Equipe no topo, nav sem cobrir conteúdo, chat espera limite gratuito e retenta"
+        "Gemini base das respostas do chat (Pollinations reserva) e atualização automática do PWA sem cache preso"
       ],
       "channel": "stable",
       "fixes": [],
@@ -28,7 +28,7 @@
       "signature": null,
       "status": "estavel",
       "update_destination": "https://lordcrono.github.io/Nash/",
-      "version": "2.9.1"
+      "version": "2.10.0"
     },
     {
       "artifact_url": null,
