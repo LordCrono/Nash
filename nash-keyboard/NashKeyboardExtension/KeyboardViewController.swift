@@ -43,6 +43,7 @@ final class KeyboardViewController: UIInputViewController {
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
         model.needsGlobe = needsInputModeSwitchKey
+        model.hasFullAccess = hasFullAccess
         model.refreshFromProxy()
     }
 }
@@ -53,6 +54,9 @@ final class KeyboardModel: ObservableObject {
     var proxy: () -> UITextDocumentProxy? = { nil }
     var onNextKeyboard: () -> Void = {}
     @Published var needsGlobe = false
+    /// Haptic/som em extensão exigem Acesso Total; sem ele,
+    /// nem tentar (iOS ignora e é caminho suspeito de crash).
+    var hasFullAccess = false
 
     @Published var currentText = ""          // texto antes do cursor
     @Published var translation = ""          // EN ao vivo
@@ -76,6 +80,7 @@ final class KeyboardModel: ObservableObject {
     /// iOS (1104). O som do sistema respeita o modo silencioso e
     /// o ajuste "Som do teclado" do iPhone.
     func keyFeedback() {
+        guard hasFullAccess else { return }
         keyHaptic.impactOccurred(intensity: 0.6)
         keyHaptic.prepare()
         AudioServicesPlaySystemSound(1104)
@@ -200,13 +205,13 @@ final class KeyboardModel: ObservableObject {
     }
 
     func insert(_ s: String) {
-        keyFeedback()
         // Correção automática SÓ ao fechar a palavra (pontuação);
         // nunca durante a digitação da palavra.
         if [".", ",", "?", "!", ";", ":"].contains(s) {
             applyConfidentCorrection()
         }
         proxy()?.insertText(s)
+        keyFeedback()
         if shifted && !capsLock { shifted = false }
         refreshFromProxy()
     }
