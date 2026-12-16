@@ -109,6 +109,18 @@ public enum VocabStore {
         defaults.set(Array(kept), forKey: keptKey)
     }
 
+    // MARK: Som e vibração (toggles independentes, padrão ligado)
+    private static let soundKey = "nash.keySound.v1"
+    private static let hapticKey = "nash.keyHaptic.v1"
+    public static var keySoundEnabled: Bool {
+        get { defaults.object(forKey: soundKey) as? Bool ?? true }
+        set { defaults.set(newValue, forKey: soundKey) }
+    }
+    public static var keyHapticEnabled: Bool {
+        get { defaults.object(forKey: hapticKey) as? Bool ?? true }
+        set { defaults.set(newValue, forKey: hapticKey) }
+    }
+
     public static func due(now: Date = Date()) -> [VocabEntry] {
         load().filter { $0.dueAt <= now }
             .sorted { $0.dueAt < $1.dueAt }

@@ -25,7 +25,7 @@ public enum AutocorrectPT {
         ("necessario", "necessário"), ("importante", "importante"), ("amanha", "amanhã"),
         ("manha", "manhã"), ("coracao", "coração"), ("musica", "música"),
         ("historia", "história"), ("familia", "família"), ("dinhero", "dinheiro"),
-        ("trabaho", "trabalho"), ("celula", "celular"), ("mensagen", "mensagem"),
+        ("trabaho", "trabalho"), ("mensagen", "mensagem"),
         ("imagem", "imagem"), ("viagem", "viagem"), ("comeco", "começo"),
         ("cabeca", "cabeça"), ("forca", "força"), ("graca", "graça"),
         ("praca", "praça"), ("crianca", "criança"), ("esperanca", "esperança"),
@@ -34,7 +34,7 @@ public enum AutocorrectPT {
         ("mes", "mês"), ("raiz", "raiz"), ("feliz", "feliz"),
         ("vez", "vez"), ("talvez", "talvez"), ("estou", "estou"),
         ("estao", "estão"), ("sao", "são"), ("vao", "vão"),
-        ("dao", "dão"), ("fao", "falam"), ("quer", "quer"),
+        ("dao", "dão"), ("quer", "quer"),
         ("quero", "quero"), ("posso", "posso"), ("consigo", "consigo"),
         ("preciso", "preciso"), ("acho", "acho"), ("penso", "penso"),
         ("sinto", "sinto"), ("obrigado", "obrigado"), ("desculpa", "desculpa"),
@@ -245,17 +245,66 @@ public enum AutocorrectPT {
         "confiança","verdade","mentira","segredo","promessa","acordo","decisão",
         "opção","escolha","chance","oportunidade","risco","perigo","proteção",
         "segurança","liberdade","justiça","direito","dever","responsabilidade",
+        "teste","testes","erro","erros","humano","humana","humanos","mau","aonde",
+        "bastante","bastantes","graça","mudança","três","facilidade","teclado","teclados",
+        "célula","células","celular","celulares","computador","computadores","mensagem","mensagens",
+        "imagem","imagens","viagem","viagens","palavra","palavras","frase","frases","letra","letras",
+        "texto","textos","nome","nomes","número","números","amigo","amigos","pessoa","pessoas",
+        "criança","crianças","problema","problemas","solução","soluções","pergunta","perguntas",
+        "resposta","respostas","ideia","ideias","história","histórias","música","músicas",
+        "publicar","testar","validar","analisar","executar","corrigir","verificar","confirmar",
+        "atualizar","instalar","baixar","enviar","receber","responder","perguntar","explicar",
+        "mostrar","esconder","tentar","conseguir","decidir","escolher","melhorar","continuar",
+        "analise","análise","auditoria","correção","sugestão","digitação","escrita","leitura",
+        "rapidamente","lentamente","realmente","geralmente","principalmente","especialmente",
+        "felizmente","infelizmente","provavelmente","certamente","finalmente","atualmente",
+        "recentemente","anteriormente","posteriormente","consequentemente","dificuldade","dificuldades",
+        "velocidade","qualidade","quantidade","verdade","mentira","liberdade","segurança",
+        "oportunidade","responsabilidade","experiência","conhecimento","aprendizado","educação",
+        "entrega","entregas","entregador","entregadores","corrida","corridas","aplicativo","aplicativos",
+        "salário","salários","currículo","entrevista","entrevistas","contrato","contratos",
+        "documento","documentos","declaração","assinatura","certificado","diploma",
+        "segunda","terça","quarta","quinta","sexta","sábado","domingo","feriado","feriados",
+        "janeiro","fevereiro","março","abril","maio","junho","julho","agosto","setembro",
+        "outubro","novembro","dezembro","primavera","verão","outono","inverno",
+        "gravar","produzir","mixar","masterizar","lançar","cantar","tocar","dançar",
+        "estúdio","produtor","artista","cantor","cantora","rapper","compositor","público",
+        "câmera","clipe","vídeo","áudio","microfone","fone","caixa","grave","agudo",
+        "valeu","beleza","tranquilo","tranquila","firmeza","quebrada","malandro","parceiro",
+        "obrigado","obrigada","desculpa","perdão","licença","favor","parabéns","aniversário",
+        "chegando","saindo","entrando","comprando","vendendo","pagando","ganhando","perdendo",
+        "digitando","escrevendo","falando","pensando","trabalhando","estudando","aprendendo",
+        "precisando","querendo","fazendo","dizendo","indo","vindo","vendo","ouvindo",
+        "melhor","pior","maior","menor","grande","pequeno","pequena","novo","nova","velho","velha",
+        "bom","boa","ruim","certo","certa","errado","errada","claro","clara","escuro","escura",
+        "quente","frio","fria","cheio","cheia","vazio","vazia","aberto","aberta","fechado","fechada",
+        "livre","preso","presa","vivo","viva","morto","morta","feliz","triste","cansado","cansada",
+        "pronto","pronta","sozinho","sozinha","junto","junta","juntos","juntas",
+        "coisa","coisas","vez","vezes","hora","horas","minuto","minutos","segundo","segundos",
+        "dia","dias","noite","noites","semana","semanas","mês","meses","ano","anos",
+        "casa","casas","rua","ruas","cidade","cidades","bairro","bairros","porta","portas",
+        "janela","janelas","quarto","quartos","sala","salas","cozinha","banheiro",
+        "carro","carros","moto","motos","ônibus","avião","aviões","trem","barco",
+        "dinheiro","preço","preços","conta","contas","banco","loja","lojas","mercado",
+        "escola","emprego","empresa","chefe","cliente","clientes","família","mãe","pai",
+        "irmão","irmã","filho","filha","marido","esposa","namorado","namorada","gente",
+        "homem","mulher","menino","menina","senhor","senhora","comida","água","café",
+        "cerveja","vinho","pão","arroz","feijão","carne","frango","peixe","fruta","doce",
+        "cabeça","olho","olhos","boca","mão","mãos","pé","pés","coração","corpo",
+        "sangue","pele","cabelo","rosto","braço","perna","dedo","amor","vida","morte",
+        "sonho","medo","força","paz","guerra","alegria","tristeza","raiva","vergonha",
+        "orgulho","respeito","atenção","cuidado","paciência","coragem","saudade","esperança",
+        "confiança","segredo","promessa","acordo","decisão","opção","escolha","chance",
+        "risco","perigo","proteção","justiça","direito","dever","operação","missão","missões",
+        "mande","manda","mandam","fosse","fossem","localize","localiza","execute","executa","corrija","vesper","smoky","nash","equipe","grupo","comunidade","igreja","faculdade","curso","aula","prova","nota",
     ]
 
-    static let vocabulary: Set<String> = {
+    /// Vocabulário BASE (formas reais). Candidata de correção
+    /// automática só sai daqui: forma derivada inventada
+    /// (fazeres, tes, pública p/ publicar) atraía palavra certa
+    /// pra correção errada na simulação de escrita humana.
+    static let vocabularyBase: Set<String> = {
         var v = Set(common + extraCommon)
-        // Formas derivadas regulares: plural e feminino.
-        for w in Array(v) {
-            if w.hasSuffix("o") { v.insert(String(w.dropLast()) + "a") }
-            if w.hasSuffix("ão") { v.insert(String(w.dropLast(2)) + "ões") }
-            else if w.hasSuffix("r") || w.hasSuffix("l") { v.insert(w + "es") }
-            else if !w.hasSuffix("s") { v.insert(w + "s") }
-        }
         v.formUnion(LocalDictionary.words.keys)
         v.formUnion(LocalDictionary.slang.keys)
         for phrase in LocalDictionary.phrases.keys {
@@ -263,6 +312,26 @@ public enum AutocorrectPT {
         }
         return v
     }()
+
+    static let vocabulary: Set<String> = {
+        var v = vocabularyBase
+        // Formas derivadas regulares: plural e feminino.
+        // Servem pra reconhecer/sugerir, nunca pra corrigir sozinho.
+        for w in Array(vocabularyBase) {
+            if w.hasSuffix("o") { v.insert(String(w.dropLast()) + "a") }
+            if w.hasSuffix("ão") { v.insert(String(w.dropLast(2)) + "ões") }
+            else if w.hasSuffix("r") || w.hasSuffix("l") { v.insert(w + "es") }
+            else if !w.hasSuffix("s") { v.insert(w + "s") }
+        }
+        return v
+    }()
+
+    /// Cache (palavra, sem acento): folded() com applyingTransform
+    /// em milhares de palavras a cada tecla travava a digitação.
+    static let foldedVocabulary: [(String, String)] =
+        vocabulary.map { ($0, folded($0)) }
+    static let foldedBase: [(String, String)] =
+        vocabularyBase.map { ($0, folded($0)) }
 
     static let rank: [String: Int] = {
         var r: [String: Int] = [:]
@@ -395,13 +464,14 @@ public enum AutocorrectPT {
         let p = folded(prefix)
         guard !p.isEmpty else { return [] }
         var out = Set<Character>()
-        let matches = vocabulary
-            .filter { folded($0).hasPrefix(p) && $0.count > p.count }
-            .sorted { freq($0) < freq($1) }
-            .prefix(200)
-        for v in matches {
-            let fv = Array(folded(v))
-            if fv.count > p.count { out.insert(fv[p.count]) }
+        var matches: [(String, String)] = []
+        for (v, fv) in foldedVocabulary where fv.hasPrefix(p) && fv.count > p.count {
+            matches.append((v, fv))
+        }
+        matches.sort { freq($0.0) < freq($1.0) }
+        for (_, fv) in matches.prefix(200) {
+            let chars = Array(fv)
+            if chars.count > p.count { out.insert(chars[p.count]) }
         }
         return out
     }
@@ -412,7 +482,7 @@ public enum AutocorrectPT {
                                    previous: [String] = [],
                                    limit: Int = 3) -> [String] {
         let w = raw.lowercased()
-        guard w.count >= 2, w.allSatisfy({ $0.isLetter }) else { return [] }
+        guard w.count >= 1, w.allSatisfy({ $0.isLetter }) else { return [] }
         let fw = folded(w)
         let vocab = vocabulary.union(learned)
         let known = vocab.contains(w)
@@ -429,42 +499,38 @@ public enum AutocorrectPT {
         if let c = learnedCorrections[w] { score(c, 1000) }
         if let c = corrections[w], c != w { score(c, 950) }
         if let e = expansions[w] { score(e, 700) }
-        // 2) Mesma palavra com acento/cedilha.
-        for v in vocab where folded(v) == fw && v != w { score(v, 900) }
-        // 3) Completar prefixo (ignora acento): quanto mais perto
-        //    do tamanho digitado e mais frequente, melhor.
-        //    Palavra já conhecida só completa forma plausível
-        //    (plural/feminino/gerúndio), nunca derivada absurda.
-        for v in vocab where folded(v).hasPrefix(fw) && v != w {
-            let extra = v.count - w.count
-            if known && !(extra <= 2 || v.hasSuffix("ndo") || v.hasSuffix("mente")) { continue }
-            score(v, 620 - Double(extra) * 22)
-        }
-        // 4) Correção por edição — só candidata PARECIDA de verdade:
-        //    mesma inicial (ou vizinha QWERTY), distância curta
-        //    proporcional ao tamanho. Nada de absurdo por inicial.
-        if !known {
-            let maxDist = w.count <= 3 ? 1 : 2
-            let firstNeighbors: [Character: String] = [
-                "q":"wa","w":"qeas","e":"wrsd","r":"etdf","t":"ryfg","y":"tugh",
-                "u":"yijh","i":"uojk","o":"ipkl","p":"ol","a":"qwsz","s":"awedxz",
-                "d":"serfcx","f":"drtgcv","g":"ftyhbv","h":"gyujnb","j":"huiknm",
-                "k":"jiolm","l":"kopç","z":"asx","x":"zsdc","c":"xdfv","v":"cfgb",
-                "b":"vghn","n":"bhjm","m":"njk","ç":"lp",
-            ]
-            let first = fw.first ?? " "
-            let allowedFirsts = Set([first] + Array(firstNeighbors[first] ?? ""))
-            for v in vocab {
-                let fv = folded(v)
-                guard let vf = fv.first, allowedFirsts.contains(vf),
-                      abs(v.count - w.count) <= maxDist else { continue }
-                let d = distance(fw, fv)
-                guard d >= 1, d <= maxDist else { continue }
-                // Distância 2 só em palavra longa e candidata frequente.
-                if d == 2 && (w.count < 5 || freq(v) > 1200) { continue }
-                score(v, d == 1 ? 780 : 560)
+        // 2-4) Uma passada só sobre o cache sem acento:
+        // acento, prefixo e edição (só candidata parecida:
+        // mesma inicial ou vizinha QWERTY, distância curta).
+        let firstNeighbors: [Character: String] = [
+            "q":"wa","w":"qeas","e":"wrsd","r":"etdf","t":"ryfg","y":"tugh",
+            "u":"yijh","i":"uojk","o":"ipkl","p":"ol","a":"qwsz","s":"awedxz",
+            "d":"serfcx","f":"drtgcv","g":"ftyhbv","h":"gyujnb","j":"huiknm",
+            "k":"jiolm","l":"kopç","z":"asx","x":"zsdc","c":"xdfv","v":"cfgb",
+            "b":"vghn","n":"bhjm","m":"njk","ç":"lp",
+        ]
+        let first = fw.first ?? " "
+        let allowedFirsts = Set([first] + Array(firstNeighbors[first] ?? ""))
+        let maxDist = w.count <= 3 ? 1 : 2
+        for (v, fv) in foldedVocabulary where v != w {
+            if fv == fw { score(v, 900); continue }
+            if fv.hasPrefix(fw) {
+                let extra = v.count - w.count
+                if !(known && !(extra <= 2 || v.hasSuffix("ndo")
+                                 || v.hasSuffix("mente"))) {
+                    score(v, 620 - Double(extra) * 22)
+                }
+                continue
             }
+            guard !known, w.count >= 2,
+                  let vf = fv.first, allowedFirsts.contains(vf),
+                  abs(v.count - w.count) <= maxDist else { continue }
+            let d = distance(fw, fv)
+            guard d >= 1, d <= maxDist else { continue }
+            if d == 2 && (w.count < 5 || freq(v) > 1200) { continue }
+            score(v, d == 1 ? 780 : 560)
         }
+        for v in learned where v != w && folded(v) == fw { score(v, 900) }
         var ranked = scores.sorted { $0.value > $1.value }.map { $0.key }
         // 5) Completar até 3 SEM absurdo: previsão pelo contexto
         //    (bigramas) e depois prefixo frequente. Nunca palavra
@@ -496,7 +562,7 @@ public enum AutocorrectPT {
         if let c = corrections[w] { return c == w ? nil : c }
         if vocabulary.contains(w) { return nil }
         let fw = folded(w)
-        let accentMatches = vocabulary.filter { folded($0) == fw }
+        let accentMatches = foldedBase.filter { $0.1 == fw }.map { $0.0 }
         return accentMatches.count == 1 ? accentMatches.first : nil
     }
 
@@ -520,15 +586,34 @@ public enum AutocorrectPT {
         if learned.contains(w) { return nil }
         if let c = learnedCorrections[w] { return c == w ? nil : c }
         if let c = corrections[w] { return c == w ? nil : c }
-        let vocab = vocabulary.union(learned)
-        if vocab.contains(w) { return nil }
+        // Palavra já COM acento/cedilha foi escrita de propósito:
+        // graça/mudança/três nunca viram fraca/dança/tes.
+        if folded(w) != w { return nil }
+        if vocabulary.contains(w) { return nil }
         let fw = folded(w)
-        let accentMatches = vocab.filter { folded($0) == fw }
+        // Uma passada no cache base: acento único, prefixo e distância.
+        var accentMatches: [String] = []
+        var isPrefixOfKnown = false
+        var scored: [(String, Int)] = []
+        for (v, fv) in foldedBase {
+            if fv == fw { accentMatches.append(v); continue }
+            if w.count >= 4, fv.count > fw.count, fv.hasPrefix(fw) {
+                isPrefixOfKnown = true
+            }
+            // Distância só com a MESMA inicial: erros->arroz e
+            // humano->mano eram distância 2 com inicial trocada.
+            // Inicial errada de verdade cai na vizinhança QWERTY.
+            guard fv.first == fw.first,
+                  abs(v.count - w.count) <= 2 else { continue }
+            let d = distance(fw, fv)
+            if d >= 1 && d <= 2 { scored.append((v, d)) }
+        }
+        for v in learned where folded(v) == fw { accentMatches.append(v) }
         if accentMatches.count == 1 { return accentMatches.first }
-        // Distância 1 confiante no espaço: candidato único,
-        // palavra >=4 e NÃO é prefixo de palavra conhecida
-        // (incompleta tipo "trab" nunca vira outra).
-        // Vizinhança física QWERTY: x por c, w por e etc. (digitação rápida).
+        // Incompleta (prefixo de palavra conhecida): só sugere.
+        // trab nunca vira traz, suges nunca vira suas.
+        if isPrefixOfKnown { return nil }
+        // Vizinhança física QWERTY: x por c, w por e etc.
         let neighbors: [Character: String] = [
             "q":"wa","w":"qeas","e":"wrsd","r":"etdf","t":"ryfg","y":"tugh",
             "u":"yijh","i":"uojk","o":"ipkl","p":"ol","a":"qwsz","s":"awedxz",
@@ -542,46 +627,47 @@ public enum AutocorrectPT {
             for n in neighbors[chars[i]] ?? "" {
                 var c = chars; c[i] = n
                 let cand = String(c)
-                if vocab.contains(cand) { neighborHits.insert(cand) }
+                if vocabularyBase.contains(cand) { neighborHits.insert(cand) }
                 if let fix = corrections[cand], fix != cand { neighborHits.insert(fix) }
             }
         }
         if neighborHits.count == 1 { return neighborHits.first }
         if neighborHits.count > 1 {
-            // Agressivo confiante: vizinho mais frequente vence.
+            // Correção forte (decisão do dono): vizinho mais
+            // frequente vence, sugestão mostra as alternativas.
             return neighborHits.min(by: { freq($0) < freq($1) })
         }
-        // Letra sobrando/faltando/trocada de ordem: variantes de
-        // 1 edição que caem em palavra conhecida.
+        // Letra sobrando/trocada de ordem. Apagar a PRIMEIRA
+        // letra não vale: teste->este, testar->estar.
         var variantHits = Set<String>()
         for i in chars.indices {
-            var del = chars; del.remove(at: i)
-            if vocab.contains(String(del)) { variantHits.insert(String(del)) }
+            if i > 0 {
+                var del = chars; del.remove(at: i)
+                if vocabularyBase.contains(String(del)) {
+                    variantHits.insert(String(del))
+                }
+            }
             if i + 1 < chars.count {
                 var swap = chars; swap.swapAt(i, i + 1)
-                if vocab.contains(String(swap)) { variantHits.insert(String(swap)) }
+                if vocabularyBase.contains(String(swap)) {
+                    variantHits.insert(String(swap))
+                }
             }
         }
         if variantHits.count == 1 { return variantHits.first }
         if variantHits.count > 1 {
             return variantHits.min(by: { freq($0) < freq($1) })
         }
-        // Distância 1 desde 3 letras; distância 2 em palavra longa
-        // quando o melhor candidato é único e bem mais frequente.
         guard w.count >= 3 else { return nil }
-        if w.count < 4, vocab.contains(where: { $0.hasPrefix(w) && $0 != w }) {
+        if w.count < 4, vocabulary.contains(where: { $0.hasPrefix(w) && $0 != w }) {
             return nil // incompleta curta: só sugere
-        }
-        var scored: [(String, Int)] = []
-        for v in vocab where abs(v.count - w.count) <= 2 {
-            let d = distance(fw, folded(v))
-            if d >= 1 && d <= 2 { scored.append((v, d)) }
         }
         scored.sort { ($0.1, freq($0.0)) < ($1.1, freq($1.0)) }
         guard let best = scored.first else { return nil }
         if best.1 == 1 { return best.0 }
-        if w.count >= 5, scored.count == 1 || scored[1].1 > 2
-            || freq(best.0) + 200 < freq(scored[1].0) { return best.0 }
+        if w.count >= 5, freq(best.0) < 1000,
+           scored.count == 1 || scored[1].1 > 2
+            || freq(best.0) + 300 < freq(scored[1].0) { return best.0 }
         return nil
     }
 

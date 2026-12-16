@@ -138,17 +138,34 @@ public enum LocalDictionary {
     public static func translate(_ text: String, slangMode: Bool) -> String {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return "" }
-        if let phrase = phrases[trimmed.lowercased()] {
-            return capitalizeLike(phrase, original: trimmed)
+        // Pontuação final fora da busca de frase: "bom dia!" traduz.
+        var core = trimmed
+        var trailing = ""
+        while let last = core.last, ".!?".contains(last) {
+            trailing = String(last) + trailing
+            core.removeLast()
+        }
+        if let phrase = phrases[core.lowercased()] {
+            return capitalizeLike(phrase, original: trimmed) + trailing
         }
         let tokens = trimmed.split(separator: " ").map(String.init)
         let out = tokens.map { token -> String in
-            let core = token.trimmingCharacters(in: .punctuationCharacters)
-            let suffix = String(token.dropFirst(core.count))
-            guard let translated = translateWord(core, slangMode: slangMode) else {
-                return token
+            // Pontuação dos DOIS lados: "(você)" -> "(you)",
+            // nunca tradução + resto da palavra.
+            var start = token.startIndex
+            var end = token.endIndex
+            while start < end, token[start].isPunctuation {
+                start = token.index(after: start)
             }
-            return translated + suffix
+            while end > start {
+                let prev = token.index(before: end)
+                if token[prev].isPunctuation { end = prev } else { break }
+            }
+            let word = String(token[start..<end])
+            guard !word.isEmpty,
+                  let translated = translateWord(word, slangMode: slangMode)
+            else { return token }
+            return String(token[..<start]) + translated + String(token[end...])
         }.joined(separator: " ")
         return capitalizeLike(out, original: trimmed)
     }
