@@ -8,11 +8,12 @@ const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
 const css = fs.readFileSync(path.join(root, 'style.css'), 'utf8');
 
 test('paleta UI Ω: fundo roxo profundo + roxo/azul/rosa, sem verde dominante', () => {
-  assert.match(css, /--background:\s*#07040f/);
-  assert.match(css, /--accent-2:\s*#38bdf8/);
-  assert.match(css, /--accent-3:\s*#f472b6/);
+  assert.match(css, /--nash-bg:\s*#07040f/);
+  assert.match(css, /--background:\s*var\(--nash-bg\)/);
+  assert.match(css, /--nash-secondary:\s*#38bdf8/);
+  assert.match(css, /--nash-micro:\s*#f472b6/);
   assert.doesNotMatch(css, /#22e584|#7dffb8/);
-  assert.match(css, /--accent:\s*#a855f7/);
+  assert.match(css, /--nash-primary:\s*#a855f7/);
   assert.doesNotMatch(css, /#a78bfa|#7256b5|#27203e|#342752/);
   assert.match(html, /theme-color" content="#07040f"/);
   const m = JSON.parse(fs.readFileSync(path.join(root, 'manifest.json'), 'utf8'));
@@ -24,7 +25,7 @@ test('navegação inferior: 5 telas reais com deep-link por hash', () => {
   assert.match(html, /class="bottom-nav"/);
   for (const tela of ['home', 'chat', 'missoes', 'studios', 'memoria']) {
     assert.match(html, new RegExp(`href="#${tela}"`), tela);
-    assert.match(html, new RegExp(`data-nav="${tela}"`), tela);
+    assert.match(html, new RegExp(`data-(nav|room-tab)="${tela}"`), tela);
     assert.match(html, new RegExp(`data-view="${tela}"`), tela);
   }
   // Configurar abre o painel real existente, não é botão decorativo

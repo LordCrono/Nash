@@ -8,7 +8,7 @@ const read = f => fs.readFileSync(path.join(root, f), 'utf8');
 test('Team Chat: tela Equipe, nav e view registradas', () => {
   const html = read('index.html');
   assert.match(html, /data-view="equipe"/);
-  assert.match(html, /data-nav="equipe"/);
+  assert.match(html, /data-room-tab="equipe"/); // Equipe em The Booth
   assert.match(html, /"equipe"/);
   assert.match(html, /nash-team\.js/);
 });

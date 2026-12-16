@@ -5,11 +5,34 @@
       "latest": null
     },
     "stable": {
-      "latest": "2.5.1"
+      "latest": "2.6.0"
     }
   },
-  "updated_at": "2026-12-16T01:31:00-03:00",
+  "updated_at": "2026-12-16T02:55:00-03:00",
   "versions": [
+    {
+      "artifact_url": null,
+      "changelog": [
+        "Design novo: navegacao 4 salas UNDERGROUND CYBER (Control Room, Booth, Visuals, Archive)",
+        "Tokens de alto contraste roxo/azul/rosa"
+      ],
+      "channel": "stable",
+      "fixes": [
+        "Safe area iPhone e campos de envio acima das abas"
+      ],
+      "min_os": "iOS 16.4",
+      "notes": "Validacao no iPhone apos publicacao.",
+      "platform": "ios-pwa",
+      "published_at": null,
+      "published_by": null,
+      "release_date": "2026-12-16",
+      "release_url": null,
+      "sha256": null,
+      "signature": null,
+      "status": "estavel",
+      "update_destination": "https://lordcrono.github.io/Nash/",
+      "version": "2.6.0"
+    },
     {
       "artifact_url": null,
       "changelog": [

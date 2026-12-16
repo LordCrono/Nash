@@ -7,7 +7,8 @@ const root = path.join(__dirname, '..');
 const css = fs.readFileSync(path.join(root, 'style.css'), 'utf8');
 
 test('UI Ω: hierarquia de cor e rosa só pontual', () => {
-  assert.match(css, /--accent:\s*#a855f7/);
+  assert.match(css, /--nash-primary:\s*#a855f7/);
+  assert.match(css, /--accent:\s*var\(--nash-primary\)/);
   assert.match(css, /\.batch-item-best \{[^}]*var\(--accent-3\)/);
   assert.match(css, /\.core-badge \{ color: var\(--accent-3\)/);
 });
