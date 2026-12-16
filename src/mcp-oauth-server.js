@@ -19,11 +19,12 @@ export const GEMINI_SCOPE = "nash:gemini";
 export const HUGGINGCHAT_SCOPE = "nash:huggingchat";
 export const PERPLEXITY_SCOPE = "nash:perplexity";
 export const CURSOR_SCOPE = "nash:cursor";
+export const ANTIGRAVITY_SCOPE = "nash:antigravity";
 /* IAs convidadas da casa: planejam/consultam pela inbox, nunca
  * executam, concluem ou aprovam. Uma identidade por cliente. */
-export const GUEST_IDENTITIES = ["gpt", "claude", "grok", "mistral", "gemini", "huggingchat", "perplexity", "cursor"];
-export const MCP_SCOPES = [GPT_SCOPE, CLAUDE_SCOPE, GROK_SCOPE, MISTRAL_SCOPE, GEMINI_SCOPE, HUGGINGCHAT_SCOPE, PERPLEXITY_SCOPE, CURSOR_SCOPE];
-const IDENTITY_NAMES = { gpt: "ChatGPT", claude: "Claude", grok: "Grok", mistral: "Mistral", gemini: "Gemini", huggingchat: "HuggingChat", perplexity: "Perplexity", cursor: "Cursor" };
+export const GUEST_IDENTITIES = ["gpt", "claude", "grok", "mistral", "gemini", "huggingchat", "perplexity", "cursor", "antigravity"];
+export const MCP_SCOPES = [GPT_SCOPE, CLAUDE_SCOPE, GROK_SCOPE, MISTRAL_SCOPE, GEMINI_SCOPE, HUGGINGCHAT_SCOPE, PERPLEXITY_SCOPE, CURSOR_SCOPE, ANTIGRAVITY_SCOPE];
+const IDENTITY_NAMES = { gpt: "ChatGPT", claude: "Claude", grok: "Grok", mistral: "Mistral", gemini: "Gemini", huggingchat: "HuggingChat", perplexity: "Perplexity", cursor: "Cursor", antigravity: "Antigravity" };
 export const CLAUDE_REDIRECT = "https://claude.ai/api/mcp/auth_callback";
 /* Callback oficial dos apps hospedados do Claude (claude.ai/Desktop/
  * mobile): valor fixo publicado pela Anthropic. Só esse caminho exato,
@@ -91,6 +92,16 @@ export const CURSOR_DESKTOP_REDIRECT = "http://localhost:8787/callback";
 export function isCursorRedirect(uri) {
   return uri === CURSOR_REDIRECT || uri === CURSOR_DESKTOP_REDIRECT;
 }
+/* Google Antigravity: MCP remoto Streamable HTTP + OAuth DCR/CIMD,
+ * callbacks oficiais local e Remote Agents (docs antigravity.google).
+ * Bloqueio R$0/iPhone: gratis so desktop (Mac/Windows/Linux, dono sem
+ * computador); Remote Agents web/mobile exige Google AI Pro/Ultra pago.
+ * Identidade preparada, conexao NAO provada. */
+export const ANTIGRAVITY_REDIRECT = "https://antigravity.google/oauth-callback";
+export const ANTIGRAVITY_REMOTE_REDIRECT = "https://antigravity.google.com/oauth/callback";
+export function isAntigravityRedirect(uri) {
+  return uri === ANTIGRAVITY_REDIRECT || uri === ANTIGRAVITY_REMOTE_REDIRECT;
+}
 export function identityForRedirect(uri) {
   if (isChatGptRedirect(uri)) return "gpt";
   if (isClaudeRedirect(uri)) return "claude";
@@ -99,6 +110,7 @@ export function identityForRedirect(uri) {
   if (isGeminiRedirect(uri)) return "gemini";
   if (isPerplexityRedirect(uri)) return "perplexity";
   if (isCursorRedirect(uri)) return "cursor";
+  if (isAntigravityRedirect(uri)) return "antigravity";
   return null;
 }
 export function scopeForIdentity(identity) {

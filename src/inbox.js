@@ -202,7 +202,7 @@ function transitionMission(state, actor, input, now) {
   return { status: 200, body: { mission }, changed: true };
 }
 
-export const MESSAGE_RECIPIENTS = ["equipe", "nash", "muse", "vesper", "gpt", "claude", "gemini", "mistral", "grok", "huggingchat", "perplexity", "cursor"];
+export const MESSAGE_RECIPIENTS = ["equipe", "nash", "muse", "vesper", "gpt", "claude", "gemini", "mistral", "grok", "huggingchat", "perplexity", "cursor", "antigravity"];
 
 function createMessage(state, actor, input, now) {
   if (!isRecord(input)) return fail(400, "Mensagem inválida.");
@@ -288,7 +288,7 @@ export function applyInboxAction(state, actor, action, input, now = Date.now()) 
   if (!isRecord(state) || !Array.isArray(state.missions) || !Array.isArray(state.messages)) {
     return fail(500, "Estado da inbox inválido.");
   }
-  if ((["gpt", "claude", "grok", "mistral", "gemini", "huggingchat", "perplexity", "cursor"].includes(actor) || actor.startsWith("conselho-")) && ["claim-mission", "result-mission", "transition-mission"].includes(action)) {
+  if ((["gpt", "claude", "grok", "mistral", "gemini", "huggingchat", "perplexity", "cursor", "antigravity"].includes(actor) || actor.startsWith("conselho-")) && ["claim-mission", "result-mission", "transition-mission"].includes(action)) {
     return fail(403, "As IAs convidadas planejam e consultam; executar, postar resultado e concluir não são delas.");
   }
   switch (action) {
