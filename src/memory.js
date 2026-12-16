@@ -11,6 +11,7 @@ import { normalizeComfyRunnerSession } from "./comfyui-runner-session.js";
 import { INBOX_KEY, emptyInbox, applyInboxAction } from "./inbox.js";
 import { MCP_OAUTH_KEY, emptyOAuthState, applyOAuthAction } from "./mcp-oauth-server.js";
 import { TEAM_IDENTITY_KEY, emptyTeamIdentity, applyTeamIdentityAction } from "./team-identity.js";
+import { NEURON_BUDGET_KEY, normalizeNeuronBudget, decideNeuronBudget, recordNeuronUsage, markQuotaExhausted } from "./neuron-budget.js";
 const MEMORY_KEY = "nash:owner-memory:v1";
 const MEMORY_NOTES_KEY = "nash:memory-notes:v1";
 const CORE_MEMORY_KEY = "nash:core-memory:v1";
@@ -1134,7 +1135,8 @@ export class NashMemory {
     const isInbox = url.pathname === "/inbox";
     const isMcpOAuth = url.pathname === "/mcp-oauth";
     const isTeamIdentity = url.pathname === "/team-identity";
-    if (url.pathname !== "/memory" && !isBackup && !isStudy && !isJobs && !isSchedules && !isNotifications && !isConversation && !isChats && !isGoogleToken && !isToolRuns && !isToolRunLease && !isAutonomy && !isPassword && !isRecoveryCode && !isComfyRunnerSession && !isKaggleToken && !isMemorySearch && !isMemoryNotes && !isNashverse && !isCoreMemory && !isCoreObservability && !isInbox && !isMcpOAuth && !isTeamIdentity) return json({ error: "Rota interna não encontrada." }, 404);
+    const isNeuronBudget = url.pathname === "/neuron-budget";
+    if (url.pathname !== "/memory" && !isBackup && !isStudy && !isJobs && !isSchedules && !isNotifications && !isConversation && !isChats && !isGoogleToken && !isToolRuns && !isToolRunLease && !isAutonomy && !isPassword && !isRecoveryCode && !isComfyRunnerSession && !isKaggleToken && !isMemorySearch && !isMemoryNotes && !isNashverse && !isCoreMemory && !isCoreObservability && !isInbox && !isMcpOAuth && !isTeamIdentity && !isNeuronBudget) return json({ error: "Rota interna não encontrada." }, 404);
     if (isInbox) {
       /* OPERAÇÃO TWO: cada ação da inbox roda numa transação do DO —
        * claim e idempotência atômicos, sem motor novo. A autenticação
@@ -1222,6 +1224,21 @@ export class NashMemory {
         console.error("NASH team identity storage failed:", error);
         return json({ error: "Não foi possível acessar a identidade da equipe." }, 500);
       }
+    }
+    if (isNeuronBudget) {
+      if (request.method !== "POST") return json({ error: "Método não permitido." }, 405);
+      try {
+        const body = await request.json();
+        const outcome = await this.ctx.storage.transaction(async transaction => {
+          let record = normalizeNeuronBudget(await transaction.get(NEURON_BUDGET_KEY));
+          if (body.action === "check") return decideNeuronBudget(record, body.priority, body.estimate);
+          if (body.action === "record") { record = recordNeuronUsage(record, body.priority, body.neurons); await transaction.put(NEURON_BUDGET_KEY, record); return { recorded: true, used: record.used }; }
+          if (body.action === "quota-exhausted") { record = markQuotaExhausted(record); await transaction.put(NEURON_BUDGET_KEY, record); return { marked: true, quotaExhaustedAt: record.quotaExhaustedAt }; }
+          if (body.action === "status") return record;
+          return { error: "Ação de orçamento inválida." };
+        });
+        return json(outcome, outcome.error ? 400 : 200);
+      } catch { return json({ error: "Orçamento de neurons indisponível." }, 500); }
     }
     if (isNashverse) {
       if (request.method !== "POST") return json({ error: "Método não permitido." }, 405);

@@ -1,6 +1,7 @@
 import { compactCheckpointValue } from "./checkpoints.js";
 import { runAiWithRetry, redactDiagnostic, isTransientAiError, isQuotaExhaustedError, deterministicMissionConfirmation } from "./ai-retry.js";
-import { COUNCIL_AGENTS, COUNCIL_MAX_QUESTION, COUNCIL_MAX_TOKENS, runCouncil, selectCouncilAgents } from "./conselho.js";
+import { COUNCIL_AGENTS, COUNCIL_MAX_QUESTION, COUNCIL_MAX_TOKENS, runCouncil, selectCouncilAgents, estimateNeurons } from "./conselho.js";
+import { estimateTextNeurons } from "./neuron-budget.js";
 import { formatTeamIdentityContext } from "./team-identity.js";
 import { fetchAuthorizedNetwork, networkConfiguration, validateNetworkTarget } from "./network.js";
 import { buildToolRegistry } from "./tool-registry.js";
@@ -701,6 +702,16 @@ async function gateModelCall(env, assistant, callModel, { kind } = {}) {
   return { allowed: true, counted: true, result, ...recorded.data };
 }
 
+/* Orçamento neurons: fail-open se DO indisponível (guarda, não auth). */
+async function neuronBudget(env, body) {
+  try {
+    const stub = await getMemoryStub(env);
+    if (!stub) return null;
+    const r = await stub.fetch("https://nash-memory.internal/neuron-budget", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+    return r.ok ? await r.json() : null;
+  } catch { return null; }
+}
+
 async function runNashAgent(messages, env, systemPrompt, provider, options = {}) {
   if (provider !== "cloudflare" && provider !== "swarm" && !PROVIDER_CONFIG[provider]) return { error: "Provedor de IA inválido.", status: 400 };
   if (provider === "cloudflare" && (!env.AI || typeof env.AI.run !== "function")) return { error: "Workers AI não está disponível.", status: 503 };
@@ -1182,7 +1193,12 @@ async function gptInboxTool(env, name, args, actor = "gpt") {
       const prompt = "Você recebeu uma missão pela inbox da casa (OPERAÇÃO PONTE), enviada pelo " + (actor === "gpt" ? "GPT, engenheiro principal da equipe" : actor[0].toUpperCase() + actor.slice(1) + ", membro da equipe") + ". " +
         "Confirme o recebimento direto para ele, no seu tom, resumindo o que entendeu e o estado da missão (QUEUED, aguardando execução autorizada). " +
         "Não finja que já executou.\n\nMissão " + mission.id + ": " + mission.titulo + "\n" + mission.descricao;
-      const generated = await inboxGenerate(env, prompt);
+      const confBudget = await neuronBudget(env, { action: "check", priority: "confirmacao", estimate: estimateTextNeurons(prompt.length, 1200) });
+      const generated = confBudget && !confBudget.allowed
+        ? { diagnostic: "4006 orçamento de neurons: confirmação determinística sem IA (" + confBudget.reason + ")" }
+        : await inboxGenerate(env, prompt);
+      if (generated.answer) await neuronBudget(env, { action: "record", priority: "confirmacao", neurons: estimateTextNeurons(prompt.length, generated.answer.length) });
+      else if (isQuotaExhaustedError(new Error(generated.diagnostic || ""))) await neuronBudget(env, { action: "quota-exhausted" });
       if (generated.answer) { texto = generated.answer; modelo = generated.model; }
       else if (isQuotaExhaustedError(new Error(generated.diagnostic))) {
         /* Cota 4006: confirmação determinística do sistema, sem IA. */
@@ -1550,6 +1566,11 @@ async function handleFetch(request, env) {
           const mission = missionResult.body?.mission;
           if (mission) contexto = "Missão: " + mission.titulo + "\n" + mission.descricao;
         }
+        const estimate = selected.agents.reduce((sum, a) => sum + estimateNeurons(a, pergunta.length + contexto.length + 400, COUNCIL_MAX_TOKENS * 4), 0);
+        const budget = await neuronBudget(env, { action: "check", priority: "conselho", estimate });
+        if (budget && !budget.allowed) {
+          return json({ error: "Conselho pausado pelo orçamento de neurons (" + budget.reason + "): reserva para chat/confirmações. Usado hoje (estimado): " + budget.used + "/" + budget.cap + ".", orcamento: budget }, 429);
+        }
         const opinions = await runCouncil({
           pergunta, contexto, agents: selected.agents,
           callModel: (modelo, messages) => env.AI.run(modelo, {
@@ -1566,6 +1587,9 @@ async function handleFetch(request, env) {
           });
           registradas.push({ ...opinion, mensagemId: saved.body?.message?.id || null });
         }
+        const totalNeurons = Math.round(registradas.reduce((sum, o) => sum + o.neuronsEstimados, 0) * 10) / 10;
+        if (totalNeurons > 0) await neuronBudget(env, { action: "record", priority: "conselho", neurons: totalNeurons });
+        if (registradas.some(o => !o.ok && isQuotaExhaustedError(new Error(o.erro || "")))) await neuronBudget(env, { action: "quota-exhausted" });
         return json({
           conselho: registradas,
           neuronsEstimadosTotal: Math.round(registradas.reduce((sum, o) => sum + o.neuronsEstimados, 0) * 10) / 10,
