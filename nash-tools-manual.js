@@ -172,8 +172,16 @@
       kinds: ["video", "image"],
       note: "Open source grátis estilo Higgsfield, mas render local exige PC com GPU NVIDIA e modelos grandes; online usa créditos Comfy pagos — fora do R$0. No iPhone é só conhecer/preparar prompt.",
       preset: "Vertical 9:16 cinematic shot: trap artist performing on neon rooftop at night, purple blue pink lights, slow dolly-in, smoke, character consistent across frames"
+    },
+    {
+      id: "open-higgsfield",
+      name: "Open Higgsfield (37 skills)",
+      category: "Vídeo IA aberto (ComfyUI)",
+      url: "https://github.com/mojomast/open-higgsfield-skills",
+      kinds: ["video", "image", "audio"],
+      note: "Pacote aberto da comunidade (não é o Higgsfield pago): 37 skills que dirigem vídeo no seu ComfyUI (FLUX Klein, LTX, Wan, voz, legenda). Sem créditos, mas precisa GPU: tier draft 16 GB VRAM — no Nash é via Colab grátis (T4) com o notebook, não no iPhone sozinho. Projeto cedo: maioria dos workflows só checada estaticamente, licenças dos pesos variam — confira antes de uso comercial.",
+      preset: "One-line brief for video-director: vertical 9:16, 15s, underground trap artist on neon rooftop at night, purple blue pink lights, slow dolly-in, smoke, voiceover in PT-BR, burned captions"
     }
-
   ];
 
   var KIND_DIRECTION = {

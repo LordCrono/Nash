@@ -24,7 +24,8 @@ const EXPECTED = {
   syntx: 'https://syntx.ai/pt-BR/tools',
   midjourney: 'https://www.midjourney.com/',
   comfyart: 'https://github.com/jtydhr88/ComfyArt',
-  creativefield: 'https://creativefield.app/'
+  creativefield: 'https://creativefield.app/',
+  'open-higgsfield': 'https://github.com/mojomast/open-higgsfield-skills'
 };
 
 test('Ferramentas: aba ativa com painel honesto no Studios', () => {
@@ -41,8 +42,8 @@ test('Ferramentas: aba ativa com painel honesto no Studios', () => {
   }
 });
 
-test('Ferramentas: 15 ferramentas com link oficial https e aviso honesto', () => {
-  assert.equal(tools.TOOLS.length, 15);
+test('Ferramentas: 16 ferramentas com link oficial https e aviso honesto', () => {
+  assert.equal(tools.TOOLS.length, 16);
   for (const tool of tools.TOOLS) {
     assert.equal(tool.url, EXPECTED[tool.id], tool.id);
     assert.match(tool.url, /^https:\/\//, tool.id);
