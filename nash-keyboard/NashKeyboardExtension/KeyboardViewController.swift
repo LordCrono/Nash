@@ -66,7 +66,6 @@ final class KeyboardModel: ObservableObject {
 
     private let speech = AVSpeechSynthesizer()
     private var lastShiftTap: Date?
-    private var backspaceTimer: Timer?
     private var dismissedWord: String?
     /// Vocabulário salvo pelo dono: nunca corrigir essas palavras.
     private lazy var learnedWords: Set<String> =
@@ -139,20 +138,6 @@ final class KeyboardModel: ObservableObject {
             shifted.toggle()
         }
         lastShiftTap = now
-    }
-
-    func startBackspaceRepeat() {
-        backspace()
-        backspaceTimer?.invalidate()
-        backspaceTimer = Timer.scheduledTimer(withTimeInterval: 0.09,
-                                              repeats: true) { [weak self] _ in
-            self?.backspace()
-        }
-    }
-
-    func stopBackspaceRepeat() {
-        backspaceTimer?.invalidate()
-        backspaceTimer = nil
     }
 
     func updateLocalTranslation() {
