@@ -203,5 +203,5 @@ test('UI 2.5.0: seção CORE, card na Home, selo e fallback no App', () => {
   for (const id of ['chat-form', 'user-input', 'messages', 'settings-form']) {
     assert.equal(html.split('id="' + id + '"').length - 1, 1, id);
   }
-  assert.equal(fs.readFileSync(path.join(root, 'VERSION'), 'utf8').trim(), '2.6.0');
+  assert.equal(fs.readFileSync(path.join(root, 'VERSION'), 'utf8').trim(), '2.6.1');
 });

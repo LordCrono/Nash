@@ -5,11 +5,33 @@
       "latest": null
     },
     "stable": {
-      "latest": "2.6.0"
+      "latest": "2.6.1"
     }
   },
-  "updated_at": "2026-12-16T02:55:00-03:00",
+  "updated_at": "2026-12-16T04:51:00-03:00",
   "versions": [
+    {
+      "artifact_url": null,
+      "changelog": [
+        "Bateria RC de auditoria: botoes mortos, disabled honesto e senha sem autocomplete"
+      ],
+      "channel": "stable",
+      "fixes": [
+        "Botao ATUALIZAR sem explicacao quando disabled"
+      ],
+      "min_os": "iOS 16.4",
+      "notes": "Validacao no iPhone apos publicacao.",
+      "platform": "ios-pwa",
+      "published_at": null,
+      "published_by": null,
+      "release_date": "2026-12-16",
+      "release_url": null,
+      "sha256": null,
+      "signature": null,
+      "status": "estavel",
+      "update_destination": "https://lordcrono.github.io/Nash/",
+      "version": "2.6.1"
+    },
     {
       "artifact_url": null,
       "changelog": [
