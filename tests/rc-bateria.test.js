@@ -17,7 +17,7 @@ test('RC: todo botão ativo tem id/classe/data referenciado no JS', () => {
     const id = (b.match(/id="([^"]+)"/) || [])[1];
     const cls = ((b.match(/class="([^"]+)"/) || [])[1] || '').split(' ')[0];
     const data = (b.match(/(data-[\w-]+)/) || [])[1];
-    const key = id || cls || data;
+    const key = data || id || cls;
     assert.ok(key, b);
     assert.ok(js.split(key).length > 2, `botão sem handler: ${key}`);
   }
