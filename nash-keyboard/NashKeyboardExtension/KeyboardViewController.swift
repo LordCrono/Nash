@@ -96,14 +96,26 @@ final class KeyboardModel: ObservableObject {
     private lazy var learnedWords: Set<String> =
         Set(VocabStore.load().map { $0.wordPT.lowercased() })
 
-    /// Última frase (desde o último . ! ? ou quebra de linha).
+    /// Última frase COM pontuação final. Após "?" a frase NÃO some:
+    /// continua sendo a frase recém-fechada (tradução e pronúncia
+    /// seguem disponíveis) até começar a próxima.
     var currentSentence: String {
         let separators: Set<Character> = [".", "!", "?", "\n"]
-        if let idx = currentText.lastIndex(where: { separators.contains($0) }) {
-            return String(currentText[currentText.index(after: idx)...])
-                .trimmingCharacters(in: .whitespaces)
+        let trimmed = currentText.trimmingCharacters(in: .whitespaces)
+        guard !trimmed.isEmpty else { return "" }
+        // Segmento após o último separador interno.
+        var start = trimmed.startIndex
+        var idx = trimmed.startIndex
+        while idx < trimmed.endIndex {
+            if separators.contains(trimmed[idx]),
+               trimmed.index(after: idx) < trimmed.endIndex {
+                start = trimmed.index(after: idx)
+            }
+            idx = trimmed.index(after: idx)
         }
-        return currentText.trimmingCharacters(in: .whitespaces)
+        let segment = String(trimmed[start...])
+            .trimmingCharacters(in: .whitespaces)
+        return segment.isEmpty ? trimmed : segment
     }
 
     func refreshFromProxy() {
@@ -123,8 +135,18 @@ final class KeyboardModel: ObservableObject {
 
     func updateSuggestions() {
         let word = currentWord
-        guard !numbersMode, word.count >= 2, dismissedWord != word else {
+        guard !numbersMode, dismissedWord != word else {
             suggestions = []
+            return
+        }
+        if word.isEmpty {
+            // Após espaço/pontuação: previsão de próxima palavra (sempre 3).
+            suggestions = currentText.hasSuffix("?")
+                ? ["sim", "não", "obrigado"] : ["eu", "você", "não"]
+            return
+        }
+        guard word.count >= 2 else {
+            suggestions = ["eu", "você", "não"].filter { $0 != word }
             return
         }
         suggestions = AutocorrectPT.suggestions(for: word, learned: learnedWords)
@@ -139,7 +161,6 @@ final class KeyboardModel: ObservableObject {
     /// Toque numa sugestão: troca a palavra atual por ela + espaço.
     func applySuggestion(_ suggestion: String) {
         let word = currentWord
-        guard !word.isEmpty else { return }
         keyFeedback()
         for _ in word { proxy()?.deleteBackward() }
         proxy()?.insertText(suggestion + " ")
@@ -193,7 +214,11 @@ final class KeyboardModel: ObservableObject {
 
     func updateLocalTranslation() {
         let sentence = currentSentence
-        translation = LocalDictionary.translate(sentence, slangMode: slangMode)
+        var out = LocalDictionary.translate(sentence, slangMode: slangMode)
+        // Preserva ? ! . final na tradução (frase não some no "?").
+        if let last = sentence.last, ".!?".contains(last),
+           !out.isEmpty, out.last != last { out += String(last) }
+        translation = out
         translationIsLocal = true
     }
 
@@ -277,11 +302,9 @@ final class KeyboardModel: ObservableObject {
         guard !sentence.isEmpty, !translation.isEmpty,
               sentence.lowercased() != translation.lowercased() else { return }
         // Apaga só o trecho da frase atual (sem comer o "." anterior).
-        let separators: Set<Character> = [".", "!", "?", "\n"]
-        var segment = currentText
-        if let idx = currentText.lastIndex(where: { separators.contains($0) }) {
-            segment = String(currentText[currentText.index(after: idx)...])
-        }
+        // Apaga exatamente a frase exibida (com pontuação), nada além.
+        let segment = currentText.hasSuffix(sentence) ? sentence
+            : String(currentText.suffix(sentence.count))
         for _ in segment { proxy()?.deleteBackward() }
         proxy()?.insertText(translation)
         refreshFromProxy()
@@ -302,6 +325,8 @@ final class KeyboardModel: ObservableObject {
     }
 
     func speakTranslation() {
+        // Com "?" a tradução continua; se estiver vazia, recalcula.
+        if translation.isEmpty { updateLocalTranslation() }
         guard !translation.isEmpty else { return }
         let utterance = AVSpeechUtterance(string: translation)
         utterance.voice = AVSpeechSynthesisVoice(language: "en-US")
