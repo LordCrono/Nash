@@ -9,6 +9,7 @@ import Translation
 /// sugestões PT fica logo abaixo dela, como no iOS.
 struct KeyboardView: View {
     @ObservedObject var model: KeyboardModel
+    @State private var pressedKey: String? = nil
 
     private let bg = Color(red: 0.07, green: 0.05, blue: 0.13)
     private let keyBg = Color(red: 0.23, green: 0.19, blue: 0.38)
@@ -201,9 +202,9 @@ struct KeyboardView: View {
     }
 
     private var keys: some View {
-        VStack(spacing: vGap) {
+        VStack(spacing: 0) {
             ForEach(Array(topRows.enumerated()), id: \.offset) { _, row in
-                HStack(spacing: hGap) {
+                HStack(spacing: 0) {
                     ForEach(row, id: \.self) { key in
                         letterKey(key)
                     }
@@ -220,9 +221,8 @@ struct KeyboardView: View {
             let letters = thirdRowLetters
             // unidades: especial 1.5 + letras + especial 1.5
             let units = CGFloat(letters.count) + 3
-            let gaps = hGap * CGFloat(letters.count + 1)
-            let unit = (geo.size.width - gaps) / units
-            HStack(spacing: hGap) {
+            let unit = geo.size.width / units
+            HStack(spacing: 0) {
                 if model.numbersMode {
                     specialKey(model.symbolsMode ? "123" : "#+=",
                                width: unit * 1.5) {
@@ -237,30 +237,52 @@ struct KeyboardView: View {
                 backspaceKey(width: unit * 1.5)
             }
         }
-        .frame(height: keyHeight)
+        .frame(height: keyHeight + vGap)
     }
 
     private func letterKey(_ key: String, width: CGFloat? = nil) -> some View {
         let label = (!model.numbersMode && (model.shifted || model.capsLock))
             ? key.uppercased() : key
-        return Button {
-            model.insert(label)
-        } label: {
-            Text(label)
-                .font(.system(size: model.numbersMode ? 20 : 24))
-                .foregroundColor(.white)
-                .frame(width: width, height: keyHeight)
-                .frame(maxWidth: width == nil ? .infinity : nil)
-                .background(keyBg)
-                .cornerRadius(5)
-                .shadow(color: .black.opacity(0.45), radius: 0, x: 0, y: 1)
-        }
-        .buttonStyle(.plain)
-        .contextMenu {
-            ForEach(accents(for: key), id: \.self) { accented in
-                Button(accented) { model.insert(accented) }
+        // Hitbox maior que o visual: cobre os gaps (3pt lados,
+        // 5,5pt cima/baixo). Insere no toque (down), como o iOS,
+        // não ao soltar — digitação rápida não perde letra.
+        return Text(label)
+            .font(.system(size: model.numbersMode ? 20 : 24))
+            .foregroundColor(.white)
+            .frame(width: width, height: keyHeight)
+            .frame(maxWidth: width == nil ? .infinity : nil)
+            .background(keyBg)
+            .cornerRadius(5)
+            .shadow(color: .black.opacity(0.45), radius: 0, x: 0, y: 1)
+            .padding(.horizontal, hGap / 2)
+            .padding(.vertical, vGap / 2)
+            .contentShape(Rectangle())
+            .overlay(alignment: .top) {
+                if pressedKey == key && !model.numbersMode {
+                    Text(label)
+                        .font(.system(size: 32))
+                        .foregroundColor(.white)
+                        .frame(width: 52, height: 58)
+                        .background(keyBg)
+                        .cornerRadius(10)
+                        .shadow(color: .black.opacity(0.5), radius: 4, y: 2)
+                        .offset(y: -62)
+                        .allowsHitTesting(false)
+                }
             }
-        }
+            .gesture(DragGesture(minimumDistance: 0)
+                .onChanged { _ in
+                    if pressedKey != key {
+                        pressedKey = key
+                        model.insert(label)
+                    }
+                }
+                .onEnded { _ in pressedKey = nil })
+            .contextMenu {
+                ForEach(accents(for: key), id: \.self) { accented in
+                    Button(accented) { model.insert(accented) }
+                }
+            }
     }
 
     private func accents(for key: String) -> [String] {
@@ -287,6 +309,8 @@ struct KeyboardView: View {
                 .foregroundColor(.white)
                 .frame(width: width, height: keyHeight)
                 .background(specialBg)
+                .padding(.horizontal, hGap / 2).padding(.vertical, vGap / 2)
+                .contentShape(Rectangle())
                 .cornerRadius(5)
                 .shadow(color: .black.opacity(0.45), radius: 0, x: 0, y: 1)
         }
