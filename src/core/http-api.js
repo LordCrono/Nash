@@ -59,8 +59,9 @@ export async function handleCoreMissionApi(request, url, core) {
 
   if (url.pathname === root) {
     if (request.method === "GET") {
-      const missions = await core.missions.list();
-      return json({ missions, count: missions.length });
+      const allMissions = await core.missions.list();
+      const missions = allMissions.slice(-50);
+      return json({ missions, count: missions.length, total: allMissions.length });
     }
     if (request.method !== "POST") return json({ error: "Método não permitido." }, 405);
     const parsed = await readJson(request);
@@ -74,7 +75,7 @@ export async function handleCoreMissionApi(request, url, core) {
     }
   }
 
-  const match = /^\/api\/core\/missions\/([A-Za-z0-9._-]{1,128})(\/run)?$/.exec(url.pathname);
+  const match = /^\/api\/core\/missions\/([A-Za-z0-9][A-Za-z0-9._:-]{0,127})(\/run)?$/.exec(url.pathname);
   if (!match) return json({ error: "Rota CORE Mission não encontrada." }, 404);
   const [, missionId, runSuffix] = match;
 
