@@ -253,6 +253,7 @@
         <button type="button" class="studio-tab" data-studio-tab="musica" role="tab" aria-selected="false">Música</button>
         <button type="button" class="studio-tab" data-studio-tab="video" role="tab" aria-selected="false">Vídeo</button>
         <button type="button" class="studio-tab" data-studio-tab="ferramentas" role="tab" aria-selected="false">Ferramentas</button>
+        <button type="button" class="studio-tab" data-studio-tab="ingles" role="tab" aria-selected="false">Inglês</button>
       </div>
       <div id="creative-studio">
       <div class="mission-panel" id="mission-panel">
@@ -473,6 +474,25 @@
         <div id="tools-imports"></div>
         <button type="button" id="tools-clear-imports" class="settings-clear">Apagar registro</button>
       </div>
+
+      <div class="mission-panel tutora-studio" id="tutora-studio" hidden>
+        <h3>Tutora de inglês por voz — grátis</h3>
+        <p class="mission-panel-note">A nossa, dentro do Nash, <strong>sem assinatura e sem limite pago</strong>: a tutora fala com a voz do seu iPhone, você responde falando (ou digitando), ela corrige <strong>um erro por vez</strong> em português e devolve uma frase em inglês pra repetir. A lição do dia funciona offline neste aparelho; a conversa usa o cérebro gratuito do Nash. Nenhum áudio é gravado nem guardado.</p>
+        <p class="mission-panel-note" id="tutora-progresso">Sequência: 0 dia(s)</p>
+        <div class="batch-actions">
+          <button type="button" id="tutora-comecar" class="settings-test">▶ Começar a lição de hoje</button>
+          <button type="button" id="tutora-falar" class="settings-test">🎙 Falar com a tutora</button>
+        </div>
+        <h4 class="lore-imports-title" id="tutora-tema">Lição de hoje</h4>
+        <div id="tutora-licao"></div>
+        <h4 class="lore-imports-title">Conversa livre</h4>
+        <div id="tutora-conversa" class="tutora-conversa" aria-live="polite"></div>
+        <form id="tutora-form" class="input-area">
+          <input id="tutora-input" type="text" placeholder="Fala ou digita em inglês…" autocomplete="off" enterkeyhint="send">
+          <button type="submit" class="settings-test">Enviar</button>
+        </form>
+        <div class="mission-steps" id="tutora-status" role="status" aria-live="polite"></div>
+      </div>
     </section>
 
     <section class="view memoria" id="memoria" data-view="memoria" aria-label="Memória">
@@ -659,6 +679,7 @@
   <script src="nash-loremotion.js"></script>
   <script src="nash-tools-manual.js"></script>
   <script src="nash-tools-auto.js"></script>
+  <script src="nash-tutora.js"></script>
   <script>
     // COMMAND CENTER 2.2: navegação por telas de verdade (views),
     // deep-link por hash e cards só com dado real deste aparelho.
@@ -875,10 +896,12 @@
         var music = document.getElementById("music-studio");
         var video = document.getElementById("video-studio");
         var tools = document.getElementById("tools-studio");
-        if (creative) creative.hidden = tab === "musica" || tab === "video" || tab === "ferramentas";
+        var tutora = document.getElementById("tutora-studio");
+        if (creative) creative.hidden = tab === "musica" || tab === "video" || tab === "ferramentas" || tab === "ingles";
         if (music) music.hidden = tab !== "musica";
         if (video) video.hidden = tab !== "video";
         if (tools) tools.hidden = tab !== "ferramentas";
+        if (tutora) tutora.hidden = tab !== "ingles";
       }
 
       document.addEventListener("click", function (e) {

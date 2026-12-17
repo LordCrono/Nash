@@ -1737,3 +1737,11 @@ html{scroll-padding-bottom:calc(118px + env(safe-area-inset-bottom, 0px))}
   .app{padding-bottom:calc(48px + env(safe-area-inset-bottom, 0px))}
   #chat-form,#team-form{bottom:calc(16px + env(safe-area-inset-bottom, 0px))}
 }
+
+/* Tutora de inglês por voz */
+.tutora-frase { padding: 10px 0; border-bottom: 1px solid var(--border, #2a2140); }
+.tutora-frase p { margin: 0 0 8px; }
+.tutora-conversa { max-height: 260px; overflow-y: auto; margin-bottom: 10px; }
+.tutora-bolha { margin: 6px 0; padding: 8px 10px; border-radius: 12px; }
+.tutora-voce { background: rgba(56,189,248,.14); }
+.tutora-tutora { background: rgba(168,85,247,.16); }
