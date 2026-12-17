@@ -460,6 +460,15 @@
         </label>
         <div id="tools-preview-wrap" hidden></div>
         <div class="mission-steps" id="tools-status" role="status" aria-live="polite"></div>
+        <h4 class="lore-imports-title">⚡ Rodar sozinho na Equipe (simultâneo)</h4>
+        <p class="mission-panel-note">A ferramenta externa continua manual (sem API grátis), mas o <strong>trabalho dela roda sozinho</strong>: o prompt vira broadcast pra Equipe inteira e todas as IAs executam <strong>ao mesmo tempo</strong>. Enfileire várias ferramentas e dispare tudo de uma vez — as respostas voltam vinculadas na aba <strong>Equipe</strong>. IA externa só responde quando você abre a conversa dela; aqui você vê quem respondeu e quem está aguardando, sem nada simulado.</p>
+        <div class="batch-actions">
+          <button type="button" id="tools-auto-add" class="settings-clear">＋ Enfileirar ferramenta selecionada</button>
+          <button type="button" id="tools-auto-run" class="settings-test">▶ Rodar tudo simultâneo</button>
+          <button type="button" id="tools-auto-clear" class="settings-clear">Limpar fila</button>
+        </div>
+        <div class="mission-steps" id="tools-auto-status" role="status" aria-live="polite"></div>
+        <div id="tools-auto-queue"></div>
         <h4 class="lore-imports-title">Resultados importados neste aparelho</h4>
         <div id="tools-imports"></div>
         <button type="button" id="tools-clear-imports" class="settings-clear">Apagar registro</button>
@@ -649,6 +658,7 @@
   <script src="nash-team.js"></script>
   <script src="nash-loremotion.js"></script>
   <script src="nash-tools-manual.js"></script>
+  <script src="nash-tools-auto.js"></script>
   <script>
     // COMMAND CENTER 2.2: navegação por telas de verdade (views),
     // deep-link por hash e cards só com dado real deste aparelho.
