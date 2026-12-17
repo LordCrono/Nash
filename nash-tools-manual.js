@@ -172,8 +172,34 @@
       kinds: ["video", "image"],
       note: "Open source grátis estilo Higgsfield, mas render local exige PC com GPU NVIDIA e modelos grandes; online usa créditos Comfy pagos — fora do R$0. No iPhone é só conhecer/preparar prompt.",
       preset: "Vertical 9:16 cinematic shot: trap artist performing on neon rooftop at night, purple blue pink lights, slow dolly-in, smoke, character consistent across frames"
+    },
+    {
+      id: "ponytail",
+      name: "Ponytail (plugin de código)",
+      category: "Código / skill de agente",
+      url: "https://github.com/DietrichGebert/ponytail",
+      kinds: ["text"],
+      note: "Plugin grátis MIT que faz o agente escrever o mínimo de código que resolve. Exige Claude Code (plano pago + computador) — fora do R$0/iPhone, não assine por isto. No Nash vale o princípio, via prompt pronto em qualquer IA da equipe. Nunca instale cópia com .exe/.dll; só do repo oficial.",
+      preset: "Modo Ponytail: antes de escrever código, pare no primeiro degrau que resolve — precisa existir? já existe no projeto? a biblioteca padrão faz? o recurso nativo da plataforma faz? uma dependência já instalada faz? dá em uma linha? Só então escreva o mínimo que funciona, com um teste pequeno se houver lógica. Nunca corte validação, segurança, tratamento de erro ou acessibilidade. Termine dizendo o que pulou e o risco."
+    },
+    {
+      id: "gstack",
+      name: "gstack (skills de engenharia)",
+      category: "Código / skills de agente",
+      url: "https://github.com/garrytan/gstack",
+      kinds: ["text"],
+      note: "Skills grátis MIT (office-hours, review, qa, ship) pro Claude Code. O setup compila ferramentas, registra hooks e pode usar sessões logadas do navegador — NÃO rode setup sem auditoria; exige Claude Code pago + computador + Bun, fora do R$0/iPhone — não assine por isto. No Nash vale o fluxo pensar→planejar→revisar→testar, via prompt pronto.",
+      preset: "Modo gstack, sem executar nada: 1) office-hours — questione a ideia com 6 perguntas duras; 2) plano de engenharia — arquitetura, riscos, o que NÃO fazer; 3) review — ache bugs que passam no CI e quebram em produção, cada achado com o que acontece se ignorar; 4) QA — roteiro de teste no aparelho real. Só recomende; quem decide e executa é o dono."
+    },
+    {
+      id: "claude-code-setup",
+      name: "Claude Code Setup (oficial)",
+      category: "Código / recomendação",
+      url: "https://github.com/anthropics/claude-plugins-official",
+      kinds: ["text"],
+      note: "Plugin oficial e grátis da Anthropic: lê o projeto e recomenda hooks/skills/MCP/subagentes, sem alterar arquivos. Exige Claude Code (plano pago + computador) — fora do R$0/iPhone, não assine por isto. No Nash vale a auditoria somente-leitura, via prompt pronto.",
+      preset: "Auditoria somente-leitura, sem alterar nada: leia o projeto e recomende no máximo 1–2 automações por categoria (hooks, skills, MCP, subagentes, comandos), cada uma com custo (tem que ser R$0), risco e o que ela resolve de verdade. Se nada valer a pena, diga que nada vale. Quem instala é o dono, depois de aprovar."
     }
-
   ];
 
   var KIND_DIRECTION = {
