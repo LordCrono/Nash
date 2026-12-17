@@ -50,7 +50,17 @@
       head.textContent = nameOf(m.origem) +
         (m.destinatario && m.destinatario !== "equipe" ? " → " + nameOf(m.destinatario) : "") +
         (when ? " · " + when : "") +
-        (m.estado === "falha_resposta" ? " · sem resposta (motor indisponível)" : "");
+        (m.estado === "falha_resposta" ? " · sem resposta (motor indisponível)" : "") +
+        (m.respostaA ? " · resposta" : "");
+      /* Broadcast: quem já respondeu e quem ainda deve — honesto,
+       * direto do servidor, sem fingir que IA externa agiu. */
+      if (m.broadcast) {
+        var responderam = Object.keys(m.broadcast.respostas || {});
+        var aguardando = m.broadcast.aguardando || [];
+        head.textContent += " · broadcast: " +
+          (responderam.length ? responderam.map(nameOf).join(", ") + " respondeu" : "ninguém respondeu ainda") +
+          (aguardando.length ? " · aguardando " + aguardando.map(nameOf).join(", ") : " · todos responderam");
+      }
       var body = document.createElement("div");
       body.textContent = m.texto || "";
       div.appendChild(head);
@@ -103,9 +113,15 @@
         var texto = (input.value || "").trim();
         if (!texto) return;
         input.value = "";
-        setStatus("Enviando para " + nameOf(current) + "…");
+        setStatus(current === "equipe"
+          ? "Mandando pra equipe toda…"
+          : "Enviando para " + nameOf(current) + "…");
         window.NashCore.teamSend(texto, current).then(function (data) {
-          if (data.aguardando) {
+          if (data.message && data.message.broadcast) {
+            setStatus("Broadcast registrado. Aguardando: " +
+              (data.message.broadcast.aguardando || []).map(nameOf).join(", ") +
+              " — cada IA responde quando agir, sem resposta simulada.");
+          } else if (data.aguardando) {
             setStatus("Registrado. " + nameOf(data.aguardando) +
               " responde quando agir — sem resposta simulada.");
           }
