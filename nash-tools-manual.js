@@ -199,6 +199,15 @@
       kinds: ["text"],
       note: "Plugin oficial e grátis da Anthropic: lê o projeto e recomenda hooks/skills/MCP/subagentes, sem alterar arquivos. Exige Claude Code (plano pago + computador) — fora do R$0/iPhone, não assine por isto. No Nash vale a auditoria somente-leitura, via prompt pronto.",
       preset: "Auditoria somente-leitura, sem alterar nada: leia o projeto e recomende no máximo 1–2 automações por categoria (hooks, skills, MCP, subagentes, comandos), cada uma com custo (tem que ser R$0), risco e o que ela resolve de verdade. Se nada valer a pena, diga que nada vale. Quem instala é o dono, depois de aprovar."
+    },
+    {
+      id: "superpowers",
+      name: "Superpowers (skill de método)",
+      category: "Código / método de agente",
+      url: "https://github.com/anthropics/claude-plugins-official",
+      kinds: ["text"],
+      note: "Skill grátis do marketplace oficial da Anthropic: faz o agente pensar e planejar com disciplina antes de sair codando. Não é lançamento novo (já existe há meses) e consome MAIS tokens, não menos. Exige Claude Code (plano pago + computador) — fora do R$0/iPhone, não assine por isto. No Nash vale o método, via prompt pronto em qualquer IA da equipe.",
+      preset: "Método Superpowers, sem sair implementando: 1) brainstorm — entenda o pedido e faça as perguntas que faltam; 2) spec curta — o que entra, o que NÃO entra, critério de pronto; 3) plano em passos pequenos e verificáveis; 4) teste antes ou junto de cada passo; 5) review do que mudou contra a spec. Pare e peça aval do dono antes de qualquer passo irreversível, gasto ou publicação. Se o pedido for pequeno, encurte o método — disciplina não é burocracia."
     }
   ];
 

@@ -27,7 +27,8 @@ const EXPECTED = {
   creativefield: 'https://creativefield.app/',
   ponytail: 'https://github.com/DietrichGebert/ponytail',
   gstack: 'https://github.com/garrytan/gstack',
-  'claude-code-setup': 'https://github.com/anthropics/claude-plugins-official'
+  'claude-code-setup': 'https://github.com/anthropics/claude-plugins-official',
+  superpowers: 'https://github.com/anthropics/claude-plugins-official'
 };
 
 test('Ferramentas: aba ativa com painel honesto no Studios', () => {
@@ -44,8 +45,8 @@ test('Ferramentas: aba ativa com painel honesto no Studios', () => {
   }
 });
 
-test('Ferramentas: 18 ferramentas com link oficial https e aviso honesto', () => {
-  assert.equal(tools.TOOLS.length, 18);
+test('Ferramentas: 19 ferramentas com link oficial https e aviso honesto', () => {
+  assert.equal(tools.TOOLS.length, 19);
   for (const tool of tools.TOOLS) {
     assert.equal(tool.url, EXPECTED[tool.id], tool.id);
     assert.match(tool.url, /^https:\/\//, tool.id);
@@ -58,12 +59,13 @@ test('Ferramentas: 18 ferramentas com link oficial https e aviso honesto', () =>
   }
   assert.match(tools.toolById('edits').note, /riot_havoc_smoky/);
   // plugins de código: grátis, mas exigem Claude Code pago + computador
-  for (const id of ['ponytail', 'gstack', 'claude-code-setup']) {
+  for (const id of ['ponytail', 'gstack', 'claude-code-setup', 'superpowers']) {
     assert.match(tools.toolById(id).note, /Claude Code/, id);
     assert.match(tools.toolById(id).note, /R\$0/, id);
     assert.match(tools.toolById(id).note, /não assine/, id);
   }
   assert.match(tools.toolById('gstack').note, /NÃO rode setup sem auditoria/);
+  assert.match(tools.toolById('superpowers').note, /MAIS tokens/);
   const js = fs.readFileSync(path.join(root, 'nash-tools-manual.js'), 'utf8');
   assert.doesNotMatch(js, /fetch\(|XMLHttpRequest/);
   assert.match(js, /rel = "noopener noreferrer"/);
