@@ -5,15 +5,15 @@
       "latest": null
     },
     "stable": {
-      "latest": "2.10.0"
+      "latest": "2.11.0"
     }
   },
-  "updated_at": "2026-12-16T20:56:00-03:00",
+  "updated_at": "2026-12-16T21:26:00-03:00",
   "versions": [
     {
       "artifact_url": null,
       "changelog": [
-        "Gemini base das respostas do chat (Pollinations reserva) e atualização automática do PWA sem cache preso"
+        "Chat automatico via CORE sem chave manual: removidos campos de chave, login uma vez e respostas pelo servidor"
       ],
       "channel": "stable",
       "fixes": [],
@@ -28,7 +28,7 @@
       "signature": null,
       "status": "estavel",
       "update_destination": "https://lordcrono.github.io/Nash/",
-      "version": "2.10.0"
+      "version": "2.11.0"
     },
     {
       "artifact_url": null,

@@ -41,8 +41,8 @@ test('sem chave do Gemini, Pollinations responde de reserva', () => {
   assert.deepEqual(order, ['pollinations']);
 });
 
-test('UI ensina o passo da chave gratuita do Gemini', () => {
+test('UI automatica sem pedido de chave (supersede passo manual)', () => {
   const index = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
-  assert.match(index, /aistudio\.google\.com\/apikey/);
-  assert.match(index, /Base das respostas: <strong>Gemini<\/strong>/);
+  assert.doesNotMatch(index, /aistudio\.google\.com\/apikey/);
+  assert.match(index, /Automático, sem chave/);
 });
