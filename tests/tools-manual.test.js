@@ -38,6 +38,7 @@ const EXPECTED = {
   lmarena: 'https://arena.ai/',
   'landing-honesta': 'https://arena.ai/',
   'ruflo-exercito': 'https://github.com/ruvnet/ruflo',
+  'orquestrador-delegacao': 'https://lordcrono.github.io/Nash/',
   hypit: 'https://github.com/hypit-ai/hypit',
   unslop: 'https://github.com/heydamir/unslop',
   'elephant-goldfish': 'https://github.com/google/elephant-goldfish-model',
