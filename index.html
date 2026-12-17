@@ -88,7 +88,7 @@
           <span class="status-text">A carregar…</span>
         </div>
         <button type="button" id="update-open-topbar" class="settings-button" aria-label="Central de Atualizações">v2.10.0</button>
-        <button type="button" id="settings-open" class="settings-button" aria-label="Configurar chaves e provedores" aria-haspopup="dialog">Configurar</button>
+        <button type="button" id="settings-open" class="settings-button" aria-label="Configurar o Nash" aria-haspopup="dialog">Configurar</button>
       </div>
     </header>
 
@@ -113,7 +113,7 @@
         <div class="stat-card"><span class="stat-label">Imagens prontas</span><strong class="stat-num" data-stat="imagens">—</strong><small>na galeria do lote</small></div>
         <div class="stat-card"><span class="stat-label">Mensagens salvas</span><strong class="stat-num" data-stat="mensagens">—</strong><small>histórico do chat</small></div>
         <div class="stat-card"><span class="stat-label">Missões registradas</span><strong class="stat-num" data-stat="missoes">—</strong><small>neste aparelho</small></div>
-        <div class="stat-card"><span class="stat-label">Chave de chat</span><strong class="stat-num stat-text" data-stat="chat-chave">—</strong><small>sem chave usa a rota gratuita</small></div>
+        <div class="stat-card"><span class="stat-label">Chat</span><strong class="stat-num stat-text" data-stat="chat-chave">—</strong><small>automático, sem chave</small></div>
         <div class="stat-card"><span class="stat-label">Chave de imagem</span><strong class="stat-num stat-text" data-stat="imagem-chave">—</strong><small>Pollinations, opcional</small></div>
         <div class="stat-card"><span class="stat-label">CORE (seu backend)</span><strong class="stat-num stat-text" data-stat="core">—</strong><small>estado real, verificado ao abrir</small></div>
       </div>
@@ -136,7 +136,7 @@
 
       <div id="messages" class="messages">
         <div class="message nash-message">
-          Olá! Sou o NASH. Minha base é o Gemini (chave gratuita em Configurar); sem chave, Pollinations de reserva. O que vamos construir hoje?
+          Olá! Sou o NASH. Respondo automático pelo meu servidor, sem chave. O que vamos construir hoje?
         </div>
       </div>
 
@@ -151,7 +151,7 @@
         >
         <button type="submit" aria-label="Enviar">↑</button>
       </form>
-      <p class="notice">Logado no CORE, o chat usa seu backend · sem login, Gemini é a base (chave gratuita em Configurar) e a Pollinations é reserva (limite por IP) · histórico salvo neste aparelho</p>
+      <p class="notice">Automático sem chave · logado no CORE responde pelo servidor do Nash · histórico salvo neste aparelho</p>
     </section>
 
     <section class="view team" id="equipe" data-view="equipe" aria-label="Team Chat">
@@ -534,7 +534,7 @@
         <button type="button" id="settings-close" class="settings-close" aria-label="Fechar configurações">✕</button>
       </div>
       <p class="settings-intro">
-        Base das respostas: <strong>Gemini</strong>. Crie a chave gratuita em <strong>aistudio.google.com/apikey</strong> (conta Google, sem cartão) e cole no campo Gemini abaixo — fica só neste navegador (localStorage), nunca no repositório. Sem a chave, o chat cai para a Pollinations de reserva, com limite por IP.
+        Automático, sem chave: entre uma vez no CORE abaixo e o chat responde pelo servidor do Nash. Sem login, usa a rota gratuita automática.
       </p>
 
       <form id="settings-form" class="settings-form" autocomplete="off">
@@ -555,44 +555,6 @@
             <button type="button" id="core-logout" class="settings-clear">Sair</button>
           </div>
           <div class="settings-test-results" id="core-status" role="status" aria-live="polite">Verificando o CORE…</div>
-        </fieldset>
-        <fieldset>
-          <legend>Chaves gratuitas na nuvem</legend>
-
-          <label class="field">
-            <span>Gemini <em class="key-status" data-key-status="gemini"></em></span>
-            <input type="password" id="key-gemini" inputmode="text" placeholder="Cole a chave do Google AI Studio" autocomplete="off" autocapitalize="off" spellcheck="false">
-            <small>BASE do chat — chave gratuita em aistudio.google.com/apikey, sem cartão</small>
-          </label>
-
-          <label class="field">
-            <span>Groq <em class="key-status" data-key-status="groq"></em></span>
-            <input type="password" id="key-groq" inputmode="text" placeholder="Cole a chave do Groq Console" autocomplete="off" autocapitalize="off" spellcheck="false">
-            <small>Groq Console — console.groq.com</small>
-          </label>
-
-          <label class="field">
-            <span>OpenRouter <em class="key-status" data-key-status="openrouter"></em></span>
-            <input type="password" id="key-openrouter" inputmode="text" placeholder="Opcional — modelos :free" autocomplete="off" autocapitalize="off" spellcheck="false">
-            <small>Opcional — openrouter.ai</small>
-          </label>
-
-          <label class="field">
-            <span>Mistral <em class="key-status" data-key-status="mistral"></em></span>
-            <input type="password" id="key-mistral" inputmode="text" placeholder="Opcional — modo gratuito" autocomplete="off" autocapitalize="off" spellcheck="false">
-            <small>Opcional — console.mistral.ai</small>
-          </label>
-        </fieldset>
-
-        <fieldset>
-          <legend>GitHub — executar melhorias</legend>
-          <p class="agent-note">O agente executa melhorias de verdade no repositório usando um token do GitHub. O token fica só neste navegador (localStorage) e nunca é exibido nem vai para nenhum arquivo.</p>
-          <label class="field">
-            <span>Token do GitHub <em class="key-status" data-key-status="github"></em></span>
-            <input type="password" id="key-github" inputmode="text" placeholder="Cole o token (fine-grained, só o repo Nash)" autocomplete="off" autocapitalize="off" spellcheck="false">
-            <small>Como criar: GitHub → Settings → Developer settings → Personal access tokens → Fine-grained tokens → Generate new token. Repositório: só LordCrono/Nash. Permissões: Contents (Read and write) e Pull requests (Read and write). Validade: até 90 dias. Sem o token, o agente só mostra as melhorias — não executa.</small>
-          </label>
-          <button type="button" id="settings-clear-token" class="settings-clear">Apagar token</button>
         </fieldset>
 
         <fieldset>
@@ -647,7 +609,7 @@
 
         <div class="settings-actions">
           <button type="submit" class="settings-save">Salvar</button>
-          <button type="button" id="settings-clear" class="settings-clear">Apagar chaves</button>
+          <button type="button" id="settings-clear" class="settings-clear">Limpar dados locais</button>
         </div>
       </form>
     </section>
