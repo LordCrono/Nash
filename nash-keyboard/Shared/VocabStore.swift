@@ -143,6 +143,40 @@ public enum VocabStore {
             .sorted { $0.dueAt < $1.dueAt }
     }
 
+    // MARK: Cartões da noite (gap Keyla: 5 nightly cards)
+    /// Até `limit` cartões pra revisão da noite: vencidos primeiro
+    /// (mais atrasado antes), completa com os salvos mais recentes
+    /// que ainda não entraram. Sem duplicar.
+    public static func nightlyCards(limit: Int = 5,
+                                    now: Date = Date()) -> [VocabEntry] {
+        var cards = Array(due(now: now).prefix(limit))
+        if cards.count < limit {
+            let chosen = Set(cards.map { $0.id })
+            for entry in load() where !chosen.contains(entry.id) {
+                cards.append(entry)
+                if cards.count >= limit { break }
+            }
+        }
+        return cards
+    }
+
+    // MARK: Quiz por notificação (gap Keyla; padrão desligado,
+    // só agenda com permissão do dono no app)
+    private static let notifyKey = "nash.quizNotification.v1"
+    private static let notifyHourKey = "nash.quizNotificationHour.v1"
+    public static var quizNotificationEnabled: Bool {
+        get { defaults.object(forKey: notifyKey) as? Bool ?? false }
+        set { defaults.set(newValue, forKey: notifyKey) }
+    }
+    /// Hora local do lembrete diário (0–23, padrão 21h).
+    public static var quizNotificationHour: Int {
+        get {
+            let h = defaults.object(forKey: notifyHourKey) as? Int ?? 21
+            return min(23, max(0, h))
+        }
+        set { defaults.set(min(23, max(0, newValue)), forKey: notifyHourKey) }
+    }
+
     /// SM-2 leve: quality 0 (errou) … 5 (fácil).
     public static func review(_ entry: VocabEntry, quality: Int) -> VocabEntry {
         var e = entry
