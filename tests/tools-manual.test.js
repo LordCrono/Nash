@@ -41,7 +41,8 @@ const EXPECTED = {
   hypit: 'https://github.com/hypit-ai/hypit',
   unslop: 'https://github.com/heydamir/unslop',
   'elephant-goldfish': 'https://github.com/google/elephant-goldfish-model',
-  'agent-reach': 'https://github.com/Panniantong/Agent-Reach'
+  'agent-reach': 'https://github.com/Panniantong/Agent-Reach',
+  'troca-open-source': 'https://github.com/search?q=open+source+alternative&type=repositories'
 };
 
 test('Ferramentas: aba ativa com painel honesto no Studios', () => {
@@ -58,8 +59,8 @@ test('Ferramentas: aba ativa com painel honesto no Studios', () => {
   }
 });
 
-test('Ferramentas: 32 ferramentas com link oficial https e aviso honesto', () => {
-  assert.equal(tools.TOOLS.length, 32);
+test('Ferramentas: 33 ferramentas com link oficial https e aviso honesto', () => {
+  assert.equal(tools.TOOLS.length, 33);
   for (const tool of tools.TOOLS) {
     assert.equal(tool.url, EXPECTED[tool.id], tool.id);
     assert.match(tool.url, /^https:\/\//, tool.id);
@@ -105,6 +106,10 @@ test('Ferramentas: 32 ferramentas com link oficial https e aviso honesto', () =>
   assert.match(tools.toolById('unslop').note, /cara de IA/);
   assert.match(tools.toolById('elephant-goldfish').preset, /ataca o plano/);
   assert.match(tools.toolById('agent-reach').note, /sem scraping/);
+  // Achado do GitHub #8: 9 trocas, custo escondido avisado
+  assert.match(tools.toolById('troca-open-source').note, /OpenHiggsfield/);
+  assert.match(tools.toolById('troca-open-source').note, /custo|paga o uso|cobram/);
+  assert.match(tools.toolById('troca-open-source').note, /repositório oficial/);
   const js = fs.readFileSync(path.join(root, 'nash-tools-manual.js'), 'utf8');
   assert.doesNotMatch(js, /fetch\(|XMLHttpRequest/);
   assert.match(js, /rel = "noopener noreferrer"/);

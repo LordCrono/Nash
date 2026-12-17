@@ -324,6 +324,15 @@
       kinds: ["text"],
       note: "Agent Reach dá ao agente leitura de X, Reddit e YouTube. No Nash, pesquisa social entra só por fonte pública e oficial, sem scraping de conta, sem login de terceiro e sem burlar limite de plataforma. Tendência se confirma em mais de uma fonte antes de virar decisão.",
       preset: "Pesquisa de tendência: o que estão falando disso em X, Reddit e YouTube esta semana? Separe fato de hype, traga links das fontes públicas, números com data e o que disso serve pro Nash de verdade. Tema: "
+    },
+    {
+      id: "troca-open-source",
+      name: "Troca Assinatura por Open Source (9 trocas)",
+      category: "Economia / R$0",
+      url: "https://github.com/search?q=open+source+alternative&type=repositories",
+      kinds: ["text"],
+      note: "Reel Achado do GitHub #8: 9 assinaturas (~R$1.474/mês somadas) têm alternativa aberta — Higgsfield→OpenHiggsfield, ElevenLabs→VoiceStudio, Semrush→OpenSEO, Notion→AppFlowy, Wispr Flow→OpenWhispr, Asana→OpenProject, Calendly→Cal.diy, Intercom→Chatwoot, Loom→Cap. Honesto: 'grátis' é o código; quase tudo pede computador/servidor pra rodar (dono é iPhone-only) e alguns cobram o uso por trás (geração no OpenHiggsfield, dados no OpenSEO). Regra que fica: antes de assinar qualquer coisa, procurar '[nome] open source alternative' no GitHub e checar licença, custo escondido e se roda no iPhone ou em cota grátis. Nunca comentar/pedir link em Direct de estranho — baixar só do repositório oficial.",
+      preset: "Troca R$0: quero substituir esta ferramenta paga. Procure a alternativa open source oficial no GitHub e responda: licença, o que é grátis de verdade, custo escondido (API/dados/servidor), roda no iPhone ou em cota grátis (Colab/Kaggle/Workers) ou exige PC, e veredito — troca, espera ou fica. Ferramenta e uso: "
     }
   ];
 
