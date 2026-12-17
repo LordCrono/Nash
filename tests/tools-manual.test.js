@@ -29,7 +29,14 @@ const EXPECTED = {
   gstack: 'https://github.com/garrytan/gstack',
   'claude-code-setup': 'https://github.com/anthropics/claude-plugins-official',
   superpowers: 'https://github.com/anthropics/claude-plugins-official',
-  'arena-multi-modelo': 'https://github.com/elder-plinius/G0DM0D3'
+  'arena-multi-modelo': 'https://github.com/elder-plinius/G0DM0D3',
+  'btw-pergunta-lateral': 'https://code.claude.com/docs/en/interactive-mode',
+  invidious: 'https://instances.invidious.io/',
+  openmaic: 'https://github.com/THU-MAIC/OpenMAIC',
+  'academic-research': 'https://github.com/Imbad0202/academic-research-skills',
+  minimind: 'https://github.com/jingyaogong/minimind',
+  lmarena: 'https://arena.ai/',
+  'landing-honesta': 'https://arena.ai/'
 };
 
 test('Ferramentas: aba ativa com painel honesto no Studios', () => {
@@ -46,8 +53,8 @@ test('Ferramentas: aba ativa com painel honesto no Studios', () => {
   }
 });
 
-test('Ferramentas: 20 ferramentas com link oficial https e aviso honesto', () => {
-  assert.equal(tools.TOOLS.length, 20);
+test('Ferramentas: 27 ferramentas com link oficial https e aviso honesto', () => {
+  assert.equal(tools.TOOLS.length, 27);
   for (const tool of tools.TOOLS) {
     assert.equal(tool.url, EXPECTED[tool.id], tool.id);
     assert.match(tool.url, /^https:\/\//, tool.id);
@@ -72,6 +79,18 @@ test('Ferramentas: 20 ferramentas com link oficial https e aviso honesto', () =>
   assert.match(tools.toolById('arena-multi-modelo').note, /NÃO instala/);
   assert.match(tools.toolById('arena-multi-modelo').note, /R\$0/);
   assert.match(tools.toolById('arena-multi-modelo').preset, /broadcast/);
+  // links recentes 17/12: /btw, 5 GitHub, LMArena, marketing honesto
+  assert.match(tools.toolById('btw-pergunta-lateral').note, /sem entrar no histórico/);
+  assert.match(tools.toolById('btw-pergunta-lateral').note, /não assine/);
+  assert.match(tools.toolById('invidious').note, /lista oficial/);
+  assert.match(tools.toolById('invidious').note, /Não faça login/);
+  assert.match(tools.toolById('openmaic').note, /Tsinghua/);
+  assert.match(tools.toolById('academic-research').note, /não comercial/);
+  assert.match(tools.toolById('academic-research').preset, /NÃO VERIFICADO/);
+  assert.match(tools.toolById('minimind').note, /fora do R\$0/);
+  assert.match(tools.toolById('lmarena').note, /dataset público/);
+  assert.match(tools.toolById('lmarena').note, /nunca cole senha/);
+  assert.match(tools.toolById('landing-honesta').note, /NÃO faz promessa falsa/);
   const js = fs.readFileSync(path.join(root, 'nash-tools-manual.js'), 'utf8');
   assert.doesNotMatch(js, /fetch\(|XMLHttpRequest/);
   assert.match(js, /rel = "noopener noreferrer"/);

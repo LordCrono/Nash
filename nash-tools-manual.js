@@ -216,7 +216,70 @@
       url: "https://github.com/elder-plinius/G0DM0D3",
       kinds: ["text"],
       note: "O reel promete IA 'sem restrição nenhuma': isso é jailbreak — o Nash NÃO instala, NÃO usa pra burlar regra de IA nenhuma e NÃO pede chave de API (OpenRouter etc. é pago, fora do R$0; cópias falsas podem vir com malware e o uso pode banir suas contas). O que entra é a parte legítima e forte: mesma pergunta pra várias IAs da Equipe ao mesmo tempo, pontuar as respostas e ficar com a melhor — o Nash já tem broadcast e conselho pra isso, R$0.",
-      preset: "Arena multi-modelo: mande esta mesma pergunta pra todas as IAs da Equipe (broadcast) e, quando as respostas voltarem, pontue cada uma de 0 a 10 em correção, profundidade, clareza e utilidade prática; mostre a tabela, declare a vencedora e monte a resposta final juntando o melhor de cada uma, marcando onde elas discordam. Sem enrolação nem preâmbulo: direto ao ponto, com prova do que afirmar. Se a pergunta for de segurança, só do meu próprio site/sistema, defensivo: achar a falha, explicar o risco e como corrigir."
+      preset: "Arena multi-modelo: mande esta mesma pergunta pra todas as IAs da Equipe (broadcast) e, quando as respostas voltarem, pontue cada uma de 0 a 10 em correção, profundidade, clareza e utilidade prática; mostre a tabela, declare a vencedora e monte a resposta final juntando o melhor de cada uma, marcando onde elas discordam. Sem enrolação nem preâmbulo: direto ao ponto, com prova do que afirmar. Se a pergunta for de segurança, só do meu próprio site/sistema, defensivo: achar a falha, explicar o risco e como corrigir."    },
+    {
+      id: "btw-pergunta-lateral",
+      name: "/btw Pergunta Lateral",
+      category: "Código / fluxo de agente",
+      url: "https://code.claude.com/docs/en/interactive-mode",
+      kinds: ["text"],
+      note: "Comando real do Claude Code: pergunta lateral sem interromper a tarefa e sem entrar no histórico; responde só do contexto, sem ferramenta (F vira ajudante em segundo plano). Exige Claude Code pago + computador — fora do R$0/iPhone, não assine por isto. No Nash vale o princípio: dúvida lateral vai pra outra IA da Equipe/broadcast, a tarefa principal não perde o fio.",
+      preset: "Pergunta lateral (/btw): responda só com o que já está nesta conversa, curto e direto, sem mudar o plano, sem executar nada e sem desviar a tarefa principal. Se precisar de arquivo, busca ou comando, diga que precisa e pare. Pergunta: "
+    },
+    {
+      id: "invidious",
+      name: "Invidious (YouTube privado)",
+      category: "Vídeo / privacidade",
+      url: "https://instances.invidious.io/",
+      kinds: ["video"],
+      note: "Front-end open source (AGPL) do YouTube: sem anúncio, sem rastreio, sem conta. Use só instância da lista oficial — fora dela é considerada não confiável; instâncias públicas caem e são limitadas pelo YouTube, então pode falhar. Não faça login com sua conta Google numa instância de terceiro e não baixe conteúdo que você não tem direito de baixar.",
+      preset: "Pesquisa de referência no Invidious: tema, canal e o que observar (gancho, corte, ritmo, som). Anote título, canal e link do vídeo original pra citar a fonte."
+    },
+    {
+      id: "openmaic",
+      name: "OpenMAIC (sala de aula IA)",
+      category: "Aprendizado / multi-agente",
+      url: "https://github.com/THU-MAIC/OpenMAIC",
+      kinds: ["text"],
+      note: "Open source MIT da Universidade Tsinghua: monta sala de aula com professores e colegas de IA a partir de um tema/documento. Rodar exige computador/servidor e chave de modelo (pode custar) — no iPhone sozinho não roda; fora do R$0 se pedir chave paga, não pague por isto. No Nash vale o princípio: aprender com várias IAs debatendo, via broadcast da Equipe.",
+      preset: "Sala de aula multi-IA: monte uma aula curta sobre o tema com 3 papéis — professor explica simples, colega faz as perguntas difíceis, assistente fecha com resumo + 5 perguntas de quiz com gabarito. Um conceito por vez, exemplo prático no meu mundo (música/skate/Nash)."
+    },
+    {
+      id: "academic-research",
+      name: "Academic Research Skills",
+      category: "Pesquisa / citações",
+      url: "https://github.com/Imbad0202/academic-research-skills",
+      kinds: ["text"],
+      note: "Skills grátis (CC BY-NC, uso não comercial) pro Claude Code: referências, citações formatadas e checagem de lógica com portões de integridade contra referência inventada. Exige Claude Code pago + computador — fora do R$0/iPhone, não assine por isto. No Nash vale o método: nenhuma citação sem fonte verificável.",
+      preset: "Pesquisa com integridade: só cite fonte que você verificou (título, autor, ano, link/DOI); se não verificou, marque NÃO VERIFICADO em vez de inventar. Formate as citações no padrão pedido, confira se cada afirmação é sustentada pela fonte citada e liste as contradições encontradas."
+    },
+    {
+      id: "minimind",
+      name: "MiniMind (treinar LLM do zero)",
+      category: "IA / aprendizado técnico",
+      url: "https://github.com/jingyaogong/minimind",
+      kinds: ["text"],
+      note: "Open source Apache-2.0: treina um LLM minúsculo (~64M parâmetros) do zero, pipeline completo. O '2 horas / centavos' é só uma etapa (SFT) numa GPU RTX 3090 alugada — pré-treino é mais longo e alugar GPU é pago, fora do R$0; no iPhone não treina. Caminho R$0 futuro: demo pequena no Colab/Kaggle grátis quando houver cota. É modelo de estudo, não serve pra responder de verdade.",
+      preset: "Plano MiniMind R$0: explique o pipeline (tokenizer, pré-treino, SFT, avaliação) em passos pequenos, o que roda em GPU grátis (Colab/Kaggle) e o que não roda, tempo estimado honesto por etapa e o que eu aprendo em cada uma. Sem prometer modelo útil no fim."
+    },
+    {
+      id: "lmarena",
+      name: "LMArena / Arena (modelos grátis)",
+      category: "IA / comparação de modelos",
+      url: "https://arena.ai/",
+      kinds: ["text", "image"],
+      note: "Grátis de verdade hoje (Battle sem gastar cota; Direct/Side by Side com limite diário e login): dois modelos anônimos respondem e você vota, ou escolhe o modelo direto. Preço é dado: seus prompts podem entrar em dataset público de pesquisa e ir pros provedores — nunca cole senha, chave, dado pessoal ou letra inédita que você não quer pública. Sem API grátis pro Nash; uso manual no navegador.",
+      preset: "Teste na Arena: mesma pergunta difícil nos dois modelos, vote pelo que respondeu com prova e sem enrolação; anote os nomes revelados e o que cada um errou, pra decidir qual IA da Equipe usar nesse tipo de tarefa."
+    },
+    {
+      id: "landing-honesta",
+      name: "Landing de Oferta Honesta",
+      category: "Marketing / página de venda",
+      url: "https://arena.ai/",
+      kinds: ["text"],
+      note: "O reel do SprintCode vende IA 'sem censura' gerando promessa falsa de emagrecimento: o Nash NÃO faz promessa falsa, NÃO promete resultado garantido e NÃO usa 'sem censura' pra enganar cliente — isso derruba conta, gera reembolso e processo. O que entra é a parte forte e legítima: landing page rápida e agressiva no visual, com oferta verdadeira (vídeo pra comércio local, música, serviço real).",
+      preset: "Landing de oferta honesta: headline forte sem promessa falsa, dor real do cliente, o que ele recebe (entregáveis concretos), prova (demo/depoimento real, nunca inventado), preço e prazo claros, garantia que eu consigo cumprir, chamada pra ação no WhatsApp e perguntas frequentes. Se algum número não for verdade, marque pra eu confirmar antes de publicar."
+
     }
   ];
 
