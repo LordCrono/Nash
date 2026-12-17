@@ -279,7 +279,51 @@
       kinds: ["text"],
       note: "O reel do SprintCode vende IA 'sem censura' gerando promessa falsa de emagrecimento: o Nash NÃO faz promessa falsa, NÃO promete resultado garantido e NÃO usa 'sem censura' pra enganar cliente — isso derruba conta, gera reembolso e processo. O que entra é a parte forte e legítima: landing page rápida e agressiva no visual, com oferta verdadeira (vídeo pra comércio local, música, serviço real).",
       preset: "Landing de oferta honesta: headline forte sem promessa falsa, dor real do cliente, o que ele recebe (entregáveis concretos), prova (demo/depoimento real, nunca inventado), preço e prazo claros, garantia que eu consigo cumprir, chamada pra ação no WhatsApp e perguntas frequentes. Se algum número não for verdade, marque pra eu confirmar antes de publicar."
-
+    },
+    {
+      id: "ruflo-exercito",
+      name: "Exército de Agentes (princípio Ruflo)",
+      category: "Agentes / orquestração",
+      url: "https://github.com/ruvnet/ruflo",
+      kinds: ["text"],
+      note: "Reel do Rony Meisler: Ruflo (ex-Claude Flow, MIT) põe 60+ agentes especialistas em paralelo no Claude Code, com memória compartilhada e promessa de -75% de tokens. O Nash NÃO instala: exige Claude Code pago + computador (fora do R$0/iPhone), hooks/mods rodam sem sandbox com suas permissões e a economia anunciada não é garantida. O essencial já é a arquitetura da Equipe: broadcast com papéis (planeja/executa/testa/segurança), aprendizado registrado e modelo barato pra tarefa simples.",
+      preset: "Exército Nash: divida esta tarefa em papéis e mande em broadcast pra Equipe — 1 planeja, 1 executa, 1 testa com prova, 1 revisa segurança/custo. Cada um responde só sua parte, sem repetir o outro. No fim, junte tudo, marque divergências e registre o aprendizado pra próxima vez sair mais barata. Tarefa: "
+    },
+    {
+      id: "hypit",
+      name: "Clone de Vídeo Viral (princípio Hypit)",
+      category: "Vídeo / variação",
+      url: "https://github.com/hypit-ai/hypit",
+      kinds: ["video", "text"],
+      note: "Hypit (Apache 2.0 modificada: uso próprio/cliente ok, hospedar como serviço não) ensina agente a reconstruir vídeo viral como projeto editável: gancho, cortes, legenda por palavra, b-roll e efeitos, trocando apresentador/texto/produto. Não entra instalado: precisa agente de código pago e modelos de imagem/voz/vídeo pagos (~US$1,10 por clone nos exemplos deles). No Nash R$0: analisar a estrutura do viral, roteiro de variação com material seu e gerar nas ferramentas grátis. Rosto, voz e música do vídeo original são do dono deles — clone a estrutura, nunca a pessoa.",
+      preset: "Clone de estrutura viral: analise o vídeo de referência (gancho dos 2 primeiros segundos, ritmo de cortes, legenda, b-roll, efeito, chamada final) e monte o roteiro da minha variação com meu apresentador, meu texto e meu produto, cena a cena com tempo e fala. Nada de copiar rosto, voz ou música de ninguém. Referência e troca: "
+    },
+    {
+      id: "unslop",
+      name: "Anti Cara-de-IA (princípio Unslop)",
+      category: "Design / revisão",
+      url: "https://github.com/heydamir/unslop",
+      kinds: ["text", "image"],
+      note: "Unslop caça o visual genérico 'cara de IA' (gradiente roxo, cartão igual, texto vazio tipo 'rápido, inteligente, seguro') e força design com identidade. Plugin é de Claude Code pago; no Nash entra como revisão: toda tela, capa e landing passa por essa checagem antes de publicar.",
+      preset: "Revisão anti cara-de-IA: aponte tudo que parece template genérico (cor, fonte, espaçamento, texto vazio, ícone de banco) e proponha a troca concreta com identidade underground/gótica do Nash, sem perder legibilidade no iPhone. Material: "
+    },
+    {
+      id: "elephant-goldfish",
+      name: "Plano + Crítico (Elephant Goldfish)",
+      category: "Agentes / planejamento",
+      url: "https://github.com/google/elephant-goldfish-model",
+      kinds: ["text"],
+      note: "Dois agentes: um escreve o plano, outro critica e expõe os erros antes de programar — menos retrabalho e menos token. No Nash isso é broadcast com papéis: GPT planeja, outra IA critica, dono aprova, executor só começa depois. Sem instalar nada.",
+      preset: "Plano + crítico: IA 1 escreve o plano passo a passo com custo e risco de cada passo. IA 2 ataca o plano: onde quebra, o que falta, o que é desperdício. Só depois do plano corrigido a execução começa. Objetivo: "
+    },
+    {
+      id: "agent-reach",
+      name: "Pesquisa Social (princípio Agent Reach)",
+      category: "Pesquisa / redes",
+      url: "https://github.com/Panniantong/Agent-Reach",
+      kinds: ["text"],
+      note: "Agent Reach dá ao agente leitura de X, Reddit e YouTube. No Nash, pesquisa social entra só por fonte pública e oficial, sem scraping de conta, sem login de terceiro e sem burlar limite de plataforma. Tendência se confirma em mais de uma fonte antes de virar decisão.",
+      preset: "Pesquisa de tendência: o que estão falando disso em X, Reddit e YouTube esta semana? Separe fato de hype, traga links das fontes públicas, números com data e o que disso serve pro Nash de verdade. Tema: "
     }
   ];
 

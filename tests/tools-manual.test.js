@@ -36,7 +36,12 @@ const EXPECTED = {
   'academic-research': 'https://github.com/Imbad0202/academic-research-skills',
   minimind: 'https://github.com/jingyaogong/minimind',
   lmarena: 'https://arena.ai/',
-  'landing-honesta': 'https://arena.ai/'
+  'landing-honesta': 'https://arena.ai/',
+  'ruflo-exercito': 'https://github.com/ruvnet/ruflo',
+  hypit: 'https://github.com/hypit-ai/hypit',
+  unslop: 'https://github.com/heydamir/unslop',
+  'elephant-goldfish': 'https://github.com/google/elephant-goldfish-model',
+  'agent-reach': 'https://github.com/Panniantong/Agent-Reach'
 };
 
 test('Ferramentas: aba ativa com painel honesto no Studios', () => {
@@ -53,8 +58,8 @@ test('Ferramentas: aba ativa com painel honesto no Studios', () => {
   }
 });
 
-test('Ferramentas: 27 ferramentas com link oficial https e aviso honesto', () => {
-  assert.equal(tools.TOOLS.length, 27);
+test('Ferramentas: 32 ferramentas com link oficial https e aviso honesto', () => {
+  assert.equal(tools.TOOLS.length, 32);
   for (const tool of tools.TOOLS) {
     assert.equal(tool.url, EXPECTED[tool.id], tool.id);
     assert.match(tool.url, /^https:\/\//, tool.id);
@@ -91,6 +96,15 @@ test('Ferramentas: 27 ferramentas com link oficial https e aviso honesto', () =>
   assert.match(tools.toolById('lmarena').note, /dataset público/);
   assert.match(tools.toolById('lmarena').note, /nunca cole senha/);
   assert.match(tools.toolById('landing-honesta').note, /NÃO faz promessa falsa/);
+  // Rony/Ruflo, Hypit e 25 plugins (17/12): princípio entra, instalação paga não
+  assert.match(tools.toolById('ruflo-exercito').note, /Rony Meisler/);
+  assert.match(tools.toolById('ruflo-exercito').note, /NÃO instala/);
+  assert.match(tools.toolById('ruflo-exercito').preset, /broadcast/);
+  assert.match(tools.toolById('hypit').note, /clone a estrutura, nunca a pessoa/);
+  assert.match(tools.toolById('hypit').note, /pagos/);
+  assert.match(tools.toolById('unslop').note, /cara de IA/);
+  assert.match(tools.toolById('elephant-goldfish').preset, /ataca o plano/);
+  assert.match(tools.toolById('agent-reach').note, /sem scraping/);
   const js = fs.readFileSync(path.join(root, 'nash-tools-manual.js'), 'utf8');
   assert.doesNotMatch(js, /fetch\(|XMLHttpRequest/);
   assert.match(js, /rel = "noopener noreferrer"/);
