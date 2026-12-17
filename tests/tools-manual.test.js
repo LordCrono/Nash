@@ -39,6 +39,7 @@ const EXPECTED = {
   'landing-honesta': 'https://arena.ai/',
   'ruflo-exercito': 'https://github.com/ruvnet/ruflo',
   'orquestrador-delegacao': 'https://lordcrono.github.io/Nash/',
+  'ecc-equipe-completa': 'https://github.com/affaan-m/ECC',
   hypit: 'https://github.com/hypit-ai/hypit',
   unslop: 'https://github.com/heydamir/unslop',
   'elephant-goldfish': 'https://github.com/google/elephant-goldfish-model',
@@ -60,8 +61,8 @@ test('Ferramentas: aba ativa com painel honesto no Studios', () => {
   }
 });
 
-test('Ferramentas: 34 ferramentas com link oficial https e aviso honesto', () => {
-  assert.equal(tools.TOOLS.length, 34);
+test('Ferramentas: 35 ferramentas com link oficial https e aviso honesto', () => {
+  assert.equal(tools.TOOLS.length, 35);
   for (const tool of tools.TOOLS) {
     assert.equal(tool.url, EXPECTED[tool.id], tool.id);
     assert.match(tool.url, /^https:\/\//, tool.id);

@@ -299,6 +299,15 @@
       preset: "Orquestre esta tarefa: quebre em subtarefas, atribua cada uma à IA que mais domina (GPT planeja, Claude revisa, Gemini pesquisa, Muse executa, Nash guarda estado), estado Delegado/Executando/Revisão/Entregue, % só com prova, dependências e quem passa a bola pra quem. Tarefa: "
     },
     {
+      id: "ecc-equipe-completa",
+      name: "Equipe Completa (princípio ECC)",
+      category: "Agentes / skills",
+      url: "https://github.com/affaan-m/ECC",
+      kinds: ["text"],
+      note: "Reel @iacomjota: ECC (affaan-m/ECC, MIT) reúne 72 agentes, 328 skills e 99 comandos pro Claude Code — planeja, revisa, caça falha de segurança, SEO/marketing/vídeo. Nash NÃO instala: Claude Code é pago + computador (fora do R$0/iPhone), hooks/scripts rodam com suas permissões e cópias falsas podem ter malware (só fonte oficial). O princípio entra: catálogo de especialistas sob demanda — escolher só os papéis da tarefa, nunca carregar tudo, e fechar com revisão+segurança+memória do aprendizado. Nash já caminha pra isso: Equipe+broadcast+360 skills planejadas.",
+      preset: "Modo ECC Nash: monte a equipe mínima pra esta tarefa escolhendo só os especialistas necessários (planejador, executor, revisor, segurança, domínio), diga o que cada um entrega e em que ordem, execute em broadcast, revise com prova e registre o aprendizado. Nada de agente decorativo. Tarefa: "
+    },
+    {
       id: "hypit",
       name: "Clone de Vídeo Viral (princípio Hypit)",
       category: "Vídeo / variação",
