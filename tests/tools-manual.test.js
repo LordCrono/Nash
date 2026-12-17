@@ -38,11 +38,17 @@ const EXPECTED = {
   lmarena: 'https://arena.ai/',
   'landing-honesta': 'https://arena.ai/',
   'ruflo-exercito': 'https://github.com/ruvnet/ruflo',
+  'orquestrador-delegacao': 'https://lordcrono.github.io/Nash/',
+  'ecc-equipe-completa': 'https://github.com/affaan-m/ECC',
+  'hyperframes-html-video': 'https://github.com/heygen-com/hyperframes',
   hypit: 'https://github.com/hypit-ai/hypit',
   unslop: 'https://github.com/heydamir/unslop',
   'elephant-goldfish': 'https://github.com/google/elephant-goldfish-model',
   'agent-reach': 'https://github.com/Panniantong/Agent-Reach',
-  'troca-open-source': 'https://github.com/search?q=open+source+alternative&type=repositories'
+  'troca-open-source': 'https://github.com/search?q=open+source+alternative&type=repositories',
+  freellmapi: 'https://github.com/tashfeenahmed/freellmapi',
+  skillspector: 'https://github.com/NVIDIA/SkillSpector',
+  'lemo-opuscar': 'https://github.com/lemomo-ai/lemo-opuscar'
 };
 
 test('Ferramentas: aba ativa com painel honesto no Studios', () => {
@@ -59,8 +65,8 @@ test('Ferramentas: aba ativa com painel honesto no Studios', () => {
   }
 });
 
-test('Ferramentas: 33 ferramentas com link oficial https e aviso honesto', () => {
-  assert.equal(tools.TOOLS.length, 33);
+test('Ferramentas: 39 ferramentas com link oficial https e aviso honesto', () => {
+  assert.equal(tools.TOOLS.length, 39);
   for (const tool of tools.TOOLS) {
     assert.equal(tool.url, EXPECTED[tool.id], tool.id);
     assert.match(tool.url, /^https:\/\//, tool.id);

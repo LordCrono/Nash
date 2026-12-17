@@ -87,7 +87,7 @@
           <span class="status-dot"></span>
           <span class="status-text">A carregar…</span>
         </div>
-        <button type="button" id="update-open-topbar" class="settings-button" aria-label="Central de Atualizações">v2.13.0</button>
+        <button type="button" id="update-open-topbar" class="settings-button" aria-label="Central de Atualizações">v2.14.0</button>
         <button type="button" id="settings-open" class="settings-button" aria-label="Configurar o Nash" aria-haspopup="dialog">Configurar</button>
       </div>
     </header>
@@ -96,7 +96,7 @@
       <div class="presence-ring" aria-hidden="true">
         <svg class="presence-logo"><use href="#nash-logo"/></svg>
       </div>
-      <p class="eyebrow">NASH COMMAND CENTER · VERSÃO 2.13.0</p>
+      <p class="eyebrow">NASH COMMAND CENTER · VERSÃO 2.14.0</p>
       <h1>NASH <span>IA</span></h1>
       <p class="description">Seu parceiro na jornada criativa.</p>
       <p class="core-pill" id="home-core-pill"><span class="status-dot"></span><span id="home-core-text">Verificando estado real do aparelho…</span></p>
@@ -109,7 +109,7 @@
       </div>
 
       <div class="stat-grid" aria-label="Estado real neste aparelho">
-        <div class="stat-card"><span class="stat-label">Versão instalada</span><strong class="stat-num" data-stat="versao">2.13.0</strong><small>build deste app</small></div>
+        <div class="stat-card"><span class="stat-label">Versão instalada</span><strong class="stat-num" data-stat="versao">2.14.0</strong><small>build deste app</small></div>
         <div class="stat-card"><span class="stat-label">Imagens prontas</span><strong class="stat-num" data-stat="imagens">—</strong><small>na galeria do lote</small></div>
         <div class="stat-card"><span class="stat-label">Mensagens salvas</span><strong class="stat-num" data-stat="mensagens">—</strong><small>histórico do chat</small></div>
         <div class="stat-card"><span class="stat-label">Missões registradas</span><strong class="stat-num" data-stat="missoes">—</strong><small>neste aparelho</small></div>
@@ -253,6 +253,7 @@
         <button type="button" class="studio-tab" data-studio-tab="musica" role="tab" aria-selected="false">Música</button>
         <button type="button" class="studio-tab" data-studio-tab="video" role="tab" aria-selected="false">Vídeo</button>
         <button type="button" class="studio-tab" data-studio-tab="ferramentas" role="tab" aria-selected="false">Ferramentas</button>
+        <button type="button" class="studio-tab" data-studio-tab="ingles" role="tab" aria-selected="false">Inglês</button>
       </div>
       <div id="creative-studio">
       <div class="mission-panel" id="mission-panel">
@@ -460,9 +461,37 @@
         </label>
         <div id="tools-preview-wrap" hidden></div>
         <div class="mission-steps" id="tools-status" role="status" aria-live="polite"></div>
+        <h4 class="lore-imports-title">⚡ Rodar sozinho na Equipe (simultâneo)</h4>
+        <p class="mission-panel-note">A ferramenta externa continua manual (sem API grátis), mas o <strong>trabalho dela roda sozinho</strong>: o prompt vira broadcast pra Equipe inteira e todas as IAs executam <strong>ao mesmo tempo</strong>. Enfileire várias ferramentas e dispare tudo de uma vez — as respostas voltam vinculadas na aba <strong>Equipe</strong>. IA externa só responde quando você abre a conversa dela; aqui você vê quem respondeu e quem está aguardando, sem nada simulado.</p>
+        <div class="batch-actions">
+          <button type="button" id="tools-auto-add" class="settings-clear">＋ Enfileirar ferramenta selecionada</button>
+          <button type="button" id="tools-auto-run" class="settings-test">▶ Rodar tudo simultâneo</button>
+          <button type="button" id="tools-auto-clear" class="settings-clear">Limpar fila</button>
+        </div>
+        <div class="mission-steps" id="tools-auto-status" role="status" aria-live="polite"></div>
+        <div id="tools-auto-queue"></div>
         <h4 class="lore-imports-title">Resultados importados neste aparelho</h4>
         <div id="tools-imports"></div>
         <button type="button" id="tools-clear-imports" class="settings-clear">Apagar registro</button>
+      </div>
+
+      <div class="mission-panel tutora-studio" id="tutora-studio" hidden>
+        <h3>Tutora de inglês por voz — grátis</h3>
+        <p class="mission-panel-note">A nossa, dentro do Nash, <strong>sem assinatura e sem limite pago</strong>: a tutora fala com a voz do seu iPhone, você responde falando (ou digitando), ela corrige <strong>um erro por vez</strong> em português e devolve uma frase em inglês pra repetir. A lição do dia funciona offline neste aparelho; a conversa usa o cérebro gratuito do Nash. Nenhum áudio é gravado nem guardado.</p>
+        <p class="mission-panel-note" id="tutora-progresso">Sequência: 0 dia(s)</p>
+        <div class="batch-actions">
+          <button type="button" id="tutora-comecar" class="settings-test">▶ Começar a lição de hoje</button>
+          <button type="button" id="tutora-falar" class="settings-test">🎙 Falar com a tutora</button>
+        </div>
+        <h4 class="lore-imports-title" id="tutora-tema">Lição de hoje</h4>
+        <div id="tutora-licao"></div>
+        <h4 class="lore-imports-title">Conversa livre</h4>
+        <div id="tutora-conversa" class="tutora-conversa" aria-live="polite"></div>
+        <form id="tutora-form" class="input-area">
+          <input id="tutora-input" type="text" placeholder="Fala ou digita em inglês…" autocomplete="off" enterkeyhint="send">
+          <button type="submit" class="settings-test">Enviar</button>
+        </form>
+        <div class="mission-steps" id="tutora-status" role="status" aria-live="polite"></div>
       </div>
     </section>
 
@@ -490,7 +519,7 @@
           <button type="button" id="memory-open-settings" class="settings-test">Configurar</button>
         </div>
         <div class="memory-row">
-          <div><strong>Versão e atualização</strong><small>Instalada: v2.13.0 · atualização automática</small></div>
+          <div><strong>Versão e atualização</strong><small>Instalada: v2.14.0 · atualização automática</small></div>
           <button type="button" id="memory-open-updates" class="settings-test">Atualizações</button>
         </div>
       </div>
@@ -509,7 +538,7 @@
       </div>
       <p class="settings-intro">NASH — Sua inteligência, sua evolução.</p>
       <div class="update-versions">
-        <p>Versão instalada: <strong id="update-installed-version">v2.13.0</strong></p>
+        <p>Versão instalada: <strong id="update-installed-version">v2.14.0</strong></p>
         <p>Versão mais recente: <strong id="update-latest-version">—</strong></p>
       </div>
       <p class="update-status" id="update-status" role="status" aria-live="polite">Verificando atualizações…</p>
@@ -649,6 +678,8 @@
   <script src="nash-team.js"></script>
   <script src="nash-loremotion.js"></script>
   <script src="nash-tools-manual.js"></script>
+  <script src="nash-tools-auto.js"></script>
+  <script src="nash-tutora.js"></script>
   <script>
     // COMMAND CENTER 2.2: navegação por telas de verdade (views),
     // deep-link por hash e cards só com dado real deste aparelho.
@@ -865,10 +896,12 @@
         var music = document.getElementById("music-studio");
         var video = document.getElementById("video-studio");
         var tools = document.getElementById("tools-studio");
-        if (creative) creative.hidden = tab === "musica" || tab === "video" || tab === "ferramentas";
+        var tutora = document.getElementById("tutora-studio");
+        if (creative) creative.hidden = tab === "musica" || tab === "video" || tab === "ferramentas" || tab === "ingles";
         if (music) music.hidden = tab !== "musica";
         if (video) video.hidden = tab !== "video";
         if (tools) tools.hidden = tab !== "ferramentas";
+        if (tutora) tutora.hidden = tab !== "ingles";
       }
 
       document.addEventListener("click", function (e) {

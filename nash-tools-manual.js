@@ -290,6 +290,33 @@
       preset: "Exército Nash: divida esta tarefa em papéis e mande em broadcast pra Equipe — 1 planeja, 1 executa, 1 testa com prova, 1 revisa segurança/custo. Cada um responde só sua parte, sem repetir o outro. No fim, junte tudo, marque divergências e registre o aprendizado pra próxima vez sair mais barata. Tarefa: "
     },
     {
+      id: "orquestrador-delegacao",
+      name: "Orquestrador de Delegação (Equipe)",
+      category: "Agentes / orquestração",
+      url: "https://lordcrono.github.io/Nash/",
+      kinds: ["text"],
+      note: "Reel @joaopaulobes: Claude+Muse+GPT simultâneos com orquestrador central, painel Delegado/Executando/Revisão/Entregue e % por tarefa. Nash já tem a base real (Equipe+broadcast+inbox); a melhoria é o protocolo: cada tarefa nasce com dono, estado, % honesta e próximo passo — sem % inventada, sem agente fingindo trabalhar. IA externa só responde quando o dono abre a conversa dela.",
+      preset: "Orquestre esta tarefa: quebre em subtarefas, atribua cada uma à IA que mais domina (GPT planeja, Claude revisa, Gemini pesquisa, Muse executa, Nash guarda estado), estado Delegado/Executando/Revisão/Entregue, % só com prova, dependências e quem passa a bola pra quem. Tarefa: "
+    },
+    {
+      id: "ecc-equipe-completa",
+      name: "Equipe Completa (princípio ECC)",
+      category: "Agentes / skills",
+      url: "https://github.com/affaan-m/ECC",
+      kinds: ["text"],
+      note: "Reel @iacomjota: ECC (affaan-m/ECC, MIT) reúne 72 agentes, 328 skills e 99 comandos pro Claude Code — planeja, revisa, caça falha de segurança, SEO/marketing/vídeo. Nash NÃO instala: Claude Code é pago + computador (fora do R$0/iPhone), hooks/scripts rodam com suas permissões e cópias falsas podem ter malware (só fonte oficial). O princípio entra: catálogo de especialistas sob demanda — escolher só os papéis da tarefa, nunca carregar tudo, e fechar com revisão+segurança+memória do aprendizado. Nash já caminha pra isso: Equipe+broadcast+360 skills planejadas.",
+      preset: "Modo ECC Nash: monte a equipe mínima pra esta tarefa escolhendo só os especialistas necessários (planejador, executor, revisor, segurança, domínio), diga o que cada um entrega e em que ordem, execute em broadcast, revise com prova e registre o aprendizado. Nada de agente decorativo. Tarefa: "
+    },
+    {
+      id: "hyperframes-html-video",
+      name: "Vídeo de HTML (HyperFrames)",
+      category: "Vídeo / motion",
+      url: "https://github.com/heygen-com/hyperframes",
+      kinds: ["video", "text"],
+      note: "Reel @oreidosites: HyperFrames da HeyGen (heygen-com/hyperframes, Apache 2.0) deixa agente de código escrever cena em HTML/CSS/animação e renderizar MP4 determinístico, sem marca d'água no render local. Honesto: NÃO é geração de vídeo por IA tipo Higgsfield/Runway — é motion graphics/edição programável (legenda animada, texto, b-roll, logo), não cria rosto nem cena fotorrealista. Render exige Node 22+ e FFmpeg num computador/servidor (Codespaces grátis ou VM do Nash), não roda no iPhone sozinho; nuvem da HeyGen pode custar. No Nash R$0: a Equipe escreve o HTML da cena e renderiza fora do celular — perfeito pra reel de letra, capa animada e demo de cliente sem pagar editor.",
+      preset: "Vídeo de HTML Nash: monte a composição 9:16 cena a cena (tempo, texto grande, animação, cor roxo/azul/rosa sobre fundo escuro, onde entra meu áudio/imagem) pronta pra renderizar em MP4, com legenda palavra a palavra se tiver fala. Sem rosto inventado, sem marca de ninguém. Tema e material: "
+    },
+    {
       id: "hypit",
       name: "Clone de Vídeo Viral (princípio Hypit)",
       category: "Vídeo / variação",
@@ -333,6 +360,33 @@
       kinds: ["text"],
       note: "Reel Achado do GitHub #8: 9 assinaturas (~R$1.474/mês somadas) têm alternativa aberta — Higgsfield→OpenHiggsfield, ElevenLabs→VoiceStudio, Semrush→OpenSEO, Notion→AppFlowy, Wispr Flow→OpenWhispr, Asana→OpenProject, Calendly→Cal.diy, Intercom→Chatwoot, Loom→Cap. Honesto: 'grátis' é o código; quase tudo pede computador/servidor pra rodar (dono é iPhone-only) e alguns cobram o uso por trás (geração no OpenHiggsfield, dados no OpenSEO). Regra que fica: antes de assinar qualquer coisa, procurar '[nome] open source alternative' no GitHub e checar licença, custo escondido e se roda no iPhone ou em cota grátis. Nunca comentar/pedir link em Direct de estranho — baixar só do repositório oficial.",
       preset: "Troca R$0: quero substituir esta ferramenta paga. Procure a alternativa open source oficial no GitHub e responda: licença, o que é grátis de verdade, custo escondido (API/dados/servidor), roda no iPhone ou em cota grátis (Colab/Kaggle/Workers) ou exige PC, e veredito — troca, espera ou fica. Ferramenta e uso: "
+    },
+    {
+      id: "freellmapi",
+      name: "Roteador de Modelos Grátis (princípio FreeLLMAPI)",
+      category: "Economia / R$0",
+      url: "https://github.com/tashfeenahmed/freellmapi",
+      kinds: ["text"],
+      note: "Reel @99hud: FreeLLMAPI (MIT) junta os free tiers de 34 provedores (635 endpoints) num endereço só compatível com OpenAI, com failover automático. Honesto: não é token infinito — são as cotas grátis das SUAS chaves somadas, cada provedor mantém o limite dele; roda num servidor/computador (Node 20+), não no iPhone; catálogo atualizado no dia é pago (US$19/ano), grátis recebe snapshot mensal. No Nash o princípio já vale: várias rotas grátis com fallback honesto, sem rodízio de contas pra burlar cota e sem chave no frontend. Só instalar do repositório oficial, nunca de link de Direct.",
+      preset: "Rota grátis: pra esta tarefa, qual modelo/rota gratuita resolve com qualidade suficiente? Ordene por custo zero, limite conhecido e fallback se a cota fechar — sem inventar limite que não foi medido. Tarefa: "
+    },
+    {
+      id: "skillspector",
+      name: "Antivírus de Skill (princípio SkillSpector NVIDIA)",
+      category: "Segurança",
+      url: "https://github.com/NVIDIA/SkillSpector",
+      kinds: ["text"],
+      note: "Reel @99hud: SkillSpector (NVIDIA, Apache 2.0) escaneia skill/plugin de agente ANTES de instalar — ~71 padrões em 17 categorias (injeção de prompt, exfiltração, escalação, supply chain, MCP envenenado), nota de risco 0–100, nunca executa o que escaneia. Honesto: é filtro, não garantia; não é sandbox; análise com LLM manda o conteúdo pro provedor (usar --no-llm em skill sensível); roda em computador (Python 3.12+). Regra no Nash: nenhuma skill/plugin/script de terceiro entra sem leitura/auditoria antes — fonte oficial, licença, hooks e o que ele executa com as permissões do dono.",
+      preset: "Auditoria antes de instalar: examine esta skill/plugin/repositório e responda — fonte oficial? licença? o que executa (hooks, scripts, rede, arquivos)? pede chave/senha? risco 0–100 com motivos e veredito instala / não instala / só o princípio. Alvo: "
+    },
+    {
+      id: "lemo-opuscar",
+      name: "Filme em Código, 99 Estilos (princípio Lemo Opuscar)",
+      category: "Vídeo / motion",
+      url: "https://github.com/lemomo-ai/lemo-opuscar",
+      kinds: ["video"],
+      note: "Reel @99hud: Lemo Opuscar é plugin do Claude Code com 99 estilos de filme feitos 100% em código (canvas/WebGL quadro a quadro, trilha e narração geradas) — sem modelo de vídeo. Honesto: exige Claude Code pago + computador, cada filme leva 30–60 min de agente e muito token, estilos afinados pro modelo forte da Anthropic; guias de estilo CC BY-NC (não revender), filmes que você faz são seus. No Nash o caminho R$0 é o HyperFrames já implantado: HTML→MP4 local, estilo escolhido, render na VM/Codespaces.",
+      preset: "Filme em código 9:16: escolha um estilo visual forte (neon, jornal, aquarela, quadro branco), roteiro curto com gancho nos 2 primeiros segundos, legendas grandes por corte, trilha simples e final com chamada. Tema e duração: "
     }
   ];
 

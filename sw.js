@@ -32,7 +32,7 @@
  * atual; sem rede e sem cache, responde 503.
  */
 
-var APP_VERSION = "2.13.0";
+var APP_VERSION = "2.14.0";
 var CACHE_NAME = "nash-" + APP_VERSION + "-shell";
 var APP_SHELL = [
   "./",
@@ -48,6 +48,8 @@ var APP_SHELL = [
   "./nash-team.js",
   "./nash-loremotion.js",
   "./nash-tools-manual.js",
+  "./nash-tools-auto.js",
+  "./nash-tutora.js",
   "./nash-config.example.js",
   "./manifest.json",
   "./icon-192.png",
@@ -83,6 +85,8 @@ var CRITICAL_SHELL = [
   "./nash-team.js",
   "./nash-loremotion.js",
   "./nash-tools-manual.js",
+  "./nash-tools-auto.js",
+  "./nash-tutora.js",
   "./manifest.json"
 ];
 

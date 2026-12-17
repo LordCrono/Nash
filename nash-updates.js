@@ -33,7 +33,7 @@
 (function () {
   "use strict";
 
-  var APP_VERSION = "2.13.0";
+  var APP_VERSION = "2.14.0";
   var UPDATES_URL = "updates.json";
   var CHECK_TIMEOUT_MS = 8000;
   var LS_TARGET = "nash:update:target";
