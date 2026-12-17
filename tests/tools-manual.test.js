@@ -28,7 +28,8 @@ const EXPECTED = {
   ponytail: 'https://github.com/DietrichGebert/ponytail',
   gstack: 'https://github.com/garrytan/gstack',
   'claude-code-setup': 'https://github.com/anthropics/claude-plugins-official',
-  superpowers: 'https://github.com/anthropics/claude-plugins-official'
+  superpowers: 'https://github.com/anthropics/claude-plugins-official',
+  'arena-multi-modelo': 'https://github.com/elder-plinius/G0DM0D3'
 };
 
 test('Ferramentas: aba ativa com painel honesto no Studios', () => {
@@ -45,8 +46,8 @@ test('Ferramentas: aba ativa com painel honesto no Studios', () => {
   }
 });
 
-test('Ferramentas: 19 ferramentas com link oficial https e aviso honesto', () => {
-  assert.equal(tools.TOOLS.length, 19);
+test('Ferramentas: 20 ferramentas com link oficial https e aviso honesto', () => {
+  assert.equal(tools.TOOLS.length, 20);
   for (const tool of tools.TOOLS) {
     assert.equal(tool.url, EXPECTED[tool.id], tool.id);
     assert.match(tool.url, /^https:\/\//, tool.id);
@@ -66,6 +67,11 @@ test('Ferramentas: 19 ferramentas com link oficial https e aviso honesto', () =>
   }
   assert.match(tools.toolById('gstack').note, /NÃO rode setup sem auditoria/);
   assert.match(tools.toolById('superpowers').note, /MAIS tokens/);
+  // arena: princípio legítimo do G0DM0D3, jailbreak recusado no cartão
+  assert.match(tools.toolById('arena-multi-modelo').note, /jailbreak/);
+  assert.match(tools.toolById('arena-multi-modelo').note, /NÃO instala/);
+  assert.match(tools.toolById('arena-multi-modelo').note, /R\$0/);
+  assert.match(tools.toolById('arena-multi-modelo').preset, /broadcast/);
   const js = fs.readFileSync(path.join(root, 'nash-tools-manual.js'), 'utf8');
   assert.doesNotMatch(js, /fetch\(|XMLHttpRequest/);
   assert.match(js, /rel = "noopener noreferrer"/);

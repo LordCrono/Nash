@@ -208,6 +208,15 @@
       kinds: ["text"],
       note: "Skill grátis do marketplace oficial da Anthropic: faz o agente pensar e planejar com disciplina antes de sair codando. Não é lançamento novo (já existe há meses) e consome MAIS tokens, não menos. Exige Claude Code (plano pago + computador) — fora do R$0/iPhone, não assine por isto. No Nash vale o método, via prompt pronto em qualquer IA da equipe.",
       preset: "Método Superpowers, sem sair implementando: 1) brainstorm — entenda o pedido e faça as perguntas que faltam; 2) spec curta — o que entra, o que NÃO entra, critério de pronto; 3) plano em passos pequenos e verificáveis; 4) teste antes ou junto de cada passo; 5) review do que mudou contra a spec. Pare e peça aval do dono antes de qualquer passo irreversível, gasto ou publicação. Se o pedido for pequeno, encurte o método — disciplina não é burocracia."
+    },
+    {
+      id: "arena-multi-modelo",
+      name: "Arena Multi-Modelo (princípio G0DM0D3)",
+      category: "IA / comparação de modelos",
+      url: "https://github.com/elder-plinius/G0DM0D3",
+      kinds: ["text"],
+      note: "O reel promete IA 'sem restrição nenhuma': isso é jailbreak — o Nash NÃO instala, NÃO usa pra burlar regra de IA nenhuma e NÃO pede chave de API (OpenRouter etc. é pago, fora do R$0; cópias falsas podem vir com malware e o uso pode banir suas contas). O que entra é a parte legítima e forte: mesma pergunta pra várias IAs da Equipe ao mesmo tempo, pontuar as respostas e ficar com a melhor — o Nash já tem broadcast e conselho pra isso, R$0.",
+      preset: "Arena multi-modelo: mande esta mesma pergunta pra todas as IAs da Equipe (broadcast) e, quando as respostas voltarem, pontue cada uma de 0 a 10 em correção, profundidade, clareza e utilidade prática; mostre a tabela, declare a vencedora e monte a resposta final juntando o melhor de cada uma, marcando onde elas discordam. Sem enrolação nem preâmbulo: direto ao ponto, com prova do que afirmar. Se a pergunta for de segurança, só do meu próprio site/sistema, defensivo: achar a falha, explicar o risco e como corrigir."
     }
   ];
 
