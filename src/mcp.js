@@ -3,12 +3,12 @@ import { inspectRepository, proposeRepositoryChange, redactSecrets } from "./evo
 
 const PROTOCOL_VERSION = "2025-06-18";
 const MAX_BODY_BYTES = 12000;
-const WRITE_TOOLS = new Set(["nash_memory_save", "nash_missao_enviar", "nash_mensagem_enviar"]);
+const WRITE_TOOLS = new Set(["nash_memory_save", "nash_missao_enviar", "nash_mensagem_enviar", "nash_mensagem_responder"]);
 /* MISSÃO Ω-02: ferramentas da identidade "gpt" (engenheiro principal).
  * Cria missão/mensagem e lê a inbox — nunca claim, resultado,
  * transição, concluir ou aprovar (a inbox também recusa). */
 const GPT_TOOLS = new Set([
-  "nash_health", "nash_missao_enviar", "nash_mensagem_enviar",
+  "nash_health", "nash_missao_enviar", "nash_mensagem_enviar", "nash_mensagem_responder",
   "nash_missoes_listar", "nash_missao_consultar", "nash_mensagens_listar",
 ]);
 
@@ -106,6 +106,21 @@ function tools() {
       _meta: { securitySchemes: [{ type: "oauth2", scopes: ["nash:gpt", "nash:claude", "nash:grok", "nash:mistral", "nash:gemini", "nash:huggingchat", "nash:perplexity", "nash:cursor", "nash:antigravity"] }] },
     },
     {
+      name: "nash_mensagem_responder",
+      description: "Responde uma mensagem da inbox do NASH (broadcast da equipe ou direta pra você), vinculada pelo id. Use nash_mensagens_listar com pendentes=true pra ver o que aguarda você. Idempotente: responder de novo devolve a resposta já registrada.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          id: { type: "string", minLength: 1, maxLength: 80, description: "ID da mensagem original (msg_...)." },
+          texto: { type: "string", minLength: 1, maxLength: 4000 },
+        },
+        required: ["id", "texto"],
+        additionalProperties: false,
+      },
+      annotations: { readOnlyHint: false },
+      _meta: { securitySchemes: [{ type: "oauth2", scopes: ["nash:gpt", "nash:claude", "nash:grok", "nash:mistral", "nash:gemini", "nash:huggingchat", "nash:perplexity", "nash:cursor", "nash:antigravity"] }] },
+    },
+    {
       name: "nash_missoes_listar",
       description: "Lista as missões da inbox do NASH com estado, origem e resultado. Somente leitura.",
       inputSchema: {
@@ -130,10 +145,10 @@ function tools() {
     },
     {
       name: "nash_mensagens_listar",
-      description: "Lista as mensagens recentes da inbox do NASH, incluindo respostas vinculadas. Somente leitura.",
+      description: "Lista as mensagens recentes da inbox do NASH, incluindo respostas vinculadas. Com pendentes=true, lista só o que você ainda deve responder (broadcast da equipe aguardando você, ou mensagem direta sem resposta). Somente leitura.",
       inputSchema: {
         type: "object",
-        properties: { limit: { type: "integer", minimum: 1, maximum: 50 } },
+        properties: { limit: { type: "integer", minimum: 1, maximum: 50 }, pendentes: { type: "boolean", description: "true = só mensagens aguardando sua resposta." } },
         additionalProperties: false,
       },
       annotations: { readOnlyHint: true },

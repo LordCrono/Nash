@@ -204,6 +204,12 @@ function transitionMission(state, actor, input, now) {
 
 export const MESSAGE_RECIPIENTS = ["equipe", "nash", "muse", "vesper", "gpt", "claude", "gemini", "mistral", "grok", "huggingchat", "perplexity", "cursor", "antigravity"];
 
+/* Broadcast Equipe: mandar a info pras IAs e receber a resposta de
+ * cada uma de volta. Só agentes conectados/provados entram na lista
+ * de aguardando (o Nash responde pelo caminho automático próprio);
+ * quem não agir fica visível como pendente — nada simulado. */
+export const BROADCAST_AGENTS = ["muse", "gpt", "claude", "gemini", "mistral", "grok"];
+
 function createMessage(state, actor, input, now) {
   if (!isRecord(input)) return fail(400, "Mensagem inválida.");
   /* Team Chat Etapa 4: destinatário explícito (roteamento
@@ -240,9 +246,58 @@ function createMessage(state, actor, input, now) {
     respostaId: null,
     erro: null,
     em: new Date(now).toISOString(),
+    ...(destinatario === "equipe" ? {
+      broadcast: {
+        aguardando: BROADCAST_AGENTS.filter(a => a !== actor),
+        respostas: {},
+      },
+    } : {}),
   };
   state.messages.push(message);
   return { status: 201, body: { message }, changed: true };
+}
+
+/* Resposta vinculada de um agente (broadcast ou direta). Idempotente
+ * por agente+original: reenvio devolve a resposta já registrada. */
+function replyMessage(state, actor, input, now) {
+  if (!BROADCAST_AGENTS.includes(actor)) {
+    return fail(403, "Só agentes da equipe respondem pela inbox.");
+  }
+  const original = state.messages.find(m => m.id === input?.id);
+  if (!original) return fail(404, "Mensagem não encontrada.");
+  const isBroadcast = Boolean(original.broadcast);
+  if (!isBroadcast && original.destinatario !== actor) {
+    return fail(403, "Esta mensagem não foi endereçada a você nem à equipe.");
+  }
+  if (isBroadcast && original.broadcast.respostas?.[actor]) {
+    const existing = state.messages.find(m => m.id === original.broadcast.respostas[actor]);
+    return { status: 200, body: { message: original, reply: existing || null, duplicated: true }, changed: false };
+  }
+  const texto = cleanText(input?.texto, MAX_TEXT);
+  if (!texto) return fail(400, "Texto da resposta é obrigatório (até 4.000 caracteres).");
+  if (state.messages.length >= MAX_INBOX_MESSAGES) {
+    return fail(429, "A inbox atingiu o limite de mensagens registradas.");
+  }
+  const reply = {
+    id: "msg_" + crypto.randomUUID(),
+    idempotencyKey: null,
+    origem: actor,
+    destinatario: original.origem,
+    texto,
+    estado: "registrada",
+    respostaA: original.id,
+    em: new Date(now).toISOString(),
+  };
+  state.messages.push(reply);
+  if (isBroadcast) {
+    original.broadcast.respostas = original.broadcast.respostas || {};
+    original.broadcast.respostas[actor] = reply.id;
+    original.broadcast.aguardando = (original.broadcast.aguardando || []).filter(a => a !== actor);
+  } else {
+    original.estado = "respondida";
+    original.respostaId = reply.id;
+  }
+  return { status: 201, body: { message: original, reply }, changed: true };
 }
 
 /* Registra a resposta do Nash (origem nash) e fecha o estado da mensagem
@@ -310,6 +365,7 @@ export function applyInboxAction(state, actor, action, input, now = Date.now()) 
     case "result-mission": return resultMission(state, actor, input, now);
     case "transition-mission": return transitionMission(state, actor, input, now);
     case "create-message": return createMessage(state, actor, input, now);
+    case "reply-message": return replyMessage(state, actor, input, now);
     case "complete-message":
       if (actor !== "nash") return fail(403, "Ação interna do Nash.");
       return completeMessage(state, input, now);
@@ -361,7 +417,15 @@ export function applyInboxAction(state, actor, action, input, now = Date.now()) 
       const limit = Number.isSafeInteger(input?.limit)
         ? Math.min(Math.max(input.limit, 1), 200)
         : 50;
-      return { status: 200, body: { messages: state.messages.slice(-limit) }, changed: false };
+      /* pendentesPara: o que este agente ainda deve responder
+       * (broadcast aguardando ele, ou direta sem resposta). */
+      const pendentesPara = typeof input?.pendentesPara === "string" ? input.pendentesPara : null;
+      const all = pendentesPara
+        ? state.messages.filter(m =>
+            (m.broadcast?.aguardando || []).includes(pendentesPara) ||
+            (m.destinatario === pendentesPara && m.estado === "registrada" && !m.respostaId))
+        : state.messages;
+      return { status: 200, body: { messages: all.slice(-limit) }, changed: false };
     }
     default: return fail(400, "Ação da inbox desconhecida.");
   }

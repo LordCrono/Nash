@@ -1175,8 +1175,13 @@ async function gptInboxTool(env, name, args, actor = "gpt") {
     return inboxAction(env, actor, "get-mission", { id: args.id });
   }
   if (name === "nash_mensagens_listar") {
-    return inboxAction(env, actor, "list-messages",
-      Number.isSafeInteger(args.limit) ? { limit: args.limit } : {});
+    return inboxAction(env, actor, "list-messages", {
+      ...(Number.isSafeInteger(args.limit) ? { limit: args.limit } : {}),
+      ...(args.pendentes === true ? { pendentesPara: actor } : {}),
+    });
+  }
+  if (name === "nash_mensagem_responder") {
+    return inboxAction(env, actor, "reply-message", { id: args.id, texto: args.texto });
   }
   if (name === "nash_mensagem_enviar") {
     return inboxMessageWithReply(env, actor, { texto: args.texto, idempotencyKey: args.idempotencyKey });
@@ -1504,9 +1509,10 @@ async function handleFetch(request, env) {
         .exec(url.pathname);
       const isMissions = url.pathname === "/api/inbox/missions";
       const isMessages = url.pathname === "/api/inbox/messages";
+      const messageReplyMatch = /^\/api\/inbox\/messages\/([^/]+)\/reply$/.exec(url.pathname);
       const isConselho = url.pathname === "/api/inbox/conselho";
       const isOAuthDiag = url.pathname === "/api/inbox/oauth-diagnostico";
-      if (!isMissions && !isMessages && !isConselho && !isOAuthDiag && !missionMatch) {
+      if (!isMissions && !isMessages && !isConselho && !isOAuthDiag && !missionMatch && !messageReplyMatch) {
         return json({ error: "Rota da inbox não encontrada." }, 404);
       }
       if (request.method === "GET") {
@@ -1527,8 +1533,10 @@ async function handleFetch(request, env) {
         if (isMessages) {
           const limitParam = url.searchParams.get("limit");
           const limit = limitParam === null ? null : Number(limitParam);
-          const result = await inboxAction(env, actor, "list-messages",
-            Number.isSafeInteger(limit) ? { limit } : {});
+          const result = await inboxAction(env, actor, "list-messages", {
+            ...(Number.isSafeInteger(limit) ? { limit } : {}),
+            ...(url.searchParams.get("pendentes") === "1" ? { pendentesPara: actor } : {}),
+          });
           return json(result.body, result.status);
         }
         if (missionMatch && !missionMatch[2]) {
@@ -1597,6 +1605,10 @@ async function handleFetch(request, env) {
       }
       if (isMissions) result = await inboxAction(env, actor, "create-mission", input);
       else if (isMessages) result = await inboxMessageWithReply(env, actor, input);
+      else if (messageReplyMatch) {
+        result = await inboxAction(env, actor, "reply-message",
+          { ...input, id: decodeURIComponent(messageReplyMatch[1]) });
+      }
       else if (missionMatch[2] === "claim") {
         result = await inboxAction(env, actor, "claim-mission",
           { ...input, id: decodeURIComponent(missionMatch[1]) });
