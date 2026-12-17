@@ -45,7 +45,10 @@ const EXPECTED = {
   unslop: 'https://github.com/heydamir/unslop',
   'elephant-goldfish': 'https://github.com/google/elephant-goldfish-model',
   'agent-reach': 'https://github.com/Panniantong/Agent-Reach',
-  'troca-open-source': 'https://github.com/search?q=open+source+alternative&type=repositories'
+  'troca-open-source': 'https://github.com/search?q=open+source+alternative&type=repositories',
+  freellmapi: 'https://github.com/tashfeenahmed/freellmapi',
+  skillspector: 'https://github.com/NVIDIA/SkillSpector',
+  'lemo-opuscar': 'https://github.com/lemomo-ai/lemo-opuscar'
 };
 
 test('Ferramentas: aba ativa com painel honesto no Studios', () => {
@@ -62,8 +65,8 @@ test('Ferramentas: aba ativa com painel honesto no Studios', () => {
   }
 });
 
-test('Ferramentas: 36 ferramentas com link oficial https e aviso honesto', () => {
-  assert.equal(tools.TOOLS.length, 36);
+test('Ferramentas: 39 ferramentas com link oficial https e aviso honesto', () => {
+  assert.equal(tools.TOOLS.length, 39);
   for (const tool of tools.TOOLS) {
     assert.equal(tool.url, EXPECTED[tool.id], tool.id);
     assert.match(tool.url, /^https:\/\//, tool.id);

@@ -360,6 +360,33 @@
       kinds: ["text"],
       note: "Reel Achado do GitHub #8: 9 assinaturas (~R$1.474/mês somadas) têm alternativa aberta — Higgsfield→OpenHiggsfield, ElevenLabs→VoiceStudio, Semrush→OpenSEO, Notion→AppFlowy, Wispr Flow→OpenWhispr, Asana→OpenProject, Calendly→Cal.diy, Intercom→Chatwoot, Loom→Cap. Honesto: 'grátis' é o código; quase tudo pede computador/servidor pra rodar (dono é iPhone-only) e alguns cobram o uso por trás (geração no OpenHiggsfield, dados no OpenSEO). Regra que fica: antes de assinar qualquer coisa, procurar '[nome] open source alternative' no GitHub e checar licença, custo escondido e se roda no iPhone ou em cota grátis. Nunca comentar/pedir link em Direct de estranho — baixar só do repositório oficial.",
       preset: "Troca R$0: quero substituir esta ferramenta paga. Procure a alternativa open source oficial no GitHub e responda: licença, o que é grátis de verdade, custo escondido (API/dados/servidor), roda no iPhone ou em cota grátis (Colab/Kaggle/Workers) ou exige PC, e veredito — troca, espera ou fica. Ferramenta e uso: "
+    },
+    {
+      id: "freellmapi",
+      name: "Roteador de Modelos Grátis (princípio FreeLLMAPI)",
+      category: "Economia / R$0",
+      url: "https://github.com/tashfeenahmed/freellmapi",
+      kinds: ["text"],
+      note: "Reel @99hud: FreeLLMAPI (MIT) junta os free tiers de 34 provedores (635 endpoints) num endereço só compatível com OpenAI, com failover automático. Honesto: não é token infinito — são as cotas grátis das SUAS chaves somadas, cada provedor mantém o limite dele; roda num servidor/computador (Node 20+), não no iPhone; catálogo atualizado no dia é pago (US$19/ano), grátis recebe snapshot mensal. No Nash o princípio já vale: várias rotas grátis com fallback honesto, sem rodízio de contas pra burlar cota e sem chave no frontend. Só instalar do repositório oficial, nunca de link de Direct.",
+      preset: "Rota grátis: pra esta tarefa, qual modelo/rota gratuita resolve com qualidade suficiente? Ordene por custo zero, limite conhecido e fallback se a cota fechar — sem inventar limite que não foi medido. Tarefa: "
+    },
+    {
+      id: "skillspector",
+      name: "Antivírus de Skill (princípio SkillSpector NVIDIA)",
+      category: "Segurança",
+      url: "https://github.com/NVIDIA/SkillSpector",
+      kinds: ["text"],
+      note: "Reel @99hud: SkillSpector (NVIDIA, Apache 2.0) escaneia skill/plugin de agente ANTES de instalar — ~71 padrões em 17 categorias (injeção de prompt, exfiltração, escalação, supply chain, MCP envenenado), nota de risco 0–100, nunca executa o que escaneia. Honesto: é filtro, não garantia; não é sandbox; análise com LLM manda o conteúdo pro provedor (usar --no-llm em skill sensível); roda em computador (Python 3.12+). Regra no Nash: nenhuma skill/plugin/script de terceiro entra sem leitura/auditoria antes — fonte oficial, licença, hooks e o que ele executa com as permissões do dono.",
+      preset: "Auditoria antes de instalar: examine esta skill/plugin/repositório e responda — fonte oficial? licença? o que executa (hooks, scripts, rede, arquivos)? pede chave/senha? risco 0–100 com motivos e veredito instala / não instala / só o princípio. Alvo: "
+    },
+    {
+      id: "lemo-opuscar",
+      name: "Filme em Código, 99 Estilos (princípio Lemo Opuscar)",
+      category: "Vídeo / motion",
+      url: "https://github.com/lemomo-ai/lemo-opuscar",
+      kinds: ["video"],
+      note: "Reel @99hud: Lemo Opuscar é plugin do Claude Code com 99 estilos de filme feitos 100% em código (canvas/WebGL quadro a quadro, trilha e narração geradas) — sem modelo de vídeo. Honesto: exige Claude Code pago + computador, cada filme leva 30–60 min de agente e muito token, estilos afinados pro modelo forte da Anthropic; guias de estilo CC BY-NC (não revender), filmes que você faz são seus. No Nash o caminho R$0 é o HyperFrames já implantado: HTML→MP4 local, estilo escolhido, render na VM/Codespaces.",
+      preset: "Filme em código 9:16: escolha um estilo visual forte (neon, jornal, aquarela, quadro branco), roteiro curto com gancho nos 2 primeiros segundos, legendas grandes por corte, trilha simples e final com chamada. Tema e duração: "
     }
   ];
 
