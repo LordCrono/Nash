@@ -101,6 +101,9 @@ final class KeyboardModel: ObservableObject {
     @Published var currentText = ""          // texto antes do cursor
     @Published var translation = ""          // EN ao vivo
     @Published var translationIsLocal = true // dicionário vs Apple Translation
+    /// Apple Translation falhou (pacote PT↔EN não baixado é o
+    /// caso comum): a barra avisa em vez de fingir que traduziu.
+    @Published var systemTranslationUnavailable = false
     @Published var shifted = false
     @Published var capsLock = false
     @Published var numbersMode = false
@@ -489,6 +492,13 @@ final class KeyboardModel: ObservableObject {
         guard !text.isEmpty else { return }
         translation = text
         translationIsLocal = false
+        systemTranslationUnavailable = false
+    }
+
+    func markSystemTranslationUnavailable() {
+        if !systemTranslationUnavailable {
+            systemTranslationUnavailable = true
+        }
     }
 
     /// Acento do toque longo: troca a letra já inserida,
