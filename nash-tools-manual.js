@@ -290,6 +290,15 @@
       preset: "Exército Nash: divida esta tarefa em papéis e mande em broadcast pra Equipe — 1 planeja, 1 executa, 1 testa com prova, 1 revisa segurança/custo. Cada um responde só sua parte, sem repetir o outro. No fim, junte tudo, marque divergências e registre o aprendizado pra próxima vez sair mais barata. Tarefa: "
     },
     {
+      id: "orquestrador-delegacao",
+      name: "Orquestrador de Delegação (Equipe)",
+      category: "Agentes / orquestração",
+      url: "https://lordcrono.github.io/Nash/",
+      kinds: ["text"],
+      note: "Reel @joaopaulobes: Claude+Muse+GPT simultâneos com orquestrador central, painel Delegado/Executando/Revisão/Entregue e % por tarefa. Nash já tem a base real (Equipe+broadcast+inbox); a melhoria é o protocolo: cada tarefa nasce com dono, estado, % honesta e próximo passo — sem % inventada, sem agente fingindo trabalhar. IA externa só responde quando o dono abre a conversa dela.",
+      preset: "Orquestre esta tarefa: quebre em subtarefas, atribua cada uma à IA que mais domina (GPT planeja, Claude revisa, Gemini pesquisa, Muse executa, Nash guarda estado), estado Delegado/Executando/Revisão/Entregue, % só com prova, dependências e quem passa a bola pra quem. Tarefa: "
+    },
+    {
       id: "hypit",
       name: "Clone de Vídeo Viral (princípio Hypit)",
       category: "Vídeo / variação",

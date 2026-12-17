@@ -59,8 +59,8 @@ test('Ferramentas: aba ativa com painel honesto no Studios', () => {
   }
 });
 
-test('Ferramentas: 33 ferramentas com link oficial https e aviso honesto', () => {
-  assert.equal(tools.TOOLS.length, 33);
+test('Ferramentas: 34 ferramentas com link oficial https e aviso honesto', () => {
+  assert.equal(tools.TOOLS.length, 34);
   for (const tool of tools.TOOLS) {
     assert.equal(tool.url, EXPECTED[tool.id], tool.id);
     assert.match(tool.url, /^https:\/\//, tool.id);
