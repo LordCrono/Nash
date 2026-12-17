@@ -71,6 +71,13 @@ public enum AutocorrectPT {
         ("aniversario", "aniversário"), ("video", "vídeo"),
         ("audio", "áudio"), ("numero", "número"), ("pagina", "página"),
         ("codigo", "código"), ("tambem", "também"),
+        // Amostras reais do dono (2026-12-16/17): curta com
+        // transposição e longa com 2 erros não passavam na
+        // conservadora — mapa explícito garante.
+        ("noa", "não"), ("edta", "está"), ("esat", "está"),
+        ("desoragnizado", "desorganizado"), ("defwito", "defeito"),
+        ("peoblmeas", "problemas"), ("portigies", "português"),
+        ("portigues", "português"), ("bugado", "bugado"),
         ],
         uniquingKeysWith: { first, _ in first })
 
@@ -204,6 +211,15 @@ public enum AutocorrectPT {
 
     /// Vocabulário extra frequente (rua, música, dia a dia, verbos).
     static let extraCommon: [String] = [
+        // Domínio do dono em frequência alta: candidata de
+        // distância 2 precisa de rank real, não 9999.
+        "português","problemas","desorganizado","desorganizada",
+        "organizado","organizada","defeito","defeitos","bugado","bugada",
+        "travado","travando","quebrado","funciona","funcionar","função",
+        "funções","automático","automática","informação","informações",
+        "resposta","respostas","pergunta","perguntas","chave","chaves",
+        "manual","manualmente","remover","remove","queremos","cota",
+        "limite","estourou","sessão","conta","contas","atualização",
         "você","tá","tô","né","aí","pra","pro","tudo","nada","gente",
         "sugestão","sugestões","correção","correções","pronúncia","símbolo","símbolos",
         "encontrei","acontecem","impossível","possível","necessário","importante",
@@ -387,7 +403,8 @@ public enum AutocorrectPT {
         [
         ("eu", ["quero","preciso","vou","estou","acho","sei","gosto","amo","faço","posso"]),
         ("você", ["quer","pode","vem","vai","está","sabe","precisa","consegue","acha"]),
-        ("não", ["sei","quero","consigo","preciso","posso","vou","é","foi","tem","dá"]),
+        ("não", ["está","sei","quero","consigo","preciso","posso","vou","é","foi","tem","dá"]),
+        ("ainda", ["não","está","bem","aqui","vou","quero"]),
         ("muito", ["obrigado","bem","bom","boa","feliz","cansado","importante","difícil"]),
         ("obrigado", ["por","pela","pelo","deus","senhor"]),
         ("bom", ["dia","trabalho","demais","mesmo"]),
@@ -555,8 +572,8 @@ public enum AutocorrectPT {
                   abs(v.count - w.count) <= maxDist else { continue }
             let d = distance(fw, fv)
             guard d >= 1, d <= maxDist else { continue }
-            if d == 2 && (w.count < 5 || freq(v) > 1200) { continue }
-            score(v, d == 1 ? 780 : 560)
+            if d == 2 && (w.count < 5 || (w.count < 8 && freq(v) > 1200)) { continue }
+            score(v, d == 1 ? 780 : (w.count >= 7 ? 680 : 560))
         }
         // Mesmo tamanho antes do folded(): vocabulário salvo
         // grande não paga applyingTransform por palavra/tecla.
@@ -620,7 +637,6 @@ public enum AutocorrectPT {
         // sozinho. No início da frase a maiúscula é do auto-shift:
         // sem esta distinção, "Sujestoes " nunca corrigia e
         // "sujestoes " corrigia — a 1ª palavra ficava de fora.
-        if ambiguousAccentForms.contains(w) { return nil }
         if !sentenceStart, raw.first?.isUppercase == true,
            !raw.dropFirst().allSatisfy({ $0.isUppercase }) {
             // Nome próprio no meio da frase: nunca troca
@@ -633,6 +649,30 @@ public enum AutocorrectPT {
         // pode fazer "ele quer" virar "ele quero" para sempre
         // (a sugestão aprendida continua aparecendo na barra).
         if learned.contains(w) { return nil }
+        // Ambígua COM contexto inequívoco corrige: "ainda não
+        // esta bom" / "em português esta burra" é verbo, não
+        // demonstrativo. Sem contexto da lista, segue sugestão.
+        if ambiguousAccentForms.contains(w) || w == "esta" {
+            let prev = previous.last?.lowercased() ?? ""
+            let contextual: [String: [String: String]] = [
+                "esta": ["não":"está","ainda":"está","já":"está",
+                         "ele":"está","ela":"está","você":"está",
+                         "isso":"está","teclado":"está",
+                         "correção":"está","português":"está",
+                         "frase":"está","palavra":"está",
+                         "coisa":"está","tudo":"está"],
+                "forca": ["muita":"força","com":"força","sem":"força",
+                          "mais":"força","minha":"força","sua":"força"],
+                "pais": ["no":"país","do":"país","ao":"país","pelo":"país"],
+                "duvida": ["sem":"dúvida","uma":"dúvida","minha":"dúvida"],
+                "inicio": ["no":"início","do":"início","ao":"início"],
+                "analise": ["uma":"análise","minha":"análise"],
+            ]
+            if let fix = contextual[w]?[prev] { return fix }
+            if ambiguousAccentForms.contains(w) { return nil }
+            // "esta" sem contexto verbal: demonstrativo válido.
+            if w == "esta" { return nil }
+        }
         if let c = learnedCorrections[w] {
             if vocabulary.contains(w) { return nil }
             return c == w ? nil : c
@@ -661,55 +701,68 @@ public enum AutocorrectPT {
         // genérica vira sugestão (gíria "ae" não vira "se",
         // "nad" não vira "and"/"dna" por chute).
         if w.count <= 3 { return nil }
-        var scores: [String: Double] = [:]
-        func add(_ v: String, _ base: Double) {
-            // Frequência em escala log: penalidade linear
-            // esmagava palavra fora do ranking (celula->celular
-            // vencia célula). Contexto da frase desempata.
+        // Agrupa por forma sem acento: "esta" e "está" são a
+        // MESMA candidata p/ margem — competindo entre si,
+        // bloqueavam "edta" (margem < 6) e nada corrigia.
+        // Dentro do grupo vence a forma de maior score
+        // (contexto/frequência decidem o acento).
+        var groups: [String: (form: String, score: Double, dist: Int)] = [:]
+        func add(_ v: String, _ base: Double, _ dist: Int = 1) {
             let score = base
                 - 9.0 * log10(Double(min(freq(v), 3000) + 10))
                 + contextBoost(candidate: v, previous: previous) / 4.0
-            if score > (scores[v] ?? -1e9) { scores[v] = score }
+            let key = folded(v)
+            if score > (groups[key]?.score ?? -1e9) {
+                groups[key] = (v, score, dist)
+            }
         }
         for (v, fv) in foldedBase {
             // Acento sozinho NÃO troca automático (conservadora):
             // celula->célula e forca->força são sugestão tocável.
-            // Acento só troca pelo mapa explícito (voce, correcao)
-            // ou aprendizado do dono, tratados acima.
             if fv == fw { continue }
-            // Primeira letra tem que bater: erro na inicial
-            // (wncontrei) só corrige pelo mapa/aprendizado.
-            guard abs(fv.count - fw.count) <= 1,
-                  fv.first == fw.first
-            else { continue }
-            // Palavra incompleta não se completa sozinha:
-            // teclad não vira teclado sem o dono tocar.
+            guard fv.first == fw.first else { continue }
+            // Palavra incompleta não se completa sozinha.
             if fv.count > fw.count, fv.hasPrefix(fw) { continue }
             let d = distance(fw, fv)
-            guard d == 1 else { continue }
-            if fv.count == fw.count {
+            if d == 1 {
+                guard abs(fv.count - fw.count) <= 1 else { continue }
+                if fv.count == fw.count {
+                    let a = Array(fw), b = Array(fv)
+                    let diffs = a.indices.filter { a[$0] != b[$0] }
+                    if diffs.count == 2 { add(v, 102) }
+                    else if diffs.count == 1,
+                            neighbors[a[diffs[0]]]?.contains(b[diffs[0]]) ?? false {
+                        add(v, 100)
+                    }
+                } else { add(v, 94) }
+            } else if d == 2, fw.count >= 7 {
+                // Distância 2 só em palavra longa, candidata
+                // frequente e esqueleto parecido (prefixo+sufixo
+                // comuns >= 4): "peoblmeas"->problemas,
+                // "portigies"->português. Margem maior abaixo.
+                guard abs(fv.count - fw.count) <= 1,
+                      freq(v) < 2000 else { continue }
                 let a = Array(fw), b = Array(fv)
-                let diffs = a.indices.filter { a[$0] != b[$0] }
-                if diffs.count == 2 { add(v, 102) }        // transposição
-                else if diffs.count == 1,
-                        neighbors[a[diffs[0]]]?.contains(b[diffs[0]]) ?? false {
-                    add(v, 100)                             // vizinha QWERTY
-                }
-                // Substituição por letra distante: só sugestão.
-            } else { add(v, 94) }                           // letra falta/sobra
+                var pre = 0
+                while pre < min(a.count, b.count), a[pre] == b[pre] { pre += 1 }
+                var suf = 0
+                while suf < min(a.count, b.count) - pre,
+                      a[a.count - 1 - suf] == b[b.count - 1 - suf] { suf += 1 }
+                guard pre + suf >= (fw.count >= 9 ? 3 : 4) else { continue }
+                add(v, 88, 2)
+            }
         }
         for v in learned where v.count == w.count && folded(v) == fw {
             add(v, 105)
         }
-        let ranked = scores.sorted { $0.value > $1.value }
+        let ranked = groups.values.sorted { $0.score > $1.score }
         guard let best = ranked.first else { return nil }
-        let second = ranked.count > 1 ? ranked[1].value : -1e9
-        // Margem 6 (conservadora): abaixo disso é ambíguo e
-        // só a sugestão decide. Distância 2/3, acento sozinho,
-        // inicial trocada e palavra incompleta nunca chegam
-        // aqui — são sugestão, não troca automática.
-        guard best.value >= 55, best.value - second >= 6 else { return nil }
-        return best.key
+        let second = ranked.count > 1 ? ranked[1].score : -1e9
+        // Margem 6 (distância 1) / 12 (distância 2): abaixo
+        // disso é ambíguo e só a sugestão decide.
+        let margin: Double = best.dist == 2 ? 12 : 6
+        guard best.score >= 55, best.score - second >= margin else { return nil }
+        return best.form
     }
 
     /// Levenshtein com transposição simples (Damerau leve).
