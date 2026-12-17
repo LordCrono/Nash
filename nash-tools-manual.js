@@ -308,6 +308,15 @@
       preset: "Modo ECC Nash: monte a equipe mínima pra esta tarefa escolhendo só os especialistas necessários (planejador, executor, revisor, segurança, domínio), diga o que cada um entrega e em que ordem, execute em broadcast, revise com prova e registre o aprendizado. Nada de agente decorativo. Tarefa: "
     },
     {
+      id: "hyperframes-html-video",
+      name: "Vídeo de HTML (HyperFrames)",
+      category: "Vídeo / motion",
+      url: "https://github.com/heygen-com/hyperframes",
+      kinds: ["video", "text"],
+      note: "Reel @oreidosites: HyperFrames da HeyGen (heygen-com/hyperframes, Apache 2.0) deixa agente de código escrever cena em HTML/CSS/animação e renderizar MP4 determinístico, sem marca d'água no render local. Honesto: NÃO é geração de vídeo por IA tipo Higgsfield/Runway — é motion graphics/edição programável (legenda animada, texto, b-roll, logo), não cria rosto nem cena fotorrealista. Render exige Node 22+ e FFmpeg num computador/servidor (Codespaces grátis ou VM do Nash), não roda no iPhone sozinho; nuvem da HeyGen pode custar. No Nash R$0: a Equipe escreve o HTML da cena e renderiza fora do celular — perfeito pra reel de letra, capa animada e demo de cliente sem pagar editor.",
+      preset: "Vídeo de HTML Nash: monte a composição 9:16 cena a cena (tempo, texto grande, animação, cor roxo/azul/rosa sobre fundo escuro, onde entra meu áudio/imagem) pronta pra renderizar em MP4, com legenda palavra a palavra se tiver fala. Sem rosto inventado, sem marca de ninguém. Tema e material: "
+    },
+    {
       id: "hypit",
       name: "Clone de Vídeo Viral (princípio Hypit)",
       category: "Vídeo / variação",
