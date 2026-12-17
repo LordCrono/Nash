@@ -24,7 +24,25 @@ const EXPECTED = {
   syntx: 'https://syntx.ai/pt-BR/tools',
   midjourney: 'https://www.midjourney.com/',
   comfyart: 'https://github.com/jtydhr88/ComfyArt',
-  creativefield: 'https://creativefield.app/'
+  creativefield: 'https://creativefield.app/',
+  ponytail: 'https://github.com/DietrichGebert/ponytail',
+  gstack: 'https://github.com/garrytan/gstack',
+  'claude-code-setup': 'https://github.com/anthropics/claude-plugins-official',
+  superpowers: 'https://github.com/anthropics/claude-plugins-official',
+  'arena-multi-modelo': 'https://github.com/elder-plinius/G0DM0D3',
+  'btw-pergunta-lateral': 'https://code.claude.com/docs/en/interactive-mode',
+  invidious: 'https://instances.invidious.io/',
+  openmaic: 'https://github.com/THU-MAIC/OpenMAIC',
+  'academic-research': 'https://github.com/Imbad0202/academic-research-skills',
+  minimind: 'https://github.com/jingyaogong/minimind',
+  lmarena: 'https://arena.ai/',
+  'landing-honesta': 'https://arena.ai/',
+  'ruflo-exercito': 'https://github.com/ruvnet/ruflo',
+  hypit: 'https://github.com/hypit-ai/hypit',
+  unslop: 'https://github.com/heydamir/unslop',
+  'elephant-goldfish': 'https://github.com/google/elephant-goldfish-model',
+  'agent-reach': 'https://github.com/Panniantong/Agent-Reach',
+  'troca-open-source': 'https://github.com/search?q=open+source+alternative&type=repositories'
 };
 
 test('Ferramentas: aba ativa com painel honesto no Studios', () => {
@@ -41,8 +59,8 @@ test('Ferramentas: aba ativa com painel honesto no Studios', () => {
   }
 });
 
-test('Ferramentas: 15 ferramentas com link oficial https e aviso honesto', () => {
-  assert.equal(tools.TOOLS.length, 15);
+test('Ferramentas: 33 ferramentas com link oficial https e aviso honesto', () => {
+  assert.equal(tools.TOOLS.length, 33);
   for (const tool of tools.TOOLS) {
     assert.equal(tool.url, EXPECTED[tool.id], tool.id);
     assert.match(tool.url, /^https:\/\//, tool.id);
@@ -54,6 +72,44 @@ test('Ferramentas: 15 ferramentas com link oficial https e aviso honesto', () =>
     assert.match(tools.toolById(id).note, /R\$0|paga|paywall/, id);
   }
   assert.match(tools.toolById('edits').note, /riot_havoc_smoky/);
+  // plugins de código: grátis, mas exigem Claude Code pago + computador
+  for (const id of ['ponytail', 'gstack', 'claude-code-setup', 'superpowers']) {
+    assert.match(tools.toolById(id).note, /Claude Code/, id);
+    assert.match(tools.toolById(id).note, /R\$0/, id);
+    assert.match(tools.toolById(id).note, /não assine/, id);
+  }
+  assert.match(tools.toolById('gstack').note, /NÃO rode setup sem auditoria/);
+  assert.match(tools.toolById('superpowers').note, /MAIS tokens/);
+  // arena: princípio legítimo do G0DM0D3, jailbreak recusado no cartão
+  assert.match(tools.toolById('arena-multi-modelo').note, /jailbreak/);
+  assert.match(tools.toolById('arena-multi-modelo').note, /NÃO instala/);
+  assert.match(tools.toolById('arena-multi-modelo').note, /R\$0/);
+  assert.match(tools.toolById('arena-multi-modelo').preset, /broadcast/);
+  // links recentes 17/12: /btw, 5 GitHub, LMArena, marketing honesto
+  assert.match(tools.toolById('btw-pergunta-lateral').note, /sem entrar no histórico/);
+  assert.match(tools.toolById('btw-pergunta-lateral').note, /não assine/);
+  assert.match(tools.toolById('invidious').note, /lista oficial/);
+  assert.match(tools.toolById('invidious').note, /Não faça login/);
+  assert.match(tools.toolById('openmaic').note, /Tsinghua/);
+  assert.match(tools.toolById('academic-research').note, /não comercial/);
+  assert.match(tools.toolById('academic-research').preset, /NÃO VERIFICADO/);
+  assert.match(tools.toolById('minimind').note, /fora do R\$0/);
+  assert.match(tools.toolById('lmarena').note, /dataset público/);
+  assert.match(tools.toolById('lmarena').note, /nunca cole senha/);
+  assert.match(tools.toolById('landing-honesta').note, /NÃO faz promessa falsa/);
+  // Rony/Ruflo, Hypit e 25 plugins (17/12): princípio entra, instalação paga não
+  assert.match(tools.toolById('ruflo-exercito').note, /Rony Meisler/);
+  assert.match(tools.toolById('ruflo-exercito').note, /NÃO instala/);
+  assert.match(tools.toolById('ruflo-exercito').preset, /broadcast/);
+  assert.match(tools.toolById('hypit').note, /clone a estrutura, nunca a pessoa/);
+  assert.match(tools.toolById('hypit').note, /pagos/);
+  assert.match(tools.toolById('unslop').note, /cara de IA/);
+  assert.match(tools.toolById('elephant-goldfish').preset, /ataca o plano/);
+  assert.match(tools.toolById('agent-reach').note, /sem scraping/);
+  // Achado do GitHub #8: 9 trocas, custo escondido avisado
+  assert.match(tools.toolById('troca-open-source').note, /OpenHiggsfield/);
+  assert.match(tools.toolById('troca-open-source').note, /custo|paga o uso|cobram/);
+  assert.match(tools.toolById('troca-open-source').note, /repositório oficial/);
   const js = fs.readFileSync(path.join(root, 'nash-tools-manual.js'), 'utf8');
   assert.doesNotMatch(js, /fetch\(|XMLHttpRequest/);
   assert.match(js, /rel = "noopener noreferrer"/);

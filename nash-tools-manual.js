@@ -172,8 +172,168 @@
       kinds: ["video", "image"],
       note: "Open source grátis estilo Higgsfield, mas render local exige PC com GPU NVIDIA e modelos grandes; online usa créditos Comfy pagos — fora do R$0. No iPhone é só conhecer/preparar prompt.",
       preset: "Vertical 9:16 cinematic shot: trap artist performing on neon rooftop at night, purple blue pink lights, slow dolly-in, smoke, character consistent across frames"
+    },
+    {
+      id: "ponytail",
+      name: "Ponytail (plugin de código)",
+      category: "Código / skill de agente",
+      url: "https://github.com/DietrichGebert/ponytail",
+      kinds: ["text"],
+      note: "Plugin grátis MIT que faz o agente escrever o mínimo de código que resolve. Exige Claude Code (plano pago + computador) — fora do R$0/iPhone, não assine por isto. No Nash vale o princípio, via prompt pronto em qualquer IA da equipe. Nunca instale cópia com .exe/.dll; só do repo oficial.",
+      preset: "Modo Ponytail: antes de escrever código, pare no primeiro degrau que resolve — precisa existir? já existe no projeto? a biblioteca padrão faz? o recurso nativo da plataforma faz? uma dependência já instalada faz? dá em uma linha? Só então escreva o mínimo que funciona, com um teste pequeno se houver lógica. Nunca corte validação, segurança, tratamento de erro ou acessibilidade. Termine dizendo o que pulou e o risco."
+    },
+    {
+      id: "gstack",
+      name: "gstack (skills de engenharia)",
+      category: "Código / skills de agente",
+      url: "https://github.com/garrytan/gstack",
+      kinds: ["text"],
+      note: "Skills grátis MIT (office-hours, review, qa, ship) pro Claude Code. O setup compila ferramentas, registra hooks e pode usar sessões logadas do navegador — NÃO rode setup sem auditoria; exige Claude Code pago + computador + Bun, fora do R$0/iPhone — não assine por isto. No Nash vale o fluxo pensar→planejar→revisar→testar, via prompt pronto.",
+      preset: "Modo gstack, sem executar nada: 1) office-hours — questione a ideia com 6 perguntas duras; 2) plano de engenharia — arquitetura, riscos, o que NÃO fazer; 3) review — ache bugs que passam no CI e quebram em produção, cada achado com o que acontece se ignorar; 4) QA — roteiro de teste no aparelho real. Só recomende; quem decide e executa é o dono."
+    },
+    {
+      id: "claude-code-setup",
+      name: "Claude Code Setup (oficial)",
+      category: "Código / recomendação",
+      url: "https://github.com/anthropics/claude-plugins-official",
+      kinds: ["text"],
+      note: "Plugin oficial e grátis da Anthropic: lê o projeto e recomenda hooks/skills/MCP/subagentes, sem alterar arquivos. Exige Claude Code (plano pago + computador) — fora do R$0/iPhone, não assine por isto. No Nash vale a auditoria somente-leitura, via prompt pronto.",
+      preset: "Auditoria somente-leitura, sem alterar nada: leia o projeto e recomende no máximo 1–2 automações por categoria (hooks, skills, MCP, subagentes, comandos), cada uma com custo (tem que ser R$0), risco e o que ela resolve de verdade. Se nada valer a pena, diga que nada vale. Quem instala é o dono, depois de aprovar."
+    },
+    {
+      id: "superpowers",
+      name: "Superpowers (skill de método)",
+      category: "Código / método de agente",
+      url: "https://github.com/anthropics/claude-plugins-official",
+      kinds: ["text"],
+      note: "Skill grátis do marketplace oficial da Anthropic: faz o agente pensar e planejar com disciplina antes de sair codando. Não é lançamento novo (já existe há meses) e consome MAIS tokens, não menos. Exige Claude Code (plano pago + computador) — fora do R$0/iPhone, não assine por isto. No Nash vale o método, via prompt pronto em qualquer IA da equipe.",
+      preset: "Método Superpowers, sem sair implementando: 1) brainstorm — entenda o pedido e faça as perguntas que faltam; 2) spec curta — o que entra, o que NÃO entra, critério de pronto; 3) plano em passos pequenos e verificáveis; 4) teste antes ou junto de cada passo; 5) review do que mudou contra a spec. Pare e peça aval do dono antes de qualquer passo irreversível, gasto ou publicação. Se o pedido for pequeno, encurte o método — disciplina não é burocracia."
+    },
+    {
+      id: "arena-multi-modelo",
+      name: "Arena Multi-Modelo (princípio G0DM0D3)",
+      category: "IA / comparação de modelos",
+      url: "https://github.com/elder-plinius/G0DM0D3",
+      kinds: ["text"],
+      note: "O reel promete IA 'sem restrição nenhuma': isso é jailbreak — o Nash NÃO instala, NÃO usa pra burlar regra de IA nenhuma e NÃO pede chave de API (OpenRouter etc. é pago, fora do R$0; cópias falsas podem vir com malware e o uso pode banir suas contas). O que entra é a parte legítima e forte: mesma pergunta pra várias IAs da Equipe ao mesmo tempo, pontuar as respostas e ficar com a melhor — o Nash já tem broadcast e conselho pra isso, R$0.",
+      preset: "Arena multi-modelo: mande esta mesma pergunta pra todas as IAs da Equipe (broadcast) e, quando as respostas voltarem, pontue cada uma de 0 a 10 em correção, profundidade, clareza e utilidade prática; mostre a tabela, declare a vencedora e monte a resposta final juntando o melhor de cada uma, marcando onde elas discordam. Sem enrolação nem preâmbulo: direto ao ponto, com prova do que afirmar. Se a pergunta for de segurança, só do meu próprio site/sistema, defensivo: achar a falha, explicar o risco e como corrigir."    },
+    {
+      id: "btw-pergunta-lateral",
+      name: "/btw Pergunta Lateral",
+      category: "Código / fluxo de agente",
+      url: "https://code.claude.com/docs/en/interactive-mode",
+      kinds: ["text"],
+      note: "Comando real do Claude Code: pergunta lateral sem interromper a tarefa e sem entrar no histórico; responde só do contexto, sem ferramenta (F vira ajudante em segundo plano). Exige Claude Code pago + computador — fora do R$0/iPhone, não assine por isto. No Nash vale o princípio: dúvida lateral vai pra outra IA da Equipe/broadcast, a tarefa principal não perde o fio.",
+      preset: "Pergunta lateral (/btw): responda só com o que já está nesta conversa, curto e direto, sem mudar o plano, sem executar nada e sem desviar a tarefa principal. Se precisar de arquivo, busca ou comando, diga que precisa e pare. Pergunta: "
+    },
+    {
+      id: "invidious",
+      name: "Invidious (YouTube privado)",
+      category: "Vídeo / privacidade",
+      url: "https://instances.invidious.io/",
+      kinds: ["video"],
+      note: "Front-end open source (AGPL) do YouTube: sem anúncio, sem rastreio, sem conta. Use só instância da lista oficial — fora dela é considerada não confiável; instâncias públicas caem e são limitadas pelo YouTube, então pode falhar. Não faça login com sua conta Google numa instância de terceiro e não baixe conteúdo que você não tem direito de baixar.",
+      preset: "Pesquisa de referência no Invidious: tema, canal e o que observar (gancho, corte, ritmo, som). Anote título, canal e link do vídeo original pra citar a fonte."
+    },
+    {
+      id: "openmaic",
+      name: "OpenMAIC (sala de aula IA)",
+      category: "Aprendizado / multi-agente",
+      url: "https://github.com/THU-MAIC/OpenMAIC",
+      kinds: ["text"],
+      note: "Open source MIT da Universidade Tsinghua: monta sala de aula com professores e colegas de IA a partir de um tema/documento. Rodar exige computador/servidor e chave de modelo (pode custar) — no iPhone sozinho não roda; fora do R$0 se pedir chave paga, não pague por isto. No Nash vale o princípio: aprender com várias IAs debatendo, via broadcast da Equipe.",
+      preset: "Sala de aula multi-IA: monte uma aula curta sobre o tema com 3 papéis — professor explica simples, colega faz as perguntas difíceis, assistente fecha com resumo + 5 perguntas de quiz com gabarito. Um conceito por vez, exemplo prático no meu mundo (música/skate/Nash)."
+    },
+    {
+      id: "academic-research",
+      name: "Academic Research Skills",
+      category: "Pesquisa / citações",
+      url: "https://github.com/Imbad0202/academic-research-skills",
+      kinds: ["text"],
+      note: "Skills grátis (CC BY-NC, uso não comercial) pro Claude Code: referências, citações formatadas e checagem de lógica com portões de integridade contra referência inventada. Exige Claude Code pago + computador — fora do R$0/iPhone, não assine por isto. No Nash vale o método: nenhuma citação sem fonte verificável.",
+      preset: "Pesquisa com integridade: só cite fonte que você verificou (título, autor, ano, link/DOI); se não verificou, marque NÃO VERIFICADO em vez de inventar. Formate as citações no padrão pedido, confira se cada afirmação é sustentada pela fonte citada e liste as contradições encontradas."
+    },
+    {
+      id: "minimind",
+      name: "MiniMind (treinar LLM do zero)",
+      category: "IA / aprendizado técnico",
+      url: "https://github.com/jingyaogong/minimind",
+      kinds: ["text"],
+      note: "Open source Apache-2.0: treina um LLM minúsculo (~64M parâmetros) do zero, pipeline completo. O '2 horas / centavos' é só uma etapa (SFT) numa GPU RTX 3090 alugada — pré-treino é mais longo e alugar GPU é pago, fora do R$0; no iPhone não treina. Caminho R$0 futuro: demo pequena no Colab/Kaggle grátis quando houver cota. É modelo de estudo, não serve pra responder de verdade.",
+      preset: "Plano MiniMind R$0: explique o pipeline (tokenizer, pré-treino, SFT, avaliação) em passos pequenos, o que roda em GPU grátis (Colab/Kaggle) e o que não roda, tempo estimado honesto por etapa e o que eu aprendo em cada uma. Sem prometer modelo útil no fim."
+    },
+    {
+      id: "lmarena",
+      name: "LMArena / Arena (modelos grátis)",
+      category: "IA / comparação de modelos",
+      url: "https://arena.ai/",
+      kinds: ["text", "image"],
+      note: "Grátis de verdade hoje (Battle sem gastar cota; Direct/Side by Side com limite diário e login): dois modelos anônimos respondem e você vota, ou escolhe o modelo direto. Preço é dado: seus prompts podem entrar em dataset público de pesquisa e ir pros provedores — nunca cole senha, chave, dado pessoal ou letra inédita que você não quer pública. Sem API grátis pro Nash; uso manual no navegador.",
+      preset: "Teste na Arena: mesma pergunta difícil nos dois modelos, vote pelo que respondeu com prova e sem enrolação; anote os nomes revelados e o que cada um errou, pra decidir qual IA da Equipe usar nesse tipo de tarefa."
+    },
+    {
+      id: "landing-honesta",
+      name: "Landing de Oferta Honesta",
+      category: "Marketing / página de venda",
+      url: "https://arena.ai/",
+      kinds: ["text"],
+      note: "O reel do SprintCode vende IA 'sem censura' gerando promessa falsa de emagrecimento: o Nash NÃO faz promessa falsa, NÃO promete resultado garantido e NÃO usa 'sem censura' pra enganar cliente — isso derruba conta, gera reembolso e processo. O que entra é a parte forte e legítima: landing page rápida e agressiva no visual, com oferta verdadeira (vídeo pra comércio local, música, serviço real).",
+      preset: "Landing de oferta honesta: headline forte sem promessa falsa, dor real do cliente, o que ele recebe (entregáveis concretos), prova (demo/depoimento real, nunca inventado), preço e prazo claros, garantia que eu consigo cumprir, chamada pra ação no WhatsApp e perguntas frequentes. Se algum número não for verdade, marque pra eu confirmar antes de publicar."
+    },
+    {
+      id: "ruflo-exercito",
+      name: "Exército de Agentes (princípio Ruflo)",
+      category: "Agentes / orquestração",
+      url: "https://github.com/ruvnet/ruflo",
+      kinds: ["text"],
+      note: "Reel do Rony Meisler: Ruflo (ex-Claude Flow, MIT) põe 60+ agentes especialistas em paralelo no Claude Code, com memória compartilhada e promessa de -75% de tokens. O Nash NÃO instala: exige Claude Code pago + computador (fora do R$0/iPhone), hooks/mods rodam sem sandbox com suas permissões e a economia anunciada não é garantida. O essencial já é a arquitetura da Equipe: broadcast com papéis (planeja/executa/testa/segurança), aprendizado registrado e modelo barato pra tarefa simples.",
+      preset: "Exército Nash: divida esta tarefa em papéis e mande em broadcast pra Equipe — 1 planeja, 1 executa, 1 testa com prova, 1 revisa segurança/custo. Cada um responde só sua parte, sem repetir o outro. No fim, junte tudo, marque divergências e registre o aprendizado pra próxima vez sair mais barata. Tarefa: "
+    },
+    {
+      id: "hypit",
+      name: "Clone de Vídeo Viral (princípio Hypit)",
+      category: "Vídeo / variação",
+      url: "https://github.com/hypit-ai/hypit",
+      kinds: ["video", "text"],
+      note: "Hypit (Apache 2.0 modificada: uso próprio/cliente ok, hospedar como serviço não) ensina agente a reconstruir vídeo viral como projeto editável: gancho, cortes, legenda por palavra, b-roll e efeitos, trocando apresentador/texto/produto. Não entra instalado: precisa agente de código pago e modelos de imagem/voz/vídeo pagos (~US$1,10 por clone nos exemplos deles). No Nash R$0: analisar a estrutura do viral, roteiro de variação com material seu e gerar nas ferramentas grátis. Rosto, voz e música do vídeo original são do dono deles — clone a estrutura, nunca a pessoa.",
+      preset: "Clone de estrutura viral: analise o vídeo de referência (gancho dos 2 primeiros segundos, ritmo de cortes, legenda, b-roll, efeito, chamada final) e monte o roteiro da minha variação com meu apresentador, meu texto e meu produto, cena a cena com tempo e fala. Nada de copiar rosto, voz ou música de ninguém. Referência e troca: "
+    },
+    {
+      id: "unslop",
+      name: "Anti Cara-de-IA (princípio Unslop)",
+      category: "Design / revisão",
+      url: "https://github.com/heydamir/unslop",
+      kinds: ["text", "image"],
+      note: "Unslop caça o visual genérico 'cara de IA' (gradiente roxo, cartão igual, texto vazio tipo 'rápido, inteligente, seguro') e força design com identidade. Plugin é de Claude Code pago; no Nash entra como revisão: toda tela, capa e landing passa por essa checagem antes de publicar.",
+      preset: "Revisão anti cara-de-IA: aponte tudo que parece template genérico (cor, fonte, espaçamento, texto vazio, ícone de banco) e proponha a troca concreta com identidade underground/gótica do Nash, sem perder legibilidade no iPhone. Material: "
+    },
+    {
+      id: "elephant-goldfish",
+      name: "Plano + Crítico (Elephant Goldfish)",
+      category: "Agentes / planejamento",
+      url: "https://github.com/google/elephant-goldfish-model",
+      kinds: ["text"],
+      note: "Dois agentes: um escreve o plano, outro critica e expõe os erros antes de programar — menos retrabalho e menos token. No Nash isso é broadcast com papéis: GPT planeja, outra IA critica, dono aprova, executor só começa depois. Sem instalar nada.",
+      preset: "Plano + crítico: IA 1 escreve o plano passo a passo com custo e risco de cada passo. IA 2 ataca o plano: onde quebra, o que falta, o que é desperdício. Só depois do plano corrigido a execução começa. Objetivo: "
+    },
+    {
+      id: "agent-reach",
+      name: "Pesquisa Social (princípio Agent Reach)",
+      category: "Pesquisa / redes",
+      url: "https://github.com/Panniantong/Agent-Reach",
+      kinds: ["text"],
+      note: "Agent Reach dá ao agente leitura de X, Reddit e YouTube. No Nash, pesquisa social entra só por fonte pública e oficial, sem scraping de conta, sem login de terceiro e sem burlar limite de plataforma. Tendência se confirma em mais de uma fonte antes de virar decisão.",
+      preset: "Pesquisa de tendência: o que estão falando disso em X, Reddit e YouTube esta semana? Separe fato de hype, traga links das fontes públicas, números com data e o que disso serve pro Nash de verdade. Tema: "
+    },
+    {
+      id: "troca-open-source",
+      name: "Troca Assinatura por Open Source (9 trocas)",
+      category: "Economia / R$0",
+      url: "https://github.com/search?q=open+source+alternative&type=repositories",
+      kinds: ["text"],
+      note: "Reel Achado do GitHub #8: 9 assinaturas (~R$1.474/mês somadas) têm alternativa aberta — Higgsfield→OpenHiggsfield, ElevenLabs→VoiceStudio, Semrush→OpenSEO, Notion→AppFlowy, Wispr Flow→OpenWhispr, Asana→OpenProject, Calendly→Cal.diy, Intercom→Chatwoot, Loom→Cap. Honesto: 'grátis' é o código; quase tudo pede computador/servidor pra rodar (dono é iPhone-only) e alguns cobram o uso por trás (geração no OpenHiggsfield, dados no OpenSEO). Regra que fica: antes de assinar qualquer coisa, procurar '[nome] open source alternative' no GitHub e checar licença, custo escondido e se roda no iPhone ou em cota grátis. Nunca comentar/pedir link em Direct de estranho — baixar só do repositório oficial.",
+      preset: "Troca R$0: quero substituir esta ferramenta paga. Procure a alternativa open source oficial no GitHub e responda: licença, o que é grátis de verdade, custo escondido (API/dados/servidor), roda no iPhone ou em cota grátis (Colab/Kaggle/Workers) ou exige PC, e veredito — troca, espera ou fica. Ferramenta e uso: "
     }
-
   ];
 
   var KIND_DIRECTION = {
