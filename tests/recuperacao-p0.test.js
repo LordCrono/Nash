@@ -71,18 +71,18 @@ test('primeira instalação: não navega cliente (sem cache antigo)', async () =
   assert.deepEqual(sw.navigated, []);
 });
 
-test('versão coerente 2.11.0 em todos os lugares', () => {
-  assert.equal(fs.readFileSync(path.join(root, 'VERSION'), 'utf8').trim(), '2.11.0');
+test('versão coerente 2.12.0 em todos os lugares', () => {
+  assert.equal(fs.readFileSync(path.join(root, 'VERSION'), 'utf8').trim(), '2.12.0');
   for (const f of ['sw.js', 'nash-updates.js']) {
     const s = fs.readFileSync(path.join(root, f), 'utf8');
-    assert.match(s, /var APP_VERSION = "2\.11\.0";/, f);
+    assert.match(s, /var APP_VERSION = "2\.12\.0";/, f);
   }
   const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
-  assert.match(html, /v2\.11\.0/);
+  assert.match(html, /v2\.12\.0/);
   assert.doesNotMatch(html, /v2\.2\.1|VERSÃO 2\.2\.1/);
   const updates = JSON.parse(fs.readFileSync(path.join(root, 'updates.json'), 'utf8'));
-  assert.equal(updates.channels.stable.latest, '2.11.0');
-  assert.equal(updates.versions[0].version, '2.11.0');
+  assert.equal(updates.channels.stable.latest, '2.12.0');
+  assert.equal(updates.versions[0].version, '2.12.0');
 });
 
 test('atualização não depende de clique: auto-apply + waiting liberado + reload no controllerchange', () => {
