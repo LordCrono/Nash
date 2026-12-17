@@ -148,7 +148,7 @@ test('Studios na frente: seletores visíveis, painel aberto, abas reais', () => 
 });
 
 test('Mission Control e Memória com ações reais', () => {
-  assert.match(html, /MISSION CONTROL/);
+  assert.match(html, /MISSÕES/);
   assert.match(html, /id="mission-queue-status"/);
   assert.match(html, /id="mission-queue-pause"/);
   assert.match(html, /id="mission-queue-cancel"/);

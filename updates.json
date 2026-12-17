@@ -5,11 +5,31 @@
       "latest": null
     },
     "stable": {
-      "latest": "2.14.0"
+      "latest": "2.15.0"
     }
   },
-  "updated_at": "2026-12-17T19:52:00-03:00",
+  "updated_at": "2026-12-17T19:57:00-03:00",
   "versions": [
+    {
+      "artifact_url": null,
+      "changelog": [
+        "Interface reorganizada: todas as funcoes visiveis na tela inicial (Chat, Equipe, Missoes, Ingles, Imagem, Personagem, Musica, Video, Ferramentas 39, Memoria, Configurar, Atualizacoes), menu inferior com 6 telas em portugues e abas de Criar todas visiveis sem rolagem; links diretos #ingles #ferramentas #video #musica"
+      ],
+      "channel": "stable",
+      "fixes": [],
+      "min_os": "iOS 16.4",
+      "notes": "Validacao no iPhone apos publicacao.",
+      "platform": "ios-pwa",
+      "published_at": null,
+      "published_by": null,
+      "release_date": "2026-12-17",
+      "release_url": null,
+      "sha256": null,
+      "signature": null,
+      "status": "estavel",
+      "update_destination": "https://lordcrono.github.io/Nash/",
+      "version": "2.15.0"
+    },
     {
       "artifact_url": null,
       "changelog": [

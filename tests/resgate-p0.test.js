@@ -119,7 +119,7 @@ test('contratos da interface do resgate', () => {
   assert.doesNotMatch(app, /Ainda estou em modo local/);
   assert.match(html, /id="chat-clear"/);
   assert.match(html, /maxlength="500"/);
-  assert.match(html, /VERSÃO 2\.14\.0/);
+  assert.match(html, /VERSÃO 2\.15.0/);
   assert.doesNotMatch(html, /Mesmo rosto, mesmos piercings/);
 });
 

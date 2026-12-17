@@ -1745,3 +1745,19 @@ html{scroll-padding-bottom:calc(118px + env(safe-area-inset-bottom, 0px))}
 .tutora-bolha { margin: 6px 0; padding: 8px 10px; border-radius: 12px; }
 .tutora-voce { background: rgba(56,189,248,.14); }
 .tutora-tutora { background: rgba(168,85,247,.16); }
+
+/* 2.15.0 — tudo visível: hub de funções + nav 6 telas PT + abas Criar sem rolagem */
+.hub{margin-top:26px;text-align:left}
+.hub-title{font-size:22px;margin:0}
+.hub-note{color:var(--muted);margin:6px 0 4px;font-size:14px}
+.hub-cat{font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:#c084fc;margin:18px 0 8px}
+.hub-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.hub-card{min-height:76px;padding:14px;border-radius:18px;border:1px solid #a855f740;background:#0d0620cc;color:var(--text,#fff);text-align:left;cursor:pointer}
+.hub-card strong{display:block;font-size:16px;line-height:1.25}
+.hub-card small{display:block;margin-top:5px;color:var(--muted);font-size:12.5px;line-height:1.4}
+.hub-card:active,.hub-card:focus-visible{border-color:#f472b6;outline:2px solid #f472b6;outline-offset:2px}
+.bottom-nav{grid-template-columns:repeat(6,minmax(0,1fr));gap:2px;padding:6px;left:8px;right:8px}
+.bottom-nav-item{min-width:0;min-height:54px;padding:5px 1px;font-size:10px;line-height:1.15;white-space:nowrap}
+.studio-tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));overflow:visible}
+.studio-tab{padding:0 6px;font-size:13.5px}
+@media (min-width:900px){.hub-grid{grid-template-columns:repeat(4,minmax(0,1fr))}.studio-tabs{grid-template-columns:repeat(6,minmax(0,1fr))}}
