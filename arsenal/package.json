@@ -1,0 +1,11 @@
+{
+  "name": "nash-arsenal",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test tests/arsenal.test.js tests/aquisicao.test.js tests/security.test.js"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

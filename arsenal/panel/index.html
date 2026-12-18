@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NASH ARSENAL Ω</title>
+<style>
+  :root { color-scheme: dark; }
+  body { font-family: -apple-system, system-ui, sans-serif; margin: 0; background: #0b0b10; color: #eee; }
+  header { padding: 16px; position: sticky; top: 0; background: #0b0b10ee; backdrop-filter: blur(6px); }
+  h1 { font-size: 20px; margin: 0 0 4px; letter-spacing: .04em; }
+  .sub { color: #9a9ab0; font-size: 13px; }
+  .controls { display: flex; flex-wrap: wrap; gap: 8px; padding: 0 16px 12px; }
+  input, select { background: #17171f; color: #eee; border: 1px solid #2c2c3a; border-radius: 10px; padding: 10px; font-size: 16px; }
+  input[type=search] { flex: 1 1 180px; }
+  label.chk { display: flex; align-items: center; gap: 6px; font-size: 14px; color: #cfcfe0; }
+  main { padding: 0 16px 32px; display: grid; gap: 10px; }
+  .card { overflow-wrap: anywhere; background: #14141c; border: 1px solid #262633; border-radius: 14px; padding: 14px; }
+  .card h2 { font-size: 16px; margin: 0 0 2px; }
+  .meta { color: #9a9ab0; font-size: 13px; }
+  .badge { display: inline-block; font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 999px; border: 1px solid #3a3a4d; }
+  .ACTIVE { color: #7ee2a0; } .VALIDATED { color: #a8e07e; } .IMPLEMENTED { color: #ffe08a; }
+  .AUDITED, .APPROVED { color: #8ac7ff; } .DISCOVERED { color: #cfcfe0; }
+  .BLOCKED { color: #ff9a9a; } .DEPRECATED { color: #777; }
+  .actions { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
+  button { background: #1e1e2a; color: #eee; border: 1px solid #34344a; border-radius: 10px; padding: 8px 12px; font-size: 14px; }
+  button:disabled { opacity: .45; }
+  .note { font-size: 12px; color: #8a8aa0; margin-top: 8px; }
+  .alert { border-color: #5a2c2c; }
+</style>
+</head>
+<body>
+<header>
+  <h1>NASH ARSENAL Ω</h1>
+  <div class="sub">Protótipo na branch — sem deploy. IMPLEMENTADO ≠ VALIDADO ≠ ATIVO.</div>
+  <div class="sub" id="stats">Carregando catálogo…</div>
+</header>
+<div class="controls">
+  <input type="search" id="q" placeholder="Buscar por capacidade ou nome…">
+  <select id="cat"><option value="">Todas as categorias</option></select>
+  <select id="status"><option value="">Todos os status</option></select>
+  <label class="chk"><input type="checkbox" id="freeOnly"> Só grátis</label>
+  <label class="chk"><input type="checkbox" id="ossOnly"> Só open source</label>
+</div>
+<section id="priorities" style="padding:0 16px"></section>
+<main id="list"></main>
+<script>
+// O catálogo é carregado de ../registry/catalog.json quando servido junto
+// ao repo. Botões sem backend real ficam desabilitados e marcados como
+// pendentes — nunca fingem ação.
+const OSS = /\b(mit|apache|bsd|gpl|lgpl|agpl|mpl|isc|unlicense|public domain)\b/i;
+let tools = [];
+const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({
+  '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+}[c]));
+const $ = (id) => document.getElementById(id);
+
+function render() {
+  const q = $('q').value.toLowerCase();
+  const cat = $('cat').value;
+  const status = $('status').value;
+  const freeOnly = $('freeOnly').checked;
+  const ossOnly = $('ossOnly').checked;
+  const filtered = tools.filter((t) =>
+    (!q || t.name.toLowerCase().includes(q) ||
+      (t.capabilities ?? []).some((c) => c.toLowerCase().includes(q)) ||
+      t.description.toLowerCase().includes(q)) &&
+    (!cat || (t.acquisition_category ?? t.category) === cat) &&
+    (!status || t.status === status) &&
+    (!freeOnly || (t.cost?.free_route === true && t.cost?.credit_card_required === false && t.status !== 'BLOCKED')) &&
+    (!ossOnly || (t.license && OSS.test(t.license))));
+  const shown = filtered.slice(0, 120);
+  $('list').innerHTML = `<p class="meta">${filtered.length} ferramenta(s)${filtered.length > shown.length ? ` — mostrando ${shown.length}, refine a busca` : ''}</p>` + shown.map((t) => `
+    <article class="card ${t.status === 'BLOCKED' ? 'alert' : ''}">
+      <h2>${esc(t.name)} <span class="badge ${esc(t.status)}">${esc(t.status)}</span></h2>
+      <div class="meta">${esc(t.acquisition_category ?? t.category)} · ${esc(t.license ?? 'licença não verificada')} · verificado em ${esc(t.last_verified)}</div>
+      <p>${esc(t.description)}</p>
+      <div class="meta">Limites: ${esc(t.limits)}</div>
+      ${t.status_reason ? `<div class="meta">Motivo: ${esc(t.status_reason)}</div>` : ''}
+      <div class="meta">Custo: ${esc(t.cost?.real_cost ?? 'não verificado')}${t.cost?.credit_card_required ? ' · exige cartão' : ''}</div>
+      <div class="actions">
+        <button disabled title="Backend de teste ainda não conectado">Testar (pendente)</button>
+        <button disabled title="Conexão exige credencial em secret + aprovação">Conectar (pendente)</button>
+        <button disabled title="Ativação exige integração + teste comprovados">Ativar/Desativar (pendente)</button>
+      </div>
+      <div class="note">Histórico e consumo: aguardando wiring com o Orchestrator/Free Resource Manager.</div>
+    </article>`).join('') || '<p class="meta">Nenhuma ferramenta encontrada.</p>';
+}
+
+fetch('../registry/priorities.json')
+  .then((r) => (r.ok ? r.json() : null))
+  .then((p) => {
+    if (!p?.top30_validation) return;
+    $('priorities').innerHTML = '<h2 style="font-size:16px">Top 30 para validação profunda ' +
+      `(fila de ${esc(p.queue_size)} elegíveis — validação documental, ainda não integradas)</h2>` +
+      '<p class="meta">' + p.top30_validation.map((x) =>
+        `${esc(x.rank)}. ${esc(x.name)} (${esc(x.score)})`).join(' · ') + '</p>';
+  })
+  .catch(() => {});
+
+fetch('../registry/catalog.json')
+  .then((r) => { if (!r.ok) throw new Error('http'); return r.json(); })
+  .then((data) => {
+    if (!Array.isArray(data)) throw new Error('formato');
+    tools = data.filter((t) => t && typeof t.name === 'string'
+      && Array.isArray(t.capabilities ?? []));
+    const cats = [...new Set(tools.map((t) => t.acquisition_category ?? t.category))].sort();
+    $('cat').innerHTML = '<option value="">Todas as categorias</option>' +
+      cats.map((c) => `<option>${esc(c)}</option>`).join('');
+    const statuses = [...new Set(tools.map((t) => t.status))].sort();
+    $('status').innerHTML = '<option value="">Todos os status</option>' +
+      statuses.map((c) => `<option>${esc(c)}</option>`).join('');
+    const counts = {};
+    for (const t of tools) counts[t.status] = (counts[t.status] ?? 0) + 1;
+    $('stats').textContent = `${tools.length} ferramentas no catálogo · ` +
+      Object.entries(counts).sort().map(([k, v]) => `${k} ${v}`).join(' · ') +
+      ' · histórico/consumo ao vivo: pendente de wiring';
+    render();
+  })
+  .catch(() => {
+    $('list').innerHTML = '<p class="meta">Catálogo não carregado (abra servindo a pasta arsenal/).</p>';
+  });
+
+for (const id of ['q', 'cat', 'status', 'freeOnly', 'ossOnly']) $(id).addEventListener('input', render);
+</script>
+</body>
+</html>
