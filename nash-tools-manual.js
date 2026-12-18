@@ -414,6 +414,15 @@
       kinds: ["text"],
       note: "Reel @99hud: Craft Anything (storytold, Rust, MIT ou Apache-2.0, alpha) estuda site/app/jogo, agente de código constrói versão nova e compara/refina. No Nash só entra o modo clean room seguro: observar apenas o que um visitante vê (prints, layout, cores, fontes, espaçamento e comportamento público), nunca ler código-fonte, arquivos internos ou usar modo Deep em produto de terceiro. Trocar marca, textos, fotos, logos e conteúdo pelos do dono; clean room não é sandbox nem garantia jurídica. Honesto: o programa é desktop e construir exige agente de código/computador, fora do iPhone/R$0 sozinho; aqui vira protocolo assistido pra Equipe, sem copiar identidade alheia.",
       preset: "Recriação clean room segura: 1) ESTUDAR só a referência visual pública em celular, tablet e computador — estrutura, hierarquia, cores, fontes, espaçamentos e interações visíveis; não abrir nem pedir código-fonte, arquivos, login ou dados internos. 2) MONTAR do zero com minha marca, meus textos, minhas imagens e cores adaptadas, sem logo/foto/texto protegido de terceiro. 3) CONFERIR lado a lado nos três tamanhos, listar diferenças de layout/responsivo e refinar. 4) Entregar código novo, lista do que foi inspirado só no visual e o que foi trocado. Referência visual e minha marca/conteúdo: "
+    },
+    {
+      id: "nomad-offline",
+      name: "Kit Offline (princípio Project NOMAD)",
+      category: "Offline / conhecimento",
+      url: "https://github.com/Crosstalk-Solutions/project-nomad",
+      kinds: ["text"],
+      note: "Reel @heliofilhou: Project NOMAD (Crosstalk-Solutions, Apache-2.0) é servidor offline-first de conhecimento: IA local com documentos (Ollama/RAG), Wikipédia/medicina via Kiwix, Khan Academy via Kolibri, mapas regionais e ferramentas, internet só pra instalar/baixar. Honesto: não roda no iPhone — é Linux/Debian (Windows via WSL2), base ~5 GB/<1 GB RAM mas Wikipédia completa ~100 GB e IA boa pede GPU/RAM forte (reel cita 32 GB + RTX 3060); conteúdo/modelos têm licenças próprias. No Nash entra o princípio seguro R$0: pacote essencial offline no aparelho (PWA em cache, lição de inglês offline, memória/notas locais, mapas e referências leves da região baixados antes), sem baixar 100 GB, sem rodar instalador sudo às cegas e sem fingir IA local no celular.",
+      preset: "Monte meu kit offline essencial (princípio NOMAD, tamanho de celular): 1) LISTAR o que preciso sem internet — documentos, letras, referências, mapas da minha região, aulas e contatos essenciais; 2) SEPARAR leve x pesado, cortando o que passa do espaço do aparelho; 3) BAIXAR antes, só de fonte oficial, e conferir que abre em modo avião; 4) ORGANIZAR em pastas claras com busca e cópia de segurança; 5) TESTAR offline e anotar o que faltou. Nunca instalar script de terceiro sem auditar. Minha região, espaço livre e prioridades: "
     }
   ];
 

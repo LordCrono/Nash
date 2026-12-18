@@ -51,7 +51,8 @@ const EXPECTED = {
   'lemo-opuscar': 'https://github.com/lemomo-ai/lemo-opuscar',
   'deepseek': 'https://chat.deepseek.com/',
   'qwen': 'https://chat.qwen.ai/',
-  'craft-anything-clean-room': 'https://github.com/storytold/craft-anything'
+  'craft-anything-clean-room': 'https://github.com/storytold/craft-anything',
+  'nomad-offline': 'https://github.com/Crosstalk-Solutions/project-nomad'
 };
 
 test('Ferramentas: aba ativa com painel honesto no Studios', () => {
@@ -68,8 +69,8 @@ test('Ferramentas: aba ativa com painel honesto no Studios', () => {
   }
 });
 
-test('Ferramentas: 42 ferramentas com link oficial https e aviso honesto', () => {
-  assert.equal(tools.TOOLS.length, 42);
+test('Ferramentas: 43 ferramentas com link oficial https e aviso honesto', () => {
+  assert.equal(tools.TOOLS.length, 43);
   for (const tool of tools.TOOLS) {
     assert.equal(tool.url, EXPECTED[tool.id], tool.id);
     assert.match(tool.url, /^https:\/\//, tool.id);
