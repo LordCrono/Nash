@@ -1,0 +1,233 @@
+{
+  "version": 1,
+  "updatedAt": "2026-12-13T22:17:40+00:00",
+  "note": "Registro persistente inicial, honesto e versionável. Estado declarado neste checkpoint; não prova execução em background contínuo. Sem segredos neste arquivo.",
+  "missions": [
+    {
+      "id": "resgate-total",
+      "name": "Resgate Total",
+      "objective": "Recuperar o funcionamento real do núcleo do NASH: aplicação, navegação, chat, persistência, backend e mobile, com evidência ponta a ponta.",
+      "priority": "P0",
+      "owner": "dono",
+      "responsible": "NASH",
+      "dependencies": [],
+      "resources": {
+        "apis": [],
+        "branch": null,
+        "cpu": null,
+        "database": [],
+        "environment": "branch própria não nomeada neste checkpoint",
+        "files": [],
+        "memoryMb": null,
+        "storageMb": null,
+        "apiUnits": null
+      },
+      "state": "RUNNING",
+      "checkpoint": {
+        "summary": "Operação P0 em andamento em branch própria; nome da branch não informado neste checkpoint — não inventado.",
+        "completedSteps": [],
+        "data": null,
+        "updatedAt": "2026-12-13T22:02:17-03:00"
+      },
+      "logs": [],
+      "result": null,
+      "error": null,
+      "nextAction": "Concluir diagnóstico/correções P0 na branch própria e registrar checkpoint com evidências; merge/deploy somente com aprovação do dono.",
+      "idempotencyKey": "mission:resgate-total:v1",
+      "steps": [],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "createdAt": "2026-12-13T22:02:17-03:00",
+      "updatedAt": "2026-12-13T22:02:17-03:00",
+      "startedAt": null,
+      "finishedAt": null,
+      "lastHeartbeatAt": null,
+      "paused": false
+    },
+    {
+      "id": "aquisicao-total",
+      "name": "Aquisição Total",
+      "objective": "Expandir o arsenal de ferramentas gratuitas/open source com descoberta, auditoria, priorização, validação e adaptadores testáveis, sem wiring no runtime nesta etapa.",
+      "priority": "P4",
+      "owner": "dono",
+      "responsible": "NASH",
+      "dependencies": [],
+      "resources": {
+        "apis": [],
+        "branch": "feat/arsenal-infinito",
+        "cpu": null,
+        "database": [],
+        "environment": "PR #253, HEAD 146c850",
+        "files": [
+          "arsenal/**"
+        ],
+        "memoryMb": null,
+        "storageMb": null,
+        "apiUnits": null
+      },
+      "state": "RUNNING",
+      "checkpoint": {
+        "completedSteps": [],
+        "summary": "Rodando em feat/arsenal-infinito, PR #253, HEAD 146c850 neste checkpoint.",
+        "updatedAt": "2026-12-13T22:02:17-03:00"
+      },
+      "logs": [],
+      "result": null,
+      "error": null,
+      "nextAction": "Continuar descoberta/validação no módulo arsenal/ e registrar próximo checkpoint; sem merge/deploy nesta etapa.",
+      "idempotencyKey": "mission:aquisicao-total:v1",
+      "steps": [],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "createdAt": "2026-12-13T22:02:17-03:00",
+      "updatedAt": "2026-12-13T22:02:17-03:00",
+      "startedAt": null,
+      "finishedAt": null,
+      "lastHeartbeatAt": null,
+      "paused": false
+    },
+    {
+      "id": "supabase",
+      "name": "Supabase",
+      "objective": "Integrar Supabase free-first com segurança: schema/RLS/buckets/hardening já aplicados; validar backend/adaptadores ao vivo quando a secret key estiver em secret do backend.",
+      "priority": "P2",
+      "owner": "dono",
+      "responsible": "NASH",
+      "dependencies": [],
+      "resources": {
+        "apis": [],
+        "branch": "feat/supabase-free-first",
+        "cpu": null,
+        "database": [],
+        "environment": "PR #252, HEAD a1931e3",
+        "files": [
+          "supabase/**"
+        ],
+        "memoryMb": null,
+        "storageMb": null,
+        "apiUnits": null
+      },
+      "state": "BLOCKED",
+      "checkpoint": {
+        "completedSteps": [],
+        "summary": "Bloqueado aguardando secret key do dono. PR #252, branch feat/supabase-free-first, HEAD a1931e3. Nenhum segredo registrado aqui.",
+        "updatedAt": "2026-12-13T22:02:17-03:00"
+      },
+      "logs": [],
+      "result": null,
+      "error": null,
+      "nextAction": "Dono inserir a secret key somente como secret do Worker/Actions por canal seguro; depois validar conexão/heartbeat/Range e registrar checkpoint.",
+      "idempotencyKey": "mission:supabase:v1",
+      "steps": [],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "createdAt": "2026-12-13T22:02:17-03:00",
+      "updatedAt": "2026-12-13T22:02:17-03:00",
+      "startedAt": null,
+      "finishedAt": null,
+      "lastHeartbeatAt": null,
+      "paused": false
+    },
+    {
+      "id": "arsenal-primeira-etapa",
+      "name": "Arsenal — primeira etapa",
+      "objective": "Entregar a primeira camada do Arsenal: registry, catálogo verificado, discovery, adapter, orchestrator, memória operacional e painel protótipo.",
+      "priority": "P4",
+      "owner": "dono",
+      "responsible": "NASH",
+      "dependencies": [],
+      "resources": {
+        "apis": [],
+        "branch": "feat/arsenal-infinito",
+        "cpu": null,
+        "database": [],
+        "environment": "PR #253",
+        "files": [
+          "arsenal/**"
+        ],
+        "memoryMb": null,
+        "storageMb": null,
+        "apiUnits": null
+      },
+      "state": "COMPLETED",
+      "checkpoint": {
+        "completedSteps": [
+          "Arsenal primeira etapa concluída (PR #253)"
+        ],
+        "summary": "Primeira etapa concluída no PR #253 neste checkpoint. Conclusão desta etapa não significa merge/deploy.",
+        "updatedAt": "2026-12-13T22:02:17-03:00"
+      },
+      "logs": [],
+      "result": {
+        "summary": "Primeira etapa concluída no PR #253, sem merge/deploy declarado neste checkpoint."
+      },
+      "error": null,
+      "nextAction": "Nenhuma ação desta etapa; etapas seguintes são missões próprias (ex.: Aquisição Total em andamento).",
+      "idempotencyKey": "mission:arsenal-primeira-etapa:v1",
+      "steps": [],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "createdAt": "2026-12-13T22:02:17-03:00",
+      "updatedAt": "2026-12-13T22:02:17-03:00",
+      "startedAt": null,
+      "finishedAt": "2026-12-13T22:02:17-03:00",
+      "lastHeartbeatAt": null,
+      "paused": false
+    },
+    {
+      "id": "continuous-operations",
+      "name": "Continuous Operations",
+      "objective": "Implementar Universal Task Orchestrator isolado com paralelismo, dependências, locks, checkpoints, recuperação, painel de operações e testes obrigatórios.",
+      "priority": "P2",
+      "owner": "dono",
+      "responsible": "NASH",
+      "dependencies": [],
+      "resources": {
+        "apis": [],
+        "branch": "feat/continuous-operations",
+        "cpu": null,
+        "database": [],
+        "environment": "branch feat/continuous-operations; módulo operations/",
+        "files": [
+          "operations/**"
+        ],
+        "memoryMb": null,
+        "storageMb": null,
+        "apiUnits": null
+      },
+      "state": "RUNNING",
+      "checkpoint": {
+        "summary": "Branch feat/continuous-operations publicada; PR draft #255 aberto; orquestrador, painel, estado, docs e 31/31 testes locais.",
+        "completedSteps": [
+          "branch-isolada",
+          "orquestrador",
+          "estado-persistente",
+          "painel",
+          "testes",
+          "pr-draft"
+        ],
+        "data": {
+          "pr": 255,
+          "headAtPrCreation": "368f37ab633da2520527ea9a17dea0d1619860ba",
+          "tests": "31/31 PASS"
+        },
+        "updatedAt": "2026-12-13T22:17:40+00:00"
+      },
+      "logs": [],
+      "result": null,
+      "error": null,
+      "nextAction": "Aguardar revisão e aprovação do dono para merge; ativar host/agendador externo e backend do painel em etapa aprovada.",
+      "idempotencyKey": "mission:continuous-operations:v1",
+      "steps": [],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "createdAt": "2026-12-13T22:02:17-03:00",
+      "updatedAt": "2026-12-13T22:17:40+00:00",
+      "startedAt": null,
+      "finishedAt": null,
+      "lastHeartbeatAt": null,
+      "paused": false
+    }
+  ],
+  "events": []
+}

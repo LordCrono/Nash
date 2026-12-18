@@ -1,0 +1,1 @@
+{"description":"Universal Task Orchestrator isolado do NASH: missões paralelas, dependências, locks, checkpoints e recuperação sem interferência.","engines":{"node":">=20"},"name":"@nash/continuous-operations","private":true,"scripts":{"test":"node --test tests/*.test.js"},"type":"module","version":"0.1.0"}
