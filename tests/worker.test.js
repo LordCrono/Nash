@@ -2913,6 +2913,7 @@ test("backup restore rejects malformed durable records before changing storage",
   const internal = (path, options = {}) => stub.fetch("https://nash-memory.internal" + path, options);
   const exported = await internal("/backup");
   const backup = await exported.json();
+  const original = structuredClone(backup);
   const jobs = backup.records.find(record => record.key === "nash:durable-jobs:v1");
   assert.ok(jobs);
   jobs.value.jobs = [null];
@@ -3024,7 +3025,7 @@ test("durable executor rejects busy Workers AI requests and records a quota bloc
   assert.match(queue.jobs[0].error, /NASH_BACKGROUND_BLOCKED_QUOTA/);
   assert.equal(queue.jobs[0].attempts, 1);
   const notifications = await (await stub.fetch("https://nash-memory.internal/notifications")).json();
-  assert.equal(notifications.items[0].type, "task_failed");
+  assert.equal(notifications.items[0].type, "task_blocked");
 });
 
 test("recurring schedules require authentication and reject unsafe intervals or stale writes", async () => {
