@@ -48,7 +48,9 @@ const EXPECTED = {
   'troca-open-source': 'https://github.com/search?q=open+source+alternative&type=repositories',
   freellmapi: 'https://github.com/tashfeenahmed/freellmapi',
   skillspector: 'https://github.com/NVIDIA/SkillSpector',
-  'lemo-opuscar': 'https://github.com/lemomo-ai/lemo-opuscar'
+  'lemo-opuscar': 'https://github.com/lemomo-ai/lemo-opuscar',
+  'deepseek': 'https://chat.deepseek.com/',
+  'qwen': 'https://chat.qwen.ai/'
 };
 
 test('Ferramentas: aba ativa com painel honesto no Studios', () => {
@@ -65,8 +67,8 @@ test('Ferramentas: aba ativa com painel honesto no Studios', () => {
   }
 });
 
-test('Ferramentas: 39 ferramentas com link oficial https e aviso honesto', () => {
-  assert.equal(tools.TOOLS.length, 39);
+test('Ferramentas: 41 ferramentas com link oficial https e aviso honesto', () => {
+  assert.equal(tools.TOOLS.length, 41);
   for (const tool of tools.TOOLS) {
     assert.equal(tool.url, EXPECTED[tool.id], tool.id);
     assert.match(tool.url, /^https:\/\//, tool.id);

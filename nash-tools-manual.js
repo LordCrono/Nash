@@ -387,6 +387,24 @@
       kinds: ["video"],
       note: "Reel @99hud: Lemo Opuscar é plugin do Claude Code com 99 estilos de filme feitos 100% em código (canvas/WebGL quadro a quadro, trilha e narração geradas) — sem modelo de vídeo. Honesto: exige Claude Code pago + computador, cada filme leva 30–60 min de agente e muito token, estilos afinados pro modelo forte da Anthropic; guias de estilo CC BY-NC (não revender), filmes que você faz são seus. No Nash o caminho R$0 é o HyperFrames já implantado: HTML→MP4 local, estilo escolhido, render na VM/Codespaces.",
       preset: "Filme em código 9:16: escolha um estilo visual forte (neon, jornal, aquarela, quadro branco), roteiro curto com gancho nos 2 primeiros segundos, legendas grandes por corte, trilha simples e final com chamada. Tema e duração: "
+    },
+    {
+      id: "deepseek",
+      name: "DeepSeek (chat grátis)",
+      category: "Texto / raciocínio",
+      url: "https://chat.deepseek.com/",
+      kinds: ["text"],
+      note: "Reel @isaque.ia (6 IAs chinesas grátis): DeepSeek é modelo aberto, forte em raciocínio e código, chat oficial grátis sem plano pago de conversa (API é à parte). Honesto: não entra na Equipe do Nash (sem porta MCP grátis) — uso manual no site oficial. Privacidade: dados podem ficar em servidores na China; nunca cole senha, chave, documento ou letra inédita.",
+      preset: "Pense passo a passo e responda em português, direto e com prova: analise este problema, mostre o raciocínio, aponte onde pode estar errado e entregue a melhor solução. Problema: "
+    },
+    {
+      id: "qwen",
+      name: "Qwen (chat grátis, Alibaba)",
+      category: "Texto / imagem / vídeo",
+      url: "https://chat.qwen.ai/",
+      kinds: ["text", "image", "video"],
+      note: "Reel @isaque.ia: Qwen (Alibaba) conversa, pesquisa, gera imagem/vídeo e monta página a partir de um pedido, chat oficial grátis (limites não publicados; prefira o site, apps de loja podem não ser da Alibaba). Honesto: uso manual, não entra na Equipe do Nash. Privacidade: nunca cole senha, chave, documento ou letra inédita.",
+      preset: "Responda em português e entregue pronto pra usar: crie o que eu pedir (texto, imagem, vídeo ou página simples), com qualidade alta e sem enrolação. Pedido: "
     }
   ];
 
