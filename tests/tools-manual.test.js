@@ -50,7 +50,8 @@ const EXPECTED = {
   skillspector: 'https://github.com/NVIDIA/SkillSpector',
   'lemo-opuscar': 'https://github.com/lemomo-ai/lemo-opuscar',
   'deepseek': 'https://chat.deepseek.com/',
-  'qwen': 'https://chat.qwen.ai/'
+  'qwen': 'https://chat.qwen.ai/',
+  'craft-anything-clean-room': 'https://github.com/storytold/craft-anything'
 };
 
 test('Ferramentas: aba ativa com painel honesto no Studios', () => {
@@ -67,8 +68,8 @@ test('Ferramentas: aba ativa com painel honesto no Studios', () => {
   }
 });
 
-test('Ferramentas: 41 ferramentas com link oficial https e aviso honesto', () => {
-  assert.equal(tools.TOOLS.length, 41);
+test('Ferramentas: 42 ferramentas com link oficial https e aviso honesto', () => {
+  assert.equal(tools.TOOLS.length, 42);
   for (const tool of tools.TOOLS) {
     assert.equal(tool.url, EXPECTED[tool.id], tool.id);
     assert.match(tool.url, /^https:\/\//, tool.id);
@@ -118,6 +119,13 @@ test('Ferramentas: 41 ferramentas com link oficial https e aviso honesto', () =>
   assert.match(tools.toolById('troca-open-source').note, /OpenHiggsfield/);
   assert.match(tools.toolById('troca-open-source').note, /custo|paga o uso|cobram/);
   assert.match(tools.toolById('troca-open-source').note, /repositório oficial/);
+  // Craft Anything: só clean room visual, sem Deep/código/identidade alheia
+  assert.match(tools.toolById('craft-anything-clean-room').note, /clean room seguro/);
+  assert.match(tools.toolById('craft-anything-clean-room').note, /nunca ler código-fonte/);
+  assert.match(tools.toolById('craft-anything-clean-room').note, /modo Deep/);
+  assert.match(tools.toolById('craft-anything-clean-room').note, /não é sandbox nem garantia jurídica/);
+  assert.match(tools.toolById('craft-anything-clean-room').preset, /minha marca/);
+  assert.match(tools.toolById('craft-anything-clean-room').preset, /celular, tablet e computador/);
   const js = fs.readFileSync(path.join(root, 'nash-tools-manual.js'), 'utf8');
   assert.doesNotMatch(js, /fetch\(|XMLHttpRequest/);
   assert.match(js, /rel = "noopener noreferrer"/);

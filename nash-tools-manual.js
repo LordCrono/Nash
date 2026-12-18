@@ -405,6 +405,15 @@
       kinds: ["text", "image", "video"],
       note: "Reel @isaque.ia: Qwen (Alibaba) conversa, pesquisa, gera imagem/vídeo e monta página a partir de um pedido, chat oficial grátis (limites não publicados; prefira o site, apps de loja podem não ser da Alibaba). Honesto: uso manual, não entra na Equipe do Nash. Privacidade: nunca cole senha, chave, documento ou letra inédita.",
       preset: "Responda em português e entregue pronto pra usar: crie o que eu pedir (texto, imagem, vídeo ou página simples), com qualidade alta e sem enrolação. Pedido: "
+    },
+    {
+      id: "craft-anything-clean-room",
+      name: "Recriar Layout Clean Room (princípio Craft Anything)",
+      category: "Design / código",
+      url: "https://github.com/storytold/craft-anything",
+      kinds: ["text"],
+      note: "Reel @99hud: Craft Anything (storytold, Rust, MIT ou Apache-2.0, alpha) estuda site/app/jogo, agente de código constrói versão nova e compara/refina. No Nash só entra o modo clean room seguro: observar apenas o que um visitante vê (prints, layout, cores, fontes, espaçamento e comportamento público), nunca ler código-fonte, arquivos internos ou usar modo Deep em produto de terceiro. Trocar marca, textos, fotos, logos e conteúdo pelos do dono; clean room não é sandbox nem garantia jurídica. Honesto: o programa é desktop e construir exige agente de código/computador, fora do iPhone/R$0 sozinho; aqui vira protocolo assistido pra Equipe, sem copiar identidade alheia.",
+      preset: "Recriação clean room segura: 1) ESTUDAR só a referência visual pública em celular, tablet e computador — estrutura, hierarquia, cores, fontes, espaçamentos e interações visíveis; não abrir nem pedir código-fonte, arquivos, login ou dados internos. 2) MONTAR do zero com minha marca, meus textos, minhas imagens e cores adaptadas, sem logo/foto/texto protegido de terceiro. 3) CONFERIR lado a lado nos três tamanhos, listar diferenças de layout/responsivo e refinar. 4) Entregar código novo, lista do que foi inspirado só no visual e o que foi trocado. Referência visual e minha marca/conteúdo: "
     }
   ];
 
