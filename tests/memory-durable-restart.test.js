@@ -12,12 +12,20 @@ function durableStorageHarness() {
   const records = new Map();
   // Cloudflare Durable Object storage transactions are serialized. Keep the
   // test double faithful when two alarm() calls overlap.
+  const listRecords = (options = {}) => {
+    const prefix = typeof options.prefix === "string" ? options.prefix : "";
+    const entries = [...records.entries()]
+      .filter(([key]) => key.startsWith(prefix))
+      .sort(([a], [b]) => a.localeCompare(b));
+    const limit = Number.isSafeInteger(options.limit) && options.limit >= 0 ? options.limit : entries.length;
+    return new Map(entries.slice(0, limit).map(([key, value]) => [key, structuredClone(value)]));
+  };
   let transactionTail = Promise.resolve();
   const storage = {
     async get(key) { return structuredClone(records.get(key)); },
     async put(key, value) { records.set(key, structuredClone(value)); },
     async delete(key) { return records.delete(key); },
-    async list() { return new Map([...records].map(([key, value]) => [key, structuredClone(value)])); },
+    async list(options = {}) { return listRecords(options); },
     async deleteAlarm() {},
     async transaction(callback) {
       const run = transactionTail.then(async () => {
@@ -25,6 +33,7 @@ function durableStorageHarness() {
           get: async key => structuredClone(records.get(key)),
           put: async (key, value) => records.set(key, structuredClone(value)),
           delete: async key => records.delete(key),
+          list: async options => listRecords(options || {}),
         };
         return callback(transaction);
       });
@@ -1344,4 +1353,36 @@ test("alarm fails closed on unknown persisted failure kinds without throwing or 
     kind: "unverified",
     reason: "execution_unverified",
   });
+});
+
+test("alarm rejects a response-only mission without verified executor evidence", async () => {
+  const storage = durableStorageHarness();
+  storage.setAlarm = async () => {};
+  const id = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee";
+  const now = Date.now();
+  await storage.put("nash:durable-jobs:v1", {
+    version: 1,
+    updatedAt: new Date(now).toISOString(),
+    jobs: [{
+      id, missionId: id, title: "No executor evidence", input: "This cannot be completed by text alone",
+      status: "queued", attempts: 0, retryCount: 0, steps: [], cursor: 0,
+      completedResults: [], checkpoint: null, createdAt: new Date(now).toISOString(),
+      updatedAt: new Date(now).toISOString(),
+    }],
+  });
+  const instance = new NashMemory({ storage }, {}, {
+    runBackgroundAgentJob: async () => ({
+      answer: "Uma resposta textual sem etapa executada.",
+      steps: [],
+      stopped: "final",
+    }),
+  });
+  await instance.alarm();
+  const job = (await storage.get("nash:durable-jobs:v1")).jobs[0];
+  assert.equal(job.status, "failed");
+  assert.match(job.error, /Execução não comprovada/i);
+  assert.equal(job.result, undefined);
+  assert.equal(job.checkpoint.stage, "failed");
+  const notifications = await storage.get("nash:notifications:v1");
+  assert.equal(notifications.items[0].type, "task_failed");
 });
