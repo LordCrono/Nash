@@ -288,7 +288,7 @@
   }
 
   function clearKeys() {
-    KEYED_PROVIDERS.forEach(function (p) {
+    KEYED_PROVIDERS.concat(["pollinations"]).forEach(function (p) {
       var s = safeStorage();
       if (s) { try { s.removeItem(KEY_PREFIX + p); } catch (e) {} }
     });

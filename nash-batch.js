@@ -58,7 +58,7 @@
   var MAX_ITEMS = 100;
   var FETCH_TIMEOUT_MS = 120000;
   var TRANSLATE_TIMEOUT_MS = 30000;
-  var TEXT_URL = "https://text.pollinations.ai/";
+  var TEXT_URL = "https://text.pollinations.ai/openai";
 
   function storage() {
     try { return global.localStorage || null; } catch (e) { return null; }
@@ -237,6 +237,7 @@
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
+        model: "openai-fast",
         messages: [
           { role: "system", content: "You translate image-generation prompts from Portuguese to English. Reply with ONLY the English translation, no quotes, no explanation. Keep names, style terms and details intact." },
           { role: "user", content: prompt }
@@ -250,7 +251,9 @@
           err.status = res.status;
           throw err;
         }
-        var text = String(body || "").trim().replace(/^["']|["']$/g, "").trim();
+        var text = String(body || "").trim();
+        try { var j = JSON.parse(text); if (j && j.choices && j.choices[0] && j.choices[0].message) text = String(j.choices[0].message.content || "").trim(); } catch (e) {}
+        text = text.replace(/^["']|["']$/g, "").trim();
         if (!text) throw new Error("Tradução vazia.");
         return text.slice(0, 500);
       });

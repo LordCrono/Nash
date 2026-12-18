@@ -275,7 +275,7 @@
     if (updateBtn) updateBtn.disabled = !canUpdate;
     if (progress) {
       show(progress, showProgress);
-      if (progressBar) progressBar.style.width = showProgress ? "60%" : "0%";
+      if (progressBar) progressBar.style.width = showProgress ? "100%" : "0%"; progressBar.style.opacity = showProgress ? "0.55" : "1";
       progress.setAttribute("aria-valuenow", showProgress ? "60" : "0");
     }
     if (center) {
