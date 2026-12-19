@@ -53,7 +53,8 @@ const EXPECTED = {
   'qwen': 'https://chat.qwen.ai/',
   'craft-anything-clean-room': 'https://github.com/storytold/craft-anything',
   'nomad-offline': 'https://github.com/Crosstalk-Solutions/project-nomad',
-  'nemotron-3-ultra': 'https://build.nvidia.com/nvidia/nemotron-3-ultra-550b-a55b/modelcard'
+  'nemotron-3-ultra': 'https://build.nvidia.com/nvidia/nemotron-3-ultra-550b-a55b/modelcard',
+  openjutsu: 'https://github.com/D3voz/openjutsu'
 };
 
 test('Ferramentas: aba ativa com painel honesto no Studios', () => {
@@ -70,8 +71,8 @@ test('Ferramentas: aba ativa com painel honesto no Studios', () => {
   }
 });
 
-test('Ferramentas: 44 ferramentas com link oficial https e aviso honesto', () => {
-  assert.equal(tools.TOOLS.length, 44);
+test('Ferramentas: 45 ferramentas com link oficial https e aviso honesto', () => {
+  assert.equal(tools.TOOLS.length, 45);
   for (const tool of tools.TOOLS) {
     assert.equal(tool.url, EXPECTED[tool.id], tool.id);
     assert.match(tool.url, /^https:\/\//, tool.id);
@@ -139,6 +140,13 @@ test('Ferramentas: 44 ferramentas com link oficial https e aviso honesto', () =>
   assert.match(tools.toolById('nemotron-3-ultra').note, /Nunca cole chave, senha, documento, letra inédita/);
   assert.match(tools.toolById('nemotron-3-ultra').note, /nenhuma chave fica salva no app/);
   assert.match(tools.toolById('nemotron-3-ultra').preset, /só material público ou de teste/);
+  // OpenJutsu: grátis no código, GPU forte obrigatória, só material próprio/autorizado
+  assert.match(tools.toolById('openjutsu').note, /RTX 4060 Ti 16 GB com 64 GB de RAM/);
+  assert.match(tools.toolById('openjutsu').note, /não roda no iPhone/);
+  assert.match(tools.toolById('openjutsu').note, /cobra créditos/);
+  assert.match(tools.toolById('openjutsu').note, /não comercial/);
+  assert.match(tools.toolById('openjutsu').note, /nunca trocar rosto\/identidade de terceiro/);
+  assert.match(tools.toolById('openjutsu').preset, /só material meu ou autorizado/);
   const js = fs.readFileSync(path.join(root, 'nash-tools-manual.js'), 'utf8');
   assert.doesNotMatch(js, /fetch\(|XMLHttpRequest/);
   assert.match(js, /rel = "noopener noreferrer"/);
