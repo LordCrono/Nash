@@ -36,7 +36,7 @@ const EXPECTED = {
   'academic-research': 'https://github.com/Imbad0202/academic-research-skills',
   minimind: 'https://github.com/jingyaogong/minimind',
   lmarena: 'https://arena.ai/',
-  'landing-honesta': 'https://arena.ai/',
+  'landing-honesta': 'https://lordcrono.github.io/Nash/',
   'ruflo-exercito': 'https://github.com/ruvnet/ruflo',
   'orquestrador-delegacao': 'https://lordcrono.github.io/Nash/',
   'ecc-equipe-completa': 'https://github.com/affaan-m/ECC',
@@ -65,7 +65,7 @@ test('Ferramentas: aba ativa com painel honesto no Studios', () => {
   assert.match(html, /sem scraping/);
   assert.match(html, /R\$0/);
   assert.match(html, /tools\.hidden = tab !== "ferramentas"/);
-  for (const name of ['SnapGen', 'Wan AI', 'Meta AI', 'Music FX',
+  for (const name of ['SnapGen', 'Wan AI', 'Meta AI', 'Flow Music',
     'Vibes', 'Speechma', 'Edits', 'MS Designer', 'Viralux', 'Wispr Flow',
     'Nano Banana', 'Syntx AI', 'Midjourney']) {
     assert.match(html, new RegExp(name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')), name);
@@ -151,6 +151,16 @@ test('Ferramentas: 46 ferramentas com link oficial https e aviso honesto', () =>
   assert.match(tools.toolById('skills-criativas-12').note, /sem auditar é risco real/);
   assert.match(tools.toolById('skills-criativas-12').note, /licença por pasta/);
   assert.match(tools.toolById('skills-criativas-12').preset, /sem instalar às cegas/);
+  // correções do teste das 46 (19/12/2026)
+  assert.match(tools.toolById('snapgen').note, /NÃO garantido/);
+  assert.match(tools.toolById('wan').note, /3s em 480p COM marca/);
+  assert.match(tools.toolById('music-fx').name, /Flow Music/);
+  assert.match(tools.toolById('edits').note, /compras dentro do app/);
+  assert.match(tools.toolById('ms-designer').note, /PESSOAL\/não comercial/);
+  assert.doesNotMatch(tools.toolById('ms-designer').preset, /barbearia|loja/);
+  assert.match(tools.toolById('comfyart').note, /GPL-3\.0/);
+  assert.match(tools.toolById('freellmapi').note, /87 provedores\/1\.313 endpoints/);
+  assert.match(tools.toolById('qwen').note, /planos pagos opcionais/);
   const js = fs.readFileSync(path.join(root, 'nash-tools-manual.js'), 'utf8');
   assert.doesNotMatch(js, /fetch\(|XMLHttpRequest/);
   assert.match(js, /rel = "noopener noreferrer"/);

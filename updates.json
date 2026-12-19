@@ -5,11 +5,32 @@
       "latest": null
     },
     "stable": {
-      "latest": "2.15.0"
+      "latest": "2.16.0"
     }
   },
-  "updated_at": "2026-12-17T19:57:00-03:00",
+  "updated_at": "2026-12-19T20:15:00-03:00",
   "versions": [
+    {
+      "artifact_url": null,
+      "changelog": [
+        "46 ferramentas manuais assistidas: entram DeepSeek, Qwen, Recriar Layout Clean Room, Kit Offline, Nemotron 3 Ultra (trial), OpenJutsu (GPU propria) e 12 Skills Criativas auditadas, com avisos honestos de limite/privacidade/licenca",
+        "Correcoes do teste das 46: SnapGen gratis nao garantido, Wan gratis 3s/480p com marca, Music FX virou Flow Music, Edits com compras no app, MS Designer so uso pessoal, URL da Landing Honesta, numeros FreeLLMAPI, Qwen com planos pagos opcionais, licenca ComfyArt GPL-3.0/tldraw"
+      ],
+      "channel": "stable",
+      "fixes": [],
+      "min_os": "iOS 16.4",
+      "notes": "Preparada na branch feat/ias-chinesas; publicacao e validacao no iPhone pendentes do dono.",
+      "platform": "ios-pwa",
+      "published_at": null,
+      "published_by": null,
+      "release_date": "2026-12-19",
+      "release_url": null,
+      "sha256": null,
+      "signature": null,
+      "status": "estavel",
+      "update_destination": "https://lordcrono.github.io/Nash/",
+      "version": "2.16.0"
+    },
     {
       "artifact_url": null,
       "changelog": [

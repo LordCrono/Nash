@@ -27,7 +27,7 @@ test('hub na tela inicial: todas as funções visíveis e clicáveis', () => {
   for (const tab of ['imagem', 'personagem', 'musica', 'video', 'ferramentas', 'ingles'])
     assert.match(html, new RegExp(`data-go-studio="${tab}"`), tab);
   assert.match(html, /Inglês — tutora por voz/);
-  assert.match(html, /Ferramentas \(39\)/);
+  assert.match(html, /Ferramentas \(46\)/);
   assert.match(html, /data-open="settings"/);
   assert.match(html, /data-open="updates"/);
 });

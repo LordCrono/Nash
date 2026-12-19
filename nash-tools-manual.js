@@ -24,7 +24,7 @@
       category: "Vídeo / imagem",
       url: "https://snapgen.ai/",
       kinds: ["video", "image"],
-      note: "Manual grátis no navegador com limites; API/MCP é paga (créditos) — fora do R$0, não use.",
+      note: "Grátis NÃO garantido: o site empurra assinatura (~US$20/mês) e as fontes divergem sobre cota gratuita. Só gere se o modelo mostrar 0 créditos; se pedir pagamento, pare — fora do R$0. API/MCP é paga, não use.",
       preset: "Vertical 9:16 cinematic video, underground trap artist performing " +
         "on a neon rooftop at night, purple and blue lights, pink accents, " +
         "slow dolly-in, smoke, shallow depth of field"
@@ -35,7 +35,7 @@
       category: "Vídeo / imagem",
       url: "https://wan.video/",
       kinds: ["video", "image"],
-      note: "Site oficial da Alibaba (wan.video — cuidado com sites parecidos). Plano grátis com créditos limitados; API é paga à parte.",
+      note: "Site oficial da Alibaba (wan.video — cuidado com sites parecidos). Grátis honesto: check-in de ~6 créditos/dia ≈ 1 clipe de 3s em 480p COM marca d'água, exige login; API é paga à parte. Sem marca e mais longo é plano pago — fora do R$0.",
       preset: "Vertical 9:16 video, gothic girl with long purple hair walking " +
         "through a rainy cyberpunk street, neon reflections, cinematic " +
         "following camera, moody atmosphere"
@@ -64,11 +64,11 @@
     },
     {
       id: "music-fx",
-      name: "Music FX",
+      name: "Flow Music (ex-Music FX)",
       category: "Música",
       url: "https://aitestkitchen.withgoogle.com/tools/music-fx",
       kinds: ["audio"],
-      note: "Experimento gratuito do Google Labs (pode redirecionar pro Flow Music e variar por região). Confira os termos antes de uso comercial.",
+      note: "O Music FX virou Google Flow Music: créditos diários grátis com conta Google, limites e região variam. Confira os termos antes de uso comercial.",
       preset: "Dark underground trap beat loop, heavy 808 bass, crisp hi-hats, " +
         "minor key piano melody, boom bap drums, moody and cinematic, instrumental"
     },
@@ -88,7 +88,7 @@
       category: "Edição de vídeo",
       url: "https://edits.instagram.com/",
       kinds: ["video"],
-      note: "App gratuito de edição do Instagram, entra com conta do Instagram. Não mexa na sessão da conta invadida (@riot_havoc_smoky) — use outra conta sua.",
+      note: "App de edição do Instagram, grátis pra baixar mas agora com compras dentro do app — não compre nada (R$0). Entra com conta do Instagram. Não mexa na sessão da conta invadida (@riot_havoc_smoky) — use outra conta sua.",
       preset: "Roteiro de edição 9:16: corte no beat a cada 1s, legenda grande " +
         "centralizada, zoom leve no refrão, capa com título curto em caixa alta"
     },
@@ -98,10 +98,10 @@
       category: "Banner / imagem",
       url: "https://designer.microsoft.com/",
       kinds: ["image"],
-      note: "Grátis com limites/créditos no site oficial da Microsoft. Gere o banner lá, baixe e importe aqui.",
-      preset: "Banner vertical para barbearia premium, fundo escuro, luz roxa e " +
-        "azul, espaço livre no topo para o nome da loja, foto de corte " +
-        "masculino bem iluminada, visual moderno"
+      note: "Grátis com limites/créditos no site oficial da Microsoft, mas a licença é PESSOAL/não comercial: NÃO use pra banner de cliente/loja nem anúncio. Só arte pessoal; pra cliente, use outra ferramenta.",
+      preset: "Arte pessoal vertical, fundo escuro, luz roxa e azul, " +
+        "personagem estilizado de trap underground, espaço livre no topo " +
+        "para um título meu, visual moderno — uso pessoal, sem cliente"
     },
     {
       id: "viralux",
@@ -161,7 +161,7 @@
       category: "Canvas imagem / vídeo / 3D",
       url: "https://github.com/jtydhr88/ComfyArt",
       kinds: ["image", "video"],
-      note: "Open source grátis, mas roda no seu ComfyUI local (PC com GPU) ou nuvem paga — no iPhone sozinho não gera. Caminho R$0 futuro: ComfyUI no Kaggle/Colab grátis. Não pague nuvem por isto.",
+      note: "Código aberto grátis, mas roda no seu ComfyUI local (PC com GPU) ou nuvem paga — no iPhone sozinho não gera. Licença: o GitHub detecta GPL-3.0 no LICENSE atual (fontes antigas citam MIT) e o canvas tldraw tem licença própria — confira o LICENSE do repo antes de redistribuir ou usar comercialmente; modelos têm licenças próprias. Caminho R$0 futuro: ComfyUI no Kaggle/Colab grátis. Não pague nuvem por isto.",
       preset: "Design canvas 9:16: underground trap artist portrait, neon purple and blue street, pink accents, cinematic light, space at top for title text"
     },
     {
@@ -275,7 +275,7 @@
       id: "landing-honesta",
       name: "Landing de Oferta Honesta",
       category: "Marketing / página de venda",
-      url: "https://arena.ai/",
+      url: "https://lordcrono.github.io/Nash/",
       kinds: ["text"],
       note: "O reel do SprintCode vende IA 'sem censura' gerando promessa falsa de emagrecimento: o Nash NÃO faz promessa falsa, NÃO promete resultado garantido e NÃO usa 'sem censura' pra enganar cliente — isso derruba conta, gera reembolso e processo. O que entra é a parte forte e legítima: landing page rápida e agressiva no visual, com oferta verdadeira (vídeo pra comércio local, música, serviço real).",
       preset: "Landing de oferta honesta: headline forte sem promessa falsa, dor real do cliente, o que ele recebe (entregáveis concretos), prova (demo/depoimento real, nunca inventado), preço e prazo claros, garantia que eu consigo cumprir, chamada pra ação no WhatsApp e perguntas frequentes. Se algum número não for verdade, marque pra eu confirmar antes de publicar."
@@ -367,7 +367,7 @@
       category: "Economia / R$0",
       url: "https://github.com/tashfeenahmed/freellmapi",
       kinds: ["text"],
-      note: "Reel @99hud: FreeLLMAPI (MIT) junta os free tiers de 34 provedores (635 endpoints) num endereço só compatível com OpenAI, com failover automático. Honesto: não é token infinito — são as cotas grátis das SUAS chaves somadas, cada provedor mantém o limite dele; roda num servidor/computador (Node 20+), não no iPhone; catálogo atualizado no dia é pago (US$19/ano), grátis recebe snapshot mensal. No Nash o princípio já vale: várias rotas grátis com fallback honesto, sem rodízio de contas pra burlar cota e sem chave no frontend. Só instalar do repositório oficial, nunca de link de Direct.",
+      note: "Reel @99hud: FreeLLMAPI (MIT) junta os free tiers de dezenas de provedores (teste de 19/12/2026: 87 provedores/1.313 endpoints; números mudam rápido, confira o repo) num endereço só compatível com OpenAI, com failover automático. Honesto: não é token infinito — são as cotas grátis das SUAS chaves somadas, cada provedor mantém o limite dele; roda num servidor/computador (Node 20+), não no iPhone; catálogo atualizado no dia é pago (US$19/ano), grátis recebe snapshot mensal. No Nash o princípio já vale: várias rotas grátis com fallback honesto, sem rodízio de contas pra burlar cota e sem chave no frontend. Só instalar do repositório oficial, nunca de link de Direct.",
       preset: "Rota grátis: pra esta tarefa, qual modelo/rota gratuita resolve com qualidade suficiente? Ordene por custo zero, limite conhecido e fallback se a cota fechar — sem inventar limite que não foi medido. Tarefa: "
     },
     {
@@ -403,7 +403,7 @@
       category: "Texto / imagem / vídeo",
       url: "https://chat.qwen.ai/",
       kinds: ["text", "image", "video"],
-      note: "Reel @isaque.ia: Qwen (Alibaba) conversa, pesquisa, gera imagem/vídeo e monta página a partir de um pedido, chat oficial grátis (limites não publicados; prefira o site, apps de loja podem não ser da Alibaba). Honesto: uso manual, não entra na Equipe do Nash. Privacidade: nunca cole senha, chave, documento ou letra inédita.",
+      note: "Reel @isaque.ia: Qwen (Alibaba) conversa, pesquisa, gera imagem/vídeo e monta página a partir de um pedido, chat oficial com parte grátis de limites não publicados e planos pagos opcionais surgindo — não assine (R$0), use só a parte grátis; prefira o site, apps de loja podem não ser da Alibaba. Honesto: uso manual, não entra na Equipe do Nash. Privacidade: nunca cole senha, chave, documento ou letra inédita.",
       preset: "Responda em português e entregue pronto pra usar: crie o que eu pedir (texto, imagem, vídeo ou página simples), com qualidade alta e sem enrolação. Pedido: "
     },
     {
