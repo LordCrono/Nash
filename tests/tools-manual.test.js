@@ -54,7 +54,8 @@ const EXPECTED = {
   'craft-anything-clean-room': 'https://github.com/storytold/craft-anything',
   'nomad-offline': 'https://github.com/Crosstalk-Solutions/project-nomad',
   'nemotron-3-ultra': 'https://build.nvidia.com/nvidia/nemotron-3-ultra-550b-a55b/modelcard',
-  openjutsu: 'https://github.com/D3voz/openjutsu'
+  openjutsu: 'https://github.com/D3voz/openjutsu',
+  'skills-criativas-12': 'https://github.com/anthropics/skills'
 };
 
 test('Ferramentas: aba ativa com painel honesto no Studios', () => {
@@ -71,8 +72,8 @@ test('Ferramentas: aba ativa com painel honesto no Studios', () => {
   }
 });
 
-test('Ferramentas: 45 ferramentas com link oficial https e aviso honesto', () => {
-  assert.equal(tools.TOOLS.length, 45);
+test('Ferramentas: 46 ferramentas com link oficial https e aviso honesto', () => {
+  assert.equal(tools.TOOLS.length, 46);
   for (const tool of tools.TOOLS) {
     assert.equal(tool.url, EXPECTED[tool.id], tool.id);
     assert.match(tool.url, /^https:\/\//, tool.id);
@@ -147,6 +148,9 @@ test('Ferramentas: 45 ferramentas com link oficial https e aviso honesto', () =>
   assert.match(tools.toolById('openjutsu').note, /não comercial/);
   assert.match(tools.toolById('openjutsu').note, /nunca trocar rosto\/identidade de terceiro/);
   assert.match(tools.toolById('openjutsu').preset, /só material meu ou autorizado/);
+  assert.match(tools.toolById('skills-criativas-12').note, /sem auditar é risco real/);
+  assert.match(tools.toolById('skills-criativas-12').note, /licença por pasta/);
+  assert.match(tools.toolById('skills-criativas-12').preset, /sem instalar às cegas/);
   const js = fs.readFileSync(path.join(root, 'nash-tools-manual.js'), 'utf8');
   assert.doesNotMatch(js, /fetch\(|XMLHttpRequest/);
   assert.match(js, /rel = "noopener noreferrer"/);
