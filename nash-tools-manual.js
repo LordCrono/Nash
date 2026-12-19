@@ -423,6 +423,15 @@
       kinds: ["text"],
       note: "Reel @heliofilhou: Project NOMAD (Crosstalk-Solutions, Apache-2.0) é servidor offline-first de conhecimento: IA local com documentos (Ollama/RAG), Wikipédia/medicina via Kiwix, Khan Academy via Kolibri, mapas regionais e ferramentas, internet só pra instalar/baixar. Honesto: não roda no iPhone — é Linux/Debian (Windows via WSL2), base ~5 GB/<1 GB RAM mas Wikipédia completa ~100 GB e IA boa pede GPU/RAM forte (reel cita 32 GB + RTX 3060); conteúdo/modelos têm licenças próprias. No Nash entra o princípio seguro R$0: pacote essencial offline no aparelho (PWA em cache, lição de inglês offline, memória/notas locais, mapas e referências leves da região baixados antes), sem baixar 100 GB, sem rodar instalador sudo às cegas e sem fingir IA local no celular.",
       preset: "Monte meu kit offline essencial (princípio NOMAD, tamanho de celular): 1) LISTAR o que preciso sem internet — documentos, letras, referências, mapas da minha região, aulas e contatos essenciais; 2) SEPARAR leve x pesado, cortando o que passa do espaço do aparelho; 3) BAIXAR antes, só de fonte oficial, e conferir que abre em modo avião; 4) ORGANIZAR em pastas claras com busca e cópia de segurança; 5) TESTAR offline e anotar o que faltou. Nunca instalar script de terceiro sem auditar. Minha região, espaço livre e prioridades: "
+    },
+    {
+      id: "nemotron-3-ultra",
+      name: "Nemotron 3 Ultra (NVIDIA, endpoint grátis de teste)",
+      category: "Texto / código / agentes",
+      url: "https://build.nvidia.com/nvidia/nemotron-3-ultra-550b-a55b/modelcard",
+      kinds: ["text"],
+      note: "Reel @osintesetech: Nemotron 3 Ultra da NVIDIA, modelo aberto OpenMDW-1.1 (uso comercial permitido), 550B parâmetros com 55B ativos, contexto até 1M de tokens, só texto, português brasileiro suportado, forte em raciocínio/código/agentes. Honesto: rodar local exige servidor multi-GPU (mínimo oficial 4× B200 ou 8× H100) — impossível no iPhone; o caminho R$0 é o endpoint grátis hospedado, que é TRIAL: termos da NVIDIA limitam a teste/avaliação interna, não produção nem usuário final, sem informação confidencial ou dado pessoal, e a NVIDIA pode coletar conteúdo e respostas pra melhorar produtos/modelos. Alternativa OpenRouter com variante :free (limite grátis 20/min e 50/dia; nunca compre crédito pra subir o limite) também exige conta e chave própria fora do Nash. OpenCode Zen lista modelo grátis, mas o gateway pede dados de billing/pagamento por uso — fora do R$0, não cadastre cartão. Nunca cole chave, senha, documento, letra inédita ou código privado; não entra na Equipe do Nash e nenhuma chave fica salva no app.",
+      preset: "Teste seguro do Nemotron 3 Ultra (só material público ou de teste, nada confidencial): responda em português, pense passo a passo, aponte riscos e entregue código/plano com prova de como testar. Não invente API, preço ou limite; se não souber, diga NÃO VERIFICADO. Tarefa pública de código/raciocínio: "
     }
   ];
 

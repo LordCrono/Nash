@@ -52,7 +52,8 @@ const EXPECTED = {
   'deepseek': 'https://chat.deepseek.com/',
   'qwen': 'https://chat.qwen.ai/',
   'craft-anything-clean-room': 'https://github.com/storytold/craft-anything',
-  'nomad-offline': 'https://github.com/Crosstalk-Solutions/project-nomad'
+  'nomad-offline': 'https://github.com/Crosstalk-Solutions/project-nomad',
+  'nemotron-3-ultra': 'https://build.nvidia.com/nvidia/nemotron-3-ultra-550b-a55b/modelcard'
 };
 
 test('Ferramentas: aba ativa com painel honesto no Studios', () => {
@@ -69,8 +70,8 @@ test('Ferramentas: aba ativa com painel honesto no Studios', () => {
   }
 });
 
-test('Ferramentas: 43 ferramentas com link oficial https e aviso honesto', () => {
-  assert.equal(tools.TOOLS.length, 43);
+test('Ferramentas: 44 ferramentas com link oficial https e aviso honesto', () => {
+  assert.equal(tools.TOOLS.length, 44);
   for (const tool of tools.TOOLS) {
     assert.equal(tool.url, EXPECTED[tool.id], tool.id);
     assert.match(tool.url, /^https:\/\//, tool.id);
@@ -127,6 +128,17 @@ test('Ferramentas: 43 ferramentas com link oficial https e aviso honesto', () =>
   assert.match(tools.toolById('craft-anything-clean-room').note, /não é sandbox nem garantia jurídica/);
   assert.match(tools.toolById('craft-anything-clean-room').preset, /minha marca/);
   assert.match(tools.toolById('craft-anything-clean-room').preset, /celular, tablet e computador/);
+  // Nemotron 3 Ultra: trial grátis não é produção, sem dado confidencial/chave no Nash
+  assert.match(tools.toolById('nemotron-3-ultra').note, /OpenMDW-1\.1/);
+  assert.match(tools.toolById('nemotron-3-ultra').note, /TRIAL/);
+  assert.match(tools.toolById('nemotron-3-ultra').note, /não produção/);
+  assert.match(tools.toolById('nemotron-3-ultra').note, /pode coletar conteúdo e respostas/);
+  assert.match(tools.toolById('nemotron-3-ultra').note, /20\/min e 50\/dia/);
+  assert.match(tools.toolById('nemotron-3-ultra').note, /nunca compre crédito/);
+  assert.match(tools.toolById('nemotron-3-ultra').note, /não cadastre cartão/);
+  assert.match(tools.toolById('nemotron-3-ultra').note, /Nunca cole chave, senha, documento, letra inédita/);
+  assert.match(tools.toolById('nemotron-3-ultra').note, /nenhuma chave fica salva no app/);
+  assert.match(tools.toolById('nemotron-3-ultra').preset, /só material público ou de teste/);
   const js = fs.readFileSync(path.join(root, 'nash-tools-manual.js'), 'utf8');
   assert.doesNotMatch(js, /fetch\(|XMLHttpRequest/);
   assert.match(js, /rel = "noopener noreferrer"/);
