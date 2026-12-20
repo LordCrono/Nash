@@ -13,8 +13,8 @@
     {
       "artifact_url": null,
       "changelog": [
-        "46 ferramentas manuais assistidas: entram DeepSeek, Qwen, Recriar Layout Clean Room, Kit Offline, Nemotron 3 Ultra (trial), OpenJutsu (GPU propria) e 12 Skills Criativas auditadas, com avisos honestos de limite/privacidade/licenca",
-        "Correcoes do teste das 46: SnapGen gratis nao garantido, Wan gratis 3s/480p com marca, Music FX virou Flow Music, Edits com compras no app, MS Designer so uso pessoal, URL da Landing Honesta, numeros FreeLLMAPI, Qwen com planos pagos opcionais, licenca ComfyArt GPL-3.0/tldraw"
+        "47 ferramentas manuais assistidas: entram DeepSeek, Qwen, Recriar Layout Clean Room, Kit Offline, Nemotron 3 Ultra (trial), OpenJutsu (GPU propria), 12 Skills Criativas auditadas e LYNX SHARE (DAW desktop beta que abre .flp), com avisos honestos de limite/privacidade/licenca",
+        "Correcoes do teste das 46 ferramentas anteriores: SnapGen gratis nao garantido, Wan gratis 3s/480p com marca, Music FX virou Flow Music, Edits com compras no app, MS Designer so uso pessoal, URL da Landing Honesta, numeros FreeLLMAPI, Qwen com planos pagos opcionais, licenca ComfyArt GPL-3.0/tldraw"
       ],
       "channel": "stable",
       "fixes": [],

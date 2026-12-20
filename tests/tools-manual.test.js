@@ -55,7 +55,8 @@ const EXPECTED = {
   'nomad-offline': 'https://github.com/Crosstalk-Solutions/project-nomad',
   'nemotron-3-ultra': 'https://build.nvidia.com/nvidia/nemotron-3-ultra-550b-a55b/modelcard',
   openjutsu: 'https://github.com/D3voz/openjutsu',
-  'skills-criativas-12': 'https://github.com/anthropics/skills'
+  'skills-criativas-12': 'https://github.com/anthropics/skills',
+  'lynx-share-daw': 'https://github.com/Ka1-S/LYNX-SHARE'
 };
 
 test('Ferramentas: aba ativa com painel honesto no Studios', () => {
@@ -72,8 +73,8 @@ test('Ferramentas: aba ativa com painel honesto no Studios', () => {
   }
 });
 
-test('Ferramentas: 46 ferramentas com link oficial https e aviso honesto', () => {
-  assert.equal(tools.TOOLS.length, 46);
+test('Ferramentas: 47 ferramentas com link oficial https e aviso honesto', () => {
+  assert.equal(tools.TOOLS.length, 47);
   for (const tool of tools.TOOLS) {
     assert.equal(tool.url, EXPECTED[tool.id], tool.id);
     assert.match(tool.url, /^https:\/\//, tool.id);
@@ -151,6 +152,13 @@ test('Ferramentas: 46 ferramentas com link oficial https e aviso honesto', () =>
   assert.match(tools.toolById('skills-criativas-12').note, /sem auditar é risco real/);
   assert.match(tools.toolById('skills-criativas-12').note, /licença por pasta/);
   assert.match(tools.toolById('skills-criativas-12').preset, /sem instalar às cegas/);
+  assert.match(tools.toolById('lynx-share-daw').note, /AGPL-3\.0/);
+  assert.match(tools.toolById('lynx-share-daw').note, /NÃO roda no iPhone/);
+  assert.match(tools.toolById('lynx-share-daw').note, /sem assinatura/);
+  assert.match(tools.toolById('lynx-share-daw').note, /Não é FL Studio nem afiliado à Image-Line/);
+  assert.match(tools.toolById('lynx-share-daw').note, /nunca sobrescrever o \.flp original/);
+  assert.match(tools.toolById('lynx-share-daw').preset, /original intocado/);
+  assert.match(tools.toolById('lynx-share-daw').preset, /comparar A\/B/);
   // correções do teste das 46 (19/12/2026)
   assert.match(tools.toolById('snapgen').note, /NÃO garantido/);
   assert.match(tools.toolById('wan').note, /3s em 480p COM marca/);
