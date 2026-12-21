@@ -260,10 +260,11 @@ async function createSession(secret) {
   const payload = expiry + "." + nonce;
   return { token: payload + "." + await sign(payload, secret) };
 }
-async function validSession(request, secret, env, { ownerCookieOnly = false } = {}) {
+export async function validSession(request, secret, env, { ownerCookieOnly = false } = {}) {
   // Preview pública (flag NASH_PUBLIC_PREVIEW=true, só ligada no deploy
   // isolado nash-preview-mcp): dispensa login. Desligada por padrão.
-  if (env?.NASH_PUBLIC_PREVIEW === "true") return true;
+  // O preview público não pode substituir a sessão do proprietário em rotas privilegiadas.
+  if (!ownerCookieOnly && env?.NASH_PUBLIC_PREVIEW === "true") return true;
   const authorization = request.headers.get("Authorization") || "";
   const bearer = /^Bearer\s+(.+)$/i.exec(authorization);
   if (!ownerCookieOnly && bearer && await verifyNeonAccessToken(bearer[1])) return true;
