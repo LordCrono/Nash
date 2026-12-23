@@ -23,6 +23,17 @@ assert.strictEqual(byId(st, "gpt").state, "awaiting");
 assert.strictEqual(byId(st, "claude").state, "active"); // respondeu depois
 assert.strictEqual(byId(st, "dono").state, "active");
 
+// Resposta já registrada deve vencer uma lista "aguardando" desatualizada.
+st = deriveStatus([
+  { origem: "dono", texto: "broadcast", em: "2026-12-23T08:00:00-03:00",
+    broadcast: {
+      respostas: { gpt: { texto: "Concluído", em: "2026-12-23T08:15:00-03:00" } },
+      aguardando: ["gpt", "claude"]
+    } }
+], [], { items: [] }, NOW);
+assert.notStrictEqual(byId(st, "gpt").state, "awaiting");
+assert.strictEqual(byId(st, "claude").state, "awaiting");
+
 // Falha de resposta registrada -> failed, não sucesso fingido.
 st = deriveStatus([
   { origem: "nash", texto: "", em: "2026-12-23T08:50:00-03:00", estado: "falha_resposta" }
