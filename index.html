@@ -42,6 +42,7 @@
   <script>document.documentElement.classList.add("js-views");</script>
   <link rel="preload" href="style.css" as="style">
   <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="nash-sala.css">
 </head>
 <body>
   <!-- Logo NASH IA rede neural desenhado em código (opção G do dono, 2026-12-14);
@@ -101,6 +102,13 @@
       <p class="description">Seu parceiro na jornada criativa.</p>
       <p class="core-pill" id="home-core-pill"><span class="status-dot"></span><span id="home-core-text">Verificando estado real do aparelho…</span></p>
 
+      <div class="sala-home" aria-label="Sala dos Agentes">
+        <h2 class="hub-title">🏢 Sala dos Agentes</h2>
+        <p class="hub-note">Sua empresa trabalhando — status real de cada agente. Toque numa mesa pra ver o detalhe em <a href="#sala">tela cheia</a>.</p>
+        <div id="sala-agentes-home"><p class="notice">Carregando a sala…</p></div>
+        <p class="sala-note" id="sala-note-home"></p>
+      </div>
+
       <div class="quick-actions quick-actions-big" aria-label="Ações rápidas">
         <button type="button" class="chip chip-primary" data-quick="imagem">✦ Criar imagem</button>
         <button type="button" class="chip" data-quick="chat">💬 Conversar</button>
@@ -116,6 +124,7 @@
         <div class="hub-grid">
           <button type="button" class="hub-card" data-go="chat"><strong>💬 Chat com o Nash</strong><small>Automático, sem chave</small></button>
           <button type="button" class="hub-card" data-go="equipe"><strong>👥 Equipe de IAs</strong><small>GPT, Claude, Gemini, Mistral, Grok, Muse — broadcast pra todas</small></button>
+          <button type="button" class="hub-card" data-go="sala"><strong>🏢 Sala dos Agentes</strong><small>Veja cada agente na mesa, trabalhando de verdade</small></button>
           <button type="button" class="hub-card" data-go="missoes"><strong>◎ Missões</strong><small>Executar com prova e fila</small></button>
           <button type="button" class="hub-card" data-go-studio="ingles"><strong>🎓 Inglês — tutora por voz</strong><small>Grátis: lição do dia, conversa e nota de pronúncia</small></button>
         </div>
@@ -179,6 +188,16 @@
         <button type="submit" aria-label="Enviar">↑</button>
       </form>
       <p class="notice">Automático sem chave · logado no CORE responde pelo servidor do Nash · histórico salvo neste aparelho</p>
+    </section>
+
+    <section class="view sala" id="sala" data-view="sala" aria-label="Sala dos Agentes">
+      <div class="chat-heading">
+        <span>SALA DOS AGENTES — SUA EMPRESA</span>
+      </div>
+      <p class="notice">Cada cristal mostra o estado real do agente: verde trabalhando/ativo, âmbar aguardando responder, vermelho sem resposta, cinza aguardando. Toque numa mesa pra ver papel, última atividade e o que ele fez por último.</p>
+      <div id="sala-agentes"><p class="notice">Carregando a sala…</p></div>
+      <div id="sala-detail" class="sala-detail" aria-live="polite"></div>
+      <p class="sala-note" id="sala-note"></p>
     </section>
 
     <section class="view team" id="equipe" data-view="equipe" aria-label="Equipe">
@@ -675,7 +694,7 @@
   <nav class="bottom-nav" aria-label="Navegação principal">
     <a href="#home" class="bottom-nav-item bottom-nav-active" data-nav="home" data-room-views="home" aria-label="Início" aria-current="page"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11 12 4l8 7v9h-6v-6H10v6H4z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>Início</a>
     <a href="#chat" class="bottom-nav-item" data-nav="chat" data-room-views="chat" aria-label="Chat"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>Chat</a>
-    <a href="#equipe" class="bottom-nav-item" data-nav="equipe" data-room-views="equipe" aria-label="Equipe"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M3 20c0-3.3 2.7-5 6-5s6 1.7 6 5M16 5.5a3.2 3.2 0 0 1 0 5.8M18 15.3c2 .7 3 2.2 3 4.7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>Equipe</a>
+    <a href="#equipe" class="bottom-nav-item" data-nav="equipe" data-room-views="equipe sala" aria-label="Equipe"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M3 20c0-3.3 2.7-5 6-5s6 1.7 6 5M16 5.5a3.2 3.2 0 0 1 0 5.8M18 15.3c2 .7 3 2.2 3 4.7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>Equipe</a>
     <a href="#missoes" class="bottom-nav-item" data-nav="missoes" data-room-views="missoes" aria-label="Missões"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="12" cy="12" r="3.5" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>Missões</a>
     <a href="#studios" class="bottom-nav-item" data-nav="studios" data-room-views="studios" aria-label="Criar"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="14" rx="3" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="9" cy="10" r="1.6" fill="currentColor"/><path d="M5 17l5-4 4 3 3-2 2 2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>Criar</a>
     <a href="#memoria" class="bottom-nav-item" data-nav="memoria" data-room-views="memoria" aria-label="Memória"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="6" rx="7" ry="3" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M5 6v12c0 1.7 3.1 3 7 3s7-1.3 7-3V6M5 12c0 1.7 3.1 3 7 3s7-1.3 7-3" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>Memória</a>
@@ -696,6 +715,7 @@
   <script src="nash-core.js"></script>
   <script src="App.js"></script>
   <script src="nash-team.js"></script>
+  <script src="nash-sala.js"></script>
   <script src="nash-loremotion.js"></script>
   <script src="nash-tools-manual.js"></script>
   <script src="nash-tools-auto.js"></script>
@@ -705,7 +725,7 @@
     // deep-link por hash e cards só com dado real deste aparelho.
     (function () {
       "use strict";
-      var VIEWS = ["home", "chat", "equipe", "missoes", "studios", "memoria"];
+      var VIEWS = ["home", "chat", "equipe", "sala", "missoes", "studios", "memoria"];
       var ALIASES = { inicio: "home", missions: "missoes", "": "home" };
       var STUDIO_HASH = { imagem: "imagem", personagem: "personagem", musica: "musica", video: "video", ferramentas: "ferramentas", ingles: "ingles" };
       var current = "home";

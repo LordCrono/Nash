@@ -1,0 +1,123 @@
+/* Sala dos Agentes — empresa visual (estilo The Sims) dentro do Nash.
+   Cristal sobre a cabeça = estado real derivado em nash-sala.js:
+   verde trabalhando/ativo, âmbar aguardando resposta, vermelho falha,
+   cinza aguardando sem registro. */
+.sala-room {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 10px;
+  padding: 14px 10px;
+  border-radius: 16px;
+  background:
+    linear-gradient(rgba(168, 85, 247, 0.07) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(56, 189, 248, 0.07) 1px, transparent 1px),
+    linear-gradient(180deg, #12082b, #0a0518);
+  background-size: 28px 28px, 28px 28px, 100% 100%;
+  border: 1px solid rgba(168, 85, 247, 0.35);
+}
+.sala-desk {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  padding: 10px 4px 8px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(255, 255, 255, 0.03);
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.sala-desk.sala-selected {
+  border-color: rgba(168, 85, 247, 0.8);
+  background: rgba(168, 85, 247, 0.12);
+}
+.sala-crystal {
+  width: 13px;
+  height: 13px;
+  transform: rotate(45deg);
+  border-radius: 3px;
+  background: #6b7280;
+  box-shadow: 0 0 8px rgba(107, 114, 128, 0.7);
+  animation: sala-bob 2.4s ease-in-out infinite;
+}
+.sala-working .sala-crystal,
+.sala-active .sala-crystal {
+  background: #34d399;
+  box-shadow: 0 0 10px rgba(52, 211, 153, 0.85);
+}
+.sala-awaiting .sala-crystal {
+  background: #fbbf24;
+  box-shadow: 0 0 10px rgba(251, 191, 36, 0.85);
+}
+.sala-failed .sala-crystal {
+  background: #f87171;
+  box-shadow: 0 0 10px rgba(248, 113, 113, 0.85);
+}
+@keyframes sala-bob {
+  0%, 100% { transform: rotate(45deg) translate(0, 0); }
+  50% { transform: rotate(45deg) translate(-2px, -2px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sala-crystal { animation: none; }
+}
+.sala-bubble {
+  font-size: 10px;
+  line-height: 1.2;
+  text-align: center;
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.1);
+  min-height: 22px;
+  display: flex;
+  align-items: center;
+}
+.sala-avatar {
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  border: 2px solid;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 700;
+  font-size: 16px;
+  background: rgba(0, 0, 0, 0.35);
+}
+.sala-name { font-size: 13px; }
+.sala-desk-name {
+  font-size: 10px;
+  opacity: 0.65;
+  text-align: center;
+  line-height: 1.2;
+}
+.sala-detail {
+  margin-top: 12px;
+  padding: 12px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.03);
+}
+.sala-detail p { margin: 6px 0 0; font-size: 14px; }
+.sala-detail-when { opacity: 0.7; font-size: 12px !important; }
+.sala-detail-last { font-style: italic; opacity: 0.9; }
+.sala-detail-go {
+  display: inline-block;
+  margin-top: 10px;
+  color: #38bdf8;
+  text-decoration: none;
+  font-weight: 600;
+}
+.sala-note {
+  font-size: 12px;
+  opacity: 0.7;
+  margin-top: 8px;
+}
+@media (max-width: 420px) {
+  .sala-room { grid-template-columns: repeat(4, 1fr); gap: 7px; padding: 10px 6px; }
+  .sala-avatar { width: 32px; height: 32px; font-size: 14px; }
+  .sala-bubble { font-size: 9px; }
+  .sala-desk-name { display: none; }
+  .sala-room-compact .sala-bubble { display: none; }
+}
