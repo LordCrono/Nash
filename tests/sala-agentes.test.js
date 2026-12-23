@@ -1,0 +1,51 @@
+/* Sala dos Agentes: status derivado de dado real, nada simulado.
+ * Rodar: node tests/sala-agentes.test.js */
+"use strict";
+const assert = require("assert");
+const { deriveStatus } = require("../nash-sala.js");
+
+const NOW = new Date("2026-12-23T09:00:00-03:00").getTime();
+const byId = (list, id) => list.filter((s) => s.id === id)[0];
+
+// Sem nenhum dado: todo mundo aguardando, nenhum "trabalhando" fingido.
+let st = deriveStatus([], [], { items: [] }, NOW);
+assert.strictEqual(st.length, 8);
+st.forEach((s) => assert.strictEqual(s.state, "idle", s.id));
+assert.strictEqual(byId(st, "gpt").lastAt, null);
+
+// Broadcast aguardando GPT, sem resposta dele depois -> awaiting.
+st = deriveStatus([
+  { origem: "dono", texto: "broadcast", em: "2026-12-23T08:00:00-03:00",
+    broadcast: { respostas: {}, aguardando: ["gpt", "claude"] } },
+  { origem: "claude", texto: "respondi", em: "2026-12-23T08:30:00-03:00" }
+], [], { items: [] }, NOW);
+assert.strictEqual(byId(st, "gpt").state, "awaiting");
+assert.strictEqual(byId(st, "claude").state, "active"); // respondeu depois
+assert.strictEqual(byId(st, "dono").state, "active");
+
+// Falha de resposta registrada -> failed, não sucesso fingido.
+st = deriveStatus([
+  { origem: "nash", texto: "", em: "2026-12-23T08:50:00-03:00", estado: "falha_resposta" }
+], [], { items: [] }, NOW);
+assert.strictEqual(byId(st, "nash").state, "failed");
+
+// Missão rodando neste aparelho -> Nash trabalhando, com o título real.
+st = deriveStatus([], [{ title: "Primeira Receita", status: "running" }],
+  { items: [] }, NOW);
+assert.strictEqual(byId(st, "nash").state, "working");
+assert.ok(byId(st, "nash").reason.includes("Primeira Receita"));
+
+// Fila de imagens pendente -> Nash trabalhando; fila concluída -> não.
+st = deriveStatus([], [], { items: [{ status: "queued" }, { status: "done" }] }, NOW);
+assert.strictEqual(byId(st, "nash").state, "working");
+st = deriveStatus([], [], { items: [{ status: "done" }] }, NOW);
+assert.strictEqual(byId(st, "nash").state, "idle");
+
+// Atividade antiga (>24h) -> idle honesto; Vesper aceita origem "muse".
+st = deriveStatus([
+  { origem: "muse", texto: "revisão", em: "2026-12-20T09:00:00-03:00" }
+], [], { items: [] }, NOW);
+assert.strictEqual(byId(st, "vesper").state, "idle");
+assert.ok(byId(st, "vesper").lastAt != null);
+
+console.log("sala-agentes: OK");
