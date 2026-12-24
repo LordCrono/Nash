@@ -370,7 +370,7 @@ function initNash() {
           if (el) el.value = "";
         });
         refreshKeyStatus();
-        setFeedback("Chaves apagadas deste navegador.");
+        setFeedback("Chaves de IA e de imagem apagadas deste navegador. O token GitHub tem botão próprio.");
         if (testResultsEl) testResultsEl.textContent = "";
       });
     }
