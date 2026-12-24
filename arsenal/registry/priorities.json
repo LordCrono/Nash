@@ -1,0 +1,1620 @@
+{
+ "generated_at": "2026-12-13",
+ "criteria": "evidencia 25 + custo_zero 25 + compatibilidade 20 + seguranca_licenca 15 + valor_nash_studio 15; gates: sem trial-only/nao-comercial/nao-ferramenta; teto 8 por categoria no top100",
+ "queue_definition": "AUDITED/APPROVED/DISCOVERED elegiveis (exclui ACTIVE/IMPLEMENTED/VALIDATED, BLOCKED e gates)",
+ "queue_size": 650,
+ "top100": [
+  {
+   "rank": 1,
+   "name": "Pydantic AI",
+   "score": 86,
+   "breakdown": {
+    "evidencia": 14,
+    "custo_zero": 25,
+    "compatibilidade": 20,
+    "seguranca_licenca": 12,
+    "valor_nash_studio": 15
+   },
+   "status": "AUDITED",
+   "category": "agentes autônomos/multiagentes"
+  },
+  {
+   "rank": 2,
+   "name": "smolagents",
+   "score": 86,
+   "breakdown": {
+    "evidencia": 14,
+    "custo_zero": 25,
+    "compatibilidade": 20,
+    "seguranca_licenca": 12,
+    "valor_nash_studio": 15
+   },
+   "status": "AUDITED",
+   "category": "agentes autônomos/multiagentes"
+  },
+  {
+   "rank": 3,
+   "name": "Crawl4AI",
+   "score": 84,
+   "breakdown": {
+    "evidencia": 14,
+    "custo_zero": 25,
+    "compatibilidade": 20,
+    "seguranca_licenca": 12,
+    "valor_nash_studio": 13
+   },
+   "status": "AUDITED",
+   "category": "pesquisa/navegação web"
+  },
+  {
+   "rank": 4,
+   "name": "DuckDB",
+   "score": 83,
+   "breakdown": {
+    "evidencia": 14,
+    "custo_zero": 25,
+    "compatibilidade": 19,
+    "seguranca_licenca": 12,
+    "valor_nash_studio": 13
+   },
+   "status": "AUDITED",
+   "category": "bancos SQL/NoSQL"
+  },
+  {
+   "rank": 5,
+   "name": "librosa",
+   "score": 83,
+   "breakdown": {
+    "evidencia": 14,
+    "custo_zero": 25,
+    "compatibilidade": 17,
+    "seguranca_licenca": 12,
+    "valor_nash_studio": 15
+   },
+   "status": "AUDITED",
+   "category": "produção musical/processamento de áudio"
+  },
+  {
+   "rank": 6,
+   "name": "vLLM",
+   "score": 83,
+   "breakdown": {
+    "evidencia": 14,
+    "custo_zero": 25,
+    "compatibilidade": 20,
+    "seguranca_licenca": 12,
+    "valor_nash_studio": 12
+   },
+   "status": "AUDITED",
+   "category": "inferência local"
+  },
+  {
+   "rank": 7,
+   "name": "browser-use",
+   "score": 82,
+   "breakdown": {
+    "evidencia": 14,
+    "custo_zero": 25,
+    "compatibilidade": 20,
+    "seguranca_licenca": 12,
+    "valor_nash_studio": 11
+   },
+   "status": "AUDITED",
+   "category": "automação de navegadores"
+  },
+  {
+   "rank": 8,
+   "name": "Haystack",
+   "score": 82,
+   "breakdown": {
+    "evidencia": 14,
+    "custo_zero": 21,
+    "compatibilidade": 20,
+    "seguranca_licenca": 12,
+    "valor_nash_studio": 15
+   },
+   "status": "AUDITED",
+   "category": "agentes autônomos/multiagentes"
+  },
+  {
+   "rank": 9,
+   "name": "Wan 2.2",
+   "score": 82,
+   "breakdown": {
+    "evidencia": 14,
+    "custo_zero": 25,
+    "compatibilidade": 18,
+    "seguranca_licenca": 12,
+    "valor_nash_studio": 13
+   },
+   "status": "AUDITED",
+   "category": "geração de vídeos"
+  },
+  {
+   "rank": 10,
+   "name": "FramePack",
+   "score": 81,
+   "breakdown": {
+    "evidencia": 14,
+    "custo_zero": 25,
+    "compatibilidade": 18,
+    "seguranca_licenca": 12,
+    "valor_nash_studio": 12
+   },
+   "status": "AUDITED",
+   "category": "geração de vídeos"
+  },
+  {
+   "rank": 11,
+   "name": "OpenTelemetry",
+   "score": 81,
+   "breakdown": {
+    "evidencia": 14,
+    "custo_zero": 25,
+    "compatibilidade": 20,
+    "seguranca_licenca": 12,
+    "valor_nash_studio": 10
+   },
+   "status": "AUDITED",
+   "category": "monitoramento/observabilidade"
+  },
+  {
+   "rank": 12,
+   "name": "ACE-Step",
+   "score": 80,
+   "breakdown": {
+    "evidencia": 14,
+    "custo_zero": 25,
+    "compatibilidade": 14,
+    "seguranca_licenca": 12,
+    "valor_nash_studio": 15
+   },
+   "status": "AUDITED",
+   "category": "produção musical/processamento de áudio"
+  },
+  {
+   "rank": 13,
+   "name": "Demucs (HTDemucs v4)",
+   "score": 80,
+   "breakdown": {
+    "evidencia": 14,
+    "custo_zero": 25,
+    "compatibilidade": 14,
+    "seguranca_licenca": 12,
+    "valor_nash_studio": 15
+   },
+   "status": "AUDITED",
+   "category": "separação de stems"
+  },
+  {
+   "rank": 14,
+   "name": "MarkItDown",
+   "score": 80,
+   "breakdown": {
+    "evidencia": 14,
+    "custo_zero": 25,
+    "compatibilidade": 20,
+    "seguranca_licenca": 12,
+    "valor_nash_studio": 9
+   },
+   "status": "AUDITED",
+   "category": "processamento de documentos"
+  },
+  {
+   "rank": 15,
+   "name": "Mem0",
+   "score": 80,
+   "breakdown": {
+    "evidencia": 14,
+    "custo_zero": 25,
+    "compatibilidade": 18,
+    "seguranca_licenca": 9,
+    "valor_nash_studio": 14
+   },
+   "status": "AUDITED",
+   "category": "memória de curto/longo prazo"
+  },
+  {
+   "rank": 16,
+   "name": "CrewAI",
+   "score": 79,
+   "breakdown": {
+    "evidencia": 14,
+    "custo_zero": 21,
+    "compatibilidade": 20,
+    "seguranca_licenca": 9,
+    "valor_nash_studio": 15
+   },
+   "status": "AUDITED",
+   "category": "agentes autônomos/multiagentes"
+  },
+  {
+   "rank": 17,
+   "name": "Firecrawl",
+   "score": 79,
+   "breakdown": {
+    "evidencia": 14,
+    "custo_zero": 25,
+    "compatibilidade": 19,
+    "seguranca_licenca": 8,
+    "valor_nash_studio": 13
+   },
+   "status": "AUDITED",
+   "category": "pesquisa/navegação web"
+  },
+  {
+   "rank": 18,
+   "name": "FLUX.1",
+   "score": 79,
+   "breakdown": {
+    "evidencia": 14,
+    "custo_zero": 25,
+    "compatibilidade": 18,
+    "seguranca_licenca": 9,
+    "valor_nash_studio": 13
+   },
+   "status": "AUDITED",
+   "category": "geração de imagens"
+  },
+  {
+   "rank": 19,
+   "name": "LlamaIndex",
+   "score": 79,
+   "breakdown": {
+    "evidencia": 14,
+    "custo_zero": 21,
+    "compatibilidade": 20,
+    "seguranca_licenca": 9,
+    "valor_nash_studio": 15
+   },
+   "status": "AUDITED",
+   "category": "agentes autônomos/multiagentes"
+  },
+  {
+   "rank": 20,
+   "name": "Ollama",
+   "score": 79,
+   "breakdown": {
+    "evidencia": 14,
+    "custo_zero": 25,
+    "compatibilidade": 14,
+    "seguranca_licenca": 12,
+    "valor_nash_studio": 14
+   },
+   "status": "AUDITED",
+   "category": "modelos de linguagem"
+  },
+  {
+   "rank": 21,
+   "name": "Mel-Band RoFormer / BS-RoFormer",
+   "score": 78,
+   "breakdown": {
+    "evidencia": 14,
+    "custo_zero": 25,
+    "compatibilidade": 12,
+    "seguranca_licenca": 12,
+    "valor_nash_studio": 15
+   },
+   "status": "AUDITED",
+   "category": "separação de stems"
+  },
+  {
+   "rank": 22,
+   "name": "Qwen2.5-VL",
+   "score": 78,
+   "breakdown": {
+    "evidencia": 14,
+    "custo_zero": 25,
+    "compatibilidade": 18,
+    "seguranca_licenca": 12,
+    "valor_nash_studio": 9
+   },
+   "status": "AUDITED",
+   "category": "edição/processamento de imagens"
+  },
+  {
+   "rank": 23,
+   "name": "SAM 2",
+   "score": 78,
+   "breakdown": {
+    "evidencia": 14,
+    "custo_zero": 25,
+    "compatibilidade": 18,
+    "seguranca_licenca": 12,
+    "valor_nash_studio": 9
+   },
+   "status": "AUDITED",
+   "category": "edição/processamento de imagens"
+  },
+  {
+   "rank": 24,
+   "name": "Cloudflare Agents SDK",
+   "score": 77,
+   "breakdown": {
+    "evidencia": 14,
+    "custo_zero": 21,
+    "compatibilidade": 18,
+    "seguranca_licenca": 9,
+    "valor_nash_studio": 15
+   },
+   "status": "AUDITED",
+   "category": "agentes autônomos/multiagentes"
+  },
+  {
+   "rank": 25,
+   "name": "LanceDB",
+   "score": 77,
+   "breakdown": {
+    "evidencia": 14,
+    "custo_zero": 25,
+    "compatibilidade": 12,
+    "seguranca_licenca": 12,
+    "valor_nash_studio": 14
+   },
+   "status": "AUDITED",
+   "category": "memória de curto/longo prazo"
+  },
+  {
+   "rank": 26,
+   "name": "LangGraph",
+   "score": 77,
+   "breakdown": {
+    "evidencia": 14,
+    "custo_zero": 25,
+    "compatibilidade": 12,
+    "seguranca_licenca": 12,
+    "valor_nash_studio": 14
+   },
+   "status": "AUDITED",
+   "category": "agentes autônomos/multiagentes"
+  },
+  {
+   "rank": 27,
+   "name": "Semgrep",
+   "score": 77,
+   "breakdown": {
+    "evidencia": 14,
+    "custo_zero": 25,
+    "compatibilidade": 20,
+    "seguranca_licenca": 8,
+    "valor_nash_studio": 10
+   },
+   "status": "AUDITED",
+   "category": "segurança/auditoria"
+  },
+  {
+   "rank": 28,
+   "name": "Basic Pitch (Spotify)",
+   "score": 76,
+   "breakdown": {
+    "evidencia": 14,
+    "custo_zero": 25,
+    "compatibilidade": 11,
+    "seguranca_licenca": 12,
+    "valor_nash_studio": 14
+   },
+   "status": "AUDITED",
+   "category": "transcrição automática"
+  },
+  {
+   "rank": 29,
+   "name": "Dify",
+   "score": 76,
+   "breakdown": {
+    "evidencia": 14,
+    "custo_zero": 21,
+    "compatibilidade": 17,
+    "seguranca_licenca": 12,
+    "valor_nash_studio": 12
+   },
+   "status": "AUDITED",
+   "category": "orquestração de workflows"
+  },
+  {
+   "rank": 30,
+   "name": "faster-whisper",
+   "score": 76,
+   "breakdown": {
+    "evidencia": 14,
+    "custo_zero": 25,
+    "compatibilidade": 12,
+    "seguranca_licenca": 12,
+    "valor_nash_studio": 13
+   },
+   "status": "AUDITED",
+   "category": "transcrição automática"
+  },
+  {
+   "rank": 31,
+   "name": "Pedalboard (Spotify)",
+   "score": 76,
+   "breakdown": {
+    "evidencia": 14,
+    "custo_zero": 25,
+    "compatibilidade": 14,
+    "seguranca_licenca": 8,
+    "valor_nash_studio": 15
+   },
+   "status": "AUDITED",
+   "category": "mixagem/masterização assistidas"
+  },
+  {
+   "rank": 32,
+   "name": "WhisperX",
+   "score": 76,
+   "breakdown": {
+    "evidencia": 14,
+    "custo_zero": 25,
+    "compatibilidade": 11,
+    "seguranca_licenca": 12,
+    "valor_nash_studio": 14
+   },
+   "status": "AUDITED",
+   "category": "transcrição automática"
+  },
+  {
+   "rank": 33,
+   "name": "LTX-Video",
+   "score": 75,
+   "breakdown": {
+    "evidencia": 14,
+    "custo_zero": 25,
+    "compatibilidade": 18,
+    "seguranca_licenca": 6,
+    "valor_nash_studio": 12
+   },
+   "status": "AUDITED",
+   "category": "geração de vídeos"
+  },
+  {
+   "rank": 34,
+   "name": "Redis",
+   "score": 75,
+   "breakdown": {
+    "evidencia": 14,
+    "custo_zero": 25,
+    "compatibilidade": 9,
+    "seguranca_licenca": 12,
+    "valor_nash_studio": 15
+   },
+   "status": "AUDITED",
+   "category": "memória de curto/longo prazo"
+  },
+  {
+   "rank": 35,
+   "name": "Transformers.js",
+   "score": 75,
+   "breakdown": {
+    "evidencia": 14,
+    "custo_zero": 25,
+    "compatibilidade": 12,
+    "seguranca_licenca": 12,
+    "valor_nash_studio": 12
+   },
+   "status": "AUDITED",
+   "category": "inferência local"
+  },
+  {
+   "rank": 36,
+   "name": "WebLLM",
+   "score": 75,
+   "breakdown": {
+    "evidencia": 14,
+    "custo_zero": 25,
+    "compatibilidade": 12,
+    "seguranca_licenca": 12,
+    "valor_nash_studio": 12
+   },
+   "status": "AUDITED",
+   "category": "inferência local"
+  },
+  {
+   "rank": 37,
+   "name": "DeepFilterNet",
+   "score": 74,
+   "breakdown": {
+    "evidencia": 14,
+    "custo_zero": 25,
+    "compatibilidade": 8,
+    "seguranca_licenca": 12,
+    "valor_nash_studio": 15
+   },
+   "status": "AUDITED",
+   "category": "produção musical/processamento de áudio"
+  },
+  {
+   "rank": 38,
+   "name": "Better Auth",
+   "score": 73,
+   "breakdown": {
+    "evidencia": 14,
+    "custo_zero": 25,
+    "compatibilidade": 12,
+    "seguranca_licenca": 12,
+    "valor_nash_studio": 10
+   },
+   "status": "AUDITED",
+   "category": "autenticação e autorização"
+  },
+  {
+   "rank": 39,
+   "name": "LiteLLM",
+   "score": 73,
+   "breakdown": {
+    "evidencia": 14,
+    "custo_zero": 25,
+    "compatibilidade": 12,
+    "seguranca_licenca": 12,
+    "valor_nash_studio": 10
+   },
+   "status": "AUDITED",
+   "category": "APIs/integrações universais"
+  },
+  {
+   "rank": 40,
+   "name": "Qdrant",
+   "score": 73,
+   "breakdown": {
+    "evidencia": 14,
+    "custo_zero": 25,
+    "compatibilidade": 8,
+    "seguranca_licenca": 12,
+    "valor_nash_studio": 14
+   },
+   "status": "AUDITED",
+   "category": "memória de curto/longo prazo"
+  },
+  {
+   "rank": 41,
+   "name": "Deno Deploy",
+   "score": 72,
+   "breakdown": {
+    "evidencia": 14,
+    "custo_zero": 21,
+    "compatibilidade": 20,
+    "seguranca_licenca": 8,
+    "valor_nash_studio": 9
+   },
+   "status": "AUDITED",
+   "category": "infraestrutura/hospedagem"
+  },
+  {
+   "rank": 42,
+   "name": "FastEmbed",
+   "score": 72,
+   "breakdown": {
+    "evidencia": 14,
+    "custo_zero": 25,
+    "compatibilidade": 8,
+    "seguranca_licenca": 12,
+    "valor_nash_studio": 13
+   },
+   "status": "AUDITED",
+   "category": "RAG e busca semântica"
+  },
+  {
+   "rank": 43,
+   "name": "Playwright",
+   "score": 72,
+   "breakdown": {
+    "evidencia": 14,
+    "custo_zero": 25,
+    "compatibilidade": 9,
+    "seguranca_licenca": 12,
+    "valor_nash_studio": 12
+   },
+   "status": "AUDITED",
+   "category": "automação de navegadores"
+  },
+  {
+   "rank": 44,
+   "name": "Turso",
+   "score": 72,
+   "breakdown": {
+    "evidencia": 14,
+    "custo_zero": 25,
+    "compatibilidade": 9,
+    "seguranca_licenca": 12,
+    "valor_nash_studio": 12
+   },
+   "status": "AUDITED",
+   "category": "bancos SQL/NoSQL"
+  },
+  {
+   "rank": 45,
+   "name": "Chroma",
+   "score": 71,
+   "breakdown": {
+    "evidencia": 14,
+    "custo_zero": 25,
+    "compatibilidade": 6,
+    "seguranca_licenca": 12,
+    "valor_nash_studio": 14
+   },
+   "status": "AUDITED",
+   "category": "memória de curto/longo prazo"
+  },
+  {
+   "rank": 46,
+   "name": "Firebase",
+   "score": 71,
+   "breakdown": {
+    "evidencia": 14,
+    "custo_zero": 25,
+    "compatibilidade": 13,
+    "seguranca_licenca": 6,
+    "valor_nash_studio": 13
+   },
+   "status": "AUDITED",
+   "category": "bancos SQL/NoSQL"
+  },
+  {
+   "rank": 47,
+   "name": "llama.cpp",
+   "score": 71,
+   "breakdown": {
+    "evidencia": 14,
+    "custo_zero": 25,
+    "compatibilidade": 8,
+    "seguranca_licenca": 12,
+    "valor_nash_studio": 12
+   },
+   "status": "AUDITED",
+   "category": "inferência local"
+  },
+  {
+   "rank": 48,
+   "name": "Cloudflare Workers AI",
+   "score": 70,
+   "breakdown": {
+    "evidencia": 14,
+    "custo_zero": 25,
+    "compatibilidade": 13,
+    "seguranca_licenca": 3,
+    "valor_nash_studio": 15
+   },
+   "status": "AUDITED",
+   "category": "modelos de linguagem"
+  },
+  {
+   "rank": 49,
+   "name": "Matchering",
+   "score": 70,
+   "breakdown": {
+    "evidencia": 14,
+    "custo_zero": 25,
+    "compatibilidade": 8,
+    "seguranca_licenca": 8,
+    "valor_nash_studio": 15
+   },
+   "status": "AUDITED",
+   "category": "mixagem/masterização assistidas"
+  },
+  {
+   "rank": 50,
+   "name": "pgvector",
+   "score": 70,
+   "breakdown": {
+    "evidencia": 14,
+    "custo_zero": 25,
+    "compatibilidade": 6,
+    "seguranca_licenca": 12,
+    "valor_nash_studio": 13
+   },
+   "status": "AUDITED",
+   "category": "RAG e busca semântica"
+  },
+  {
+   "rank": 51,
+   "name": "Whisper (OpenAI open source)",
+   "score": 70,
+   "breakdown": {
+    "evidencia": 14,
+    "custo_zero": 25,
+    "compatibilidade": 6,
+    "seguranca_licenca": 12,
+    "valor_nash_studio": 13
+   },
+   "status": "AUDITED",
+   "category": "transcrição automática"
+  },
+  {
+   "rank": 52,
+   "name": "Neon",
+   "score": 69,
+   "breakdown": {
+    "evidencia": 14,
+    "custo_zero": 25,
+    "compatibilidade": 6,
+    "seguranca_licenca": 12,
+    "valor_nash_studio": 12
+   },
+   "status": "AUDITED",
+   "category": "bancos SQL/NoSQL"
+  },
+  {
+   "rank": 53,
+   "name": "Tavily",
+   "score": 69,
+   "breakdown": {
+    "evidencia": 14,
+    "custo_zero": 25,
+    "compatibilidade": 6,
+    "seguranca_licenca": 12,
+    "valor_nash_studio": 12
+   },
+   "status": "AUDITED",
+   "category": "pesquisa/navegação web"
+  },
+  {
+   "rank": 54,
+   "name": "Trivy",
+   "score": 69,
+   "breakdown": {
+    "evidencia": 14,
+    "custo_zero": 25,
+    "compatibilidade": 9,
+    "seguranca_licenca": 12,
+    "valor_nash_studio": 9
+   },
+   "status": "AUDITED",
+   "category": "segurança/auditoria"
+  },
+  {
+   "rank": 55,
+   "name": "Hugging Face",
+   "score": 68,
+   "breakdown": {
+    "evidencia": 14,
+    "custo_zero": 21,
+    "compatibilidade": 6,
+    "seguranca_licenca": 12,
+    "valor_nash_studio": 15
+   },
+   "status": "AUDITED",
+   "category": "modelos de linguagem"
+  },
+  {
+   "rank": 56,
+   "name": "Trigger.dev",
+   "score": 68,
+   "breakdown": {
+    "evidencia": 14,
+    "custo_zero": 21,
+    "compatibilidade": 9,
+    "seguranca_licenca": 12,
+    "valor_nash_studio": 12
+   },
+   "status": "AUDITED",
+   "category": "orquestração de workflows"
+  },
+  {
+   "rank": 57,
+   "name": "BandLab",
+   "score": 66,
+   "breakdown": {
+    "evidencia": 14,
+    "custo_zero": 25,
+    "compatibilidade": 6,
+    "seguranca_licenca": 6,
+    "valor_nash_studio": 15
+   },
+   "status": "AUDITED",
+   "category": "produção musical/processamento de áudio"
+  },
+  {
+   "rank": 58,
+   "name": "Gitleaks",
+   "score": 66,
+   "breakdown": {
+    "evidencia": 14,
+    "custo_zero": 25,
+    "compatibilidade": 6,
+    "seguranca_licenca": 12,
+    "valor_nash_studio": 9
+   },
+   "status": "AUDITED",
+   "category": "segurança/auditoria"
+  },
+  {
+   "rank": 59,
+   "name": "Langfuse",
+   "score": 66,
+   "breakdown": {
+    "evidencia": 14,
+    "custo_zero": 25,
+    "compatibilidade": 6,
+    "seguranca_licenca": 12,
+    "valor_nash_studio": 9
+   },
+   "status": "AUDITED",
+   "category": "monitoramento/observabilidade"
+  },
+  {
+   "rank": 60,
+   "name": "MCP (Model Context Protocol)",
+   "score": 66,
+   "breakdown": {
+    "evidencia": 14,
+    "custo_zero": 25,
+    "compatibilidade": 6,
+    "seguranca_licenca": 12,
+    "valor_nash_studio": 9
+   },
+   "status": "AUDITED",
+   "category": "comunicação entre agentes"
+  },
+  {
+   "rank": 61,
+   "name": "MongoDB Atlas",
+   "score": 66,
+   "breakdown": {
+    "evidencia": 14,
+    "custo_zero": 25,
+    "compatibilidade": 9,
+    "seguranca_licenca": 6,
+    "valor_nash_studio": 12
+   },
+   "status": "AUDITED",
+   "category": "bancos SQL/NoSQL"
+  },
+  {
+   "rank": 62,
+   "name": "Piper (TTS)",
+   "score": 66,
+   "breakdown": {
+    "evidencia": 14,
+    "custo_zero": 25,
+    "compatibilidade": 6,
+    "seguranca_licenca": 8,
+    "valor_nash_studio": 13
+   },
+   "status": "AUDITED",
+   "category": "reconhecimento/síntese de voz"
+  },
+  {
+   "rank": 63,
+   "name": "Groq",
+   "score": 65,
+   "breakdown": {
+    "evidencia": 14,
+    "custo_zero": 25,
+    "compatibilidade": 6,
+    "seguranca_licenca": 6,
+    "valor_nash_studio": 14
+   },
+   "status": "AUDITED",
+   "category": "modelos de linguagem"
+  },
+  {
+   "rank": 64,
+   "name": "SambaNova Cloud",
+   "score": 65,
+   "breakdown": {
+    "evidencia": 14,
+    "custo_zero": 25,
+    "compatibilidade": 6,
+    "seguranca_licenca": 6,
+    "valor_nash_studio": 14
+   },
+   "status": "AUDITED",
+   "category": "modelos de linguagem"
+  },
+  {
+   "rank": 65,
+   "name": "Upstash",
+   "score": 64,
+   "breakdown": {
+    "evidencia": 14,
+    "custo_zero": 25,
+    "compatibilidade": 6,
+    "seguranca_licenca": 6,
+    "valor_nash_studio": 13
+   },
+   "status": "AUDITED",
+   "category": "bancos SQL/NoSQL"
+  },
+  {
+   "rank": 66,
+   "name": "Appwrite",
+   "score": 63,
+   "breakdown": {
+    "evidencia": 14,
+    "custo_zero": 21,
+    "compatibilidade": 3,
+    "seguranca_licenca": 12,
+    "valor_nash_studio": 13
+   },
+   "status": "AUDITED",
+   "category": "bancos SQL/NoSQL"
+  },
+  {
+   "rank": 67,
+   "name": "Grafana Cloud",
+   "score": 63,
+   "breakdown": {
+    "evidencia": 14,
+    "custo_zero": 25,
+    "compatibilidade": 6,
+    "seguranca_licenca": 8,
+    "valor_nash_studio": 10
+   },
+   "status": "AUDITED",
+   "category": "monitoramento/observabilidade"
+  },
+  {
+   "rank": 68,
+   "name": "Google Gemini API",
+   "score": 61,
+   "breakdown": {
+    "evidencia": 14,
+    "custo_zero": 21,
+    "compatibilidade": 6,
+    "seguranca_licenca": 6,
+    "valor_nash_studio": 14
+   },
+   "status": "AUDITED",
+   "category": "modelos de linguagem"
+  },
+  {
+   "rank": 69,
+   "name": "Kaggle Notebooks",
+   "score": 60,
+   "breakdown": {
+    "evidencia": 14,
+    "custo_zero": 25,
+    "compatibilidade": 6,
+    "seguranca_licenca": 6,
+    "valor_nash_studio": 9
+   },
+   "status": "AUDITED",
+   "category": "infraestrutura/hospedagem"
+  },
+  {
+   "rank": 70,
+   "name": "OpenRouter",
+   "score": 60,
+   "breakdown": {
+    "evidencia": 14,
+    "custo_zero": 25,
+    "compatibilidade": 6,
+    "seguranca_licenca": 6,
+    "valor_nash_studio": 9
+   },
+   "status": "AUDITED",
+   "category": "APIs/integrações universais"
+  },
+  {
+   "rank": 71,
+   "name": "Axolotl",
+   "score": 56,
+   "breakdown": {
+    "evidencia": 5,
+    "custo_zero": 5,
+    "compatibilidade": 20,
+    "seguranca_licenca": 12,
+    "valor_nash_studio": 14
+   },
+   "status": "DISCOVERED",
+   "category": "modelos de linguagem"
+  },
+  {
+   "rank": 72,
+   "name": "bitsandbytes",
+   "score": 56,
+   "breakdown": {
+    "evidencia": 5,
+    "custo_zero": 5,
+    "compatibilidade": 20,
+    "seguranca_licenca": 12,
+    "valor_nash_studio": 14
+   },
+   "status": "DISCOVERED",
+   "category": "modelos de linguagem"
+  },
+  {
+   "rank": 73,
+   "name": "Netlify",
+   "score": 56,
+   "breakdown": {
+    "evidencia": 14,
+    "custo_zero": 21,
+    "compatibilidade": 6,
+    "seguranca_licenca": 6,
+    "valor_nash_studio": 9
+   },
+   "status": "AUDITED",
+   "category": "infraestrutura/hospedagem"
+  },
+  {
+   "rank": 74,
+   "name": "Sentry",
+   "score": 56,
+   "breakdown": {
+    "evidencia": 14,
+    "custo_zero": 21,
+    "compatibilidade": 6,
+    "seguranca_licenca": 6,
+    "valor_nash_studio": 9
+   },
+   "status": "AUDITED",
+   "category": "monitoramento/observabilidade"
+  },
+  {
+   "rank": 75,
+   "name": "GFPGAN",
+   "score": 55,
+   "breakdown": {
+    "evidencia": 5,
+    "custo_zero": 5,
+    "compatibilidade": 20,
+    "seguranca_licenca": 12,
+    "valor_nash_studio": 13
+   },
+   "status": "DISCOVERED",
+   "category": "geração de imagens"
+  },
+  {
+   "rank": 76,
+   "name": "Auto-Editor",
+   "score": 54,
+   "breakdown": {
+    "evidencia": 5,
+    "custo_zero": 5,
+    "compatibilidade": 20,
+    "seguranca_licenca": 12,
+    "valor_nash_studio": 12
+   },
+   "status": "DISCOVERED",
+   "category": "geração de vídeos"
+  },
+  {
+   "rank": 77,
+   "name": "Editly",
+   "score": 54,
+   "breakdown": {
+    "evidencia": 5,
+    "custo_zero": 5,
+    "compatibilidade": 20,
+    "seguranca_licenca": 12,
+    "valor_nash_studio": 12
+   },
+   "status": "DISCOVERED",
+   "category": "geração de vídeos"
+  },
+  {
+   "rank": 78,
+   "name": "Infinity",
+   "score": 54,
+   "breakdown": {
+    "evidencia": 5,
+    "custo_zero": 5,
+    "compatibilidade": 20,
+    "seguranca_licenca": 12,
+    "valor_nash_studio": 12
+   },
+   "status": "DISCOVERED",
+   "category": "RAG e busca semântica"
+  },
+  {
+   "rank": 79,
+   "name": "Manim",
+   "score": 54,
+   "breakdown": {
+    "evidencia": 5,
+    "custo_zero": 5,
+    "compatibilidade": 20,
+    "seguranca_licenca": 12,
+    "valor_nash_studio": 12
+   },
+   "status": "DISCOVERED",
+   "category": "geração de vídeos"
+  },
+  {
+   "rank": 80,
+   "name": "MediaInfo",
+   "score": 54,
+   "breakdown": {
+    "evidencia": 5,
+    "custo_zero": 5,
+    "compatibilidade": 20,
+    "seguranca_licenca": 12,
+    "valor_nash_studio": 12
+   },
+   "status": "DISCOVERED",
+   "category": "geração de vídeos"
+  },
+  {
+   "rank": 81,
+   "name": "MoviePy",
+   "score": 54,
+   "breakdown": {
+    "evidencia": 5,
+    "custo_zero": 5,
+    "compatibilidade": 20,
+    "seguranca_licenca": 12,
+    "valor_nash_studio": 12
+   },
+   "status": "DISCOVERED",
+   "category": "geração de vídeos"
+  },
+  {
+   "rank": 82,
+   "name": "sentence-transformers",
+   "score": 54,
+   "breakdown": {
+    "evidencia": 5,
+    "custo_zero": 5,
+    "compatibilidade": 20,
+    "seguranca_licenca": 12,
+    "valor_nash_studio": 12
+   },
+   "status": "DISCOVERED",
+   "category": "RAG e busca semântica"
+  },
+  {
+   "rank": 83,
+   "name": "ai-toolkit (Ostris)",
+   "score": 53,
+   "breakdown": {
+    "evidencia": 5,
+    "custo_zero": 5,
+    "compatibilidade": 18,
+    "seguranca_licenca": 12,
+    "valor_nash_studio": 13
+   },
+   "status": "DISCOVERED",
+   "category": "geração de imagens"
+  },
+  {
+   "rank": 84,
+   "name": "Apache TVM",
+   "score": 53,
+   "breakdown": {
+    "evidencia": 5,
+    "custo_zero": 5,
+    "compatibilidade": 20,
+    "seguranca_licenca": 12,
+    "valor_nash_studio": 11
+   },
+   "status": "DISCOVERED",
+   "category": "inferência local"
+  },
+  {
+   "rank": 85,
+   "name": "Aphrodite Engine",
+   "score": 53,
+   "breakdown": {
+    "evidencia": 5,
+    "custo_zero": 5,
+    "compatibilidade": 20,
+    "seguranca_licenca": 12,
+    "valor_nash_studio": 11
+   },
+   "status": "DISCOVERED",
+   "category": "inferência local"
+  },
+  {
+   "rank": 86,
+   "name": "AuraFlow",
+   "score": 53,
+   "breakdown": {
+    "evidencia": 5,
+    "custo_zero": 5,
+    "compatibilidade": 18,
+    "seguranca_licenca": 12,
+    "valor_nash_studio": 13
+   },
+   "status": "DISCOVERED",
+   "category": "geração de imagens"
+  },
+  {
+   "rank": 87,
+   "name": "Bagel",
+   "score": 53,
+   "breakdown": {
+    "evidencia": 5,
+    "custo_zero": 5,
+    "compatibilidade": 18,
+    "seguranca_licenca": 12,
+    "valor_nash_studio": 13
+   },
+   "status": "DISCOVERED",
+   "category": "geração de imagens"
+  },
+  {
+   "rank": 88,
+   "name": "BentoML",
+   "score": 53,
+   "breakdown": {
+    "evidencia": 5,
+    "custo_zero": 5,
+    "compatibilidade": 20,
+    "seguranca_licenca": 12,
+    "valor_nash_studio": 11
+   },
+   "status": "DISCOVERED",
+   "category": "inferência local"
+  },
+  {
+   "rank": 89,
+   "name": "Diffusers",
+   "score": 53,
+   "breakdown": {
+    "evidencia": 5,
+    "custo_zero": 5,
+    "compatibilidade": 18,
+    "seguranca_licenca": 12,
+    "valor_nash_studio": 13
+   },
+   "status": "DISCOVERED",
+   "category": "geração de imagens"
+  },
+  {
+   "rank": 90,
+   "name": "ExecuTorch",
+   "score": 53,
+   "breakdown": {
+    "evidencia": 5,
+    "custo_zero": 5,
+    "compatibilidade": 20,
+    "seguranca_licenca": 12,
+    "valor_nash_studio": 11
+   },
+   "status": "DISCOVERED",
+   "category": "inferência local"
+  },
+  {
+   "rank": 91,
+   "name": "HiDream-I1",
+   "score": 53,
+   "breakdown": {
+    "evidencia": 5,
+    "custo_zero": 5,
+    "compatibilidade": 18,
+    "seguranca_licenca": 12,
+    "valor_nash_studio": 13
+   },
+   "status": "DISCOVERED",
+   "category": "geração de imagens"
+  },
+  {
+   "rank": 92,
+   "name": "InvokeAI",
+   "score": 53,
+   "breakdown": {
+    "evidencia": 5,
+    "custo_zero": 5,
+    "compatibilidade": 18,
+    "seguranca_licenca": 12,
+    "valor_nash_studio": 13
+   },
+   "status": "DISCOVERED",
+   "category": "geração de imagens"
+  },
+  {
+   "rank": 93,
+   "name": "Albumentations",
+   "score": 51,
+   "breakdown": {
+    "evidencia": 5,
+    "custo_zero": 5,
+    "compatibilidade": 20,
+    "seguranca_licenca": 12,
+    "valor_nash_studio": 9
+   },
+   "status": "DISCOVERED",
+   "category": "edição/processamento de imagens"
+  },
+  {
+   "rank": 94,
+   "name": "AnythingLLM",
+   "score": 51,
+   "breakdown": {
+    "evidencia": 5,
+    "custo_zero": 5,
+    "compatibilidade": 20,
+    "seguranca_licenca": 12,
+    "valor_nash_studio": 9
+   },
+   "status": "DISCOVERED",
+   "category": "interfaces multimodais"
+  },
+  {
+   "rank": 95,
+   "name": "Chatbot UI",
+   "score": 51,
+   "breakdown": {
+    "evidencia": 5,
+    "custo_zero": 5,
+    "compatibilidade": 20,
+    "seguranca_licenca": 12,
+    "valor_nash_studio": 9
+   },
+   "status": "DISCOVERED",
+   "category": "interfaces multimodais"
+  },
+  {
+   "rank": 96,
+   "name": "EasyOCR",
+   "score": 51,
+   "breakdown": {
+    "evidencia": 5,
+    "custo_zero": 5,
+    "compatibilidade": 20,
+    "seguranca_licenca": 12,
+    "valor_nash_studio": 9
+   },
+   "status": "DISCOVERED",
+   "category": "edição/processamento de imagens"
+  },
+  {
+   "rank": 97,
+   "name": "GraphicsMagick",
+   "score": 51,
+   "breakdown": {
+    "evidencia": 5,
+    "custo_zero": 5,
+    "compatibilidade": 20,
+    "seguranca_licenca": 12,
+    "valor_nash_studio": 9
+   },
+   "status": "DISCOVERED",
+   "category": "edição/processamento de imagens"
+  },
+  {
+   "rank": 98,
+   "name": "ImageMagick",
+   "score": 51,
+   "breakdown": {
+    "evidencia": 5,
+    "custo_zero": 5,
+    "compatibilidade": 20,
+    "seguranca_licenca": 12,
+    "valor_nash_studio": 9
+   },
+   "status": "DISCOVERED",
+   "category": "edição/processamento de imagens"
+  },
+  {
+   "rank": 99,
+   "name": "LibreChat",
+   "score": 51,
+   "breakdown": {
+    "evidencia": 5,
+    "custo_zero": 5,
+    "compatibilidade": 20,
+    "seguranca_licenca": 12,
+    "valor_nash_studio": 9
+   },
+   "status": "DISCOVERED",
+   "category": "interfaces multimodais"
+  },
+  {
+   "rank": 100,
+   "name": "LobeChat",
+   "score": 51,
+   "breakdown": {
+    "evidencia": 5,
+    "custo_zero": 5,
+    "compatibilidade": 20,
+    "seguranca_licenca": 12,
+    "valor_nash_studio": 9
+   },
+   "status": "DISCOVERED",
+   "category": "interfaces multimodais"
+  }
+ ],
+ "top30_validation": [
+  {
+   "rank": 1,
+   "name": "Pydantic AI",
+   "score": 86,
+   "status": "AUDITED",
+   "category": "agentes autônomos/multiagentes"
+  },
+  {
+   "rank": 2,
+   "name": "smolagents",
+   "score": 86,
+   "status": "AUDITED",
+   "category": "agentes autônomos/multiagentes"
+  },
+  {
+   "rank": 3,
+   "name": "Crawl4AI",
+   "score": 84,
+   "status": "AUDITED",
+   "category": "pesquisa/navegação web"
+  },
+  {
+   "rank": 4,
+   "name": "DuckDB",
+   "score": 83,
+   "status": "AUDITED",
+   "category": "bancos SQL/NoSQL"
+  },
+  {
+   "rank": 5,
+   "name": "librosa",
+   "score": 83,
+   "status": "AUDITED",
+   "category": "produção musical/processamento de áudio"
+  },
+  {
+   "rank": 6,
+   "name": "vLLM",
+   "score": 83,
+   "status": "AUDITED",
+   "category": "inferência local"
+  },
+  {
+   "rank": 7,
+   "name": "browser-use",
+   "score": 82,
+   "status": "AUDITED",
+   "category": "automação de navegadores"
+  },
+  {
+   "rank": 8,
+   "name": "Haystack",
+   "score": 82,
+   "status": "AUDITED",
+   "category": "agentes autônomos/multiagentes"
+  },
+  {
+   "rank": 9,
+   "name": "Wan 2.2",
+   "score": 82,
+   "status": "AUDITED",
+   "category": "geração de vídeos"
+  },
+  {
+   "rank": 10,
+   "name": "FramePack",
+   "score": 81,
+   "status": "AUDITED",
+   "category": "geração de vídeos"
+  },
+  {
+   "rank": 11,
+   "name": "OpenTelemetry",
+   "score": 81,
+   "status": "AUDITED",
+   "category": "monitoramento/observabilidade"
+  },
+  {
+   "rank": 12,
+   "name": "ACE-Step",
+   "score": 80,
+   "status": "AUDITED",
+   "category": "produção musical/processamento de áudio"
+  },
+  {
+   "rank": 13,
+   "name": "Demucs (HTDemucs v4)",
+   "score": 80,
+   "status": "AUDITED",
+   "category": "separação de stems"
+  },
+  {
+   "rank": 14,
+   "name": "MarkItDown",
+   "score": 80,
+   "status": "AUDITED",
+   "category": "processamento de documentos"
+  },
+  {
+   "rank": 15,
+   "name": "Mem0",
+   "score": 80,
+   "status": "AUDITED",
+   "category": "memória de curto/longo prazo"
+  },
+  {
+   "rank": 16,
+   "name": "CrewAI",
+   "score": 79,
+   "status": "AUDITED",
+   "category": "agentes autônomos/multiagentes"
+  },
+  {
+   "rank": 17,
+   "name": "Firecrawl",
+   "score": 79,
+   "status": "AUDITED",
+   "category": "pesquisa/navegação web"
+  },
+  {
+   "rank": 18,
+   "name": "FLUX.1",
+   "score": 79,
+   "status": "AUDITED",
+   "category": "geração de imagens"
+  },
+  {
+   "rank": 19,
+   "name": "LlamaIndex",
+   "score": 79,
+   "status": "AUDITED",
+   "category": "agentes autônomos/multiagentes"
+  },
+  {
+   "rank": 20,
+   "name": "Ollama",
+   "score": 79,
+   "status": "AUDITED",
+   "category": "modelos de linguagem"
+  },
+  {
+   "rank": 21,
+   "name": "Mel-Band RoFormer / BS-RoFormer",
+   "score": 78,
+   "status": "AUDITED",
+   "category": "separação de stems"
+  },
+  {
+   "rank": 22,
+   "name": "Qwen2.5-VL",
+   "score": 78,
+   "status": "AUDITED",
+   "category": "edição/processamento de imagens"
+  },
+  {
+   "rank": 23,
+   "name": "SAM 2",
+   "score": 78,
+   "status": "AUDITED",
+   "category": "edição/processamento de imagens"
+  },
+  {
+   "rank": 24,
+   "name": "Cloudflare Agents SDK",
+   "score": 77,
+   "status": "AUDITED",
+   "category": "agentes autônomos/multiagentes"
+  },
+  {
+   "rank": 25,
+   "name": "LanceDB",
+   "score": 77,
+   "status": "AUDITED",
+   "category": "memória de curto/longo prazo"
+  },
+  {
+   "rank": 26,
+   "name": "LangGraph",
+   "score": 77,
+   "status": "AUDITED",
+   "category": "agentes autônomos/multiagentes"
+  },
+  {
+   "rank": 27,
+   "name": "Semgrep",
+   "score": 77,
+   "status": "AUDITED",
+   "category": "segurança/auditoria"
+  },
+  {
+   "rank": 28,
+   "name": "Basic Pitch (Spotify)",
+   "score": 76,
+   "status": "AUDITED",
+   "category": "transcrição automática"
+  },
+  {
+   "rank": 29,
+   "name": "Dify",
+   "score": 76,
+   "status": "AUDITED",
+   "category": "orquestração de workflows"
+  },
+  {
+   "rank": 30,
+   "name": "faster-whisper",
+   "score": 76,
+   "status": "AUDITED",
+   "category": "transcrição automática"
+  }
+ ]
+}
