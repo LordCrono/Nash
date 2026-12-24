@@ -20,8 +20,36 @@ st = deriveStatus([
   { origem: "claude", texto: "respondi", em: "2026-12-23T08:30:00-03:00" }
 ], [], { items: [] }, NOW);
 assert.strictEqual(byId(st, "gpt").state, "awaiting");
-assert.strictEqual(byId(st, "claude").state, "active"); // respondeu depois
+assert.strictEqual(byId(st, "claude").state, "active");
 assert.strictEqual(byId(st, "dono").state, "active");
+
+// Resposta já registrada deve vencer uma lista "aguardando" desatualizada.
+st = deriveStatus([
+  { origem: "dono", texto: "broadcast", em: "2026-12-23T08:00:00-03:00",
+    broadcast: {
+      respostas: { gpt: { texto: "Concluído", em: "2026-12-23T08:15:00-03:00" } },
+      aguardando: ["gpt", "claude"]
+    } }
+], [], { items: [] }, NOW);
+assert.notStrictEqual(byId(st, "gpt").state, "awaiting");
+assert.strictEqual(byId(st, "claude").state, "awaiting");
+
+// Aliases oficiais do agente também identificam uma resposta já gravada.
+st = deriveStatus([
+  { origem: "dono", texto: "broadcast", em: "2026-12-23T08:00:00-03:00",
+    broadcast: {
+      respostas: { muse: { texto: "Revisão concluída", em: "2026-12-23T08:15:00-03:00" } },
+      aguardando: ["vesper"]
+    } }
+], [], { items: [] }, NOW);
+assert.notStrictEqual(byId(st, "vesper").state, "awaiting");
+
+// Formato inválido (array) não deve ser interpretado como mapa de respostas.
+st = deriveStatus([
+  { origem: "dono", texto: "broadcast", em: "2026-12-23T08:00:00-03:00",
+    broadcast: { respostas: ["gpt"], aguardando: ["gpt"] } }
+], [], { items: [] }, NOW);
+assert.strictEqual(byId(st, "gpt").state, "awaiting");
 
 // Falha de resposta registrada -> failed, não sucesso fingido.
 st = deriveStatus([
