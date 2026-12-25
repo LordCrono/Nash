@@ -2940,7 +2940,7 @@ test("backup restore rejects malformed durable records before changing storage",
     method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(validPagedBackup),
   });
   assert.equal(restored.status, 200, "valid paged conversation backups must remain restorable");
-  const history = await (await internal("/conversation?limit=10")).json();
+  const history = await (await internal("/conversations?limit=10")).json();
   assert.equal(history.messages[0].content, "Página válida");
 });
 
