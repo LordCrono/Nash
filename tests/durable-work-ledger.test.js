@@ -88,6 +88,7 @@ test("background agent reuses a verified Work Ledger result only for the exact d
   const execution = await runBackgroundAgentJob({
     input: "Continue this deterministic planning task.",
     env: { AI: ai },
+    paidInferenceConsent: true,
     workLedgerRecords: [record],
     revision: "revision-a",
     onStep: async event => events.push(event),

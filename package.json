@@ -7,7 +7,8 @@
     "dev": "npx wrangler dev",
     "test": "node --test",
     "deploy": "npx wrangler deploy",
-    "research:benchmark": "node scripts/run-research-benchmark.js"
+    "research:benchmark": "node scripts/run-research-benchmark.js",
+    "test:durable-work-ledger-sqlite": "node --test tests/durable-work-ledger-sqlite-restart.integration.test.js"
   },
   "engines": {
     "node": ">=20"
