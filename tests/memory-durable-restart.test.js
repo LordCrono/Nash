@@ -1091,7 +1091,7 @@ test("durable task persists explicit permissions and rejects idempotent privileg
   const storage = durableStorageHarness();
   storage.setAlarm = async () => {};
   const instance = new NashMemory({ storage }, {});
-  const task = { title: "Permission audit", input: "Inspect only explicitly granted sources", permissions: ["network.read"] };
+  const task = { title: "Permission audit", input: "Inspect only explicitly granted sources", permissions: ["network.read"], paidInferenceConsent: true };
   const created = await instance.fetch(new Request("https://nash.internal/jobs", {
     method: "POST", headers: { "content-type": "application/json" },
     body: JSON.stringify({ expectedVersion: 0, task }),
@@ -1106,6 +1106,14 @@ test("durable task persists explicit permissions and rejects idempotent privileg
   }));
   assert.equal(conflicting.status, 409);
   assert.match((await conflicting.json()).error, /permissões diferentes/i);
+  assert.equal((await storage.get("nash:durable-jobs:v1")).jobs.length, 1);
+
+  const consentConflict = await instance.fetch(new Request("https://nash.internal/jobs", {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ expectedVersion: 1, task: { ...task, paidInferenceConsent: false } }),
+  }));
+  assert.equal(consentConflict.status, 409);
+  assert.match((await consentConflict.json()).error, /consentimento de inferência paga diferente/i);
   assert.equal((await storage.get("nash:durable-jobs:v1")).jobs.length, 1);
 
   const invalid = await instance.fetch(new Request("https://nash.internal/jobs", {
