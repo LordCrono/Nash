@@ -1,3 +1,5 @@
+import { redactSecrets } from "../evolver.js";
+
 const MAX_BODY_BYTES = 24_000;
 const MAX_RUN_STEPS = 32;
 const MAX_PARALLEL = 2;
@@ -13,11 +15,16 @@ function json(data, status = 200) {
   });
 }
 
+function safeErrorMessage(error, fallback) {
+  const message = String(error?.message || fallback).slice(0, 500);
+  return redactSecrets(message).slice(0, 500) || fallback;
+}
+
 async function readJson(request) {
   const type = (request.headers.get("content-type") || "").toLowerCase();
   if (!type.includes("application/json")) return { error: "Envie os dados no formato JSON.", status: 415 };
   const declared = request.headers.get("content-length");
-  if (declared !== null && (!/^\d+$/.test(declared) || Number(declared) > MAX_BODY_BYTES)) {
+  if (declared !== null && (!/^\\d+$/.test(declared) || Number(declared) > MAX_BODY_BYTES)) {
     return { error: "Corpo inválido ou acima do limite.", status: 413 };
   }
   if (!request.body) return { error: "JSON inválido.", status: 400 };
@@ -71,11 +78,11 @@ export async function handleCoreMissionApi(request, url, core) {
       const mission = await core.missions.create(parsed.value, { schedule: false });
       return json({ mission, execution: "not_started" }, 201);
     } catch (error) {
-      return json({ error: String(error?.message || "Não foi possível criar a missão.").slice(0, 500) }, 400);
+      return json({ error: safeErrorMessage(error, "Não foi possível criar a missão.") }, 400);
     }
   }
 
-  const match = /^\/api\/core\/missions\/([A-Za-z0-9][A-Za-z0-9._:-]{0,127})(\/run)?$/.exec(url.pathname);
+  const match = /^\\/api\\/core\\/missions\\/([A-Za-z0-9][A-Za-z0-9._:-]{0,127})(\\/run)?$/.exec(url.pathname);
   if (!match) return json({ error: "Rota CORE Mission não encontrada." }, 404);
   const [, missionId, runSuffix] = match;
 
@@ -100,7 +107,7 @@ export async function handleCoreMissionApi(request, url, core) {
       const result = await core.agents.run(missionId, { maxSteps, maxParallel });
       return json({ ...result, execution: "finished_or_checkpointed" });
     } catch (error) {
-      const message = String(error?.message || "Falha na execução da missão.").slice(0, 500);
+      const message = safeErrorMessage(error, "Falha na execução da missão.");
       return json({ error: message }, /não encontrada/i.test(message) ? 404 : 409);
     }
   }
