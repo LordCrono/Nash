@@ -16,8 +16,22 @@ function json(data, status = 200) {
 }
 
 function safeErrorMessage(error, fallback) {
-  const message = String(error?.message || fallback).slice(0, 500);
-  return redactSecrets(message).slice(0, 500) || fallback;
+  let message = typeof fallback === "string" && fallback ? fallback : "Falha na operação.";
+  try {
+    if (typeof error === "string" && error) {
+      message = error;
+    } else if (error && typeof error.message === "string" && error.message) {
+      message = error.message;
+    }
+  } catch {
+    // Provedor/adaptador pode lançar objetos com getters hostis.
+    // A mensagem padrão é preferível a propagar outra exceção.
+  }
+  try {
+    return redactSecrets(message.slice(0, 500)).slice(0, 500) || message;
+  } catch {
+    return message;
+  }
 }
 
 async function readJson(request) {
