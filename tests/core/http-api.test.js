@@ -141,3 +141,40 @@ test("mission API redacts credentials from creation and execution errors", async
   assert.doesNotMatch(runPayload.error, /eyJabcdefghijk/);
   assert.match(runPayload.error, /REDACTED/);
 });
+
+test("mission API safely falls back for hostile error message accessors", async () => {
+  const { core } = coreFixture();
+  const hostile = {};
+  Object.defineProperty(hostile, "message", {
+    get() { throw new Error("getter leaked api_key=sk-abcdefghijklmnopqrstuvwxyz123456"); },
+  });
+  core.missions.create = async () => { throw hostile; };
+
+  const path = "/api/core/missions";
+  const response = await handleCoreMissionApi(
+    request(path, "POST", { objective: "Auditar" }),
+    new URL("https://nash.test" + path),
+    core,
+  );
+  const payload = await response.json();
+  assert.equal(response.status, 400);
+  assert.equal(payload.error, "Não foi possível criar a missão.");
+  assert.doesNotMatch(payload.error, /sk-abcdefghijklmnopqrstuvwxyz123456/);
+});
+
+test("mission API does not coerce non-string provider error messages", async () => {
+  const { core } = coreFixture();
+  const hostileMessage = { toString() { throw new Error("must not be called"); } };
+  core.missions.create = async () => { throw { message: hostileMessage }; };
+
+  const path = "/api/core/missions";
+  const response = await handleCoreMissionApi(
+    request(path, "POST", { objective: "Auditar" }),
+    new URL("https://nash.test" + path),
+    core,
+  );
+  const payload = await response.json();
+  assert.equal(response.status, 400);
+  assert.equal(payload.error, "Não foi possível criar a missão.");
+});
+
