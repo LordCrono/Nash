@@ -1,3 +1,5 @@
+import { redactSecrets } from "../evolver.js";
+
 const MAX_BODY_BYTES = 24_000;
 const MAX_RUN_STEPS = 32;
 const MAX_PARALLEL = 2;
@@ -11,6 +13,11 @@ function json(data, status = 200) {
       "x-content-type-options": "nosniff",
     },
   });
+}
+
+function safeErrorMessage(error, fallback) {
+  const message = String(error?.message || fallback).slice(0, 500);
+  return redactSecrets(message).slice(0, 500) || fallback;
 }
 
 async function readJson(request) {
@@ -71,7 +78,7 @@ export async function handleCoreMissionApi(request, url, core) {
       const mission = await core.missions.create(parsed.value, { schedule: false });
       return json({ mission, execution: "not_started" }, 201);
     } catch (error) {
-      return json({ error: String(error?.message || "Não foi possível criar a missão.").slice(0, 500) }, 400);
+      return json({ error: safeErrorMessage(error, "Não foi possível criar a missão.") }, 400);
     }
   }
 
@@ -100,7 +107,7 @@ export async function handleCoreMissionApi(request, url, core) {
       const result = await core.agents.run(missionId, { maxSteps, maxParallel });
       return json({ ...result, execution: "finished_or_checkpointed" });
     } catch (error) {
-      const message = String(error?.message || "Falha na execução da missão.").slice(0, 500);
+      const message = safeErrorMessage(error, "Falha na execução da missão.");
       return json({ error: message }, /não encontrada/i.test(message) ? 404 : 409);
     }
   }
