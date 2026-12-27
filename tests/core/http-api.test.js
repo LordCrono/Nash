@@ -94,7 +94,6 @@ test("unsupported methods and malformed paths fail closed", async () => {
   assert.equal(path.status, 404);
 });
 
-
 test("GET mission accepts CORE IDs containing a colon", async () => {
   const { core } = coreFixture();
   await core.missions.create({ missionId: "task:1", objective: "Teste" }, { schedule: false });
@@ -114,4 +113,31 @@ test("POST rejects bodies above the streaming byte limit", async () => {
   }), new URL("https://nash.test" + path), core);
   assert.equal(response.status, 413);
   assert.equal(calls.length, 0);
+});
+
+test("mission API redacts credentials from creation and execution errors", async () => {
+  const { core } = coreFixture();
+  core.missions.create = async () => { throw new Error("Provider rejected api_key=sk-abcdefghijklmnopqrstuvwxyz123456"); };
+  const createUrl = new URL("https://nash.test/api/core/missions");
+  const createResponse = await handleCoreMissionApi(
+    request("/api/core/missions", "POST", { objective: "Auditar" }),
+    createUrl,
+    core,
+  );
+  const createPayload = await createResponse.json();
+  assert.equal(createResponse.status, 400);
+  assert.doesNotMatch(createPayload.error, /sk-abcdefghijklmnopqrstuvwxyz123456/);
+  assert.match(createPayload.error, /REDACTED/);
+
+  core.agents.run = async () => { throw new Error("Upstream failed: Bearer eyJabcdefghijk.abcdefghijk.abcdefghijk"); };
+  const runUrl = new URL("https://nash.test/api/core/missions/m-1/run");
+  const runResponse = await handleCoreMissionApi(
+    request("/api/core/missions/m-1/run", "POST", { approveExecution: true }),
+    runUrl,
+    core,
+  );
+  const runPayload = await runResponse.json();
+  assert.equal(runResponse.status, 409);
+  assert.doesNotMatch(runPayload.error, /eyJabcdefghijk/);
+  assert.match(runPayload.error, /REDACTED/);
 });
