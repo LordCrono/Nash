@@ -28,9 +28,10 @@ function safeErrorMessage(error, fallback) {
     // A mensagem padrão é preferível a propagar outra exceção.
   }
   try {
-    return redactSecrets(message.slice(0, 500)).slice(0, 500) || message;
+    const redacted = redactSecrets(message.slice(0, 500)).slice(0, 500);
+    return redacted || fallback;
   } catch {
-    return message;
+    return fallback;
   }
 }
 
