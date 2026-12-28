@@ -81,6 +81,8 @@ jobs:
           echo "Nenhuma chave real encontrada no código."
 
   evolve:
+    # O agendamento semanal executa somente static-checks; propostas exigem push autorizado ou dispatch manual com missão.
+    if: github.event_name != 'schedule'
     name: Propor, testar e abrir PR supervisionado
     runs-on: ubuntu-latest
     timeout-minutes: 20
