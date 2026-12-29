@@ -39,10 +39,9 @@ on:
         default: "feat/nash-multi-model-council"
         type: string
 
+# Least privilege by default; only the supervised proposal job receives write/OIDC access.
 permissions:
-  contents: write
-  pull-requests: write
-  id-token: write
+  contents: read
 
 concurrency:
   group: nash-evolution-${{ github.ref }}
@@ -53,6 +52,8 @@ jobs:
   # e sem nenhuma IA — é o único job que roda no gatilho semanal.
   static-checks:
     name: Verificações estáticas do app (sem segredos)
+    permissions:
+      contents: read
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -83,6 +84,10 @@ jobs:
   evolve:
     # O agendamento semanal executa somente static-checks; propostas exigem push autorizado ou dispatch manual com missão.
     if: github.event_name != 'schedule'
+    permissions:
+      contents: write
+      pull-requests: write
+      id-token: write
     name: Propor, testar e abrir PR supervisionado
     runs-on: ubuntu-latest
     timeout-minutes: 20
