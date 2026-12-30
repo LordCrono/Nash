@@ -56,7 +56,8 @@ const EXPECTED = {
   'nemotron-3-ultra': 'https://build.nvidia.com/nvidia/nemotron-3-ultra-550b-a55b/modelcard',
   openjutsu: 'https://github.com/D3voz/openjutsu',
   'skills-criativas-12': 'https://github.com/anthropics/skills',
-  'lynx-share-daw': 'https://github.com/Ka1-S/LYNX-SHARE'
+  'lynx-share-daw': 'https://github.com/Ka1-S/LYNX-SHARE',
+  'agenttube-canal-dark': 'https://github.com/darkzOGx/youtube-automation-agent'
 };
 
 test('Ferramentas: aba ativa com painel honesto no Studios', () => {
@@ -73,8 +74,8 @@ test('Ferramentas: aba ativa com painel honesto no Studios', () => {
   }
 });
 
-test('Ferramentas: 47 ferramentas com link oficial https e aviso honesto', () => {
-  assert.equal(tools.TOOLS.length, 47);
+test('Ferramentas: 48 ferramentas com link oficial https e aviso honesto', () => {
+  assert.equal(tools.TOOLS.length, 48);
   for (const tool of tools.TOOLS) {
     assert.equal(tool.url, EXPECTED[tool.id], tool.id);
     assert.match(tool.url, /^https:\/\//, tool.id);
@@ -159,6 +160,14 @@ test('Ferramentas: 47 ferramentas com link oficial https e aviso honesto', () =>
   assert.match(tools.toolById('lynx-share-daw').note, /nunca sobrescrever o \.flp original/);
   assert.match(tools.toolById('lynx-share-daw').preset, /original intocado/);
   assert.match(tools.toolById('lynx-share-daw').preset, /comparar A\/B/);
+  // AgentTube: princípio entra, instalação/chave/memecoin não; aprovação humana obrigatória
+  assert.match(tools.toolById('agenttube-canal-dark').note, /darkzOGx\/youtube-automation-agent, MIT/);
+  assert.match(tools.toolById('agenttube-canal-dark').note, /NÃO roda no iPhone/);
+  assert.match(tools.toolById('agenttube-canal-dark').note, /não é renda garantida/);
+  assert.match(tools.toolById('agenttube-canal-dark').note, /conteúdo reutilizado\/repetitivo/);
+  assert.match(tools.toolById('agenttube-canal-dark').note, /nunca comprar token/);
+  assert.match(tools.toolById('agenttube-canal-dark').preset, /SEM publicar sem minha aprovação/);
+  assert.match(tools.toolById('agenttube-canal-dark').preset, /ESTRATEGISTA/);
   // correções do teste das 46 (19/12/2026)
   assert.match(tools.toolById('snapgen').note, /NÃO garantido/);
   assert.match(tools.toolById('wan').note, /3s em 480p COM marca/);
