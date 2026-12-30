@@ -12,7 +12,10 @@ test('conteúdo e form acima da nav fixa', () => {
   assert.match(css, /scroll-padding-bottom:calc\(118px/);
   assert.match(css, /#chat-form,#team-form\{bottom:calc\(98px \+ env\(safe-area-inset-bottom/);
 });
-test('pollinations 402 espera Retry-After curto e tenta 1x', () => {
-  assert.match(router, /retriedLimit/);
-  assert.match(router, /waitS <= 65/);
+test('pollinations 402/429 não espera bloqueando: circuito + fallback', () => {
+  // CORE fallback 2026-12-29: a espera do Retry-After (42s) saiu;
+  // quota falha na hora, abre circuito e tenta o próximo provedor.
+  assert.doesNotMatch(router, /retriedLimit/);
+  assert.match(router, /isCircuitOpen/);
+  assert.match(router, /recordProviderFailure/);
 });

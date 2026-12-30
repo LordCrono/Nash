@@ -1605,6 +1605,41 @@ function initNash() {
   });
 
   var CHAT_STORAGE_KEY = "nash:chat-history:v1";
+  // Fila idempotente de saída (CORE fallback 2026-12-29): mensagem
+  // enviada entra na fila com id próprio ANTES da chamada; sucesso
+  // remove, quota/falha mantém pendente com prazo. Reenvio usa o
+  // mesmo id e nunca duplica a mensagem no histórico.
+  var CHAT_OUTBOX_KEY = "nash:chat-outbox:v1";
+  var outboxInFlight = {};
+  function loadOutbox() {
+    try {
+      var parsed = JSON.parse(window.localStorage.getItem(CHAT_OUTBOX_KEY) || "[]");
+      if (!Array.isArray(parsed)) return [];
+      return parsed.filter(function (e) {
+        return e && e.id && typeof e.content === "string" && e.content.trim();
+      }).slice(-20);
+    } catch (e) { return []; }
+  }
+  function saveOutbox(list) {
+    try { window.localStorage.setItem(CHAT_OUTBOX_KEY, JSON.stringify(list.slice(-20))); } catch (e) {}
+  }
+  function enqueueOutbox(entry) {
+    var list = loadOutbox();
+    if (!list.some(function (e) { return e.id === entry.id; })) {
+      list.push(entry);
+      saveOutbox(list);
+    }
+    return entry;
+  }
+  function updateOutbox(id, patch) {
+    var list = loadOutbox().map(function (e) {
+      return e.id === id ? Object.assign({}, e, patch) : e;
+    });
+    saveOutbox(list);
+  }
+  function removeOutbox(id) {
+    saveOutbox(loadOutbox().filter(function (e) { return e.id !== id; }));
+  }
   var NASH_SYSTEM_PROMPT =
     "Você é o NASH, parceiro do dono: direto, calmo, esperto e prático. " +
     "Responda em português brasileiro, com clareza e sem inventar fatos, " +
@@ -1629,6 +1664,10 @@ function initNash() {
       return parsed.filter(function (m) {
         return m && (m.role === "user" || m.role === "assistant") &&
           typeof m.content === "string" && m.content.trim();
+      }).map(function (m) {
+        var out = { role: m.role, content: m.content };
+        if (m.id) out.id = m.id;
+        return out;
       }).slice(-100);
     } catch (e) {
       return [];
@@ -1654,19 +1693,24 @@ function initNash() {
     messageList.scrollTop = messageList.scrollHeight;
   }
 
-  function addMessage(content, sender, persist) {
+  function addMessage(content, sender, persist, id) {
     const message = document.createElement("div");
     message.classList.add("message", `${sender}-message`);
     message.textContent = content;
     messageList.appendChild(message);
     messageList.scrollTop = messageList.scrollHeight;
     if (persist) {
-      chatHistory.push({
-        role: sender === "user" ? "user" : "assistant",
-        content: String(content)
-      });
-      chatHistory = chatHistory.slice(-100);
-      saveChatHistory();
+      // Idempotente: mesmo id nunca entra duas vezes no histórico.
+      if (!id || !chatHistory.some(function (m) { return m.id === id; })) {
+        var entry = {
+          role: sender === "user" ? "user" : "assistant",
+          content: String(content)
+        };
+        if (id) entry.id = id;
+        chatHistory.push(entry);
+        chatHistory = chatHistory.slice(-100);
+        saveChatHistory();
+      }
     }
     return message;
   }
@@ -1707,7 +1751,9 @@ function initNash() {
 
   function buildHistory() {
     return [{ role: "system", content: NASH_SYSTEM_PROMPT }]
-      .concat(chatHistory.slice(-20));
+      .concat(chatHistory.slice(-20).map(function (m) {
+        return { role: m.role, content: m.content };
+      }));
   }
 
   function describeAttempts(attempts) {
@@ -1736,17 +1782,50 @@ function initNash() {
     }).join("; ");
   }
 
-  function handleUnavailableResponse(result, error) {
+  function handleUnavailableResponse(result, error, entry) {
     var detail = result ? describeAttempts(result.attempts) : "";
     if (!detail && error && error.message) detail = String(error.message);
-    addMessage(
+    var quota = result && result.quota ? result.quota : null;
+    if (entry) {
+      updateOutbox(entry.id, {
+        status: quota ? "quota" : "pending",
+        retryAt: quota && quota.retryAt ? quota.retryAt : null,
+        attempts: (entry.attempts || 0) + 1
+      });
+    }
+    var notice = addMessage(
       "Não consegui falar com nenhum provedor de IA agora." +
         (detail ? " Motivo: " + detail + "." : "") +
-        " Sua mensagem ficou salva; verifique a conexão e envie de novo. Entre no CORE em Configurar para responder pelo servidor do Nash.",
+        (quota ? " É limite/quota do provedor, não defeito do app." : "") +
+        " Sua mensagem ficou salva na fila; modo degradado: histórico, fila e navegação funcionam, sem geração de IA até um provedor voltar. Toque em Reenviar quando o prazo passar ou a conexão voltar.",
       "assistant",
       true
     );
+    if (entry && notice && typeof document.createElement === "function") {
+      var resend = document.createElement("button");
+      resend.type = "button";
+      resend.className = "settings-test chat-resend";
+      resend.textContent = "Reenviar";
+      resend.addEventListener("click", function () { resendOutbox(entry.id); });
+      notice.appendChild(resend);
+    }
     setStatus("IA indisponível");
+  }
+
+  // Reenvia UMA entrada da fila pelo id, sem duplicar a mensagem do
+  // usuário e sem loop: se falhar de novo, volta para a fila.
+  async function resendOutbox(id) {
+    if (chatBusy || outboxInFlight[id]) return;
+    var entry = loadOutbox().filter(function (e) { return e.id === id; })[0];
+    if (!entry) return;
+    outboxInFlight[id] = true;
+    chatBusy = true;
+    try {
+      await handleRouterResponse(entry);
+    } finally {
+      delete outboxInFlight[id];
+      chatBusy = false;
+    }
   }
 
   function waitForRouter(maxMs) {
@@ -1769,7 +1848,7 @@ function initNash() {
     });
   }
 
-  async function handleRouterResponse() {
+  async function handleRouterResponse(entry) {
     // OPERAÇÃO ONE: logado no CORE, o chat usa o backend do dono
     // (selo "via CORE · modelo"). Falha/offline -> aviso curto e
     // fallback visível para o roteador atual, histórico preservado.
@@ -1780,6 +1859,7 @@ function initNash() {
       try {
         const coreResult = await coreClient.chat(buildHistory());
         if (coreThinking && coreThinking.parentNode) coreThinking.remove();
+        if (entry) removeOutbox(entry.id);
         const node = addMessage(coreResult.text, "assistant", true);
         const badge = document.createElement("span");
         badge.className = "core-badge";
@@ -1801,7 +1881,7 @@ function initNash() {
 
     const router = await waitForRouter(3000);
     if (!router) {
-      handleUnavailableResponse(null, new Error("roteador não carregado"));
+      handleUnavailableResponse(null, new Error("roteador não carregado"), entry);
       return;
     }
 
@@ -1812,10 +1892,11 @@ function initNash() {
       if (thinking && thinking.parentNode) thinking.remove();
 
       if (!result || !result.provider || result.provider === "local-fallback" || !result.text) {
-        handleUnavailableResponse(result, null);
+        handleUnavailableResponse(result, null, entry);
         return;
       }
 
+      if (entry) removeOutbox(entry.id);
       addMessage(result.text, "assistant", true);
       setStatus("via " + result.provider + " · grátis");
       try {
@@ -1827,7 +1908,7 @@ function initNash() {
     } catch (e) {
       if (thinking && thinking.parentNode) thinking.remove();
       console.error("NASH: falha no roteador.", e);
-      handleUnavailableResponse(null, e);
+      handleUnavailableResponse(null, e, entry);
     }
   }
 
@@ -1845,11 +1926,19 @@ function initNash() {
     input.disabled = true;
     if (sendButton) sendButton.disabled = true;
     if (clearChatButton) clearChatButton.disabled = true;
-    addMessage(message, "user", true);
+    var entry = enqueueOutbox({
+      id: "msg_" + Date.now() + "_" + Math.random().toString(36).slice(2, 10),
+      content: message,
+      createdAt: new Date().toISOString(),
+      status: "pending",
+      retryAt: null,
+      attempts: 0
+    });
+    addMessage(message, "user", true, entry.id);
     input.value = "";
 
     try {
-      await handleRouterResponse();
+      await handleRouterResponse(entry);
     } finally {
       chatBusy = false;
       input.disabled = false;
@@ -1858,6 +1947,32 @@ function initNash() {
       input.focus();
     }
   });
+
+  // Recuperação da fila: pendência de sessão anterior aparece com
+  // reenvio (sem gerar IA sozinha); ao reconectar, tenta 1x a mais
+  // antiga já vencida — sem loop e sem duplicar.
+  (function recoverOutbox() {
+    var pending = loadOutbox();
+    if (pending.length) {
+      var notice = addMessage(
+        pending.length + " mensagem(ns) na fila aguardando provedor. Modo degradado: sem geração de IA até reenviar com um provedor disponível.",
+        "assistant", false);
+      var btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "settings-test chat-resend";
+      btn.textContent = "Reenviar pendente";
+      btn.addEventListener("click", function () { resendOutbox(pending[0].id); });
+      notice.appendChild(btn);
+    }
+    if (window.addEventListener) {
+      window.addEventListener("online", function () {
+        var due = loadOutbox().filter(function (e) {
+          return !e.retryAt || Date.parse(e.retryAt) <= Date.now();
+        })[0];
+        if (due) resendOutbox(due.id);
+      });
+    }
+  })();
 
   setStatus("Chat pronto");
 

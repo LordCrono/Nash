@@ -342,6 +342,119 @@
     return (Date.now() - entry.last429At) < COOLDOWN_MS;
   }
 
+  // ---------- health / circuit breaker (persistido no aparelho) ----------
+  // CORE fallback 2026-12-29: quota (402/429) abre o circuito pelo
+  // Retry-After do provedor (sem esperar bloqueando a tela e sem
+  // insistir contra o limite); 5xx/rede abre após 3 falhas seguidas
+  // com backoff. Sucesso fecha. Nada disso cria conta, rotaciona
+  // chave ou contorna limite: só evita chamada inútil e cai para o
+  // próximo provedor JÁ configurado.
+  var HEALTH_KEY = STORAGE_PREFIX + 'provider-health:v1';
+  var CIRCUIT_FAILURE_THRESHOLD = 3;
+  var CIRCUIT_BASE_MS = 60 * 1000;
+  var CIRCUIT_MAX_MS = 10 * 60 * 1000;
+  var QUOTA_CIRCUIT_MAX_MS = 24 * 60 * 60 * 1000;
+
+  function parseRetryAfter(value, nowMs) {
+    if (value === null || value === undefined || value === '') return null;
+    var text = String(value).trim();
+    if (/^\d+$/.test(text)) return parseInt(text, 10);
+    var at = Date.parse(text);
+    if (!isNaN(at)) {
+      var diff = Math.ceil((at - (nowMs || Date.now())) / 1000);
+      return diff > 0 ? diff : 0;
+    }
+    return null;
+  }
+
+  function getProviderHealth() {
+    try {
+      var parsed = JSON.parse(storeGet(HEALTH_KEY) || 'null');
+      if (parsed && typeof parsed === 'object') return parsed;
+    } catch (e) {}
+    return {};
+  }
+
+  function saveProviderHealth(health) {
+    storeSet(HEALTH_KEY, JSON.stringify(health || {}));
+  }
+
+  function isCircuitOpen(provider, nowMs) {
+    var entry = getProviderHealth()[provider];
+    if (!entry || !entry.openUntil) return false;
+    return entry.openUntil > (nowMs || Date.now());
+  }
+
+  function recordProviderSuccess(provider) {
+    var health = getProviderHealth();
+    if (health[provider]) {
+      delete health[provider];
+      saveProviderHealth(health);
+    }
+  }
+
+  function recordProviderFailure(provider, err) {
+    var now = Date.now();
+    var health = getProviderHealth();
+    var entry = health[provider] || { failures: 0, openUntil: 0, lastStatus: null, lastReason: null };
+    var status = err && err.status ? err.status : null;
+    var kind = errorKind(status, err && err.message);
+    var retryAfterSeconds = err && err.retryAfterSeconds !== undefined && err.retryAfterSeconds !== null
+      ? err.retryAfterSeconds
+      : parseRetryAfter(err && err.retryAfter, now);
+    entry.failures = (entry.failures || 0) + 1;
+    entry.lastStatus = status;
+    entry.lastReason = kind;
+    entry.lastFailureAt = now;
+    if (status === 402 || status === 429 || kind === 'rate_limited') {
+      var waitMs = retryAfterSeconds !== null && retryAfterSeconds !== undefined
+        ? Math.min(retryAfterSeconds * 1000, QUOTA_CIRCUIT_MAX_MS)
+        : COOLDOWN_MS;
+      entry.openUntil = now + Math.max(waitMs, 1000);
+      entry.retryAfterSeconds = retryAfterSeconds;
+    } else if (status === 401 || status === 403) {
+      entry.openUntil = now + COOLDOWN_MS;
+    } else if (entry.failures >= CIRCUIT_FAILURE_THRESHOLD) {
+      var backoff = CIRCUIT_BASE_MS * Math.pow(2, entry.failures - CIRCUIT_FAILURE_THRESHOLD);
+      entry.openUntil = now + Math.min(backoff, CIRCUIT_MAX_MS);
+    }
+    health[provider] = entry;
+    saveProviderHealth(health);
+    return entry;
+  }
+
+  function resetProviderHealth(provider) {
+    if (!provider) { storeRemove(HEALTH_KEY); return; }
+    var health = getProviderHealth();
+    delete health[provider];
+    saveProviderHealth(health);
+  }
+
+  function blockedProviders(nowMs) {
+    var now = nowMs || Date.now();
+    var health = getProviderHealth();
+    return Object.keys(health).filter(function (name) {
+      return health[name] && health[name].openUntil > now;
+    }).map(function (name) {
+      var entry = health[name];
+      return {
+        provider: name, ok: false, reason: 'circuit_open',
+        status: entry.lastStatus || null,
+        retryAfter: String(Math.max(0, Math.ceil((entry.openUntil - now) / 1000))),
+        retryAfterSeconds: Math.max(0, Math.ceil((entry.openUntil - now) / 1000)),
+        message: 'provedor em pausa (quota/limite ou falhas seguidas)'
+      };
+    });
+  }
+
+  function httpError(res) {
+    var err = new Error('HTTP ' + res.status);
+    err.status = res.status;
+    try { err.retryAfter = res.headers.get('Retry-After'); } catch (e) {}
+    err.retryAfterSeconds = parseRetryAfter(err.retryAfter);
+    return err;
+  }
+
   // ---------- classificação da tarefa (por força, não só por tamanho) ----------
 
   function estimateTokens(text) {
@@ -453,6 +566,7 @@
       if ((name === 'colab' || name === 'kaggle' || name === 'cloudflare') && !cfg.baseUrl) return false;
       if (KEYED_PROVIDERS.indexOf(name) !== -1 && !getKey(name)) return false;
       if (isCoolingDown(name)) return false;
+      if (isCircuitOpen(name)) return false;
       if (LOCAL_ORDER.indexOf(name) !== -1) {
         if (name === 'webllm') {
           return typeof navigator !== 'undefined' && !!navigator.gpu &&
@@ -473,9 +587,22 @@
     var noKey = providerUsable('pollinations') ? ['pollinations'] : [];
     // Gemini (base) e demais chaves vêm antes da Pollinations (reserva).
     // Local só vem primeiro se ele pediu E o provedor local é alcançável.
-    return localFirst
+    var ordered = localFirst
       ? usableLocal.concat(usableCloud, noKey)
       : usableCloud.concat(noKey, usableLocal);
+    // Prioridade configurável (config.providerPriority): nomes
+    // listados vêm primeiro, na ordem dada; os demais mantêm a
+    // ordem por força. Só reordena provedor já utilizável/configurado.
+    if (Array.isArray(config.providerPriority) && config.providerPriority.length) {
+      var rank = {};
+      config.providerPriority.forEach(function (name, i) { rank[name] = i; });
+      ordered = ordered.slice().sort(function (a, b) {
+        var ra = rank[a] === undefined ? 1000 + ordered.indexOf(a) : rank[a];
+        var rb = rank[b] === undefined ? 1000 + ordered.indexOf(b) : rank[b];
+        return ra - rb;
+      });
+    }
+    return ordered;
   }
 
   // ---------- fetch com timeout ----------
@@ -534,11 +661,7 @@
         temperature: 0.7
       })
     }, cfg.timeoutMs || 30000).then(function (res) {
-      if (!res.ok) {
-        var err = new Error('HTTP ' + res.status);
-        err.status = res.status;
-        throw err;
-      }
+      if (!res.ok) throw httpError(res);
       return res.json();
     }).then(function (json) {
       var text = json && json.choices && json.choices[0] && json.choices[0].message
@@ -561,11 +684,7 @@
         stream: false
       })
     }, cfg.timeoutMs || 8000).then(function (res) {
-      if (!res.ok) {
-        var err = new Error('HTTP ' + res.status);
-        err.status = res.status;
-        throw err;
-      }
+      if (!res.ok) throw httpError(res);
       return res.json();
     }).then(function (json) {
       var text = json && json.message ? String(json.message.content || '').trim() : '';
@@ -679,11 +798,7 @@
       '?key=' + encodeURIComponent(key) + '&pageSize=100';
     return fetchWithTimeout(url, { method: 'GET' }, opts.timeoutMs || 15000)
       .then(function (res) {
-        if (!res.ok) {
-          var err = new Error('HTTP ' + res.status);
-          err.status = res.status;
-          throw err;
-        }
+        if (!res.ok) throw httpError(res);
         return res.json();
       })
       .then(function (json) {
@@ -780,11 +895,7 @@
           ? { systemInstruction: { parts: [{ text: systemText }] }, contents: contents }
           : { contents: contents })
       }, cfg.timeoutMs || 30000).then(function (res) {
-        if (!res.ok) {
-          var err = new Error('HTTP ' + res.status);
-          err.status = res.status;
-          throw err;
-        }
+        if (!res.ok) throw httpError(res);
         return res.json();
       }).then(function (json) {
         var parts = json && json.candidates && json.candidates[0] &&
@@ -895,7 +1006,7 @@
       headers: headers,
       body: JSON.stringify({ model: cfg.model, messages: toOpenAI(messages), temperature: 0.7 })
     }, cfg.timeoutMs || 30000).then(function (res) {
-      if (!res.ok) { var e = new Error('HTTP ' + res.status); e.status = res.status; throw e; }
+      if (!res.ok) throw httpError(res);
       return res.json();
     }).then(function (json) {
       var text = json && json.choices && json.choices[0] && json.choices[0].message
@@ -961,19 +1072,16 @@
           if (!res.ok) {
             var err = pollinationsError(res.status, body);
             try { err.retryAfter = res.headers.get('Retry-After'); } catch (e) {}
+            err.retryAfterSeconds = parseRetryAfter(err.retryAfter);
             if (err.invalidModel) {
               if (i + 1 < plan.length) return delay(700).then(function () { return attempt(i + 1); });
               return getFallback(err);
             }
-            // 402/429 com Retry-After curto (ex.: 42s no print do dono):
-            // espera o prazo inteiro que o provedor pediu e tenta 1x,
-            // em vez de despejar o erro na tela. Sem furar limite.
-            var waitS = parseInt(err.retryAfter, 10);
-            if ((res.status === 402 || res.status === 429) && !attempt.retriedLimit &&
-                !isNaN(waitS) && waitS >= 1 && waitS <= 65) {
-              attempt.retriedLimit = true;
-              return delay((waitS + 1) * 1000).then(function () { return attempt(i); });
-            }
+            // 402/429 (quota): NÃO esperar o Retry-After bloqueando a
+            // tela (era a espera de 42s) nem insistir no provedor.
+            // Falha na hora, o circuito abre pelo prazo informado e o
+            // roteador tenta o próximo provedor já configurado; sem
+            // fallback, a UI guarda a mensagem na fila com reenvio.
             throw err;
           }
           var text = '';
@@ -999,6 +1107,7 @@
           if (!res.ok) {
             var err = pollinationsError(res.status, body);
             try { err.retryAfter = res.headers.get('Retry-After'); } catch (e) {}
+            err.retryAfterSeconds = parseRetryAfter(err.retryAfter);
             throw err.status === 400 ? lastErr : err;
           }
           var text = String(body || '').trim();
@@ -1091,15 +1200,37 @@
     var estTokens = classification.estTokens;
     var attempts = [];
 
-    // Sem provedor configurado: fallback local direto, sem tentar rede.
+    function quotaOf(attemptsList) {
+      var hit = (attemptsList || []).filter(function (a) {
+        return a && !a.ok && (a.status === 402 || a.status === 429 || a.reason === 'rate_limited' || a.reason === 'circuit_open');
+      })[0];
+      if (!hit) return null;
+      var seconds = hit.retryAfterSeconds !== undefined && hit.retryAfterSeconds !== null
+        ? hit.retryAfterSeconds : parseRetryAfter(hit.retryAfter);
+      return {
+        provider: hit.provider, status: hit.status || null,
+        retryAfterSeconds: seconds,
+        retryAt: seconds !== null && seconds !== undefined
+          ? new Date(Date.now() + seconds * 1000).toISOString() : null
+      };
+    }
+
+    // Sem provedor utilizável: fallback local direto, sem tentar
+    // rede. Se for circuito aberto (quota), devolve o prazo — a UI
+    // mostra o bloqueio e guarda a mensagem, sem loop de retry.
     if (!order.length) {
+      var blocked = blockedProviders();
+      var attempts0 = blocked.length ? blocked
+        : [{ provider: 'local-fallback', ok: false, reason: 'Nenhum provedor utilizável neste aparelho. Verifique a conexão ou configure uma chave gratuita.' }];
       return Promise.resolve({
         text: LOCAL_FALLBACK_TEXT,
         provider: 'local-fallback',
         model: null,
         classification: classification,
         fallbackUsed: true,
-        attempts: [{ provider: 'local-fallback', ok: false, reason: 'Nenhum provedor utilizável neste aparelho. Verifique a conexão ou configure uma chave gratuita.' }]
+        degraded: true,
+        quota: quotaOf(attempts0),
+        attempts: attempts0
       });
     }
 
@@ -1110,6 +1241,7 @@
         var cfg = config[name];
         return callProvider(name, cfg, messages).then(function (res) {
           recordUsage(name, estTokens, true, false);
+          recordProviderSuccess(name);
           return {
             text: res.text,
             provider: name,
@@ -1120,10 +1252,11 @@
           };
         }).catch(function (err) {
           var kind = errorKind(err && err.status, err && err.message);
-          var is429 = kind === 'rate_limited';
-          recordUsage(name, estTokens, false, is429);
+          var isQuota = kind === 'rate_limited' || (err && (err.status === 402 || err.status === 429));
+          recordUsage(name, estTokens, false, isQuota);
+          recordProviderFailure(name, err);
           if (name === 'mistral' && err && err.status === 402) setMistralNoCredits();
-          attempts.push({ provider: name, ok: false, reason: kind, status: err && err.status ? err.status : null, retryAfter: err && err.retryAfter ? String(err.retryAfter) : null, message: err && err.message ? String(err.message).slice(0, 240) : null });
+          attempts.push({ provider: name, ok: false, reason: kind, status: err && err.status ? err.status : null, retryAfter: err && err.retryAfter ? String(err.retryAfter) : null, retryAfterSeconds: err && err.retryAfterSeconds !== undefined ? err.retryAfterSeconds : parseRetryAfter(err && err.retryAfter), quota: !!isQuota, message: err && err.message ? String(err.message).slice(0, 240) : null });
           // Não registra a chave no erro. Não tenta o mesmo provedor de novo.
           return null;
         });
@@ -1132,12 +1265,17 @@
 
     return chain.then(function (done) {
       if (done) return done;
+      // Todos indisponíveis: modo degradado honesto — nenhuma
+      // resposta simulada; quota estruturada para a UI mostrar
+      // prazo e oferecer reenvio da mensagem preservada.
       return {
         text: LOCAL_FALLBACK_TEXT,
         provider: 'local-fallback',
         model: null,
         classification: classification,
         fallbackUsed: true,
+        degraded: true,
+        quota: quotaOf(attempts),
         attempts: attempts
       };
     });
@@ -1290,7 +1428,12 @@
     KEYED_PROVIDERS: KEYED_PROVIDERS.slice(),
     LOCAL_FALLBACK_TEXT: LOCAL_FALLBACK_TEXT,
     COOLDOWN_MS: COOLDOWN_MS,
-    POLLINATIONS_MODELS: POLLINATIONS_MODELS.slice()
+    POLLINATIONS_MODELS: POLLINATIONS_MODELS.slice(),
+    parseRetryAfter: parseRetryAfter,
+    getProviderHealth: getProviderHealth,
+    isCircuitOpen: isCircuitOpen,
+    resetProviderHealth: resetProviderHealth,
+    blockedProviders: blockedProviders
   };
 
   if (typeof module !== 'undefined' && module.exports) {
