@@ -62,6 +62,19 @@
         if (!m.broadcast || !Array.isArray(m.broadcast.aguardando)) return;
         var waiting = m.broadcast.aguardando.some(function (a) { return ids.indexOf(a) >= 0; });
         if (!waiting) return;
+
+        /* Algumas versões do registro mantêm o destinatário em
+         * "aguardando" mesmo depois de gravar a resposta no mapa.
+         * A resposta explícita tem precedência para não deixar o cristal
+         * âmbar preso por causa de uma lista desatualizada. */
+        var responses = m.broadcast.respostas;
+        var alreadyResponded = responses && typeof responses === "object" &&
+          !Array.isArray(responses) &&
+          Object.keys(responses).some(function (responder) {
+            return ids.indexOf(responder) >= 0;
+          });
+        if (alreadyResponded) return;
+
         var t = timeOf(m);
         if (t != null && (lastTime == null || lastTime <= t) &&
             (awaitingSince == null || t > awaitingSince)) awaitingSince = t;

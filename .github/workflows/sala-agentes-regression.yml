@@ -1,0 +1,27 @@
+name: Sala dos Agentes regression
+on:
+  push:
+    branches:
+      - fix/sala-broadcast-response-status
+  pull_request:
+    branches:
+      - main
+    paths:
+      - nash-sala.js
+      - tests/sala-agentes.test.js
+      - .github/workflows/sala-agentes.yml
+permissions:
+  contents: read
+jobs:
+  sala-agentes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Test Sala dos Agentes
+        run: node tests/sala-agentes.test.js
