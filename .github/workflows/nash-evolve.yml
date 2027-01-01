@@ -27,6 +27,10 @@ on:
     # Toda segunda-feira, 09:00 UTC — só o job static-checks roda
     # sem segredos; o job evolve não dispara por agendamento.
     - cron: "0 9 * * 1"
+  pull_request:
+    branches: [main]
+    paths:
+      - ".github/workflows/nash-evolve.yml"
   workflow_dispatch:
     inputs:
       mission:
@@ -83,7 +87,7 @@ jobs:
 
   evolve:
     # O agendamento semanal executa somente static-checks; propostas exigem push autorizado ou dispatch manual com missão.
-    if: github.event_name != 'schedule'
+    if: github.event_name == 'workflow_dispatch' || github.event_name == 'push'
     permissions:
       contents: write
       pull-requests: write
