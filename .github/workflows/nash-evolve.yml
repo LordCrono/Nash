@@ -27,6 +27,10 @@ on:
     # Toda segunda-feira, 09:00 UTC — só o job static-checks roda
     # sem segredos; o job evolve não dispara por agendamento.
     - cron: "0 9 * * 1"
+  pull_request:
+    branches: [main]
+    paths:
+      - ".github/workflows/nash-evolve.yml"
   workflow_dispatch:
     inputs:
       mission:
@@ -39,10 +43,9 @@ on:
         default: "feat/nash-multi-model-council"
         type: string
 
+# Least privilege by default; only the supervised proposal job receives write/OIDC access.
 permissions:
-  contents: write
-  pull-requests: write
-  id-token: write
+  contents: read
 
 concurrency:
   group: nash-evolution-${{ github.ref }}
@@ -53,6 +56,8 @@ jobs:
   # e sem nenhuma IA — é o único job que roda no gatilho semanal.
   static-checks:
     name: Verificações estáticas do app (sem segredos)
+    permissions:
+      contents: read
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -81,6 +86,12 @@ jobs:
           echo "Nenhuma chave real encontrada no código."
 
   evolve:
+    # O agendamento semanal executa somente static-checks; propostas exigem push autorizado ou dispatch manual com missão.
+    if: github.event_name == 'workflow_dispatch' || github.event_name == 'push'
+    permissions:
+      contents: write
+      pull-requests: write
+      id-token: write
     name: Propor, testar e abrir PR supervisionado
     runs-on: ubuntu-latest
     timeout-minutes: 20
